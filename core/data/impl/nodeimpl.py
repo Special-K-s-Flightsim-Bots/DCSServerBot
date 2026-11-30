@@ -64,7 +64,7 @@ from core.services.registry import ServiceRegistry
 from core.utils import configwrite
 from core.utils.configwrite import ConfigWriteError
 from core.utils.helper import YAMLError, cache_with_expiration
-from core.utils.os import read_version_marker
+from core.utils.os import disk_root, drive_label, get_drive_space, read_version_marker
 
 from core.utils.yaml_helper import new_yaml
 from ruamel.yaml.error import MarkedYAMLError
@@ -126,6 +126,24 @@ UPDATE = -3
 #: above this is CLAMPED to it. 1 MiB is 16x the console's window — room for a larger viewer — and
 #: still small enough that the read can never pull a multi-megabyte log into one response.
 NODE_READ_WINDOW_MAX_BYTES = 1024 * 1024
+
+#: The mount options that mark a drive as NOT room a node's own files live on: a removable medium
+#: (a USB stick), a CD-ROM and a remote share. ``NodeImpl.disk_usage`` leaves every one of them out.
+UNUSABLE_MOUNT_FLAGS: tuple[str, ...] = ("removable", "cdrom", "remote")
+
+
+def _filesystem_id(mountpoint: str):
+    """An opaque id for the FILESYSTEM behind *mountpoint* — ``st_dev``, or the mount point itself.
+
+    A volume mounted at two paths (a bind mount, WSL's own ``/mnt/wslg/distro``) is ONE drive and
+    must be ONE line, so the id is the device the mount resolves to rather than the path. A mount
+    that cannot be ``stat``-ed is its own id: two unreadable mounts are never merged into one.
+    """
+    try:
+        return os.stat(mountpoint).st_dev
+    except (OSError, ValueError):
+        return mountpoint
+
 
 #: HOW LONG ``NodeImpl.__aexit__`` waits for an in-flight DCS update before the database pools close under it. The
 #: installer runs in a thread and cannot be stopped, so the update task keeps stepping servers down and restoring
@@ -2276,6 +2294,62 @@ class NodeImpl(Node):
                 st = file.stat()
                 found[file.as_posix()] = (file.as_posix(), int(st.st_size), float(st.st_mtime))
         return sorted(found.values(), key=lambda entry: entry[2], reverse=True)
+
+    @override
+    async def disk_space(self, path: str) -> tuple[int, int]:
+        """``(total, free)`` of the filesystem holding *path*, measured on this node's disk.
+
+        The measurement runs on the nearest EXISTING ancestor of *path* (a directory the first write
+        creates does not exist yet), so the answer is the drive the write would land on. ``(0, 0)``
+        — never an exception — is the answer when nothing measurable is found.
+        """
+        root = disk_root(path)
+        if not root:
+            return 0, 0
+        try:
+            total, free = get_drive_space(root)
+        except (OSError, ValueError):
+            return 0, 0
+        return int(total), int(free)
+
+    @override
+    async def disk_usage(self) -> list[dict]:
+        """Every FIXED drive of this node, each as ``{"drive", "total", "free"}``, TIGHTEST FIRST.
+
+        The local half of :meth:`Node.disk_usage`: ``psutil.disk_partitions(all=False)`` names the
+        mounts that are PHYSICAL devices, and each one is measured by ``get_drive_space`` — the same
+        platform-correct call :meth:`disk_space` uses, so a console, an upload check and this list
+        can never disagree about a drive's room.
+
+        SKIPPED, each for its own reason: a mount whose options say it is REMOVABLE, a CD-ROM or a
+        REMOTE share (a stick, a disc and a network folder are not room this node's files live on);
+        a device spelled as a UNC share; a mount that cannot be measured; and a zero-size mount. A
+        skipped drive is absent from the list — never a zero-total entry that would read as full. A
+        volume mounted at two paths is listed ONCE (see ``_filesystem_id``): the same room twice is
+        not two drives.
+        """
+        drives: list[dict] = []
+        seen: set = set()
+        for part in psutil.disk_partitions(all=False):
+            opts = (part.opts or "").lower()
+            if any(flag in opts for flag in UNUSABLE_MOUNT_FLAGS) \
+                    or str(part.device).startswith(("\\\\", "//")):
+                continue
+            filesystem = _filesystem_id(part.mountpoint)
+            if filesystem in seen:
+                continue
+            seen.add(filesystem)
+            try:
+                total, free = get_drive_space(part.mountpoint)
+            except (OSError, ValueError):
+                continue
+            total, free = int(total), int(free)
+            if total <= 0:
+                continue
+            drives.append({"drive": drive_label(part.mountpoint), "total": total,
+                           "free": max(0, min(free, total))})
+        drives.sort(key=lambda drive: drive["free"] / drive["total"])
+        return drives
 
     @override
     async def create_directory(self, path: str):

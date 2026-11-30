@@ -10453,12 +10453,6 @@ msgstr "FPS"
 msgid "FPS / Ping"
 msgstr "FPS / Ping"
 
-msgid "KB/s read (blue) · write (orange)"
-msgstr "KB/sn okuma (mavi) · yazma (turuncu)"
-
-msgid "KB/s sent (blue) · recv (green)"
-msgstr "KB/sn gönderilen (mavi) · alınan (yeşil)"
-
 msgid "Last hour"
 msgstr "Son bir saat"
 
@@ -10482,9 +10476,6 @@ msgstr "Havuz"
 
 msgid "Queued"
 msgstr "Kuyrukta"
-
-msgid "RAM + paged, MB"
-msgstr "RAM + disk belleği, MB"
 
 msgid "Server load"
 msgstr "Sunucu yükü"
@@ -14775,3 +14766,47 @@ msgstr ""
 
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Ping (ms)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "RAM (MB)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Paged (MB)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Read (KB/s)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Write (KB/s)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Sent (KB/s)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Recv (KB/s)"
+msgstr ""
+
+#: services/webservice/pages/server_detail.py
+msgid "%(free)s free of %(total)s on node %(node)s"
+msgstr "%(node)s düğümünde %(total)s alanın %(free)s kadarı boş"
+
+#: services/webservice/pages/music.py
+msgid "%(free)s free of %(total)s"
+msgstr "%(total)s alanın %(free)s kadarı boş"
+
+#: services/webservice/templates/server_detail.html
+msgid "This file is larger than the free space on this drive."
+msgstr "Bu dosya, bu sürücüdeki boş alandan daha büyük."
+
+#: services/webservice/readmodels/views.py
+msgid "Storage"
+msgstr "Depolama"

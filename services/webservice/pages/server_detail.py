@@ -1417,6 +1417,37 @@ def _human_size(size) -> str:
     return f"{value:.1f} TiB"  # pragma: no cover - unreachable, the loop returns at TiB
 
 
+#: The figure the Missions tab draws under the upload card's destination sentence.
+MISSIONS_DISK_LINE = i18n._("%(free)s free of %(total)s on node %(node)s")
+
+
+def _missions_disk(request: Request, figure, *, node_name: str = "") -> dict | None:
+    """The upload card's drive line — its own figure, or ``None`` when there is nothing to draw.
+
+    *figure* is the ``{drive, free, total}`` ``list_missions`` measured on the node. ``None`` is
+    answered for an absent or unusable figure (a node that could not measure, a total of zero), so
+    the card draws no line at all instead of an invented one. ``warn`` marks a drive that cannot
+    hold the largest upload the console accepts.
+    """
+    if not isinstance(figure, dict):
+        return None
+    try:
+        free = int(figure.get("free") or 0)
+        total = int(figure.get("total") or 0)
+    except (TypeError, ValueError):
+        return None
+    if total <= 0:
+        return None
+    return {
+        "drive": readmodels.text(figure.get("drive")),
+        "free": free,
+        "total": total,
+        "text": i18n.translate(request, MISSIONS_DISK_LINE, free=_human_size(free),
+                              total=_human_size(total), node=node_name),
+        "warn": free < actions_page.MISSIONS_UPLOAD_MAX_BYTES,
+    }
+
+
 def _human_time(mtime) -> str:
     """A Unix epoch second as ``YYYY-MM-DD HH:MM`` (UTC) — for the artifact listing."""
     try:
@@ -2950,6 +2981,12 @@ async def _tab_context(request: Request, server, server_name: str, tab: str) -> 
         context.update({
             "missions_available": True,
             "missions": shown,
+            # THE DESTINATION DRIVE, measured by `list_missions` on the node that owns it: where an
+            # upload lands is a fact of THIS server. Absent (`None`) when the read could not measure
+            # it, and the card then draws no figure rather than an invented one.
+            "missions_disk": _missions_disk(request, data.get("disk"),
+                                            node_name=readmodels.text(getattr(
+                                                getattr(server, "node", None), "name", ""))),
             # THE SERVER-RENDERED COUNT'S OWN TOTAL: every SHOWN row is selectable (the running row's
             # box included), so this number and the script's ``N of M`` mean the SAME thing with
             # JavaScript off.
@@ -3292,6 +3329,9 @@ async def _missions_write_context(request: Request, server, server_name: str) ->
         "missions_offline_reason": actions_page.MISSION_LIST_OFFLINE_ONLY,
         "missions_picker": picker,
         "missions_can_add": bool(picker),
+        #: THE DESTINATION DRIVE'S FIGURE (``{drive, free, total, text, warn}``), filled by the
+        #: tab's read and ``None`` otherwise — the upload card draws the line only when it is there.
+        "missions_disk": None,
         "missions_write_available": actions_page.missions_write_available(),
         "notice": actions_page.pop_notice(request),
         "csrf_field": session.CSRF_FIELD,

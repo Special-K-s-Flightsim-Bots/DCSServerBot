@@ -348,6 +348,42 @@ class Node(ABC):
         raise NotImplementedError()
 
     @abstractmethod
+    async def disk_space(self, path: str) -> tuple[int, int]:
+        """``(total, free)`` in bytes of the FILESYSTEM holding *path*, measured on the owning node.
+
+        The measurement runs where the disk is: a node keeps its missions, its music and its logs in
+        directories that may sit on different drives, so this is the only authority on how much room
+        a write into *path* has. A path that does not exist yet is measured on its nearest existing
+        ancestor — the drive the write would land on — because a destination directory comes into
+        being with the first file written into it.
+
+        Read-only and never raising: ``(0, 0)`` is the answer when nothing can be measured (a path
+        with no existing ancestor, a drive that is not mounted), so a caller renders "unknown"
+        instead of failing.
+        """
+        raise NotImplementedError()
+
+    @abstractmethod
+    async def disk_usage(self) -> list[dict]:
+        """Every FIXED drive of the node, each as ``{"drive", "total", "free"}``, TIGHTEST FIRST.
+
+        The read-only sibling of :meth:`disk_space`, which measures the ONE filesystem holding a
+        path: this enumerates the drives a node HAS, so a console can state the room left on each of
+        them without knowing a path on any. Figures are bytes, measured on the node itself.
+
+        ``drive`` is the short label a person reads — ``"D:"`` on Windows, the mount point (``"/"``,
+        ``"/mnt/data"``) elsewhere. Left out, deliberately: a mount of zero size, a REMOVABLE medium
+        (a USB stick, a CD-ROM) and a NETWORK share — none of them is room a node's own files can
+        live on, and listing one would offer space that is not there. A mount that cannot be
+        measured is skipped too, never reported as a zero.
+
+        The order is by FREE FRACTION ascending: the tightest drive is the first entry, so a caller
+        that draws only the head of the list draws the one that will run out first. An empty list is
+        the honest answer for a node with nothing measurable, never an error.
+        """
+        raise NotImplementedError()
+
+    @abstractmethod
     async def create_directory(self, path: str):
         raise NotImplementedError()
 

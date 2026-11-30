@@ -27,7 +27,8 @@ from datetime import datetime
 __all__ = [
     "STATUS_WORDS", "DEFAULT_STATUS", "RAW_LABELS",
     "raw_status", "status_view", "StatusView",
-    "SourceStatus", "NodeView", "DcsView", "InstanceView", "ServerView", "PlayerView", "WeatherView",
+    "SourceStatus", "NodeView", "DcsView", "DriveView", "InstanceView", "ServerView", "PlayerView",
+    "WeatherView", "LOW_FREE_SHARE", "NO_STORAGE_SHARE", "format_size",
     "LaunchedPresetView",
     "ExtensionView", "LimitView", "ValuePart", "value_parts",
     "LogLine", "LogTail", "Overview",
@@ -197,11 +198,95 @@ class NodeView:
     players: int
     #: the node's DCS installation (:class:`DcsView`), or ``None`` when the node DECLARES none
     dcs: DcsView | None = None
+    #: every FIXED drive of the node (:class:`DriveView`), TIGHTEST FIRST — the console's cached
+    #: poll answer, or ``None`` when the cache holds nothing for this node (offline, never measured,
+    #: or the last pass could not read it). ``None`` renders a dash: no figure at all, never a zero.
+    storage: tuple[DriveView, ...] | None = None
 
     @property
     def dcs_chip(self) -> dict:
         """The DCS chip this row renders beside its name (see :func:`dcs_chip`)."""
         return dcs_chip(self.dcs)
+
+    @property
+    def storage_share(self) -> float:
+        """The tightest drive's free SHARE (``0..1``), or :data:`NO_STORAGE_SHARE` for no answer.
+
+        The value the Storage column sorts by, so "the tightest node first" is a property of the row
+        rather than a rule the template would have to recompute. The sentinel is ABOVE every real
+        share (a fraction never exceeds 1), which is what makes a node with no cached entry sort
+        last ascending and first descending — the honest place for a row that states a dash.
+        """
+        shares = [drive.free_share for drive in self.storage or () if drive.total > 0]
+        return min(shares) if shares else NO_STORAGE_SHARE
+
+
+@dataclass(frozen=True, slots=True)
+class DriveView:
+    """One FIXED drive of a node, as the console's background poll last measured it.
+
+    Every fact here comes from the poll (``services/webservice/storage.py``) — a node is never asked
+    while a page renders, exactly as with :class:`DcsView`. The three figures are the node's own
+    bytes, so a cell can print the free room, colour the tight drives and sort by the tightest one
+    without a second measurement.
+    """
+
+    #: the short label a person reads: ``"D:"`` on Windows, a mount point (``"/"``) elsewhere
+    drive: str = ""
+    #: the drive's size in bytes — never 0 here; a mount of unknown size is not in the list
+    total: int = 0
+    #: the room left in bytes, clamped to ``0..total``
+    free: int = 0
+
+    @property
+    def free_share(self) -> float:
+        """The free room as a SHARE of the drive (``0..1``) — the column's sort key and the pill."""
+        return 0.0 if self.total <= 0 else max(0.0, min(1.0, self.free / self.total))
+
+    @property
+    def warn(self) -> bool:
+        """Whether this drive is BELOW :data:`LOW_FREE_SHARE` free — the cell then wears the pill."""
+        return self.total > 0 and self.free_share < LOW_FREE_SHARE
+
+    @property
+    def free_label(self) -> str:
+        """The free room as the cell prints it: ``96.4 GB``, ``212 GB``, ``812 KB``."""
+        return format_size(self.free)
+
+
+#: THE WARN THRESHOLD, stated once: a drive under a tenth free wears the cell's warn pill. It is the
+#: monitoring service's own default and is READ NOWHERE ELSE — no per-node override is consulted
+#: here, because a console cell is not an alert and must not disagree with the row's own figures
+#: about what "tight" means.
+LOW_FREE_SHARE = 0.10
+
+#: The sentinel :attr:`NodeView.storage_share` answers when a node has NO cached drive list. Above
+#: every real share, so such a row sorts last (ascending) among the rows that DO state a figure.
+NO_STORAGE_SHARE = 2.0
+
+#: The byte units a drive figure is printed in, largest first: (suffix, size).
+_SIZE_UNITS: tuple[tuple[str, int], ...] = (
+    ("TB", 1024 ** 4), ("GB", 1024 ** 3), ("MB", 1024 ** 2), ("KB", 1024))
+
+
+def format_size(size) -> str:
+    """A byte count as a reader says it: ``96.4 GB``, ``212 GB``, ``812 KB``, ``0 B``.
+
+    One decimal below 100 of a unit and none at or above it, so a column of drive figures keeps the
+    same width whether a drive holds terabytes or megabytes. Never blank, never negative: anything
+    that is not a positive number prints ``0 B`` — the honest figure for a drive with no room left.
+    """
+    try:
+        value = float(size)
+    except (TypeError, ValueError):
+        return "0 B"
+    if value <= 0:
+        return "0 B"
+    for unit, scale in _SIZE_UNITS:
+        if value >= scale:
+            number = value / scale
+            return f"{number:.1f} {unit}" if number < 100 else f"{number:.0f} {unit}"
+    return f"{int(value)} B"
 
 
 def dcs_chip(dcs: DcsView | None) -> dict:

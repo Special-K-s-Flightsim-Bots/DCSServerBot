@@ -10272,12 +10272,6 @@ msgstr "FPS"
 msgid "FPS / Ping"
 msgstr "FPS / Ping"
 
-msgid "KB/s read (blue) · write (orange)"
-msgstr "KB/s lectura (azul) · escritura (naranja)"
-
-msgid "KB/s sent (blue) · recv (green)"
-msgstr "KB/s enviado (azul) · recibido (verde)"
-
 msgid "Last hour"
 msgstr "Última hora"
 
@@ -10301,9 +10295,6 @@ msgstr "Pool"
 
 msgid "Queued"
 msgstr "En cola"
-
-msgid "RAM + paged, MB"
-msgstr "RAM + paginado, MB"
 
 msgid "Server load"
 msgstr "Carga del servidor"
@@ -14297,3 +14288,47 @@ msgstr ""
 
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Ping (ms)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "RAM (MB)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Paged (MB)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Read (KB/s)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Write (KB/s)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Sent (KB/s)"
+msgstr ""
+
+#: services/webservice/pages/dashboard.py
+msgid "Recv (KB/s)"
+msgstr ""
+
+#: services/webservice/pages/server_detail.py
+msgid "%(free)s free of %(total)s on node %(node)s"
+msgstr "%(free)s libres de %(total)s en el nodo %(node)s"
+
+#: services/webservice/pages/music.py
+msgid "%(free)s free of %(total)s"
+msgstr "%(free)s libres de %(total)s"
+
+#: services/webservice/templates/server_detail.html
+msgid "This file is larger than the free space on this drive."
+msgstr "Este archivo es más grande que el espacio libre de esta unidad."
+
+#: services/webservice/readmodels/views.py
+msgid "Storage"
+msgstr "Almacenamiento"

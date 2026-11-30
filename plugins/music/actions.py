@@ -121,9 +121,11 @@ class MusicLibraryResult(ActionResult):
     files: int = 0
     seconds: float = 0.0
     scanned: float = 0.0
+    #: the destination drive's ``{drive, free, total}``, read on every call; ``None`` when unmeasured
+    disk: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
-        for key in ("node_name", "folders", "files", "seconds", "scanned"):
+        for key in ("node_name", "folders", "files", "seconds", "scanned", "disk"):
             self.data.setdefault(key, getattr(self, key))
 
 
@@ -473,7 +475,8 @@ def _library(success: bool, message: str, *, payload: dict | None = None) -> Mus
                               folders=list(answer.get("folders") or []),
                               files=int(answer.get("files") or 0),
                               seconds=float(answer.get("seconds") or 0.0),
-                              scanned=float(answer.get("scanned") or 0.0))
+                              scanned=float(answer.get("scanned") or 0.0),
+                              disk=answer.get("disk"))
 
 
 # ── the READS ─────────────────────────────────────────────────────────────

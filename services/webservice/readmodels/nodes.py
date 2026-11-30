@@ -39,13 +39,21 @@ runs DCS" (the configuration) and whose values come from the background poll's c
 (``services/webservice/dcs_update.py``). This module issues no call: an offline node's record carries
 the declaration alone, with no version and ``available is None``, so an unreachable node is never
 reported as up to date.
+
+— A NODE'S DRIVES ARE CACHED TOO, NEVER ASKED HERE. ``NodeView.storage`` is the node's drive list as
+the OTHER background poll last measured it (``services/webservice/storage.py``), or ``None`` when that
+cache holds no entry for the node — which is the answer for a node that is offline, was never
+measured, or whose last measurement failed. ``None`` renders a dash: no figure, never a zero. The
+first render of a node table also STARTS that poll (:func:`services.webservice.storage.ensure_polling`)
+— starting a detached loop is not asking a node, and it is what makes the table fill in by itself on
+a console nobody has opened before.
 """
 from __future__ import annotations
 
 from .access import attr, safe, text
-from .model import NO_NODES_MESSAGE, DcsView, NodeView
+from .model import NO_NODES_MESSAGE, DcsView, DriveView, NodeView
 
-__all__ = ["nodes", "node_views", "dcs_view"]
+__all__ = ["nodes", "node_views", "dcs_view", "storage_view"]
 
 #: the empty-state copy this module owns
 EMPTY_MESSAGE = NO_NODES_MESSAGE
@@ -76,6 +84,22 @@ def dcs_view(name, declared, *, live: bool) -> DcsView | None:
                    available=record.available, checked_at=record.checked_at)
 
 
+def storage_view(name, *, live: bool) -> tuple[DriveView, ...] | None:
+    """Every fixed drive of *name* as the POLL's cache last measured them — or ``None``.
+
+    THE VALUES COME FROM THE CACHE ONLY (``storage.entry``, a dict lookup): a render must not ask a
+    node, because one slow node would stall the table. An OFFLINE node (``live is False``) is answered
+    ``None`` even when the cache still holds a list from when it was up — nobody has measured it since,
+    and a stale figure presented as current is worse than a dash. A node that was never measured, or
+    whose last measurement failed, is ``None`` for the same reason: ``storage`` keeps no entry for it.
+    """
+    if not live:
+        return None
+    from .. import storage   # local: readmodels stays import-light, and the cache is process state
+
+    return safe(lambda: storage.entry(name), None)
+
+
 def node_views(entries, servers, declared=None, dcs=None) -> list[NodeView]:
     """Build the node rows from a ``{name: node-or-None}`` mapping and the server views.
 
@@ -86,6 +110,9 @@ def node_views(entries, servers, declared=None, dcs=None) -> list[NodeView]:
     *dcs* is the per-node DECLARED DCS map (``source.declared_dcs``): it decides whether a row carries
     a :class:`~.model.DcsView` at all. The values inside it come from the poller's cache, never from
     the node (see :func:`dcs_view`).
+
+    Every row's ``storage`` is read from the DRIVE poll's cache (see :func:`storage_view`) and is
+    ``None`` for an offline node, so a row can never state a figure for a node nobody measured.
     """
     declared = declared or {}
     declarations = dcs or {}
@@ -110,13 +137,22 @@ def node_views(entries, servers, declared=None, dcs=None) -> list[NodeView]:
             servers=len(attached),
             players=sum(server.active_players for server in attached),
             dcs=dcs_view(key, declarations, live=node is not None),
+            storage=storage_view(key, live=node is not None),
         ))
     out.sort(key=lambda view: (not view.master, view.name))
     return out
 
 
 def nodes(source) -> list[NodeView]:
-    """The node rows for *source* (empty when the source is not live)."""
+    """The node rows for *source* (empty when the source is not live).
+
+    Also STARTS the drive poll on the running loop (:func:`services.webservice.storage.ensure_polling`)
+    — idempotent, detached, and it asks no node: a caller may not await here, and the first render of
+    a node table is the earliest moment this process is known to have a loop to poll on.
+    """
+    from .. import storage   # local: readmodels stays import-light
+
+    storage.ensure_polling()
     return node_views(getattr(source, "nodes", None), _server_views(source),
                       getattr(source, "declared_instances", None),
                       getattr(source, "declared_dcs", None))

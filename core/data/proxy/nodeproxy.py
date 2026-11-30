@@ -11,7 +11,7 @@ from core.services.registry import ServiceRegistry
 from core.utils import async_cache, cache_with_expiration
 from pathlib import Path
 from psycopg import sql
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Mapping, cast
 from typing_extensions import override
 
 from core.utils.yaml_helper import new_yaml
@@ -392,6 +392,61 @@ class NodeProxy(Node):
             name, size, mtime = entry
             entries.append((str(name), int(size), float(mtime)))
         return entries
+
+    @override
+    async def disk_space(self, path: str) -> tuple[int, int]:
+        """``(total, free)`` of the filesystem holding *path* on a REMOTE node.
+
+        The remote half of :meth:`Node.disk_space`: the agent measures the disk the path REALLY
+        lives on, which no other process can answer. NOT cached — free space is a fact of the
+        moment, and a cached figure would tell an operator there is room where there is none.
+        """
+        timeout = 60 if not self.slow_system else 120
+        result = await self.bus.send_to_node_sync({
+            "command": "rpc",
+            "object": "Node",
+            "method": "disk_space",
+            "params": {
+                "path": path
+            }
+        }, node=self.name, timeout=timeout)
+        if not isinstance(result, (list, tuple)) or len(result) != 2:
+            raise ValueError(f"Node '{self.name}' answered disk_space with {result!r}.")
+        total, free = result
+        return int(total), int(free)
+
+    @override
+    async def disk_usage(self) -> list[dict]:
+        """Every FIXED drive of a REMOTE node, each as ``{"drive", "total", "free"}``, TIGHTEST FIRST.
+
+        The remote half of :meth:`Node.disk_usage`: the agent enumerates and measures the drives it
+        really has, which no other process can answer. NOT cached here — free space is a fact of the
+        moment — and the reply is normalised to plain ``{"drive", "total", "free"}`` dicts of ints,
+        so a caller sees one shape whether the node is local or remote. An answer that is not a
+        sequence of such dicts is refused rather than half-read.
+        """
+        timeout = 60 if not self.slow_system else 120
+        result = await self.bus.send_to_node_sync({
+            "command": "rpc",
+            "object": "Node",
+            "method": "disk_usage",
+            "params": {}
+        }, node=self.name, timeout=timeout)
+        if not isinstance(result, (list, tuple)):
+            raise ValueError(f"Node '{self.name}' answered disk_usage with {result!r}.")
+        drives: list[dict] = []
+        for entry in result:
+            if not isinstance(entry, Mapping):
+                continue
+            try:
+                total, free = int(entry["total"]), int(entry["free"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if total <= 0:
+                continue
+            drives.append({"drive": str(entry.get("drive") or ""), "total": total,
+                           "free": max(0, min(free, total))})
+        return drives
 
     @override
     async def create_directory(self, path: str):

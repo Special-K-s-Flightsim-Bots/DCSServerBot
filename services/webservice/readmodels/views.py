@@ -105,10 +105,17 @@ _DIRECTION_WORDS = {"asc": _("ascending"), "desc": _("descending")}
 
 @dataclass(frozen=True, slots=True)
 class Column:
-    """One sortable column: the key in the URL, the label the header shows, and how it compares."""
+    """One sortable column: the key in the URL, the label the header shows, and how it compares.
+
+    ``natural`` is the direction a FIRST click on this column asks for; left empty (the usual case) it
+    is the KIND's own rule (:func:`natural_direction`) — numbers descending, text ascending. A column
+    states its own only when the interesting end of its data is the other one: free space does, since
+    the tightest node is the one that will run out first.
+    """
     key: str
     label: str
     kind: str = TEXT
+    natural: str = ""
 
 
 #: The sortable columns of each table, in the order the table renders them. The keys are the
@@ -129,6 +136,12 @@ TABLE_COLUMNS: dict[str, tuple[Column, ...]] = {
                 Column("mission", _("Mission")), Column("elapsed", _("Elapsed"), NUM),
                 Column("players", _("Players"), NUM)),
     "nodes": (Column("name", _("Node")), Column("state", _("State")),
+              # ASCENDING first: the Storage column's interesting end is the SMALLEST free share (the
+              # tightest node, the one that will run out first), which is the reverse of every other
+              # numeric column's "largest first". The row's own sort key is
+              # ``NodeView.storage_share``, and a row with no cached figure answers
+              # ``NO_STORAGE_SHARE`` — a value above every real share, so it sorts last.
+              Column("storage", _("Storage"), NUM, DEFAULT_DIRECTION),
               Column("instances", _("Instances"), NUM),
               Column("servers", _("Servers"), NUM), Column("players", _("Players"), NUM)),
     "instances": (Column("name", _("Instance")), Column("node", _("Node")), Column("server", _("Server")),
@@ -296,9 +309,16 @@ def _column(table: str, key: str) -> Column:
     raise KeyError(f"{table} has no sortable column {key!r}")
 
 
-def natural_direction(kind: str) -> str:
-    """The direction a NEW column sorts by: numbers descending (the interesting end first), text
-    ascending (A first). One function, so the rule is stated once."""
+def natural_direction(kind: str, asked: str = "") -> str:
+    """The direction a NEW column sorts by: the column's OWN when it states one, else its kind's rule.
+
+    Numbers lead with their largest figure (the interesting end first) and text ascending (A first) —
+    ONE function, so the rule is stated once. ``asked`` is a :class:`Column`'s own declaration, for the
+    rare column whose interesting end is its smallest value; anything that is not a direction is
+    ignored, so a bad declaration cannot widen the vocabulary of ``dir=``.
+    """
+    if asked in SORT_DIRECTIONS:
+        return asked
     return "desc" if kind == NUM else "asc"
 
 
@@ -402,6 +422,10 @@ def _cell(table: str, key: str, row):
         if key == "state":
             # the ONLINE/OFFLINE verdict as a sortable word (the heartbeat's ``node is not None``)
             return "online" if row.online else "offline"
+        if key == "storage":
+            # the TIGHTEST drive's free share, ascending = tightest node first; a row with no cached
+            # figure answers a sentinel above every real share, so it sorts last rather than first
+            return row.storage_share
         if key == "instances":
             return row.instances
         if key == "servers":
@@ -503,12 +527,19 @@ def _cell(table: str, key: str, row):
     raise KeyError(f"no cell for {table}.{key}")
 
 
-def _number(value) -> int:
-    """A numeric cell as an int. ``None`` (an unknown port) is 0 and sorts first ascending."""
+def _number(value) -> int | float:
+    """A numeric cell as a number: an ``int`` when it is whole, a ``float`` when it is not.
+
+    A free-space SHARE is a fraction (``0.05``), so a numeric column cannot always be an ``int`` —
+    truncating a share would make every tight drive compare equal at 0. A whole value still compares
+    as an ``int``, which is what keeps ``9`` before ``10``. ``None`` (an unknown port) is 0 and sorts
+    first ascending.
+    """
     try:
-        return int(value)
+        number = float(value)
     except (TypeError, ValueError):
         return 0
+    return int(number) if number.is_integer() else number
 
 
 def _text(value) -> str:
@@ -660,7 +691,7 @@ def column_link(path: str, table: str, key: str, *, sort: str = DEFAULT_SORT,
     current = normalise_sort(table, sort)
     direction = normalise_direction(direction)
     wanted = opposite_direction(direction) if column.key == current \
-        else natural_direction(column.kind)
+        else natural_direction(column.kind, column.natural)
 
     query: dict[str, str] = dict(params or {})
     query.pop(SORT_PARAM, None)
@@ -674,7 +705,7 @@ def _column_view(path: str, table: str, column: Column, *, sort: str,
                  direction: str, params: Mapping | None) -> ColumnView:
     active = column.key == sort
     wanted = (opposite_direction(direction) if active
-              else natural_direction(column.kind))
+              else natural_direction(column.kind, column.natural))
     if active:
         arrow = "▼" if direction == "desc" else "▲"
         aria = _DIRECTION_WORDS[direction]
