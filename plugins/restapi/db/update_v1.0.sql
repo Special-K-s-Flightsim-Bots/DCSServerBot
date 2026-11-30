@@ -1,4 +1,4 @@
-CREATE MATERIALIZED VIEW mv_serverstats AS
+CREATE MATERIALIZED VIEW IF NOT EXISTS mv_serverstats AS
 SELECT COUNT(DISTINCT p.ucid) AS "totalPlayers",
       ROUND(SUM(EXTRACT(EPOCH FROM(COALESCE(s.hop_off, NOW() AT TIME ZONE 'UTC') - s.hop_on))) / 3600)::INTEGER AS "totalPlaytime",
       ROUND(AVG(EXTRACT(EPOCH FROM(COALESCE(s.hop_off, NOW() AT TIME ZONE 'UTC') - s.hop_on))))::INTEGER AS "avgPlaytime",
