@@ -633,8 +633,11 @@ async def load_series(pool: Any, *, node: str | None = None, server_name: str | 
     row of :data:`LOAD_SCALES`, so the bucket width and count never come from a caller string.
 
     Scope is *node* (one node), *server_name* (one server) or neither (the whole installation).
-    Players are additive across servers: a bucket's figure is the mean of the per-minute sums.
-    Every other column is the mean of its rows. A bucket with no rows carries ``None`` figures —
+    Players and CPU are additive across servers: each server is reduced to one row per minute
+    first, and a bucket's figure is the mean of that minute's sums — the same figure
+    :func:`server_load` hands the Discord report, so the console and ``/serverstats`` cannot
+    disagree. Every other column is the mean of its rows, which for a single server is its own
+    reading. A bucket with no rows carries ``None`` figures —
     never ``0``, which would read as an idle server rather than a missing write.
 
     ``nodes`` is the node roster of the ``nodestats`` table, each with its mean figures over the
@@ -657,15 +660,16 @@ async def load_series(pool: Any, *, node: str | None = None, server_name: str | 
             SELECT generate_series(%(start)s::timestamp, %(end)s::timestamp,
                                    make_interval(secs => %(bucket_seconds)s)) AS bucket
         ),
-        per_minute AS (
+        per_server AS (
             SELECT {_bucket('time')} AS bucket,
-                   time,
-                   SUM(users) AS users,
+                   date_trunc('minute', time) AS minute,
+                   server_name,
+                   AVG(users) AS users,
                    AVG(cpu) AS cpu,
                    AVG(mem_ram) / 1048576 AS mem_ram,
                    AVG(GREATEST(mem_total - mem_ram, 0)) / 1048576 AS mem_paged,
-                   AVG(read_bytes) / 1024 AS read,
-                   AVG(write_bytes) / 1024 AS write,
+                   SUM(read_bytes) / 1024 AS read,
+                   SUM(write_bytes) / 1024 AS write,
                    AVG(bytes_sent) AS sent,
                    AVG(bytes_recv) AS recv,
                    AVG(fps) AS fps,
@@ -674,6 +678,22 @@ async def load_series(pool: Any, *, node: str | None = None, server_name: str | 
             WHERE time >= %(start)s
             AND time < %(end)s + make_interval(secs => %(bucket_seconds)s)
             {scope}
+            GROUP BY 1, 2, 3
+        ),
+        per_minute AS (
+            SELECT bucket,
+                   minute,
+                   SUM(users) AS users,
+                   SUM(cpu) AS cpu,
+                   AVG(mem_ram) AS mem_ram,
+                   AVG(mem_paged) AS mem_paged,
+                   AVG(read) AS read,
+                   AVG(write) AS write,
+                   AVG(sent) AS sent,
+                   AVG(recv) AS recv,
+                   AVG(fps) AS fps,
+                   AVG(ping) AS ping
+            FROM per_server
             GROUP BY 1, 2
         )
         SELECT g.bucket AS time,

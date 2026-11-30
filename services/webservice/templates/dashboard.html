@@ -34,9 +34,10 @@
 {# THE LOAD TAB'S OWN STYLESHEET, on that tab only: the chart's classes are not used anywhere else,
    so every other tab keeps loading exactly the shell's own sheet. #}
 {% block head %}{% if console.tab == 'load' %}<link rel="stylesheet" href="/static/load.css">{% endif %}{% endblock %}
-{# The scope selector applies on change (an enhancement: the Show button stays for a browser that
-   does not run this file). Loaded on the tab that owns the control, on no other. #}
-{% block scripts %}{% if console.tab == 'load' %}<script src="/static/load-scope.js" defer></script>{% endif %}{% endblock %}
+{# The scope selector applies on change, and the big chart reads out the bucket under the pointer
+   (both enhancements: the Show button and the axis labels stay for a browser that runs neither).
+   Loaded on the tab that owns them, on no other. #}
+{% block scripts %}{% if console.tab == 'load' %}<script src="/static/load-scope.js" defer></script><script src="/static/load-chart.js" defer></script>{% endif %}{% endblock %}
 {% block content %}
 
 <div class="page-head">

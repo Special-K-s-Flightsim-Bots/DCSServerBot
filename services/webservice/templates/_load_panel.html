@@ -56,11 +56,24 @@
     <span class="spacer"></span>
     {% if load.legend.on %}<span class="ld-legend"><i class="ld-sw total"></i>{{ _(load.legend.players) }} <i class="ld-sw cpu"></i>{{ _(load.legend.cpu) }}</span>{% endif %}
   </div>
+  {#- THE HOVER READOUT. Every number it prints is computed by `load_chart` (the bucket's x, each
+      series' y, the two figures already formatted in the card's own unit) and shipped ON the chart
+      element as one JSON attribute, so the script positions a crosshair and writes nothing of its
+      own. The rows carry the series' NAMES only where the graph has two different quantities to
+      name; a one-unit graph shows the two figures in the order its meta line lists them, each
+      beside its line's colour. A data attribute rather than an inline <script> block: the console
+      ships no inline script, and `forceescape` is what makes the JSON safe inside the quotes the
+      browser then hands back verbatim. Without the script the chart is exactly as before. #}
   <div class="ld-bd">
+    {#- The two `--ld-a`/`--ld-b` properties are the graph's OWN colours, so the readout's dots and
+        swatches wear the same colours as the lines they describe; the rules that read them are in
+        load.css and fall back to the default pair. #}
+    <div class="ld-plot" data-load-hover="{{ load.chart.hover | tojson | forceescape }}"
+         style="--ld-a: {{ load.chart.series[0].hex }}; --ld-b: {{ load.chart.series[1].hex }}">
     <svg class="ld-svg" viewBox="0 0 {{ load.chart.width }} {{ load.chart.height }}" role="img" aria-label="{{ _(load.card.title) }}">
       <defs><linearGradient id="{{ load.chart.gradient }}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#58a6ff" stop-opacity=".55"></stop>
-        <stop offset="1" stop-color="#58a6ff" stop-opacity=".04"></stop></linearGradient></defs>
+        <stop offset="0" stop-color="{{ load.chart.series[0].hex }}" stop-opacity=".45"></stop>
+        <stop offset="1" stop-color="{{ load.chart.series[0].hex }}" stop-opacity=".04"></stop></linearGradient></defs>
       {% for row in load.chart.grid %}<line x1="{{ row.x1 }}" y1="{{ row.y }}" x2="{{ row.x2 }}" y2="{{ row.y }}" class="ld-grid"></line>
       {% endfor %}
       {% for label in load.chart.axis.left %}<text x="{{ label.x }}" y="{{ label.ty }}" class="ld-axis" text-anchor="end">{{ label.text }}</text>
@@ -69,15 +82,23 @@
       {% endfor %}
       {% for area in load.chart.areas %}<polygon points="{{ area }}" fill="url(#{{ load.chart.gradient }})"></polygon>
       {% endfor %}
-      {% for line in load.chart.players %}<polyline points="{{ line }}" fill="none" class="ld-total"></polyline>
-      {% endfor %}
-      {% for line in load.chart.cpu %}<polyline points="{{ line }}" fill="none" class="ld-cpu"></polyline>
+      {% for line in load.chart.series %}<polyline points="{{ line.points | join(' ') }}" class="ld-{{ line.colour }}{{ ' ld-dash' if line.dash else '' }}"></polyline>
       {% endfor %}
       <line x1="{{ load.chart.now.x }}" y1="{{ load.chart.now.top }}" x2="{{ load.chart.now.x }}" y2="{{ load.chart.now.bottom }}" class="ld-now"></line>
       <text x="{{ load.chart.now.x }}" y="{{ load.chart.now.top }}" class="ld-axis" text-anchor="end">{{ _(load.legend.now) }}</text>
       {% for label in load.chart.x_labels %}<text x="{{ label.x }}" y="{{ label.y }}" class="ld-axis" text-anchor="middle">{{ label.label }}</text>
       {% endfor %}
+      <g class="ld-hover" aria-hidden="true" hidden>
+        <line class="ld-cross" y1="{{ load.chart.hover.box.top }}" y2="{{ load.chart.hover.box.bottom }}"></line>
+        <circle class="ld-dot a" r="3.2" hidden></circle>
+        <circle class="ld-dot b" r="3.2" hidden></circle>
+      </g>
     </svg>
+    <div class="ld-tip" hidden aria-hidden="true"><b class="ld-tip-t"></b>
+      <span class="ld-tip-v a"><i></i>{% if load.chart.hover.labels %}{{ _(load.chart.hover.labels[0]) }} {% endif %}<em></em></span>
+      <span class="ld-tip-v b"><i></i>{% if load.chart.hover.labels %}{{ _(load.chart.hover.labels[1]) }} {% endif %}<em></em></span>
+    </div>
+    </div>
   </div>
 </article>
 {% endif %}
@@ -123,11 +144,22 @@
   <article>
     <div class="ld-hd"><h3>{{ _(mini.title) }}</h3>{% if mini.meta %}<span class="ld-meta">{{ _(mini.meta) }}</span>{% endif %}</div>
     <div class="ld-bd">
+      {#- A card is the big chart drawn smaller: the same box structure, the same grid and axis
+          loops, the same series loop — only the box's pixels, gridline count and time-label count
+          differ, so a pair cannot change colour, scale or shape when it is enlarged. #}
       <svg class="ld-svg" viewBox="0 0 {{ mini.chart.width }} {{ mini.chart.height }}" role="img" aria-label="{{ _(mini.title) }}">
+        <defs><linearGradient id="{{ mini.chart.gradient }}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="{{ mini.chart.series[0].hex }}" stop-opacity=".45"></stop>
+          <stop offset="1" stop-color="{{ mini.chart.series[0].hex }}" stop-opacity=".04"></stop></linearGradient></defs>
         {% for row in mini.chart.grid %}<line x1="{{ row.x1 }}" y1="{{ row.y }}" x2="{{ row.x2 }}" y2="{{ row.y }}" class="ld-grid"></line>
-        <text x="{{ row.x }}" y="{{ row.ty }}" class="ld-axis" text-anchor="end">{{ row.text }}</text>
         {% endfor %}
-        {% for line in mini.chart.series %}<polyline points="{{ line.points | join(' ') }}" fill="none" class="ld-{{ line.colour }}"></polyline>
+        {% for label in mini.chart.axis.left %}<text x="{{ label.x }}" y="{{ label.ty }}" class="ld-axis" text-anchor="end">{{ label.text }}</text>
+        {% endfor %}
+        {% for label in mini.chart.axis.right %}<text x="{{ label.x }}" y="{{ label.ty }}" class="ld-axis">{{ label.text }}</text>
+        {% endfor %}
+        {% for area in mini.chart.areas %}<polygon points="{{ area }}" fill="url(#{{ mini.chart.gradient }})"></polygon>
+        {% endfor %}
+        {% for line in mini.chart.series %}<polyline points="{{ line.points | join(' ') }}" class="ld-{{ line.colour }}{{ ' ld-dash' if line.dash else '' }}"></polyline>
         {% endfor %}
         {% for label in mini.chart.x_labels %}<text x="{{ label.x }}" y="{{ label.y }}" class="ld-axis" text-anchor="middle">{{ label.label }}</text>
         {% endfor %}
