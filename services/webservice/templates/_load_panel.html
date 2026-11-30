@@ -54,7 +54,7 @@
 <article class="ld-card">
   <div class="ld-hd"><h3>{{ _(load.card.title) }}</h3>{% if load.graph != 'players' %}<a class="ld-back" href="{{ load.players_url }}">&larr; {{ _(load.back) }}</a>{% endif %}<span class="ld-meta">{{ say(load.card.meta) }}{% if load.card.series %} · {{ _(load.card.series) }}{% endif %}</span>
     <span class="spacer"></span>
-    {% if load.legend.on %}<span class="ld-legend"><i class="ld-sw total"></i>{{ _(load.legend.players) }} <i class="ld-sw cpu"></i>{{ _(load.legend.cpu) }}</span>{% endif %}
+    {% if load.chart %}<span class="ld-legend">{% for item in load.chart.legend %}<span class="ld-legend-i"><i class="ld-sw" style="background: {{ item.hex }}"></i>{{ _(item.name) }}</span>{% endfor %}</span>{% endif %}
   </div>
   {#- THE HOVER READOUT. Every number it prints is computed by `load_chart` (the bucket's x, each
       series' y, the two figures already formatted in the card's own unit) and shipped ON the chart
@@ -75,6 +75,8 @@
         <stop offset="0" stop-color="{{ load.chart.series[0].hex }}" stop-opacity=".45"></stop>
         <stop offset="1" stop-color="{{ load.chart.series[0].hex }}" stop-opacity=".04"></stop></linearGradient></defs>
       {% for row in load.chart.grid %}<line x1="{{ row.x1 }}" y1="{{ row.y }}" x2="{{ row.x2 }}" y2="{{ row.y }}" class="ld-grid"></line>
+      {% endfor %}
+      {% for edge in load.chart.edges %}<line x1="{{ edge.x }}" y1="{{ edge.y1 }}" x2="{{ edge.x }}" y2="{{ edge.y2 }}" class="ld-edge"></line>
       {% endfor %}
       {% for label in load.chart.axis.left %}<text x="{{ label.x }}" y="{{ label.ty }}" class="ld-axis" text-anchor="end">{{ label.text }}</text>
       {% endfor %}
@@ -152,6 +154,8 @@
           <stop offset="0" stop-color="{{ mini.chart.series[0].hex }}" stop-opacity=".45"></stop>
           <stop offset="1" stop-color="{{ mini.chart.series[0].hex }}" stop-opacity=".04"></stop></linearGradient></defs>
         {% for row in mini.chart.grid %}<line x1="{{ row.x1 }}" y1="{{ row.y }}" x2="{{ row.x2 }}" y2="{{ row.y }}" class="ld-grid"></line>
+        {% endfor %}
+        {% for edge in mini.chart.edges %}<line x1="{{ edge.x }}" y1="{{ edge.y1 }}" x2="{{ edge.x }}" y2="{{ edge.y2 }}" class="ld-edge"></line>
         {% endfor %}
         {% for label in mini.chart.axis.left %}<text x="{{ label.x }}" y="{{ label.ty }}" class="ld-axis" text-anchor="end">{{ label.text }}</text>
         {% endfor %}

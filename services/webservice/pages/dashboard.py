@@ -672,6 +672,16 @@ LOAD_META_NODE = i18n._("{node}, summed \u00b7 last {window} \u00b7 {bucket} buc
 LOAD_META_SERVER = i18n._("{server} \u00b7 last {window} \u00b7 {bucket} buckets")
 LOAD_LEGEND_PLAYERS = i18n._("Players")
 LOAD_LEGEND_CPU = i18n._("CPU %")
+#: Every graph names BOTH its lines, and the name carries the unit — a bare number on an axis with
+#: no word beside it is a figure nobody can read a value off. One string per series, per graph.
+LOAD_LEGEND_FPS = i18n._("FPS")
+LOAD_LEGEND_PING = i18n._("Ping (ms)")
+LOAD_LEGEND_RAM = i18n._("RAM (MB)")
+LOAD_LEGEND_PAGED = i18n._("Paged (MB)")
+LOAD_LEGEND_READ = i18n._("Read (KB/s)")
+LOAD_LEGEND_WRITE = i18n._("Write (KB/s)")
+LOAD_LEGEND_SENT = i18n._("Sent (KB/s)")
+LOAD_LEGEND_RECV = i18n._("Recv (KB/s)")
 LOAD_NOW = i18n._("now")
 
 KPI_PLAYERS = i18n._("Players now")
@@ -698,13 +708,13 @@ STATE_OFFLINE = i18n._("offline")
 MASTER_TAG = i18n._("master")
 
 MINI_FPS = i18n._("FPS / Ping")
-MINI_FPS_META = i18n._("average across instances")
 MINI_MEMORY = i18n._("Memory")
-MINI_MEMORY_META = i18n._("RAM + paged, MB")
 MINI_DISK = i18n._("Disk")
-MINI_DISK_META = i18n._("KB/s read (blue) \u00b7 write (orange)")
 MINI_NETWORK = i18n._("Network")
-MINI_NETWORK_META = i18n._("KB/s sent (blue) \u00b7 recv (green)")
+#: What the four technical graphs show: a mean over the instances that wrote the bucket.
+#: WHAT each line is — and in which unit — is the legend's job, one string per series.
+MINI_FPS_META = MINI_MEMORY_META = MINI_DISK_META = MINI_NETWORK_META = \
+    i18n._("average across instances")
 
 #: The gauges a load row carries, in payload order (the action's own list).
 LOAD_GAUGES = ("players", "cpu", "mem_ram", "mem_paged", "read", "write", "sent", "recv", "fps",
@@ -732,14 +742,19 @@ MAX_SCOPE_TOKEN = 256
 LOAD_GRAPH_CPU_FLOOR = 10.0
 LOAD_GRAPHS: dict[str, dict] = {
     "players": {"title": LOAD_CARD, "meta": None, "right": ("%", LOAD_GRAPH_CPU_FLOOR),
+                "legend": (LOAD_LEGEND_PLAYERS, LOAD_LEGEND_CPU),
                 "series": (("players", 1.0), ("cpu", 1.0)), "colours": ("blue", "orange")},
-    "fps": {"title": MINI_FPS, "meta": MINI_FPS_META,
+    "fps": {"title": MINI_FPS, "meta": MINI_FPS_META, "right": ("ms", 0.0),
+            "legend": (LOAD_LEGEND_FPS, LOAD_LEGEND_PING),
             "series": (("fps", 1.0), ("ping", 1.0)), "colours": ("blue", "red")},
     "memory": {"title": MINI_MEMORY, "meta": MINI_MEMORY_META,
+               "legend": (LOAD_LEGEND_RAM, LOAD_LEGEND_PAGED),
                "series": (("mem_ram", 1.0), ("mem_paged", 1.0)), "colours": ("blue", "orange")},
     "disk": {"title": MINI_DISK, "meta": MINI_DISK_META,
+             "legend": (LOAD_LEGEND_READ, LOAD_LEGEND_WRITE),
              "series": (("read", 1.0), ("write", 1.0)), "colours": ("blue", "orange")},
     "network": {"title": MINI_NETWORK, "meta": MINI_NETWORK_META,
+                "legend": (LOAD_LEGEND_SENT, LOAD_LEGEND_RECV),
                 "series": (("sent", 1 / 1024), ("recv", 1 / 1024)), "colours": ("blue", "green")},
 }
 
@@ -1159,6 +1174,11 @@ def _chart(spec: Mapping, rows: list[Mapping], window: Mapping, box: Mapping) ->
         "box": {"left": left, "right": right_edge, "top": top, "bottom": bottom},
         "tops": (first_max, second_max),
         "grid": grid,
+        # THE AXES THEMSELVES: a rule at each scale the chart carries, so a reader sees where the
+        # numbers are measured from — the left one always, the right one only when a second
+        # quantity has its own scale.
+        "edges": [{"x": left, "y1": top, "y2": bottom}]
+                 + ([{"x": right_edge, "y1": top, "y2": bottom}] if right else []),
         "areas": areas,
         "series": series,
         "x_labels": _x_labels(times, bucket_seconds, left=left, right=right_edge,
@@ -1194,9 +1214,12 @@ def load_chart(rows: list[Mapping], window: Mapping, key: str,
         # positions the crosshair from numbers the module computed and prints nothing it invented;
         # a graph whose two series are one quantity has no names to print and shows the figures in
         # the meta line's own colour order.
+        # THE LEGEND names both lines with the unit each is measured in, for every graph — the
+        # swatch wears the line's own colour and carries the dash where the line does.
+        "legend": [{"name": name, "hex": entry["hex"], "dash": entry["dash"]}
+                   for name, entry in zip(spec["legend"], chart["series"])],
         "hover": {
-            "labels": [LOAD_LEGEND_PLAYERS, LOAD_LEGEND_CPU] if right else [],
-            "colours": [series["hex"] for series in chart["series"]],
+            "labels": list(spec["legend"]),
             "box": {"left": LOAD_CHART_LEFT, "right": LOAD_CHART_RIGHT,
                     "top": LOAD_CHART_TOP, "bottom": LOAD_CHART_BOTTOM},
             "none": NO_VALUE,
@@ -1359,8 +1382,7 @@ def load_view(payload: Mapping | None, *, scale: str, scope: dict, groups: list[
                  "params": {"time": _clock(window.get("end"), 0) or NO_VALUE}},
         "card": {"title": spec["title"], "meta": _meta_sentence(scope, window),
                  "series": spec.get("meta")},
-        "legend": {"on": bool(spec.get("right")), "players": LOAD_LEGEND_PLAYERS,
-                   "cpu": LOAD_LEGEND_CPU, "now": LOAD_NOW},
+        "legend": {"now": LOAD_NOW},
         "kpis": load_kpis(rows, window) if rows else [],
         "chart": load_chart(rows, window, key, graph) if rows else None,
         "nodes": nodes,

@@ -46,13 +46,15 @@
 .ld-bd { padding: 10px 14px; }
 .ld-legend { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
   color: var(--text-3); }
-.ld-sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-.ld-sw.total { background: #58a6ff; }
-.ld-sw.cpu { background: #e8a33d; margin-left: 8px; }
+.ld-sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: none; }
+.ld-legend-i { display: inline-flex; align-items: center; gap: 5px; }
 
 /* ------------------------------------------------------------------ the charts */
 .ld-svg { display: block; width: 100%; height: auto; }
 .ld-grid { stroke: var(--line); stroke-width: 1; }
+/* The rule each scale is measured from: a hair stronger than the gridlines, so the frame of the
+   plot reads as an axis and not as one more gridline. */
+.ld-edge { stroke: var(--text-3); stroke-width: 1; stroke-opacity: .45; }
 .ld-axis { fill: var(--text-3); font-size: 10px; font-family: var(--font-mono); }
 /* A series' colour is its own, at every size: the big chart and the cards paint the same pair
    with the same class, so enlarging a card cannot recolour its lines. The dash is the graph's
