@@ -1047,6 +1047,23 @@ def _load_number(value: Any, *, digits: int = 0) -> str:
     return f"{number:,.{digits}f}"
 
 
+#: A 10px monospace figure is about 6.2px wide. The gap is the 7px a label sits outside the plot's
+#: edge PLUS the white space it must keep to the viewBox edge — a label one pixel from the edge is a
+#: label that clips the moment a font renders a hair wider than this estimate.
+AXIS_CHAR = 6.2
+AXIS_GAP = 14.0
+
+
+def _text_pad(labels) -> float:
+    """The pixels a column of axis labels needs: its WIDEST word plus the gap to the plot.
+
+    The margin has to follow the word, not a constant: a network axis reading ``150,000`` is seven
+    characters where ``20`` is two, and a fixed 40px margin cut the leading digit off every figure
+    on that graph — ``00,000`` under ``50,000`` under ``00,000``.
+    """
+    return AXIS_GAP + AXIS_CHAR * max((len(label) for label in labels), default=1)
+
+
 def _axis_word(value: float) -> str:
     """An axis figure: whole numbers whole, a quarter or half step with the tenth it needs.
 
@@ -1092,7 +1109,7 @@ def _hover_number(value: Any, unit: str = "") -> str:
 
 
 def _hover_rows(times, first, second, *, bucket_seconds: int, first_max: float,
-                second_max: float, unit: str) -> list[dict]:
+                second_max: float, unit: str, box: Mapping) -> list[dict]:
     """One row per bucket for the chart's hover readout: where to draw it and what to print.
 
     ``ya``/``yb`` is each series' own y so the readout can dot the line it describes, and ``None``
@@ -1105,13 +1122,13 @@ def _hover_rows(times, first, second, *, bucket_seconds: int, first_max: float,
         first_value, second_value = first[index], second[index]
         first_number, second_number = _value(first_value), _value(second_value)
         first_y = (None if first_number is None else
-                   _plot_y(first_number, top=LOAD_CHART_TOP, bottom=LOAD_CHART_BOTTOM,
+                   _plot_y(first_number, top=box["top"], bottom=box["bottom"],
                            maximum=first_max))
         second_y = (None if second_number is None else
-                    _plot_y(second_number, top=LOAD_CHART_TOP, bottom=LOAD_CHART_BOTTOM,
+                    _plot_y(second_number, top=box["top"], bottom=box["bottom"],
                             maximum=second_max))
         rows.append({
-            "x": f"{_plot_x(index, count, left=LOAD_CHART_LEFT, right=LOAD_CHART_RIGHT):.1f}",
+            "x": f"{_plot_x(index, count, left=box['left'], right=box['right']):.1f}",
             "t": _clock(times[index], bucket_seconds),
             "a": _hover_number(first_value),
             "b": _hover_number(second_value, unit),
@@ -1146,7 +1163,21 @@ def _chart(spec: Mapping, rows: list[Mapping], window: Mapping, box: Mapping) ->
     else:
         first_max = second_max = _nice_maximum(list(first) + list(second), minimum=1.0)
 
-    left, right_edge = box["left"], box["right"]
+    # THE MARGINS FOLLOW THE WORDS. A label is right-anchored just outside the plot, so a word wider
+    # than the margin is drawn outside the SVG's own viewBox and loses its leading characters. The
+    # plot is therefore inset by what its own axis actually needs — per box, so the card and the big
+    # chart each fit their labels without either changing the other's scale.
+    steps = int(box["steps"])
+    words = []
+    for index in range(steps):
+        fraction = index / (steps - 1)
+        words.append((_axis_word(first_max * fraction),
+                      f"{_axis_word(second_max * fraction)} {right[0]}" if right else ""))
+    left = max(float(box["left"]), _text_pad(word[0] for word in words))
+    right_edge = min(float(box["right"]),
+                     float(box["width"]) - (_text_pad(word[1] for word in words) if right else 0.0))
+    if right_edge - left < 120:  # a plot too narrow to draw: keep the box as it is
+        left, right_edge = float(box["left"]), float(box["right"])
     top, bottom = box["top"], box["bottom"]
     series = []
     areas: list[str] = []
@@ -1160,14 +1191,12 @@ def _chart(spec: Mapping, rows: list[Mapping], window: Mapping, box: Mapping) ->
             # the fill belongs to the FIRST series, exactly as the card's meta line reads it
             areas = _areas(runs, baseline=bottom)
 
-    steps = int(box["steps"])
     grid = []
-    for index in range(steps):
+    for index, (left_word, right_word) in enumerate(words):
         fraction = index / (steps - 1)
         y = bottom - (bottom - top) * fraction
         grid.append({"y": f"{y:.1f}", "ty": f"{y + 3.4:.1f}", "x1": left, "x2": right_edge,
-                     "left": _axis_word(first_max * fraction),
-                     "right": (f"{_axis_word(second_max * fraction)} {right[0]}" if right else "")})
+                     "left": left_word, "right": right_word})
     return {
         "width": box["width"],
         "height": box["height"],
@@ -1209,7 +1238,8 @@ def load_chart(rows: list[Mapping], window: Mapping, key: str,
     chart.update({
         "id": _svg_id(key, graph, "load"),
         "gradient": _svg_id(key, graph, "area"),
-        "now": {"x": LOAD_CHART_RIGHT, "top": LOAD_CHART_TOP, "bottom": LOAD_CHART_BOTTOM},
+        "now": {"x": chart["box"]["right"], "top": chart["box"]["top"],
+                "bottom": chart["box"]["bottom"]},
         # THE HOVER READOUT. The rows travel as one JSON attribute on the chart, so the script
         # positions the crosshair from numbers the module computed and prints nothing it invented;
         # a graph whose two series are one quantity has no names to print and shows the figures in
@@ -1220,12 +1250,11 @@ def load_chart(rows: list[Mapping], window: Mapping, key: str,
                    for name, entry in zip(spec["legend"], chart["series"])],
         "hover": {
             "labels": list(spec["legend"]),
-            "box": {"left": LOAD_CHART_LEFT, "right": LOAD_CHART_RIGHT,
-                    "top": LOAD_CHART_TOP, "bottom": LOAD_CHART_BOTTOM},
+            "box": dict(chart["box"]),
             "none": NO_VALUE,
             "rows": _hover_rows(times, first, second, bucket_seconds=bucket_seconds,
                                 first_max=first_max, second_max=second_max,
-                                unit=right[0] if right else ""),
+                                unit=right[0] if right else "", box=chart["box"]),
         },
     })
     return chart
