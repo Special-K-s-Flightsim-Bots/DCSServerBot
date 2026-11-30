@@ -56,7 +56,10 @@
 .ld-axis { fill: var(--text-3); font-size: 10px; font-family: var(--font-mono); }
 /* A series' colour is its own, at every size: the big chart and the cards paint the same pair
    with the same class, so enlarging a card cannot recolour its lines. The dash is the graph's
-   OWN statement that its second series sits on a second axis. */
+   OWN statement that its second series sits on a second axis.
+   `fill: none` is repeated here AND on the polyline element: an SVG line that is filled at all is
+   filled BLACK, and a browser holding an older copy of this sheet must not be able to raise a wall
+   of black under the curve. Leave both in place. */
 .ld-total { stroke: var(--accent); stroke-width: 1.6; }
 .ld-red { stroke: #f85149; stroke-width: 1.5; fill: none; }
 .ld-orange { stroke: #e8a33d; stroke-width: 1.5; fill: none; }

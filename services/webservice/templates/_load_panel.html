@@ -82,7 +82,7 @@
       {% endfor %}
       {% for area in load.chart.areas %}<polygon points="{{ area }}" fill="url(#{{ load.chart.gradient }})"></polygon>
       {% endfor %}
-      {% for line in load.chart.series %}<polyline points="{{ line.points | join(' ') }}" class="ld-{{ line.colour }}{{ ' ld-dash' if line.dash else '' }}"></polyline>
+      {% for line in load.chart.series %}<polyline points="{{ line.points | join(' ') }}" fill="none" class="ld-{{ line.colour }}{{ ' ld-dash' if line.dash else '' }}"></polyline>
       {% endfor %}
       <line x1="{{ load.chart.now.x }}" y1="{{ load.chart.now.top }}" x2="{{ load.chart.now.x }}" y2="{{ load.chart.now.bottom }}" class="ld-now"></line>
       <text x="{{ load.chart.now.x }}" y="{{ load.chart.now.top }}" class="ld-axis" text-anchor="end">{{ _(load.legend.now) }}</text>
@@ -159,7 +159,7 @@
         {% endfor %}
         {% for area in mini.chart.areas %}<polygon points="{{ area }}" fill="url(#{{ mini.chart.gradient }})"></polygon>
         {% endfor %}
-        {% for line in mini.chart.series %}<polyline points="{{ line.points | join(' ') }}" class="ld-{{ line.colour }}{{ ' ld-dash' if line.dash else '' }}"></polyline>
+        {% for line in mini.chart.series %}<polyline points="{{ line.points | join(' ') }}" fill="none" class="ld-{{ line.colour }}{{ ' ld-dash' if line.dash else '' }}"></polyline>
         {% endfor %}
         {% for label in mini.chart.x_labels %}<text x="{{ label.x }}" y="{{ label.y }}" class="ld-axis" text-anchor="middle">{{ label.label }}</text>
         {% endfor %}
