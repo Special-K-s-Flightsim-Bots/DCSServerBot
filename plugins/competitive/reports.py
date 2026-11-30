@@ -54,7 +54,7 @@ class HighscoreTrueSkill(report.GraphElement):
                     labels.insert(0, name)
                     values.insert(0, float(row['value']))
 
-                self.axes.set_title("PvP Highscore", color='white', fontsize=25)
+                self.axes.set_title("PvP Highscore", color='white', fontsize=16)
                 self.axes.set_xlabel("TrueSkill™️")
 
                 num_bars = len(labels)
