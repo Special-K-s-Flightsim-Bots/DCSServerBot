@@ -1,0 +1,68 @@
+{% extends "site_base.html" %}
+{#-
+  The CO/XO management page. THE INBOX IS THE RECORD: every application this squadron ever received
+  is here, pending first, and the DM a commander may have missed is only a nudge toward it. A decision
+  posts back to this page and lands in the one statement that updates a row still `pending`, so two
+  commanders answering at once cannot decide twice — the second one simply finds nothing to decide.
+-#}
+{% block title %}{% trans %}Manage{% endtrans %} — {{ model.name }} — {{ site.branding.title }}{% endblock %}
+{% block content %}
+<div class="stage-area"><div class="in">
+  <header class="phead">
+    <div>
+      <div class="lbl hot">{% trans %}Squadrons · management{% endtrans %}</div>
+      <h1>{{ model.name }}</h1>
+      <p class="sub">{% trans rank=model.rank %}You command this squadron as {{ rank }}.{% endtrans %}</p>
+    </div>
+    <div class="side"><div class="lbl">{% trans %}Waiting for you{% endtrans %}</div><div class="big">{{ model.pending }}</div></div>
+  </header>
+</div></div>
+<div class="seam"><div class="in"><div class="ticks" aria-hidden="true"></div></div></div>
+
+<main class="in">
+  <a class="back" href="{{ model.back_href }}">{% trans %}The public squadron page{% endtrans %}</a>
+  <section class="sect">
+    <div class="grid">
+      <section class="panel c8">
+        <div class="hd"><h2>{% trans %}Applications{% endtrans %}</h2>
+          <span class="meta">{% trans count=model.pending %}{{ count }} pending{% endtrans %}</span></div>
+        {% if model.rows %}
+        <table class="tbl sq-inbox">
+          <thead><tr><th>{% trans %}Pilot{% endtrans %}</th><th class="hide-sm">{% trans %}Applied{% endtrans %}</th>
+            <th>{% trans %}Message{% endtrans %}</th><th class="r">{% trans %}Decision{% endtrans %}</th></tr></thead>
+          <tbody>
+            {% for row in model.rows %}
+            <tr>
+              <td>{{ row.name }}<div class="note plain">{{ _(row.status) }}</div></td>
+              <td class="mono hide-sm">{{ row.since }}</td>
+              <td><div class="sq-msgtext">{{ row.message }}</div>
+                {% if row.note %}<div class="note plain">{{ row.note }}</div>{% endif %}</td>
+              <td class="r">
+                {% if row.status == "pending" %}
+                <form method="post" action="" class="sq-decide">
+                  <input type="hidden" name="application_id" value="{{ row.id }}">
+                  <button class="btn" type="submit" name="decision" value="approve">{% trans %}Approve{% endtrans %}</button>
+                  <button class="btn quiet" type="submit" name="decision" value="decline">{% trans %}Decline{% endtrans %}</button>
+                </form>
+                {% else %}{{ row.decided }}{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <p class="note plain">{% trans %}Approving puts the pilot on the roster at once. Declining keeps your note on their own page, so their answer is never a silence.{% endtrans %}</p>
+        {% else %}
+        <p class="note plain">{% trans %}No application has been made to this squadron yet.{% endtrans %}</p>
+        {% endif %}
+      </section>
+
+      <aside class="panel c4">
+        <div class="hd"><h2>{% trans %}The squadron{% endtrans %}</h2><span class="meta">{% trans %}applications{% endtrans %}</span></div>
+        <p class="note plain">{% if model.locked %}{% trans %}This squadron is locked: no application is accepted and the public page offers none.{% endtrans %}{% else %}{% trans %}This squadron takes applications; pilots apply from its public page.{% endtrans %}{% endif %}</p>
+        <p class="note plain">{% trans %}Locking a squadron is the same switch as /squadron lock in Discord — one decision, one place to change it.{% endtrans %}</p>
+        <a class="btn" href="{{ model.public_href }}">{% trans %}See the public page{% endtrans %}</a>
+      </aside>
+    </div>
+  </section>
+</main>
+{% endblock %}

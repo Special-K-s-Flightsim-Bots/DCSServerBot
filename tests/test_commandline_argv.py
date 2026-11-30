@@ -117,6 +117,27 @@ def test_every_owned_program_still_parses_its_flags():
             assert data[key] == value, f'{program}: {key}={data[key]!r} != {value!r}'
 
 
+# --- the setup console's switches survive being forwarded to the next program ---------
+
+#: What ``run.sh`` / ``run.cmd`` forward to ``update.py`` after an autoupdate, and what
+#: ``install.sh`` / ``install.cmd`` forward to ``install.py``: run.py's own switches.
+FORWARDED_SETUP_SWITCHES = '--setup --no-web-setup --no-browser'
+
+
+def test_a_launcher_started_program_accepts_the_setup_switches():
+    """A flag run.py owns must not be an argparse error in the program the launcher starts next."""
+    for program in ('update.py', 'install.py'):
+        proc = run_core(argv=f'{program} {FORWARDED_SETUP_SWITCHES}')
+        data = parsed(proc)                     # exit 0, no "unrecognized arguments"
+        assert data['_program'] == program
+        assert data['no_web_setup'] is True, f'{program} dropped --no-web-setup'
+
+
+def test_run_py_still_reads_the_setup_switches_as_its_own():
+    assert parsed(run_core(argv='run.py --no-web-setup'))['no_web_setup'] is True
+    assert parsed(run_core(argv='run.py --setup'))['setup'] is True
+
+
 # --- the whitelist must cover every branch the module actually defines ----------------
 
 def _source_branch_programs():

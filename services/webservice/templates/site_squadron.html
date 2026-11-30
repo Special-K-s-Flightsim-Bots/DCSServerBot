@@ -80,7 +80,28 @@
         </table>
       </section>
 
-      <section class="panel c4">
+      {#- THE JOIN PANEL. One state, one action: the applicant's own answer lives here, so a pilot who
+          never opens Discord still sees what became of their application. A CO or XO of THIS squadron
+          gets the management door instead of a form, never both. -#}
+      <div class="c4 sq-side">
+      <section class="panel">
+        <div class="hd"><h2>{% trans %}Join this squadron{% endtrans %}</h2>
+          <span class="meta">{% if model.join.rank %}{{ model.join.rank }}{% else %}{% trans %}application{% endtrans %}{% endif %}</span></div>
+        <p class="note plain">{{ _(model.join.sentence) }}</p>
+        {% if model.join.state == "pending" and model.join.since %}
+        <p class="note plain">{% trans since=model.join.since %}Applied {{ since }}.{% endtrans %}</p>{% endif %}
+        {% if model.join.note and model.join.state == "declined" %}
+        <blockquote class="note plain">{{ model.join.note }}</blockquote>{% endif %}
+        <div class="sq-join-actions">
+        {% if model.join.action == "apply" %}<a class="btn" href="{{ model.join.apply_href }}">{% trans %}Apply to join{% endtrans %}</a>{% endif %}
+        {% if model.join.action == "withdraw" %}
+        <form method="post" action="{{ model.join.withdraw_href }}"><button class="btn" type="submit">{% trans %}Withdraw application{% endtrans %}</button></form>{% endif %}
+        {% if model.join.action == "manage" %}<a class="btn" href="{{ model.join.manage_href }}">{% trans %}Manage this squadron{% endtrans %}</a>{% endif %}
+        {% if model.join.state == "signed-out" %}<a class="btn" href="{{ model.join.sign_in_href }}">{% trans %}Sign in{% endtrans %}</a>{% endif %}
+        </div>
+      </section>
+
+      <section class="panel">
         <div class="hd"><h2>{% trans %}Where the credits come from{% endtrans %}</h2><span class="meta">{% trans %}campaign points{% endtrans %}</span></div>
         {% if model.has_credits %}
         <ul class="hbars creditbars">
@@ -96,6 +117,7 @@
         <p class="note plain">{% trans %}No campaign credits have been recorded for this squadron yet.{% endtrans %}</p>
         {% endif %}
       </section>
+      </div>
     </div>
 
     <p class="note">{% trans %}Every figure on this page is read from the site's own servers: sorties are flights recorded against this site, and playtime is seated time, not mission time.{% endtrans %}</p>

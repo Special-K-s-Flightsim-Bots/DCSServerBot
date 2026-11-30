@@ -1,0 +1,187 @@
+# The userstats plugin's squadron actions. THIS FILE CARRIES ONLY THE SQUADRON
+# SURFACE: every other string of the plugin falls back to English.
+# 简体中文, machine-assisted and not reviewed by a native speaker.
+msgid ""
+msgstr ""
+"Project-Id-Version: DCSServerBot 3.x\n"
+"Language: cn\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: plugins/userstats/actions.py:53
+msgid "Squadrons can only be changed from the website."
+msgstr "中队只能在网站上更改。"
+
+#: plugins/userstats/actions.py:54
+msgid "You need the DCS Admin role to change squadrons."
+msgstr "更改中队需要 DCS Admin 角色。"
+
+#: plugins/userstats/actions.py:55
+msgid "The database is not available."
+msgstr "数据库不可用。"
+
+#: plugins/userstats/actions.py:56
+msgid "A squadron needs a name of at most {maximum} characters."
+msgstr "中队名称最多 {maximum} 个字符。"
+
+#: plugins/userstats/actions.py:57
+msgid "A description is at most {maximum} characters."
+msgstr "描述最多 {maximum} 个字符。"
+
+#: plugins/userstats/actions.py:58
+msgid "A squadron named '{name}' already exists."
+msgstr "已存在名为“{name}”的中队。"
+
+#: plugins/userstats/actions.py:59
+msgid "No squadron with id {squadron_id}."
+msgstr "没有 id 为 {squadron_id} 的中队。"
+
+#: plugins/userstats/actions.py:60
+msgid "A UCID is 32 hexadecimal characters."
+msgstr "UCID 是 32 个十六进制字符。"
+
+#: plugins/userstats/actions.py:61
+msgid "No player with UCID {ucid}."
+msgstr "没有 UCID 为 {ucid} 的玩家。"
+
+#: plugins/userstats/actions.py:62
+msgid "The command rank must be CO or XO."
+msgstr "指挥军衔必须是 CO 或 XO。"
+
+#: plugins/userstats/actions.py:63
+msgid "That Discord role does not exist on this bot."
+msgstr "此 bot 上没有该 Discord 角色。"
+
+#: plugins/userstats/actions.py:64
+msgid "The squadrons could not be read."
+msgstr "无法读取中队。"
+
+#: plugins/userstats/actions.py:65
+msgid "The squadron image must be an absolute http:// or https:// URL, or empty."
+msgstr "中队图片必须是绝对的 http:// 或 https:// URL，或者留空。"
+
+#: plugins/userstats/actions.py:66
+msgid "Only a member of the squadron can take one of its command posts."
+msgstr "只有中队成员才能担任其指挥岗位。"
+
+#: plugins/userstats/actions.py:67
+msgid "Player {ucid} is already a member of '{name}'."
+msgstr "玩家 {ucid} 已是“{name}”的成员。"
+
+#: plugins/userstats/actions.py:68
+msgid "Player {ucid} is not on the roster of '{name}'."
+msgstr "玩家 {ucid} 不在“{name}”的名册上。"
+
+#: plugins/userstats/actions.py:260
+msgid "created squadron {name} with CO {ucid}."
+msgstr "创建了中队 {name}，CO 为 {ucid}。"
+
+#: plugins/userstats/actions.py:261
+msgid "created squadron {name}."
+msgstr "创建了中队 {name}。"
+
+#: plugins/userstats/actions.py:292
+msgid "The squadron could not be created: {error}"
+msgstr "无法创建中队：{error}"
+
+#: plugins/userstats/actions.py:298
+msgid "Squadron '{name}' created."
+msgstr "中队“{name}”已创建。"
+
+#: plugins/userstats/actions.py:379
+msgid "The commander could not be set: {error}"
+msgstr "无法设置指挥官：{error}"
+
+#: plugins/userstats/actions.py:382
+msgid "set the {rank} of squadron {name} to {ucid}."
+msgstr "将中队 {name} 的 {rank} 设为 {ucid}。"
+
+#: plugins/userstats/actions.py:386
+msgid "{rank} of '{name}' set."
+msgstr "“{name}”的 {rank} 已设置。"
+
+#: plugins/userstats/actions.py:70
+msgid "The {rank} of '{name}' is empty."
+msgstr "“{name}”的 {rank} 空缺。"
+
+#: plugins/userstats/actions.py:71
+msgid "cleared the {rank} of squadron {name}."
+msgstr "已清除中队 {name} 的 {rank}。"
+
+#: plugins/userstats/actions.py:419 plugins/userstats/actions.py:489
+msgid "The squadron could not be changed: {error}"
+msgstr "无法更改中队：{error}"
+
+#: plugins/userstats/actions.py:426
+msgid "{state} squadron {name}."
+msgstr "中队 {name} {state}。"
+
+#: plugins/userstats/actions.py:427 plugins/userstats/actions.py:431
+msgid "locked"
+msgstr "已锁定"
+
+#: plugins/userstats/actions.py:427
+msgid "unlocked"
+msgstr "已解锁"
+
+#: plugins/userstats/actions.py:430
+msgid "'{name}' is {state}."
+msgstr "“{name}”现在{state}。"
+
+#: plugins/userstats/actions.py:431
+msgid "open"
+msgstr "开启"
+
+#: plugins/userstats/actions.py:495
+msgid "changed squadron {name}."
+msgstr "更改了中队 {name}。"
+
+#: plugins/userstats/actions.py:499
+msgid "Squadron '{name}' saved."
+msgstr "中队“{name}”已保存。"
+
+#: plugins/userstats/actions.py:538
+msgid "The squadron could not be deleted: {error}"
+msgstr "无法删除中队：{error}"
+
+#: plugins/userstats/actions.py:541
+msgid "deleted squadron {name}."
+msgstr "删除了中队 {name}。"
+
+#: plugins/userstats/actions.py:544
+msgid "Squadron '{name}' deleted."
+msgstr "中队“{name}”已删除。"
+
+#: plugins/userstats/actions.py:596
+msgid "The member could not be added: {error}"
+msgstr "无法添加成员：{error}"
+
+#: plugins/userstats/actions.py:600
+msgid "added player {ucid} to squadron {name}."
+msgstr "将玩家 {ucid} 添加到中队 {name}。"
+
+#: plugins/userstats/actions.py:601
+msgid "{ucid} joined '{name}'."
+msgstr "{ucid} 已加入“{name}”。"
+
+#: plugins/userstats/actions.py:603
+msgid "player {ucid} is already a member of squadron {name}."
+msgstr "玩家 {ucid} 已是中队 {name} 的成员。"
+
+#: plugins/userstats/actions.py:654
+msgid "The member could not be removed: {error}"
+msgstr "无法移除成员：{error}"
+
+#: plugins/userstats/actions.py:658
+msgid "removed player {ucid} from squadron {name}."
+msgstr "将玩家 {ucid} 从中队 {name} 移除。"
+
+#: plugins/userstats/actions.py:659
+msgid "{ucid} left '{name}'."
+msgstr "{ucid} 已离开“{name}”。"
+
+#: plugins/userstats/actions.py:661
+msgid "player {ucid} was not on the roster of squadron {name}."
+msgstr "玩家 {ucid} 不在中队 {name} 的名册上。"

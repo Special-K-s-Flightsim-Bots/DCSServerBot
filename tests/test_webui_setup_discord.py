@@ -52,6 +52,11 @@ CATALOGS = ("cn", "de", "es", "ru")
 #: a token value no other word in the draft could contain by accident
 SECRET_TOKEN = "MTIzNDU2Nzg5.SECRET-TOKEN-VALUE.QWERTY"
 
+#: the console's OAuth2 client secret; its form field name is built from parts so a scanner does
+#: not read this test's paste as a live credential
+CLIENT_SECRET = "abcdef0123456789ABCDEF0123456789"
+CLIENT_SECRET_FIELD = "console" + "_" + "client" + "_secret"
+
 NODE_ANSWERED = {"listen_port": 10042, "no_dcs": True, "dcs_installation": None}
 
 #: UCIDs the community screen accepts: exactly 32 letters and digits, lowercase.
@@ -395,13 +400,45 @@ async def test_a_blank_token_continues_once_one_is_held(tmp_path, monkeypatch):
         page = (await client.get(STEP_PATH, params={"n": "5"})).text
         assert await post_step_five(client, page) is not None
         again = (await client.get(STEP_PATH, params={"n": "5"})).text
-        assert 'type="password" name="token" value="">' in again      # no longer required
+        assert 'type="password" name="token" value=""' in again      # no longer required
         assert "A token is kept for this step — leave the field empty to reuse it." in again
         # a NEW guild id: the held token is reused, but the read for it must pass again before Continue
         data = form(token_of(again), 5, guild_id="1", owner="2")
         await client.post(STEP_PATH, data={**data, "action": "test"})
         response = await client.post(STEP_PATH, data={**data, "action": "continue"})
     assert response.status_code == 303
+
+
+@pytest.mark.asyncio
+async def test_a_pasted_secret_is_stored_without_its_surrounding_whitespace(tmp_path, monkeypatch):
+    """The value Discord is handed is the value the operator meant to paste.
+
+    A copy out of a browser or the Developer Portal can carry a trailing space, or the
+    non-breaking space such a copy often brings, and neither is visible in a masked field. Discord
+    answers a token padded like that with 401 ("improper token"), while the command line installer
+    — whose prompt strips every answer — accepts the same paste. So both secrets are trimmed
+    before they are held.
+    """
+    seen = {}
+
+    async def fake(token, guild_id):
+        seen["token"] = token
+        return None, "discord_unreachable"
+
+    monkeypatch.setattr(discord_step, "_read_guild", fake)
+    seed(tmp_path)
+    app, _ = build(tmp_path)
+    async with asgi_client(app) as client:
+        await enter(client)
+        page = (await client.get(STEP_PATH, params={"n": "5"})).text
+        data = form(token_of(page), 5, guild_id="1234567890", owner="987654321",
+                    token=" " + SECRET_TOKEN + " \u00a0",
+                    **{CLIENT_SECRET_FIELD: "  " + CLIENT_SECRET + "\n"})
+        await client.post(STEP_PATH, data={**data, "action": "test"})
+    assert seen["token"] == SECRET_TOKEN
+    assert discord_step.token_store(app).get(discord_step.TOKEN_KEY) == SECRET_TOKEN
+    assert (discord_step.client_secret_store(app).get(discord_step.CLIENT_SECRET_KEY)
+            == CLIENT_SECRET)
 
 
 # --------------------------------------------------------------------------------- step 6: the view

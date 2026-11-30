@@ -6,13 +6,14 @@ from contextlib import suppress
 from core import (Server, Report, Status, ReportEnv, Player, Member, DataObjectFactory, utils, get_translation, Side,
                   ServiceRegistry)
 from core.actions import ActionContext, call_action
-from core.utils.discord import PagedSelectView
+from core.utils.discord import PagedSelectView, SELECT_LIMIT, select_pages
 from core.utils.presets import (REFUSAL_NO_PICK, REFUSAL_UNKNOWN_FILE, REFUSAL_UNKNOWN_PRESET,
                                 PresetResolution, list_preset_files, preset_file_label, preset_names_of,
                                 preset_option_value, read_node_presets, resolve_picked_values)
 from datetime import datetime, timezone
 from discord import SelectOption, ButtonStyle, app_commands
 from discord.ui import View, Select, Button, Modal, TextInput
+from functools import partial
 from io import StringIO
 from ruamel.yaml import YAML
 from services.bot import DCSServerBot, BotService
@@ -22,6 +23,33 @@ from services.servicebus import ServiceBus
 
 WARNING_ICON = "https://github.com/Special-K-s-Flightsim-Bots/DCSServerBot/blob/master/images/warning.png?raw=true"
 _ = get_translation(__name__.split('.')[1])
+
+
+def paged_row(*, page: int, pages: int, row: int, on_prev, on_next) -> list[Button]:
+    """The ◀ / ``page n/m`` / ▶ row an embedded select draws when its data spans several pages.
+
+    The labels and glyphs are :class:`core.utils.discord.PagedSelectView`'s own, so an embedded
+    select pages like the shared pick prompt does. The status button is disabled: it only states the
+    page. The caller paints ONE page of options and re-paints on a press — Discord's per-page
+    ``max_values`` cannot express a bound over the pages, so a single-value pick replaces the tick
+    before it instead.
+    """
+    async def status_only(interaction: discord.Interaction):
+        return None
+
+    previous = Button(label='◀', style=ButtonStyle.secondary, row=row, disabled=page <= 0)
+    previous.callback = on_prev
+    status = Button(label=f'page {page + 1}/{pages}', style=ButtonStyle.secondary, row=row,
+                    disabled=True)
+    status.callback = status_only
+    following = Button(label='▶', style=ButtonStyle.secondary, row=row, disabled=page >= pages - 1)
+    following.callback = on_next
+    return [previous, status, following]
+
+
+def page_count(length: int) -> int:
+    """The number of :data:`SELECT_LIMIT`-sized pages *length* items need; always at least one."""
+    return max(1, -(-length // SELECT_LIMIT))
 
 
 def ban_targets(member, servers: dict, admin_roles=None) -> list[str]:
@@ -44,49 +72,66 @@ class ServerView(View):
         self.server: Server = server
         self.env: ReportEnv | None = None
         self.modify_mission = True
+        #: The page of the mission pick. It survives a re-render and is clamped to the list that
+        #: render then draws, so an action taken on page 3 keeps the operator on page 3.
+        self.mission_page = 0
+
+    def draw_missions(self, missions: list[str]) -> None:
+        """Draw the mission switch, one page of at most :data:`SELECT_LIMIT` options.
+
+        The option VALUE is the mission's index in the FULL list, so a page only changes which
+        missions are painted; :meth:`load_mission` loads the index it carries.
+        """
+        if len(missions) < 2:
+            return
+        pages = page_count(len(missions))
+        self.mission_page = max(0, min(self.mission_page, pages - 1))
+        start = self.mission_page * SELECT_LIMIT
+        select: Select = Select(placeholder="Select another mission", row=0, options=[
+            SelectOption(label=os.path.basename(x)[:-4], value=str(idx))
+            for idx, x in enumerate(missions[start:start + SELECT_LIMIT], start=start)
+        ])
+        select.callback = self.load_mission
+        self.add_item(select)
+        if pages > 1:
+            for item in paged_row(page=self.mission_page, pages=pages, row=1,
+                                  on_prev=partial(self.turn_mission_page, delta=-1),
+                                  on_next=partial(self.turn_mission_page, delta=1)):
+                self.add_item(item)
+
+    async def turn_mission_page(self, interaction: discord.Interaction, delta: int):
+        """Turn the mission pick's page in place; the re-render keeps the page it turned to."""
+        self.mission_page += delta
+        await interaction.response.defer()
+        await self.render(interaction)
+        await interaction.edit_original_response(embed=self.env.embed, view=self)
 
     async def render(self, interaction: discord.Interaction) -> discord.Embed:
         report = Report(interaction.client, 'mission', 'serverStatus.json')
         self.env = await report.render(server=self.server)
         self.clear_items()
-        missions = (await self.server.getMissionList())[:25]
-        if len(missions) > 1:
-            select: Select = Select(placeholder="Select another mission", options=[
-                SelectOption(label=os.path.basename(x)[:-4], value=str(idx))
-                for idx, x in enumerate(missions)
-                if idx <= 25
-            ])
-            select.callback = self.load_mission
-            self.add_item(select)
-#        presets = self.get_presets()
-#        if presets:
-#            select: Select = Select(placeholder="Select a preset", options=[
-#                SelectOption(label=x, value=str(idx))
-#                for idx, x in enumerate(self.get_presets())
-#                if idx <= 25
-#            ])
-#            select.callback = self.change_preset
-#            self.add_item(select)
+        missions = await self.server.getMissionList() or []
+        self.draw_missions(missions)
         if self.server.status in [Status.PAUSED, Status.STOPPED]:
-            button: Button = Button(style=ButtonStyle.primary, emoji='▶️')
+            button: Button = Button(style=ButtonStyle.primary, emoji='▶️', row=2)
             button.callback = self.run
             self.add_item(button)
         elif self.server.status == Status.RUNNING:
-            button: Button = Button(style=ButtonStyle.primary, emoji='⏸️')
+            button: Button = Button(style=ButtonStyle.primary, emoji='⏸️', row=2)
             button.callback = self.pause
             self.add_item(button)
         if self.server.status in [Status.RUNNING, Status.PAUSED]:
-            button: Button = Button(style=ButtonStyle.primary, emoji='⏹️')
+            button: Button = Button(style=ButtonStyle.primary, emoji='⏹️', row=2)
             button.callback = self.stop_server
             self.add_item(button)
-            button: Button = Button(style=ButtonStyle.primary, emoji='🔁')
+            button: Button = Button(style=ButtonStyle.primary, emoji='🔁', row=2)
             button.callback = self.reload
             self.add_item(button)
         button: Button = Button(style=ButtonStyle.primary if self.modify_mission else ButtonStyle.gray,
-                                emoji='⛅' if self.modify_mission else '🚫')
+                                emoji='⛅' if self.modify_mission else '🚫', row=2)
         button.callback = self.toggle_modify
         self.add_item(button)
-        button: Button = Button(label='Quit', style=ButtonStyle.red)
+        button: Button = Button(label='Quit', style=ButtonStyle.red, row=3)
         button.callback = self.quit
         self.add_item(button)
         return self.env.embed
@@ -157,32 +202,20 @@ class ServerView(View):
         self.stop()
 
 
-class PresetView(View):
-    def __init__(self, options: list[discord.SelectOption], multi: bool = True):
-        super().__init__()
-        select: Select = cast(Select, self.children[0])
-        select.options = options
-        if multi:
-            select.max_values = min(10, len(options))
-        else:
-            select.max_values = 1
-        self.result: list[str] | None = None
+class PresetView(PagedSelectView):
+    """The fog-animation preset pick: every manual fog preset, paged like the shared pick.
 
-    @discord.ui.select(placeholder="Select the preset(s) you want to apply")
-    async def callback(self, interaction: discord.Interaction, select: Select):
-        self.result = select.values
-        await interaction.response.defer()
+    A page holds at most :data:`core.utils.discord.SELECT_LIMIT` presets and is painted again when it
+    comes back, so a preset past the first 25 is choosable. ``multi`` bounds ONE page (Discord's own
+    rule); a single-value pick keeps only the LAST tick, so a pick that looked at another page still
+    answers ONE preset. ``result`` is ``None`` until OK and the picked values in list order after.
+    """
 
-    @discord.ui.button(label='OK', style=ButtonStyle.green)
-    async def ok(self, interaction: discord.Interaction, _: Button):
-        await interaction.response.defer()
-        self.stop()
-
-    @discord.ui.button(label='Cancel', style=ButtonStyle.red)
-    async def cancel(self, interaction: discord.Interaction, _: Button):
-        await interaction.response.defer()
-        self.result = None
-        self.stop()
+    def __init__(self, options: list[SelectOption], multi: bool = True):
+        super().__init__(pages=select_pages(options),
+                         placeholder=_("Select the preset(s) you want to apply"),
+                         min_values=1,
+                         max_values=min(10, len(options)) if multi else 1)
 
 
 #: The most presets ONE pick may tick. A paged select bounds what a PAGE accepts, so the total is

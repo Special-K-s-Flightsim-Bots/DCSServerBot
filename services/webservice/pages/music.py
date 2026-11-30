@@ -69,6 +69,7 @@ from core.action_results import ActionResult
 from core.actions import ActionContext, action_available, audit_action, call_action, read_action
 
 from .. import i18n, mount, permissions, readmodels, session
+from ..notices import store_notice
 from ..registry import NavItem
 from . import actions as actions_page
 from . import dashboard as dashboard_page
@@ -519,19 +520,8 @@ def _write_context(request: Request) -> ActionContext:
 
 
 def _notice(request: Request, message: str, *, ok: bool, audit: str = "") -> None:
-    """Store the one-shot notice of a write, in the shape ``pages/actions.pop_notice`` validates."""
-    from core.actions import AUDIT_NOT_RECORDED
-
-    text = _text(message)
-    if len(text) > actions_page.NOTICE_MAX_CHARS:
-        text = text[:actions_page.NOTICE_MAX_CHARS - 1] + "…"
-    try:
-        request.session[actions_page.NOTICE_KEY] = {
-            "message": text, "ok": bool(ok), "audit": audit,
-            "audit_warning": audit == AUDIT_NOT_RECORDED, "action": "",
-            "revert": "", "revert_omitted": "", "refusal": False,
-        }
-    except (AssertionError, KeyError):      # pragma: no cover - a request with no session
+    """Store the one-shot notice of a write — the console's ONE shape (:func:`notices.store_notice`)."""
+    if not store_notice(request, _text(message), ok=ok, audit=audit):
         log.debug("Music pages: no session to carry a notice.")
 
 
@@ -1610,12 +1600,12 @@ def nav_items() -> tuple:
 
     The entry is advertised only while the music feature exists in this process: its read action
     (``get_music_radios``) is registered. A website process without the music plugin, or with its
-    service unregistered, therefore offers no Media › Music entry — the page itself stays reachable
+    service unregistered, therefore offers no Data › Music entry — the page itself stays reachable
     and states that the feature is unavailable.
     """
     declare()
     return (NavItem(label=NAV_LABEL, url=MUSIC_PATH, capability=CAPABILITY_VIEW,
-                    group="Media", glyph="note",
+                    group="Data", glyph="note",
                     available=lambda: _ready("get_music_radios")),)
 
 

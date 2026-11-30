@@ -186,9 +186,28 @@ SERVER_FILTER = "server_name = ANY(%(servers)s::text[])"
 
 #: A public function's statement that legitimately carries no site filter, with the reason the
 #: ratchet reports instead of failing. Keyed by function name, then by a substring of the statement.
+#: Why an application statement carries no server filter: a squadron is not a server's figure, and
+#: the squadron it belongs to is resolved through :func:`squadron_detail` — ``None`` for one this site
+#: does not carry — before any of these run.
+SQUADRON_APPLICATION_REASON = (
+    "a squadron application belongs to a squadron and a pilot, not to a server: the squadron is "
+    "resolved through squadron_detail, which answers None for a squadron this site does not carry")
+
 EXEMPT_STATEMENTS: dict[str, tuple[tuple[str, str], ...]] = {
     "squadrons": (("to_regclass",
                    "a catalog probe: a table exists per database, not per site"),),
+    "squadron_application_mine": (("FROM squadron_applications", SQUADRON_APPLICATION_REASON),),
+    "squadron_command": (("FROM squadrons", SQUADRON_APPLICATION_REASON),),
+    "squadron_commanders_ucids": (("FROM squadrons", SQUADRON_APPLICATION_REASON),),
+    "discord_id_for_ucid": (("FROM players", SQUADRON_APPLICATION_REASON),),
+    "player_name": (("FROM players",
+                     "a pilot's name is a players row, not a server's figure: it is read to say "
+                     "who applied to a squadron"),),
+    "squadron_application_inbox": (("FROM squadron_applications", SQUADRON_APPLICATION_REASON),),
+    "squadrons_commanded": (("FROM squadrons", SQUADRON_APPLICATION_REASON),),
+    "apply_to_squadron": (("INSERT INTO squadron_applications", SQUADRON_APPLICATION_REASON),),
+    "withdraw_application": (("UPDATE squadron_applications", SQUADRON_APPLICATION_REASON),),
+    "decide_application": (("UPDATE squadron_applications", SQUADRON_APPLICATION_REASON),),
     "squadron_detail": (("to_regclass",
                          "a catalog probe: a table exists per database, not per site"),),
     "pilot_profile": (
@@ -1672,6 +1691,9 @@ async def pilot_search(site: Any, pool: Any, query: str, offset: Any = 0) -> dic
 
 #: The site's pilot set, read off the key view: ``mv_site_pilots`` holds one row per (server, pilot)
 #: built from the same join, so the scoped DISTINCT over it is the identical set of pilots.
+#: Both joins are LEFT so a squadron with no members, or whose members never flew here, is still a
+#: row: ``members`` is the roster size and ``active_members`` the flown-here subset. A COUNT over a
+#: NULL side is 0, which is the honest figure for each.
 _SQUADRON_SQL = f"""
 WITH site_players AS (
     SELECT DISTINCT player_ucid
@@ -1679,10 +1701,11 @@ WITH site_players AS (
      WHERE {SERVER_FILTER}
 )
 SELECT sq.id, sq.name, sq.description, sq.image_url,
-       COUNT(DISTINCT sp.player_ucid) AS members
+       COUNT(DISTINCT sm.player_ucid) AS members,
+       COUNT(DISTINCT sp.player_ucid) AS active_members
   FROM squadrons sq
-  JOIN squadron_members sm ON sm.squadron_id = sq.id
-  JOIN site_players sp ON sp.player_ucid = sm.player_ucid
+  LEFT JOIN squadron_members sm ON sm.squadron_id = sq.id
+  LEFT JOIN site_players sp ON sp.player_ucid = sm.player_ucid
  GROUP BY sq.id, sq.name, sq.description, sq.image_url
  ORDER BY LOWER(sq.name), sq.id
 """
@@ -1739,12 +1762,14 @@ def _combined_rating(row: dict, beta: float) -> float | None:
 
 
 async def squadrons(site: Any, pool: Any) -> list[dict]:
-    """The site's squadrons: member count, campaign points, and the combined rating.
+    """The site's squadrons: roster size, active member count, campaign points, and the rating.
 
-    A squadron is on the site when at least one of its members has flown on one of the site's
-    servers; ``members`` counts only those members. ``campaign_points`` sums the ``credits`` rows
-    whose campaign is joined to the site through ``campaigns_servers``. The combined rating is read
-    from ``trueskill`` only while ``plugins.competitive`` is loaded (its table exists) and is NOT
+    Every squadron in the database is listed, flown or not: a squadron with no members, or whose
+    members have never flown on one of the site's servers, is still a row. ``members`` is the
+    squadron's roster size (``COUNT(DISTINCT sm.player_ucid)``), while ``active_members`` counts
+    only the members who have flown here. ``campaign_points`` sums the ``credits`` rows whose
+    campaign is joined to the site through ``campaigns_servers``. The combined rating is read from
+    ``trueskill`` only while ``plugins.competitive`` is loaded (its table exists) and is NOT
     site-scoped — TrueSkill holds one rating per pilot UCID and has no server column, so every site
     reports the same value for the same squadron. ``rating`` is ``None`` when competitive is not
     loaded or no member is rated, and ``rating_available`` states which of the two it is.
@@ -1779,6 +1804,7 @@ async def squadrons(site: Any, pool: Any) -> list[dict]:
         "description": row.get("description") or "",
         "image_url": row.get("image_url") or "",
         "members": _number(row.get("members")),
+        "active_members": _number(row.get("active_members")),
         "campaign_points": points.get(int(row.get("id")), 0),
         "rating": ratings.get(int(row.get("id"))),
         "rating_available": competitive,
@@ -1851,9 +1877,9 @@ def _kd(kills: Any, deaths: Any) -> float | None:
 async def squadron_detail(site: Any, pool: Any, squadron_id: Any) -> dict | None:
     """One squadron of the site: its :func:`squadrons` row, its roster and its credit split.
 
-    ``None`` — never an empty page — when the id is not a squadron THIS site carries: the row is
-    looked up in :func:`squadrons`' own answer, so a squadron with no member who flew on the site's
-    servers is not served here at all. ``None`` too when the database has no squadron tables (the
+    ``None`` — never an empty page — when the id is not a squadron :func:`squadrons` lists: the row
+    is looked up in that answer, so a squadron with no members, or with no member who flew here, is
+    still served (its roster is empty). ``None`` too when the database has no squadron tables (the
     CreditSystem plugin is not loaded): the vocabulary does not exist, so no page can describe it.
 
     ``rank`` and ``total`` are the list page's own order (campaign points, descending), read off the
@@ -3359,3 +3385,250 @@ async def trap_sheet(site: Any, pool: Any, trap_id: Any, ucid: Any) -> bytes | N
     sheet = row.get("sheet")
     return bytes(sheet) if isinstance(sheet, (bytes, bytearray, memoryview)) else None
 
+
+
+# ---------------------------------------------------------------- squadron applications
+#
+# An application is NOT a server-scoped figure: it belongs to a squadron and to one pilot, and the
+# squadron is resolved through :func:`squadron_detail`, which already answers ``None`` for a squadron
+# this site does not carry. That resolution is the scope, so these statements carry no
+# ``SERVER_FILTER`` — see EXEMPT_STATEMENTS, which states the same reason.
+
+_SQUADRON_APPLICATION_MINE_SQL = """
+SELECT a.id AS id, a.status AS status, a.message AS message, a.created_at AS created_at,
+       a.decided_at AS decided_at, a.decision_note AS decision_note, a.decided_by_ucid AS decided_by
+  FROM squadron_applications a
+ WHERE a.squadron_id = %(squadron_id)s
+   AND a.player_ucid = ANY(%(ucids)s::text[])
+ ORDER BY a.created_at DESC
+ LIMIT 1
+"""
+
+_SQUADRON_INBOX_SQL = """
+SELECT a.id AS id, a.player_ucid AS ucid, p.name AS name, a.message AS message,
+       a.status AS status, a.created_at AS created_at, a.decided_at AS decided_at,
+       a.decision_note AS decision_note, a.decided_by_ucid AS decided_by
+  FROM squadron_applications a
+  LEFT JOIN players p ON p.ucid = a.player_ucid
+ WHERE a.squadron_id = %(squadron_id)s
+ ORDER BY (a.status = 'pending') DESC, a.created_at DESC
+ LIMIT 200
+"""
+
+_SQUADRON_COMMAND_SQL = """
+SELECT s.co_ucid AS co, s.xo_ucid AS xo, s.name AS name, s.locked AS locked, s.role AS role
+  FROM squadrons s
+ WHERE s.id = %(squadron_id)s
+"""
+
+_SQUADRON_COMMANDED_SQL = """
+SELECT s.id AS id
+  FROM squadrons s
+ WHERE s.co_ucid = ANY(%(ucids)s::text[])
+    OR s.xo_ucid = ANY(%(ucids)s::text[])
+ ORDER BY s.name
+"""
+
+_SQUADRON_APPLY_SQL = """
+INSERT INTO squadron_applications (squadron_id, player_ucid, message)
+VALUES (%(squadron_id)s, %(ucid)s, %(message)s)
+ON CONFLICT (squadron_id, player_ucid) WHERE status = 'pending' DO NOTHING
+RETURNING id
+"""
+
+_SQUADRON_WITHDRAW_SQL = """
+UPDATE squadron_applications
+   SET status = 'withdrawn', decided_at = (NOW() AT TIME ZONE 'UTC')
+ WHERE squadron_id = %(squadron_id)s
+   AND player_ucid = ANY(%(ucids)s::text[])
+   AND status = 'pending'
+RETURNING id
+"""
+
+_SQUADRON_DECIDE_SQL = """
+UPDATE squadron_applications
+   SET status = CASE WHEN %(approve)s THEN 'approved' ELSE 'declined' END,
+       decided_at = (NOW() AT TIME ZONE 'UTC'),
+       decided_by_ucid = %(ucid)s,
+       decision_note = %(note)s,
+       decided_via = %(via)s
+ WHERE id = %(application_id)s
+   AND squadron_id = %(squadron_id)s
+   AND status = 'pending'
+RETURNING id, player_ucid AS ucid, status, decision_note
+"""
+
+_SQUADRON_JOIN_SQL = """
+INSERT INTO squadron_members (squadron_id, player_ucid)
+VALUES (%(squadron_id)s, %(ucid)s)
+ON CONFLICT (squadron_id, player_ucid) DO NOTHING
+"""
+
+
+def _viewer_ucids(value: Any) -> list[str]:
+    """The viewer's UCIDs as the array every statement binds — one entry per linked pilot."""
+    return [str(entry) for entry in (value or ()) if str(entry or "").strip()]
+
+
+async def squadron_application_mine(pool: Any, squadron_id: Any, ucids: Any) -> dict | None:
+    """The viewer's newest application to *squadron_id*, whatever became of it, or ``None``.
+
+    Newest first, one row: a pilot may have an older declined answer and a pending application now,
+    and the live one is the one the page must show.
+    """
+    owners = _viewer_ucids(ucids)
+    if not owners:
+        return None
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, "squadron_applications"):
+            return None
+        rows = await _fetch_all(conn, _SQUADRON_APPLICATION_MINE_SQL,
+                                {"squadron_id": int(squadron_id), "ucids": owners})
+    return rows[0] if rows else None
+
+
+async def squadron_command(pool: Any, squadron_id: Any, ucids: Any) -> dict | None:
+    """The squadron's command row plus the viewer's own rank in it: ``'CO'``, ``'XO'`` or ``None``.
+
+    One question, one answer: the management page and every decision route ask this, so a viewer who
+    is not a commander can never reach a decision by a second path.
+    """
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, "squadrons"):
+            return None
+        rows = await _fetch_all(conn, _SQUADRON_COMMAND_SQL, {"squadron_id": int(squadron_id)})
+    if not rows:
+        return None
+    entry = dict(rows[0])
+    owners = set(_viewer_ucids(ucids))
+    entry["rank"] = ("CO" if str(entry.get("co") or "") in owners
+                     else "XO" if str(entry.get("xo") or "") in owners
+                     else None)
+    return entry
+
+
+async def squadron_application_inbox(pool: Any, squadron_id: Any) -> list[dict]:
+    """Every application to one squadron: the pending ones first, then the decided history."""
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, "squadron_applications"):
+            return []
+        rows = await _fetch_all(conn, _SQUADRON_INBOX_SQL, {"squadron_id": int(squadron_id)})
+    return [dict(row) for row in rows]
+
+
+async def squadrons_commanded(pool: Any, ucids: Any) -> list[int]:
+    """The ids of the squadrons this viewer commands — the door to the management pages."""
+    owners = _viewer_ucids(ucids)
+    if not owners:
+        return []
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, "squadrons"):
+            return []
+        rows = await _fetch_all(conn, _SQUADRON_COMMANDED_SQL, {"ucids": owners})
+    return [int(row.get("id") or 0) for row in rows if row.get("id")]
+
+
+async def apply_to_squadron(pool: Any, squadron_id: Any, ucid: Any, message: str) -> int | None:
+    """Record an application and answer its id, or ``None`` when one is already pending."""
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _SQUADRON_APPLY_SQL,
+                                {"squadron_id": int(squadron_id), "ucid": str(ucid),
+                                 "message": (message or "").strip() or None})
+    return int(rows[0]["id"]) if rows else None
+
+
+async def withdraw_application(pool: Any, squadron_id: Any, ucids: Any) -> bool:
+    """Take back the viewer's pending application; ``False`` when there was none to take back."""
+    owners = _viewer_ucids(ucids)
+    if not owners:
+        return False
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _SQUADRON_WITHDRAW_SQL,
+                                {"squadron_id": int(squadron_id), "ucids": owners})
+    return bool(rows)
+
+
+async def decide_application(pool: Any, squadron_id: Any, application_id: Any, ucid: Any,
+                             approve: bool, note: str, via: str = "site") -> dict | None:
+    """Approve or decline one pending application, and put an approved pilot on the roster.
+
+    ``None`` when the row is no longer pending — the caller must treat that as "somebody decided
+    first", never as a failure — so two commanders clicking at once cannot approve twice or turn an
+    approval back into a decline.
+    """
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _SQUADRON_DECIDE_SQL,
+                                {"application_id": int(application_id),
+                                 "squadron_id": int(squadron_id), "ucid": str(ucid or "") or None,
+                                 "approve": bool(approve), "note": (note or "").strip() or None,
+                                 "via": via})
+        if not rows:
+            return None
+        decided = dict(rows[0])
+        if approve:
+            # the join statement ends in ON CONFLICT DO NOTHING and answers no rows: psycopg raises
+            # "the last operation didn't produce records" when a cursor is iterated over it, which
+            # rolled the whole approval back. It is executed, not fetched.
+            await conn.execute(_SQUADRON_JOIN_SQL,
+                               {"squadron_id": int(squadron_id), "ucid": decided["ucid"]})
+    return decided
+
+
+_DISCORD_ID_SQL = """
+SELECT p.discord_id AS discord_id
+  FROM players p
+ WHERE p.ucid = %(ucid)s
+ LIMIT 1
+"""
+
+
+_PLAYER_NAME_SQL = """
+SELECT p.name AS name
+  FROM players p
+ WHERE p.ucid = %(ucid)s
+ LIMIT 1
+"""
+
+
+async def player_name(pool: Any, ucid: Any) -> str:
+    """The pilot's recorded in-game name, or ``""`` when no ``players`` row carries the UCID.
+
+    A name is a property of the PLAYER record and carries no server column, so this read has no
+    site filter; the caller states the name of the pilot it already scoped. An unlinked or unknown
+    UCID answers ``""`` — the caller's own fallback, never an exception.
+    """
+    if not ucid:
+        return ""
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _PLAYER_NAME_SQL, {"ucid": str(ucid)})
+    if not rows:
+        return ""
+    return str(rows[0].get("name") or "")
+
+
+async def squadron_commanders_ucids(pool: Any, squadron_id: Any) -> list[str]:
+    """The UCIDs of one squadron's CO and XO — the two pilots an application is offered to."""
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _SQUADRON_COMMAND_SQL, {"squadron_id": int(squadron_id)})
+    if not rows:
+        return []
+    entry = dict(rows[0])
+    return [str(entry[key]) for key in ("co", "xo") if str(entry.get(key) or "").strip()]
+
+
+async def discord_id_for_ucid(pool: Any, ucid: Any) -> int | None:
+    """The Discord account a pilot's record is linked to, or ``None`` when it has no link.
+
+    A squadron message is addressed by pilot link, and a pilot who never linked Discord cannot be
+    messaged at all: that is a skip, not an error, and the site's own page carries the answer.
+    """
+    if not ucid:
+        return None
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _DISCORD_ID_SQL, {"ucid": str(ucid)})
+    if not rows:
+        return None
+    try:
+        return int(rows[0].get("discord_id"))
+    except (TypeError, ValueError):
+        return None

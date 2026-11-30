@@ -64,7 +64,7 @@ __all__ = [
     # the channels face: the per-server rows, the guild's options and the central rule
     "CHANNEL_KEYS", "CHANNEL_ADMIN_KEY", "CHANNEL_UNSET", "CHANNEL_UNSET_VALUE", "CHANNEL_APPLY_NOTE",
     "ChannelOption", "ChannelGroup", "channel_value_text",
-    "live_bot", "central_admin_channel", "guild_channel_groups",
+    "live_bot", "central_admin_channel", "guild_channel_groups", "guild_role_groups",
     # the coalition face: the two plaintext rows, their states and the honest notes
     "COALITION_FIELDS", "COALITION_TOKENS", "COALITION_OF_KEY", "COALITION_APPLY_NOTE",
     "COALITION_UNKNOWN_NOTE", "COALITION_DB_ONLY_NOTE", "COALITION_REFUSED_SENTENCE",
@@ -766,6 +766,51 @@ def guild_channel_groups(bot) -> tuple[ChannelGroup, ...]:
             options=tuple(ChannelOption(value=value, label=f"#{name}")
                           for _pos, name, value in ordered)))
     return tuple(groups)
+
+
+def _is_bot_role(role) -> bool:
+    """Whether *role* can never be a squadron's role: ``@everyone``, a bot or integration role.
+
+    Duck-typed like the rest of this module: ``managed`` is Discord's own flag for a role a bot or
+    an integration owns, and ``is_default()`` marks ``@everyone``. The name is checked as a last
+    resort so a stub without the method still skips the default role.
+    """
+    if bool(attr(role, "managed", False)):
+        return True
+    is_default = attr(role, "is_default", None)
+    if callable(is_default) and safe(is_default, False):
+        return True
+    return attr(role, "name", "") == "@everyone"
+
+
+def guild_role_groups(bot) -> tuple[ChannelGroup, ...]:
+    """The guild's roles as ONE option group — read IN-PROCESS, never by a node call.
+
+    The same shape as :func:`guild_channel_groups` (an :class:`ChannelGroup` of
+    :class:`ChannelOption`), so the template renders both pickers with the same loop. Roles have no
+    categories, so the group's label is ``""`` and no ``<optgroup>`` is emitted. Ordering is the
+    guild's own POSITION (highest first), then name — the way Discord lists roles.
+
+    @everyone and managed (bot/integration) roles are SKIPPED: neither can be a squadron's role. A
+    bot that is ``None``, a guild without roles, and a role without an id or name contribute
+    nothing — the result is ``()``, never an exception.
+    """
+    rows: list[tuple[int, str, str]] = []
+    for guild in (getattr(bot, "guilds", None) or ()):
+        for role in (getattr(guild, "roles", None) or ()):
+            if _is_bot_role(role):
+                continue
+            role_id = attr(role, "id", None)
+            name = attr(role, "name", None)
+            if role_id is None or not name:
+                continue
+            rows.append((_position(attr(role, "position", 0)), str(name), str(role_id)))
+    if not rows:
+        return ()
+    ordered = sorted(rows, key=lambda row: (-row[0], row[1].casefold()))
+    return (ChannelGroup(label="",
+                         options=tuple(ChannelOption(value=value, label=f"@{name}")
+                                       for _pos, name, value in ordered)),)
 
 
 def _channel_options_index(groups: tuple[ChannelGroup, ...]) -> set[str]:

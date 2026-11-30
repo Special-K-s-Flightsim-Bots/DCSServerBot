@@ -33,10 +33,11 @@ from typing import Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from .. import i18n, sites, site_pages, site_reads
-from ..site_pages import SQUADRON_PATH, render_site_page, resolve_site, site_url
+from ..site_pages import (SQUADRON_PATH, identity, render_site_page, resolve_site,
+                          site_url)
 from . import site_leaderboard
 
 __all__ = [
@@ -104,7 +105,7 @@ RANK_LABELS: dict[str, str] = {
 }
 
 #: the list's one sentence when the site has no squadron to show.
-EMPTY = i18n._("No squadron has flown here yet.")
+EMPTY = i18n._("No squadron is registered on this site yet.")
 
 #: the per-squadron page's not-found sentence.
 NOT_FOUND = i18n._("That squadron was not found on this site.")
@@ -452,9 +453,300 @@ def detail_route(router: APIRouter, site: Any) -> str:
                      "back_href": site_url(resolved, SQUADRON_PATH)}
             return render_site_page(request, site, DETAIL_TEMPLATE, active=NAV_ID,
                                     resolved=resolved, model=model, status_code=404)
+        wanted = int(answer["id"])
+        who, ucids = await _viewer(request, resolved, db)
+        command = await site_reads.squadron_command(db, wanted, ucids)
+        mine = await site_reads.squadron_application_mine(db, wanted, ucids)
+        model = detail_view(answer, resolved)
+        model["join"] = join_panel(resolved, wanted, (command or {}).get("rank"), mine,
+                                   bool((command or {}).get("locked")), signed_in=who is not None)
+        model["join"]["sign_in_href"] = _sign_in(resolved, request)
         return render_site_page(request, site, DETAIL_TEMPLATE, active=NAV_ID,
-                                resolved=resolved, model=detail_view(answer, resolved))
+                                resolved=resolved, model=model)
 
     router.add_api_route(path, site_squadron, methods=["GET"], response_class=HTMLResponse,
                          name=f"site-squadron-{site.key}")
     return path
+
+
+# ------------------------------------------------------------------- squadron applications
+#
+# A join request is applied for and answered HERE; the Discord message is the notification, and every
+# decision lands in the same statement (`site_reads.decide_application`) that only updates a row still
+# `pending`. The management page and its POST are gated by the viewer's own rank in the squadron —
+# `site_reads.squadron_command` — and a viewer who is not CO or XO gets the site's not-found page, the
+# same answer as a squadron this site does not carry.
+
+APPLY_TEMPLATE = "site_squadron_apply.html"
+
+MANAGE_TEMPLATE = "site_squadron_manage.html"
+
+#: the longest application message the form accepts. A message is read in a DM and in a table cell,
+#: so it is a paragraph, not an essay.
+APPLICATION_MAX_CHARS = 1000
+
+#: what the join panel says in each state, declared once so the panel and the form cannot disagree.
+JOIN_SIGNED_OUT = i18n._("Sign in to apply to this squadron.")
+JOIN_PENDING = i18n._("Your application is pending. The CO or the XO answers it.")
+JOIN_MEMBER = i18n._("You are on this squadron's roster.")
+JOIN_LOCKED = i18n._("This squadron does not take applications.")
+JOIN_OPEN = i18n._("The CO and the XO decide who joins — you will hear back either way.")
+
+STATUS_PENDING = "pending"
+STATUS_APPROVED = "approved"
+STATUS_DECLINED = "declined"
+STATUS_WITHDRAWN = "withdrawn"
+
+
+async def _viewer(request: Request, resolved: Any, db: Any) -> tuple[Any, list[str]]:
+    """The signed-in viewer and the UCIDs their Discord link owns on this site.
+
+    The identity comes from the session and never from the address, so an application can only be
+    made for the pilot the visitor actually is.
+    """
+    who = identity(request)
+    if who is None or db is None:
+        return who, []
+    ucids = await site_reads.my_ucids(resolved, db, getattr(who, "subject", ""))
+    return who, list(ucids or ())
+
+
+async def _squadron_answer(resolved: Any, db: Any, squadron_id: Any) -> dict | None:
+    """This site's squadron for *squadron_id*, or ``None`` when the site does not carry it."""
+    if db is None:
+        return None
+    return await site_reads.squadron_detail(resolved, db, squadron_id)
+
+
+def join_panel(resolved: Any, squadron_id: int, rank: str | None, mine: dict | None,
+               locked: bool, signed_in: bool) -> dict:
+    """The join panel's whole state: what the page prints and the one action it offers.
+
+    ``rank`` is the viewer's own command of THIS squadron — a CO or an XO sees the management door
+    instead of an application form, never both.
+    """
+    base = {"squadron_id": squadron_id,
+            "manage_href": site_url(resolved, f"{SQUADRON_PATH}/{squadron_id}/manage"),
+            "apply_href": site_url(resolved, f"{SQUADRON_PATH}/{squadron_id}/apply"),
+            "withdraw_href": site_url(resolved, f"{SQUADRON_PATH}/{squadron_id}/withdraw"),
+            "sign_in_href": "/",
+            "rank": rank,
+            #: every state carries the answer's own details, empty unless it has them: the panel
+            #: reads them before it looks at the state, and Jinja's StrictUndefined turns an absent
+            #: key into a 500 for the whole page
+            "note": "",
+            "since": ""}
+    if not signed_in:
+        return {**base, "state": "signed-out", "sentence": JOIN_SIGNED_OUT, "action": None}
+    if rank:
+        return {**base, "state": "command", "sentence": JOIN_OPEN, "action": "manage"}
+    status = str((mine or {}).get("status") or "")
+    if status == STATUS_PENDING:
+        return {**base, "state": "pending", "sentence": JOIN_PENDING, "action": "withdraw",
+                "since": _day((mine or {}).get("created_at"))}
+    if status in (STATUS_APPROVED, STATUS_DECLINED):
+        return {**base, "state": status, "sentence": JOIN_MEMBER if status == STATUS_APPROVED
+                else i18n._("This squadron declined your application."),
+                "action": None if status == STATUS_APPROVED or locked else "apply",
+                "note": (mine or {}).get("decision_note") or ""}
+    if locked:
+        return {**base, "state": "locked", "sentence": JOIN_LOCKED, "action": None}
+    return {**base, "state": "open", "sentence": JOIN_OPEN, "action": "apply"}
+
+
+def _day(value: Any) -> str:
+    stamp = str(value or "")
+    return stamp.split("T", 1)[0] if "T" in stamp else stamp[:10]
+
+
+def _inbox_rows(entries: list[dict]) -> list[dict]:
+    """The management page's application rows, pending first as the read already returns them."""
+    return [{"id": int(entry.get("id") or 0),
+             "name": str(entry.get("name") or entry.get("ucid") or ""),
+             "status": str(entry.get("status") or ""),
+             "message": str(entry.get("message") or ""),
+             "since": _day(entry.get("created_at")),
+             "decided": _day(entry.get("decided_at")),
+             "note": str(entry.get("decision_note") or "")} for entry in entries]
+
+
+def manage_view(entry: dict, rank: str, inbox: list[dict], resolved: Any,
+                squadron_id: int) -> dict:
+    """The management page's model: the squadron, the viewer's rank and the applications."""
+    rows = _inbox_rows(inbox)
+    return {
+        "found": True,
+        "squadron_id": squadron_id,
+        "name": entry.get("name") or "",
+        "rank": rank,
+        "locked": bool(entry.get("locked")),
+        "back_href": site_url(resolved, f"{SQUADRON_PATH}/{squadron_id}"),
+        "public_href": site_url(resolved, f"{SQUADRON_PATH}/{squadron_id}"),
+        "apply_href": site_url(resolved, f"{SQUADRON_PATH}/{squadron_id}/apply"),
+        "pending": sum(1 for row in rows if row["status"] == STATUS_PENDING),
+        "rows": rows,
+    }
+
+
+def apply_view(entry: dict, squadron_id: int, resolved: Any) -> dict:
+    """The application form's model."""
+    return {"name": entry.get("name") or "",
+            "squadron_id": squadron_id,
+            "back_href": site_url(resolved, f"{SQUADRON_PATH}/{squadron_id}"),
+            "max_chars": APPLICATION_MAX_CHARS}
+
+
+def applicant_label(name: Any, ucid: Any) -> str:
+    """How the commanders' DM names the applicant: their record's name, else their UCID.
+
+    A pilot with no ``players`` row still gets a message that names somebody reachable, so the
+    UCID stands in — never the DM's anonymous fallback.
+    """
+    return str(name or "").strip() or str(ucid or "").strip()
+
+
+async def _notify(bot: Any, db: Any, resolved: Any, squadron_id: int, application_id: int,
+                  ucid: str, squadron_name: str, applicant: str, message: str) -> None:
+    """Tell the CO and the XO, best effort: the row is the record, the DM is the nudge."""
+    if bot is None:
+        return
+    try:
+        from plugins.userstats.squadron_applications import notify_commanders
+    except ImportError:  # the plugin that owns the buttons is not installed here
+        return
+    try:
+        await notify_commanders(bot, squadron_id, application_id, squadron_name, applicant, message)
+    except Exception:  # noqa: BLE001 - a Discord outage must never fail an application
+        log.warning("could not notify the commanders of squadron %s", squadron_id, exc_info=True)
+
+
+def apply_route(router: APIRouter, site: Any) -> str:
+    """The application form and its submit, at ``<squads>/<id>/apply``.
+
+    Anonymous visitors are sent to the sign-in door rather than shown a form they cannot submit.
+    """
+    path = site_url(site, f"{SQUADRON_PATH}/{{squadron_id}}/apply")
+
+    async def site_squadron_apply(request: Request, squadron_id: str) -> Response:
+        resolved = resolve_site(request, site)
+        if not _served(resolved):
+            return _not_served(request, site, resolved)
+        db, bot = site_pages.pool(), _bot()
+        who, ucids = await _viewer(request, resolved, db)
+        if who is None:
+            return RedirectResponse(_sign_in(resolved, request), status_code=307)
+        answer = await _squadron_answer(resolved, db, squadron_id)
+        if not answer:
+            return render_site_page(request, site, DETAIL_TEMPLATE, active=NAV_ID,
+                                    resolved=resolved, model=detail_view(None, resolved),
+                                    status_code=404)
+        wanted = int(answer["id"])
+        command = await site_reads.squadron_command(db, wanted, ucids)
+        mine = await site_reads.squadron_application_mine(db, wanted, ucids)
+        if not ucids or (command and command.get("rank")) or \
+                (mine and str(mine.get("status")) == STATUS_PENDING) or \
+                (command and command.get("locked")):
+            return RedirectResponse(site_url(resolved, f"{SQUADRON_PATH}/{wanted}"),
+                                    status_code=303)
+        if request.method == "GET":
+            return render_site_page(request, site, APPLY_TEMPLATE, active=NAV_ID,
+                                    resolved=resolved, model=apply_view(answer, wanted, resolved))
+        form = await request.form()
+        message = str(form.get("message") or "").strip()[:APPLICATION_MAX_CHARS]
+        application_id = await site_reads.apply_to_squadron(db, wanted, ucids[0], message)
+        if application_id:
+            applicant = await site_reads.player_name(db, ucids[0])
+            await _notify(bot, db, resolved, wanted, application_id, ucids[0],
+                          str(answer.get("name") or ""),
+                          applicant_label(applicant, ucids[0]), message)
+        return RedirectResponse(site_url(resolved, f"{SQUADRON_PATH}/{wanted}"), status_code=303)
+
+    router.add_api_route(path, site_squadron_apply, methods=["GET", "POST"],
+                         response_class=HTMLResponse, name=f"site-squadron-apply-{site.key}")
+    return path
+
+
+def withdraw_route(router: APIRouter, site: Any) -> str:
+    """Take back a pending application; the answer is the squadron page's own state."""
+    path = site_url(site, f"{SQUADRON_PATH}/{{squadron_id}}/withdraw")
+
+    async def site_squadron_withdraw(request: Request, squadron_id: str) -> Response:
+        resolved = resolve_site(request, site)
+        if not _served(resolved):
+            return _not_served(request, site, resolved)
+        db = site_pages.pool()
+        who, ucids = await _viewer(request, resolved, db)
+        if who is None:
+            return RedirectResponse(_sign_in(resolved, request), status_code=307)
+        answer = await _squadron_answer(resolved, db, squadron_id)
+        if not answer:
+            return _not_served(request, site, resolved)
+        wanted = int(answer["id"])
+        if ucids:
+            await site_reads.withdraw_application(db, wanted, ucids)
+        return RedirectResponse(site_url(resolved, f"{SQUADRON_PATH}/{wanted}"), status_code=303)
+
+    router.add_api_route(path, site_squadron_withdraw, methods=["POST"], response_class=HTMLResponse,
+                         name=f"site-squadron-withdraw-{site.key}")
+    return path
+
+
+def manage_route(router: APIRouter, site: Any) -> str:
+    """The CO/XO management page and its decision POST, at ``<squads>/<id>/manage``."""
+    path = site_url(site, f"{SQUADRON_PATH}/{{squadron_id}}/manage")
+
+    async def site_squadron_manage(request: Request, squadron_id: str) -> Response:
+        resolved = resolve_site(request, site)
+        if not _served(resolved):
+            return _not_served(request, site, resolved)
+        db = site_pages.pool()
+        who, ucids = await _viewer(request, resolved, db)
+        if who is None:
+            return RedirectResponse(_sign_in(resolved, request), status_code=307)
+        answer = await _squadron_answer(resolved, db, squadron_id)
+        if not answer:
+            return render_site_page(request, site, DETAIL_TEMPLATE, active=NAV_ID,
+                                    resolved=resolved, model=detail_view(None, resolved),
+                                    status_code=404)
+        wanted = int(answer["id"])
+        command = await site_reads.squadron_command(db, wanted, ucids)
+        if not command or not command.get("rank"):
+            # never a 403: a visitor must not learn that a squadron exists from a refusal
+            return render_site_page(request, site, DETAIL_TEMPLATE, active=NAV_ID,
+                                    resolved=resolved, model=detail_view(None, resolved),
+                                    status_code=404)
+        if request.method == "POST":
+            form = await request.form()
+            application_id = str(form.get("application_id") or "")
+            decision = str(form.get("decision") or "")
+            note = str(form.get("note") or "").strip()[:APPLICATION_MAX_CHARS]
+            if application_id.isdigit() and decision in ("approve", "decline"):
+                await site_reads.decide_application(db, wanted, int(application_id), ucids[0],
+                                                    approve=decision == "approve", note=note,
+                                                    via="site")
+            return RedirectResponse(site_url(resolved, f"{SQUADRON_PATH}/{wanted}/manage"),
+                                    status_code=303)
+        inbox = await site_reads.squadron_application_inbox(db, wanted)
+        return render_site_page(request, site, MANAGE_TEMPLATE, active=NAV_ID, resolved=resolved,
+                                model=manage_view(answer, str(command["rank"]), inbox, resolved,
+                                                  wanted))
+
+    router.add_api_route(path, site_squadron_manage, methods=["GET", "POST"],
+                         response_class=HTMLResponse, name=f"site-squadron-manage-{site.key}")
+    return path
+
+
+def _sign_in(resolved: Any, request: Request) -> str:
+    """The site's sign-in door, answering back on the page the visitor asked for."""
+    return site_pages.sign_in_href(request, resolved, request.url.path) or "/"
+
+
+def _bot() -> Any:
+    """The bot, when this process runs one — the same door ``site_me`` uses for its report."""
+    try:
+        from core.services.registry import ServiceRegistry
+        from services.bot.service import BotService
+
+        return getattr(ServiceRegistry.get(BotService), "bot", None)
+    except Exception:  # noqa: BLE001 - no bus, no bot: the DM step is simply skipped
+        return None

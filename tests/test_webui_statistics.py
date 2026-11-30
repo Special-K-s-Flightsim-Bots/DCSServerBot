@@ -121,11 +121,13 @@ async def test_the_route_answers_200_for_an_admin_and_403_without_the_capability
 
 def test_the_nav_entry_is_offered_to_the_admin_and_nobody_else(app):
     """A nav item and its route read ONE declaration: the item is offered exactly where the route
-    answers 200, and it sits between Nodes and Players in the shell's own registration order."""
+    answers 200, and it is a PINNED entry — drawn above every heading, right after the Dashboard."""
     registrar = app.state.webui_registrar
     urls = [item.url for item in registrar.nav]
-    assert urls.index(page.STATISTICS_PATH) == urls.index("/nodes") + 1, (
-        f"Statistics does not sit after Nodes: {urls}")
+    assert urls[:2] == ["/", page.STATISTICS_PATH], (
+        f"Statistics is not the second entry, drawn above the headings: {urls}")
+    assert next(item for item in registrar.nav if item.url == page.STATISTICS_PATH).group == "", \
+        "Statistics must name no heading: it is drawn above them"
     assert page.STATISTICS_PATH in [item.url
                                     for item in permissions.visible_nav(registrar.nav, {"Admin"})]
     assert page.STATISTICS_PATH not in [

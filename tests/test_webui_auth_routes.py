@@ -261,7 +261,7 @@ async def test_every_offered_nav_item_is_authorised_for_the_local_backend(config
     app, registrar = _build(config_dir)
     from services.webservice.registry import NavItem
     registrar.register_pages("probe", _probe_router(),
-                             nav=[NavItem("Probe", "/probe/admin", "probe.admin", "Operations", "grid")],
+                             nav=[NavItem("Probe", "/probe/admin", "probe.admin", "Control", "grid")],
                              capabilities={"/probe/admin": "probe.admin",
                                            "/probe/whoami": permissions.PUBLIC})
     async with asgi_client(app) as client:

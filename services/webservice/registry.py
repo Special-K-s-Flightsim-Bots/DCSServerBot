@@ -144,19 +144,25 @@ class NavGroup:
     ``name`` is the ENGLISH msgid — the group names are chrome, so every catalog owns their words
     (``base.html`` translates it at render). A heading draws nothing: it is a bare label printed on
     the rail's gutter (``shell.css``, ``.nav .grp``), and the entries under it wear the sprite.
+
+    A name declared here is not, by itself, a string the extractor sees: the value is a plain string
+    handed to ``_()`` at render, so the SAME words must also appear as marked literals where they are
+    declared — ``pages/access.py``'s capability-matrix groups carry all four — or the catalogs would
+    lose the heading without anything red.
     """
     name: str
 
 
 #: THE GROUP ORDER — one constant, because the order and the set are a decision of the console's own
 #: chrome rather than of any page. A page names one of these on its own nav item; :class:`NavItem`
-#: refuses a name that is not here, so an unknown group cannot silently create a sixth heading, and
+#: refuses a name that is not here, so an unknown group cannot silently create a fifth heading, and
 #: ``pages/dashboard.nav_groups`` renders the headings in exactly this order (and drops the ones left
-#: with nothing visible under them).
+#: with nothing visible under them). The headings group the entries by WHERE AN OPERATOR LOOKS —
+#: what the cluster runs, how it is set up, the data kept about it, and who may reach it — never by
+#: which process serves the data.
 NAV_GROUPS: tuple[NavGroup, ...] = (
-    NavGroup(name="Operations"),
-    NavGroup(name="Media"),
-    NavGroup(name="Cluster"),
+    NavGroup(name="Control"),
+    NavGroup(name="Setup"),
     NavGroup(name="Data"),
     NavGroup(name="Administration"),
 )
@@ -174,9 +180,11 @@ class NavItem:
     ``group`` and ``glyph`` are declared HERE, by the page that owns the entry, and never looked up
     in a table the shell keeps: one declaration per page cannot drift from the pages it describes.
 
-    * ``group`` must be one of :data:`NAV_GROUPS` — checked at construction, which is the first
-      moment a page names a group, so a wrong name fails at import instead of rendering a heading
-      nobody declared;
+    * ``group`` NAMES a heading of :data:`NAV_GROUPS`, or is EMPTY for an entry that is drawn OUTSIDE
+      the headings — above the first one, in declaration order. A non-empty name is checked at
+      construction, which is the first moment a page names a group, so a wrong name fails at import
+      instead of rendering a heading nobody declared; an empty one is not checked, because it names
+      no heading at all. An ungrouped entry is never expressed as a heading with an empty label.
     * ``glyph`` is a name in the nav sprite. An UNKNOWN name is not refused (a page added before its
       drawing exists still renders — it draws nothing), but an EMPTY one is: an entry that can never
       draw anything is a declaration mistake, not a missing drawing.
@@ -190,12 +198,12 @@ class NavItem:
     label: str
     url: str
     capability: str
-    group: str
-    glyph: str
+    group: str = ""
+    glyph: str = ""
     available: Callable[[], bool] | None = None
 
     def __post_init__(self) -> None:
-        if self.group not in NAV_GROUPS_BY_NAME:
+        if self.group and self.group not in NAV_GROUPS_BY_NAME:
             raise ValueError(
                 f"nav item '{self.label}' ({self.url}) names the group '{self.group}', which the "
                 f"console does not have (declared: {', '.join(NAV_GROUPS_BY_NAME)})")

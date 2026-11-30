@@ -116,6 +116,10 @@ class StubPool:
         return FIGURES.get(names[0]) if names else None
 
     def answer(self, statement, params):
+        # the catalog probe is not site-scoped, so it answers BEFORE the scope is resolved: a
+        # blanket "no figures" return here would make every table look absent
+        if "to_regclass" in statement:
+            return [{"present": (params or {}).get("name") == "squadrons"}]
         figures = self._figures(params)
         if figures is None:
             return []
@@ -148,8 +152,6 @@ class StubPool:
             return list(self.squadrons)
         if "campaign_points" in statement:
             return []
-        if "to_regclass" in statement:
-            return [{"present": False}]
         return []
 
 
@@ -1350,7 +1352,8 @@ def test_a_rendered_page_numbers_its_sections_01_to_05_with_the_squadrons_sectio
 
     markup = overview_markup(config_dir)
     assert "<h2>The squadrons</h2>" in markup
-    assert "The squadrons that fly here." in markup, "the section's intro is not printed"
+    assert "Every squadron, ranked by the campaign points its pilots have earned here." in markup, \
+        "the section's intro is not printed"
     assert "5th Guards" in markup
     assert "Bar length is the squadron’s points against the leader’s" not in markup, \
         "the panel still explains how its bars are scaled"
@@ -1367,7 +1370,7 @@ def test_the_rendered_page_carries_nothing_of_the_squadrons_section_when_it_does
     markup = overview_markup(config_dir)
     # no heading, no intro, no note — and no points label left behind
     assert "<h2>The squadrons</h2>" not in markup
-    assert "The squadrons that fly here" not in markup
+    assert "ranked by the campaign points its pilots have earned here" not in markup
     assert "No squadron has a member who flew" not in markup
     assert "Campaign points" not in markup
     assert "5th Guards" not in markup
@@ -1759,3 +1762,4 @@ def test_the_overview_prints_no_withheld_inventory_and_keeps_its_standings_table
     assert 'id="servers"' not in markup, "the server table is back as a positive control"
     for fragment in WITHHELD_FRAGMENTS:
         assert fragment not in markup, f"{fragment!r} is printed on the site overview"
+

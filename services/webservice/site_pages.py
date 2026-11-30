@@ -1336,6 +1336,12 @@ def _build_router(catalog) -> tuple[APIRouter, dict[str, str]] | None:
             # ``public`` exactly like the page whose row links it
             squadron_path = site_squads.detail_route(router, site)
             capabilities[squadron_path] = permissions.PUBLIC
+            # a squadron's application form and its two decision doors: the form answers the
+            # sign-in redirect itself, the withdraw and manage paths answer the site's not-found
+            # page to anyone who is not the applicant or that squadron's CO/XO
+            capabilities[site_squads.apply_route(router, site)] = permissions.PUBLIC
+            capabilities[site_squads.withdraw_route(router, site)] = permissions.PUBLIC
+            capabilities[site_squads.manage_route(router, site)] = permissions.PUBLIC
             # the carrier routes: one pilot's record and one pass's trap sheet, declared ``public``
             # exactly like the board that links them — each answers the site's not-found page for a
             # request it will not serve, and the sheet route refuses before it reads any bytes

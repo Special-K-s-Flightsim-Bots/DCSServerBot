@@ -968,9 +968,10 @@ def named(tag: str, name: str) -> str:
 # ------------------------------------------------------------------------------- 1. the menu order
 
 @pytest.mark.asyncio
-async def test_the_menu_puts_presets_before_settings(config_dir, clean_registry):
-    """ITEM 1 — the main menu puts PRESETS before Settings — and the wizard's own page is where it is
-    read."""
+async def test_the_menu_draws_the_rail_in_its_heading_order(config_dir, clean_registry):
+    """ITEM 1 — the main menu draws the rail in its heading order: the pinned entries, then Control,
+    Setup, Data, Administration — so PRESETS (Data) comes AFTER Settings (Setup), and the wizard's
+    own page is where it is read."""
     preset_file(config_dir)
     from core import actions as actions_module
     actions_module._ACTIONS.setdefault("get_music_radios", lambda *args, **kwargs: None)
@@ -978,8 +979,11 @@ async def test_the_menu_puts_presets_before_settings(config_dir, clean_registry)
     async with client(app) as http:
         await sign_in(http, "specialk")
         html = await page(http, presets_page.PRESETS_NEW_PATH)
-    assert nav_urls(html) == ["/", "/fleet", "/players", "/bans", "/music", "/nodes", "/audit",
-                              "/statistics", "/presets", "/access", "/settings", "/settings/site"]
+    assert nav_urls(html) == ["/", "/statistics",
+                              "/nodes", "/fleet", "/players", "/bans",
+                              "/settings", "/settings/site",
+                              "/presets", "/music",
+                              "/access", "/audit"]
 
 
 # --------------------------------------------------------------------------- 2. temperature first

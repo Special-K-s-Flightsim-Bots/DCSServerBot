@@ -1,8 +1,9 @@
 """The Nodes page: every node in the cluster, in full.
 
 One of the two CLUSTER lists (see :mod:`services.webservice.pages.lists`): the mockups' role model
-gives a DCS member the read-only Operations lists but not the cluster ones, so this page declares
-the narrower pair — a DCS member is not offered the link and the route refuses them.
+gives a DCS member the read-only Control lists (servers, players, bans) but not the node ones, so
+this page declares the narrower pair — a DCS member is not offered the link and the route refuses
+them.
 
 WHO READS IT, IN FULL: ``Admin``/``DCS Admin`` through a role, and a MANAGER through its scope
 (``scope_grants``) — scoped to the nodes that carry their servers. **Reading** the list is that
@@ -128,7 +129,7 @@ NAV_LABEL = i18n._("Nodes")
 
 PAGE = lists_page.ListPage(table=NODES_TABLE, path=NODES_PATH, capability=NODES_CAPABILITY,
                            roles=NODES_ROLES, title=NODES_TITLE, lead=NODES_LEAD,
-                           nav_label=NAV_LABEL, group="Cluster", glyph="hex",
+                           nav_label=NAV_LABEL, group="Control", glyph="hex",
                            scope_grants=True, writes=True, live=True)
 
 #: THE NODE LOG DOWNLOAD's route — one literal TEMPLATE path (``{node}`` is one path segment, the

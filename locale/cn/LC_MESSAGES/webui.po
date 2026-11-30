@@ -2120,17 +2120,9 @@ msgid ""
 "row you may operate carries its own controls."
 msgstr "集群中每个节点、实例和服务器的实时状态。你可以操作的服务器行会带有自己的控件。"
 
-#: services/webservice/pages/dashboard.py:84
-msgid "Operations"
-msgstr "运维"
-
 #: services/webservice/templates/overview.html:34
 msgid "Cluster"
 msgstr "集群"
-
-#: services/webservice/registry.py:101
-msgid "Media"
-msgstr "媒体"
 
 #: services/webservice/registry.py:103
 msgid "Data"
@@ -3401,12 +3393,16 @@ msgstr "未添加区块：%(detail)s"
 msgid "no name was given."
 msgstr "未提供名称。"
 
-#: services/webservice/pages/settings.py:318
+#: services/webservice/pages/settings.py:373
 msgid ""
-"Every plugin, service and extension of this install, each with its own "
-"configuration behind one cogwheel. A service change applies on the next "
-"bot restart."
-msgstr ""
+"Every plugin and service of this install, each with its own "
+"configuration behind one cogwheel. A service change applies on the "
+"next bot restart."
+msgstr "本安装中的每个插件和服务，各自在各自的齿轮图标后面拥有自己的配置。服务的更改会在下次机器人重启时生效。"
+
+#: services/webservice/pages/settings.py:208
+msgid "Plugins & Services"
+msgstr "插件与服务"
 
 #: services/webservice/pages/settings.py:322
 msgid "Plugins"
@@ -4117,7 +4113,7 @@ msgstr "尚未写入任何内容——最后一个界面会写入你的配置。
 
 #: services/webservice/setup/tour.py:543
 msgid "Setup"
-msgstr "设置"
+msgstr "配置"
 
 #: services/webservice/setup/tour.py:545
 msgid "tap to see the steps"
@@ -6140,18 +6136,6 @@ msgstr "✅ 运行中 · ❌ 未运行 · ☑️ 无玩家时关闭"
 #: services/webservice/templates/settings_scope.html:56
 msgid "+ Add block"
 msgstr "+ 添加区块"
-
-#: services/webservice/templates/settings_tiles.html:44
-msgid "This install"
-msgstr ""
-
-#: services/webservice/templates/settings_tiles.html:45
-msgid "admin only"
-msgstr ""
-
-#: services/webservice/templates/settings_tiles.html:49
-msgid "The bot's own configuration: guild, database, logging, the plugin list."
-msgstr ""
 
 #, python-format
 msgid ""
@@ -9254,7 +9238,7 @@ msgstr "立即生效，无需重启。"
 
 #: services/webservice/templates/access.html:85
 msgid "Control"
-msgstr "权限项"
+msgstr "控制"
 
 #: services/webservice/pages/access.py:170
 msgid "Expert Mode and the shared scheduler default"
@@ -10315,8 +10299,8 @@ msgid "The aircraft"
 msgstr "机型"
 
 #: services/webservice/templates/site_overview.html:226
-msgid "The squadrons that fly here."
-msgstr "在这里飞行的中队。"
+msgid "Every squadron, ranked by the campaign points its pilots have earned here."
+msgstr "每个中队，按其飞行员在此赢得的战役积分排名。"
 
 #: services/webservice/templates/site_overview.html:83
 msgid "This community"
@@ -12104,8 +12088,8 @@ msgstr "中队评分"
 msgid "Members"
 msgstr "成员"
 
-msgid "No squadron has flown here yet."
-msgstr "这里还没有中队飞行过。"
+msgid "No squadron is registered on this site yet."
+msgstr "本站点还没有注册任何中队。"
 
 msgid "That squadron was not found on this site."
 msgstr "在此站点上未找到该中队。"
@@ -12137,8 +12121,8 @@ msgstr "本页的每个数字都读取自本站点自己的服务器：架次是
 msgid "Standings · campaign"
 msgstr "排名 · 战役"
 
-msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
-msgstr "在这里飞行的中队，按其飞行员赢得的战役积分排名。打开一个即可查看其名册。"
+msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
+msgstr "每个中队，按其飞行员在本站点上赢得的战役积分排名。打开一个即可查看其名册。"
 
 msgid "Campaign standings"
 msgstr "战役排名"
@@ -12155,14 +12139,14 @@ msgstr "排序方式"
 msgid "Squadron"
 msgstr "中队"
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
-msgstr "只要有一名飞行员在本站点的服务器上飞行过，该中队就算在本站点内，成员数只统计这些飞行员。评分是该中队的综合 TrueSkill 数值。"
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
+msgstr "本站点会列出每一个中队，无论其飞行员是否曾在本站点的服务器上飞行过。成员数是中队的完整名册；战役积分和评分只统计曾在此飞行过的飞行员，评分是该中队的综合 TrueSkill 数值。"
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
-msgstr "只要有一名飞行员在本站点的服务器上飞行过，该中队就算在本站点内，成员数只统计这些飞行员。当社区没有竞技联赛时，评分显示为 —。"
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
+msgstr "本站点会列出每一个中队，无论其飞行员是否曾在本站点的服务器上飞行过。成员数是中队的完整名册；战役积分只统计曾在此飞行过的飞行员。当社区没有竞技联赛时，评分显示为 —。"
 
-msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
-msgstr "服务器筛选会把成员数和战役积分限定到该服务器。评分不随服务器变化：它是每名飞行员的一个数值，在所有服务器上都相同。"
+msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
+msgstr "服务器筛选会把战役积分限定到该服务器；成员数是完整名册，不受筛选影响。评分同样不随服务器变化：它是每名飞行员的一个数值，在所有服务器上都相同。"
 
 msgid "How the Squadrons page presents its standings"
 msgstr "中队页面如何呈现排名"
@@ -12368,4 +12352,269 @@ msgid "one column per trap"
 msgstr ""
 
 msgid "Trap %(number)s"
+msgstr ""
+
+msgid "%(count)s pending"
+msgstr "%(count)s 待处理"
+
+msgid "Applications"
+msgstr "申请"
+
+msgid "Applied"
+msgstr "已申请"
+
+msgid "Applied %(since)s."
+msgstr "已于 %(since)s 申请。"
+
+msgid "Apply"
+msgstr "申请"
+
+msgid "Apply to %(name)s"
+msgstr "申请加入 %(name)s"
+
+msgid "Apply to join"
+msgstr "申请加入"
+
+msgid "Approve"
+msgstr "批准"
+
+msgid "Approved, and you are on the roster at once; the squadron's Discord role is handed to you if it has one."
+msgstr "已批准，你立即进入名册；如果该中队有 Discord 角色，会一并交给你。"
+
+msgid "Approving puts the pilot on the roster at once. Declining keeps your note on their own page, so their answer is never a silence."
+msgstr "批准会立即把飞行员放进名册。拒绝会把你的留言留在对方自己的页面上，所以对方的答复永远不会变成沉默。"
+
+msgid "Back to the squadron"
+msgstr "返回中队"
+
+msgid "Decision"
+msgstr "决定"
+
+msgid "Decline"
+msgstr "拒绝"
+
+msgid "Either of them approves or declines it. You get the answer here and in Discord."
+msgstr "两人中任何一人都可以批准或拒绝。答复会显示在这里和 Discord 中。"
+
+msgid "I fly the Hornet and the Tomcat, mostly evenings CET."
+msgstr "我飞 Hornet 和 Tomcat，大多在 CET 的晚上。"
+
+msgid "Join this squadron"
+msgstr "加入此中队"
+
+msgid "Locking a squadron is the same switch as /squadron lock in Discord — one decision, one place to change it."
+msgstr "锁定中队与 Discord 中的 /squadron lock 是同一个开关——一个决定，只有一处可以改。"
+
+msgid "Manage"
+msgstr "管理"
+
+msgid "Manage this squadron"
+msgstr "管理此中队"
+
+msgid "No application has been made to this squadron yet."
+msgstr "还没有人申请加入此中队。"
+
+msgid "One application per squadron at a time. You can withdraw it while it is pending."
+msgstr "每个中队同时只能有一份申请。在待处理期间你可以撤回。"
+
+msgid "One form. The CO and the XO both see it, and one of them answers."
+msgstr "一张表单。CO 和 XO 都能看到，由其中一人答复。"
+
+msgid "See the public page"
+msgstr "查看公开页面"
+
+msgid "Send application"
+msgstr "发送申请"
+
+msgid "Sign in to apply to this squadron."
+msgstr "登录后才能申请加入此中队。"
+
+msgid "Squadrons · application"
+msgstr "中队 · 申请"
+
+msgid "Squadrons · management"
+msgstr "中队 · 管理"
+
+msgid "The CO and the XO both get a direct message in Discord with your application, so a squadron never waits on one person being online."
+msgstr "CO 和 XO 都会在 Discord 收到带你申请的私信，所以中队从不需要等某个人在线。"
+
+msgid "The CO and the XO decide who joins — you will hear back either way."
+msgstr "由 CO 和 XO 决定谁可以加入——无论如何你都会收到答复。"
+
+msgid "The public squadron page"
+msgstr "中队的公开页面"
+
+msgid "The squadron"
+msgstr "该中队"
+
+msgid "This squadron declined your application."
+msgstr "该中队拒绝了你的申请。"
+
+msgid "This squadron does not take applications."
+msgstr "该中队不接受申请。"
+
+msgid "This squadron is locked: no application is accepted and the public page offers none."
+msgstr "该中队已锁定：不接受任何申请，公开页面也不提供申请入口。"
+
+msgid "This squadron takes applications; pilots apply from its public page."
+msgstr "该中队接受申请；飞行员在其公开页面申请。"
+
+msgid "Waiting for you"
+msgstr "等待你处理"
+
+msgid "What happens next"
+msgstr "接下来会发生什么"
+
+msgid "Why do you want to join, and what do you fly?"
+msgstr "你为什么想加入，飞什么？"
+
+msgid "Withdraw application"
+msgstr "撤回申请"
+
+msgid "You are on this squadron's roster."
+msgstr ""
+
+msgid "You command this squadron as %(rank)s."
+msgstr "你以 %(rank)s 身份指挥该中队。"
+
+msgid "Your application"
+msgstr "你的申请"
+
+msgid "Your application is pending. The CO or the XO answers it."
+msgstr "你的申请正在等待处理。由 CO 或 XO 答复。"
+
+msgid "application"
+msgstr "申请"
+
+msgid "applications"
+msgstr "申请"
+
+#: services/webservice/pages/squadrons.py:70
+msgid "Every squadron, its members and its two command posts."
+msgstr "每个中队、其成员及其两个指挥岗位。"
+
+#: services/webservice/pages/squadrons.py:72
+msgid "Create a squadron"
+msgstr "创建中队"
+
+
+
+#: services/webservice/pages/squadrons.py:144
+msgid "Discord role"
+msgstr "Discord 角色"
+
+#: services/webservice/pages/squadrons.py:145
+msgid "Discord channel"
+msgstr "Discord 频道"
+
+#: services/webservice/templates/squadron_form.html:101
+msgid "The guild's role and channel lists could not be read right now (the bot is "
+"not connected to a guild) — only \"not set\" can be chosen."
+msgstr "无法读取服务器的角色和频道列表（机器人未连接到任何服务器）——只能选择“未设置”。"
+#: services/webservice/pages/squadrons.py:84
+msgid "CO"
+msgstr "指挥官"
+
+#: services/webservice/pages/squadrons.py:85
+msgid "XO"
+msgstr "副指挥官"
+
+#: services/webservice/pages/squadrons.py:89
+msgid "open"
+msgstr "开放"
+
+
+
+#: services/webservice/pages/squadrons.py:95
+msgid "No squadron exists yet."
+msgstr "尚无中队。"
+
+#: services/webservice/pages/squadrons.py:96
+msgid "The squadron actions are not available in this process, so this page is read-only."
+msgstr "此进程中无法执行中队操作，因此本页面为只读。"
+
+#: services/webservice/pages/squadrons.py:97
+msgid "A squadron name is required."
+msgstr "必须填写中队名称。"
+
+#: services/webservice/pages/access.py:249
+msgid "the squadron list and its command posts"
+msgstr "中队列表及其指挥岗位"
+
+#: services/webservice/pages/access.py:250
+msgid "create a squadron and set its CO, its XO and its lock"
+msgstr "创建中队并设置其指挥官、副指挥官和锁定状态"
+
+msgid "The squadron's own details, its roster and its two command posts."
+msgstr "该中队的自身信息、名册以及两个指挥岗位。"
+
+msgid "New squadron"
+msgstr "新建中队"
+
+msgid "Edit squadron"
+msgstr "编辑中队"
+
+msgid "Add squadron"
+msgstr "添加中队"
+
+msgid "Edit"
+msgstr "编辑"
+
+msgid "Edit this squadron"
+msgstr "编辑此中队"
+
+msgid "Delete this squadron"
+msgstr "删除此中队"
+
+msgid "The roster, and the search box that adds players to it."
+msgstr "名册，以及把玩家加入其中的搜索框。"
+
+msgid "No player is on this squadron's roster yet."
+msgstr ""
+
+msgid "Add a member"
+msgstr "添加成员"
+
+msgid "name or UCID"
+msgstr "名称或 UCID"
+
+msgid "Image URL"
+msgstr "图片 URL"
+
+msgid "Delete squadron {name}?"
+msgstr "删除中队 {name}？"
+
+msgid "The squadron, its roster and its applications are removed, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "Delete the squadron"
+msgstr "删除中队"
+
+msgid "The deletion is refused unless this matches the squadron's name exactly."
+msgstr ""
+
+msgid "Not done (that player is not on this squadron's roster)."
+msgstr ""
+
+
+msgid "That squadron was not found."
+msgstr "未找到该中队。"
+
+
+msgid "Image"
+msgstr ""
+
+msgid "Remove this member from the roster"
+msgstr "将该成员移出名册"
+
+msgid "Remove {name} from the squadron?"
+msgstr "将 {name} 移出中队？"
+
+msgid "The player leaves the roster, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "The removal is refused unless this matches the player's name exactly."
+msgstr ""
+
+msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""

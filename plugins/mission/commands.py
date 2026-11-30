@@ -214,6 +214,20 @@ class DDTransformer(app_commands.Transformer):
             return utils.dms_to_dd(str(value))
 
 
+def fog_preset_options(presets: dict) -> list[discord.SelectOption]:
+    """Every manual fog preset of *presets*, one option each, in the file's own order.
+
+    The option's VALUE is its label (the preset's name), which is what the command resolves the
+    picked preset with. Nothing is cut here: the pick pages what this returns.
+    """
+    return [
+        discord.SelectOption(label=k)
+        for k, v in presets.items()
+        if not v.get('hidden', False) and v.get('fog') and
+           (v['fog'].get('mode', None) == 'manual' or all(isinstance(y, int) for y in v['fog'].keys()))
+    ]
+
+
 class Mission(Plugin[MissionEventListener]):
 
     def __init__(self, bot: DCSServerBot, listener: Type[MissionEventListener] = None):
@@ -1023,33 +1037,26 @@ class Mission(Plugin[MissionEventListener]):
                 _('No presets available, please configure them in {}.').format(presets_file), ephemeral=True)
             return
         try:
-            options = [
-                discord.SelectOption(label=k)
-                for k, v in presets.items()
-                if not v.get('hidden', False) and v.get('fog') and
-                   (v['fog'].get('mode', None) == 'manual' or all(isinstance(y, int) for y in v['fog'].keys()))
-            ]
+            options = fog_preset_options(presets)
         except AttributeError:
             await interaction.response.send_message(
                 _("There is an error in your {}. Please check the file structure.").format(presets_file),
                 ephemeral=True)
             return
-        if len(options) > 25:
-            self.log.warning("You have more than 25 presets created, you can only choose from 25!")
-        elif not options:
+        if not options:
             await interaction.response.send_message(_("There is no manual fog preset in your {}").format(presets_file),
                                                     ephemeral=True)
             return
 
-        # select a preset
-        view = PresetView(options[:25], multi=False)
+        # select a preset — the pick pages every preset, so there is no 25-preset ceiling
+        view = PresetView(options, multi=False)
         if interaction.response.is_done():
             msg = await interaction.followup.send(view=view, ephemeral=ephemeral)
         else:
             await interaction.response.send_message(view=view, ephemeral=ephemeral)
             msg = await interaction.original_response()
         try:
-            if not await view.wait() and view.result is not None:
+            if not await view.wait() and view.result:
                 fog = utils.get_preset(self.node, view.result[0], presets_file)['fog']
                 fog.pop('mode', None)
                 await server.send_to_dcs_sync(

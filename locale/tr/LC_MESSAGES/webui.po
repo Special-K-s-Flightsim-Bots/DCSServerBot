@@ -2567,19 +2567,11 @@ msgstr ""
 "Kümedeki her oturum, örnek ve sunucunun canlı durumu. Yönetebileceğiniz bir "
 "sunucu satırı kendi kontrollerini barındırır."
 
-#: services/webservice/pages/dashboard.py:84
-msgid "Operations"
-msgstr "Operasyonlar"
-
 #: services/webservice/pages/dashboard.py:87
 #: services/webservice/templates/_state.html:23
 #: services/webservice/templates/overview.html:34
 msgid "Cluster"
 msgstr "Küme"
-
-#: services/webservice/registry.py:101
-msgid "Media"
-msgstr "Medya"
 
 #: services/webservice/registry.py:103
 msgid "Data"
@@ -4198,15 +4190,16 @@ msgstr "Blok eklenmedi: %(detail)s"
 msgid "no name was given."
 msgstr "ad verilmedi."
 
-#: services/webservice/pages/settings.py:318
+#: services/webservice/pages/settings.py:373
 msgid ""
-"Every plugin, service and extension of this install, each with its own "
-"configuration behind one cogwheel. A service change applies on the next bot "
-"restart."
-msgstr ""
-"Bu kurulumun her eklentisi, servisi ve uzantısı; her biri tek bir dişli çark"
-" simgesi arkasında kendi yapılandırmasına sahiptir. Bir servis değişikliği "
-"botun bir sonraki yeniden başlatılmasında uygulanır."
+"Every plugin and service of this install, each with its own "
+"configuration behind one cogwheel. A service change applies on the "
+"next bot restart."
+msgstr "Bu kurulumdaki her eklenti ve servis, her birinin kendi yapılandırması kendi dişli simgesinin arkasında. Bir servis değişikliği bir sonraki bot yeniden başlatmasında geçerli olur."
+
+#: services/webservice/pages/settings.py:208
+msgid "Plugins & Services"
+msgstr "Eklentiler ve servisler"
 
 #: services/webservice/pages/settings.py:322
 msgid "Plugins"
@@ -7476,21 +7469,6 @@ msgstr "✅ çalışıyor · ❌ çalışmıyor · ☑️ oyuncu yokken kapanır
 #: services/webservice/templates/settings_scope.html:56
 msgid "+ Add block"
 msgstr "+ Blok ekle"
-
-#: services/webservice/templates/settings_tiles.html:44
-msgid "This install"
-msgstr "Bu kurulum"
-
-#: services/webservice/templates/settings_tiles.html:45
-msgid "admin only"
-msgstr "yalnızca yönetici"
-
-#: services/webservice/templates/settings_tiles.html:49
-msgid ""
-"The bot's own configuration: guild, database, logging, the plugin list."
-msgstr ""
-"Botun kendi yapılandırması: Discord sunucusu (guild), veritabanı, "
-"günlükleme, eklenti listesi."
 
 #: services/webservice/pages/presets.py:222
 #, python-format
@@ -12094,8 +12072,8 @@ msgid "The aircraft"
 msgstr "Uçaklar"
 
 #: services/webservice/templates/site_overview.html:226
-msgid "The squadrons that fly here."
-msgstr "Burada uçan filolar."
+msgid "Every squadron, ranked by the campaign points its pilots have earned here."
+msgstr "Tüm filolar, pilotlarının burada kazandığı kampanya puanına göre."
 
 #: services/webservice/templates/site_overview.html:83
 msgid "This community"
@@ -14266,8 +14244,8 @@ msgstr "Filo derecesi"
 msgid "Members"
 msgstr "Üyeler"
 
-msgid "No squadron has flown here yet."
-msgstr "Burada henüz hiçbir filo uçmadı."
+msgid "No squadron is registered on this site yet."
+msgstr "Bu sitede henüz kayıtlı bir filo yok."
 
 msgid "That squadron was not found on this site."
 msgstr "Bu filo bu sitede bulunamadı."
@@ -14299,8 +14277,8 @@ msgstr "Bu sayfadaki her rakam bu sitenin sunucularından okunur: sortiler burad
 msgid "Standings · campaign"
 msgstr "Sıralama · kampanya"
 
-msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
-msgstr "Burada uçan filolar, pilotlarının kazandığı kampanya puanına göre. Kadrosunu görmek için birini açın."
+msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
+msgstr "Tüm filolar, pilotlarının bu sitede kazandığı kampanya puanına göre. Kadrosunu görmek için birini açın."
 
 msgid "Campaign standings"
 msgstr "Kampanya sıralaması"
@@ -14317,14 +14295,14 @@ msgstr "Sırala"
 msgid "Squadron"
 msgstr "Filo"
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
-msgstr "Bir filo, en az bir pilotu bu sitenin sunucularından birinde uçtuysa bu sitededir ve üye sayısı yalnızca o pilotları sayar. Derece, filonun birleşik TrueSkill değeridir."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
+msgstr "Tüm filolar burada listelenir; pilotları bu sitenin sunucularında uçmuş olsun ya da olmasın. Üye sayısı filonun tam kadrosudur; kampanya puanı ve derece yalnızca burada uçan pilotları sayar ve derece filonun birleşik TrueSkill değeridir."
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
-msgstr "Bir filo, en az bir pilotu bu sitenin sunucularından birinde uçtuysa bu sitededir ve üye sayısı yalnızca o pilotları sayar. Derece, toplulukta rekabetçi bir lig yoksa — olarak görünür."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
+msgstr "Tüm filolar burada listelenir; pilotları bu sitenin sunucularında uçmuş olsun ya da olmasın. Üye sayısı filonun tam kadrosudur; kampanya puanı yalnızca burada uçan pilotları sayar. Derece, toplulukta rekabetçi bir lig yoksa — olarak görünür."
 
-msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
-msgstr "Sunucu filtresi üye sayısını ve kampanya puanını o sunucuya daraltır. Derece sunucuya bağlı değildir: pilot başına tek bir değerdir ve her sunucuda aynıdır."
+msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
+msgstr "Sunucu filtresi kampanya puanını o sunucuya daraltır; üye sayısı tam kadrodur ve daraltılmaz. Derece de sunucuya bağlı değildir: pilot başına tek bir değerdir ve her sunucuda aynıdır."
 
 msgid "How the Squadrons page presents its standings"
 msgstr "Filo sayfası sıralamasını nasıl sunar"
@@ -14530,4 +14508,270 @@ msgid "one column per trap"
 msgstr ""
 
 msgid "Trap %(number)s"
+msgstr ""
+
+msgid "%(count)s pending"
+msgstr "%(count)s bekleyen"
+
+msgid "Applications"
+msgstr "Başvurular"
+
+msgid "Applied"
+msgstr "Başvuruldu"
+
+msgid "Applied %(since)s."
+msgstr "%(since)s tarihinde başvuruldu."
+
+msgid "Apply"
+msgstr "Başvur"
+
+msgid "Apply to %(name)s"
+msgstr "%(name)s filosuna başvur"
+
+msgid "Apply to join"
+msgstr "Katılmak için başvur"
+
+msgid "Approve"
+msgstr "Onayla"
+
+msgid "Approved, and you are on the roster at once; the squadron's Discord role is handed to you if it has one."
+msgstr "Onaylandı — hemen üye listesinde olursunuz; filonun Discord rolü varsa size verilir."
+
+msgid "Approving puts the pilot on the roster at once. Declining keeps your note on their own page, so their answer is never a silence."
+msgstr "Onaylamak pilotu hemen üye listesine koyar. Reddetmek notunuzu onun kendi sayfasında bırakır; böylece verdiği cevap asla sessizlik olmaz."
+
+msgid "Back to the squadron"
+msgstr "Filoya dön"
+
+msgid "Decision"
+msgstr "Karar"
+
+msgid "Decline"
+msgstr "Reddet"
+
+msgid "Either of them approves or declines it. You get the answer here and in Discord."
+msgstr "İkisinden biri onaylar ya da reddeder. Cevabı burada ve Discord'da alırsınız."
+
+msgid "I fly the Hornet and the Tomcat, mostly evenings CET."
+msgstr "Hornet ve Tomcat uçuyorum, çoğunlukla akşamları CET."
+
+msgid "Join this squadron"
+msgstr "Bu filoya katıl"
+
+msgid "Locking a squadron is the same switch as /squadron lock in Discord — one decision, one place to change it."
+msgstr "Bir filoyu kilitlemek, Discord'daki /squadron lock ile aynı anahtardır — tek karar, değiştirmek için tek yer."
+
+msgid "Manage"
+msgstr "Yönet"
+
+msgid "Manage this squadron"
+msgstr "Bu filoyu yönet"
+
+msgid "No application has been made to this squadron yet."
+msgstr "Bu filoya henüz başvuru yapılmadı."
+
+msgid "One application per squadron at a time. You can withdraw it while it is pending."
+msgstr "Bir filoya aynı anda tek başvuru. Beklerken geri çekebilirsiniz."
+
+msgid "One form. The CO and the XO both see it, and one of them answers."
+msgstr "Tek form. CO ve XO ikisi de görür, biri cevaplar."
+
+msgid "See the public page"
+msgstr "Herkese açık sayfayı gör"
+
+msgid "Send application"
+msgstr "Başvuruyu gönder"
+
+msgid "Sign in to apply to this squadron."
+msgstr "Bu filoya başvurmak için oturum açın."
+
+msgid "Squadrons · application"
+msgstr "Filolar · başvuru"
+
+msgid "Squadrons · management"
+msgstr "Filolar · yönetim"
+
+msgid "The CO and the XO both get a direct message in Discord with your application, so a squadron never waits on one person being online."
+msgstr "CO ve XO başvurunuzu Discord'da doğrudan mesaj olarak alır, böylece bir filo hiçbir zaman tek bir kişinin çevrimiçi olmasını beklemez."
+
+msgid "The CO and the XO decide who joins — you will hear back either way."
+msgstr "Kimin katılacağına CO ve XO karar verir — her hâlükârda cevap alırsınız."
+
+msgid "The public squadron page"
+msgstr "Filonun herkese açık sayfası"
+
+msgid "The squadron"
+msgstr "Filo"
+
+msgid "This squadron declined your application."
+msgstr "Bu filo başvurunuzu reddetti."
+
+msgid "This squadron does not take applications."
+msgstr "Bu filo başvuru kabul etmiyor."
+
+msgid "This squadron is locked: no application is accepted and the public page offers none."
+msgstr "Bu filo kilitli: hiçbir başvuru kabul edilmiyor ve herkese açık sayfa hiçbirini sunmuyor."
+
+msgid "This squadron takes applications; pilots apply from its public page."
+msgstr "Bu filo başvuru kabul ediyor; pilotlar herkese açık sayfasından başvurur."
+
+msgid "Waiting for you"
+msgstr "Sizi bekliyor"
+
+msgid "What happens next"
+msgstr "Bundan sonra ne olacak"
+
+msgid "Why do you want to join, and what do you fly?"
+msgstr "Neden katılmak istiyorsunuz ve neyi uçuyorsunuz?"
+
+msgid "Withdraw application"
+msgstr "Başvuruyu geri çek"
+
+msgid "You are on this squadron's roster."
+msgstr ""
+
+msgid "You command this squadron as %(rank)s."
+msgstr "Bu filoyu %(rank)s olarak komuta ediyorsunuz."
+
+msgid "Your application"
+msgstr "Başvurunuz"
+
+msgid "Your application is pending. The CO or the XO answers it."
+msgstr "Başvurunuz beklemede. CO ya da XO cevaplar."
+
+msgid "application"
+msgstr "başvuru"
+
+msgid "applications"
+msgstr "başvurular"
+
+#: services/webservice/pages/squadrons.py:70
+msgid "Every squadron, its members and its two command posts."
+msgstr "Her filo, üyeleri ve iki komuta makamı."
+
+#: services/webservice/pages/squadrons.py:72
+msgid "Create a squadron"
+msgstr "Filo oluştur"
+
+
+
+#: services/webservice/pages/squadrons.py:144
+msgid "Discord role"
+msgstr "Discord rolü"
+
+#: services/webservice/pages/squadrons.py:145
+msgid "Discord channel"
+msgstr "Discord kanalı"
+
+#: services/webservice/templates/squadron_form.html:101
+msgid "The guild's role and channel lists could not be read right now (the bot is "
+"not connected to a guild) — only \"not set\" can be chosen."
+msgstr "Sunucunun rol ve kanal listeleri şu anda okunamadı (bot hiçbir sunucuya "
+"bağlı değil) — yalnızca «ayarlanmadı» seçilebilir."
+#: services/webservice/pages/squadrons.py:84
+msgid "CO"
+msgstr "Komutan"
+
+#: services/webservice/pages/squadrons.py:85
+msgid "XO"
+msgstr "Komutan yardımcısı"
+
+#: services/webservice/pages/squadrons.py:89
+msgid "open"
+msgstr "açık"
+
+
+
+#: services/webservice/pages/squadrons.py:95
+msgid "No squadron exists yet."
+msgstr "Henüz hiçbir filo yok."
+
+#: services/webservice/pages/squadrons.py:96
+msgid "The squadron actions are not available in this process, so this page is read-only."
+msgstr "Filo işlemleri bu süreçte kullanılamıyor, bu nedenle bu sayfa salt okunur."
+
+#: services/webservice/pages/squadrons.py:97
+msgid "A squadron name is required."
+msgstr "Bir filo adı gerekli."
+
+#: services/webservice/pages/access.py:249
+msgid "the squadron list and its command posts"
+msgstr "filo listesi ve komuta makamları"
+
+#: services/webservice/pages/access.py:250
+msgid "create a squadron and set its CO, its XO and its lock"
+msgstr "bir filo oluşturup komutanını, komutan yardımcısını ve kilidini ayarlamak"
+
+msgid "The squadron's own details, its roster and its two command posts."
+msgstr "Filonun kendi bilgileri, üye listesi ve iki komuta noktası."
+
+msgid "New squadron"
+msgstr "Yeni filo"
+
+msgid "Edit squadron"
+msgstr "Filoyu düzenle"
+
+msgid "Add squadron"
+msgstr "Filo ekle"
+
+msgid "Edit"
+msgstr "Düzenle"
+
+msgid "Edit this squadron"
+msgstr "Bu filoyu düzenle"
+
+msgid "Delete this squadron"
+msgstr "Bu filoyu sil"
+
+msgid "The roster, and the search box that adds players to it."
+msgstr "Üye listesi ve ona oyuncu ekleyen arama kutusu."
+
+msgid "No player is on this squadron's roster yet."
+msgstr ""
+
+msgid "Add a member"
+msgstr "Üye ekle"
+
+msgid "name or UCID"
+msgstr "ad veya UCID"
+
+msgid "Image URL"
+msgstr "Görsel URL'si"
+
+msgid "Delete squadron {name}?"
+msgstr "{name} filosu silinsin mi?"
+
+msgid "The squadron, its roster and its applications are removed, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "Delete the squadron"
+msgstr "Filoyu sil"
+
+msgid "The deletion is refused unless this matches the squadron's name exactly."
+msgstr ""
+
+msgid "Not done (that player is not on this squadron's roster)."
+msgstr ""
+
+
+msgid "That squadron was not found."
+msgstr "O filo bulunamadı."
+
+
+msgid "Image"
+msgstr ""
+
+msgid "Remove this member from the roster"
+msgstr "Bu üyeyi listeden çıkar"
+
+msgid "Remove {name} from the squadron?"
+msgstr "{name} filodan çıkarılsın mı?"
+
+msgid "The player leaves the roster, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "The removal is refused unless this matches the player's name exactly."
+msgstr ""
+
+msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""

@@ -864,9 +864,6 @@ msgstr "Qual cargo alcança qual controle no site. O Administrador mantém tudo 
 msgid "Other"
 msgstr "Outros"
 
-msgid "Media"
-msgstr "Mídia"
-
 msgid "the dashboard: live servers, load and the log panel"
 msgstr "o Painel: servidores ao vivo, carga e o painel de registro"
 
@@ -3773,8 +3770,16 @@ msgstr "Nenhum bloco foi adicionado: %(detail)s"
 msgid "no name was given."
 msgstr "nenhum nome foi informado."
 
-msgid "Every plugin, service and extension of this install, each with its own configuration behind one cogwheel. A service change applies on the next bot restart."
-msgstr "Todos os plugins, serviços e extensões desta instalação, cada um com sua própria configuração atrás de uma engrenagem. Uma alteração de serviço se aplica no próximo reinício do bot."
+#: services/webservice/pages/settings.py:373
+msgid ""
+"Every plugin and service of this install, each with its own "
+"configuration behind one cogwheel. A service change applies on the "
+"next bot restart."
+msgstr "Cada plugin e serviço desta instalação, cada um com a sua própria configuração por trás da sua própria engrenagem. Uma alteração num serviço aplica-se no próximo reinício do bot."
+
+#: services/webservice/pages/settings.py:208
+msgid "Plugins & Services"
+msgstr "Plugins e serviços"
 
 msgid "Services"
 msgstr "Serviços"
@@ -6272,15 +6277,6 @@ msgstr "✅ rodando · ❌ não rodando · ☑️ desliga sem jogadores"
 msgid "+ Add block"
 msgstr "+ Adicionar bloco"
 
-msgid "This install"
-msgstr "Esta instalação"
-
-msgid "admin only"
-msgstr "apenas administrador"
-
-msgid "The bot's own configuration: guild, database, logging, the plugin list."
-msgstr "A própria configuração do bot: servidor do Discord, banco de dados, registro, a lista de plugins."
-
 msgid "Reload this page"
 msgstr "Recarregar esta página"
 
@@ -6295,9 +6291,6 @@ msgstr "Acesso"
 
 msgid "Administration"
 msgstr "Administração"
-
-msgid "Operations"
-msgstr "Operações"
 
 msgid "Data"
 msgstr "Dados"
@@ -6909,8 +6902,8 @@ msgid "The aircraft"
 msgstr "As aeronaves"
 
 #: services/webservice/templates/site_overview.html:226
-msgid "The squadrons that fly here."
-msgstr "As esquadras que voam aqui."
+msgid "Every squadron, ranked by the campaign points its pilots have earned here."
+msgstr "Todos os esquadrões, ordenados pelos pontos de campanha que os seus pilotos ganharam aqui."
 
 #: services/webservice/templates/site_overview.html:83
 msgid "This community"
@@ -8739,8 +8732,8 @@ msgstr "Avaliação do esquadrão"
 msgid "Members"
 msgstr "Membros"
 
-msgid "No squadron has flown here yet."
-msgstr "Nenhum esquadrão voou aqui ainda."
+msgid "No squadron is registered on this site yet."
+msgstr "Ainda não há nenhum esquadrão registado neste site."
 
 msgid "That squadron was not found on this site."
 msgstr "Esse esquadrão não foi encontrado neste site."
@@ -8772,8 +8765,8 @@ msgstr "Todos os números desta página vêm dos servidores deste site: as sorti
 msgid "Standings · campaign"
 msgstr "Classificação · campanha"
 
-msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
-msgstr "Os esquadrões que voam aqui, ordenados pelos pontos de campanha que os seus pilotos ganharam. Abre um para ver o efetivo."
+msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
+msgstr "Todos os esquadrões, ordenados pelos pontos de campanha que os seus pilotos ganharam neste site. Abre um para ver o efetivo."
 
 msgid "Campaign standings"
 msgstr "Classificação da campanha"
@@ -8790,14 +8783,14 @@ msgstr "Ordenar por"
 msgid "Squadron"
 msgstr "Esquadrão"
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
-msgstr "Um esquadrão está neste site quando pelo menos um dos seus pilotos voou num dos seus servidores, e o número de membros conta apenas esses pilotos. A avaliação é o valor TrueSkill combinado do esquadrão."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
+msgstr "Todos os esquadrões são listados aqui, quer os seus pilotos tenham ou não voado nos servidores deste site. O número de membros é o efetivo completo do esquadrão; os pontos de campanha e a avaliação contam apenas os pilotos que voaram aqui, e a avaliação é o valor TrueSkill combinado do esquadrão."
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
-msgstr "Um esquadrão está neste site quando pelo menos um dos seus pilotos voou num dos seus servidores, e o número de membros conta apenas esses pilotos. A avaliação aparece como — quando a comunidade não tem liga competitiva."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
+msgstr "Todos os esquadrões são listados aqui, quer os seus pilotos tenham ou não voado nos servidores deste site. O número de membros é o efetivo completo do esquadrão; os pontos de campanha contam apenas os pilotos que voaram aqui. A avaliação aparece como — quando a comunidade não tem liga competitiva."
 
-msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
-msgstr "O filtro de servidor limita o número de membros e os pontos de campanha a esse servidor. A avaliação não depende do servidor: é um valor por piloto, igual em todo o lado."
+msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
+msgstr "O filtro de servidor limita os pontos de campanha a esse servidor; o número de membros é o efetivo completo e não é limitado. A avaliação também não depende do servidor: é um valor por piloto, igual em todo o lado."
 
 msgid "How the Squadrons page presents its standings"
 msgstr "Como a página de Esquadrões apresenta a sua classificação"
@@ -9003,4 +8996,283 @@ msgid "one column per trap"
 msgstr ""
 
 msgid "Trap %(number)s"
+msgstr ""
+
+msgid "%(count)s pending"
+msgstr "%(count)s pendentes"
+
+msgid "Applications"
+msgstr "Inscrições"
+
+msgid "Applied"
+msgstr "Inscrito"
+
+msgid "Applied %(since)s."
+msgstr "Inscrito em %(since)s."
+
+msgid "Apply"
+msgstr "Inscrever-se"
+
+msgid "Apply to %(name)s"
+msgstr "Inscrever-se em %(name)s"
+
+msgid "Apply to join"
+msgstr "Inscrever-se para entrar"
+
+msgid "Approve"
+msgstr "Aprovar"
+
+msgid "Approved, and you are on the roster at once; the squadron's Discord role is handed to you if it has one."
+msgstr "Aprovada: você já está na lista de membros; o cargo de Discord do esquadrão é entregue a você se ele tiver um."
+
+msgid "Approving puts the pilot on the roster at once. Declining keeps your note on their own page, so their answer is never a silence."
+msgstr "Aprovar coloca o piloto na lista de membros imediatamente. Recusar mantém sua nota na página dele, para que a resposta dele nunca seja um silêncio."
+
+msgid "Back to the squadron"
+msgstr "Voltar ao esquadrão"
+
+msgid "Decision"
+msgstr "Decisão"
+
+msgid "Decline"
+msgstr "Recusar"
+
+msgid "Either of them approves or declines it. You get the answer here and in Discord."
+msgstr "Qualquer um dos dois a aprova ou recusa. Você recebe a resposta aqui e no Discord."
+
+msgid "I fly the Hornet and the Tomcat, mostly evenings CET."
+msgstr "Voo de Hornet e Tomcat, quase sempre à noite CET."
+
+msgid "Join this squadron"
+msgstr "Entrar neste esquadrão"
+
+msgid "Locking a squadron is the same switch as /squadron lock in Discord — one decision, one place to change it."
+msgstr "Bloquear um esquadrão é o mesmo interruptor de /squadron lock no Discord — uma decisão, um único lugar para mudá-la."
+
+msgid "Manage"
+msgstr "Gerenciar"
+
+msgid "Manage this squadron"
+msgstr "Gerenciar este esquadrão"
+
+msgid "No application has been made to this squadron yet."
+msgstr "Nenhuma inscrição foi feita neste esquadrão ainda."
+
+msgid "One application per squadron at a time. You can withdraw it while it is pending."
+msgstr "Uma inscrição por esquadrão de cada vez. Você pode retirá-la enquanto estiver pendente."
+
+msgid "One form. The CO and the XO both see it, and one of them answers."
+msgstr "Um só formulário. O CO e o XO veem os dois, e um deles responde."
+
+msgid "See the public page"
+msgstr "Ver a página pública"
+
+msgid "Send application"
+msgstr "Enviar inscrição"
+
+msgid "Sign in to apply to this squadron."
+msgstr "Entre para se inscrever neste esquadrão."
+
+msgid "Squadrons · application"
+msgstr "Esquadrões · inscrição"
+
+msgid "Squadrons · management"
+msgstr "Esquadrões · gerenciamento"
+
+msgid "The CO and the XO both get a direct message in Discord with your application, so a squadron never waits on one person being online."
+msgstr "O CO e o XO recebem os dois uma mensagem direta no Discord com a sua inscrição, então um esquadrão nunca espera que uma pessoa esteja on-line."
+
+msgid "The CO and the XO decide who joins — you will hear back either way."
+msgstr "O CO e o XO decidem quem entra — você recebe resposta de qualquer forma."
+
+msgid "The public squadron page"
+msgstr "A página pública do esquadrão"
+
+msgid "The squadron"
+msgstr "O esquadrão"
+
+msgid "This squadron declined your application."
+msgstr "Este esquadrão recusou a sua inscrição."
+
+msgid "This squadron does not take applications."
+msgstr "Este esquadrão não aceita inscrições."
+
+msgid "This squadron is locked: no application is accepted and the public page offers none."
+msgstr "Este esquadrão está bloqueado: nenhuma inscrição é aceita e a página pública não oferece nenhuma."
+
+msgid "This squadron takes applications; pilots apply from its public page."
+msgstr "Este esquadrão aceita inscrições; os pilotos se inscrevem pela página pública dele."
+
+#: services/webservice/templates/_table_rows.html:55
+msgid "VIP"
+msgstr "VIP"
+
+msgid "Waiting for you"
+msgstr "Esperando por você"
+
+msgid "What happens next"
+msgstr "O que acontece depois"
+
+msgid "Why do you want to join, and what do you fly?"
+msgstr "Por que você quer entrar e o que você voa?"
+
+msgid "Withdraw application"
+msgstr "Retirar inscrição"
+
+msgid "You are on this squadron's roster."
+msgstr ""
+
+msgid "You command this squadron as %(rank)s."
+msgstr "Você comanda este esquadrão como %(rank)s."
+
+msgid "Your application"
+msgstr "Sua inscrição"
+
+msgid "Your application is pending. The CO or the XO answers it."
+msgstr "Sua inscrição está pendente. O CO ou o XO responde."
+
+msgid "application"
+msgstr "inscrição"
+
+msgid "applications"
+msgstr "inscrições"
+
+#: services/webservice/pages/squadrons.py:70
+msgid "Every squadron, its members and its two command posts."
+msgstr "Cada esquadrão, os seus membros e os seus dois postos de comando."
+
+#: services/webservice/pages/squadrons.py:72
+msgid "Create a squadron"
+msgstr "Criar um esquadrão"
+
+
+
+#: services/webservice/pages/squadrons.py:144
+msgid "Discord role"
+msgstr "Cargo do Discord"
+
+#: services/webservice/pages/squadrons.py:145
+msgid "Discord channel"
+msgstr "Canal do Discord"
+
+#: services/webservice/templates/squadron_form.html:101
+msgid "The guild's role and channel lists could not be read right now (the bot is "
+"not connected to a guild) — only \"not set\" can be chosen."
+msgstr "As listas de cargos e canais do servidor não puderam ser lidas neste "
+"momento (o bot não está ligado a nenhum servidor) — só é possível escolher "
+"«não definido»."
+#: services/webservice/pages/squadrons.py:84
+msgid "CO"
+msgstr "Comandante"
+
+#: services/webservice/pages/squadrons.py:85
+msgid "XO"
+msgstr "Comandante adjunto"
+
+#: services/webservice/pages/squadrons.py:89
+msgid "open"
+msgstr "aberto"
+
+
+
+#: services/webservice/pages/squadrons.py:95
+msgid "No squadron exists yet."
+msgstr "Ainda não existe nenhum esquadrão."
+
+#: services/webservice/pages/squadrons.py:96
+msgid "The squadron actions are not available in this process, so this page is read-only."
+msgstr "As ações de esquadrão não estão disponíveis neste processo, por isso esta página é só de leitura."
+
+#: services/webservice/pages/squadrons.py:97
+msgid "A squadron name is required."
+msgstr "É necessário um nome de esquadrão."
+
+#: services/webservice/pages/access.py:249
+msgid "the squadron list and its command posts"
+msgstr "a lista de esquadrões e os seus postos de comando"
+
+#: services/webservice/pages/access.py:250
+msgid "create a squadron and set its CO, its XO and its lock"
+msgstr "criar um esquadrão e definir o seu comandante, o seu comandante adjunto e o seu bloqueio"
+
+#: services/webservice/pages/squadrons.py:90
+#: services/webservice/readmodels/views.py:136
+#: services/webservice/readmodels/views.py:150
+#: services/webservice/readmodels/views.py:169
+#: services/webservice/templates/player_detail.html:84
+msgid "UCID"
+msgstr "UCID"
+
+msgid "The squadron's own details, its roster and its two command posts."
+msgstr "Os dados do esquadrão, a sua lista de membros e os seus dois postos de comando."
+
+msgid "New squadron"
+msgstr "Novo esquadrão"
+
+msgid "Edit squadron"
+msgstr "Editar esquadrão"
+
+msgid "Add squadron"
+msgstr "Adicionar esquadrão"
+
+msgid "Edit"
+msgstr "Editar"
+
+msgid "Edit this squadron"
+msgstr "Editar este esquadrão"
+
+msgid "Delete this squadron"
+msgstr "Excluir este esquadrão"
+
+msgid "The roster, and the search box that adds players to it."
+msgstr "A lista de membros e a caixa de pesquisa que adiciona jogadores a ela."
+
+msgid "No player is on this squadron's roster yet."
+msgstr ""
+
+msgid "Add a member"
+msgstr "Adicionar um membro"
+
+msgid "name or UCID"
+msgstr "nome ou UCID"
+
+msgid "Image URL"
+msgstr "URL da imagem"
+
+msgid "Delete squadron {name}?"
+msgstr "Excluir o esquadrão {name}?"
+
+msgid "The squadron, its roster and its applications are removed, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "Delete the squadron"
+msgstr "Excluir o esquadrão"
+
+msgid "The deletion is refused unless this matches the squadron's name exactly."
+msgstr ""
+
+msgid "Not done (that player is not on this squadron's roster)."
+msgstr ""
+
+
+msgid "That squadron was not found."
+msgstr "Esse esquadrão não foi encontrado."
+
+
+msgid "Image"
+msgstr ""
+
+msgid "Remove this member from the roster"
+msgstr "Remover este membro da lista"
+
+msgid "Remove {name} from the squadron?"
+msgstr "Remover {name} do esquadrão?"
+
+msgid "The player leaves the roster, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "The removal is refused unless this matches the player's name exactly."
+msgstr ""
+
+msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""

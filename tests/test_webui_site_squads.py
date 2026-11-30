@@ -15,6 +15,9 @@ WHAT THIS SUITE PINS
   id that is not one of them — including a squadron of another site, which no site serves;
 * the roster lists only members with a row on THIS site's servers: a member who flew only on
   another site's server is absent from it;
+* every squadron is in the list, flown or not: the read LEFT JOINs both sides, ``members`` is the
+  roster size and ``active_members`` the flown-here subset, and a zero-member squadron draws its
+  name and its 0 — in both layouts, and on its own page;
 * an empty site renders one sentence, not an empty table and not an empty grid;
 * a squadron's mark is printed only when ``image_url`` is an absolute ``http(s)`` URL: a
   ``javascript:``, ``data:``, protocol-relative or non-URL value draws the monogram instead, in the
@@ -22,7 +25,9 @@ WHAT THIS SUITE PINS
   the ``<img src>``;
 * a database without the CreditSystem tables renders the same empty sentence as an empty site, off
   ONE pool connection — the whole list render opens one connection, not two;
-* ``squadrons`` is a served nav page, so the menu entry renders.
+* the ship is opt-in: ``squadrons`` is one of :data:`sites.OPTIONAL_NAV_IDS`, and the site's menu
+  entry is the ONLY switch that serves the page — a site whose ``nav`` does not name it answers the
+  not-found page and carries no bar entry, and a site whose ``nav`` names it serves both.
 
 Every figure is the stub pool's sentinel for the requested scope, so a figure the read never
 returned cannot be on the page and a narrowed figure cannot be the whole site's.
@@ -36,7 +41,7 @@ import pytest
 
 from conftest import asgi_client, create_app, install_shell
 from core.utils.helper import ThreadSafeDict
-from services.webservice import mount, site_pages, sites
+from services.webservice import mount, site_pages, site_reads, sites
 from services.webservice.pages import site_squads
 
 #: the two sites every pin builds: the root site (the untagged server) and a group's.
@@ -67,6 +72,9 @@ MEMBERS: dict[str, dict] = {
     "u-root-5": {"name": "Root Five", "server": "Root-2", "playtime": 10 * 3600,
                  "takeoffs": 12, "kills": 4, "deaths": 8,
                  "last_seen": "2026-11-03T21:00:00+00:00"},
+    "u-root-6": {"name": "Root Six", "server": "Root-1", "playtime": 5 * 3600,
+                 "takeoffs": 6, "kills": 1, "deaths": 2,
+                 "last_seen": "2026-11-04T21:00:00+00:00"},
     "u-elsewhere": {"name": "Elsewhere", "server": "Group-1", "playtime": 900 * 3600,
                     "takeoffs": 900, "kills": 900, "deaths": 100,
                     "last_seen": "2026-11-21T12:00:00+00:00"},
@@ -81,11 +89,21 @@ SQUADRONS: list[dict] = [
      "image_url": "", "members": ["u-root-1", "u-root-2", "u-elsewhere"],
      "credits": {"u-root-1": 300, "u-root-2": 200, "u-elsewhere": 900}, "rating": 38.42},
     {"id": 2, "name": "Night Owls", "description": "Late-shift transport outfit.",
-     "image_url": "", "members": ["u-root-3", "u-root-4", "u-root-5"],
+     "image_url": "", "members": ["u-root-3", "u-root-4", "u-root-5", "u-root-6"],
      "credits": {"u-root-3": 60, "u-root-4": 25, "u-root-5": 15}, "rating": None},
-    {"id": 3, "name": "Group Only", "description": "Flies on the group's server alone.",
-     "image_url": "", "members": ["u-group-1"], "credits": {"u-group-1": 500}, "rating": 30.0},
 ]
+
+#: a squadron whose members exist but every one of them flew on ANOTHER site's server only.
+ELSEWHERE_SQUADRON: dict = {
+    "id": 3, "name": "Group Only", "description": "Flies on the group's server alone.",
+    "image_url": "", "members": ["u-group-1"], "credits": {"u-group-1": 500}, "rating": 30.0,
+}
+
+#: a squadron with no members at all: the newly created one that needs sign-ups.
+EMPTY_SQUADRON: dict = {
+    "id": 4, "name": "New Wing", "description": "Recruiting.",
+    "image_url": "", "members": [], "credits": {}, "rating": None,
+}
 
 #: the beta :func:`site_reads.squadrons` reads its combined rating with when the competitive plugin
 #: is absent from this process; the stub inverts the formula with it.
@@ -195,15 +213,13 @@ class StubPool:
         if "FROM missionstats mst" in statement:
             return []
         if "WITH site_players AS" in statement:
-            rows = []
-            for row in self.squadrons:
-                members = self._scoped(row, servers)
-                if not members:
-                    continue
-                rows.append({"id": row["id"], "name": row["name"],
-                             "description": row["description"], "image_url": row["image_url"],
-                             "members": len(members)})
-            return rows
+            # the read's LEFT JOINs: every squadron is a row, ``members`` its roster size and
+            # ``active_members`` the subset that flew on the servers in scope
+            return [{"id": row["id"], "name": row["name"],
+                     "description": row["description"], "image_url": row["image_url"],
+                     "members": len(row["members"]),
+                     "active_members": len(self._scoped(row, servers))}
+                    for row in self.squadrons]
         return []
 
 
@@ -262,9 +278,19 @@ def config_dir(tmp_path):
     return tmp_path
 
 
+#: the menu a site in this suite offers. ``carrier`` and ``squadrons`` are the two ids a site is not
+#: born with (:data:`sites.OPTIONAL_NAV_IDS`), and the menu tick is what serves the page — so a site
+#: that walks a squadron route has to ask for it by name.
+SERVED_NAV: list[str] = ["overview", "leaderboard", "players", "servers", "squadrons"]
+
+#: the menu a site offers when it does not want the squadron pages: the shipped default
+#: (:data:`sites.DEFAULT_NAV`), which carries every page a site is born with and neither opt-in one.
+UNASKED_NAV: list[str] = ["overview", "leaderboard", "players", "servers"]
+
+
 def site_config(**overrides):
     """The two sites every pin builds, with the root site's own keys overridable."""
-    root = {"slug": "", "branding": {"title": "Root Site"}}
+    root = {"slug": "", "branding": {"title": "Root Site"}, "nav": list(SERVED_NAV)}
     root.update(overrides.get("root") or {})
     group = {"slug": "group1", "group_role": "5th Guards",
              "branding": {"title": "5th Guards"}}
@@ -377,10 +403,10 @@ async def test_the_rank_control_reorders_the_list_and_an_unknown_value_falls_bac
         members = await http.get(f"{site_pages.SQUADRON_PATH}?by=members")
         rated = await http.get(f"{site_pages.SQUADRON_PATH}?by=rating")
         garbage = await http.get(f"{site_pages.SQUADRON_PATH}?by=nonsense")
-    # the site's own figures: 303rd 500 points / 2 members / 38.42; Night Owls 100 / 3 / none
+    # the site's own figures: 303rd 500 points / 3-pilot roster / 38.42; Night Owls 100 / 4 / none
     assert _rank_row(points.text) == ["303rd Fighter Wing", "Night Owls"]
     assert _rank_row(members.text) == ["Night Owls", "303rd Fighter Wing"], \
-        "the members order is not the member count's"
+        "the members order is not the roster size's"
     # a squadron with no rating never outranks a rated one
     assert _rank_row(rated.text) == ["303rd Fighter Wing", "Night Owls"]
     assert _rank_row(garbage.text) == _rank_row(points.text), \
@@ -417,14 +443,14 @@ async def test_the_server_control_narrows_the_figures_and_an_unknown_name_falls_
         narrowed = await http.get(f"{site_pages.SQUADRON_PATH}?server=Root-1")
         elsewhere = await http.get(f"{site_pages.SQUADRON_PATH}?server=Group-1")
         unknown = await http.get(f"{site_pages.SQUADRON_PATH}?server=Not-Mine")
-    # the whole site: 303rd has 2 members and 500 points, Night Owls 1 and 100
-    assert ">2<" in _body(whole.text) and "500" in whole.text
-    # Root-1 alone: 303rd keeps one member and 300 points; Night Owls keeps its single member
+    # the whole site: 303rd has a 3-pilot roster and 500 points, Night Owls 3 and 100
+    assert ">3<" in _body(whole.text) and "500" in whole.text
+    # Root-1 alone: 303rd keeps its 3-pilot roster and 300 points; the roster is not server-scoped
     narrowed_body = _body(narrowed.text)
     assert "300" in narrowed_body, "the narrowed campaign points are not the server's"
     assert "500" not in narrowed_body, "the whole site's figure survived the server scope"
-    assert re.search(r'<td class="r">1</td>\s*<td class="r ranked">300</td>', narrowed_body), \
-        "the narrowed row does not carry that server's member count and points"
+    assert re.search(r'<td class="r">3</td>\s*<td class="r ranked">300</td>', narrowed_body), \
+        "the narrowed row does not carry the roster size and the server's points"
     # a server of ANOTHER site is not this site's: the whole site is rendered
     assert _rank_row(elsewhere.text) == _rank_row(whole.text)
     assert _rank_row(unknown.text) == _rank_row(whole.text)
@@ -452,22 +478,114 @@ async def test_the_list_renders_both_control_rows_and_the_cards_layout_renders_n
     assert "500" in cards.text, "a URL narrowed the cards layout, which has one order"
 
 
+# ------------------------------------------------------- every squadron is listed
+
+#: the root site's server set, for the read called directly rather than through a page.
+SITE = types.SimpleNamespace(servers=["Root-1", "Root-2"])
+
+
+def test_the_list_statement_left_joins_both_sides():
+    """THE MECHANISM: neither the roster nor the site's pilots may narrow the row set.
+
+    A pin on the answer alone cannot see this — the stub answers whatever it is asked — so the
+    statement itself is pinned: an INNER JOIN here silently drops the squadrons that need sign-ups.
+    """
+    statement = site_reads._SQUADRON_SQL
+    assert "LEFT JOIN squadron_members" in statement
+    assert "LEFT JOIN site_players" in statement
+    assert "JOIN squadron_members" not in statement.replace("LEFT JOIN squadron_members", "")
+    assert "COUNT(DISTINCT sm.player_ucid) AS members" in statement
+    assert "COUNT(DISTINCT sp.player_ucid) AS active_members" in statement
+
+
+@pytest.mark.asyncio
+async def test_a_squadron_with_no_members_is_listed_with_zero_members():
+    """A newly created squadron has no roster; it is a row with 0 members, 0 points, no rating."""
+    pool = StubPool(squadrons=[EMPTY_SQUADRON])
+    rows = await site_reads.squadrons(SITE, pool)
+    assert [row["name"] for row in rows] == ["New Wing"]
+    assert rows[0]["members"] == 0
+    assert rows[0]["active_members"] == 0
+    assert rows[0]["campaign_points"] == 0
+    assert rows[0]["rating"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_squadron_whose_members_never_flew_here_keeps_its_roster_size():
+    """The roster is every member; ``active_members`` is the flown-here subset, 0 here."""
+    pool = StubPool(squadrons=[ELSEWHERE_SQUADRON])
+    rows = await site_reads.squadrons(SITE, pool)
+    assert [row["name"] for row in rows] == ["Group Only"]
+    assert rows[0]["members"] == 1
+    assert rows[0]["active_members"] == 0
+    assert rows[0]["campaign_points"] == 0
+    assert rows[0]["rating"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_squadron_with_active_members_reports_both_numbers():
+    """The case that worked before: roster size and the flown-here subset are both stated."""
+    pool = StubPool(squadrons=SQUADRONS)
+    rows = {row["name"]: row for row in await site_reads.squadrons(SITE, pool)}
+    assert rows["303rd Fighter Wing"]["members"] == 3
+    assert rows["303rd Fighter Wing"]["active_members"] == 2
+
+
+@pytest.mark.asyncio
+async def test_both_layouts_render_a_zero_member_squadrons_name(bus, config_dir):
+    """The list drops no squadron: a 0-member row draws its name and its 0, in both layouts."""
+    bus.apool = StubPool(squadrons=[EMPTY_SQUADRON])
+    for layout, figure in (("cards", '<span class="v">0</span>'),
+                           ("list", '<td class="r">0</td>')):
+        app, _ = build(config_dir, site_config(root={"layout": {"squadrons": layout}}))
+        async with asgi_client(app) as http:
+            page = await http.get(site_pages.SQUADRON_PATH)
+        assert page.status_code == 200
+        assert "New Wing" in page.text, f"the {layout} layout dropped the zero-member squadron"
+        assert figure in _body(page.text), f"the {layout} layout printed no 0 members"
+        assert "—" in _body(page.text), "the zero-member squadron was given a rating"
+
+
 # ------------------------------------------------------------------- one squadron's page
 
 @pytest.mark.asyncio
-async def test_one_squadron_answers_for_this_site_and_the_not_found_page_otherwise(bus, config_dir):
+async def test_one_squadron_answers_and_an_unknown_id_answers_the_not_found_page(bus, config_dir):
     app, _ = build(config_dir)
     async with asgi_client(app) as http:
         page = await http.get(f"{site_pages.SQUADRON_PATH}/1")
         missing = await http.get(f"{site_pages.SQUADRON_PATH}/999")
-        foreign = await http.get(f"{site_pages.SQUADRON_PATH}/3")
     assert page.status_code == 200
     assert "303rd Fighter Wing" in page.text
     assert "Squadron · 1 of 2" in page.text, "the masthead does not state the standing"
     assert "500" in page.text, "the campaign points figure is not on the masthead"
-    for answer in (missing, foreign):
-        assert answer.status_code == 404, "an id this site does not carry answered a page"
-        assert site_squads.NOT_FOUND in answer.text
+    assert missing.status_code == 404, "an id this site does not carry answered a page"
+    assert site_squads.NOT_FOUND in missing.text
+
+
+@pytest.mark.asyncio
+async def test_a_squadron_whose_members_never_flew_here_is_served_with_an_empty_roster(bus, config_dir):
+    """The squadron is listed, so its page answers; its roster is empty and its points are zero."""
+    bus.apool = StubPool(squadrons=SQUADRONS + [ELSEWHERE_SQUADRON])
+    app, _ = build(config_dir)
+    async with asgi_client(app) as http:
+        page = await http.get(f"{site_pages.SQUADRON_PATH}/3")
+    assert page.status_code == 200, "a squadron whose members never flew here answered 404"
+    assert "Group Only" in page.text
+    assert _roster_names(page.text) == [], "a pilot who never flew here reached the roster"
+    assert "Group One" not in page.text
+
+
+@pytest.mark.asyncio
+async def test_a_zero_member_squadron_answers_its_own_page(bus, config_dir):
+    """A squadron with no roster is served: its name, 0 members, no rating — never a 404."""
+    bus.apool = StubPool(squadrons=[EMPTY_SQUADRON])
+    app, _ = build(config_dir)
+    async with asgi_client(app) as http:
+        page = await http.get(f"{site_pages.SQUADRON_PATH}/4")
+    assert page.status_code == 200, "a zero-member squadron answered 404"
+    assert "New Wing" in page.text
+    assert _roster_names(page.text) == [], "a roster was invented for a squadron with no members"
+    assert "Squadron · 1 of 1" in page.text, "the masthead does not state the standing"
 
 
 def _roster_names(text: str) -> list[str]:
@@ -648,17 +766,39 @@ def test_the_squadrons_page_is_a_served_nav_page():
 
 @pytest.mark.asyncio
 async def test_the_menu_entry_renders_only_when_the_site_offers_it(bus, config_dir):
-    """The squadrons PAGE is served for every site; its bar entry is the site's own tick."""
-    app, _ = build(config_dir)
+    """The menu tick is the switch: an unasked site serves neither the page nor the entry."""
+    app, _ = build(config_dir, config=site_config(root={"nav": list(UNASKED_NAV)}))
     async with asgi_client(app) as http:
         unasked = await http.get("/")
+        refused = await http.get(site_pages.SQUADRON_PATH)
     assert f'href="{site_pages.SQUADRON_PATH}"' not in unasked.text, (
         "an unasked bar carries a Squadrons entry")
+    assert refused.status_code == 404, "a site that does not name the page served it"
 
     app, _ = build(config_dir, config=site_config(root={"nav": ["overview", "squadrons"]}))
     async with asgi_client(app) as http:
         page = await http.get(site_pages.SQUADRON_PATH)
         root = await http.get("/")
+    assert page.status_code == 200
     assert f'<a href="{site_pages.SQUADRON_PATH}" class="on" aria-current="page">' in page.text
     assert f'href="{site_pages.SQUADRON_PATH}"' in root.text, \
         "the site's menu carries no Squadrons entry"
+
+
+@pytest.mark.asyncio
+async def test_every_squadron_write_route_sends_a_stranger_to_the_sign_in_door(bus, config_dir):
+    """The three write routes answer a REDIRECT when nobody is signed in, not a 500.
+
+    These branches run before any read and are the only ones a test can reach without an OAuth
+    session, so they are the ones that prove each route builds its redirect at all — a route using a
+    name its module never imported answers 500 here.
+    """
+    app, _ = build(config_dir)
+    base = f"{site_pages.SQUADRON_PATH}/1"
+    async with asgi_client(app) as http:
+        apply_page = await http.get(f"{base}/apply")
+        withdraw = await http.post(f"{base}/withdraw")
+        manage = await http.get(f"{base}/manage")
+    for answer in (apply_page, withdraw, manage):
+        assert answer.status_code == 307, answer.text[:200]
+        assert answer.headers["location"], "a redirect to the sign-in door carries no target"

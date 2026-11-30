@@ -130,13 +130,13 @@ async def test_a_non_admin_is_not_offered_the_logs_entry(config_dir, tmp_path):
     assert "/logs" not in _sidebar(html)
  # the nav machinery itself answers, computed with the same predicate the gate uses — and the
  # Logs page has NO menu entry for anyone now (the log lives on the dashboard).
-    links = [link["url"] for group in dashboard_page.nav_groups(registrar, {"DCS Admin"},
-                                                                current="/")
-             for link in group["links"]]
+    rail = dashboard_page.nav_groups(registrar, {"DCS Admin"}, current="/")
+    links = ([link["url"] for link in rail["pinned"]]
+             + [link["url"] for group in rail["groups"] for link in group["links"]])
     assert logs_page.LOGS_PATH not in links, "the Logs page must have no menu entry"
-    admin_links = [link["url"] for group in dashboard_page.nav_groups(registrar, {"Admin"},
-                                                                     current="/")
-                   for link in group["links"]]
+    admin_rail = dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
+    admin_links = ([link["url"] for link in admin_rail["pinned"]]
+                   + [link["url"] for group in admin_rail["groups"] for link in group["links"]])
     assert logs_page.LOGS_PATH not in admin_links, \
         "the Logs page must have no menu entry, not even for the Admin"
 

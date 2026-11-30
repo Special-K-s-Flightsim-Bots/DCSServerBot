@@ -183,18 +183,19 @@ async def test_a_staff_role_sees_the_page_and_a_role_without_it_gets_403(config_
             "a role the page does not name must be refused by the gate"
 
  # the nav that role receives: computed with the same predicate the gate uses
-    assert dashboard_page.nav_groups(registrar, {"GameMaster"}, current="/") == []
-    links = [link for group in dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
-             for link in group["links"]]
- # the main menu is the nine items (Dashboard, Servers, Nodes, Statistics, Players, Music, Bans,
- # Presets, Settings), in registration order. Enumerated rather than counted: a nav that quietly
- # LOST an entry would pass a length check.
-    # THE RAIL'S OWN ORDER: group by group (Operations, Media, Cluster, Data, Administration), and
-    # within a group the order the shell registers the pages in.
+    empty = dashboard_page.nav_groups(registrar, {"GameMaster"}, current="/")
+    assert empty["pinned"] == [] and empty["groups"] == []
+    rail = dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
+    links = rail["pinned"] + [link for group in rail["groups"] for link in group["links"]]
+ # the main menu is the entries this installation offers, in DRAW order: the two ungrouped ones first
+ # (Dashboard, Statistics), then group by group (Control, Setup, Data, Administration) in the order
+ # the shell registers the pages. Enumerated rather than counted: a nav that quietly LOST an entry
+ # would pass a length check. Squadrons is absent because its entry is advertised only while its read
+ # action is registered, and this harness registers the music plugin alone.
     assert [link["url"] for link in links] == [
-        dashboard_page.DASHBOARD_PATH, "/fleet", "/players", "/bans",
-        "/music", "/nodes", "/audit", "/statistics", "/presets", "/access", "/settings",
-        "/settings/site"]
+        dashboard_page.DASHBOARD_PATH, "/statistics",
+        "/nodes", "/fleet", "/players", "/bans",
+        "/settings", "/settings/site", "/presets", "/music", "/access", "/audit"]
     assert [link["active"] for link in links] == [True] + [False] * 11, \
         "the rail marks the page in force and leaves every sibling unmarked"
     assert "/logs" not in [link["url"] for link in links], \
@@ -202,9 +203,9 @@ async def test_a_staff_role_sees_the_page_and_a_role_without_it_gets_403(config_
 
  # and a role that may open the dashboard (DCS Admin) is still offered no Logs entry — the same
  # predicate, so the sidebar cannot advertise a door the gate refuses.
-    dcs_admin = [link["url"] for group in
-                 dashboard_page.nav_groups(registrar, {"DCS Admin"}, current="/")
-                 for link in group["links"]]
+    dcs_rail = dashboard_page.nav_groups(registrar, {"DCS Admin"}, current="/")
+    dcs_admin = ([link["url"] for link in dcs_rail["pinned"]]
+                 + [link["url"] for group in dcs_rail["groups"] for link in group["links"]])
     assert "/logs" not in dcs_admin and dashboard_page.DASHBOARD_PATH in dcs_admin
 
 

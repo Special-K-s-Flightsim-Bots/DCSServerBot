@@ -29,7 +29,7 @@
   printed VERBATIM. The configuration forms themselves live on the per-file pages the cogwheels open.
 -#}
 {% extends "base.html" %}
-{% from "_tiles.html" import tile_card, glyph_plugin, cog, add_tile with context %}
+{% from "_tiles.html" import tile_card, add_tile with context %}
 
 {% block content %}
 <div class="page-head">
@@ -38,20 +38,6 @@
 </div>
 
 {% include "_notice.html" %}
-
-<div class="grid">
-  <section class="card">
-    <div class="hd"><h3>{% trans %}This install{% endtrans %}</h3><div class="spacer"></div>
-      <span class="tag">{% trans %}admin only{% endtrans %}</span></div>
-    <div class="st-core">
-      <div class="r">
-        <span class="st-kind" style="--k:var(--line-2);--kw:transparent;color:var(--text-2);border-color:var(--line-2)">{{ glyph_plugin() }}{% trans %}Main{% endtrans %}</span>
-        <div><div class="nm">main.yaml</div><div class="ds">{% trans %}The bot's own configuration: guild, database, logging, the plugin list.{% endtrans %}</div></div>
-        <div class="rt">{{ cog(file_path.format(kind='main', name='main'), 'main.yaml') }}</div>
-      </div>
-    </div>
-  </section>
-</div>
 
 <section class="st-sect">
   <div class="st-sect-head">

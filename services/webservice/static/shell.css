@@ -214,11 +214,15 @@ option:checked, option:hover { background: var(--accent); color: var(--ground); 
 .nav .grp { display: block; color: var(--text-3);
   font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .14em;
   padding: 17px 2px 5px; border-top: 1px solid var(--line); }
-/* the rail opens under the brand's own border: the first heading keeps the air and loses the
- * hairline, because a second line just below the brand's would read as a box around the brand */
-.nav .grp:first-child { padding-top: 4px; border-top: 0; }
 /* the last entry of a group keeps the rail's own breathing room above the next heading */
 .nav a + .grp { margin-top: 6px; }
+/* THE DOOR THAT LEAVES THE CONSOLE — the rail's trailing link (`base.html`), a block with no heading:
+ * it opens on the headings' own hairline and air, so it reads as leaving the rail rather than as one
+ * more entry of the group above it. It keeps the entry row's horizontal padding, gap and icon column;
+ * only its top edge and the air beneath it are the heading's. The top corners are square so the
+ * hairline runs straight across the rail, as a heading's does. */
+.nav .door { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 17px;
+  border-radius: 0 0 var(--radius-s) var(--radius-s); }
 .nav a { display: flex; align-items: center; gap: 10px; padding: 8px 10px;
   border-radius: var(--radius-s); color: var(--text-2); }
 /* THE ENTRY'S ICON COLUMN — one fixed 18px column per row, so every entry's label starts on the
@@ -1738,7 +1742,12 @@ ul.CodeMirror-hints li.CodeMirror-hint-active { background: var(--sel-wash2); co
  * description stays reachable WITHOUT a mouse (never a bare title attribute). */
 .st-add-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
-.st-add-item .st-swform { flex: 0 0 auto; margin-left: auto; }
+/* The row's control sits in ONE right-hand column whatever SHAPE it is: a one-click FORM, a LINK to
+ * the item's own page (its block cannot pass that page's schema from its defaults alone), or the
+ * inert statement. It used to be the FORM only, so a linked row drew its switch right after the name
+ * and broke the column. */
+.st-add-item > .st-swform,
+.st-add-item > .st-sw { flex: 0 0 auto; margin-left: auto; }
 /* The "+ Add" tile's ALL-CONFIGURED state: nothing left to add, so the
  * door is drawn dim and inert and the reason is a VISIBLE line, never only a tooltip. */
 .st-add-all .st-add-head { cursor: default; opacity: .6; border-color: var(--line); }
@@ -1815,6 +1824,13 @@ a.st-sw { text-decoration: none; }
 .lk-opt .lk-name { color: var(--text); }
 .lk-opt .lk-ucid { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); }
 .lk-opt.sel { background: var(--sel-wash); }
+
+/* ---------------------------------------------------------------- a bounded, scrollable list
+ * A LIST THAT MAY OUTNUMBER ITS BOX: one height (about eight rows of the sheet's rhythm) and its
+ * own scrollbar, so a panel of results never grows the card it sits in and never renders as an
+ * overlay below the fold. The class is layout only — the consumer draws its own rows.
+ */
+.pick-list { max-height: 15rem; overflow-y: auto; }
 
 /* ============================================================================ §LIGHT
  *

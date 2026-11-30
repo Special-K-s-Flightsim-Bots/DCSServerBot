@@ -222,7 +222,12 @@ async def test_the_empty_scan_asks_with_one_blank_row(tmp_path):
 # ---------------------------------------------------------- the placeholder on the add row's name
 
 def test_the_field_helper_renders_a_placeholder_only_when_it_is_given():
-    """The parameter is ADDITIVE: every existing call shape keeps its exact markup."""
+    """The parameter is ADDITIVE: every existing call shape keeps its exact markup.
+
+    A PASSWORD field is the one deliberate exception: it carries ``autocomplete="new-password"``
+    (a browser must never fill another credential into a secret box) and ``spellcheck="false"``
+    (nothing may rewrite a pasted secret). Every other shape is byte-for-byte what it was.
+    """
     assert tour._field("Port", "listen_port", 10042) == (
         '<label class="field"><span class="lbl">Port</span>'
         '<input type="text" name="listen_port" value="10042"></label>')
@@ -232,7 +237,8 @@ def test_the_field_helper_renders_a_placeholder_only_when_it_is_given():
         '<span class="help">The DNS name or IP</span></label>')
     assert tour._field("Secret", "password", "", type_="password", required=True) == (
         '<label class="field"><span class="lbl">Secret</span>'
-        '<input type="password" name="password" value="" required></label>')
+        '<input type="password" name="password" value="" required'
+        ' autocomplete="new-password" spellcheck="false"></label>')
     # and with it, the hint is escaped hint text — never part of the value
     assert tour._field("Instance", "row_name_0", "", "Pick a name",
                        placeholder='a"b&c') == (

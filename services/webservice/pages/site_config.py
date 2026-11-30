@@ -3531,6 +3531,6 @@ def capabilities() -> dict[str, str]:
 
 
 def nav_items() -> tuple[NavItem, ...]:
-    """The sidebar entry: under Administration, beside Settings, gated by ``site.view``."""
+    """The sidebar entry: under Setup, beside Settings, gated by ``site.view``."""
     return (NavItem(label=SITE_TITLE, url=SITE_CONFIG_PATH, capability=SITE_VIEW_CAPABILITY,
-                    group="Administration", glyph="layers"),)
+                    group="Setup", glyph="layers"),)

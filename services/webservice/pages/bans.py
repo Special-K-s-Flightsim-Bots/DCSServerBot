@@ -64,7 +64,7 @@ BANS_DGSA_SHOWN = i18n._("DGSA bans shown")
 
 PAGE = lists_page.ListPage(table=BANS_TABLE, path=BANS_PATH, capability=BANS_CAPABILITY,
                            roles=BANS_ROLES, title=BANS_TITLE, lead=BANS_LEAD,
-                           nav_label=BANS_TITLE, group="Operations", glyph="ban",
+                           nav_label=BANS_TITLE, group="Control", glyph="ban",
                            scope_grants=True, writes=True)
 
 

@@ -684,7 +684,7 @@ def test_the_route_and_the_nav_entry_name_site_view():
     assert declared[site_page.SITE_MARK_PATH] == "site.view"
     item = site_page.nav_items()[0]
     assert (item.url, item.capability, item.group) == (site_page.SITE_CONFIG_PATH,
-                                                      "site.view", "Administration")
+                                                      "site.view", "Setup")
 
 
 # =========================================== §A · the branding card and the site's own chrome in a box

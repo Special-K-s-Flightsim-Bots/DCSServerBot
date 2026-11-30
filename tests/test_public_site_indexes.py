@@ -107,14 +107,15 @@ def _normalised(statement: str) -> str:
 
 @pytest.mark.parametrize("plugin, filename, version, statement, count", CASES)
 def test_the_migration_is_the_next_step_of_the_chain(plugin, filename, version, statement, count):
-    """The file names the version the loader is at, and the bump makes that version its target."""
+    """A hop names the version the loader is at; the bump makes that version its target."""
     migration = _db_dir(plugin) / filename
     assert migration.exists(), f"{migration} is missing, so the index never reaches an install"
     found = re.search(r"update_v(\d+\.\d+)", filename)
     assert found, f"{filename} is not named update_v<major>.<minor>.sql"
     revision = tuple(int(part) for part in found.group(1).split("."))
-    assert _declared_version(plugin) == version
-    assert revision == _revisions(plugin)[-1], "the new file is not the newest of its chain"
+    if revision == _revisions(plugin)[-1]:
+        # only the chain's top is what version.py declares; an older hop describes itself alone
+        assert _declared_version(plugin) == version
     # the loader runs update_v<installed>.sql and then bumps one revision per file
     assert version == f"{revision[0]}.{revision[1] + 1}"
 

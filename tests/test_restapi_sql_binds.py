@@ -132,7 +132,7 @@ async def test_the_mission_name_regex_is_a_bound_parameter():
         "unique_players", "total_playtime_hours", "discord_members",
         "totalPlayers", "totalPlaytime", "avgPlaytime", "totalSorties", "totalKills",
         "totalDeaths", "totalPvPKills", "totalPvPDeaths",
-        "total_sorties", "total_kills", "total_deaths", "total_pvp_kills", "total_pvp_deaths")}
+        "total_sorties", "total_sessions", "total_kills", "total_deaths", "total_pvp_kills", "total_pvp_deaths")}
     api = build(one=aggregate)
     api.bot.filter = {"mission_name": "[.*]'"}
     await api.server_attendance(server_name=None)

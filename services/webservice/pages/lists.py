@@ -121,8 +121,9 @@ class ListPage:
     nav_label: str = ""
     #: The sidebar GROUP this page's entry belongs to — one of the shell's
     #: (:data:`services.webservice.registry.NAV_GROUPS`), named here rather than mapped in the shell,
-    #: so the grouping lives beside the page it describes. Empty for a page that contributes NO nav
-    #: item (:attr:`nav_label` is empty too, and :meth:`nav_item` is then never called).
+    #: so the grouping lives beside the page it describes. Empty has two meanings: a page that
+    #: contributes no nav item at all (:attr:`nav_label` is empty too, so :meth:`nav_item` is never
+    #: called), and a page that DOES contribute one and wants it PINNED — drawn above every heading.
     group: str = ""
     #: The nav sprite glyph the entry wears (``templates/_icons.html``). An unknown name draws
     #: nothing; an empty one on a page that IS a menu entry is refused

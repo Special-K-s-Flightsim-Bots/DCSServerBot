@@ -33,7 +33,7 @@ NAV_LABEL = i18n._("Servers")
 
 PAGE = lists_page.ListPage(table=SERVERS_TABLE, path=SERVERS_PATH, capability=SERVERS_CAPABILITY,
                            roles=SERVERS_ROLES, title=SERVERS_TITLE, lead=SERVERS_LEAD,
-                           nav_label=NAV_LABEL, group="Operations", glyph="server",
+                           nav_label=NAV_LABEL, group="Control", glyph="server",
                            scope_grants=True, writes=True, live=True)
 
 

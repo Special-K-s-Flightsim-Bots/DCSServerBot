@@ -1,9 +1,9 @@
 """The sidebar honours a nav item's availability test, per request.
 
-Four facts, each proved independently:
+Five facts, each proved independently:
 
-* an entry whose ``available()`` answers False is DROPPED like an unauthorised one, and a group left
-  with nothing under it disappears with it — every other entry and group is unchanged;
+* an entry whose ``available()`` answers False is DROPPED like an unauthorised one, and a heading
+  left with nothing under it disappears with it — every other entry and heading is unchanged;
 * an entry whose test answers True is offered as before;
 * a test that RAISES drops the entry instead of breaking the sidebar render;
 * a declaration that passes no test keeps the old behaviour (always offered);
@@ -23,6 +23,8 @@ from core import actions as actions_module
 from services.webservice import i18n, permissions
 from services.webservice.pages import dashboard as dashboard_page
 from services.webservice.pages import music as music_page
+from services.webservice.pages import presets as presets_page
+from services.webservice.pages import squadrons as squadrons_page
 from services.webservice.registry import NavItem
 
 ROLES = {"Admin"}
@@ -44,14 +46,15 @@ def _music_item(registrar) -> NavItem:
     return matches[0]
 
 
-def _flat(groups) -> list[tuple[str, str]]:
-    return [(group["label"], link["url"]) for group in groups for link in group["links"]]
+def _flat(rail) -> list[tuple[str, str]]:
+    """The grouped entries of a rail as ``(heading, url)`` pairs — the pinned ones are not grouped."""
+    return [(group["label"], link["url"]) for group in rail["groups"] for link in group["links"]]
 
 
-def _render_rail(app, groups) -> str:
+def _render_rail(app, rail) -> str:
     request = types.SimpleNamespace(
         app=app, cookies={}, headers={}, url=types.SimpleNamespace(path="/", query=""))
-    return i18n.render(request, "base.html", nav_groups=groups)
+    return i18n.render(request, "base.html", nav_groups=rail)
 
 
 @pytest.fixture(autouse=True)
@@ -76,33 +79,51 @@ def console():
 
 # --------------------------------------------------- the unavailable entry is dropped, the rest stays
 
-def test_an_unavailable_entry_leaves_the_sidebar_and_its_group_disappears(console):
+def test_an_unavailable_entry_leaves_the_sidebar_and_its_heading_stays_for_its_neighbour(console):
     _app, registrar = console
     baseline = dashboard_page.nav_groups(registrar, ROLES, current="/")
-    assert ("Media", music_page.MUSIC_PATH) in _flat(baseline)
+    assert ("Data", music_page.MUSIC_PATH) in _flat(baseline)
 
     items = [_with(item, available=lambda: False) if item.url == music_page.MUSIC_PATH else item
              for item in registrar.nav]
-    groups = dashboard_page.nav_groups(_fake_registrar(items), ROLES, current="/")
+    rail = dashboard_page.nav_groups(_fake_registrar(items), ROLES, current="/")
 
-    assert music_page.MUSIC_PATH not in [url for _label, url in _flat(groups)]
-    assert "Media" not in [group["label"] for group in groups], \
-        "Media has no other entry, so its heading must disappear rather than head an empty list"
-    assert _flat(groups) == [(label, url) for label, url in _flat(baseline)
-                             if url != music_page.MUSIC_PATH], \
+    assert music_page.MUSIC_PATH not in [url for _label, url in _flat(rail)]
+    assert _flat(rail) == [(label, url) for label, url in _flat(baseline)
+                           if url != music_page.MUSIC_PATH], \
         "every other entry changed with the music entry dropped"
+    assert "Data" in [group["label"] for group in rail["groups"]], \
+        "the Data heading must stay for the preset entry beside the music one"
 
-    rail = _render_rail(_app, groups)
-    assert f'href="{music_page.MUSIC_PATH}"' not in rail
-    assert ">Media<" not in rail
+    rendered = _render_rail(_app, rail)
+    assert f'href="{music_page.MUSIC_PATH}"' not in rendered
+    assert f'href="{presets_page.PRESETS_PATH}"' in rendered
+
+
+def test_a_heading_goes_with_its_last_entry(console):
+    """A heading has no other entry: drop it and the heading disappears, not heads an empty list."""
+    app, registrar = console
+    only = [item for item in registrar.nav
+            if item.url in (presets_page.PRESETS_PATH, music_page.MUSIC_PATH)]
+    assert {item.group for item in only} == {"Data"}
+    items = [_with(item, available=lambda: False) if item.url == music_page.MUSIC_PATH else item
+             for item in only]
+    items = [_with(item, available=lambda: False) if item.url == presets_page.PRESETS_PATH
+             else item for item in items]
+
+    rail = dashboard_page.nav_groups(_fake_registrar(items), ROLES, current="/")
+    assert "Data" not in [group["label"] for group in rail["groups"]], \
+        "a heading with no visible entry must not be rendered"
+    assert ">Data<" not in _render_rail(app, rail)
 
 
 def test_an_available_entry_is_offered(console):
     _app, registrar = console
-    groups = dashboard_page.nav_groups(registrar, ROLES, current="/")
-    media = [group for group in groups if group["label"] == "Media"]
-    assert len(media) == 1
-    assert [link["url"] for link in media[0]["links"]] == [music_page.MUSIC_PATH]
+    rail = dashboard_page.nav_groups(registrar, ROLES, current="/")
+    data = [group for group in rail["groups"] if group["label"] == "Data"]
+    assert len(data) == 1
+    assert [link["url"] for link in data[0]["links"]] == [presets_page.PRESETS_PATH,
+                                                          music_page.MUSIC_PATH]
 
 
 # ---------------------------------------------------------------- a raising test must not break it
@@ -114,32 +135,33 @@ def test_an_availability_test_that_raises_drops_the_entry_without_breaking_rende
         raise RuntimeError("the product state could not be read")
 
     target = next(item for item in registrar.nav if item.url == "/settings")
-    assert target.group == "Administration"
-    items = [_with(item, available=explode) if item.group == "Administration" else item
+    assert target.group == "Setup"
+    items = [_with(item, available=explode) if item.group == "Setup" else item
              for item in registrar.nav]
-    groups = dashboard_page.nav_groups(_fake_registrar(items), ROLES, current="/")
+    rail = dashboard_page.nav_groups(_fake_registrar(items), ROLES, current="/")
 
-    assert "/settings" not in [url for _label, url in _flat(groups)]
-    assert "Administration" not in [group["label"] for group in groups]
+    assert "/settings" not in [url for _label, url in _flat(rail)]
+    assert "Setup" not in [group["label"] for group in rail["groups"]]
 
-    rail = _render_rail(_app, groups)
-    assert 'href="/settings"' not in rail
-    assert 'href="/fleet"' in rail, "the rest of the sidebar stopped rendering with one bad test"
+    rendered = _render_rail(_app, rail)
+    assert 'href="/settings"' not in rendered
+    assert 'href="/fleet"' in rendered, "the rest of the sidebar stopped rendering with one bad test"
 
 
 # ------------------------------------------------------------------ no test means always offered
 
 def test_an_entry_without_a_test_behaves_as_before(console):
     _app, registrar = console
+    gated = {music_page.MUSIC_PATH, squadrons_page.SQUADRONS_PATH}
     assert all(getattr(item, "available", None) is None
-               for item in registrar.nav if item.url != music_page.MUSIC_PATH), \
+               for item in registrar.nav if item.url not in gated), \
         "a page that passes no test declares an availability test"
 
     bare = NavItem(label="Ghost", url="/ghost", capability=permissions.PUBLIC,
                    group="Data", glyph="grid")
     assert bare.available is None
-    groups = dashboard_page.nav_groups(_fake_registrar([bare]), ROLES, current="/")
-    assert _flat(groups) == [("Data", "/ghost")]
+    rail = dashboard_page.nav_groups(_fake_registrar([bare]), ROLES, current="/")
+    assert _flat(rail) == [("Data", "/ghost")]
 
 
 # --------------------------------------------------------- the music page's own registration hook
@@ -165,7 +187,7 @@ def test_the_music_page_route_stays_registered_while_its_action_is_absent():
     try:
         paths = {getattr(route, "path", None) for route in registrar.routes}
         assert music_page.MUSIC_PATH in paths, "the page was removed with its sidebar entry"
-        assert music_page.MUSIC_PATH not in [
-            url for _label, url in _flat(dashboard_page.nav_groups(registrar, ROLES, current="/"))]
+        rail = dashboard_page.nav_groups(registrar, ROLES, current="/")
+        assert music_page.MUSIC_PATH not in [url for _label, url in _flat(rail)]
     finally:
         actions_module._ACTIONS["get_music_radios"] = lambda *args, **kwargs: None

@@ -104,18 +104,22 @@ DASHBOARD_TITLE = i18n._("Dashboard")
 DASHBOARD_LEAD = i18n._("Live state of every node, instance and server in the cluster. A server "
                         "row you may operate carries its own controls.")
 NAV_LABEL = i18n._("Dashboard")
-NAV_GROUP = i18n._("Operations")
+#: UNGROUPED on purpose: the dashboard is drawn ABOVE every heading, as the console's own front door
+#: rather than as one entry among the cluster's (see ``registry.NavItem.group``).
+NAV_GROUP = ""
 #: the glyph the page's entry wears, and a name in the nav sprite (``templates/_icons.html``)
 NAV_GLYPH = "grid"
 
 #: rendered in the top bar's breadcrumb (chrome; the page name itself comes from DASHBOARD_TITLE)
 CRUMB_GROUP = i18n._("Cluster")
 
-#: THE PUBLIC SITE'S OWN DOOR, appended to the sidebar while a public site owns the root. The group
-#: heading and its one entry are chrome; ``public_site_href`` decides which installed site it opens.
-PUBLIC_SITE_GROUP = i18n._("Public site")
+#: THE PUBLIC SITE'S OWN DOOR, appended to the sidebar (below every heading, with none of its own)
+#: while a public site owns the root. The entry is chrome; ``public_site_href`` decides which
+#: installed site it opens. Its glyph is the OUTWARD ARROW — a box whose top-right corner is open,
+#: with an arrow leaving it — because the link leaves the console, where the Public site PAGE in
+#: Setup wears `layers`.
 PUBLIC_SITE_LINK = i18n._("Open the public site")
-PUBLIC_SITE_GLYPH = "layers"
+PUBLIC_SITE_GLYPH = "external"
 
 
 def crumb(*chrome: str, target: str | None = None) -> tuple[tuple[str, bool], ...]:
@@ -1746,7 +1750,13 @@ def _nav_offered(item) -> bool:
         return False
 
 
-def nav_groups(registrar, roles, *, current: str, manager: bool = False) -> list[dict]:
+def _nav_link(item, current: str) -> dict:
+    """One drawn rail entry: its label, its url, its glyph and whether it is the page in force."""
+    return {"label": item.label, "url": item.url, "glyph": item.glyph,
+            "active": item.url == current}
+
+
+def nav_groups(registrar, roles, *, current: str, manager: bool = False) -> dict:
     """The sidebar, filtered by capability and availability, as plain data for the template.
 
     ONE filter (:func:`services.webservice.permissions.visible_nav`, the very predicate the access
@@ -1754,13 +1764,24 @@ def nav_groups(registrar, roles, *, current: str, manager: bool = False) -> list
     (:data:`services.webservice.registry.NAV_GROUPS`). Each page supplies its group and its glyph on
     its own nav item, so nothing here maps a page to a heading: this function only walks the order.
 
+    Three keys, in DRAW order:
+
+    * ``pinned`` — the entries whose nav item names NO group, drawn ABOVE every heading in
+      declaration order (the console's front door and its statistics);
+    * ``groups`` — the headings, each with its visible entries; a group left with NOTHING visible is
+      DROPPED rather than rendered empty, because a heading over an empty list advertises a door that
+      opens on nothing, and the entries a viewer may not open are already absent one level down (that
+      is the whole point of filtering first);
+    * ``trailing`` — the public site's door, a plain link dict carrying ``new_tab``, or ``None`` while
+      no site is enabled. It is NOT a :class:`~..registry.NavItem`: its url is resolved per request
+      (``site_pages.public_site_href``) while a nav item's url is fixed at import.
+
+    A viewer offered no heading at all still gets the pinned entries and the trailing link: chrome
+    that leaves the console is not gated by a page capability.
+
     An item whose ``available()`` answers False is dropped exactly like an unauthorised one. The test
     runs HERE, per request, because the routes and capabilities are registered once at boot while the
     plugin/service state the test reads is only reliable later.
-
-    A group left with NOTHING visible is DROPPED rather than rendered empty — a heading over an empty
-    list advertises a door that opens on nothing, and the entries a viewer may not open are already
-    absent one level down (that is the whole point of filtering first).
 
     ``manager`` is the third kind of identity, and it is passed in rather than resolved here because
     the caller holds the request (whose own resolution is memoized — see
@@ -1771,16 +1792,13 @@ def nav_groups(registrar, roles, *, current: str, manager: bool = False) -> list
     current = mount.url(current)
     visible = permissions.visible_nav(getattr(registrar, "nav", ()) or (), roles, manager=manager)
     items = [item for item in visible if _nav_offered(item)]
-    if not items:
-        return []
+    pinned = [_nav_link(item, current) for item in items if not item.group]
     groups: list[dict] = []
     for group in NAV_GROUPS:
         # NOTE the key is `links`, not `items`: in Jinja, `group.items` resolves to the dict
         # METHOD (attribute lookup wins over item lookup) and iterating it is a TypeError, not an
         # empty loop. A dict key named `items`/`keys`/`values` is a trap in this template engine.
-        links = [{"label": item.label, "url": item.url, "glyph": item.glyph,
-                  "active": item.url == current}
-                 for item in items if item.group == group.name]
+        links = [_nav_link(item, current) for item in items if item.group == group.name]
         if not links:
             continue
         # `label` is the group's ENGLISH msgid: `base.html` translates it at render, exactly as it
@@ -1793,11 +1811,9 @@ def nav_groups(registrar, roles, *, current: str, manager: bool = False) -> list
     from .. import site_pages
     app = getattr(registrar, "app", None)
     public_site = site_pages.public_site_href(app) if app is not None else None
-    if public_site:
-        groups.append({"label": PUBLIC_SITE_GROUP, "links": [
-            {"label": PUBLIC_SITE_LINK, "url": public_site, "glyph": PUBLIC_SITE_GLYPH,
-             "active": False, "new_tab": True}]})
-    return groups
+    trailing = ({"label": PUBLIC_SITE_LINK, "url": public_site, "glyph": PUBLIC_SITE_GLYPH,
+                 "active": False, "new_tab": True} if public_site else None)
+    return {"pinned": pinned, "groups": groups, "trailing": trailing}
 
 
 def identity_summary(request: Request) -> dict | None:

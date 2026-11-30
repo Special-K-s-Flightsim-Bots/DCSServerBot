@@ -1,0 +1,29 @@
+{#-
+  The Squadrons page: the squadron list.
+
+  THE TABLE IS THE CONSOLE'S OWN COMPONENT (`_table.html`, with its rows in `_table_rows.html`) —
+  the same one the dashboard and the list pages render — so the columns, the sortable header, the
+  lock word, the per-row controls and the "read-only" chip are one rendering rather than two. The
+  page hands the component its `table` (rows in the validated order and one header view per
+  column), the `empty` copy, `card_action` (the card's own Add control) and `row_controls` — the
+  shared glyph strip per row, EMPTY for a caller without `squadrons.write`.
+
+  NOTHING IS WRITTEN HERE. There is no create form on this page: Add is a plain POST to
+  `/squadrons/new`, which renders the empty form page, and every row control posts to the page that
+  asks for what it needs (the form, or the confirmation) rather than to an action.
+-#}
+{% extends "base.html" %}
+{% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
+{% block content %}
+
+<div class="page-head">
+  <h1>{{ _(page_title) }}</h1>
+  <div class="sub">{{ _(lead) }}</div>
+</div>
+
+{% include "_notice.html" %}
+{% if read_only %}<p class="sub" role="status">{{ _(read_only) }}</p>{% endif %}
+
+{% include "_table.html" %}
+
+{% endblock %}

@@ -176,11 +176,22 @@ PAGE_COLUMNS: dict[str, tuple[Column, ...]] = {
     # it renders, which is the same order the column holds.
     "audit": (Column("time", _("When")), Column("node", _("Node")), Column("actor", _("Actor")),
               Column("server", _("Server")), Column("event", _("Event"))),
+    # THE SQUADRONS TABLE: one row per squadron, a Postgres read over the userstats plugin's own
+    # tables — page-only for the same reason the bans list is, it is not part of the pure Overview.
+    # ``members`` is the roster count and ``state`` the lock verdict the row renders as a word, so a
+    # reader can sort the locked squadrons together. ``image`` sorts on the URL itself (an empty one
+    # first), which is the only fact the thumbnail cell holds. ``co``/``xo`` sort on the commander's
+    # NAME — what the cell renders as a link — falling back to the UCID the cell prints when the
+    # database knows no name for that post.
+    "squadrons": (Column("name", _("Squadron")), Column("image", _("Image")),
+                  Column("description", _("Description")), Column("members", _("Members"), NUM),
+                  Column("co", _("CO")), Column("xo", _("XO")), Column("state", _("Locked"))),
 }
 
 #: The card heading of a PAGE-ONLY table (the dashboard's own labels are :data:`TABLE_LABELS`).
 PAGE_LABELS: dict[str, str] = {"bans": _("Bans"), "mods": _("Mods"),
-                               "player_directory": _("Players"), "audit": _("Audit")}
+                               "player_directory": _("Players"), "audit": _("Audit"),
+                               "squadrons": _("Squadrons")}
 
 
 def columns_for(table: str) -> tuple[Column, ...]:
@@ -473,6 +484,22 @@ def _cell(table: str, key: str, row):
             return row.server
         if key == "event":
             return row.event
+    elif table == "squadrons":
+        if key == "name":
+            return row.name
+        if key == "image":
+            return row.image_url or ""
+        if key == "description":
+            return row.description or ""
+        if key == "members":
+            return row.members
+        if key == "co":
+            return row.co_name or row.co_ucid or ""
+        if key == "xo":
+            return row.xo_name or row.xo_ucid or ""
+        if key == "state":
+            # the lock verdict as the word the row renders, so locked and open sort apart
+            return row.state_word
     raise KeyError(f"no cell for {table}.{key}")
 
 

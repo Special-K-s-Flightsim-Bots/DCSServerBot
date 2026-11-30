@@ -1391,8 +1391,12 @@ def _field(label: str, name: str, value, help_text: str | None = None, *,
         help_html = f'<span class="help">{escape(help_text)}</span>' if help_text else ""
     req = " required" if required else ""
     hint = f' placeholder="{escape(placeholder)}"' if placeholder is not None else ""
+    # a password field is never offered a saved login and never spell-checked: the browser's own
+    # fill would put another credential into a secret field, and a spell-checker may rewrite what
+    # was pasted. Both fields on the Discord step are masked secrets.
+    secret = ' autocomplete="new-password" spellcheck="false"' if type_ == "password" else ""
     return (f'<label class="field"><span class="lbl">{escape(label)}</span>'
-            f'<input type="{type_}" name="{name}" value="{escape(str(value))}"{req}{hint}>'
+            f'<input type="{type_}" name="{name}" value="{escape(str(value))}"{req}{hint}{secret}>'
             f'{help_html}</label>')
 
 
@@ -4052,10 +4056,15 @@ async def _submit_discord_bot(request: Request, draft: SetupDraft, form, config_
     """
     action = form.get("action") or "continue"
     store = discord_step.token_store(request.app)
-    supplied = form.get("token")
+    # A pasted secret carries whatever the clipboard held around it. A trailing space (or the
+    # non-breaking space a copy out of a web page often brings) is invisible in the field, and
+    # Discord answers a token padded like that with 401 — "improper token". The command line
+    # installer trims every answer before it stores it (``rich.prompt`` strips the response), so the
+    # same paste works there and fails here; trim it here too.
+    supplied = str(form.get("token") or "").strip()
     if supplied:
         store[discord_step.TOKEN_KEY] = supplied
-    supplied_secret = form.get("console_client_secret")
+    supplied_secret = str(form.get("console_client_secret") or "").strip()
     if supplied_secret:
         discord_step.client_secret_store(request.app)[discord_step.CLIENT_SECRET_KEY] = \
             supplied_secret

@@ -1,0 +1,50 @@
+{% extends "site_base.html" %}
+{#-
+  The application form. ONE field, and beside it what happens next — the page states the whole
+  contract so a pilot knows who reads it, in what form, and what comes back. A squadron this site does
+  not carry, an applicant who is already a member or already pending, and a locked squadron never
+  reach this page: the route sends them back to the squadron's own page, which already says why.
+-#}
+{% block title %}{% trans %}Apply{% endtrans %} — {{ model.name }} — {{ site.branding.title }}{% endblock %}
+{% block content %}
+<div class="stage-area"><div class="in">
+  <header class="phead">
+    <div>
+      <div class="lbl hot">{% trans %}Squadrons · application{% endtrans %}</div>
+      <h1>{% trans name=model.name %}Apply to {{ name }}{% endtrans %}</h1>
+      <p class="sub">{% trans %}One form. The CO and the XO both see it, and one of them answers.{% endtrans %}</p>
+    </div>
+  </header>
+</div></div>
+<div class="seam"><div class="in"><div class="ticks" aria-hidden="true"></div></div></div>
+
+<main class="in">
+  <a class="back" href="{{ model.back_href }}">{% trans %}Back to the squadron{% endtrans %}</a>
+  <section class="sect">
+    <div class="grid">
+      <section class="panel c8">
+        <div class="hd"><h2>{% trans %}Your application{% endtrans %}</h2><span class="meta">{{ model.name }}</span></div>
+        <form class="sq-form" method="post" action="">
+          <label class="lbl" for="sq-note">{% trans %}Why do you want to join, and what do you fly?{% endtrans %}</label>
+          <textarea class="sq-msg" id="sq-note" name="message" maxlength="{{ model.max_chars }}"
+            placeholder="{% trans %}I fly the Hornet and the Tomcat, mostly evenings CET.{% endtrans %}"></textarea>
+          <div class="sq-actions">
+            <button class="btn" type="submit">{% trans %}Send application{% endtrans %}</button>
+            <a class="btn" href="{{ model.back_href }}">{% trans %}Cancel{% endtrans %}</a>
+          </div>
+        </form>
+      </section>
+
+      <aside class="panel c4">
+        <div class="hd"><h2>{% trans %}What happens next{% endtrans %}</h2></div>
+        <ol class="sq-steps">
+          <li><span>{% trans %}The CO and the XO both get a direct message in Discord with your application, so a squadron never waits on one person being online.{% endtrans %}</span></li>
+          <li><span>{% trans %}Either of them approves or declines it. You get the answer here and in Discord.{% endtrans %}</span></li>
+          <li><span>{% trans %}Approved, and you are on the roster at once; the squadron's Discord role is handed to you if it has one.{% endtrans %}</span></li>
+        </ol>
+        <p class="note plain">{% trans %}One application per squadron at a time. You can withdraw it while it is pending.{% endtrans %}</p>
+      </aside>
+    </div>
+  </section>
+</main>
+{% endblock %}

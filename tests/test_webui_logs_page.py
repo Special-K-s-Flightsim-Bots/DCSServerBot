@@ -60,8 +60,9 @@ async def test_a_staff_role_gets_the_page_and_another_gets_403(config_dir):
  # all (the same predicate the gate refused it with).
     assert logs_page.capabilities()[logs_page.LOGS_PATH] == logs_page.LOGS_CAPABILITY
     for roles in (set(logs_page.LOGS_ROLES), {"DCS Admin"}):
-        links = [link["url"] for group in dashboard_page.nav_groups(registrar, roles, current="/")
-                 for link in group["links"]]
+        rail = dashboard_page.nav_groups(registrar, roles, current="/")
+        links = ([link["url"] for link in rail["pinned"]]
+                 + [link["url"] for group in rail["groups"] for link in group["links"]])
         assert "/logs" not in links, "the Logs page must have no menu entry"
 
 

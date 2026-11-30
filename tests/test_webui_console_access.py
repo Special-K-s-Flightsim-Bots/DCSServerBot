@@ -311,19 +311,21 @@ async def test_a_plain_member_is_offered_no_console_entry(config_dir):
     app, registrar = build(config_dir, fleet())
 
     assert permissions.visible_nav(registrar.nav, {"DCS"}) == []
-    assert dashboard_page.nav_groups(registrar, {"DCS"}, current="/") == []
+    empty = dashboard_page.nav_groups(registrar, {"DCS"}, current="/")
+    assert empty["pinned"] == [] and empty["groups"] == []
     assert dashboard_page.allowed_tabs({"DCS"}) == ()
 
  # positive control, through the SAME predicate: a manager IS offered the console
-    groups = dashboard_page.nav_groups(registrar, set(), current="/", manager=True)
-    # a manager is offered the MAIN MENU items, and the Site settings page: ``site.view`` carries a
-    # manager-scope grant, so a group admin reaches the one site their scope holds. The Settings page
-    # itself stays the Admin's, which is why it is not in this list.
-    assert [link["url"] for group in groups for link in group["links"]] == [
-        dashboard_page.DASHBOARD_PATH, servers_page.SERVERS_PATH,
-        players_page.PLAYERS_PATH, bans_page.BANS_PATH, nodes_page.NODES_PATH,
-        "/settings/site"], \
-        "a manager is offered the console's MAIN MENU items, group by group"
+    rail = dashboard_page.nav_groups(registrar, set(), current="/", manager=True)
+    # a manager is offered the ungrouped entries, the Control pages whose capability carries a
+    # manager-scope grant, and the Site settings page: ``site.view`` carries one too, so a group admin
+    # reaches the one site their scope holds. The Settings page itself stays the Admin's, which is why
+    # it is not in this list.
+    assert ([link["url"] for link in rail["pinned"]]
+            + [link["url"] for group in rail["groups"] for link in group["links"]]) == [
+        dashboard_page.DASHBOARD_PATH, nodes_page.NODES_PATH, servers_page.SERVERS_PATH,
+        players_page.PLAYERS_PATH, bans_page.BANS_PATH, "/settings/site"], \
+        "a manager is offered the console's entries, pinned first and then group by group"
 
 
 @pytest.mark.asyncio

@@ -135,6 +135,7 @@
 
   /* the bar's right cluster: the identity chip, the console door, the language pill */
   --chip-h: 36px;
+  --sq-msg-h: 120px;   /* an application message: room for a short paragraph, not an essay */
   --chip-gap: var(--sp-2);
   --chip-pad: var(--sp-0s);
   /* the two identity strings are capped by tokens, so no title and no pilot name can widen the bar */
@@ -1854,4 +1855,37 @@ p:last-child { margin-bottom: 0; }
 @media (max-width: 760px) {
   .trapthumb { width: var(--cthumb-sm); height: var(--cthumb-h-sm); }
   .cgrid th.cd, .cgrid td.cc { width: var(--cday-sm); min-width: var(--cday-sm); }
+}
+
+/* ---------------------------------------------------------------- squadron applications */
+/* The right column of a squadron page stacks two panels; the grid's own gap is what separates them,
+ * so the column reuses `--gap` rather than inventing a margin */
+.sq-side { display: grid; gap: var(--gap); align-content: start; }
+.sq-join-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.sq-join-actions form { margin: 0; }
+.sq-side blockquote { margin: 0 0 var(--sp-2); padding-left: var(--sp-3);
+                      border-left: var(--rule-w) solid var(--line-2); color: var(--fg-2); }
+
+/* the application form: one field, the field's own height, and the two buttons under it */
+.sq-form { display: grid; gap: var(--sp-2); }
+.sq-msg {
+  width: 100%; min-height: var(--sq-msg-h); padding: var(--sp-2); font: inherit;
+  color: var(--fg); background: var(--panel-2);
+  border: var(--hair-w) solid var(--line-2); border-radius: var(--radius); resize: vertical;
+}
+.sq-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
+.sq-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.sq-steps li { font-size: var(--t-sm); color: var(--fg-2); line-height: 1.5; }
+.sq-steps li::before { content: counter(sq-step) ". "; counter-increment: sq-step; color: var(--fg-3); }
+.sq-steps { counter-reset: sq-step; }
+
+/* the inbox: the message column may hold a paragraph, so it wraps long words instead of widening */
+.sq-inbox .sq-msgtext { color: var(--fg-2); font-size: var(--t-sm); line-height: 1.5;
+                        overflow-wrap: anywhere; }
+.sq-decide { display: flex; gap: var(--sp-1); justify-content: flex-end; flex-wrap: wrap; }
+.sq-decide .btn { height: var(--chip-h); padding: 0 var(--sp-2); font-size: var(--t-2xs); }
+.btn.quiet { background: none; color: var(--fg-2); }
+
+@media (max-width: 900px) {
+  .sq-decide { justify-content: flex-start; }
 }

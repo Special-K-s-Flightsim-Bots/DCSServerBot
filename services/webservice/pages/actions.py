@@ -20,8 +20,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from core.action_results import ActionResult, PlayerScreenshotResult
-from core.actions import (AUDIT_NOT_RECORDED, TRANSPORT_WEB, ActionContext, NodeResolution,
-                          ServerResolution, action_available, audit_action, bound_text, call_action,
+from core.actions import (TRANSPORT_WEB, ActionContext, NodeResolution,
+                          ServerResolution, action_available, audit_action, call_action,
                           in_flight_targets, read_action)
 from core.data.const import Status
 # the engine's power-off RECORD, read by :func:`node_power_states` to gate the node row's power pair
@@ -38,6 +38,9 @@ from core.utils.presets import (PRESET_PAIR_SEPARATOR, REFUSAL_NO_PICK, REFUSAL_
                                 preset_option_value, resolve_picked_values, split_preset_entry)
 
 from .. import i18n, mount, permissions, readmodels, session
+# THE ONE-SHOT NOTICE'S SHAPE: built where it is defined (``notices``), never hand-built here, so the
+# keys the template reads as attributes cannot be omitted by any page's own copy.
+from ..notices import APPLY_KEYS, NOTICE_KEY, NOTICE_MAX_CHARS, build_notice, store_notice
 # THE ONE WEATHER FIELD TABLE (``services/webservice/weather_fields.py``): the launch dialog's
 # temporary preset draws its controls from the SAME rows the presets wizard renders, so the two
 # surfaces cannot drift into two sets of labels, units or ranges.
@@ -574,10 +577,6 @@ def _upload_cap_message() -> str:
             f"{MISSIONS_UPLOAD_MAX_BYTES // (1024 * 1024)} MiB limit and was not uploaded.")
 
 MESSAGE_FIELD_MAX = 1024
-
-NOTICE_KEY = "_action_notice"
-
-NOTICE_MAX_CHARS = 300
 
 #: The most characters the one-shot REVERT payload may occupy in the session cookie. Bounded well
 #: below the browser's ~4 KiB cookie ceiling, and large enough to carry the action's per-field maximum
@@ -5881,10 +5880,9 @@ def _remember_notice(request: Request,
     re-parsed from prose: the page renders what the action reported, and a copy change in the action
     cannot make the banner lie.
 
-    The MESSAGE is BOUNDED here, at the point it enters the session, not at each render: the value
-    lives in the signed cookie, so its size is the cookie's size. The clip is VISIBLE — ``bound_text``
-    appends the truncation marker — so a refusal clipped for a crafted target does not read as a whole
-    one.
+    The MESSAGE is BOUNDED where it enters the session, not at each render: the value lives in the
+    signed cookie, so its size is the cookie's size — see :func:`services.webservice.notices.
+    build_notice`, the ONE builder of the shape.
 
     ``refusal`` marks a message the CONSOLE itself composed (a route refusal, see
     :func:`_refusal_notice`), as opposed to the ACTION's own message. It is the ONE fact that decides
@@ -5894,23 +5892,21 @@ def _remember_notice(request: Request,
     """
     data = getattr(result, "data", None) or {}
     audit = readmodels.text(data.get("audit")) if isinstance(data, dict) else ""
-    request.session[NOTICE_KEY] = {
-        "message": bound_text(readmodels.text(getattr(result, "message", "")), NOTICE_MAX_CHARS),
-        "ok": bool(getattr(result, "success", False)),
-        "audit": audit,
-        # an audit that could not be recorded is VISIBLE — never a green banner over a lost trail
-        "audit_warning": audit == AUDIT_NOT_RECORDED,
-        "action": action.label,
+    store_notice(
+        request, readmodels.text(getattr(result, "message", "")),
+        ok=bool(getattr(result, "success", False)),
+        audit=audit,
+        action=action.label,
         # THE ONE-SHOT REVERT: the OLD values of the keys just written, JSON-encoded and bounded, so
         # the page can offer a Revert that re-submits them through the SAME action. Empty for every
         # write that offers none. ``revert_omitted`` is the visible reason a Revert could not be
         # offered (a payload too large to carry) — never a silently inert button.
-        "revert": revert,
-        "revert_omitted": revert_omitted,
+        revert=revert,
+        revert_omitted=revert_omitted,
         # whether the MESSAGE is the console's OWN refusal wording (translatable chrome) rather than
         # the action's own message (composed where the action runs, shown on Discord, verbatim).
-        "refusal": bool(refusal),
-    }
+        refusal=refusal,
+    )
 
 
 def pop_notice(request: Request) -> dict | None:
@@ -5918,6 +5914,12 @@ def pop_notice(request: Request) -> dict | None:
 
     A session value is attacker-controlled data in the sense that it survives a cookie round trip,
     so the shape is re-validated here rather than trusted by the template.
+
+    It is REBUILT through :func:`notices.build_notice` rather than returned as stored: a notice can
+    be older than the running build (the cookie outlives a restart), and the template reads its keys
+    as attributes, so a narrower stored shape answers 500 on whichever page pops it — once, and then
+    again on every reload, because the failed response never persists the pop. Rebuilding makes any
+    stored notice render: unknown fields are dropped and absent ones take the builder's defaults.
     """
     try:
         stored = request.session.pop(NOTICE_KEY, None)
@@ -5925,7 +5927,25 @@ def pop_notice(request: Request) -> dict | None:
         return None
     if not isinstance(stored, dict) or not stored.get("message"):
         return None
-    return stored
+    apply = stored.get("apply")
+    if isinstance(apply, dict) and not APPLY_KEYS <= set(apply):
+        # a partial control would render a form that posts nowhere; the save itself still stands
+        log.warning("Admin web shell: dropped a notice's incomplete apply control: %s",
+                    sorted(APPLY_KEYS - set(apply)))
+        apply = None
+    return build_notice(
+        stored.get("message"),
+        ok=bool(stored.get("ok")),
+        audit=readmodels.text(stored.get("audit")),
+        refusal=bool(stored.get("refusal")),
+        action=readmodels.text(stored.get("action")),
+        revert=readmodels.text(stored.get("revert")),
+        revert_omitted=readmodels.text(stored.get("revert_omitted")),
+        applies=readmodels.text(stored.get("applies")),
+        apply=apply if isinstance(apply, dict) else None,
+        pending=bool(stored.get("pending")),
+        reload=readmodels.text(stored.get("reload")),
+    )
 
 
 #: The wording a ROUTE-recorded out-of-scope refusal carries. It is deliberately the same

@@ -5,6 +5,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 msgid "User {} is not linked."
 msgstr "Kullanıcı {} eşleştirilmemiş."
@@ -47,3 +48,179 @@ msgstr "Aktif bir seferiniz yok."
 
 msgid "{} points donated to squadron {}."
 msgstr "{} filosuna {} puan bağışlandı."
+
+#: plugins/userstats/actions.py:53
+msgid "Squadrons can only be changed from the website."
+msgstr "Filolar yalnızca web sitesinden değiştirilebilir."
+
+#: plugins/userstats/actions.py:54
+msgid "You need the DCS Admin role to change squadrons."
+msgstr "Filoları değiştirmek için DCS Admin rolüne ihtiyacınız var."
+
+#: plugins/userstats/actions.py:55
+msgid "The database is not available."
+msgstr "Veritabanı kullanılamıyor."
+
+#: plugins/userstats/actions.py:56
+msgid "A squadron needs a name of at most {maximum} characters."
+msgstr "Bir filo en fazla {maximum} karakterlik bir ada ihtiyaç duyar."
+
+#: plugins/userstats/actions.py:57
+msgid "A description is at most {maximum} characters."
+msgstr "Bir açıklama en fazla {maximum} karakterdir."
+
+#: plugins/userstats/actions.py:58
+msgid "A squadron named '{name}' already exists."
+msgstr "“{name}” adında bir filo zaten var."
+
+#: plugins/userstats/actions.py:59
+msgid "No squadron with id {squadron_id}."
+msgstr "{squadron_id} id'li bir filo yok."
+
+#: plugins/userstats/actions.py:60
+msgid "A UCID is 32 hexadecimal characters."
+msgstr "Bir UCID 32 onaltılık karakterdir."
+
+#: plugins/userstats/actions.py:61
+msgid "No player with UCID {ucid}."
+msgstr "{ucid} UCID'li bir oyuncu yok."
+
+#: plugins/userstats/actions.py:62
+msgid "The command rank must be CO or XO."
+msgstr "Komuta rütbesi CO veya XO olmalıdır."
+
+#: plugins/userstats/actions.py:63
+msgid "That Discord role does not exist on this bot."
+msgstr "Bu Discord rolü bu botta yok."
+
+#: plugins/userstats/actions.py:64
+msgid "The squadrons could not be read."
+msgstr "Filolar okunamadı."
+
+#: plugins/userstats/actions.py:65
+msgid "The squadron image must be an absolute http:// or https:// URL, or empty."
+msgstr "Filo görseli mutlak bir http:// veya https:// URL'si olmalı ya da boş bırakılmalı."
+
+#: plugins/userstats/actions.py:66
+msgid "Only a member of the squadron can take one of its command posts."
+msgstr "Bir filonun komuta makamlarından birini yalnızca filo üyesi alabilir."
+
+#: plugins/userstats/actions.py:67
+msgid "Player {ucid} is already a member of '{name}'."
+msgstr "{ucid} oyuncusu “{name}” filosunun zaten üyesi."
+
+#: plugins/userstats/actions.py:68
+msgid "Player {ucid} is not on the roster of '{name}'."
+msgstr "{ucid} oyuncusu “{name}” filosunun kadrosunda değil."
+
+#: plugins/userstats/actions.py:260
+msgid "created squadron {name} with CO {ucid}."
+msgstr "{name} filosu CO {ucid} ile oluşturuldu."
+
+#: plugins/userstats/actions.py:261
+msgid "created squadron {name}."
+msgstr "{name} filosu oluşturuldu."
+
+#: plugins/userstats/actions.py:292
+msgid "The squadron could not be created: {error}"
+msgstr "Filo oluşturulamadı: {error}"
+
+#: plugins/userstats/actions.py:298
+msgid "Squadron '{name}' created."
+msgstr "“{name}” filosu oluşturuldu."
+
+#: plugins/userstats/actions.py:379
+msgid "The commander could not be set: {error}"
+msgstr "Komutan ayarlanamadı: {error}"
+
+#: plugins/userstats/actions.py:382
+msgid "set the {rank} of squadron {name} to {ucid}."
+msgstr "{name} filosunun {rank} makamı {ucid} olarak ayarlandı."
+
+#: plugins/userstats/actions.py:386
+msgid "{rank} of '{name}' set."
+msgstr "“{name}” filosunun {rank} makamı ayarlandı."
+
+#: plugins/userstats/actions.py:70
+msgid "The {rank} of '{name}' is empty."
+msgstr "“{name}” filosunun {rank} makamı boş."
+
+#: plugins/userstats/actions.py:71
+msgid "cleared the {rank} of squadron {name}."
+msgstr "{name} filosunun {rank} makamı boşaltıldı."
+
+#: plugins/userstats/actions.py:419 plugins/userstats/actions.py:489
+msgid "The squadron could not be changed: {error}"
+msgstr "Filo değiştirilemedi: {error}"
+
+#: plugins/userstats/actions.py:426
+msgid "{state} squadron {name}."
+msgstr "{name} filosu {state}."
+
+#: plugins/userstats/actions.py:427 plugins/userstats/actions.py:431
+msgid "locked"
+msgstr "kilitli"
+
+#: plugins/userstats/actions.py:427
+msgid "unlocked"
+msgstr "kilidi açık"
+
+#: plugins/userstats/actions.py:430
+msgid "'{name}' is {state}."
+msgstr "“{name}” {state}."
+
+#: plugins/userstats/actions.py:431
+msgid "open"
+msgstr "açık"
+
+#: plugins/userstats/actions.py:495
+msgid "changed squadron {name}."
+msgstr "{name} filosu değiştirildi."
+
+#: plugins/userstats/actions.py:499
+msgid "Squadron '{name}' saved."
+msgstr "“{name}” filosu kaydedildi."
+
+#: plugins/userstats/actions.py:538
+msgid "The squadron could not be deleted: {error}"
+msgstr "Filo silinemedi: {error}"
+
+#: plugins/userstats/actions.py:541
+msgid "deleted squadron {name}."
+msgstr "{name} filosu silindi."
+
+#: plugins/userstats/actions.py:544
+msgid "Squadron '{name}' deleted."
+msgstr "“{name}” filosu silindi."
+
+#: plugins/userstats/actions.py:596
+msgid "The member could not be added: {error}"
+msgstr "Üye eklenemedi: {error}"
+
+#: plugins/userstats/actions.py:600
+msgid "added player {ucid} to squadron {name}."
+msgstr "{ucid} oyuncusu {name} filosuna eklendi."
+
+#: plugins/userstats/actions.py:601
+msgid "{ucid} joined '{name}'."
+msgstr "{ucid} “{name}” filosuna katıldı."
+
+#: plugins/userstats/actions.py:603
+msgid "player {ucid} is already a member of squadron {name}."
+msgstr "{ucid} oyuncusu {name} filosunun zaten üyesi."
+
+#: plugins/userstats/actions.py:654
+msgid "The member could not be removed: {error}"
+msgstr "Üye çıkarılamadı: {error}"
+
+#: plugins/userstats/actions.py:658
+msgid "removed player {ucid} from squadron {name}."
+msgstr "{ucid} oyuncusu {name} filosundan çıkarıldı."
+
+#: plugins/userstats/actions.py:659
+msgid "{ucid} left '{name}'."
+msgstr "{ucid} “{name}” filosundan ayrıldı."
+
+#: plugins/userstats/actions.py:661
+msgid "player {ucid} was not on the roster of squadron {name}."
+msgstr "{ucid} oyuncusu {name} filosunun kadrosunda değildi."

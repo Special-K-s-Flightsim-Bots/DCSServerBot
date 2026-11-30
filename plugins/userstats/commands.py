@@ -72,6 +72,13 @@ class UserStatistics(Plugin[UserStatisticsEventListener]):
 
     async def cog_load(self) -> None:
         await super().cog_load()
+        # the buttons on a squadron application live in a DM the bot may have sent before a restart,
+        # so they are dynamic items registered once, not a view bound to one message
+        try:
+            from .squadron_applications import register as register_applications
+            register_applications(self.bot)
+        except Exception:  # noqa: BLE001 - a broken import must not take the plugin down
+            self.log.exception("squadron application buttons are not registered")
         utils.safe_start(self.refresh_views)
         if self.locals:
             utils.safe_start(self.persistent_highscore)
