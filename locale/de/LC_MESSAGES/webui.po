@@ -13849,8 +13849,8 @@ msgstr "Jede Zahl auf dieser Seite stammt von den Servern dieser Seite: Einsätz
 msgid "Standings · campaign"
 msgstr "Wertung · Kampagne"
 
-msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
-msgstr "Jede Staffel, geordnet nach den Kampagnenpunkten, die ihre Piloten auf dieser Seite erzielt haben. Öffne eine, um ihre Mitgliederliste zu sehen."
+msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
+msgstr "Die Staffeln, die hier fliegen, geordnet nach den Kampagnenpunkten, die ihre Piloten erworben haben. Öffne eine, um ihre Mitgliederliste zu sehen."
 
 msgid "Campaign standings"
 msgstr "Kampagnenwertung"
@@ -13867,14 +13867,14 @@ msgstr "Sortiert nach"
 msgid "Squadron"
 msgstr "Staffel"
 
-msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
-msgstr "Jede Staffel wird hier gelistet, unabhängig davon, ob einer ihrer Piloten auf den Servern dieser Seite geflogen ist. Die Mitgliederzahl ist die vollständige Mitgliederliste der Staffel; Kampagnenpunkte und Wertung zählen nur die Piloten, die hier geflogen sind, und die Wertung ist der kombinierte TrueSkill-Wert der Staffel."
+msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
+msgstr "Eine Staffel gehört zu dieser Seite, sobald mindestens einer ihrer Piloten auf einem ihrer Server geflogen ist; die Mitgliederzahl sind nur diese Piloten. Die Wertung ist der kombinierte TrueSkill-Wert der Staffel."
 
-msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
-msgstr "Jede Staffel wird hier gelistet, unabhängig davon, ob einer ihrer Piloten auf den Servern dieser Seite geflogen ist. Die Mitgliederzahl ist die vollständige Mitgliederliste der Staffel; Kampagnenpunkte zählen nur die Piloten, die hier geflogen sind. Die Wertung erscheint als —, wenn die Community keine Wettkampfliga betreibt."
+msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
+msgstr "Eine Staffel gehört zu dieser Seite, sobald mindestens einer ihrer Piloten auf einem ihrer Server geflogen ist; die Mitgliederzahl sind nur diese Piloten. Die Wertung erscheint als —, wenn die Community keine Wettkampfliga betreibt."
 
-msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
-msgstr "Der Serverfilter verengt die Kampagnenpunkte auf diesen Server; die Mitgliederzahl ist die vollständige Mitgliederliste und wird nicht verengt. Die Wertung ist ebenso wenig serverbezogen: sie gilt pro Pilot und ist auf jedem Server gleich."
+msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
+msgstr "Der Serverfilter verengt die Mitgliederzahl und die Kampagnenpunkte auf diesen Server. Die Wertung ist nicht serverbezogen: sie gilt pro Pilot und ist auf jedem Server gleich."
 
 msgid "How the Squadrons page presents its standings"
 msgstr "Wie die Staffelseite ihre Wertung darstellt"

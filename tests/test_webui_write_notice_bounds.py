@@ -11,6 +11,7 @@ behaviour that the notice survives exactly one redirect, then is gone, asserting
 from __future__ import annotations
 
 import types
+from pathlib import Path
 
 import pytest
 
@@ -165,7 +166,10 @@ async def test_the_notice_survives_exactly_one_redirect_and_then_is_gone(config_
 
 # ---------------------------------------------- 4. ONE builder for the shape the template reads
 
-WEBSERVICE = actions_page.__file__.rsplit("/pages/", 1)[0]
+#: the web service's own directory, from the page module's path. Resolved with ``pathlib`` because
+#: ``__file__`` carries backslashes on Windows: a literal ``"/pages/"`` split leaves the path
+#: unsplit there, and every template read below then points INSIDE actions.py.
+WEBSERVICE = str(Path(actions_page.__file__).resolve().parents[1])
 
 
 def test_every_attribute_the_notice_template_reads_is_a_key_the_builder_returns():

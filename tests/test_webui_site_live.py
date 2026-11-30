@@ -128,7 +128,12 @@ def test_every_public_page_follows_the_file(app_with_sites, config_dir):
 
     addresses = [site_pages.NAV_PATHS[page] or "/" for page in site_pages.SERVED_NAV_IDS]
     addresses += [site_pages.ME_PATH, site_pages.PLAYER_PATH + "/u-somebody"]
-    (config_dir / sites.SITE_FILE).write_text(CONTENT_EDIT, encoding="utf-8")
+    # every page the census walks is one this site ASKS for: the nav list is the switch, so a page
+    # left out of it answers 404 and would report a route that reads the overlay as missing
+    nav = "    nav: [" + ", ".join(site_pages.SERVED_NAV_IDS) + "]\n"
+    (config_dir / sites.SITE_FILE).write_text(
+        CONTENT_EDIT.replace("    branding:\n", nav + "    branding:\n"), encoding="utf-8")
+    site_pages.set_loaded_plugins(None)
     for path in addresses:
         page = _get(app_with_sites, path)
         assert page.status_code == 200, f"{path} answered {page.status_code}"

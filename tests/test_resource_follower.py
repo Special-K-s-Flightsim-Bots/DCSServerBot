@@ -202,12 +202,29 @@ async def test_a_server_that_refused_to_stop_is_published_as_still_running(manag
 
 
 @pytest.mark.asyncio
-async def test_stepping_down_with_nothing_in_scope_publishes_zero_and_acks(manager):
-    manager.servers = servers(('SRS-9', True))         # not a dependent of this resource
+async def test_stepping_down_while_a_server_runs_under_a_foreign_name_is_a_mismatch(manager):
+    """The registered dependents name no server this node is running, so it cannot act on the window.
+
+    Publishing 0 there is what would answer a taker that then starts an installer under a live DCS —
+    the rows and ``serverSettings.lua`` disagree, which is permanent until somebody fixes one.
+    """
+    manager.servers = servers(('SRS-9', True))         # running, but named in no dependent row
+    registry = _Registry(dependents=[('server', 'SRS-1', 'in_service')])
+    windows = _Windows()
+    subject = protocol(registry=registry, windows=windows)
+    assert await subject.step_down(RESOURCE) == 0
+    assert manager_calls(manager) == []                # nothing was stopped
+    assert registry.up_calls == [1]                    # the count it really has, not a hopeful 0
+    assert windows.acks == []                          # and no answer: the taker keeps waiting
+
+
+@pytest.mark.asyncio
+async def test_stepping_down_on_a_node_running_nothing_publishes_zero_and_acks(manager):
+    """A node with nothing running is not a mismatch: it has nothing to stop and is simply done."""
+    manager.servers = []
     registry = _Registry(dependents=[('server', 'SRS-1', 'in_service')])
     windows = _Windows()
     await protocol(registry=registry, windows=windows).step_down(RESOURCE)
-    assert manager_calls(manager) == []                # nothing was stopped
     assert registry.up_calls == [0]
     assert windows.acks == [RESOURCE]
 

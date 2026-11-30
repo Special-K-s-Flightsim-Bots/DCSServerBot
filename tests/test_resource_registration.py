@@ -46,7 +46,9 @@ class _Registry:
 class _Node:
     def __init__(self, instances, installation=INSTALL):
         self.installation = installation
-        self.instances = {name: types.SimpleNamespace(name=name) for name in instances}
+        #: the shape production has: ``InstanceImpl.server_name`` answers the bound server, and the
+        #: instance key itself before ``init_servers`` binds one
+        self.instances = {name: types.SimpleNamespace(name=name, server_name=name) for name in instances}
         self.resources = {}
         self.log = _Log()
 

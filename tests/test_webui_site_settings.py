@@ -1621,7 +1621,8 @@ async def test_the_nav_editor_offers_servers_and_the_tick_moves_the_public_menu(
         assert written == kept, f"the file carries nav: {written!r}"
         unticked = await _public_menu(config_dir)
         assert unticked == [("Overview", "/"), ("Leaderboard", "/rankings"),
-                            ("Pilots", "/players"), ("Squadrons", "/squads")], (
+                            ("Pilots", "/players"), ("Carrier", "/carrier"),
+                            ("Squadrons", "/squads")], (
             f"the menu still offers the entry the card unticked: {unticked}")
 
         html = await open_page(http)
@@ -1636,7 +1637,7 @@ async def test_the_nav_editor_offers_servers_and_the_tick_moves_the_public_menu(
     assert back[0] == "overview" and back[-1] == SERVERS_ID, back
     menu = await _public_menu(config_dir)
     assert menu == [("Overview", "/"), ("Leaderboard", "/rankings"), ("Pilots", "/players"),
-                    ("Squadrons", "/squads"), ("Servers", "/fleet")], menu
+                    ("Carrier", "/carrier"), ("Squadrons", "/squads"), ("Servers", "/fleet")], menu
 
 
 @pytest.mark.asyncio
@@ -1652,7 +1653,7 @@ async def test_a_save_that_hides_nothing_drops_the_nav_key_again(app, config_dir
 
     def served_order() -> list[str]:
         """The rows a site that names nothing offers: the default menu, in the bar's order."""
-        return [ident for ident in sites.default_nav(()) if ident in site_pages.SERVED_NAV_IDS]
+        return [ident for ident in sites.default_nav() if ident in site_pages.SERVED_NAV_IDS]
 
     async with client(app) as http:
         await sign_in_as(http, ADMIN)
@@ -3006,9 +3007,14 @@ def test_the_two_copies_of_the_block_cannot_drift():
 
 
 def test_the_schema_names_every_key_the_loader_reads():
-    """A key the loader accepts and the schema omits is refused by the editor as a typo."""
+    """A key the loader accepts and the schema omits is refused by the editor as a typo.
+
+    The retired keys belong in the comparison: the loader ACCEPTS them and drops them, so a file that
+    still carries one must keep validating — a schema that stopped describing ``pages`` would call an
+    older file's real line a typo.
+    """
     inner = _site_schema()["mapping"]["sites"]["mapping"]["regex;(.+)"]["mapping"]
-    assert set(inner) == set(sites.SITE_KEYS)
+    assert set(inner) == set(sites.SITE_KEYS) | set(sites.RETIRED_SITE_KEYS)
     assert set(inner["branding"]["mapping"]) == set(sites.BRANDING_KEYS) | set(
         sites.IGNORED_BRANDING_KEYS)
     assert set(inner["theme"]["mapping"]) == set(sites.THEME_KEYS)
@@ -3079,11 +3085,18 @@ def loaded_plugins():
 
 
 def _carrier_controls(html: str) -> tuple[list[str], int]:
-    """The ROOT card's carrier nav rows, and the number of its ``pages.carrier`` switches."""
+    """The ROOT card's carrier nav rows, and the ticks inside them.
+
+    The nav entry IS the switch since the pages block was retired: the row carries one checkbox whose
+    value is the page id, so a separate ``pages.carrier`` control would be a second owner of the same
+    answer — and there is none to find any more.
+    """
     card = _root_form(html)
     rows = [node.attrs.get("data-reorder-id") for node in card.walk()
             if node.attrs.get("data-reorder-id") == "carrier"]
-    switches = [node for node in card.walk() if node.attrs.get("data-sc-page") == "carrier"]
+    switches = [node for node in card.walk()
+                if node.tag == "input" and node.attrs.get("value") == "carrier"
+                and str(node.attrs.get("name") or "").endswith("nav")]
     return rows, len(switches)
 
 

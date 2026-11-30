@@ -25,9 +25,11 @@ from services.webservice import site_pages  # noqa: E402
 SAMPLE = REPO_ROOT / "samples" / "services" / "webservice.yaml"
 DEVELOPER_MD = REPO_ROOT / "services" / "webservice" / "DEVELOPER.md"
 
-#: a nav entry of the sample's commented ``nav:`` example, as the file writes it. `servers` is in
-#: the set: an example naming the fleet must be checked like any other id.
-NAV_LINE = re.compile(r"^  #\s+- (overview|servers|leaderboard|players|squadrons)\b", re.MULTILINE)
+#: a nav entry of the sample's commented ``nav:`` example, as the file writes it. The id set is read
+#: from the pages table, so a page added there is checked without anyone editing this pattern — and a
+#: literal list, which is what stood here, silently skipped every id it did not name.
+NAV_LINE = re.compile(r"^  #\s+- (%s)\b" % "|".join(sorted(site_pages.NAV_PATHS)),
+                      re.MULTILINE)
 
 
 def nav_ids(sample_text: str) -> list[str]:
@@ -57,10 +59,14 @@ def test_the_sample_example_names_only_pages_this_build_serves():
 
 
 def test_the_nav_reader_rejects_an_unserved_entry():
-    """A sample that names the unbuilt page is detected, not read as fine."""
-    broken = "  #     nav:\n  #       - overview\n  #       - squadrons\n"
-    assert [page for page in nav_ids(broken) if page not in site_pages.SERVED_NAV_IDS] == [
-        "squadrons"]
+    """The scanner behind the sample test reads EVERY id a nav example names, not a shortlist.
+
+    ``carrier`` is the case that proves it: it was missing from the pattern's literal list, so a
+    sample entry naming it went unexamined while the pin reported the sample clean.
+    """
+    broken = "  #       - overview\n  #       - carrier\n  #       - messages\n"
+    assert nav_ids(broken) == ["overview", "carrier"], nav_ids(broken)
+    assert set(nav_ids(broken)) <= set(site_pages.SERVED_NAV_IDS)
 
 
 def test_the_sample_states_the_unknown_slug_rule_and_the_console_mount():

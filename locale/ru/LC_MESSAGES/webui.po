@@ -13653,8 +13653,8 @@ msgstr "Каждая цифра на этой странице взята с с�
 msgid "Standings · campaign"
 msgstr "Таблица · кампания"
 
-msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
-msgstr "Все эскадрильи, по очкам кампании, заработанным их пилотами на этом сайте. Откройте одну, чтобы увидеть состав."
+msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
+msgstr "Эскадрильи, которые летают здесь, отсортированные по очкам кампании, заработанным их пилотами. Откройте одну, чтобы увидеть её состав."
 
 msgid "Campaign standings"
 msgstr "Таблица кампании"
@@ -13671,14 +13671,14 @@ msgstr "Сортировать по"
 msgid "Squadron"
 msgstr "Эскадрилья"
 
-msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
-msgstr "Здесь перечислены все эскадрильи, независимо от того, летал ли кто-либо из их пилотов на серверах этого сайта. Число участников — это полный состав эскадрильи; очки кампании и рейтинг считают только пилотов, летавших здесь, а рейтинг — это совокупное значение TrueSkill эскадрильи."
+msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
+msgstr "Эскадрилья относится к этому сайту, если хотя бы один её пилот летал на одном из его серверов, и число участников — только эти пилоты. Рейтинг — суммарный TrueSkill эскадрильи."
 
-msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
-msgstr "Здесь перечислены все эскадрильи, независимо от того, летал ли кто-либо из их пилотов на серверах этого сайта. Число участников — это полный состав эскадрильи; очки кампании считают только пилотов, летавших здесь. Рейтинг отображается как —, если в сообществе нет соревновательной лиги."
+msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
+msgstr "Эскадрилья относится к этому сайту, если хотя бы один её пилот летал на одном из его серверов, и число участников — только эти пилоты. Рейтинг отображается как —, если в сообществе нет соревновательной лиги."
 
-msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
-msgstr "Фильтр сервера сужает очки кампании до этого сервера; число участников — это полный состав, и оно не сужается. Рейтинг тоже не зависит от сервера: это одно значение на пилота, одинаковое везде."
+msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
+msgstr "Фильтр сервера сужает число участников и очки кампании до этого сервера. Рейтинг не привязан к серверу: это одно значение на пилота, одинаковое на всех серверах."
 
 msgid "How the Squadrons page presents its standings"
 msgstr "Как страница эскадрилий представляет свой рейтинг"

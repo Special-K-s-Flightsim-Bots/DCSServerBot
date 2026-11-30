@@ -135,7 +135,7 @@ def test_a_nav_reorder_writes_the_bar_s_nav(report, served):
         f"the page's own rows did not move: {rows_after}")
     # the frame draws the entries this site offers unasked: a page the site has not switched on, or
     # an optional entry it never ticked, has a row in the console's list and no entry in the bar
-    unasked = sites.default_nav(())
+    unasked = sites.default_nav()
     moved = [ident for ident in rows_after
              if ident in dict(NAV_ORDER) and ident in unasked]
     assert report["nav_after"] == [_address(site_pages.NAV_PATHS[ident]) for ident in moved], (

@@ -34,7 +34,7 @@ PAGE_ROW = "Community_A-4E-C"
 #: (Dashboard, Servers, Nodes, Statistics, Players, Music, Bans, Audit, Presets, **Squadrons**,
 #: Access, Settings, Public site). The count is asserted here as the second half of the Mods
 #: pin: the Mods pages contribute no item, so the total must stay at the console's own menu.
-MAIN_MENU = 13
+MAIN_MENU = 14
 
 
 # ------------------------------------------------------------------- 1. the node page renders

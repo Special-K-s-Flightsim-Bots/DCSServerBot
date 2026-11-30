@@ -177,6 +177,27 @@ CARRIER_PATH: str = NAV_PATHS["carrier"]
 #: id is appended as one integer segment. It answers ONLY the signed-in pilot the pass belongs to.
 CARRIER_TRAP_PATH: str = f"{CARRIER_PATH}/trap"
 
+#: every address a page registers BELOW a nav page, with the segment the page itself appends left as
+#: a named field. The census that walks the router enumerates these, so a page whose own address is
+#: not in here is a page nobody counted; add the address to this table when you add the route.
+DETAIL_PATHS: tuple[str, ...] = (
+    f"{CARRIER_PATH}/{{ucid}}",
+    f"{CARRIER_TRAP_PATH}/{{trap_id}}",
+    f"{SQUADRON_PATH}/{{squadron_id}}",
+    f"{SQUADRON_PATH}/{{squadron_id}}/apply",
+    f"{SQUADRON_PATH}/{{squadron_id}}/manage",
+)
+
+
+def detail_urls(ucid: str = "u-somebody", trap_id: str = "1",
+                squadron_id: str = "u-somebody") -> tuple[str, ...]:
+    """Every :data:`DETAIL_PATHS` address with the sample segment its route accepts.
+
+    ``trap_id`` is an ``int`` on the route, so it takes a number where the others take a UCID.
+    """
+    return tuple(path.format(ucid=ucid, trap_id=trap_id, squadron_id=squadron_id)
+                 for path in DETAIL_PATHS)
+
 #: the path (inside the site) of one pilot's profile; its UCID is appended as one path segment.
 PLAYER_PATH = "/player"
 

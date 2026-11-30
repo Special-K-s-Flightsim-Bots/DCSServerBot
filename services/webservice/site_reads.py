@@ -850,44 +850,9 @@ def _starts_join(prefix: str) -> str:
     return f"LEFT JOIN starts st ON st.ucid = {prefix}player_ucid"
 
 
-#: The ``starts`` CTE for a PERIOD, over ``mv_site_air_starts``: the plugin's per-pilot, per-week sum,
-#: collapsed to the pilot. The subquery is aliased ``s`` and its ``week_start`` renamed ``hop_on``,
-#: because that is exactly what :func:`_period_clause` writes its predicate against (``s.hop_on``) —
-#: the clause is shared with the raw branch, so the alias and the column name are not free choices.
-#: The grain is the WEEK: a start
-#: inside the week that straddles the period's edge is included, which can only raise a figure the
-#: metric then floors against takeoffs.
-_AIR_START_VIEW_PERIOD_CTE = """
-starts AS MATERIALIZED (
-    SELECT s.ucid AS ucid, SUM(s.starts)::bigint AS air_starts
-      FROM (SELECT player_ucid AS ucid, starts, week_start AS hop_on
-              FROM mv_site_air_starts
-             WHERE {server_filter}) s
-     WHERE {period}
-     GROUP BY 1
-),"""
-
-
-#: Periods whose event scan is bounded to days: there the raw stream is exact AND cheap, and the
-#: view's WEEK grain would round "today" onto the week that contains it. Anything longer reads the
-#: view — that is the scan that cost seconds per page view.
-_AIR_START_RAW_PERIODS = frozenset({"today", "yesterday", "day", "week"})
-
-
-def _air_start_source(period: str) -> str:
-    """``"raw"`` for a short window (exact, bounded), ``"view"`` for everything longer."""
-    return "raw" if period in _AIR_START_RAW_PERIODS else "view"
-
-
-def _air_start_view_cte(period: str) -> str:
-    """The ``starts`` CTE over the view for *period*; ``all`` compares no timestamp at all."""
-    return _AIR_START_VIEW_PERIOD_CTE.format(server_filter=SERVER_FILTER,
-                                             period=_period_clause(period)[0])
-
-
 #: The same ``starts`` CTE over ``mv_site_air_starts``: the missionstats plugin's per-pilot, per-week
 #: sum, collapsed to the pilot. Same alias, same column names, same MATERIALIZED shape, so the
-#: expressions :func:`_metric` builds read it unchanged.
+#: expressions :func:`_metric` builds read it unchanged. It answers the ALL-TIME board only.
 _AIR_START_VIEW_CTE = f"""
 starts AS MATERIALIZED (
     SELECT player_ucid AS ucid, SUM(starts)::bigint AS air_starts
@@ -1099,11 +1064,13 @@ async def leaderboard(site: Any, pool: Any, metric: str = "playtime", period: st
             starts = await _table_exists(conn, "missionstats")
             if not starts:
                 starts_cte = ""
-            elif (_air_start_source(resolved_period) == "view"
+            elif (resolved_period == "all"
                   and await _table_exists(conn, "mv_site_air_starts")):
-                # the view is the aggregate the plugin already keeps: one small table per page, not
-                # a GROUP BY over the whole event stream on every request
-                starts_cte = _air_start_view_cte(resolved_period)
+                # the ALL-TIME board is the one read the view answers: the plugin's own per-pilot
+                # aggregate, not a GROUP BY over the whole event stream on every request. A bounded
+                # period keeps the raw stream, because the view's grain is the WEEK and a window
+                # that starts mid-week would silently widen by up to seven days.
+                starts_cte = _AIR_START_VIEW_CTE
             else:
                 starts_cte = _starts_cte(resolved_period)
         fields = {"value": _metric(wanted, branch, starts),
@@ -1211,9 +1178,9 @@ async def pilot_standing(site: Any, pool: Any, ucid: Any, period: Any = "quarter
         starts = await _table_exists(conn, "missionstats")
         if not starts:
             starts_cte = ""
-        elif (_air_start_source(resolved) == "view"
+        elif (resolved == "all"
               and await _table_exists(conn, "mv_site_air_starts")):
-            starts_cte = _air_start_view_cte(resolved)
+            starts_cte = _AIR_START_VIEW_CTE
         else:
             starts_cte = _starts_cte(resolved)
         if resolved == "all":

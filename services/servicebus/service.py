@@ -263,6 +263,26 @@ class ServiceBus(Service):
                     self.log.warning(f"There is no server bound to instance {instance.name}!")
             except Exception as ex:
                 self.log.exception(ex)
+        # the SECOND registration, now that ``instance.server`` is bound: ``server_name`` answers the
+        # bound server first, so a rename between boots is registered under its current name
+        self.register_resource_names()
+
+    def register_resource_names(self):
+        """Register this node's resources again under the names ``init_servers`` has just bound.
+
+        Called from sync boot code, so the work is a task on the running loop, kept on the bus for the
+        caller that wants to await it (and so nothing collects it mid-flight). No loop or no node
+        answers ``None``: a boot that never reaches an event loop has nothing to schedule yet.
+        """
+        register = getattr(getattr(self, 'node', None), 'register_resources', None)
+        if not register:
+            return None
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return None
+        self._resource_registration = loop.create_task(register())
+        return self._resource_registration
 
     async def send_init(self, server: Server):
         timeout = 120 if self.node.locals.get('slow_system', False) else 60

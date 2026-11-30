@@ -981,7 +981,7 @@ async def test_the_menu_draws_the_rail_in_its_heading_order(config_dir, clean_re
         html = await page(http, presets_page.PRESETS_NEW_PATH)
     assert nav_urls(html) == ["/", "/statistics",
                               "/nodes", "/fleet", "/players", "/bans",
-                              "/settings", "/settings/site",
+                              "/settings/main/main", "/settings", "/settings/site",
                               "/presets", "/music",
                               "/access", "/audit"]
 

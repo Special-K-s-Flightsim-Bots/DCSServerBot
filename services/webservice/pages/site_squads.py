@@ -337,7 +337,10 @@ def _credits(answer: dict) -> tuple[list[dict], int]:
 def detail_view(answer: dict | None, resolved: Any) -> dict:
     """One squadron's page model from ``squadron_detail``'s answer — pure, so a test can pin it."""
     if not answer:
-        return {"found": False, "sentence": NOT_FOUND}
+        # the not-found state is a PAGE the site renders (a mistyped or foreign id), and its template
+        # draws the way back to the list: a model without ``back_href`` renders a 500, not a 404
+        return {"found": False, "sentence": NOT_FOUND,
+                "back_href": site_url(resolved, SQUADRON_PATH)}
     roster = [_roster_row(entry, resolved) for entry in (answer.get("roster") or ())]
     playtime = sum(float(entry.get("playtime") or 0) for entry in (answer.get("roster") or ()))
     sorties = sum(int(entry.get("sorties") or 0) for entry in (answer.get("roster") or ()))

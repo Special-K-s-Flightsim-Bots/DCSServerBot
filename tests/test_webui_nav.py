@@ -269,16 +269,16 @@ MENU_LABELS_BY_LANGUAGE: dict[str, tuple[str, ...]] = {
     "en": ("Dashboard", "Statistics", "Nodes", "Servers", "Players", "Squadrons", "Bans",
            "Main", "Plugins & Services", "Public site", "Presets", "Music", "Access", "Audit"),
     "de": ("Übersicht", "Statistik", "Knoten", "Server", "Spieler", "Staffeln", "Sperren",
-           "Main", "Plugins & Services", "Öffentliche Site", "Missions-Presets", "Musik", "Zugriff",
+           "Main", "Plugins & Dienste", "Öffentliche Site", "Missions-Presets", "Musik", "Zugriff",
            "Audit-Log"),
     "es": ("Panel", "Estadísticas", "Nodos", "Servidores", "Jugadores", "Escuadrones",
-           "Prohibiciones", "Main", "Plugins & Services", "Sitio público", "Preajustes de misión",
+           "Prohibiciones", "Main", "Plugins y servicios", "Sitio público", "Preajustes de misión",
            "Música", "Acceso", "Auditoría"),
     "ru": ("Обзор", "Статистика", "Узлы", "Серверы", "Игроки", "Эскадрильи", "Баны",
-           "Main", "Plugins & Services", "Публичный сайт", "Пресеты миссий", "Музыка", "Доступ",
+           "Main", "Плагины и службы", "Публичный сайт", "Пресеты миссий", "Музыка", "Доступ",
            "Аудит"),
     "cn": ("仪表盘", "统计", "节点", "服务器", "玩家", "中队", "封禁",
-           "Main", "Plugins & Services", "公开站点", "任务预设", "音乐", "访问权限", "审计"),
+           "Main", "插件与服务", "公开站点", "任务预设", "音乐", "访问权限", "审计"),
 }
 
 

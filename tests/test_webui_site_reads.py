@@ -157,6 +157,12 @@ def _arguments(name, site, pool):
         return (site, pool, "U1")
     if name == "server_board":
         return (site, pool, {})
+    if name == "squadron_detail":
+        return (site, pool, 1)
+    if name == "carrier_record":
+        return (site, pool, "U1")
+    if name == "trap_sheet":
+        return (site, pool, "1", "U1")
     return (site, pool)
 
 
@@ -202,9 +208,13 @@ async def test_every_public_function_binds_the_site_servers_into_its_statement(s
                 f"{name} ran a statement without a server filter and without an exemption: "
                 f"{statement.strip().splitlines()[0]}")
 
-    # the exemption table is READ by the ratchet — an entry that names no function would be dead
-    public = {name for name, _ in _public_async_functions()}
-    assert set(site_reads.EXEMPT_STATEMENTS) <= public
+    # the exemption table is READ by the ratchet — an entry that names no function would be dead.
+    # A page-side write helper (the squadron applications) is never swept, because it does not take
+    # (site, pool) and the ratchet compares no writes: its entry documents a statement it really
+    # runs, so it is held to "is a coroutine here", not to "is swept".
+    for name in site_reads.EXEMPT_STATEMENTS:
+        assert inspect.iscoroutinefunction(getattr(site_reads, name, None)), \
+            f"{name}: an exemption names no coroutine in the module"
     for name, entries in site_reads.EXEMPT_STATEMENTS.items():
         for marker, reason in entries:
             assert marker and reason, f"{name} carries an exemption with no marker or no reason"
@@ -682,20 +692,26 @@ async def test_with_the_event_table_a_sortie_is_a_flight_not_a_takeoff(site):
 
 @pytest.mark.asyncio
 async def test_the_board_reads_the_start_view_rather_than_grouping_the_event_stream(site):
-    """With ``mv_site_air_starts`` present the page reads the small aggregate, never the events.
+    """The ALL-TIME board reads the small aggregate, never the events.
 
-    The view is what the plugin already keeps per pilot and week, so a page view costs one scan of a
-    small table instead of a GROUP BY over every takeoff and every spawn the site ever recorded. The
-    period still applies — through the view's week, renamed to ``time`` for the bot's own clause.
+    The view is what the plugin already keeps per pilot and week, so the all-time page costs one scan
+    of a small table instead of a GROUP BY over every takeoff and every spawn the site ever recorded.
+    A BOUNDED period cannot use it: its grain is the week, and a window that starts mid-week would
+    silently widen by up to seven days — those pages keep the raw stream, which is why the second
+    half of this pin asserts the events ARE read for a quarter.
     """
     pool = _pool({_TABLE_EXISTS: {"missionstats": True, "mv_site_air_starts": True}})
-    await site_reads.leaderboard(site, pool, "playtime", "quarter")
+    await site_reads.leaderboard(site, pool, "playtime", "all")
     statement, _ = pool.calls[-1]
     assert "FROM mv_site_air_starts" in statement
     assert "S_EVENT_TAKEOFF" not in statement, "the event stream must not be scanned per page view"
-    assert "week_start AS hop_on" in statement
-    assert ") s\n" in statement, "the period clause writes s.hop_on, so the subquery must be alias s"
-    assert "interval '3 months'" in statement, "the board's own period still narrows the view"
+    assert "SUM(starts)::bigint AS air_starts" in statement
+
+    pool = _pool({_TABLE_EXISTS: {"missionstats": True, "mv_site_air_starts": True}})
+    await site_reads.leaderboard(site, pool, "playtime", "quarter")
+    statement, _ = pool.calls[-1]
+    assert "FROM mv_site_air_starts" not in statement, "a week grain cannot answer a mid-week window"
+    assert "interval '3 months'" in statement, "the board's own period still narrows the raw stream"
 
 
 @pytest.mark.asyncio
@@ -974,26 +990,32 @@ def test_the_escape_helper_adds_exactly_one_backslash_per_metacharacter():
 # --------------------------------------------------------------------------- squadrons
 
 def test_the_squadron_pilot_set_is_read_off_the_pilot_key_view():
-    """The site's pilot set is the same join ``mv_site_pilots`` already reduced; no raw scan."""
+    """The site's pilot set is the same join ``mv_site_pilots`` already reduced; no raw scan.
+
+    Two counts come off it: ``members`` is the squadron's roster, ``active_members`` the part of that
+    roster which has flown here — the page states the roster and ranks by the flown subset.
+    """
     statement = site_reads._SQUADRON_SQL
     assert "FROM mv_site_pilots" in statement
     assert "FROM statistics" not in statement
     assert "JOIN missions" not in statement
     assert site_reads.SERVER_FILTER in statement
     assert "SELECT DISTINCT player_ucid" in statement
-    assert "COUNT(DISTINCT sp.player_ucid) AS members" in statement
+    assert "COUNT(DISTINCT sm.player_ucid) AS members" in statement
+    assert "COUNT(DISTINCT sp.player_ucid) AS active_members" in statement
     assert "GROUP BY sq.id, sq.name, sq.description, sq.image_url" in statement
 
 
 @pytest.mark.asyncio
 async def test_squadrons_without_competitive_carry_no_rating(site):
-    pool = _pool({_SQUADRONS: [{"id": 1, "name": "VFW", "description": "d",
-                                  "image_url": "", "members": 3}],
-                    _SQUADRON_POINTS: [{"squadron_id": 1, "campaign_points": 120}]})
+    pool = _pool({_TABLE_EXISTS: {"squadrons": True},
+                  _SQUADRONS: [{"id": 1, "name": "VFW", "description": "d", "image_url": "",
+                                "members": 3, "active_members": 2}],
+                  _SQUADRON_POINTS: [{"squadron_id": 1, "campaign_points": 120}]})
     rows = await site_reads.squadrons(site, pool)
     assert rows == [{"id": 1, "name": "VFW", "description": "d", "image_url": "",
-                     "members": 3, "campaign_points": 120, "rating": None,
-                     "rating_available": False}]
+                     "members": 3, "active_members": 2, "campaign_points": 120,
+                     "rating": None, "rating_available": False}]
 
 
 @pytest.mark.asyncio

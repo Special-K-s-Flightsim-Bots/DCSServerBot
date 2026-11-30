@@ -8809,8 +8809,8 @@ msgstr "Każda liczba na tej stronie pochodzi z serwerów tej strony: loty to za
 msgid "Standings · campaign"
 msgstr "Klasyfikacja · kampania"
 
-msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
-msgstr "Wszystkie dywizjony, uporządkowane według punktów kampanii zdobytych przez ich pilotów na tej stronie. Otwórz jeden, aby zobaczyć jego skład."
+msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
+msgstr "Dywizjony, które tu latają, uszeregowane według punktów kampanii zdobytych przez ich pilotów. Otwórz jeden, aby zobaczyć jego skład."
 
 msgid "Campaign standings"
 msgstr "Klasyfikacja kampanii"
@@ -8827,14 +8827,14 @@ msgstr "Sortuj według"
 msgid "Squadron"
 msgstr "Dywizjon"
 
-msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
-msgstr "Wszystkie dywizjony są tu wymienione, niezależnie od tego, czy ich piloci latali na serwerach tej strony. Liczba członków to pełny skład dywizjonu; punkty kampanii i ocena liczą tylko pilotów, którzy tu latali, a ocena to łączna wartość TrueSkill dywizjonu."
+msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
+msgstr "Dywizjon jest na tej stronie, gdy co najmniej jeden jego pilot latał na którymś z jej serwerów, a liczba członków to tylko ci piloci. Ocena to łączny wynik TrueSkill dywizjonu."
 
-msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
-msgstr "Wszystkie dywizjony są tu wymienione, niezależnie od tego, czy ich piloci latali na serwerach tej strony. Liczba członków to pełny skład dywizjonu; punkty kampanii liczą tylko pilotów, którzy tu latali. Ocena pokazuje —, gdy społeczność nie prowadzi ligi."
+msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
+msgstr "Dywizjon jest na tej stronie, gdy co najmniej jeden jego pilot latał na którymś z jej serwerów, a liczba członków to tylko ci piloci. Ocena pokazuje —, gdy społeczność nie prowadzi ligi rankingowej."
 
-msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
-msgstr "Filtr serwera zawęża punkty kampanii do tego serwera; liczba członków to pełny skład i nie jest zawężana. Ocena również nie zależy od serwera: to jedna wartość na pilota, taka sama wszędzie."
+msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
+msgstr "Zakres serwera zawęża liczbę członków i punkty kampanii do tego serwera. Ocena nie jest przypisana do serwera: to jedna wartość na pilota, taka sama na każdym serwerze."
 
 msgid "How the Squadrons page presents its standings"
 msgstr "Jak strona Dywizjonów prezentuje swoją klasyfikację"

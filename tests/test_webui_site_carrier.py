@@ -1,14 +1,17 @@
-"""The public site's carrier pages: the day-grid board, one pilot's record, the trap sheets, the switch.
+"""The public site's carrier pages: the trap-column board, one pilot's record, the trap sheets, the gate.
 
 WHAT THIS SUITE PINS
 --------------------
-* the switch is the ONLY gate: off (the shipped default) the menu carries no Carrier entry and the
-  three addresses answer the site's not-found page without running a read; on, the board renders;
+* the gate is the site's MENU: an id the site's nav list does not name is not served at all — no
+  menu entry, no grid, and the three addresses answer the not-found page without running a read;
+  the shipped default leaves ``carrier`` out (it is one of ``sites.OPTIONAL_NAV_IDS``);
 * the board loads ``site-carrier.js`` under the asset version and its band carries the hook that
-  script selects on — while the day columns keep the design's order, oldest first and today last;
-  the band's opening SCROLL itself is browser behaviour and is proved in a real browser, not here;
-* the board draws one cell per day per pilot under a header row of day numbers, a day with three
-  passes draws two tiles and prints ``+n``, and a night pass carries the night marker;
+  script selects on; the band's opening SCROLL itself is browser behaviour and is proved in a real
+  browser, not here;
+* THE BOARD'S X-AXIS IS THE TRAP COUNT: one column per TRAP — a pilot's n-th pass on these servers,
+  numbered 1..N and stopped at ``site_reads.CARRIER_BOARD_TRAPS`` — oldest on the left, one tile per
+  pass, no ``+n`` bucket, and a short career leaves its trailing cells blank; a night pass carries
+  the night marker and each cell's tooltip carries the day it was flown;
 * the ranking floor: a pilot under it is listed after the ranked rows, marked unranked, however good
   the average;
 * ``?airframe=`` and ``?server=`` narrow the board, and a value that is not this site's falls back to
@@ -29,8 +32,9 @@ WHAT THIS SUITE PINS
   page 1 with a 200, a page past the record renders the last one, and the pager points at the right
   neighbours;
 * the public record page emits no ``<img>`` and names no sheet address;
-* a ``pages:`` map naming an unknown page id, or holding a value that is not a real boolean, is
-  refused at startup naming the key.
+* a menu naming a page id this build does not carry, or holding a value that is not a list, is
+  refused at startup naming the leaf — and the RETIRED ``pages:`` map is accepted and ignored, so
+  it can no longer switch a page.
 
 Every figure is the stub pool's own answer for the requested scope, so a figure the read never
 returned cannot be on the page and a narrowed figure cannot be the whole site's.
@@ -216,27 +220,41 @@ class StubPool:
             return [{"ucid": ucid, "name": NAMES[ucid]} for ucid, link in LINKS.items()
                     if link == wanted]
         rows = self._scoped(params)
-        if "AS window_traps" in statement:
+        if "GROUP BY t.player_ucid, p.name" in statement:
+            # the board's totals: every pass of the site's servers, one row per pilot
             wanted_airframe = params.get("airframe")
             if wanted_airframe:
                 rows = [row for row in rows if row["unit_type"] == wanted_airframe]
-            since, perfect = params.get("since"), params.get("perfect")
+            perfect = params.get("perfect")
             out = {}
             for row in rows:
                 entry = out.setdefault(row["ucid"], {
                     "ucid": row["ucid"], "name": NAMES.get(row["ucid"], ""), "traps": 0,
                     "average_points": 0.0, "perfect": 0, "night": 0, "last_trap": row["time"],
-                    "window_traps": 0, "_points": []})
+                    "_points": []})
                 entry["traps"] += 1
                 entry["_points"].append(float(row["points"] or 0))
                 entry["perfect"] += int(row["grade"] == perfect)
                 entry["night"] += int(bool(row["night"]))
                 entry["last_trap"] = max(entry["last_trap"], row["time"])
-                entry["window_traps"] += int(row["time"] >= since)
             for entry in out.values():
                 entry["average_points"] = (sum(entry.pop("_points")) / entry["traps"]
                                            if entry["traps"] else None)
             return list(out.values())
+        if "AS ordinal" in statement:
+            # the grid's passes: one row per pass, each carrying its ordinal in its own sequence
+            wanted_airframe = params.get("airframe")
+            picked = [row for row in rows
+                      if not wanted_airframe or row["unit_type"] == wanted_airframe]
+            picked.sort(key=lambda row: (row["ucid"], row["time"], row["id"]))
+            seen: dict[str, int] = {}
+            out = []
+            for row in picked:
+                seen[row["ucid"]] = seen.get(row["ucid"], 0) + 1
+                out.append({"ucid": row["ucid"], "time": row["time"], "grade": row["grade"],
+                            "night": row["night"], "points": row["points"], "wire": row["wire"],
+                            "unit_type": row["unit_type"], "ordinal": seen[row["ucid"]]})
+            return out
         if "SELECT DISTINCT t.unit_type" in statement:
             return [{"unit_type": name} for name in sorted({row["unit_type"] for row in rows})]
         if "t.night AS night, t.points AS points" in statement and "AS streak" not in statement:
@@ -286,17 +304,6 @@ class StubPool:
             return [{"id": row["id"]} for row in rows
                     if row["id"] in wanted_ids and row["ucid"] in wanted
                     and row["sheet"] is not None]
-        if "AS has_sheet" in statement:
-            wanted = set(params.get("ucids") or ())
-            mine = sorted((row for row in rows if row["ucid"] in wanted),
-                          key=lambda row: (row["time"], row["id"]), reverse=True)
-            offset = int(params.get("offset") or 0)
-            limit = int(params.get("limit") or len(mine))
-            return [{"id": row["id"], "time": row["time"], "unit_type": row["unit_type"],
-                     "grade": row["grade"], "points": row["points"], "wire": row["wire"],
-                     "night": row["night"], "comment": row["comment"],
-                     "has_sheet": row["sheet"] is not None}
-                    for row in mine[offset:offset + limit]]
         if "octet_length" in statement:
             wanted = set(params.get("ucids") or ())
             for row in rows:
@@ -355,12 +362,18 @@ def config_dir(tmp_path):
     return tmp_path
 
 
+#: the menu a site serves with its Carrier page ON — the shipped default plus the optional entry.
+NAV_ON: tuple[str, ...] = ("overview", "leaderboard", "carrier", "players", "servers")
+#: the same menu with the Carrier entry left out: the shipped default, i.e. the page is OFF.
+NAV_OFF: tuple[str, ...] = ("overview", "leaderboard", "players", "servers")
+
+
 def site_config(**overrides):
-    """Two sites, both with the Carrier page switched on unless a pin turns it off."""
-    root = {"slug": "", "branding": {"title": "Root Site"}, "pages": {"carrier": True}}
+    """Two sites, both linking to the Carrier page unless a pin leaves the entry out."""
+    root = {"slug": "", "branding": {"title": "Root Site"}, "nav": list(NAV_ON)}
     root.update(overrides.get("root") or {})
     group = {"slug": "group1", "group_role": "5th Guards",
-             "branding": {"title": "5th Guards"}, "pages": {"carrier": True}}
+             "branding": {"title": "5th Guards"}, "nav": list(NAV_ON)}
     group.update(overrides.get("group1") or {})
     return {"sites": {"root": root, "group1": group}}
 
@@ -426,9 +439,9 @@ def _row_of(text: str, name: str) -> str:
 # --------------------------------------------------------------------------- the switch
 
 @pytest.mark.asyncio
-async def test_the_switch_off_shows_no_menu_entry_and_answers_the_not_found_page(bus, config_dir):
+async def test_the_page_off_shows_no_menu_entry_and_answers_the_not_found_page(bus, config_dir):
     """THE DEFAULT. No nav entry, no grid, a 404 — and not one statement is run."""
-    app, _ = build(config_dir, site_config(root={"pages": {}}))
+    app, _ = build(config_dir, site_config(root={"nav": list(NAV_OFF)}))
     async with asgi_client(app) as http:
         home = await http.get("/")
         before = len(bus.apool.calls)
@@ -444,10 +457,10 @@ async def test_the_switch_off_shows_no_menu_entry_and_answers_the_not_found_page
 
 
 @pytest.mark.asyncio
-async def test_a_site_storing_no_pages_map_keeps_the_page_off(bus, config_dir):
-    """No ``pages:`` key at all is the shipped default: OFF."""
+async def test_a_site_naming_no_menu_keeps_the_page_off(bus, config_dir):
+    """No ``nav:`` key at all is the shipped default, and ``carrier`` is optional: OFF."""
     config = site_config()
-    config["sites"]["root"].pop("pages")
+    config["sites"]["root"].pop("nav")
     app, _ = build(config_dir, config)
     async with asgi_client(app) as http:
         home = await http.get("/")
@@ -457,7 +470,8 @@ async def test_a_site_storing_no_pages_map_keeps_the_page_off(bus, config_dir):
 
 
 @pytest.mark.asyncio
-async def test_the_switch_on_renders_the_board_and_its_menu_entry(bus, config_dir):
+async def test_the_menu_entry_renders_the_board_and_is_the_only_control(bus, config_dir):
+    """The site's menu names ``carrier``: the bar links to it and the page serves the board."""
     app, _ = build(config_dir)
     async with asgi_client(app) as http:
         home = await http.get("/")
@@ -470,48 +484,80 @@ async def test_the_switch_on_renders_the_board_and_its_menu_entry(bus, config_di
 # --------------------------------------------------------------------------- the grid
 
 def _cells(text: str, name: str) -> list[str]:
-    """The day cells of one pilot's row, in the order the grid draws them."""
+    """The trap cells of one pilot's row — each ``<td>`` whole, in the order the grid draws them."""
     row = _row_of(text, name)
-    return re.findall(r'<td class="cc"[^>]*>(.*?)</td>', row)
+    return re.findall(r'<td class="cc"[^>]*>.*?</td>', row)
+
+
+def _trap_headers(text: str) -> list[tuple[str, str]]:
+    """Every trap header of the board, as ``(tooltip, printed number)`` in drawn order."""
+    return re.findall(r'<th class="cd" title="([^"]+)">(\d+)</th>', text)
 
 
 @pytest.mark.asyncio
-async def test_the_grid_draws_one_cell_per_day_under_a_header_of_day_numbers(bus, config_dir):
+async def test_the_grid_draws_one_column_per_trap_numbered_from_one(bus, config_dir):
+    """The x-axis is the TRAP COUNT: the width is the longest pass sequence on this site.
+
+    ``u-root-2`` and ``u-root-1`` each trapped five times on these servers, so every row is five
+    cells wide and the header reads 1..5 — numbered from the pilot's first pass, never from a
+    calendar's day count.
+    """
     app, _ = build(config_dir)
     async with asgi_client(app) as http:
         page = await http.get(site_pages.CARRIER_PATH)
-    header = len(re.findall(r'<th class="cd"', page.text))
-    assert header == site_reads.CARRIER_BOARD_DAYS, f"the header row carries {header} day cells"
-    assert len(_cells(page.text, "Root One")) == site_reads.CARRIER_BOARD_DAYS
-    assert len(_cells(page.text, "Root Two")) == site_reads.CARRIER_BOARD_DAYS
-    # the day numbers are the month's own days, oldest first, today last
-    numbers = re.findall(r'<th class="cd" title="([^"]+)">(\d+)</th>', page.text)
-    assert len(numbers) == site_reads.CARRIER_BOARD_DAYS
-    assert numbers[-1][0] == NOW.date().isoformat(), "the grid does not end on today"
+    width = max(sum(1 for row in TRAPS if row["ucid"] == ucid
+                    and row["server"] in ("Root-1", "Root-2"))
+                for ucid in ("u-root-1", "u-root-2", "u-root-3"))
+    headers = _trap_headers(page.text)
+    assert len(headers) == width, f"the header row carries {len(headers)} trap columns"
+    assert [label for _, label in headers] == [str(number) for number in range(1, width + 1)]
+    assert [title for title, _ in headers] == [f"Trap {number}" for number in range(1, width + 1)]
+    assert len(_cells(page.text, "Root One")) == width
+    assert len(_cells(page.text, "Root Two")) == width
+    assert width <= site_reads.CARRIER_BOARD_TRAPS, "the board drew past its own trap cap"
 
 
 @pytest.mark.asyncio
-async def test_a_day_of_three_passes_draws_two_tiles_and_the_count(bus, config_dir):
-    """Three passes on one day: two tiles, ``+1`` — and a night pass carries the night marker."""
+async def test_the_grid_stops_at_the_board_trap_cap(bus, config_dir):
+    """A long career is capped at ``site_reads.CARRIER_BOARD_TRAPS`` columns, not drawn in full."""
+    traps = [_trap(index, "u-root-1", days_ago=index % 20, grade="OK", points=4.0)
+             for index in range(1, site_reads.CARRIER_BOARD_TRAPS + 11)]
+    bus.apool = StubPool(traps=traps)
     app, _ = build(config_dir)
     async with asgi_client(app) as http:
         page = await http.get(site_pages.CARRIER_PATH)
-    day = (NOW - timedelta(days=1)).date().isoformat()
+    assert len(_trap_headers(page.text)) == site_reads.CARRIER_BOARD_TRAPS
+    assert len(_cells(page.text, "Root One")) == site_reads.CARRIER_BOARD_TRAPS
+
+
+@pytest.mark.asyncio
+async def test_every_pass_draws_its_own_cell_and_the_night_pass_keeps_its_marker(bus, config_dir):
+    """One tile per pass — no ``+n`` bucket — and a short career leaves its trailing cells blank.
+
+    ``u-root-1`` trapped five times, three of them on ONE day, so the row carries five tiles and no
+    cell counts a second pass. The night pass wears the deck's black dot, each cell's tooltip carries
+    the day it was flown, and ``u-root-3``'s three passes leave the last two cells empty.
+    """
+    app, _ = build(config_dir)
+    async with asgi_client(app) as http:
+        page = await http.get(site_pages.CARRIER_PATH)
     row = _row_of(page.text, "Root One")
-    cell = re.search(rf'<td class="cc" title="{day}">(.*?)</td>', row)
-    assert cell is not None, "that day has no cell"
-    inner = cell.group(1)
-    assert inner.count('class="ctile') == 2, f"the cell drew {inner.count('class=\"ctile')} tiles"
-    assert ">+1<" in inner, f"the cell does not count its third pass: {inner}"
-    # the night pass of two days ago wears the deck's black dot
-    night = (NOW - timedelta(days=2)).date().isoformat()
-    night_cell = re.search(rf'<td class="cc" title="{night}">(.*?)</td>', row)
-    assert night_cell is not None
-    assert 'class="ctile n"' in night_cell.group(1), "a night pass carries no night marker"
-    # an empty day is drawn faint rather than left out
-    empty = (NOW - timedelta(days=20)).date().isoformat()
-    empty_cell = re.search(rf'<td class="cc" title="{empty}">(.*?)</td>', row)
-    assert empty_cell is not None and 'class="ctile none"' in empty_cell.group(1)
+    cells = _cells(page.text, "Root One")
+    assert len(cells) == 5, f"the row drew {len(cells)} cells for five passes"
+    assert sum(cell.count('class="ctile') for cell in cells) == 5, "a pass is missing its tile"
+    assert re.search(r">\+\d+<", row) is None, "a cell still counts a bucket of passes"
+    # the cell IS the pass: its tooltip carries the day it was flown, oldest first
+    days = [re.search(r'· (\d{4}-\d{2}-\d{2})"', cell).group(1) for cell in cells]
+    assert days == sorted(days), f"the passes are not oldest first: {days}"
+    assert days[0] == (NOW - timedelta(days=3)).date().isoformat()
+    assert len(set(days)) < 5, "the fixture no longer carries three passes on one day"
+    # the night pass wears the deck's black dot, and exactly one of them does
+    assert sum(cell.count('class="ctile n"') for cell in cells) == 1
+    # a shorter career leaves the cells past its last pass blank instead of drawing a tile
+    three = _cells(page.text, "Root Three")
+    assert len(three) == 5
+    assert sum(cell.count('class="ctile') for cell in three) == 3
+    assert three[3:] == ['<td class="cc"></td>', '<td class="cc"></td>'], three[3:]
 
 
 @pytest.mark.asyncio
@@ -532,11 +578,6 @@ async def test_a_pilot_under_the_ranking_floor_is_listed_last_and_unranked(bus, 
 
 
 # --------------------------------------------------------------------------- the band's opening
-
-def _day_headers(text: str) -> list[tuple[str, str]]:
-    """Every day header of the board, as ``(iso date, printed day number)`` in drawn order."""
-    return re.findall(r'<th class="cd" title="([^"]+)">(\d+)</th>', text)
-
 
 @pytest.mark.asyncio
 async def test_the_board_loads_its_band_script_with_the_asset_version(bus, config_dir):
@@ -564,25 +605,27 @@ async def test_the_band_carries_the_hook_the_script_finds(bus, config_dir):
 
 
 @pytest.mark.asyncio
-async def test_the_day_columns_run_oldest_first_and_end_on_today(bus, config_dir):
-    """The design's order is kept: oldest column left, today last.
+async def test_the_trap_columns_run_oldest_first_and_are_numbered_from_one(bus, config_dir):
+    """Column *n* is the pilot's n-th pass: oldest left, numbered from 1 and never from a date.
 
-    The band's OPENING SCROLL is browser behaviour and no HTTP pin can see it; these are the two
-    header values it must land on, and a "fix" that reversed the table fails here.
+    The band's OPENING SCROLL is browser behaviour and no HTTP pin can see it; what this pins is the
+    axis itself — the header's own numbers and the day each cell's tooltip carries — so a "fix" that
+    reversed the passes or started the axis anywhere but at the pilot's first pass fails here.
     """
     app, _ = build(config_dir)
     async with asgi_client(app) as http:
         page = await http.get(site_pages.CARRIER_PATH)
-    headers = _day_headers(page.text)
-    assert len(headers) == site_reads.CARRIER_BOARD_DAYS, len(headers)
-    dates = [date for date, _ in headers]
-    assert dates == sorted(dates), f"the day columns are not oldest first: {dates[:3]}"
-    assert len(set(dates)) == len(dates), "a day is drawn twice"
-    assert dates[0] == (NOW - timedelta(days=site_reads.CARRIER_BOARD_DAYS - 1)).date().isoformat(), \
-        f"the first column is not the oldest day: {dates[0]}"
-    assert dates[-1] == NOW.date().isoformat(), f"the last column is not today: {dates[-1]}"
-    # the printed numbers are the days' own, so the calendar reads left to right
-    assert headers[-1][1] == str(NOW.day)
+    headers = _trap_headers(page.text)
+    assert len(headers) == 5, len(headers)
+    assert [label for _, label in headers] == ["1", "2", "3", "4", "5"]
+    assert [title for title, _ in headers] == [f"Trap {number}" for number in range(1, 6)]
+    # the calendar is still readable without becoming the axis: the cell says which day it was flown
+    cells = _cells(page.text, "Root One")
+    days = [re.search(r'· (\d{4}-\d{2}-\d{2})"', cell).group(1) for cell in cells]
+    assert days[0] == (NOW - timedelta(days=3)).date().isoformat(), \
+        f"column 1 is not the pilot's first pass: {days[0]}"
+    assert days[-1] == (NOW - timedelta(days=1)).date().isoformat(), \
+        f"the last column is not the pilot's newest pass: {days[-1]}"
 
 
 # --------------------------------------------------------------------------- the two controls
@@ -733,7 +776,7 @@ async def test_a_foreign_pass_and_a_null_sheet_answer_the_not_found_page(bus, co
 
 @pytest.mark.asyncio
 async def test_the_sheet_route_is_switched_off_with_the_page(bus, config_dir):
-    app, _ = build(config_dir, site_config(root={"pages": {}}))
+    app, _ = build(config_dir, site_config(root={"nav": list(NAV_OFF)}))
     async with asgi_client(app) as http:
         response = await http.get(f"{site_pages.CARRIER_TRAP_PATH}/1")
     assert response.status_code == 404
@@ -920,33 +963,43 @@ async def test_the_board_renders_its_sentence_with_no_plugin_installed(bus, conf
     assert record.status_code == 404
 
 
-# --------------------------------------------------------------------------- the config key
+# --------------------------------------------------------------------------- the menu, the retired key
 
-def test_an_unknown_page_id_in_the_pages_map_is_refused_at_startup(config_dir):
+def test_an_unknown_page_id_in_the_menu_is_refused_at_startup(config_dir):
+    """A nav entry that leads nowhere is a refusal that names the leaf and the bad id."""
     with pytest.raises(sites.SiteConfigError) as refusal:
-        build(config_dir, site_config(root={"pages": {"squadrons": True}}))
+        build(config_dir, site_config(root={"nav": ["overview", "squadrons2"]}))
     message = str(refusal.value)
-    assert "pages" in message and "squadrons" in message, message
+    assert "nav" in message and "squadrons2" in message, message
 
 
-def test_a_value_that_is_not_a_boolean_is_refused_at_startup(config_dir):
+def test_a_menu_that_is_not_a_list_is_refused_at_startup(config_dir):
+    """A scalar nav would iterate as characters, so the parser refuses it by name."""
     with pytest.raises(sites.SiteConfigError) as refusal:
-        build(config_dir, site_config(root={"pages": {"carrier": "true"}}))
+        build(config_dir, site_config(root={"nav": "carrier"}))
     message = str(refusal.value)
-    assert "pages.carrier" in message, message
+    assert "sites.root.nav" in message, message
 
 
-def test_the_parser_reads_the_stored_switch_and_defaults_the_absent_one():
+def test_the_menu_is_the_switch_and_the_retired_pages_map_is_ignored():
     absent = sites.parse_sites({"root": {}}).root
     assert absent is not None
     assert absent.page_enabled("carrier") is False
     assert absent.context().page_enabled("carrier") is False
-    declared = sites.parse_sites({"root": {"pages": {"carrier": True}}}).root
+    # a site naming no menu gets the shipped one, which leaves every optional id out
+    assert tuple(absent.nav) == sites.default_nav()
+    assert "carrier" in sites.OPTIONAL_NAV_IDS and "carrier" not in sites.default_nav()
+    declared = sites.parse_sites({"root": {"nav": ["overview", "carrier"]}}).root
     assert declared is not None
     assert declared.page_enabled("carrier") is True
     assert declared.context().page_enabled("carrier") is True
-    # a page that carries no switch is always served
-    assert absent.page_enabled("squadrons") is True
+    # a page the menu names is served without any other switch
+    assert absent.page_enabled("overview") is True
+    # the RETIRED ``pages:`` map is accepted and DROPPED: it can no longer switch a page
+    assert "pages" in sites.RETIRED_SITE_KEYS and "pages" not in sites.SITE_KEYS
+    retired = sites.parse_sites({"root": {"pages": {"carrier": True}}}).root
+    assert retired is not None
+    assert retired.page_enabled("carrier") is False, "the retired pages map still switches a page"
 
 
 def test_the_carrier_page_is_a_declared_and_served_nav_page():

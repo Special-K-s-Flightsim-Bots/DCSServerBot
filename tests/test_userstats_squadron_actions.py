@@ -1012,7 +1012,7 @@ def test_the_image_column_is_not_null_on_both_paths():
     assert re.search(r"image_url\s+TEXT\s+NOT\s+NULL\s+DEFAULT\s+''", block.group(1)), \
         "a fresh install declares a nullable image_url"
 
-    update = " ".join((REPO / "plugins" / "userstats" / "db" / "update_v3.18.sql")
+    update = " ".join((REPO / "plugins" / "userstats" / "db" / "update_v3.16.sql")
                       .read_text(encoding="utf-8").split())
     assert "ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''" in update
     # ADD COLUMN IF NOT EXISTS is a no-op on a database that already carries the column, so the
@@ -1022,5 +1022,6 @@ def test_the_image_column_is_not_null_on_both_paths():
     assert "ALTER COLUMN image_url SET DEFAULT ''" in update
 
     version = (REPO / "plugins" / "userstats" / "version.py").read_text(encoding="utf-8")
-    # the version is the revision ABOVE the newest update file, so the loader runs update_v3.18.sql
-    assert '"3.19"' in version
+    # the version is the revision ABOVE the newest update file, so the loader starts at 3.17 and
+    # runs update_v3.16.sql — the file that carries this column, and the only one it needs
+    assert '"3.17"' in version

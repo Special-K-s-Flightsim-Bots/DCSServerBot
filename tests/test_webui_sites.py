@@ -1139,8 +1139,8 @@ def test_the_schema_refuses_a_new_key_outside_its_vocabulary(body, tmp_path):
 def test_switching_a_page_on_is_content_and_live_on_the_next_load(tmp_path):
     """The Carrier switch needs no reload: its routes exist at install and ask the switch per request.
 
-    This is the difference an operator feels. A save writes ``pages.carrier: true``; if the overlay
-    dropped the field, the running site kept the INSTALLED (off) answer until a restart — the page
+    This is the difference an operator feels. A save writes the page's id into ``nav``; if the overlay
+    dropped the list, the running site kept the INSTALLED (off) answer until a restart — the page
     unanswered, its menu entry dropped, and the console drawing the switch off against a file that
     said on.
     """
@@ -1153,7 +1153,7 @@ def test_switching_a_page_on_is_content_and_live_on_the_next_load(tmp_path):
     assert installed_root is not None and not installed_root.page_enabled("carrier")
 
     (tmp_path / sites.SITE_FILE).write_text(
-        "sites:\n  root:\n    nav: [overview, leaderboard, players]\n    pages:\n      carrier: true\n",
+        "sites:\n  root:\n    nav: [overview, leaderboard, carrier, players]\n",
         encoding="utf-8")
 
     live = sites.live_catalog(app)

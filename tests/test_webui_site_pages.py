@@ -834,7 +834,8 @@ def test_a_site_that_names_no_nav_renders_the_default_menu_with_servers(config_d
     assert ("Squadrons", "/squads") not in menu and ("Carrier", "/carrier") not in menu, menu
     for _label, href in menu:
         assert get(app, href).status_code == 200, f"the menu entry {href} does not answer"
-    assert get(app, "/squads").status_code == 200, "the squadrons page is not served"
+    assert get(app, "/squads").status_code == 404, (
+        "a site that names no squadrons nav still serves the page: the nav IS the switch")
 
 
 def test_a_group_site_renders_the_same_menu_inside_its_own_prefix(config_dir, bus):

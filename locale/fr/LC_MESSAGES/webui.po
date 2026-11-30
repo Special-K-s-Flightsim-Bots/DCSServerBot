@@ -8698,8 +8698,8 @@ msgstr "Chaque chiffre de cette page provient des serveurs de ce site : les sort
 msgid "Standings · campaign"
 msgstr "Classement · campagne"
 
-msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
-msgstr "Tous les escadrons, classés par les points de campagne que leurs pilotes ont gagnés sur ce site. Ouvrez-en un pour voir son effectif."
+msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
+msgstr "Les escadrons qui volent ici, classés par les points de campagne gagnés par leurs pilotes. Ouvrez-en un pour voir son effectif."
 
 msgid "Campaign standings"
 msgstr "Classement de la campagne"
@@ -8716,14 +8716,14 @@ msgstr "Trier par"
 msgid "Squadron"
 msgstr "Escadron"
 
-msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
-msgstr "Tous les escadrons sont listés ici, que leurs pilotes aient volé ou non sur les serveurs de ce site. Le nombre de membres est l'effectif complet de l'escadron ; les points de campagne et la note ne comptent que les pilotes qui ont volé ici, et la note est la valeur TrueSkill combinée de l'escadron."
+msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
+msgstr "Un escadron figure sur ce site dès qu'au moins un de ses pilotes a volé sur l'un de ses serveurs, et son effectif ne compte que ces pilotes. La note est la valeur TrueSkill combinée de l'escadron."
 
-msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
-msgstr "Tous les escadrons sont listés ici, que leurs pilotes aient volé ou non sur les serveurs de ce site. Le nombre de membres est l'effectif complet de l'escadron ; les points de campagne ne comptent que les pilotes qui ont volé ici. La note s'affiche — lorsque la communauté n'a pas d'échelle compétitive."
+msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
+msgstr "Un escadron figure sur ce site dès qu'au moins un de ses pilotes a volé sur l'un de ses serveurs, et son effectif ne compte que ces pilotes. La note s'affiche — quand la communauté n'a pas d'échelle compétitive."
 
-msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
-msgstr "Le filtre de serveur restreint les points de campagne à ce serveur ; le nombre de membres est l'effectif complet et n'est pas restreint. La note ne dépend pas non plus du serveur : c'est une valeur par pilote, identique partout."
+msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
+msgstr "Le filtre de serveur restreint l'effectif et les points de campagne à ce serveur. La note n'est pas liée au serveur : c'est une valeur par pilote, identique sur tous les serveurs."
 
 msgid "How the Squadrons page presents its standings"
 msgstr "Comment la page Escadrons présente son classement"

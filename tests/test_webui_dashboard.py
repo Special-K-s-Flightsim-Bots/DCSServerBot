@@ -21,6 +21,7 @@ from services.webservice import readmodels
 from services.webservice.auth import local as local_auth
 from services.webservice.auth import routes as auth_routes
 from services.webservice.pages import dashboard as dashboard_page
+from services.webservice.pages import settings as settings_page
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 READMODELS_DIR = REPO_ROOT / "services" / "webservice" / "readmodels"
@@ -195,8 +196,9 @@ async def test_a_staff_role_sees_the_page_and_a_role_without_it_gets_403(config_
     assert [link["url"] for link in links] == [
         dashboard_page.DASHBOARD_PATH, "/statistics",
         "/nodes", "/fleet", "/players", "/bans",
-        "/settings", "/settings/site", "/presets", "/music", "/access", "/audit"]
-    assert [link["active"] for link in links] == [True] + [False] * 11, \
+        settings_page.SETTINGS_MAIN_PATH, "/settings", "/settings/site", "/presets", "/music",
+        "/access", "/audit"]
+    assert [link["active"] for link in links] == [True] + [False] * 12, \
         "the rail marks the page in force and leaves every sibling unmarked"
     assert "/logs" not in [link["url"] for link in links], \
         "the Logs page must have no menu entry (the log lives on the dashboard)"

@@ -857,10 +857,10 @@ async def test_the_player_rows_use_the_same_strip_component_as_the_server_rows(c
     partial, and a player control is a glyph button exactly like a server control.
 
     RESTATED: the node row now renders its lifecycle trio through this same partial, the Bans row its
-    edit/lift pair, the Mods row its change-version/remove pair and the player-directory row its
-    ban/watch pair, so the include count is six (server, node, player, bans, mods, directory) rather
-    than two. The assertion still pins "one component for every row", which is the property worth
-    keeping — it is the COUNT that moved, not the property.
+    edit/lift pair, the Mods row its change-version/remove pair, the player-directory row its
+    ban/watch pair and the Squadron row its own controls, so the include count is seven (server, node,
+    player, bans, mods, directory, squadrons) rather than two. The assertion still pins "one component
+    for every row", which is the property worth keeping — it is the COUNT that moved, not the property.
 
     THE ROWS LIVE IN A PARTIAL OF THEIR OWN (``_table_rows.html``) because the Servers page's body is
     a live swap target: the count is read THERE, and ``_table.html`` is asserted to be the one place
@@ -871,8 +871,8 @@ async def test_the_player_rows_use_the_same_strip_component_as_the_server_rows(c
     assert '{% include "_table_rows.html" %}' in markup, \
         "the table component draws its rows from the one rows partial"
     rows = templates.joinpath("_table_rows.html").read_text(encoding="utf-8")
-    assert rows.count('{% include "_strip.html" %}') == 6, \
-        "the server, node, player, bans, mods and directory rows must all render the SAME partial"
+    assert rows.count('{% include "_strip.html" %}') == 7, \
+        "the server, node, player, bans, mods, directory and squadron rows must all render the SAME partial"
     app = build(config_dir, player_fleet())
     async with client(app) as http:
         await sign_in(http, "mod1")
