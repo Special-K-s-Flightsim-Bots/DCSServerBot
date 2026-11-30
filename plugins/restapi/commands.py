@@ -8,7 +8,7 @@ import re
 import secrets
 
 from core import (Plugin, DEFAULT_TAG, Side, DataObjectFactory, utils, Status, ServiceRegistry, ServiceProxy,
-                  PluginInstallationError, Server, async_cache, const)
+                  PluginInstallationError, Server, async_cache, const, PluginRequiredError)
 from core.actions import ActionContext, call_action
 from datetime import datetime, timedelta, timezone
 from fastapi import (FastAPI, APIRouter, Form, Query, HTTPException, Depends, File, UploadFile, Response,
@@ -3029,4 +3029,6 @@ class RestAPI(Plugin):
 
 
 async def setup(bot: DCSServerBot):
+    if 'userstats' not in bot.plugins:
+        raise PluginRequiredError('userstats')
     await bot.add_cog(RestAPI(bot))
