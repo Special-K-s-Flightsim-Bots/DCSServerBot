@@ -38,6 +38,15 @@ import time
 LINK_LABEL = "Imprint"
 LINK_HREF = "/imprint"
 
+#: how long one press is given before its effect is read back. The paint itself is synchronous;
+#: this is only the slack around the click round trip.
+PRESS_SETTLE_MS = 150
+
+#: the card script's own debounce before it stores the draft (``DEBOUNCE_MS`` in
+#: ``static/site-config.js``). Restated here because this probe reads no project module; the pin in
+#: ``test_webui_site_palette_paint.py`` compares the two values, so a change in the script reds.
+DRAFT_DEBOUNCE_MS = 400
+
 #: the community name the ``bind`` phase types: the design's own example.
 TYPED_NAME = "5th Guards"
 
@@ -1555,11 +1564,16 @@ def _palette_paint(page, site: str) -> dict:
         # the tile is the label the operator presses: the radio under it is drawn as the card
         tile.scroll_into_view_if_needed()
         tile.click()
-        page.wait_for_timeout(150)
+        page.wait_for_timeout(PRESS_SETTLE_MS)
         report["presets"].append({
             "value": radio.get_attribute("value") or "", "payload": payload,
             "after": _frame_tokens(card, ["--ground", "--panel", "--brass", "--fg"])})
-    # nothing the presses did reached the server: Save is still the only write
+    # What the presses asked the server for, read AFTER the script's own debounce has had its say:
+    # a press stores the card's draft by design, and the debounce is what decides WHEN. Reading the
+    # list the instant the last click returns answers whichever part of it happened to land inside
+    # the clicks — on a fast host nothing, on a slow one the previous press's draft — so the window
+    # is settled first and the answer is the same everywhere.
+    page.wait_for_timeout(PRESS_SETTLE_MS + DRAFT_DEBOUNCE_MS)
     report["press_requests"] = list(requests)
     report["sheet"] = _type_sheet(page, card)
     return report

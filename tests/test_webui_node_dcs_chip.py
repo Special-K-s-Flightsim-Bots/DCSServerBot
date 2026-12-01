@@ -241,6 +241,8 @@ async def test_the_existing_row_content_is_unchanged_apart_from_the_chip(config_
                     '<div class="meta">No instances on this node.</div></td>'
                     '<td><span class="dot run" aria-hidden="true"></span> '
                     '<span class="tag">online</span></td>'
+                    # the Storage cell: this render holds no cached measurement, so it states a dash
+                    '<td class="num sto">—</td>'
                     '<td class="num">0</td><td class="num">0</td><td class="num">0</td>'), head
     assert "/actions/node/restart/confirm" in acts
     assert "/actions/node/shutdown/confirm" in acts

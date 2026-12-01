@@ -704,7 +704,8 @@ async def test_the_nodes_page_lead_is_shortened_to_the_one_consequence(config_di
         html = await open_page(http, NODES)
     assert "optionally starts them again" not in html, "the flag-toggle reading is gone"
     for fragment in ("Every node in the cluster, with the instances and servers it carries.",
-                     "Acting on a node takes every server on it down with it"):
+                     "its DCS servers keep running, and taking servers offline is the control "
+                     "that stops them"):
         assert fragment in nodes_page.NODES_LEAD, fragment
         assert fragment in html, f"the lead is not rendered: {fragment}"
  # the old wall's per-action enumeration is GONE from the lead (card F1)

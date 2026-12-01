@@ -2378,11 +2378,13 @@ FORCE_OPTION = NodeOption(field=FORCE_FIELD, label=FORCE_LABEL, default=False, h
 #: and ``Node.upgrade()`` for the trio, and ``take_node_offline``/``bring_node_online`` — the
 #: ``server.maintenance`` pair — for offline/online.
 #:
-#: THE WORDS name the real consequence, per action and per target: every server on the node goes down
-#: with a lifecycle operation, the numbers come from the RESOLVED node (never from the request), and a
-#: node that is down cannot be started from a browser — which is the one honest thing the shutdown
-#: copy has to say. The maintenance pair's words name the SERVER effect (maintenance, stop, start) and
-#: never the node's power: the node's services, this console included, keep running.
+#: THE WORDS name the real consequence, per action and per target: a lifecycle operation ends or
+#: restarts the BOT process on the node while its DCS servers keep running — they are separate
+#: processes, and the node picks them up again when it is back — the numbers come from the RESOLVED
+#: node (never from the request), and a node that is down cannot be started from a browser, which is
+#: the one honest thing the shutdown copy has to say. The maintenance pair's words name the SERVER
+#: effect (maintenance, stop, start) and never the node's power: the node's services, this console
+#: included, keep running.
 #:
 #: UPGRADE IS OFFERED ONLY WHILE THE NODE REPORTS AN UPDATE PENDING, read from the CACHED
 #: background check. ``Node.upgrade_pending()`` is an async git/HTTP check on the local node and an
@@ -2399,53 +2401,65 @@ FORCE_OPTION = NodeOption(field=FORCE_FIELD, label=FORCE_LABEL, default=False, h
 NODE_ACTIONS: tuple[NodeAction, ...] = (
     NodeAction(key="restart", capability=NODE_RESTART_CAPABILITY, qualname="restart_node",
                path="/actions/node/restart", label=i18n._("Restart"), option=FORCE_OPTION,
-               tip=i18n._("Restart node — every server on {node} goes down while the node restarts"),
+               tip=i18n._("Restart node — ends the bot process on {node}; its DCS servers keep "
+                          "running and are picked up again when it is back"),
                aria=i18n._("Restart node {node}"),
-               hint=i18n._("every server on the node goes down"),
-               warning=i18n._("<b>Every server on {node} goes down with it</b> — {servers} server(s) "
-                              "and {players} player(s) are on it right now."),
+               hint=i18n._("ends the bot process; its DCS servers keep running"),
+               warning=i18n._("<b>The bot on {node} stops and comes back.</b> Its {servers} "
+                              "server(s) keep running with {players} player(s) on them, with "
+                              "nothing managing them until the node is back."),
                detail=i18n._("A node restart ends the bot process on that machine; the launcher "
-                             "there brings the node back, and its servers do not: they stay down "
-                             "until somebody starts them again."),
+                             "there brings the node back. Its DCS servers are separate processes: "
+                             "they keep running while the node is down, and the node picks them up "
+                             "again when it is back."),
                master_note=i18n._("<b>This console runs inside that node</b> — restarting it ends "
                                   "the process serving this page, and this window has to be reloaded "
                                   "once the node is back."),
                go=i18n._("Restart node"),
-               go_title=i18n._("Restart {node} — every server on it goes down")),
+               go_title=i18n._("Restart {node} — the bot stops and comes back, its DCS servers "
+                               "keep running")),
     NodeAction(key="shutdown", capability=NODE_SHUTDOWN_CAPABILITY, qualname="shutdown_node",
                path="/actions/node/shutdown", label=i18n._("Shut down"), option=FORCE_OPTION,
-               tip=i18n._("Shut down node — every server on {node} goes down and nothing brings it back"),
+               tip=i18n._("Shut down node — ends the bot process on {node} for good; its DCS "
+                          "servers keep running, with nothing managing them"),
                aria=i18n._("Shut down node {node}"),
-               hint=i18n._("every server on the node goes down, for good"),
-               warning=i18n._("<b>{servers} server(s) on {node} go down and {players} player(s) are "
-                              "disconnected, and nothing brings the node back.</b>"),
+               hint=i18n._("ends the bot process for good; its DCS servers keep running"),
+               warning=i18n._("<b>The bot on {node} stops and nothing brings it back.</b> Its "
+                              "{servers} server(s) keep running with {players} player(s) on them, "
+                              "with nothing managing them until somebody starts the node on that "
+                              "machine."),
                detail=i18n._("A node shutdown ends the bot process on that machine for good: "
                              "somebody has to start the node THERE, at the machine. A node that is "
-                             "down cannot be started from this browser, and its servers stay down "
-                             "with it."),
+                             "down cannot be started from this browser. Its DCS servers are separate "
+                             "processes and keep running, with nothing managing them while the node "
+                             "is down."),
                master_note=i18n._("<b>This console runs inside that node</b> — shutting it down "
                                   "ends the process serving this page, and nothing brings it back "
                                   "until somebody starts the node on that machine."),
                go=i18n._("Shut down node"),
-               go_title=i18n._("Shut down {node} — every server on it goes down")),
+               go_title=i18n._("Shut down {node} — the bot stops for good, its DCS servers keep "
+                               "running")),
     NodeAction(key="upgrade", capability=NODE_UPGRADE_CAPABILITY, qualname="upgrade_node",
                path="/actions/node/upgrade", label=i18n._("Upgrade"), check=True,
                option=FORCE_OPTION,
-               tip=i18n._("Upgrade node — update DCSServerBot on {node} and restart it; every server on "
-                   "it goes down"),
+               tip=i18n._("Upgrade node — update DCSServerBot on {node} and restart it; the bot "
+                          "stops, its DCS servers keep running"),
                aria=i18n._("Upgrade node {node}"),
-               hint=i18n._("update and restart, every server goes down"),
-               warning=i18n._("<b>Every server on {node} goes down with it</b> — {servers} server(s) "
-                              "and {players} player(s) are on it right now."),
-               detail=i18n._("The node is updated and restarted. The console offers Upgrade ONLY "
-                             "while the node itself reports an update pending — it asks every node "
-                             "in the background, never while rendering a page, and this control is "
-                             "gone again once there is nothing to upgrade."),
+               hint=i18n._("update and restart; its DCS servers keep running"),
+               warning=i18n._("<b>The bot on {node} stops for the update and comes back.</b> Its "
+                              "{servers} server(s) keep running with {players} player(s) on them, "
+                              "with nothing managing them while the node is down."),
+               detail=i18n._("The node is updated and restarted, and its DCS servers keep running "
+                             "through it. The console offers Upgrade ONLY while the node itself "
+                             "reports an update pending — it asks every node in the background, "
+                             "never while rendering a page, and this control is gone again once "
+                             "there is nothing to upgrade."),
                master_note=i18n._("<b>This console runs inside that node</b> — upgrading it ends "
                                   "the process serving this page, and this window has to be reloaded "
                                   "once the node is back."),
                go=i18n._("Upgrade node"),
-               go_title=i18n._("Upgrade {node} — every server on it goes down")),
+               go_title=i18n._("Upgrade {node} — the bot updates and restarts, its DCS servers "
+                               "keep running")),
     # ── the POWER pair ───────────────────────────────────
     # NOT a flag control any more. "offline" means THE SERVERS, never the node's own process (that is
     # *Shut down*, above): these two change the SERVERS the node carries and touch no service, so
@@ -5735,8 +5749,9 @@ def node_confirm_context(request: Request, action: NodeAction, name: str, node: 
 
     Same discipline, three differences that are the whole point of a node dialog:
 
-    * the FIGURES are the node's load, not one server's — ``{servers}`` and ``{players}`` are what the
-      operation takes down with it, counted from the caller's own scoped source
+    * the FIGURES are the node's load, not one server's — ``{servers}`` and ``{players}`` are the
+      servers and the people on them that a lifecycle operation leaves running UNMANAGED (and that
+      the power pair and the DCS update stop), counted from the caller's own scoped source
       (:func:`node_load`), never from a field the browser sent;
     * the MASTER row's dialog carries one more sentence (``master_note``). The console runs INSIDE
       the master's process (``services/webservice/service.py``), so restarting or shutting that node

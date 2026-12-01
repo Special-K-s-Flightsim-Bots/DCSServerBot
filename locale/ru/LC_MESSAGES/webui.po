@@ -1906,39 +1906,10 @@ msgstr "Сохранить бан"
 msgid "Save the ban on {player}"
 msgstr "Сохранить бан игрока {player}"
 
-#: services/webservice/pages/actions.py:1776
-#, python-brace-format
-msgid "Restart node — every server on {node} goes down while the node restarts"
-msgstr "Перезапуск узла — все серверы на {node} падают, пока узел перезапускается"
-
 #: services/webservice/pages/actions.py:1777
 #, python-brace-format
 msgid "Restart node {node}"
 msgstr "Перезапустить узел {node}"
-
-#: services/webservice/pages/actions.py:1778
-msgid "every server on the node goes down"
-msgstr "все серверы на узле падают"
-
-#: services/webservice/pages/actions.py:1779
-#: services/webservice/pages/actions.py:1811
-#, python-brace-format
-msgid ""
-"<b>Every server on {node} goes down with it</b> — {servers} server(s) and"
-" {players} player(s) are on it right now."
-msgstr ""
-"<b>Все серверы на {node} падают вместе с ним</b> — прямо сейчас на нём "
-"{servers} сервер(ов) и {players} игрок(ов)."
-
-#: services/webservice/pages/actions.py:1781
-msgid ""
-"A node restart ends the bot process on that machine; the launcher there "
-"brings the node back, and its servers do not: they stay down until "
-"somebody starts them again."
-msgstr ""
-"Перезапуск узла завершает процесс бота на той машине; тамошний лаунчер "
-"возвращает узел, а его серверы — нет: они остаются выключенными, пока "
-"кто-нибудь не запустит их снова."
 
 #: services/webservice/pages/actions.py:1784
 msgid ""
@@ -1954,46 +1925,10 @@ msgstr ""
 msgid "Restart node"
 msgstr "Перезапустить узел"
 
-#: services/webservice/pages/actions.py:1788
-#, python-brace-format
-msgid "Restart {node} — every server on it goes down"
-msgstr "Перезапустить {node} — все серверы на нём падают"
-
-#: services/webservice/pages/actions.py:1791
-#, python-brace-format
-msgid ""
-"Shut down node — every server on {node} goes down and nothing brings it "
-"back"
-msgstr "Выключить узел — все серверы на {node} падают, и ничто его не вернёт"
-
 #: services/webservice/pages/actions.py:1792
 #, python-brace-format
 msgid "Shut down node {node}"
 msgstr "Выключить узел {node}"
-
-#: services/webservice/pages/actions.py:1793
-msgid "every server on the node goes down, for good"
-msgstr "все серверы на узле падают, окончательно"
-
-#: services/webservice/pages/actions.py:1794
-#, python-brace-format
-msgid ""
-"<b>{servers} server(s) on {node} go down and {players} player(s) are "
-"disconnected, and nothing brings the node back.</b>"
-msgstr ""
-"<b>{servers} сервер(ов) на {node} падают и {players} игрок(ов) будут "
-"отключены, и ничто не вернёт узел.</b>"
-
-#: services/webservice/pages/actions.py:1796
-msgid ""
-"A node shutdown ends the bot process on that machine for good: somebody "
-"has to start the node THERE, at the machine. A node that is down cannot "
-"be started from this browser, and its servers stay down with it."
-msgstr ""
-"Выключение узла навсегда завершает процесс бота на той машине: кто-то "
-"должен запустить узел ТАМ, на самой машине. Выключенный узел нельзя "
-"запустить из этого браузера, и его серверы остаются выключенными вместе с"
-" ним."
 
 #: services/webservice/pages/actions.py:1800
 msgid ""
@@ -2009,44 +1944,14 @@ msgstr ""
 msgid "Shut down node"
 msgstr "Выключить узел"
 
-#: services/webservice/pages/actions.py:1804
-#, python-brace-format
-msgid "Shut down {node} — every server on it goes down"
-msgstr "Выключить {node} — все серверы на нём падают"
-
 #: services/webservice/pages/actions.py:1806
 msgid "Upgrade"
 msgstr "Обновление"
-
-#: services/webservice/pages/actions.py:1807
-#, python-brace-format
-msgid ""
-"Upgrade node — update DCSServerBot on {node} and restart it; every server"
-" on it goes down"
-msgstr ""
-"Обновление узла — обновить DCSServerBot на {node} и перезапустить его; "
-"все серверы на нём падают"
 
 #: services/webservice/pages/actions.py:1809
 #, python-brace-format
 msgid "Upgrade node {node}"
 msgstr "Обновить узел {node}"
-
-#: services/webservice/pages/actions.py:1810
-msgid "update and restart, every server goes down"
-msgstr "обновить и перезапустить, все серверы падают"
-
-#: services/webservice/pages/actions.py:1813
-msgid ""
-"The node is updated and restarted. The console offers Upgrade ONLY while "
-"the node itself reports an update pending — it asks every node in the "
-"background, never while rendering a page, and this control is gone again "
-"once there is nothing to upgrade."
-msgstr ""
-"Узел обновляется и перезапускается. Консоль предлагает Обновление ТОЛЬКО "
-"пока сам узел сообщает об ожидающем обновлении — она опрашивает каждый "
-"узел в фоне, никогда при отрисовке страницы, и это управление снова "
-"исчезает, как только обновлять больше нечего."
 
 #: services/webservice/pages/actions.py:1817
 msgid ""
@@ -2061,11 +1966,6 @@ msgstr ""
 #: services/webservice/pages/actions.py:1820
 msgid "Upgrade node"
 msgstr "Обновить узел"
-
-#: services/webservice/pages/actions.py:1821
-#, python-brace-format
-msgid "Upgrade {node} — every server on it goes down"
-msgstr "Обновить {node} — все серверы на нём падают"
 
 #: services/webservice/pages/actions.py:1836
 #: services/webservice/pages/actions.py:1860
@@ -2935,16 +2835,6 @@ msgstr ""
 #: services/webservice/templates/node_page.html:30
 msgid "Nodes"
 msgstr "Узлы"
-
-#: services/webservice/pages/nodes.py:124
-msgid ""
-"Every node in the cluster, with the instances and servers it carries. "
-"Acting on a node takes every server on it down with it, so check the "
-"servers before you act."
-msgstr ""
-"Каждый узел в кластере, с его инстансами и серверами. Действие на узле "
-"уводит вниз все его серверы, поэтому проверь серверы, прежде чем "
-"действовать."
 
 #: services/webservice/pages/nodes.py:168
 msgid "View log"
@@ -9206,10 +9096,6 @@ msgstr "Перезагрузить плагин %(plugin)s"
 msgid "Restart the bot on node %(node)s now?"
 msgstr "Перезапустить бота на узле %(node)s сейчас?"
 
-#: services/webservice/config_apply.py:119
-msgid "Every DCS server on %(node)s goes down with it. Nothing starts them again by itself: the launcher on that machine brings the bot back, and the servers with it."
-msgstr "Все серверы DCS на %(node)s падают вместе с ним. Сами они не поднимутся: лаунчер на этой машине вернёт бота, а вместе с ним и серверы."
-
 #: services/webservice/config_apply.py:122
 msgid "The bot process ends and the launcher starts it again, so this change is read at boot."
 msgstr "Процесс бота завершается, и лаунчер запускает его снова, поэтому это изменение читается при запуске."
@@ -9237,10 +9123,6 @@ msgstr "Изменение записано в файл и вступит в с�
 #: services/webservice/config_apply.py:134
 msgid "Reloading the %(plugin)s plugin — this page reloads once now."
 msgstr "Перезагружается плагин %(plugin)s — эта страница сейчас обновится один раз."
-
-#: services/webservice/config_apply.py:136
-msgid "Restarting the bot on %(node)s — its DCS servers go down with it. This page reloads once now; if the console does not answer yet, reload it again in a moment."
-msgstr "Перезапускается бот на %(node)s — его серверы DCS падают вместе с ним. Эта страница сейчас обновится один раз; если консоль ещё не отвечает, обнови её снова через момент."
 
 #: services/webservice/config_apply.py:140
 msgid "Nothing was applied: this confirmation is no longer valid. Save the change again and apply the fresh one."
@@ -9286,12 +9168,12 @@ msgid "The missions directory could not be read, so the mission files are not of
 msgstr "Не удалось прочитать каталог миссий, поэтому файлы миссий здесь не предлагаются. Введите путь вручную."
 
 #: services/webservice/scheduler_plan.py
-msgid "New server password"
-msgstr "Новый пароль сервера"
+msgid "Server password"
+msgstr "Пароль сервера"
 
 #: services/webservice/scheduler_plan.py
-msgid "Changes the password players use to join, applied after the mission loads. The bot never needs the current password to control the server: leave this blank and the password stays as it is."
-msgstr "Меняет пароль, по которому игроки подключаются к серверу; устанавливается после загрузки миссии. Боту никогда не нужен текущий пароль, чтобы управлять сервером: оставьте поле пустым, и пароль останется прежним."
+msgid "The server password is set when the mission starts."
+msgstr "Пароль сервера задаётся при запуске миссии."
 
 #: services/webservice/templates/scheduler_body.html
 msgid "Apply these changes now?"
@@ -10147,6 +10029,12 @@ msgstr "FPS"
 msgid "FPS / Ping"
 msgstr "FPS / пинг"
 
+msgid "KB/s read (blue) · write (orange)"
+msgstr "КБ/с чтение (синий) · запись (оранжевый)"
+
+msgid "KB/s sent (blue) · recv (green)"
+msgstr "КБ/с отправлено (синий) · получено (зелёный)"
+
 msgid "Last hour"
 msgstr "Последний час"
 
@@ -10170,6 +10058,9 @@ msgstr "Пул"
 
 msgid "Queued"
 msgstr "В очереди"
+
+msgid "RAM + paged, MB"
+msgstr "ОЗУ + подкачка, МБ"
 
 msgid "Server load"
 msgstr "Нагрузка сервера"
@@ -13644,8 +13535,8 @@ msgstr "Каждая цифра на этой странице взята с с�
 msgid "Standings · campaign"
 msgstr "Таблица · кампания"
 
-msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
-msgstr "Эскадрильи, которые летают здесь, отсортированные по очкам кампании, заработанным их пилотами. Откройте одну, чтобы увидеть её состав."
+msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
+msgstr "Все эскадрильи, по очкам кампании, заработанным их пилотами на этом сайте. Откройте одну, чтобы увидеть состав."
 
 msgid "Campaign standings"
 msgstr "Таблица кампании"
@@ -13662,14 +13553,14 @@ msgstr "Сортировать по"
 msgid "Squadron"
 msgstr "Эскадрилья"
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
-msgstr "Эскадрилья относится к этому сайту, если хотя бы один её пилот летал на одном из его серверов, и число участников — только эти пилоты. Рейтинг — суммарный TrueSkill эскадрильи."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
+msgstr "Здесь перечислены все эскадрильи, независимо от того, летал ли кто-либо из их пилотов на серверах этого сайта. Число участников — это полный состав эскадрильи; очки кампании и рейтинг считают только пилотов, летавших здесь, а рейтинг — это совокупное значение TrueSkill эскадрильи."
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
-msgstr "Эскадрилья относится к этому сайту, если хотя бы один её пилот летал на одном из его серверов, и число участников — только эти пилоты. Рейтинг отображается как —, если в сообществе нет соревновательной лиги."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
+msgstr "Здесь перечислены все эскадрильи, независимо от того, летал ли кто-либо из их пилотов на серверах этого сайта. Число участников — это полный состав эскадрильи; очки кампании считают только пилотов, летавших здесь. Рейтинг отображается как —, если в сообществе нет соревновательной лиги."
 
-msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
-msgstr "Фильтр сервера сужает число участников и очки кампании до этого сервера. Рейтинг не привязан к серверу: это одно значение на пилота, одинаковое на всех серверах."
+msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
+msgstr "Фильтр сервера сужает очки кампании до этого сервера; число участников — это полный состав, и оно не сужается. Рейтинг тоже не зависит от сервера: это одно значение на пилота, одинаковое везде."
 
 msgid "How the Squadrons page presents its standings"
 msgstr "Как страница эскадрилий представляет свой рейтинг"
@@ -14143,46 +14034,75 @@ msgstr ""
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""
 
-#: services/webservice/pages/dashboard.py
-msgid "Ping (ms)"
-msgstr ""
 
-#: services/webservice/pages/dashboard.py
-msgid "RAM (MB)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
+msgstr "Перезапуск узла — завершает процесс бота на {node}; его серверы DCS продолжают работать и подхватываются, когда узел возвращается"
 
-#: services/webservice/pages/dashboard.py
-msgid "Paged (MB)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "ends the bot process; its DCS servers keep running"
+msgstr "завершает процесс бота; его серверы DCS продолжают работать"
 
-#: services/webservice/pages/dashboard.py
-msgid "Read (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until the node is back."
+msgstr "<b>Бот на {node} останавливается и возвращается.</b> Его серверы ({servers}) продолжают работать, на них {players} игрок(ов), и, пока узел не вернётся, ими никто не управляет."
 
-#: services/webservice/pages/dashboard.py
-msgid "Write (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "A node restart ends the bot process on that machine; the launcher there brings the node back. Its DCS servers are separate processes: they keep running while the node is down, and the node picks them up again when it is back."
+msgstr "Перезапуск узла завершает процесс бота на той машине; тамошний лаунчер возвращает узел. Его серверы DCS — отдельные процессы: они продолжают работать, пока узел выключен, и узел снова их подхватывает, когда возвращается."
 
-#: services/webservice/pages/dashboard.py
-msgid "Sent (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Restart {node} — the bot stops and comes back, its DCS servers keep running"
+msgstr "Перезапустить {node} — бот останавливается и возвращается, его серверы DCS продолжают работать"
 
-#: services/webservice/pages/dashboard.py
-msgid "Recv (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Shut down node — ends the bot process on {node} for good; its DCS servers keep running, with nothing managing them"
+msgstr "Выключить узел — навсегда завершает процесс бота на {node}; его серверы DCS продолжают работать, и никто ими не управляет"
 
-#: services/webservice/pages/server_detail.py
-msgid "%(free)s free of %(total)s on node %(node)s"
-msgstr "свободно %(free)s из %(total)s на узле %(node)s"
+#: services/webservice/pages/actions.py
+msgid "ends the bot process for good; its DCS servers keep running"
+msgstr "навсегда завершает процесс бота; его серверы DCS продолжают работать"
 
-#: services/webservice/pages/music.py
-msgid "%(free)s free of %(total)s"
-msgstr "свободно %(free)s из %(total)s"
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and nothing brings it back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until somebody starts the node on that machine."
+msgstr "<b>Бот на {node} останавливается, и ничто его не вернёт.</b> Его серверы ({servers}) продолжают работать, на них {players} игрок(ов), и никто ими не управляет, пока кто-нибудь не запустит узел на этой машине."
 
-#: services/webservice/templates/server_detail.html
-msgid "This file is larger than the free space on this drive."
-msgstr "Этот файл больше свободного места на этом диске."
+#: services/webservice/pages/actions.py
+msgid "A node shutdown ends the bot process on that machine for good: somebody has to start the node THERE, at the machine. A node that is down cannot be started from this browser. Its DCS servers are separate processes and keep running, with nothing managing them while the node is down."
+msgstr "Выключение узла навсегда завершает процесс бота на той машине: кто-то должен запустить узел ТАМ, на самой машине. Выключенный узел нельзя запустить из этого браузера. Его серверы DCS — отдельные процессы, они продолжают работать, и, пока узел выключен, ими никто не управляет."
 
-#: services/webservice/readmodels/views.py
-msgid "Storage"
-msgstr "Диски"
+#: services/webservice/pages/actions.py
+msgid "Shut down {node} — the bot stops for good, its DCS servers keep running"
+msgstr "Выключить {node} — бот останавливается навсегда, его серверы DCS продолжают работать"
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade node — update DCSServerBot on {node} and restart it; the bot stops, its DCS servers keep running"
+msgstr "Обновление узла — обновить DCSServerBot на {node} и перезапустить его; бот останавливается, его серверы DCS продолжают работать"
+
+#: services/webservice/pages/actions.py
+msgid "update and restart; its DCS servers keep running"
+msgstr "обновить и перезапустить; его серверы DCS продолжают работать"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops for the update and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them while the node is down."
+msgstr "<b>Бот на {node} останавливается на время обновления и возвращается.</b> Его серверы ({servers}) продолжают работать, на них {players} игрок(ов), и, пока узел выключен, ими никто не управляет."
+
+#: services/webservice/pages/actions.py
+msgid "The node is updated and restarted, and its DCS servers keep running through it. The console offers Upgrade ONLY while the node itself reports an update pending — it asks every node in the background, never while rendering a page, and this control is gone again once there is nothing to upgrade."
+msgstr "Узел обновляется и перезапускается, а его серверы DCS продолжают работать всё это время. Консоль предлагает Обновление ТОЛЬКО пока сам узел сообщает об ожидающем обновлении — она опрашивает каждый узел в фоне, никогда при отрисовке страницы, и это управление снова исчезает, как только обновлять больше нечего."
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade {node} — the bot updates and restarts, its DCS servers keep running"
+msgstr "Обновить {node} — бот обновляется и перезапускается, его серверы DCS продолжают работать"
+
+#: services/webservice/pages/nodes.py
+msgid "Every node in the cluster, with the instances and servers it carries. Acting on a node restarts or ends the bot on it — its DCS servers keep running, and taking servers offline is the control that stops them."
+msgstr "Каждый узел в кластере, с его инстансами и серверами. Действие на узле перезапускает или завершает бота на нём — его серверы DCS продолжают работать, и останавливает их только перевод серверов в офлайн."
+
+#: services/webservice/config_apply.py
+msgid "The bot on %(node)s stops and comes back: the launcher on that machine starts it again, and its DCS servers keep running through it."
+msgstr "Бот на %(node)s останавливается и возвращается: лаунчер на этой машине запускает его снова, а его серверы DCS продолжают работать всё это время."
+
+#: services/webservice/config_apply.py
+msgid "Restarting the bot on %(node)s — its DCS servers keep running. This page reloads once now; if the console does not answer yet, reload it again in a moment."
+msgstr "Перезапускается бот на %(node)s — его серверы DCS продолжают работать. Эта страница сейчас обновится один раз; если консоль ещё не отвечает, обнови её снова через момент."

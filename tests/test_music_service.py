@@ -649,6 +649,8 @@ def test_the_library_scan_answers_the_tree_and_is_cached_until_a_refresh(tmp_pat
 
     # a second read is answered from the cache: no second tag read
     second = asyncio.run(built.read_library(node()))
+    assert second.pop("disk", None) is not None and first.pop("disk", None) is not None, \
+        "every read states the destination drive, cached tree or not"
     assert second == first
     assert len(reads) == 2
 

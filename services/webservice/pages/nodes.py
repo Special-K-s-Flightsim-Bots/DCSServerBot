@@ -7,9 +7,10 @@ them.
 
 WHO READS IT, IN FULL: ``Admin``/``DCS Admin`` through a role, and a MANAGER through its scope
 (``scope_grants``) — scoped to the nodes that carry their servers. **Reading** the list is that
-wide; **operating** a node is not: the five writes below are declared with ``NODE_ROLES``
-(``Admin`` only) and carry no scope grant, because they take every server on the node out of
-service.
+wide; **operating** a node is not: the writes below are declared with ``NODE_ROLES`` (``Admin``
+only) and carry no scope grant, because they act on the MACHINE rather than on a set of servers —
+the lifecycle trio ends or restarts the bot process on it, the power pair stops or releases the
+servers it carries, and the DCS update stops them all for the install.
 
 WHAT A ROW OFFERS:
 
@@ -123,8 +124,8 @@ NODES_ROLES: tuple[str, ...] = lists_page.CLUSTER_ROLES
 NODES_TABLE = "nodes"
 NODES_TITLE = i18n._("Nodes")
 NODES_LEAD = i18n._("Every node in the cluster, with the instances and servers it carries. Acting "
-                    "on a node takes every server on it down with it, so check the servers before "
-                    "you act.")
+                    "on a node restarts or ends the bot on it — its DCS servers keep running, and "
+                    "taking servers offline is the control that stops them.")
 NAV_LABEL = i18n._("Nodes")
 
 PAGE = lists_page.ListPage(table=NODES_TABLE, path=NODES_PATH, capability=NODES_CAPABILITY,

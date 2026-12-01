@@ -1924,42 +1924,10 @@ msgstr "Yasağı kaydet"
 msgid "Save the ban on {player}"
 msgstr "{player} üzerindeki yasağı kaydet"
 
-#: services/webservice/pages/actions.py:1776
-#, python-brace-format
-msgid ""
-"Restart node — every server on {node} goes down while the node restarts"
-msgstr ""
-"Oturumu yeniden başlat — oturum yeniden başlarken {node} üzerindeki her "
-"sunucu kapanır"
-
 #: services/webservice/pages/actions.py:1777
 #, python-brace-format
 msgid "Restart node {node}"
 msgstr "{node} oturumunü yeniden başlat"
-
-#: services/webservice/pages/actions.py:1778
-msgid "every server on the node goes down"
-msgstr "oturumdaki her sunucu kapanır"
-
-#: services/webservice/pages/actions.py:1779
-#: services/webservice/pages/actions.py:1811
-#, python-brace-format
-msgid ""
-"<b>Every server on {node} goes down with it</b> — {servers} server(s) and "
-"{players} player(s) are on it right now."
-msgstr ""
-"<b>{node} üzerindeki her sunucu onunla birlikte kapanır</b> — şu anda "
-"üzerinde {servers} sunucu ve {players} oyuncu bulunuyor."
-
-#: services/webservice/pages/actions.py:1781
-msgid ""
-"A node restart ends the bot process on that machine; the launcher there "
-"brings the node back, and its servers do not: they stay down until somebody "
-"starts them again."
-msgstr ""
-"Oturumun yeniden başlatılması o makinedeki bot işlemini sonlandırır; oradaki"
-" başlatıcı oturumu geri getirir ancak sunucularını getirmez: birisi onları "
-"tekrar başlatana kadar kapalı kalırlar."
 
 #: services/webservice/pages/actions.py:1784
 msgid ""
@@ -1974,47 +1942,10 @@ msgstr ""
 msgid "Restart node"
 msgstr "Oturumu yeniden başlat"
 
-#: services/webservice/pages/actions.py:1788
-#, python-brace-format
-msgid "Restart {node} — every server on it goes down"
-msgstr "{node} oturumunü yeniden başlat — üzerindeki her sunucu kapanır"
-
-#: services/webservice/pages/actions.py:1791
-#, python-brace-format
-msgid ""
-"Shut down node — every server on {node} goes down and nothing brings it back"
-msgstr ""
-"Oturumu kapat — {node} üzerindeki her sunucu kapanır ve hiçbir şey onu geri "
-"getirmez"
-
 #: services/webservice/pages/actions.py:1792
 #, python-brace-format
 msgid "Shut down node {node}"
 msgstr "{node} oturumunü kapat"
-
-#: services/webservice/pages/actions.py:1793
-msgid "every server on the node goes down, for good"
-msgstr "oturumdaki her sunucu tamamen kapanır"
-
-#: services/webservice/pages/actions.py:1794
-#, python-brace-format
-msgid ""
-"<b>{servers} server(s) on {node} go down and {players} player(s) are "
-"disconnected, and nothing brings the node back.</b>"
-msgstr ""
-"<b>{node} üzerindeki {servers} sunucu kapanır, {players} oyuncunun "
-"bağlantısı kesilir ve hiçbir şey oturumu geri getirmez.</b>"
-
-#: services/webservice/pages/actions.py:1796
-msgid ""
-"A node shutdown ends the bot process on that machine for good: somebody has "
-"to start the node THERE, at the machine. A node that is down cannot be "
-"started from this browser, and its servers stay down with it."
-msgstr ""
-"Oturumun kapatılması o makinedeki bot işlemini tamamen sonlandırır: "
-"birisinin oturumu ORADA, makinenin başında başlatması gerekir. Kapalı bir "
-"oturum bu tarayıcıdan başlatılamaz ve sunucuları da onunla birlikte kapalı "
-"kalır."
 
 #: services/webservice/pages/actions.py:1800
 msgid ""
@@ -2030,44 +1961,14 @@ msgstr ""
 msgid "Shut down node"
 msgstr "Oturumu kapat"
 
-#: services/webservice/pages/actions.py:1804
-#, python-brace-format
-msgid "Shut down {node} — every server on it goes down"
-msgstr "{node} oturumunü kapat — üzerindeki her sunucu kapanır"
-
 #: services/webservice/pages/actions.py:1806
 msgid "Upgrade"
 msgstr "Yükselt"
-
-#: services/webservice/pages/actions.py:1807
-#, python-brace-format
-msgid ""
-"Upgrade node — update DCSServerBot on {node} and restart it; every server on"
-" it goes down"
-msgstr ""
-"Oturumu yükselt — {node} üzerinde DCSServerBot'u güncelle ve yeniden başlat;"
-" üzerindeki her sunucu kapanır"
 
 #: services/webservice/pages/actions.py:1809
 #, python-brace-format
 msgid "Upgrade node {node}"
 msgstr "{node} oturumunü yükselt"
-
-#: services/webservice/pages/actions.py:1810
-msgid "update and restart, every server goes down"
-msgstr "güncelle ve yeniden başlat, her sunucu kapanır"
-
-#: services/webservice/pages/actions.py:1813
-msgid ""
-"The node is updated and restarted. The console offers Upgrade ONLY while the"
-" node itself reports an update pending — it asks every node in the "
-"background, never while rendering a page, and this control is gone again "
-"once there is nothing to upgrade."
-msgstr ""
-"Oturum güncellenir ve yeniden başlatılır. Konsol, Yükselt seçeneğini "
-"YALNIZCA oturumun kendisi bekleyen bir güncelleme bildirdiğinde sunar — arka"
-" planda her oturuma sorar, sayfa oluşturulurken asla sormaz ve yükseltilecek"
-" bir şey kalmadığında bu kontrol tekrar kaybolur."
 
 #: services/webservice/pages/actions.py:1817
 msgid ""
@@ -2081,11 +1982,6 @@ msgstr ""
 #: services/webservice/pages/actions.py:1820
 msgid "Upgrade node"
 msgstr "Oturumu yükselt"
-
-#: services/webservice/pages/actions.py:1821
-#, python-brace-format
-msgid "Upgrade {node} — every server on it goes down"
-msgstr "{node} oturumunü yükselt — üzerindeki her sunucu kapanır"
 
 #: services/webservice/pages/actions.py:1836
 #: services/webservice/pages/actions.py:1860
@@ -2960,16 +2856,6 @@ msgstr ""
 #: services/webservice/templates/node_page.html:30
 msgid "Nodes"
 msgstr "Oturumlar"
-
-#: services/webservice/pages/nodes.py:124
-msgid ""
-"Every node in the cluster, with the instances and servers it carries. Acting"
-" on a node takes every server on it down with it, so check the servers "
-"before you act."
-msgstr ""
-"Kümedeki her oturum, barındırdığı örnekler ve sunucularla birlikte. Bir "
-"oturum üzerinde işlem yapmak üzerindeki her sunucuyu da kapatır, bu nedenle "
-"işlem yapmadan önce sunucuları kontrol edin."
 
 #: services/webservice/pages/nodes.py:168
 msgid "View log"
@@ -9359,16 +9245,6 @@ msgstr "%(plugin)s eklentisini yeniden yükle"
 msgid "Restart the bot on node %(node)s now?"
 msgstr "%(node)s oturumundeki bot şimdi yeniden başlatılsın mı?"
 
-#: services/webservice/config_apply.py:119
-msgid ""
-"Every DCS server on %(node)s goes down with it. Nothing starts them again by"
-" itself: the launcher on that machine brings the bot back, and the servers "
-"with it."
-msgstr ""
-"%(node)s üzerindeki her DCS sunucusu da onunla birlikte kapanır. Hiçbir şey "
-"onları kendi kendine tekrar başlatmaz: o makinedeki başlatıcı (launcher) "
-"botu ve beraberinde sunucuları geri getirir."
-
 #: services/webservice/config_apply.py:122
 msgid ""
 "The bot process ends and the launcher starts it again, so this change is "
@@ -9413,16 +9289,6 @@ msgid "Reloading the %(plugin)s plugin — this page reloads once now."
 msgstr ""
 "%(plugin)s eklentisi yeniden yükleniyor — bu sayfa şimdi bir kez yeniden "
 "yüklenecek."
-
-#: services/webservice/config_apply.py:136
-msgid ""
-"Restarting the bot on %(node)s — its DCS servers go down with it. This page "
-"reloads once now; if the console does not answer yet, reload it again in a "
-"moment."
-msgstr ""
-"%(node)s üzerindeki bot yeniden başlatılıyor — DCS sunucuları da onunla "
-"birlikte kapanır. Bu sayfa şimdi bir kez yeniden yüklenecek; konsol henüz "
-"yanıt vermezse birazdan tekrar yenileyin."
 
 #: services/webservice/config_apply.py:140
 msgid ""
@@ -9494,12 +9360,12 @@ msgstr ""
 "yerine dosya yolunu yazın."
 
 #: services/webservice/scheduler_plan.py
-msgid "New server password"
-msgstr "Yeni sunucu parolası"
+msgid "Server password"
+msgstr "Sunucu parolası"
 
 #: services/webservice/scheduler_plan.py
-msgid "Changes the password players use to join, applied after the mission loads. The bot never needs the current password to control the server: leave this blank and the password stays as it is."
-msgstr "Oyuncuların sunucuya katılırken kullandığı parolayı değiştirir; görev yüklendikten sonra uygulanır. Bot, sunucuyu yönetmek için mevcut parolaya hiçbir zaman ihtiyaç duymaz: bu alanı boş bırakırsanız parola olduğu gibi kalır."
+msgid "The server password is set when the mission starts."
+msgstr "Sunucu parolası görev başladığında ayarlanır."
 
 #: services/webservice/templates/scheduler_body.html
 msgid "Apply these changes now?"
@@ -10453,6 +10319,12 @@ msgstr "FPS"
 msgid "FPS / Ping"
 msgstr "FPS / Ping"
 
+msgid "KB/s read (blue) · write (orange)"
+msgstr "KB/sn okuma (mavi) · yazma (turuncu)"
+
+msgid "KB/s sent (blue) · recv (green)"
+msgstr "KB/sn gönderilen (mavi) · alınan (yeşil)"
+
 msgid "Last hour"
 msgstr "Son bir saat"
 
@@ -10476,6 +10348,9 @@ msgstr "Havuz"
 
 msgid "Queued"
 msgstr "Kuyrukta"
+
+msgid "RAM + paged, MB"
+msgstr "RAM + disk belleği, MB"
 
 msgid "Server load"
 msgstr "Sunucu yükü"
@@ -14268,8 +14143,8 @@ msgstr "Bu sayfadaki her rakam bu sitenin sunucularından okunur: sortiler burad
 msgid "Standings · campaign"
 msgstr "Sıralama · kampanya"
 
-msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
-msgstr "Burada uçan filolar, pilotlarının kazandığı kampanya puanlarına göre sıralanmıştır. Kadrosunu görmek için birini açın."
+msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
+msgstr "Tüm filolar, pilotlarının bu sitede kazandığı kampanya puanına göre. Kadrosunu görmek için birini açın."
 
 msgid "Campaign standings"
 msgstr "Kampanya sıralaması"
@@ -14286,14 +14161,14 @@ msgstr "Sırala"
 msgid "Squadron"
 msgstr "Filo"
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
-msgstr "Bir filo, pilotlarından en az biri bu sitenin sunucularından birinde uçtuysa bu sitede yer alır ve üye sayısı yalnızca o pilotlardır. Puanlama, filonun birleşik TrueSkill değeridir."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
+msgstr "Tüm filolar burada listelenir; pilotları bu sitenin sunucularında uçmuş olsun ya da olmasın. Üye sayısı filonun tam kadrosudur; kampanya puanı ve derece yalnızca burada uçan pilotları sayar ve derece filonun birleşik TrueSkill değeridir."
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
-msgstr "Bir filo, pilotlarından en az biri bu sitenin sunucularından birinde uçtuysa bu sitede yer alır ve üye sayısı yalnızca o pilotlardır. Topluluk rekabetçi bir lig işletmiyorsa puanlama — olarak okunur."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
+msgstr "Tüm filolar burada listelenir; pilotları bu sitenin sunucularında uçmuş olsun ya da olmasın. Üye sayısı filonun tam kadrosudur; kampanya puanı yalnızca burada uçan pilotları sayar. Derece, toplulukta rekabetçi bir lig yoksa — olarak görünür."
 
-msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
-msgstr "Sunucu kapsamı, üye sayısını ve kampanya puanlarını o sunucuya daraltır. Puanlama sunucuya bağlı değildir: pilot başına tek bir değerdir ve her sunucuda aynı okunur."
+msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
+msgstr "Sunucu filtresi kampanya puanını o sunucuya daraltır; üye sayısı tam kadrodur ve daraltılmaz. Derece de sunucuya bağlı değildir: pilot başına tek bir değerdir ve her sunucuda aynıdır."
 
 msgid "How the Squadrons page presents its standings"
 msgstr "Filo sayfası sıralamasını nasıl sunar"
@@ -14767,46 +14642,75 @@ msgstr ""
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""
 
-#: services/webservice/pages/dashboard.py
-msgid "Ping (ms)"
-msgstr ""
 
-#: services/webservice/pages/dashboard.py
-msgid "RAM (MB)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
+msgstr "Oturumu yeniden başlat — {node} üzerindeki bot işlemini sonlandırır; DCS sunucuları çalışmaya devam eder ve oturum geri geldiğinde devralınır"
 
-#: services/webservice/pages/dashboard.py
-msgid "Paged (MB)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "ends the bot process; its DCS servers keep running"
+msgstr "bot işlemini sonlandırır; DCS sunucuları çalışmaya devam eder"
 
-#: services/webservice/pages/dashboard.py
-msgid "Read (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until the node is back."
+msgstr "<b>{node} üzerindeki bot durur ve geri gelir.</b> Üzerindeki {servers} sunucu, {players} oyuncuyla birlikte çalışmaya devam eder; oturum geri gelene kadar onları kimse yönetmez."
 
-#: services/webservice/pages/dashboard.py
-msgid "Write (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "A node restart ends the bot process on that machine; the launcher there brings the node back. Its DCS servers are separate processes: they keep running while the node is down, and the node picks them up again when it is back."
+msgstr "Oturumun yeniden başlatılması o makinedeki bot işlemini sonlandırır; oradaki başlatıcı oturumu geri getirir. DCS sunucuları ayrı işlemlerdir: oturum kapalıyken çalışmaya devam ederler ve oturum geri geldiğinde yeniden devralınırlar."
 
-#: services/webservice/pages/dashboard.py
-msgid "Sent (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Restart {node} — the bot stops and comes back, its DCS servers keep running"
+msgstr "{node} oturumunu yeniden başlat — bot durur ve geri gelir, DCS sunucuları çalışmaya devam eder"
 
-#: services/webservice/pages/dashboard.py
-msgid "Recv (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Shut down node — ends the bot process on {node} for good; its DCS servers keep running, with nothing managing them"
+msgstr "Oturumu kapat — {node} üzerindeki bot işlemini tamamen sonlandırır; DCS sunucuları çalışmaya devam eder, onları kimse yönetmez"
 
-#: services/webservice/pages/server_detail.py
-msgid "%(free)s free of %(total)s on node %(node)s"
-msgstr "%(node)s düğümünde %(total)s alanın %(free)s kadarı boş"
+#: services/webservice/pages/actions.py
+msgid "ends the bot process for good; its DCS servers keep running"
+msgstr "bot işlemini tamamen sonlandırır; DCS sunucuları çalışmaya devam eder"
 
-#: services/webservice/pages/music.py
-msgid "%(free)s free of %(total)s"
-msgstr "%(total)s alanın %(free)s kadarı boş"
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and nothing brings it back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until somebody starts the node on that machine."
+msgstr "<b>{node} üzerindeki bot durur ve hiçbir şey onu geri getirmez.</b> Üzerindeki {servers} sunucu, {players} oyuncuyla birlikte çalışmaya devam eder; birisi oturumu o makinede başlatana kadar onları kimse yönetmez."
 
-#: services/webservice/templates/server_detail.html
-msgid "This file is larger than the free space on this drive."
-msgstr "Bu dosya, bu sürücüdeki boş alandan daha büyük."
+#: services/webservice/pages/actions.py
+msgid "A node shutdown ends the bot process on that machine for good: somebody has to start the node THERE, at the machine. A node that is down cannot be started from this browser. Its DCS servers are separate processes and keep running, with nothing managing them while the node is down."
+msgstr "Oturumun kapatılması o makinedeki bot işlemini tamamen sonlandırır: birisinin oturumu ORADA, makinenin başında başlatması gerekir. Kapalı bir oturum bu tarayıcıdan başlatılamaz. DCS sunucuları ayrı işlemlerdir ve çalışmaya devam eder; oturum kapalıyken onları kimse yönetmez."
 
-#: services/webservice/readmodels/views.py
-msgid "Storage"
-msgstr "Depolama"
+#: services/webservice/pages/actions.py
+msgid "Shut down {node} — the bot stops for good, its DCS servers keep running"
+msgstr "{node} oturumunu kapat — bot tamamen durur, DCS sunucuları çalışmaya devam eder"
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade node — update DCSServerBot on {node} and restart it; the bot stops, its DCS servers keep running"
+msgstr "Oturumu yükselt — {node} üzerinde DCSServerBot'u güncelle ve yeniden başlat; bot durur, DCS sunucuları çalışmaya devam eder"
+
+#: services/webservice/pages/actions.py
+msgid "update and restart; its DCS servers keep running"
+msgstr "güncelle ve yeniden başlat; DCS sunucuları çalışmaya devam eder"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops for the update and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them while the node is down."
+msgstr "<b>{node} üzerindeki bot güncelleme için durur ve geri gelir.</b> Üzerindeki {servers} sunucu, {players} oyuncuyla birlikte çalışmaya devam eder; oturum kapalıyken onları kimse yönetmez."
+
+#: services/webservice/pages/actions.py
+msgid "The node is updated and restarted, and its DCS servers keep running through it. The console offers Upgrade ONLY while the node itself reports an update pending — it asks every node in the background, never while rendering a page, and this control is gone again once there is nothing to upgrade."
+msgstr "Oturum güncellenir ve yeniden başlatılır, DCS sunucuları bu sırada çalışmaya devam eder. Konsol, Yükselt seçeneğini YALNIZCA oturumun kendisi bekleyen bir güncelleme bildirdiğinde sunar — arka planda her oturuma sorar, sayfa oluşturulurken asla sormaz ve yükseltilecek bir şey kalmadığında bu kontrol tekrar kaybolur."
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade {node} — the bot updates and restarts, its DCS servers keep running"
+msgstr "{node} oturumunu yükselt — bot güncellenir ve yeniden başlar, DCS sunucuları çalışmaya devam eder"
+
+#: services/webservice/pages/nodes.py
+msgid "Every node in the cluster, with the instances and servers it carries. Acting on a node restarts or ends the bot on it — its DCS servers keep running, and taking servers offline is the control that stops them."
+msgstr "Kümedeki her oturum, barındırdığı örnekler ve sunucularla birlikte. Bir oturum üzerinde işlem yapmak üzerindeki botu yeniden başlatır veya sonlandırır — DCS sunucuları çalışmaya devam eder, onları yalnızca sunucuları çevrimdışı yapmak durdurur."
+
+#: services/webservice/config_apply.py
+msgid "The bot on %(node)s stops and comes back: the launcher on that machine starts it again, and its DCS servers keep running through it."
+msgstr "%(node)s üzerindeki bot durur ve geri gelir: o makinedeki başlatıcı onu yeniden başlatır ve DCS sunucuları bu sırada çalışmaya devam eder."
+
+#: services/webservice/config_apply.py
+msgid "Restarting the bot on %(node)s — its DCS servers keep running. This page reloads once now; if the console does not answer yet, reload it again in a moment."
+msgstr "%(node)s üzerindeki bot yeniden başlatılıyor — DCS sunucuları çalışmaya devam eder. Bu sayfa şimdi bir kez yeniden yüklenecek; konsol henüz yanıt vermezse birazdan tekrar yenileyin."

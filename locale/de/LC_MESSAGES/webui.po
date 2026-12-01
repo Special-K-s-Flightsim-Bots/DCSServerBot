@@ -1928,41 +1928,10 @@ msgstr "Ban speichern"
 msgid "Save the ban on {player}"
 msgstr "Den Ban für {player} speichern"
 
-#: services/webservice/pages/actions.py:1776
-#, python-brace-format
-msgid "Restart node — every server on {node} goes down while the node restarts"
-msgstr ""
-"Knoten neu starten — jeder Server auf {node} geht down, während der "
-"Knoten neu startet"
-
 #: services/webservice/pages/actions.py:1777
 #, python-brace-format
 msgid "Restart node {node}"
 msgstr "Knoten {node} neu starten"
-
-#: services/webservice/pages/actions.py:1778
-msgid "every server on the node goes down"
-msgstr "jeder Server auf dem Knoten geht down"
-
-#: services/webservice/pages/actions.py:1779
-#: services/webservice/pages/actions.py:1811
-#, python-brace-format
-msgid ""
-"<b>Every server on {node} goes down with it</b> — {servers} server(s) and"
-" {players} player(s) are on it right now."
-msgstr ""
-"<b>Jeder Server auf {node} geht mit ihm herunter</b> — {servers} Server "
-"und {players} Spieler sind gerade darauf."
-
-#: services/webservice/pages/actions.py:1781
-msgid ""
-"A node restart ends the bot process on that machine; the launcher there "
-"brings the node back, and its servers do not: they stay down until "
-"somebody starts them again."
-msgstr ""
-"Ein Node-Neustart beendet den Bot-Prozess auf dieser Maschine; der "
-"Launcher dort bringt den Node zurück, seine Server jedoch nicht: sie "
-"bleiben unten, bis jemand sie wieder startet."
 
 #: services/webservice/pages/actions.py:1784
 msgid ""
@@ -1978,48 +1947,10 @@ msgstr ""
 msgid "Restart node"
 msgstr "Node neu starten"
 
-#: services/webservice/pages/actions.py:1788
-#, python-brace-format
-msgid "Restart {node} — every server on it goes down"
-msgstr "{node} neu starten — jeder Server darauf geht herunter"
-
-#: services/webservice/pages/actions.py:1791
-#, python-brace-format
-msgid ""
-"Shut down node — every server on {node} goes down and nothing brings it "
-"back"
-msgstr ""
-"Knoten herunterfahren — jeder Server auf {node} geht down und nichts "
-"bringt ihn zurück"
-
 #: services/webservice/pages/actions.py:1792
 #, python-brace-format
 msgid "Shut down node {node}"
 msgstr "Knoten {node} herunterfahren"
-
-#: services/webservice/pages/actions.py:1793
-msgid "every server on the node goes down, for good"
-msgstr "jeder Server auf dem Knoten geht endgültig down"
-
-#: services/webservice/pages/actions.py:1794
-#, python-brace-format
-msgid ""
-"<b>{servers} server(s) on {node} go down and {players} player(s) are "
-"disconnected, and nothing brings the node back.</b>"
-msgstr ""
-"<b>{servers} Server auf {node} gehen herunter und {players} Spieler "
-"werden getrennt, und nichts bringt den Node zurück.</b>"
-
-#: services/webservice/pages/actions.py:1796
-msgid ""
-"A node shutdown ends the bot process on that machine for good: somebody "
-"has to start the node THERE, at the machine. A node that is down cannot "
-"be started from this browser, and its servers stay down with it."
-msgstr ""
-"Ein Node-Shutdown beendet den Bot-Prozess auf dieser Maschine endgültig: "
-"jemand muss den Node DORT, an der Maschine, starten. Ein Node, der unten "
-"ist, kann nicht aus diesem Browser gestartet werden, und seine Server "
-"bleiben mit ihm unten."
 
 #: services/webservice/pages/actions.py:1800
 msgid ""
@@ -2035,45 +1966,14 @@ msgstr ""
 msgid "Shut down node"
 msgstr "Node herunterfahren"
 
-#: services/webservice/pages/actions.py:1804
-#, python-brace-format
-msgid "Shut down {node} — every server on it goes down"
-msgstr "{node} herunterfahren — jeder Server darauf geht herunter"
-
 #: services/webservice/pages/actions.py:1806
 msgid "Upgrade"
 msgstr "Upgrade"
-
-#: services/webservice/pages/actions.py:1807
-#, python-brace-format
-msgid ""
-"Upgrade node — update DCSServerBot on {node} and restart it; every server"
-" on it goes down"
-msgstr ""
-"Knoten aktualisieren — DCSServerBot auf {node} aktualisieren und neu "
-"starten; jeder Server darauf geht down"
 
 #: services/webservice/pages/actions.py:1809
 #, python-brace-format
 msgid "Upgrade node {node}"
 msgstr "Knoten {node} aktualisieren"
-
-#: services/webservice/pages/actions.py:1810
-msgid "update and restart, every server goes down"
-msgstr "aktualisieren und neu starten, jeder Server geht down"
-
-#: services/webservice/pages/actions.py:1813
-msgid ""
-"The node is updated and restarted. The console offers Upgrade ONLY while "
-"the node itself reports an update pending — it asks every node in the "
-"background, never while rendering a page, and this control is gone again "
-"once there is nothing to upgrade."
-msgstr ""
-"Der Node wird aktualisiert und neu gestartet. Die Konsole bietet Upgrade "
-"NUR an, solange der Node selbst ein Update als ausstehend meldet — sie "
-"fragt jeden Node im Hintergrund, nie beim Rendern einer Seite, und dieses"
-" Steuerelement verschwindet wieder, sobald es nichts zu aktualisieren "
-"gibt."
 
 #: services/webservice/pages/actions.py:1817
 msgid ""
@@ -2088,11 +1988,6 @@ msgstr ""
 #: services/webservice/pages/actions.py:1820
 msgid "Upgrade node"
 msgstr "Node aktualisieren"
-
-#: services/webservice/pages/actions.py:1821
-#, python-brace-format
-msgid "Upgrade {node} — every server on it goes down"
-msgstr "{node} aktualisieren — jeder Server darauf geht herunter"
 
 #: services/webservice/pages/actions.py:1836
 #: services/webservice/pages/actions.py:1860
@@ -2995,16 +2890,6 @@ msgstr ""
 #: services/webservice/templates/node_page.html:30
 msgid "Nodes"
 msgstr "Knoten"
-
-#: services/webservice/pages/nodes.py:124
-msgid ""
-"Every node in the cluster, with the instances and servers it carries. "
-"Acting on a node takes every server on it down with it, so check the "
-"servers before you act."
-msgstr ""
-"Jeder Knoten im Cluster, mit den Instanzen und Servern, die er trägt. "
-"Eine Aktion an einem Knoten fährt jeden Server darauf mit herunter — "
-"prüfe also zuerst die Server, bevor du handelst."
 
 #: services/webservice/pages/nodes.py:168
 msgid "View log"
@@ -9377,10 +9262,6 @@ msgstr "Plugin %(plugin)s neu laden"
 msgid "Restart the bot on node %(node)s now?"
 msgstr "Den Bot auf dem Knoten %(node)s jetzt neu starten?"
 
-#: services/webservice/config_apply.py:119
-msgid "Every DCS server on %(node)s goes down with it. Nothing starts them again by itself: the launcher on that machine brings the bot back, and the servers with it."
-msgstr "Jeder DCS-Server auf %(node)s geht dabei herunter. Nichts startet sie von selbst wieder: der Launcher auf dieser Maschine bringt den Bot und mit ihm die Server zurück."
-
 #: services/webservice/config_apply.py:122
 msgid "The bot process ends and the launcher starts it again, so this change is read at boot."
 msgstr "Der Bot-Prozess endet, und der Launcher startet ihn erneut, sodass diese Änderung beim Start gelesen wird."
@@ -9408,10 +9289,6 @@ msgstr "Die Änderung steht in der Datei und wirkt, wenn die nächste Mission vo
 #: services/webservice/config_apply.py:134
 msgid "Reloading the %(plugin)s plugin — this page reloads once now."
 msgstr "Das Plugin %(plugin)s wird neu geladen — diese Seite lädt sich jetzt einmal neu."
-
-#: services/webservice/config_apply.py:136
-msgid "Restarting the bot on %(node)s — its DCS servers go down with it. This page reloads once now; if the console does not answer yet, reload it again in a moment."
-msgstr "Der Bot auf %(node)s wird neu gestartet — seine DCS-Server gehen dabei herunter. Diese Seite lädt sich jetzt einmal neu; antwortet die Konsole noch nicht, lade sie gleich noch einmal."
 
 #: services/webservice/config_apply.py:140
 msgid "Nothing was applied: this confirmation is no longer valid. Save the change again and apply the fresh one."
@@ -9457,12 +9334,12 @@ msgid "The missions directory could not be read, so the mission files are not of
 msgstr "Das Missionsverzeichnis konnte nicht gelesen werden, deshalb stehen die Missionsdateien hier nicht zur Auswahl. Trage den Pfad stattdessen ein."
 
 #: services/webservice/scheduler_plan.py
-msgid "New server password"
-msgstr "Neues Server-Passwort"
+msgid "Server password"
+msgstr "Server-Passwort"
 
 #: services/webservice/scheduler_plan.py
-msgid "Changes the password players use to join, applied after the mission loads. The bot never needs the current password to control the server: leave this blank and the password stays as it is."
-msgstr "Ändert das Passwort, mit dem Spieler beitreten, gesetzt nachdem die Mission geladen ist. Der Bot braucht das aktuelle Passwort nie, um den Server zu steuern: bleibt das Feld leer, bleibt das Passwort wie es ist."
+msgid "The server password is set when the mission starts."
+msgstr "Das Server-Passwort wird gesetzt, sobald die Mission startet."
 
 #: services/webservice/templates/scheduler_body.html
 msgid "Apply these changes now?"
@@ -10317,6 +10194,12 @@ msgstr "FPS"
 msgid "FPS / Ping"
 msgstr "FPS / Ping"
 
+msgid "KB/s read (blue) · write (orange)"
+msgstr "KB/s Lesen (blau) · Schreiben (orange)"
+
+msgid "KB/s sent (blue) · recv (green)"
+msgstr "KB/s gesendet (blau) · empfangen (grün)"
+
 msgid "Last hour"
 msgstr "Letzte Stunde"
 
@@ -10340,6 +10223,9 @@ msgstr "Pool"
 
 msgid "Queued"
 msgstr "Wartend"
+
+msgid "RAM + paged, MB"
+msgstr "RAM + Auslagerung, MB"
 
 msgid "Server load"
 msgstr "Serverlast"
@@ -13840,8 +13726,8 @@ msgstr "Jede Zahl auf dieser Seite stammt von den Servern dieser Seite: Einsätz
 msgid "Standings · campaign"
 msgstr "Wertung · Kampagne"
 
-msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
-msgstr "Die Staffeln, die hier fliegen, geordnet nach den Kampagnenpunkten, die ihre Piloten erworben haben. Öffne eine, um ihre Mitgliederliste zu sehen."
+msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
+msgstr "Jede Staffel, geordnet nach den Kampagnenpunkten, die ihre Piloten auf dieser Seite erzielt haben. Öffne eine, um ihre Mitgliederliste zu sehen."
 
 msgid "Campaign standings"
 msgstr "Kampagnenwertung"
@@ -13858,14 +13744,14 @@ msgstr "Sortiert nach"
 msgid "Squadron"
 msgstr "Staffel"
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
-msgstr "Eine Staffel gehört zu dieser Seite, sobald mindestens einer ihrer Piloten auf einem ihrer Server geflogen ist; die Mitgliederzahl sind nur diese Piloten. Die Wertung ist der kombinierte TrueSkill-Wert der Staffel."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
+msgstr "Jede Staffel wird hier gelistet, unabhängig davon, ob einer ihrer Piloten auf den Servern dieser Seite geflogen ist. Die Mitgliederzahl ist die vollständige Mitgliederliste der Staffel; Kampagnenpunkte und Wertung zählen nur die Piloten, die hier geflogen sind, und die Wertung ist der kombinierte TrueSkill-Wert der Staffel."
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
-msgstr "Eine Staffel gehört zu dieser Seite, sobald mindestens einer ihrer Piloten auf einem ihrer Server geflogen ist; die Mitgliederzahl sind nur diese Piloten. Die Wertung erscheint als —, wenn die Community keine Wettkampfliga betreibt."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
+msgstr "Jede Staffel wird hier gelistet, unabhängig davon, ob einer ihrer Piloten auf den Servern dieser Seite geflogen ist. Die Mitgliederzahl ist die vollständige Mitgliederliste der Staffel; Kampagnenpunkte zählen nur die Piloten, die hier geflogen sind. Die Wertung erscheint als —, wenn die Community keine Wettkampfliga betreibt."
 
-msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
-msgstr "Der Serverfilter verengt die Mitgliederzahl und die Kampagnenpunkte auf diesen Server. Die Wertung ist nicht serverbezogen: sie gilt pro Pilot und ist auf jedem Server gleich."
+msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
+msgstr "Der Serverfilter verengt die Kampagnenpunkte auf diesen Server; die Mitgliederzahl ist die vollständige Mitgliederliste und wird nicht verengt. Die Wertung ist ebenso wenig serverbezogen: sie gilt pro Pilot und ist auf jedem Server gleich."
 
 msgid "How the Squadrons page presents its standings"
 msgstr "Wie die Staffelseite ihre Wertung darstellt"
@@ -14340,46 +14226,75 @@ msgstr ""
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""
 
-#: services/webservice/pages/dashboard.py
-msgid "Ping (ms)"
-msgstr ""
 
-#: services/webservice/pages/dashboard.py
-msgid "RAM (MB)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
+msgstr "Knoten neu starten — beendet den Bot-Prozess auf {node}; seine DCS-Server laufen weiter und werden übernommen, sobald der Knoten wieder da ist"
 
-#: services/webservice/pages/dashboard.py
-msgid "Paged (MB)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "ends the bot process; its DCS servers keep running"
+msgstr "beendet den Bot-Prozess; seine DCS-Server laufen weiter"
 
-#: services/webservice/pages/dashboard.py
-msgid "Read (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until the node is back."
+msgstr "<b>Der Bot auf {node} stoppt und kommt zurück.</b> Seine {servers} Server laufen mit {players} Spielern weiter, und bis der Knoten wieder da ist, kümmert sich niemand um sie."
 
-#: services/webservice/pages/dashboard.py
-msgid "Write (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "A node restart ends the bot process on that machine; the launcher there brings the node back. Its DCS servers are separate processes: they keep running while the node is down, and the node picks them up again when it is back."
+msgstr "Ein Node-Neustart beendet den Bot-Prozess auf dieser Maschine; der Launcher dort bringt den Node zurück. Seine DCS-Server sind eigene Prozesse: Sie laufen weiter, während der Node unten ist, und der Node übernimmt sie wieder, sobald er zurück ist."
 
-#: services/webservice/pages/dashboard.py
-msgid "Sent (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Restart {node} — the bot stops and comes back, its DCS servers keep running"
+msgstr "{node} neu starten — der Bot stoppt und kommt zurück, seine DCS-Server laufen weiter"
 
-#: services/webservice/pages/dashboard.py
-msgid "Recv (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Shut down node — ends the bot process on {node} for good; its DCS servers keep running, with nothing managing them"
+msgstr "Knoten herunterfahren — beendet den Bot-Prozess auf {node} endgültig; seine DCS-Server laufen weiter, ohne dass sich jemand um sie kümmert"
 
-#: services/webservice/pages/server_detail.py
-msgid "%(free)s free of %(total)s on node %(node)s"
-msgstr "%(free)s frei von %(total)s auf Knoten %(node)s"
+#: services/webservice/pages/actions.py
+msgid "ends the bot process for good; its DCS servers keep running"
+msgstr "beendet den Bot-Prozess endgültig; seine DCS-Server laufen weiter"
 
-#: services/webservice/pages/music.py
-msgid "%(free)s free of %(total)s"
-msgstr "%(free)s frei von %(total)s"
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and nothing brings it back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until somebody starts the node on that machine."
+msgstr "<b>Der Bot auf {node} stoppt und nichts bringt ihn zurück.</b> Seine {servers} Server laufen mit {players} Spielern weiter, und niemand kümmert sich um sie, bis jemand den Knoten an dieser Maschine startet."
 
-#: services/webservice/templates/server_detail.html
-msgid "This file is larger than the free space on this drive."
-msgstr "Diese Datei ist größer als der freie Speicherplatz auf diesem Laufwerk."
+#: services/webservice/pages/actions.py
+msgid "A node shutdown ends the bot process on that machine for good: somebody has to start the node THERE, at the machine. A node that is down cannot be started from this browser. Its DCS servers are separate processes and keep running, with nothing managing them while the node is down."
+msgstr "Ein Node-Shutdown beendet den Bot-Prozess auf dieser Maschine endgültig: jemand muss den Node DORT, an der Maschine, starten. Ein Node, der unten ist, kann nicht aus diesem Browser gestartet werden. Seine DCS-Server sind eigene Prozesse und laufen weiter, ohne dass sich jemand um sie kümmert, solange der Node unten ist."
 
-#: services/webservice/readmodels/views.py
-msgid "Storage"
-msgstr "Speicher"
+#: services/webservice/pages/actions.py
+msgid "Shut down {node} — the bot stops for good, its DCS servers keep running"
+msgstr "{node} herunterfahren — der Bot stoppt endgültig, seine DCS-Server laufen weiter"
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade node — update DCSServerBot on {node} and restart it; the bot stops, its DCS servers keep running"
+msgstr "Knoten aktualisieren — DCSServerBot auf {node} aktualisieren und neu starten; der Bot stoppt, seine DCS-Server laufen weiter"
+
+#: services/webservice/pages/actions.py
+msgid "update and restart; its DCS servers keep running"
+msgstr "aktualisieren und neu starten; seine DCS-Server laufen weiter"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops for the update and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them while the node is down."
+msgstr "<b>Der Bot auf {node} stoppt für das Update und kommt zurück.</b> Seine {servers} Server laufen mit {players} Spielern weiter, und solange der Knoten unten ist, kümmert sich niemand um sie."
+
+#: services/webservice/pages/actions.py
+msgid "The node is updated and restarted, and its DCS servers keep running through it. The console offers Upgrade ONLY while the node itself reports an update pending — it asks every node in the background, never while rendering a page, and this control is gone again once there is nothing to upgrade."
+msgstr "Der Node wird aktualisiert und neu gestartet, seine DCS-Server laufen dabei weiter. Die Konsole bietet Upgrade NUR an, solange der Node selbst ein Update als ausstehend meldet — sie fragt jeden Node im Hintergrund, nie beim Rendern einer Seite, und dieses Steuerelement verschwindet wieder, sobald es nichts zu aktualisieren gibt."
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade {node} — the bot updates and restarts, its DCS servers keep running"
+msgstr "{node} aktualisieren — der Bot aktualisiert sich und startet neu, seine DCS-Server laufen weiter"
+
+#: services/webservice/pages/nodes.py
+msgid "Every node in the cluster, with the instances and servers it carries. Acting on a node restarts or ends the bot on it — its DCS servers keep running, and taking servers offline is the control that stops them."
+msgstr "Jeder Knoten im Cluster, mit den Instanzen und Servern, die er trägt. Eine Aktion an einem Knoten startet den Bot darauf neu oder beendet ihn — seine DCS-Server laufen weiter, und nur das Offline-Nehmen der Server stoppt sie."
+
+#: services/webservice/config_apply.py
+msgid "The bot on %(node)s stops and comes back: the launcher on that machine starts it again, and its DCS servers keep running through it."
+msgstr "Der Bot auf %(node)s stoppt und kommt zurück: der Launcher auf dieser Maschine startet ihn wieder, und seine DCS-Server laufen dabei weiter."
+
+#: services/webservice/config_apply.py
+msgid "Restarting the bot on %(node)s — its DCS servers keep running. This page reloads once now; if the console does not answer yet, reload it again in a moment."
+msgstr "Der Bot auf %(node)s wird neu gestartet — seine DCS-Server laufen weiter. Diese Seite lädt sich jetzt einmal neu; antwortet die Konsole noch nicht, lade sie gleich noch einmal."

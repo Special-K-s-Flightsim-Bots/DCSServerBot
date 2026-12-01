@@ -26,11 +26,12 @@ from pathlib import Path
 
 import pytest
 
+import site_settings_probe
 from services.webservice import theme_css
 from test_webui_site_settings import (ADMIN, app, client, config_dir,  # noqa: F401 - fixtures
                                       open_page, sign_in_as)
-from test_webui_site_settings_page import (SITE_KEY, _probe, live_config,  # noqa: F401 - fixtures
-                                           served)
+from test_webui_site_settings_page import (SITE_KEY, _draft_posts, _probe,  # noqa: F401 - fixtures
+                                           _unexpected_requests, live_config, served)
 
 WEB = Path(theme_css.__file__).parent
 STATIC = WEB / "static"
@@ -341,8 +342,15 @@ async def test_a_real_browser_sees_the_frame_repaint_before_save(served):
         "a line the grammar does not describe emptied the frame: "
         f"{sheet['typed']} -> {sheet['after_junk']}")
 
-    assert report["press_requests"] == [], (
-        f"a palette press talked to the server: {report['press_requests']}")
+    # A PRESS STORES ITS DRAFT AND NOTHING ELSE. The card posts the form to the draft door by design
+    # (its own debounce, so the preview can render what Save has not written yet); the WRITE is Save's
+    # alone. The rule is the family's own two helpers, so this pin cannot drift from the typing and
+    # switch pins above it — and the probe settles the debounce before reading, so what is graded is
+    # the full answer instead of whichever request happened to land inside the clicks.
+    assert _unexpected_requests(report["press_requests"], served) == [], (
+        f"a palette press did more than store its draft: {report['press_requests']}")
+    assert _draft_posts(report["press_requests"], served), (
+        "a press asked the server for nothing: the card must store the draft the preview renders")
 
 
 # ============================================================ no value is restated in the script
@@ -357,3 +365,13 @@ async def test_no_palette_value_is_hardcoded_in_the_block_script(app):
     for payload in _payloads(html, form):
         for value in payload["declarations"].values():
             assert value not in source, f"{value!r} is restated in site-config.js"
+
+
+def test_the_probe_waits_the_debounce_the_shipped_script_uses():
+    """The probe restates the script's ``DEBOUNCE_MS``; a change to one without the other reds here."""
+    found = re.search(r"const DEBOUNCE_MS = (\d+);",
+                      SITE_CONFIG_JS.read_text(encoding="utf-8"))
+    assert found, "site-config.js no longer declares DEBOUNCE_MS: the probe's settle window is a guess"
+    assert int(found.group(1)) == site_settings_probe.DRAFT_DEBOUNCE_MS, (
+        f"site-config.js debounces {found.group(1)} ms, the probe waits "
+        f"{site_settings_probe.DRAFT_DEBOUNCE_MS} ms")

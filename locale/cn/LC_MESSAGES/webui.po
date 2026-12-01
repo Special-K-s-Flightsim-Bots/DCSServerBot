@@ -1622,29 +1622,8 @@ msgid "Save the ban on {player}"
 msgstr "保存对 {player} 的封禁"
 
 #, python-brace-format
-msgid "Restart node — every server on {node} goes down while the node restarts"
-msgstr "重启节点 — 节点重启期间 {node} 上的每台服务器都会下线"
-
-#, python-brace-format
 msgid "Restart node {node}"
 msgstr "重启节点 {node}"
-
-#: services/webservice/pages/actions.py:1778
-msgid "every server on the node goes down"
-msgstr "节点上的每台服务器都会下线"
-
-#, python-brace-format
-msgid ""
-"<b>Every server on {node} goes down with it</b> — {servers} server(s) and"
-" {players} player(s) are on it right now."
-msgstr "<b>{node} 上的每台服务器都会随之下线</b> — 目前上面有 {servers} 台服务器和 {players} 名玩家。"
-
-#: services/webservice/pages/actions.py:1781
-msgid ""
-"A node restart ends the bot process on that machine; the launcher there "
-"brings the node back, and its servers do not: they stay down until "
-"somebody starts them again."
-msgstr "重启节点会结束该机器上的机器人进程；那里的启动器会把节点带回来，但它的服务器不会：它们保持下线，直到有人重新启动它们。"
 
 #: services/webservice/pages/actions.py:1784
 msgid ""
@@ -1658,35 +1637,8 @@ msgid "Restart node"
 msgstr "重启节点"
 
 #, python-brace-format
-msgid "Restart {node} — every server on it goes down"
-msgstr "重启 {node} — 其上的每台服务器都会下线"
-
-#, python-brace-format
-msgid ""
-"Shut down node — every server on {node} goes down and nothing brings it "
-"back"
-msgstr "关闭节点 — {node} 上的每台服务器都会下线，且没有任何东西能把它带回来"
-
-#, python-brace-format
 msgid "Shut down node {node}"
 msgstr "关闭节点 {node}"
-
-#: services/webservice/pages/actions.py:1793
-msgid "every server on the node goes down, for good"
-msgstr "节点上的每台服务器都会永久下线"
-
-#, python-brace-format
-msgid ""
-"<b>{servers} server(s) on {node} go down and {players} player(s) are "
-"disconnected, and nothing brings the node back.</b>"
-msgstr "<b>{node} 上的 {servers} 台服务器将下线，{players} 名玩家将被断开，且没有任何东西能把节点带回来。</b>"
-
-#: services/webservice/pages/actions.py:1796
-msgid ""
-"A node shutdown ends the bot process on that machine for good: somebody "
-"has to start the node THERE, at the machine. A node that is down cannot "
-"be started from this browser, and its servers stay down with it."
-msgstr "关闭节点会永久结束该机器上的机器人进程：必须有人在那台机器那里启动节点。已下线的节点无法从此浏览器启动，它的服务器也会随之保持下线。"
 
 #: services/webservice/pages/actions.py:1800
 msgid ""
@@ -1699,37 +1651,13 @@ msgstr "<b>此控制台运行在该节点内</b> — 关闭它会结束服务此
 msgid "Shut down node"
 msgstr "关闭节点"
 
-#, python-brace-format
-msgid "Shut down {node} — every server on it goes down"
-msgstr "关闭 {node} — 其上的每台服务器都会下线"
-
 #: services/webservice/pages/actions.py:1806
 msgid "Upgrade"
 msgstr "升级"
 
 #, python-brace-format
-msgid ""
-"Upgrade node — update DCSServerBot on {node} and restart it; every server"
-" on it goes down"
-msgstr "升级节点 — 更新 {node} 上的 DCSServerBot 并重启它；其上的每台服务器都会下线"
-
-#, python-brace-format
 msgid "Upgrade node {node}"
 msgstr "升级节点 {node}"
-
-#: services/webservice/pages/actions.py:1810
-msgid "update and restart, every server goes down"
-msgstr "更新并重启，每台服务器都会下线"
-
-#: services/webservice/pages/actions.py:1813
-msgid ""
-"The node is updated and restarted. The console offers Upgrade ONLY while "
-"the node itself reports an update pending — it asks every node in the "
-"background, never while rendering a page, and this control is gone again "
-"once there is nothing to upgrade."
-msgstr ""
-"节点会被更新并重启。只有当节点自身报告有更新待处理时，控制台才会提供“升级” — "
-"它在后台询问每个节点，从不在渲染页面时询问，一旦没有可升级的内容，此控件又会消失。"
 
 #: services/webservice/pages/actions.py:1817
 msgid ""
@@ -1741,10 +1669,6 @@ msgstr "<b>此控制台运行在该节点内</b> — 升级它会结束服务此
 #: services/webservice/pages/actions.py:1820
 msgid "Upgrade node"
 msgstr "升级节点"
-
-#, python-brace-format
-msgid "Upgrade {node} — every server on it goes down"
-msgstr "升级 {node} — 其上的每台服务器都会下线"
 
 #: services/webservice/pages/actions.py:1860
 msgid "Take servers offline"
@@ -2429,13 +2353,6 @@ msgstr "此安装中没有 nodes.yaml，因此此扩展没有可显示的内容�
 #: services/webservice/templates/node_page.html:30
 msgid "Nodes"
 msgstr "节点"
-
-#: services/webservice/pages/nodes.py:124
-msgid ""
-"Every node in the cluster, with the instances and servers it carries. "
-"Acting on a node takes every server on it down with it, so check the "
-"servers before you act."
-msgstr "集群中的每个节点，及其承载的实例和服务器。对节点执行操作会使其上的每台服务器一同下线，因此操作前请先检查服务器。"
 
 #: services/webservice/pages/nodes.py:168
 msgid "View log"
@@ -7628,10 +7545,6 @@ msgstr "重新加载插件 %(plugin)s"
 msgid "Restart the bot on node %(node)s now?"
 msgstr "现在在节点 %(node)s 上重启机器人？"
 
-#: services/webservice/config_apply.py:119
-msgid "Every DCS server on %(node)s goes down with it. Nothing starts them again by itself: the launcher on that machine brings the bot back, and the servers with it."
-msgstr "%(node)s 上的每个 DCS 服务器都会随之下线。它们不会自己重新启动：那台机器上的启动器会把机器人带回来，服务器也随之回来。"
-
 #: services/webservice/config_apply.py:122
 msgid "The bot process ends and the launcher starts it again, so this change is read at boot."
 msgstr "机器人进程结束，启动器会重新启动它，因此这项更改在启动时读取。"
@@ -7659,10 +7572,6 @@ msgstr "更改已写入文件，在准备下一个任务时生效——为此不
 #: services/webservice/config_apply.py:134
 msgid "Reloading the %(plugin)s plugin — this page reloads once now."
 msgstr "正在重新加载插件 %(plugin)s——此页现在会刷新一次。"
-
-#: services/webservice/config_apply.py:136
-msgid "Restarting the bot on %(node)s — its DCS servers go down with it. This page reloads once now; if the console does not answer yet, reload it again in a moment."
-msgstr "正在重启 %(node)s 上的机器人——它的 DCS 服务器会随之下线。此页现在会刷新一次；如果控制台还没有响应，请稍后再刷新一次。"
 
 #: services/webservice/config_apply.py:140
 msgid "Nothing was applied: this confirmation is no longer valid. Save the change again and apply the fresh one."
@@ -7709,12 +7618,12 @@ msgid "The missions directory could not be read, so the mission files are not of
 msgstr "无法读取任务目录，因此此处不提供任务文件。请改为手动输入路径。"
 
 #: services/webservice/scheduler_plan.py
-msgid "New server password"
-msgstr "新服务器密码"
+msgid "Server password"
+msgstr "服务器密码"
 
 #: services/webservice/scheduler_plan.py
-msgid "Changes the password players use to join, applied after the mission loads. The bot never needs the current password to control the server: leave this blank and the password stays as it is."
-msgstr "更改玩家加入服务器所用的密码，在任务加载后生效。机器人控制服务器从不需要当前密码：留空即保持密码不变。"
+msgid "The server password is set when the mission starts."
+msgstr "服务器密码会在任务开始时设置。"
 
 #: services/webservice/templates/scheduler_body.html
 msgid "Apply these changes now?"
@@ -8551,6 +8460,12 @@ msgstr "FPS"
 msgid "FPS / Ping"
 msgstr "FPS / Ping"
 
+msgid "KB/s read (blue) · write (orange)"
+msgstr "KB/s 读取（蓝色）· 写入（橙色）"
+
+msgid "KB/s sent (blue) · recv (green)"
+msgstr "KB/s 发送（蓝色）· 接收（绿色）"
+
 msgid "Last hour"
 msgstr "最近一小时"
 
@@ -8574,6 +8489,9 @@ msgstr "连接池"
 
 msgid "Queued"
 msgstr "排队"
+
+msgid "RAM + paged, MB"
+msgstr "内存 + 分页，MB"
 
 msgid "Server load"
 msgstr "服务器负载"
@@ -12112,8 +12030,8 @@ msgstr "本页的每个数字都读取自本站点自己的服务器：架次是
 msgid "Standings · campaign"
 msgstr "排名 · 战役"
 
-msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
-msgstr "在此飞行的中队，按其飞行员获得的战役积分排序。打开一个以查看其成员名单。"
+msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
+msgstr "每个中队，按其飞行员在本站点上赢得的战役积分排名。打开一个即可查看其名册。"
 
 msgid "Campaign standings"
 msgstr "战役排名"
@@ -12130,14 +12048,14 @@ msgstr "排序方式"
 msgid "Squadron"
 msgstr "中队"
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
-msgstr "只要中队至少有一名飞行员在其服务器上飞行过，该中队就属于本站点，成员数仅计这些飞行员。评分为中队的综合 TrueSkill 值。"
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
+msgstr "本站点会列出每一个中队，无论其飞行员是否曾在本站点的服务器上飞行过。成员数是中队的完整名册；战役积分和评分只统计曾在此飞行过的飞行员，评分是该中队的综合 TrueSkill 数值。"
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
-msgstr "只要中队至少有一名飞行员在其服务器上飞行过，该中队就属于本站点，成员数仅计这些飞行员。若社区未运行竞技排行榜，评分显示为 —。"
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
+msgstr "本站点会列出每一个中队，无论其飞行员是否曾在本站点的服务器上飞行过。成员数是中队的完整名册；战役积分只统计曾在此飞行过的飞行员。当社区没有竞技联赛时，评分显示为 —。"
 
-msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
-msgstr "服务器范围会把成员数和战役积分限定到该服务器。评分不按服务器限定：每位飞行员一个数值，在各服务器上显示相同。"
+msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
+msgstr "服务器筛选会把战役积分限定到该服务器；成员数是完整名册，不受筛选影响。评分同样不随服务器变化：它是每名飞行员的一个数值，在所有服务器上都相同。"
 
 msgid "How the Squadrons page presents its standings"
 msgstr "中队页面如何呈现排名"
@@ -12610,46 +12528,75 @@ msgstr ""
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""
 
-#: services/webservice/pages/dashboard.py
-msgid "Ping (ms)"
-msgstr ""
 
-#: services/webservice/pages/dashboard.py
-msgid "RAM (MB)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
+msgstr "重启节点 — 结束 {node} 上的机器人进程；其 DCS 服务器继续运行，并在节点恢复后重新接管"
 
-#: services/webservice/pages/dashboard.py
-msgid "Paged (MB)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "ends the bot process; its DCS servers keep running"
+msgstr "结束机器人进程；其 DCS 服务器继续运行"
 
-#: services/webservice/pages/dashboard.py
-msgid "Read (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until the node is back."
+msgstr "<b>{node} 上的机器人会停止并重新启动。</b>其上的 {servers} 台服务器与 {players} 名玩家继续运行，在节点恢复之前无人管理。"
 
-#: services/webservice/pages/dashboard.py
-msgid "Write (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "A node restart ends the bot process on that machine; the launcher there brings the node back. Its DCS servers are separate processes: they keep running while the node is down, and the node picks them up again when it is back."
+msgstr "重启节点会结束该机器上的机器人进程；那里的启动器会把节点带回来。其 DCS 服务器是独立进程：节点下线期间它们继续运行，节点恢复后会重新接管它们。"
 
-#: services/webservice/pages/dashboard.py
-msgid "Sent (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Restart {node} — the bot stops and comes back, its DCS servers keep running"
+msgstr "重启 {node} — 机器人停止并重新启动，其 DCS 服务器继续运行"
 
-#: services/webservice/pages/dashboard.py
-msgid "Recv (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Shut down node — ends the bot process on {node} for good; its DCS servers keep running, with nothing managing them"
+msgstr "关闭节点 — 永久结束 {node} 上的机器人进程；其 DCS 服务器继续运行，但无人管理"
 
-#: services/webservice/pages/server_detail.py
-msgid "%(free)s free of %(total)s on node %(node)s"
-msgstr "%(node)s 节点上 %(total)s 中可用 %(free)s"
+#: services/webservice/pages/actions.py
+msgid "ends the bot process for good; its DCS servers keep running"
+msgstr "永久结束机器人进程；其 DCS 服务器继续运行"
 
-#: services/webservice/pages/music.py
-msgid "%(free)s free of %(total)s"
-msgstr "%(total)s 中可用 %(free)s"
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and nothing brings it back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until somebody starts the node on that machine."
+msgstr "<b>{node} 上的机器人会停止，且没有任何东西能把它带回来。</b>其上的 {servers} 台服务器与 {players} 名玩家继续运行，直到有人在那台机器上启动节点前无人管理。"
 
-#: services/webservice/templates/server_detail.html
-msgid "This file is larger than the free space on this drive."
-msgstr "此文件大于此驱动器上的可用空间。"
+#: services/webservice/pages/actions.py
+msgid "A node shutdown ends the bot process on that machine for good: somebody has to start the node THERE, at the machine. A node that is down cannot be started from this browser. Its DCS servers are separate processes and keep running, with nothing managing them while the node is down."
+msgstr "关闭节点会永久结束该机器上的机器人进程：必须有人在那台机器那里启动节点。已下线的节点无法从此浏览器启动。其 DCS 服务器是独立进程，会继续运行，在节点下线期间无人管理。"
 
-#: services/webservice/readmodels/views.py
-msgid "Storage"
-msgstr "存储"
+#: services/webservice/pages/actions.py
+msgid "Shut down {node} — the bot stops for good, its DCS servers keep running"
+msgstr "关闭 {node} — 机器人永久停止，其 DCS 服务器继续运行"
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade node — update DCSServerBot on {node} and restart it; the bot stops, its DCS servers keep running"
+msgstr "升级节点 — 更新 {node} 上的 DCSServerBot 并重启它；机器人停止，其 DCS 服务器继续运行"
+
+#: services/webservice/pages/actions.py
+msgid "update and restart; its DCS servers keep running"
+msgstr "更新并重启；其 DCS 服务器继续运行"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops for the update and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them while the node is down."
+msgstr "<b>{node} 上的机器人会为更新而停止并重新启动。</b>其上的 {servers} 台服务器与 {players} 名玩家继续运行，在节点下线期间无人管理。"
+
+#: services/webservice/pages/actions.py
+msgid "The node is updated and restarted, and its DCS servers keep running through it. The console offers Upgrade ONLY while the node itself reports an update pending — it asks every node in the background, never while rendering a page, and this control is gone again once there is nothing to upgrade."
+msgstr "节点会被更新并重启，其 DCS 服务器在此期间继续运行。只有当节点自身报告有更新待处理时，控制台才会提供“升级” — 它在后台询问每个节点，从不在渲染页面时询问，一旦没有可升级的内容，此控件又会消失。"
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade {node} — the bot updates and restarts, its DCS servers keep running"
+msgstr "升级 {node} — 机器人更新并重启，其 DCS 服务器继续运行"
+
+#: services/webservice/pages/nodes.py
+msgid "Every node in the cluster, with the instances and servers it carries. Acting on a node restarts or ends the bot on it — its DCS servers keep running, and taking servers offline is the control that stops them."
+msgstr "集群中的每个节点，及其承载的实例和服务器。对节点执行操作会重启或结束其上的机器人 — 其 DCS 服务器继续运行，只有将服务器置为离线才会停止它们。"
+
+#: services/webservice/config_apply.py
+msgid "The bot on %(node)s stops and comes back: the launcher on that machine starts it again, and its DCS servers keep running through it."
+msgstr "%(node)s 上的机器人会停止并重新启动：那台机器上的启动器会再次启动它，其 DCS 服务器在此期间继续运行。"
+
+#: services/webservice/config_apply.py
+msgid "Restarting the bot on %(node)s — its DCS servers keep running. This page reloads once now; if the console does not answer yet, reload it again in a moment."
+msgstr "正在重启 %(node)s 上的机器人——它的 DCS 服务器继续运行。此页现在会刷新一次；如果控制台还没有响应，请稍后再刷新一次。"

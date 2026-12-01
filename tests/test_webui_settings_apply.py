@@ -323,7 +323,7 @@ async def test_a_main_yaml_save_offers_a_master_restart(config_dir, monkeypatch,
         confirmation = await open_confirmation(http, page)
     body = confirmation["body"]
     assert f"Restart the bot on node {MASTER} now?" in body
-    assert f"Every DCS server on {MASTER} goes down with it." in body
+    assert f"The bot on {MASTER} stops and comes back" in body
     # the button states the operation itself, node named — never the bare word "apply"
     go = re.search(r'value="apply">([^<]*)</button>', body)
     assert go and go.group(1).strip() == f"Restart the bot on node {MASTER}"

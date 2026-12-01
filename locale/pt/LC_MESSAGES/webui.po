@@ -71,9 +71,6 @@ msgstr "Recarregar o plugin %(plugin)s"
 msgid "Restart the bot on node %(node)s now?"
 msgstr "Reiniciar o bot no nó %(node)s agora?"
 
-msgid "Every DCS server on %(node)s goes down with it. Nothing starts them again by itself: the launcher on that machine brings the bot back, and the servers with it."
-msgstr "Todos os servidores DCS em %(node)s caem junto. Nada os inicia de novo sozinho: o launcher daquela máquina traz o bot de volta, e os servidores com ele."
-
 msgid "The bot process ends and the launcher starts it again, so this change is read at boot."
 msgstr "O processo do bot termina e o launcher o inicia novamente, então esta alteração é lida na inicialização."
 
@@ -94,9 +91,6 @@ msgstr "A alteração está no arquivo e passa a valer quando a próxima missão
 
 msgid "Reloading the %(plugin)s plugin — this page reloads once now."
 msgstr "Recarregando o plugin %(plugin)s — esta página é recarregada uma vez agora."
-
-msgid "Restarting the bot on %(node)s — its DCS servers go down with it. This page reloads once now; if the console does not answer yet, reload it again in a moment."
-msgstr "Reiniciando o bot em %(node)s — os servidores DCS dele caem junto. Esta página é recarregada uma vez agora; se o console ainda não responder, recarregue-a de novo em instantes."
 
 msgid "Nothing was applied: this confirmation is no longer valid. Save the change again and apply the fresh one."
 msgstr "Nada foi aplicado: esta confirmação não é mais válida. Salve a alteração novamente e aplique a nova."
@@ -498,11 +492,11 @@ msgstr "Parar o processo do servidor DCS"
 msgid "The server process is stopped and started again, so the mission loads fresh. The machine itself stays on."
 msgstr "O processo do servidor é parado e iniciado novamente, então a missão carrega do zero. A máquina em si continua ligada."
 
-msgid "New server password"
-msgstr "Nova senha do servidor"
+msgid "Server password"
+msgstr "Senha do servidor"
 
-msgid "Changes the password players use to join, applied after the mission loads. The bot never needs the current password to control the server: leave this blank and the password stays as it is."
-msgstr "Altera a senha que os jogadores usam para entrar, aplicada depois de carregar a missão. O bot nunca precisa da senha atual para controlar o servidor: deixe este campo vazio e a senha continua como está."
+msgid "The server password is set when the mission starts."
+msgstr "A senha do servidor é definida quando a missão inicia."
 
 msgid "The options below follow this choice: a load names its mission, a restart or rotate changes the presets, and stop or shutdown names no mission at all."
 msgstr "As opções abaixo seguem esta escolha: um carregamento nomeia sua missão, um reinício ou uma rotação altera as predefinições, e parar ou desligar não nomeia missão alguma."
@@ -1974,20 +1968,8 @@ msgstr "A exclusão cobre todos os UCIDs do vínculo Discord deste jogador, porq
 msgid "Delete every penalty entry of {player} and lift the bot's ban"
 msgstr "Excluir cada entrada de penalidade de {player} e remover o ban do bot"
 
-msgid "Restart node — every server on {node} goes down while the node restarts"
-msgstr "Reiniciar nó — todos os servidores em {node} caem enquanto o nó reinicia"
-
 msgid "Restart node {node}"
 msgstr "Reiniciar nó {node}"
-
-msgid "every server on the node goes down"
-msgstr "todos os servidores no nó caem"
-
-msgid "<b>Every server on {node} goes down with it</b> — {servers} server(s) and {players} player(s) are on it right now."
-msgstr "<b>Todos os servidores em {node} caem junto</b> — {servers} servidor(es) e {players} jogador(es) estão nele agora."
-
-msgid "A node restart ends the bot process on that machine; the launcher there brings the node back, and its servers do not: they stay down until somebody starts them again."
-msgstr "Um reinício do nó encerra o processo do bot naquela máquina; o lançador de lá traz o nó de volta, e seus servidores não: eles ficam parados até alguém iniciá-los de novo."
 
 msgid "<b>This console runs inside that node</b> — restarting it ends the process serving this page, and this window has to be reloaded once the node is back."
 msgstr "<b>Este console roda dentro desse nó</b> — reiniciá-lo encerra o processo que serve esta página, e esta janela precisa ser recarregada quando o nó voltar."
@@ -1995,23 +1977,8 @@ msgstr "<b>Este console roda dentro desse nó</b> — reiniciá-lo encerra o pro
 msgid "Restart node"
 msgstr "Reiniciar nó"
 
-msgid "Restart {node} — every server on it goes down"
-msgstr "Reiniciar {node} — todos os servidores nele caem"
-
-msgid "Shut down node — every server on {node} goes down and nothing brings it back"
-msgstr "Desligar nó — todos os servidores em {node} caem e nada o traz de volta"
-
 msgid "Shut down node {node}"
 msgstr "Desligar nó {node}"
-
-msgid "every server on the node goes down, for good"
-msgstr "todos os servidores no nó caem, de vez"
-
-msgid "<b>{servers} server(s) on {node} go down and {players} player(s) are disconnected, and nothing brings the node back.</b>"
-msgstr "<b>{servers} servidor(es) em {node} caem e {players} jogador(es) são desconectados, e nada traz o nó de volta.</b>"
-
-msgid "A node shutdown ends the bot process on that machine for good: somebody has to start the node THERE, at the machine. A node that is down cannot be started from this browser, and its servers stay down with it."
-msgstr "Um desligamento do nó encerra o processo do bot naquela máquina de vez: alguém tem de iniciar o nó LÁ, na máquina. Um nó desligado não pode ser iniciado por este navegador, e seus servidores ficam parados junto com ele."
 
 msgid "<b>This console runs inside that node</b> — shutting it down ends the process serving this page, and nothing brings it back until somebody starts the node on that machine."
 msgstr "<b>Este console roda dentro desse nó</b> — desligá-lo encerra o processo que serve esta página, e nada o traz de volta até alguém iniciar o nó naquela máquina."
@@ -2019,32 +1986,17 @@ msgstr "<b>Este console roda dentro desse nó</b> — desligá-lo encerra o proc
 msgid "Shut down node"
 msgstr "Desligar nó"
 
-msgid "Shut down {node} — every server on it goes down"
-msgstr "Desligar {node} — todos os servidores nele caem"
-
 msgid "Upgrade"
 msgstr "Atualizar"
 
-msgid "Upgrade node — update DCSServerBot on {node} and restart it; every server on it goes down"
-msgstr "Atualizar nó — atualiza o DCSServerBot em {node} e o reinicia; todos os servidores nele caem"
-
 msgid "Upgrade node {node}"
 msgstr "Atualizar nó {node}"
-
-msgid "update and restart, every server goes down"
-msgstr "atualiza e reinicia, todos os servidores caem"
-
-msgid "The node is updated and restarted. The console offers Upgrade ONLY while the node itself reports an update pending — it asks every node in the background, never while rendering a page, and this control is gone again once there is nothing to upgrade."
-msgstr "O nó é atualizado e reiniciado. O console só oferece Atualizar enquanto o próprio nó informa uma atualização pendente — ele consulta cada nó em segundo plano, nunca ao renderizar uma página, e este controle some de novo quando não há nada a atualizar."
 
 msgid "<b>This console runs inside that node</b> — upgrading it ends the process serving this page, and this window has to be reloaded once the node is back."
 msgstr "<b>Este console roda dentro desse nó</b> — atualizá-lo encerra o processo que serve esta página, e esta janela precisa ser recarregada quando o nó voltar."
 
 msgid "Upgrade node"
 msgstr "Atualizar nó"
-
-msgid "Upgrade {node} — every server on it goes down"
-msgstr "Atualizar {node} — todos os servidores nele caem"
 
 msgid "Take servers offline"
 msgstr "Colocar servidores off-line"
@@ -2439,11 +2391,20 @@ msgstr "Última hora"
 msgid "Memory"
 msgstr "Memória"
 
+msgid "RAM + paged, MB"
+msgstr "RAM + paginado, MB"
+
 msgid "Disk"
 msgstr "Disco"
 
+msgid "KB/s read (blue) · write (orange)"
+msgstr "KB/s leitura (azul) · gravação (laranja)"
+
 msgid "Network"
 msgstr "Rede"
+
+msgid "KB/s sent (blue) · recv (green)"
+msgstr "KB/s enviados (azul) · recebidos (verde)"
 
 msgid "bottom when ≤ {rows} rows, right when more"
 msgstr "embaixo quando ≤ {rows} linhas, à direita quando mais"
@@ -2947,9 +2908,6 @@ msgstr "Esta página está desatualizada — o arquivo mudou no disco desde que 
 
 msgid "No nodes.yaml on this install, so this extension has nothing to show."
 msgstr "Não há nodes.yaml nesta instalação, então esta extensão não tem nada a exibir."
-
-msgid "Every node in the cluster, with the instances and servers it carries. Acting on a node takes every server on it down with it, so check the servers before you act."
-msgstr "Todos os nós do cluster, com as instâncias e os servidores que carregam. Agir em um nó derruba todos os servidores dele, então verifique os servidores antes de agir."
 
 msgid "View log"
 msgstr "Ver registro"
@@ -8756,8 +8714,8 @@ msgstr "Todos os números desta página vêm dos servidores deste site: as sorti
 msgid "Standings · campaign"
 msgstr "Classificação · campanha"
 
-msgid "The squadrons that fly here, ranked by the campaign points their pilots have earned. Open one to see its roster."
-msgstr "Os esquadrões que voam aqui, ordenados pelos pontos de campanha que os seus pilotos ganharam. Abre um para ver o seu plantel."
+msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
+msgstr "Todos os esquadrões, ordenados pelos pontos de campanha que os seus pilotos ganharam neste site. Abre um para ver o efetivo."
 
 msgid "Campaign standings"
 msgstr "Classificação da campanha"
@@ -8774,14 +8732,14 @@ msgstr "Ordenar por"
 msgid "Squadron"
 msgstr "Esquadrão"
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. The rating is the squadron's combined TrueSkill figure."
-msgstr "Um esquadrão está neste site quando pelo menos um dos seus pilotos voou num dos seus servidores, e o número de membros são apenas esses pilotos. A avaliação é o TrueSkill combinado do esquadrão."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
+msgstr "Todos os esquadrões são listados aqui, quer os seus pilotos tenham ou não voado nos servidores deste site. O número de membros é o efetivo completo do esquadrão; os pontos de campanha e a avaliação contam apenas os pilotos que voaram aqui, e a avaliação é o valor TrueSkill combinado do esquadrão."
 
-msgid "A squadron is on this site when at least one of its pilots has flown on one of its servers, and its member count is those pilots only. Rating reads — where the community runs no competitive ladder."
-msgstr "Um esquadrão está neste site quando pelo menos um dos seus pilotos voou num dos seus servidores, e o número de membros são apenas esses pilotos. A avaliação mostra — quando a comunidade não tem uma liga competitiva."
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
+msgstr "Todos os esquadrões são listados aqui, quer os seus pilotos tenham ou não voado nos servidores deste site. O número de membros é o efetivo completo do esquadrão; os pontos de campanha contam apenas os pilotos que voaram aqui. A avaliação aparece como — quando a comunidade não tem liga competitiva."
 
-msgid "The server scope narrows the member count and the campaign points to that server. The rating is not server-scoped: it is one figure per pilot and reads the same on every server."
-msgstr "O âmbito do servidor restringe o número de membros e os pontos de campanha a esse servidor. A avaliação não depende do servidor: é um valor por piloto e lê-se igual em todos os servidores."
+msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
+msgstr "O filtro de servidor limita os pontos de campanha a esse servidor; o número de membros é o efetivo completo e não é limitado. A avaliação também não depende do servidor: é um valor por piloto, igual em todo o lado."
 
 msgid "How the Squadrons page presents its standings"
 msgstr "Como a página de Esquadrões apresenta a sua classificação"
@@ -9268,46 +9226,75 @@ msgstr ""
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""
 
-#: services/webservice/pages/dashboard.py
-msgid "Ping (ms)"
-msgstr ""
 
-#: services/webservice/pages/dashboard.py
-msgid "RAM (MB)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
+msgstr "Reiniciar nó — encerra o processo do bot em {node}; os servidores DCS dele continuam a funcionar e são retomados quando o nó volta"
 
-#: services/webservice/pages/dashboard.py
-msgid "Paged (MB)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "ends the bot process; its DCS servers keep running"
+msgstr "encerra o processo do bot; os servidores DCS dele continuam a funcionar"
 
-#: services/webservice/pages/dashboard.py
-msgid "Read (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until the node is back."
+msgstr "<b>O bot em {node} para e volta.</b> Os {servers} servidor(es) dele continuam a funcionar com {players} jogador(es) neles, e ninguém os gere até o nó voltar."
 
-#: services/webservice/pages/dashboard.py
-msgid "Write (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "A node restart ends the bot process on that machine; the launcher there brings the node back. Its DCS servers are separate processes: they keep running while the node is down, and the node picks them up again when it is back."
+msgstr "Um reinício do nó encerra o processo do bot naquela máquina; o lançador de lá traz o nó de volta. Os servidores DCS dele são processos separados: continuam a funcionar enquanto o nó está parado, e o nó retoma-os quando volta."
 
-#: services/webservice/pages/dashboard.py
-msgid "Sent (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Restart {node} — the bot stops and comes back, its DCS servers keep running"
+msgstr "Reiniciar {node} — o bot para e volta, os servidores DCS dele continuam a funcionar"
 
-#: services/webservice/pages/dashboard.py
-msgid "Recv (KB/s)"
-msgstr ""
+#: services/webservice/pages/actions.py
+msgid "Shut down node — ends the bot process on {node} for good; its DCS servers keep running, with nothing managing them"
+msgstr "Desligar nó — encerra o processo do bot em {node} de vez; os servidores DCS dele continuam a funcionar, sem que ninguém os gere"
 
-#: services/webservice/pages/server_detail.py
-msgid "%(free)s free of %(total)s on node %(node)s"
-msgstr "%(free)s livres de %(total)s no nó %(node)s"
+#: services/webservice/pages/actions.py
+msgid "ends the bot process for good; its DCS servers keep running"
+msgstr "encerra o processo do bot de vez; os servidores DCS dele continuam a funcionar"
 
-#: services/webservice/pages/music.py
-msgid "%(free)s free of %(total)s"
-msgstr "%(free)s livres de %(total)s"
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and nothing brings it back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until somebody starts the node on that machine."
+msgstr "<b>O bot em {node} para e nada o traz de volta.</b> Os {servers} servidor(es) dele continuam a funcionar com {players} jogador(es) neles, e ninguém os gere até alguém iniciar o nó naquela máquina."
 
-#: services/webservice/templates/server_detail.html
-msgid "This file is larger than the free space on this drive."
-msgstr "Este arquivo é maior do que o espaço livre nesta unidade."
+#: services/webservice/pages/actions.py
+msgid "A node shutdown ends the bot process on that machine for good: somebody has to start the node THERE, at the machine. A node that is down cannot be started from this browser. Its DCS servers are separate processes and keep running, with nothing managing them while the node is down."
+msgstr "Um desligamento do nó encerra o processo do bot naquela máquina de vez: alguém tem de iniciar o nó LÁ, na máquina. Um nó desligado não pode ser iniciado por este navegador. Os servidores DCS dele são processos separados e continuam a funcionar, sem que ninguém os gere enquanto o nó está parado."
 
-#: services/webservice/readmodels/views.py
-msgid "Storage"
-msgstr "Armazenamento"
+#: services/webservice/pages/actions.py
+msgid "Shut down {node} — the bot stops for good, its DCS servers keep running"
+msgstr "Desligar {node} — o bot para de vez, os servidores DCS dele continuam a funcionar"
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade node — update DCSServerBot on {node} and restart it; the bot stops, its DCS servers keep running"
+msgstr "Atualizar nó — atualiza o DCSServerBot em {node} e o reinicia; o bot para, os servidores DCS dele continuam a funcionar"
+
+#: services/webservice/pages/actions.py
+msgid "update and restart; its DCS servers keep running"
+msgstr "atualiza e reinicia; os servidores DCS dele continuam a funcionar"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops for the update and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them while the node is down."
+msgstr "<b>O bot em {node} para para a atualização e volta.</b> Os {servers} servidor(es) dele continuam a funcionar com {players} jogador(es) neles, sem que ninguém os gere enquanto o nó está parado."
+
+#: services/webservice/pages/actions.py
+msgid "The node is updated and restarted, and its DCS servers keep running through it. The console offers Upgrade ONLY while the node itself reports an update pending — it asks every node in the background, never while rendering a page, and this control is gone again once there is nothing to upgrade."
+msgstr "O nó é atualizado e reiniciado, e os servidores DCS dele continuam a funcionar durante isso. O console só oferece Atualizar enquanto o próprio nó informa uma atualização pendente — ele consulta cada nó em segundo plano, nunca ao renderizar uma página, e este controle some de novo quando não há nada a atualizar."
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade {node} — the bot updates and restarts, its DCS servers keep running"
+msgstr "Atualizar {node} — o bot atualiza-se e reinicia, os servidores DCS dele continuam a funcionar"
+
+#: services/webservice/pages/nodes.py
+msgid "Every node in the cluster, with the instances and servers it carries. Acting on a node restarts or ends the bot on it — its DCS servers keep running, and taking servers offline is the control that stops them."
+msgstr "Todos os nós do cluster, com as instâncias e os servidores que carregam. Agir em um nó reinicia ou encerra o bot nele — os servidores DCS dele continuam a funcionar, e só colocar os servidores offline os para."
+
+#: services/webservice/config_apply.py
+msgid "The bot on %(node)s stops and comes back: the launcher on that machine starts it again, and its DCS servers keep running through it."
+msgstr "O bot em %(node)s para e volta: o launcher daquela máquina inicia-o de novo, e os servidores DCS dele continuam a funcionar durante isso."
+
+#: services/webservice/config_apply.py
+msgid "Restarting the bot on %(node)s — its DCS servers keep running. This page reloads once now; if the console does not answer yet, reload it again in a moment."
+msgstr "Reiniciando o bot em %(node)s — os servidores DCS dele continuam a funcionar. Esta página é recarregada uma vez agora; se o console ainda não responder, recarregue-a de novo em instantes."
