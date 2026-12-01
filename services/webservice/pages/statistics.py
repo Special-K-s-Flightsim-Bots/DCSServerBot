@@ -191,9 +191,12 @@ def capabilities() -> dict[str, str]:
 
 
 def nav_items():
-    """The sidebar entry this page contributes — data, not markup."""
+    """The sidebar entry this page contributes — data, not markup.
+
+    Ungrouped: Statistics is a top-level entry drawn above the headings, beside the Dashboard.
+    """
     return (NavItem(label=NAV_LABEL, url=STATISTICS_PATH, capability=STATISTICS_CAPABILITY,
-                    group="Data", glyph="chart"),)
+                    group="", glyph="chart"),)
 
 
 def _sentence(msgid: str, **params: Any) -> dict:

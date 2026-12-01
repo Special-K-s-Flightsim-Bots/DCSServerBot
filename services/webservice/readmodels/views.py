@@ -105,10 +105,17 @@ _DIRECTION_WORDS = {"asc": _("ascending"), "desc": _("descending")}
 
 @dataclass(frozen=True, slots=True)
 class Column:
-    """One sortable column: the key in the URL, the label the header shows, and how it compares."""
+    """One sortable column: the key in the URL, the label the header shows, and how it compares.
+
+    ``natural`` is the direction a FIRST click on this column asks for; left empty (the usual case) it
+    is the KIND's own rule (:func:`natural_direction`) — numbers descending, text ascending. A column
+    states its own only when the interesting end of its data is the other one: free space does, since
+    the tightest node is the one that will run out first.
+    """
     key: str
     label: str
     kind: str = TEXT
+    natural: str = ""
 
 
 #: The sortable columns of each table, in the order the table renders them. The keys are the
@@ -129,6 +136,12 @@ TABLE_COLUMNS: dict[str, tuple[Column, ...]] = {
                 Column("mission", _("Mission")), Column("elapsed", _("Elapsed"), NUM),
                 Column("players", _("Players"), NUM)),
     "nodes": (Column("name", _("Node")), Column("state", _("State")),
+              # ASCENDING first: the Storage column's interesting end is the SMALLEST free share (the
+              # tightest node, the one that will run out first), which is the reverse of every other
+              # numeric column's "largest first". The row's own sort key is
+              # ``NodeView.storage_share``, and a row with no cached figure answers
+              # ``NO_STORAGE_SHARE`` — a value above every real share, so it sorts last.
+              Column("storage", _("Storage"), NUM, DEFAULT_DIRECTION),
               Column("instances", _("Instances"), NUM),
               Column("servers", _("Servers"), NUM), Column("players", _("Players"), NUM)),
     "instances": (Column("name", _("Instance")), Column("node", _("Node")), Column("server", _("Server")),
@@ -148,6 +161,7 @@ TABLE_LABELS: dict[str, str] = {
 #: from it, and a fifth key there would put a Postgres-backed table on every live tick.
 PAGE_COLUMNS: dict[str, tuple[Column, ...]] = {
     "bans": (Column("name", _("Player")), Column("ucid", _("UCID")), Column("reason", _("Reason")),
+             Column("banned_by", _("Banned by")),
              Column("banned_at", _("Banned")), Column("banned_until", _("Expires")),
              Column("scope", _("Scope"))),
     # THE MODS TABLE: one row per installed package of ONE target, a database read like the bans
@@ -175,11 +189,22 @@ PAGE_COLUMNS: dict[str, tuple[Column, ...]] = {
     # it renders, which is the same order the column holds.
     "audit": (Column("time", _("When")), Column("node", _("Node")), Column("actor", _("Actor")),
               Column("server", _("Server")), Column("event", _("Event"))),
+    # THE SQUADRONS TABLE: one row per squadron, a Postgres read over the userstats plugin's own
+    # tables — page-only for the same reason the bans list is, it is not part of the pure Overview.
+    # ``members`` is the roster count and ``state`` the lock verdict the row renders as a word, so a
+    # reader can sort the locked squadrons together. ``image`` sorts on the URL itself (an empty one
+    # first), which is the only fact the thumbnail cell holds. ``co``/``xo`` sort on the commander's
+    # NAME — what the cell renders as a link — falling back to the UCID the cell prints when the
+    # database knows no name for that post.
+    "squadrons": (Column("name", _("Squadron")), Column("image", _("Image")),
+                  Column("description", _("Description")), Column("members", _("Members"), NUM),
+                  Column("co", _("CO")), Column("xo", _("XO")), Column("state", _("Locked"))),
 }
 
 #: The card heading of a PAGE-ONLY table (the dashboard's own labels are :data:`TABLE_LABELS`).
 PAGE_LABELS: dict[str, str] = {"bans": _("Bans"), "mods": _("Mods"),
-                               "player_directory": _("Players"), "audit": _("Audit")}
+                               "player_directory": _("Players"), "audit": _("Audit"),
+                               "squadrons": _("Squadrons")}
 
 
 def columns_for(table: str) -> tuple[Column, ...]:
@@ -284,9 +309,16 @@ def _column(table: str, key: str) -> Column:
     raise KeyError(f"{table} has no sortable column {key!r}")
 
 
-def natural_direction(kind: str) -> str:
-    """The direction a NEW column sorts by: numbers descending (the interesting end first), text
-    ascending (A first). One function, so the rule is stated once."""
+def natural_direction(kind: str, asked: str = "") -> str:
+    """The direction a NEW column sorts by: the column's OWN when it states one, else its kind's rule.
+
+    Numbers lead with their largest figure (the interesting end first) and text ascending (A first) —
+    ONE function, so the rule is stated once. ``asked`` is a :class:`Column`'s own declaration, for the
+    rare column whose interesting end is its smallest value; anything that is not a direction is
+    ignored, so a bad declaration cannot widen the vocabulary of ``dir=``.
+    """
+    if asked in SORT_DIRECTIONS:
+        return asked
     return "desc" if kind == NUM else "asc"
 
 
@@ -390,6 +422,10 @@ def _cell(table: str, key: str, row):
         if key == "state":
             # the ONLINE/OFFLINE verdict as a sortable word (the heartbeat's ``node is not None``)
             return "online" if row.online else "offline"
+        if key == "storage":
+            # the TIGHTEST drive's free share, ascending = tightest node first; a row with no cached
+            # figure answers a sentinel above every real share, so it sorts last rather than first
+            return row.storage_share
         if key == "instances":
             return row.instances
         if key == "servers":
@@ -425,6 +461,8 @@ def _cell(table: str, key: str, row):
             return row.ucid
         if key == "reason":
             return row.reason
+        if key == "banned_by":
+            return row.banned_by
         if key == "banned_at":
             return row.banned_at
         if key == "banned_until":
@@ -470,15 +508,38 @@ def _cell(table: str, key: str, row):
             return row.server
         if key == "event":
             return row.event
+    elif table == "squadrons":
+        if key == "name":
+            return row.name
+        if key == "image":
+            return row.image_url or ""
+        if key == "description":
+            return row.description or ""
+        if key == "members":
+            return row.members
+        if key == "co":
+            return row.co_name or row.co_ucid or ""
+        if key == "xo":
+            return row.xo_name or row.xo_ucid or ""
+        if key == "state":
+            # the lock verdict as the word the row renders, so locked and open sort apart
+            return row.state_word
     raise KeyError(f"no cell for {table}.{key}")
 
 
-def _number(value) -> int:
-    """A numeric cell as an int. ``None`` (an unknown port) is 0 and sorts first ascending."""
+def _number(value) -> int | float:
+    """A numeric cell as a number: an ``int`` when it is whole, a ``float`` when it is not.
+
+    A free-space SHARE is a fraction (``0.05``), so a numeric column cannot always be an ``int`` —
+    truncating a share would make every tight drive compare equal at 0. A whole value still compares
+    as an ``int``, which is what keeps ``9`` before ``10``. ``None`` (an unknown port) is 0 and sorts
+    first ascending.
+    """
     try:
-        return int(value)
+        number = float(value)
     except (TypeError, ValueError):
         return 0
+    return int(number) if number.is_integer() else number
 
 
 def _text(value) -> str:
@@ -630,7 +691,7 @@ def column_link(path: str, table: str, key: str, *, sort: str = DEFAULT_SORT,
     current = normalise_sort(table, sort)
     direction = normalise_direction(direction)
     wanted = opposite_direction(direction) if column.key == current \
-        else natural_direction(column.kind)
+        else natural_direction(column.kind, column.natural)
 
     query: dict[str, str] = dict(params or {})
     query.pop(SORT_PARAM, None)
@@ -644,7 +705,7 @@ def _column_view(path: str, table: str, column: Column, *, sort: str,
                  direction: str, params: Mapping | None) -> ColumnView:
     active = column.key == sort
     wanted = (opposite_direction(direction) if active
-              else natural_direction(column.kind))
+              else natural_direction(column.kind, column.natural))
     if active:
         arrow = "▼" if direction == "desc" else "▲"
         aria = _DIRECTION_WORDS[direction]

@@ -46,22 +46,52 @@
 .ld-bd { padding: 10px 14px; }
 .ld-legend { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
   color: var(--text-3); }
-.ld-sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-.ld-sw.total { background: var(--accent); }
-.ld-sw.cpu { background: #e8a33d; margin-left: 8px; }
+.ld-sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: none; }
+.ld-legend-i { display: inline-flex; align-items: center; gap: 5px; }
 
 /* ------------------------------------------------------------------ the charts */
 .ld-svg { display: block; width: 100%; height: auto; }
 .ld-grid { stroke: var(--line); stroke-width: 1; }
+/* The rule each scale is measured from: a hair stronger than the gridlines, so the frame of the
+   plot reads as an axis and not as one more gridline. */
+.ld-edge { stroke: var(--text-3); stroke-width: 1; stroke-opacity: .45; }
 .ld-axis { fill: var(--text-3); font-size: 10px; font-family: var(--font-mono); }
+/* A series' colour is its own, at every size: the big chart and the cards paint the same pair
+   with the same class, so enlarging a card cannot recolour its lines. The dash is the graph's
+   OWN statement that its second series sits on a second axis.
+   `fill: none` is repeated here AND on the polyline element: an SVG line that is filled at all is
+   filled BLACK, and a browser holding an older copy of this sheet must not be able to raise a wall
+   of black under the curve. Leave both in place. */
 .ld-total { stroke: var(--accent); stroke-width: 1.6; }
-.ld-cpu { stroke: #e8a33d; stroke-width: 1.3; stroke-dasharray: 4 3; }
-.ld-red { stroke: #f85149; stroke-width: 1.5; }
-.ld-orange { stroke: #e8a33d; stroke-width: 1.5; }
-.ld-green { stroke: #3fb950; stroke-width: 1.5; }
-.ld-blue { stroke: #58a6ff; stroke-width: 1.5; }
+.ld-red { stroke: #f85149; stroke-width: 1.5; fill: none; }
+.ld-orange { stroke: #e8a33d; stroke-width: 1.5; fill: none; }
+.ld-green { stroke: #3fb950; stroke-width: 1.5; fill: none; }
+.ld-blue { stroke: #58a6ff; stroke-width: 1.5; fill: none; }
+.ld-dash { stroke-dasharray: 4 3; }
 .ld-now { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 3; }
 .ld-spark { display: block; width: 118px; height: 26px; }
+
+/* THE HOVER READOUT: a crosshair on the bucket under the pointer and a box naming its figures.
+   Both are inert — the pointer never lands on them, or the readout would flicker under its own
+   box — and each series' dot wears the colour of the line it marks, handed in as `--ld-a`/`--ld-b`
+   by the template (the graph's own colours, with the default pair as the fallback). */
+.ld-plot { position: relative; cursor: crosshair; }
+.ld-hover[hidden], .ld-tip[hidden] { display: none; }
+.ld-cross { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 3; pointer-events: none; }
+.ld-dot { stroke: none; pointer-events: none; }
+.ld-dot.a { fill: var(--ld-a, #58a6ff); }
+.ld-dot.b { fill: var(--ld-b, #e8a33d); }
+.ld-tip { position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none;
+  display: flex; flex-direction: column; gap: 1px; padding: 5px 9px; white-space: nowrap;
+  background: var(--panel-2, var(--well)); border: 1px solid var(--line-2);
+  border-radius: var(--radius-s); font-size: 11px; color: var(--text-1);
+  font-variant-numeric: tabular-nums; }
+.ld-tip b { font-weight: 600; color: var(--text-2); }
+.ld-tip-v { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); }
+.ld-tip-v em { font-style: normal; color: var(--text-1); }
+.ld-tip-v i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.ld-tip-v.a i { background: var(--ld-a, #58a6ff); }
+.ld-tip-v.b i { background: var(--ld-b, #e8a33d); }
 .ld-none { color: var(--text-3); }
 
 /* ------------------------------------------------------------------ the node table

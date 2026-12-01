@@ -21,6 +21,7 @@ from services.webservice import readmodels
 from services.webservice.auth import local as local_auth
 from services.webservice.auth import routes as auth_routes
 from services.webservice.pages import dashboard as dashboard_page
+from services.webservice.pages import settings as settings_page
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 READMODELS_DIR = REPO_ROOT / "services" / "webservice" / "readmodels"
@@ -58,13 +59,17 @@ def player(name="Maverick", ucid=None, active=True, **kwargs):
 
 
 def server(name="Training Caucasus", *, status=Status.RUNNING, node="dcs-master-01",
-           instance="Training", port=10309, mission="Caucasus_Training", mission_time=2472,
-           players=()):
+           instance="Training", port=10309, bot_port=6666, mission="Caucasus_Training",
+           mission_time=2472, players=()):
+    # `port` is the DCS port a player joins on and lives in `settings`, where the read model reads
+    # it; the object's own `port` carries the process's BOT port in production, so the double puts a
+    # different number there — a fixture that repeated the DCS port would grade itself.
     mission_obj = (types.SimpleNamespace(name=mission, mission_time=mission_time)
                    if mission else None)
     return types.SimpleNamespace(
         name=name, status=status, node=types.SimpleNamespace(name=node),
-        instance=types.SimpleNamespace(name=instance), port=port,
+        instance=types.SimpleNamespace(name=instance), port=bot_port,
+        settings={"port": port},
         current_mission=mission_obj, players={p.ucid: p for p in players}, is_remote=False)
 
 
@@ -179,28 +184,30 @@ async def test_a_staff_role_sees_the_page_and_a_role_without_it_gets_403(config_
             "a role the page does not name must be refused by the gate"
 
  # the nav that role receives: computed with the same predicate the gate uses
-    assert dashboard_page.nav_groups(registrar, {"GameMaster"}, current="/") == []
-    links = [link for group in dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
-             for link in group["links"]]
- # the main menu is the nine items (Dashboard, Servers, Nodes, Statistics, Players, Music, Bans,
- # Presets, Settings), in registration order. Enumerated rather than counted: a nav that quietly
- # LOST an entry would pass a length check.
-    # THE RAIL'S OWN ORDER: group by group (Operations, Media, Cluster, Data, Administration), and
-    # within a group the order the shell registers the pages in.
+    empty = dashboard_page.nav_groups(registrar, {"GameMaster"}, current="/")
+    assert empty["pinned"] == [] and empty["groups"] == []
+    rail = dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
+    links = rail["pinned"] + [link for group in rail["groups"] for link in group["links"]]
+ # the main menu is the entries this installation offers, in DRAW order: the two ungrouped ones first
+ # (Dashboard, Statistics), then group by group (Control, Setup, Data, Administration) in the order
+ # the shell registers the pages. Enumerated rather than counted: a nav that quietly LOST an entry
+ # would pass a length check. Squadrons is absent because its entry is advertised only while its read
+ # action is registered, and this harness registers the music plugin alone.
     assert [link["url"] for link in links] == [
-        dashboard_page.DASHBOARD_PATH, "/fleet", "/players", "/bans",
-        "/music", "/nodes", "/audit", "/statistics", "/presets", "/access", "/settings",
-        "/settings/site"]
-    assert [link["active"] for link in links] == [True] + [False] * 11, \
+        dashboard_page.DASHBOARD_PATH, "/statistics",
+        "/nodes", "/fleet", "/players", "/bans",
+        settings_page.SETTINGS_MAIN_PATH, "/settings", "/settings/site", "/presets", "/music",
+        "/access", "/audit"]
+    assert [link["active"] for link in links] == [True] + [False] * 12, \
         "the rail marks the page in force and leaves every sibling unmarked"
     assert "/logs" not in [link["url"] for link in links], \
         "the Logs page must have no menu entry (the log lives on the dashboard)"
 
  # and a role that may open the dashboard (DCS Admin) is still offered no Logs entry — the same
  # predicate, so the sidebar cannot advertise a door the gate refuses.
-    dcs_admin = [link["url"] for group in
-                 dashboard_page.nav_groups(registrar, {"DCS Admin"}, current="/")
-                 for link in group["links"]]
+    dcs_rail = dashboard_page.nav_groups(registrar, {"DCS Admin"}, current="/")
+    dcs_admin = ([link["url"] for link in dcs_rail["pinned"]]
+                 + [link["url"] for group in dcs_rail["groups"] for link in group["links"]])
     assert "/logs" not in dcs_admin and dashboard_page.DASHBOARD_PATH in dcs_admin
 
 

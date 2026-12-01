@@ -61,6 +61,7 @@ from core.utils.presets import (CONFIG_LABEL, PRESET_DIR, PRESET_FILE_GLOB, PRES
 
 from .. import (config_hints, dcs_clouds, dcs_halo, dcs_install, i18n, mount, permissions, session,
                 weather_fields)
+from ..notices import store_notice
 from ..registry import NavItem
 from . import actions as actions_page
 from . import dashboard as dashboard_page
@@ -4298,11 +4299,7 @@ def add_routes(router: APIRouter) -> APIRouter:
 
     def _presets_notice(request: Request, message: str, *, ok: bool, applies: str = "") -> None:
         """Store the one-shot notice of this write — the console's OWN wording, translated at render."""
-        request.session[actions_page.NOTICE_KEY] = {
-            "message": message, "ok": ok, "audit": "", "audit_warning": False,
-            "action": PRESETS_TITLE, "revert": "", "revert_omitted": "",
-            "refusal": True, "applies": applies,
-        }
+        store_notice(request, message, ok=ok, refusal=True, applies=applies, action=PRESETS_TITLE)
 
     def _refuse_write(request: Request, msgid: str, redirect_to: str, **params) -> RedirectResponse:
         """Leave a refusal and go back — NOTHING is written. *msgid* is rendered in the request's language."""

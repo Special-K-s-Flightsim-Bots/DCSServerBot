@@ -113,7 +113,7 @@ def test_nav_item_with_an_unknown_capability_is_refused(shell_app):
     _app, registrar = shell_app
     with pytest.raises(Exception) as excinfo:
         registrar.register_pages("probe", simple_router("/probe/one"),
-                                 nav=[NavItem("Probe", "/probe/one", "nope", "Operations", "grid")],
+                                 nav=[NavItem("Probe", "/probe/one", "nope", "Control", "grid")],
                                  capabilities={"/probe/one": permissions.PUBLIC})
     assert "unknown capability" in str(excinfo.value)
 

@@ -224,6 +224,40 @@ def test_the_main_path_constant_is_the_generic_file_url():
     assert settings_page.SETTINGS_MAIN_PATH == "/settings/main/main"
 
 
+# ------------------------------------------------- 5b. the split: Main is its own rail entry
+
+def test_the_area_declares_main_and_the_landing_as_two_setup_entries():
+    """The two entries are declared side by side, under one heading, so neither can drift."""
+    items = {item.url: item for item in settings_page.nav_items()}
+    main = items[settings_page.SETTINGS_MAIN_PATH]
+    landing = items[settings_page.SETTINGS_PATH]
+    assert (main.label, main.group) == ("Main", "Setup")
+    assert (landing.label, landing.group) == ("Plugins & Services", "Setup")
+    # two entries in one heading never share a drawing
+    assert main.glyph and landing.glyph and main.glyph != landing.glyph
+
+
+@pytest.mark.asyncio
+async def test_the_landing_lists_plugins_and_services_and_offers_no_main_tile(landing_dir):
+    """The install's own file is its OWN entry now: no Main tile, no cogwheel to it, no title."""
+    app, _ = _app(landing_dir)
+    async with asgi_client(app) as client:
+        await _login(client, "staff")
+        page = await _landing(client)
+    assert "<h1>Plugins &amp; Services</h1>" in page or "<h1>Plugins & Services</h1>" in page
+    assert 'class="st-tile plugin' in page and 'class="st-tile service' in page
+    # EVERY tile in the grid is a plugin or a service tile — no third kind, no Main card
+    assert page.count('class="st-tile ') == (page.count('class="st-tile plugin')
+                                            + page.count('class="st-tile service'))
+    # the removed card: its heading, its body sentence and its own card shell
+    assert "This install" not in page
+    assert "guild, database, logging" not in page
+    assert 'class="st-core"' not in page
+    # its lead describes plugins and services only
+    assert "plugin" in settings_page.SETTINGS_TILES_LEAD.lower()
+    assert "extension" not in settings_page.SETTINGS_TILES_LEAD.lower()
+
+
 # ----------------------------------------------------------------------- 6. the capability gate
 
 @pytest.mark.asyncio

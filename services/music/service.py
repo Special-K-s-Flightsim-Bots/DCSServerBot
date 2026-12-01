@@ -8,7 +8,7 @@ import sys
 import time
 
 from core import ServiceRegistry, Service, Server, Node, UploadStatus, proxy
-from core.utils import resolve_within
+from core.utils import disk_usage, resolve_within
 from services.servicebus import ServiceBus
 
 from .radios import Mode, Radio, write_radio_config
@@ -36,7 +36,9 @@ __all__ = [
     "TRACK_FOLDER_MISSING",
     "TRACK_EXISTS",
     "TRACK_WRITE_ERROR",
+    "TRACK_NO_SPACE",
     "TRACK_NO_ROOT",
+    "TRACK_UPLOAD_MARGIN_BYTES",
     "library_key",
     "music_path",
     "music_file",
@@ -70,7 +72,14 @@ TRACK_FOLDER_INVALID = "invalid-folder"  # the folder is not one inside the musi
 TRACK_FOLDER_MISSING = "folder-missing"  # the folder does not exist on this node
 TRACK_EXISTS = "exists"                 # the folder already holds a file of that name
 TRACK_WRITE_ERROR = "write-error"       # the writer could not put the bytes on the disk
+#: the destination drive cannot hold the track plus its headroom. The value READS as the operator's
+#: sentence because a caller that does not know this token renders it in place of the reason.
+TRACK_NO_SPACE = "no free space on the destination drive"
 TRACK_NO_ROOT = "no-music-dir"          # this node's config states no music directory
+
+#: Bytes that must still be free on the music directory's drive after a track lands, so a write that
+#: fills the drive exactly does not leave the library's own scan and temp files without room. 8 MiB.
+TRACK_UPLOAD_MARGIN_BYTES = 8 * 1024 * 1024
 
 
 #: The characters a LEAF name may never carry. The C0 controls and DEL (a NUL, a line break or a
@@ -85,6 +94,17 @@ REFUSED_NAME_CHARS: tuple[str, ...] = (tuple(chr(code) for code in range(0x20)) 
 def _text(value) -> str:
     """*value* as a stripped string."""
     return str(value or "").strip()
+
+
+def _public_drive(label) -> str:
+    """A drive label as it may cross the wire: a WINDOWS one, never a POSIX mount point.
+
+    A mount point is an absolute path on the node, and the library payload carries none of those.
+    """
+    text = str(label or "")
+    if text.startswith(("\\\\", "//")):
+        return text
+    return "" if os.path.isabs(text) else text
 
 
 def music_path(value, root: str | None = None) -> str | None:
@@ -392,10 +412,52 @@ class MusicService(Service):
         """The music folder tree of ``node``, with the tags of every audio file below it.
 
         Runs on the node that holds the disk: the walk and the tag reads are local filesystem work,
-        so only plain data crosses the wire. Cached per music directory (see :meth:`_library`).
+        so only plain data crosses the wire. The TREE is cached per music directory (see
+        :meth:`_library`); ``disk`` — ``{drive, free, total}`` of the music directory's own drive —
+        is measured on EVERY call, because free space is a fact of the moment and a cached figure
+        would promise room there is none of. ``None`` when the drive cannot be measured.
         """
         payload, _index = self._library(refresh)
-        return payload
+        return {**payload, "disk": self._disk_figure()}
+
+    def _disk_figure(self) -> dict | None:
+        """``{"drive", "free", "total"}`` for this node's music directory, or ``None``.
+
+        ``drive`` is a WINDOWS label (``D:``, a UNC share) or EMPTY: a POSIX mount point is an
+        absolute path on the node, and this payload carries none — the figure crosses the wire
+        without telling a caller where on the node's filesystem the music directory sits.
+        """
+        try:
+            root = self._music_root()
+        except Exception:                       # noqa: BLE001 - no root is no figure
+            return None
+        if not root:
+            return None
+        figure = disk_usage(root)
+        if figure is not None:
+            figure["drive"] = _public_drive(figure["drive"])
+        return figure
+
+    async def _staged_size(self, row_id) -> int | None:
+        """The byte length of the staged ``files`` row *row_id*, or ``None`` when unreadable.
+
+        The row is the ONLY statement of how big the incoming track is before it is on the disk, so
+        the space check reads it here. A row this process cannot read (no pool, no row) answers
+        ``None`` and the check is skipped — the disk itself still refuses a write it cannot take.
+        """
+        try:
+            if self.apool is None:
+                return None
+            async with self.apool.connection() as conn:
+                cursor = await conn.execute("SELECT length(data) FROM files WHERE id = %s",
+                                            (row_id,))
+                row = await cursor.fetchone()
+        except Exception:                       # noqa: BLE001 - an unreadable row is no figure
+            self.log.debug("Music: the staged row %s could not be measured.", row_id, exc_info=True)
+            return None
+        if not row or row[0] is None:
+            return None
+        return int(row[0])
 
     @proxy
     async def save_track(self, node: Node, folder: str, name: str, source: int) -> dict:
@@ -408,10 +470,11 @@ class MusicService(Service):
         Refused BEFORE anything is written: a name that is not one leaf, an extension the library
         does not offer, a folder that is not inside the music directory (judged on its RESOLVED path,
         so a symbolic link or a junction out of the library is refused) or does not exist on this
-        node, and a name the folder already holds. The occupied name is refused twice on purpose: the
-        check here is the early answer, and the writer's EXCLUSIVE CREATE is what makes it true for two
-        uploads that arrive together. A successful write bumps the library's scan generation, so the
-        track is in the next read without a rescan.
+        node, a name the folder already holds, and a destination drive whose free space cannot hold
+        the staged row's bytes plus :data:`TRACK_UPLOAD_MARGIN_BYTES`. The occupied name is refused
+        twice on purpose: the check here is the early answer, and the writer's EXCLUSIVE CREATE is
+        what makes it true for two uploads that arrive together. A successful write bumps the
+        library's scan generation, so the track is in the next read without a rescan.
         """
         leaf = upload_leaf(name)
         if leaf is None:
@@ -430,6 +493,15 @@ class MusicService(Service):
             return {"status": TRACK_FOLDER_MISSING, "name": leaf, "folder": relative or _text(folder)}
         if os.path.exists(target):
             return {"status": TRACK_EXISTS, "name": leaf, "folder": relative, "track": track}
+        # THE PRE-WRITE SPACE GATE: the staged row states the track's size before a byte is written,
+        # so a drive that cannot hold it plus its headroom refuses HERE — no partial file, no write
+        # the disk cannot finish.
+        size = await self._staged_size(source)
+        if size is not None:
+            figure = disk_usage(os.path.dirname(target))
+            if figure and size + TRACK_UPLOAD_MARGIN_BYTES > int(figure["free"]):
+                return {"status": TRACK_NO_SPACE, "name": leaf, "folder": relative, "track": track,
+                        "size": size, "drive": figure["drive"], "free": figure["free"]}
         try:
             outcome = await self.node.write_file(target, source)
         except FileExistsError:

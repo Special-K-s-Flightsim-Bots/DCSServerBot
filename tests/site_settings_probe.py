@@ -38,6 +38,15 @@ import time
 LINK_LABEL = "Imprint"
 LINK_HREF = "/imprint"
 
+#: how long one press is given before its effect is read back. The paint itself is synchronous;
+#: this is only the slack around the click round trip.
+PRESS_SETTLE_MS = 150
+
+#: the card script's own debounce before it stores the draft (``DEBOUNCE_MS`` in
+#: ``static/site-config.js``). Restated here because this probe reads no project module; the pin in
+#: ``test_webui_site_palette_paint.py`` compares the two values, so a change in the script reds.
+DRAFT_DEBOUNCE_MS = 400
+
 #: the community name the ``bind`` phase types: the design's own example.
 TYPED_NAME = "5th Guards"
 
@@ -59,6 +68,10 @@ CLOSED_SETS = {
     "nav": '[data-sc-set="nav"]',
     "tiles": '[data-sc-set="tiles"]',
 }
+
+#: the nav row the reorder probe drags: the LAST entry the site offers unasked, so the drag moves a
+#: ticked row (an unticked one posts nothing) and puts it where the counter repaints.
+DRAG_ID = "servers"
 
 
 def _sign_in(page, base: str, user: str, password: str) -> None:
@@ -226,7 +239,7 @@ def _drag_row(page, card, selector: str, source: int, target: int) -> None:
 
 
 def _reorder(page, site: str) -> dict:
-    """Drag the squadrons row above the first row, then Alt+Down on the focused grip — then Save
+    """Drag the last default row above the first row, then Alt+Down on the focused grip — then Save
     and read the order back.
 
     A LOCAL reorder posts nothing: the rows live in the card's form, so the DOM order after the move
@@ -253,7 +266,7 @@ def _reorder(page, site: str) -> dict:
         return {
             "ids": _row_ids(card, selector),
             "ord": _ord_numbers(card, selector),
-            "ord_squadrons": _ord_shot(card, selector, "squadrons"),
+            "ord_dragged": _ord_shot(card, selector, DRAG_ID),
             "posted": card.locator(f'input[name="f.sites.{site}.nav"]:checked').evaluate_all(
                 "nodes => nodes.map((n) => n.value)"),
             "status": card.locator("[data-reorder-status]").count(),
@@ -262,7 +275,7 @@ def _reorder(page, site: str) -> dict:
 
     report = {"before": state()}
     # the row the pins name by id, wherever the site's own order has put it
-    _drag_row(page, card, selector, _row_ids(card, selector).index("squadrons"), 0)
+    _drag_row(page, card, selector, _row_ids(card, selector).index(DRAG_ID), 0)
     report["after_drag"] = state()
 
     grip = card.locator(f"{selector} [data-reorder-row]").first.locator("[data-reorder-handle]").first
@@ -1551,11 +1564,16 @@ def _palette_paint(page, site: str) -> dict:
         # the tile is the label the operator presses: the radio under it is drawn as the card
         tile.scroll_into_view_if_needed()
         tile.click()
-        page.wait_for_timeout(150)
+        page.wait_for_timeout(PRESS_SETTLE_MS)
         report["presets"].append({
             "value": radio.get_attribute("value") or "", "payload": payload,
             "after": _frame_tokens(card, ["--ground", "--panel", "--brass", "--fg"])})
-    # nothing the presses did reached the server: Save is still the only write
+    # What the presses asked the server for, read AFTER the script's own debounce has had its say:
+    # a press stores the card's draft by design, and the debounce is what decides WHEN. Reading the
+    # list the instant the last click returns answers whichever part of it happened to land inside
+    # the clicks — on a fast host nothing, on a slow one the previous press's draft — so the window
+    # is settled first and the answer is the same everywhere.
+    page.wait_for_timeout(PRESS_SETTLE_MS + DRAFT_DEBOUNCE_MS)
     report["press_requests"] = list(requests)
     report["sheet"] = _type_sheet(page, card)
     return report

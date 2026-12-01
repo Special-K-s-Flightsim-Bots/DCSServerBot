@@ -24,14 +24,19 @@ from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
 from .. import i18n, site_reads
-from ..site_pages import (ME_PATH, NAV_PATHS, SEARCH_PATH, identity, player_url, pool,
+from ..site_pages import (ME_AAR_PATH, ME_PATH, NAV_PATHS, SEARCH_PATH, identity, page_offered,
+                          player_url, pool,
                           render_site_page, resolve_site, sign_in_href, sign_out_context, site_url)
+
+
+from . import site_carrier
 from .site_overview import bars_chart
-from .site_player import (DAY_MONTH, MONTH_YEAR, airframes, count, discipline, hours, last_flown,
-                          ratio, rating_view, recent, sentence, servers, sortie_count, sortie_note)
+from .site_player import (DAY_MONTH, MONTH_YEAR, _record, airframes, count, discipline, hours,
+                          last_flown, ratio, rating_view, recent, sentence, servers, sortie_count,
+                          sortie_note)
 
 __all__ = [
     "NAV_ID",
@@ -41,8 +46,10 @@ __all__ = [
     "readouts",
     "campaigns",
     "period_switch",
+    "standing_view",
     "progress_view",
     "view",
+    "carrier_section",
     "anonymous",
     "add_route",
 ]
@@ -244,6 +251,81 @@ def _percent(value: Any, total: Any) -> str:
 
 # --------------------------------------------------------------------------------- the model
 
+def _band_edges(size: int) -> dict[str, int]:
+    """The last place that still holds each band a cohort of *size* can have.
+
+    ``top10`` is an absolute place, so a cohort smaller than :data:`site_reads.STANDING_BANDS`'
+    minimum never gets one — the card must not name a target that cannot exist. The shares are
+    rounded UP (``ceil``), so the pilot exactly on a boundary holds the better band.
+    """
+    edges: dict[str, int] = {}
+    for key, share, minimum in site_reads.STANDING_BANDS:
+        if size < minimum:
+            continue
+        if share is None:
+            edges[key] = 10
+        elif share == 0.25:
+            edges[key] = (size + 3) // 4
+        else:
+            edges[key] = (size + 1) // 2
+    return edges
+
+
+def _band_sentence(key: str) -> str:
+    """The sentence the card prints for the band a pilot holds. Literals, so the extractor sees them."""
+    if key == "top10":
+        return i18n._("You are in the top 10.")
+    if key == "quarter":
+        return i18n._("You are in the best quartile.")
+    return i18n._("You are in the better half.")
+
+
+def standing_view(standing: dict | None) -> dict | None:
+    """The standing card's model: the pilot's place, the band they hold, and the NEXT reachable step.
+
+    The target is always the nearest band the pilot has NOT reached — never a fixed top 3, which
+    says nothing to somebody on place 1,500. A band the cohort is too small to have is not offered
+    at all, so a twelve-pilot site never tells anyone to reach the top 10; a pilot who holds the
+    highest band the site can give is pointed at the place above instead.
+    """
+    if not standing:
+        return None
+    size = int(standing.get("size") or 0)
+    place = standing.get("place")
+    floor = int(standing.get("floor") or 0)
+    sorties = int(standing.get("sorties") or 0)
+    if not place:
+        return {
+            "size": count(size),
+            "place": None,
+            "value": None,
+            "band": None,
+            "goal": None,
+            "unranked": _record(i18n._("Flights needed: {count} of {floor}."),
+                                count=count(max(floor - sorties, 0)), floor=count(floor)),
+        }
+    edges = _band_edges(size)
+    held = [key for key in ("half", "quarter", "top10")
+            if key in edges and place <= edges[key]]
+    goal_key = next((key for key in ("half", "quarter", "top10")
+                     if key in edges and place > edges[key]), None)
+    if goal_key is not None:
+        target = edges[goal_key]
+    elif place > 1:
+        target = place - 1
+    else:
+        target = None
+    return {
+        "size": count(size),
+        "place": f"#{count(place)}",
+        "value": f"{float(standing.get('value') or 0):.2f}",
+        "band": _band_sentence(held[-1]) if held else None,
+        "goal": (None if target is None
+                 else _record(i18n._("Next step: place {target}."), target=f"#{count(target)}")),
+        "unranked": None,
+    }
+
+
 def view(resolved: Any, who: Any, stats: dict, href: str = "") -> dict:
     """The page's whole signed-in model from the read's own answer — pure, so a test can pin it."""
     found = bool(stats.get("found"))
@@ -260,6 +342,9 @@ def view(resolved: Any, who: Any, stats: dict, href: str = "") -> dict:
         "discipline": discipline(totals),
         "rating": rating_view(stats.get("rating")),
         "progress": progress,
+        "standing": standing_view(stats.get("standing")),
+        # the AAR is built from the event stream, so the link exists only where that stream does
+        "aar_href": site_url(resolved, ME_AAR_PATH) if progress else None,
         "periods": period_switch(href or site_url(resolved, ME_PATH),
                                  (stats.get("progress") or {}).get("period")
                                  or DEFAULT_PROGRESS_PERIOD),
@@ -271,6 +356,88 @@ def view(resolved: Any, who: Any, stats: dict, href: str = "") -> dict:
         "search_href": site_url(resolved, SEARCH_PATH),
         "leaderboard_href": site_url(resolved, NAV_PATHS["leaderboard"]),
     }
+
+
+#: The most pass pages a request may name. A record of more than half a million passes does not
+#: exist, so a larger number is read as this one and then clamped to the record's own last page.
+CARRIER_PAGE_CEILING = 10_000
+
+
+def _page_number(value: Any) -> int:
+    """The pass page an address names: a positive whole number, else the first page.
+
+    A value that is not a whole number, a zero and a negative number all mean page 1 — this site
+    parses its query values forgivingly by house rule, so a hand-edited address renders the page
+    instead of answering a refusal. The ceiling keeps an absurd number off the statement's OFFSET.
+    """
+    try:
+        number = int(str(value if value is not None else "").strip())
+    except (TypeError, ValueError):
+        return 1
+    return min(number, CARRIER_PAGE_CEILING) if number > 0 else 1
+
+
+def _page_offset(page: int) -> int:
+    """The row offset of pass page *page*, counting from 1."""
+    return max(page - 1, 0) * site_reads.CARRIER_TRAP_PAGE_SIZE
+
+
+def _last_page(answer: dict) -> int:
+    """The last pass page a record has: its trap count at the read's own page size, at least one."""
+    total = int((answer.get("totals") or {}).get("traps") or 0)
+    size = site_reads.CARRIER_TRAP_PAGE_SIZE
+    return max((total + size - 1) // size, 1)
+
+
+def _own_ucids(stats: dict) -> list[str]:
+    """The UCIDs the request's identity owns, off the answer the page already read."""
+    return [str(entry.get("ucid")) for entry in (stats.get("ucids") or ()) if entry.get("ucid")]
+
+
+async def carrier_section(resolved: Any, db: Any, page: Any = 1,
+                          ucids: list[str] | None = None) -> dict | None:
+    """The viewer's own Carrier section, or ``None`` when this database carries no carrier data.
+
+    THE PROBE IS THE GATE, and it is the same ``to_regclass`` check every plugin-gated read uses: a
+    community without the GreenieBoard plugin sees its own page unchanged — no heading, no empty
+    list, no sentence about carrier data; and an installation that does not LOAD the plugin draws no
+    section either, even when an earlier install left the table behind. The site's ``pages.carrier``
+    switch is NOT consulted here: a site that hides the board can still show its pilots the passes
+    they flew.
+
+    A viewer whose Discord link owns no pilot here, or one who has not trapped yet, gets the section
+    with its own empty sentence — the plugin is active, so the page says so instead of hiding a band
+    the reader is looking for.
+
+    *ucids* is the identity the page already resolved for this request (``my_statistics``' answer),
+    so a signed-in visitor's own page does not look the same pilots up twice; the probe rides on the
+    record read, which answers ``None`` only when the table is absent. One connection in the
+    ordinary case.
+
+    *page* is the ``?carrier_page=`` value as the address typed it: anything that is not a positive
+    whole number means page 1, and a page past the record's last one answers the last one — the page
+    renders, never a refusal.
+    """
+    if db is None or not page_offered("carrier"):
+        # no pool, or no GreenieBoard plugin on this installation: there is no pass to show, and the
+        # table a previous install left behind is not evidence that a page should be drawn
+        return None
+    wanted = _page_number(page)
+    owners = [str(entry) for entry in (ucids or ()) if str(entry or "").strip()]
+    if not owners:
+        # nobody of this visitor's on the site: the band is drawn only where the plugin's table is,
+        # and it holds no pass either way
+        if not await site_reads.carrier_available(resolved, db):
+            return None
+        return site_carrier.section({}, resolved, page=wanted)
+    answer = await site_reads.carrier_record(resolved, db, owners, offset=_page_offset(wanted))
+    if answer is None:
+        return None
+    last = _last_page(answer)
+    if wanted > last:
+        wanted = last
+        answer = await site_reads.carrier_record(resolved, db, owners, offset=_page_offset(wanted))
+    return site_carrier.section(answer, resolved, page=wanted)
 
 
 def anonymous(resolved: Any, href: str | None) -> dict:
@@ -297,7 +464,8 @@ def add_route(router: APIRouter, site: Any) -> str:
     """Serve the viewer's own statistics at ``<site>/me`` and return the registered path."""
     path = site_url(site, ME_PATH)
 
-    async def site_me(request: Request, next: str = "", period: str = "") -> HTMLResponse:
+    async def site_me(request: Request, next: str = "", period: str = "",
+                      carrier_page: str = "") -> HTMLResponse:
         resolved = resolve_site(request, site)
         # ONE identity read for the whole request: the shell's chip and this page's model are the
         # same answer, so a visitor cannot be signed in for the chip and anonymous for the figures
@@ -309,14 +477,78 @@ def add_route(router: APIRouter, site: Any) -> str:
         db = pool()
         if db is None:
             model = _unavailable(resolved, who)
+            model["carrier"] = None
         else:
             stats = await site_reads.my_statistics(resolved, db, getattr(who, "subject", ""),
                                                    _period(period))
             model = view(resolved, who, stats, path)
+            # the identity's UCIDs are already in this answer, so the carrier band does not look
+            # the same pilots up a second time
+            model["carrier"] = await carrier_section(resolved, db, page=carrier_page,
+                                                     ucids=_own_ucids(stats))
         model["sign_out"] = sign_out_context(request)
         return render_site_page(request, site, TEMPLATE, resolved=resolved, who=who,
                                 model=model)
 
     router.add_api_route(path, site_me, methods=["GET"], response_class=HTMLResponse,
                          name=f"site-me-{site.key}")
+    return path
+
+
+def _bot() -> Any:
+    """The bot this process serves, or ``None``: the AAR builder needs its pool, log and proxy."""
+    try:
+        from core.services.registry import ServiceRegistry
+        from services.bot.service import BotService
+
+        return getattr(ServiceRegistry.get(BotService), "bot", None)
+    except Exception:  # noqa: BLE001 - no bus, no bot: the route answers its 503 sentence
+        return None
+
+
+def aar_route(router: APIRouter, site: Any) -> str:
+    """Serve the signed-in viewer's After Action Report at ``<site>/me/aar`` and return its path.
+
+    The report is the bot's own — ``plugins.missionstats.reports.AAR``, the same builder ``/aar``
+    answers with in Discord — so the download and the slash command cannot disagree about what a
+    sortie is. The route is ``public`` like the page that links it (``site_pages`` declares it), and
+    it refuses with the sign-in redirect rather than a figure for an anonymous request: the report is
+    the pilot's own, and there is nobody to build it for.
+
+    ``?period=`` is the page's own vocabulary, resolved by :func:`_period`; anything else is the
+    page's default. A missing events table, an unlinked identity or a period with no flight answers
+    a plain 404 sentence, never an empty PDF.
+    """
+    path = site_url(site, ME_AAR_PATH)
+
+    async def site_me_aar(request: Request, period: str = "") -> Response:
+        resolved = resolve_site(request, site)
+        who = identity(request)
+        if who is None:
+            return RedirectResponse(sign_in_href(request, resolved, ""), status_code=307)
+        db, bot = pool(), _bot()
+        if db is None or bot is None:
+            return PlainTextResponse(i18n._("The report is not available yet."), status_code=503)
+        ucids = await site_reads.my_ucids(resolved, db, getattr(who, "subject", ""))
+        if not ucids:
+            return PlainTextResponse(i18n._("No record on these servers."), status_code=404)
+        try:
+            from plugins.missionstats.reports import AAR
+            from plugins.userstats.filter import MissionStatisticsFilter
+        except ImportError:  # the plugin that owns the report is not installed here
+            return PlainTextResponse(i18n._("The report is not available yet."), status_code=503)
+
+        report = AAR(bot, ucids[0], _shown_name(who) or "", MissionStatisticsFilter(_period(period)))
+        file = await report.render()
+        if file is None:
+            return PlainTextResponse(i18n._("No flight is recorded in this period."), status_code=404)
+        try:
+            data = file.fp.read()
+        finally:
+            file.fp.close()
+        return Response(content=data, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{file.filename}"'})
+
+    router.add_api_route(path, site_me_aar, methods=["GET"], response_class=Response,
+                         name=f"site-me-aar-{site.key}")
     return path

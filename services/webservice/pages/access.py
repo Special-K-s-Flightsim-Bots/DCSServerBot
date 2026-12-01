@@ -77,6 +77,7 @@ from core.utils import configwrite
 
 from .. import i18n, mount, permissions, session
 from ..auth import local as local_auth
+from ..notices import store_notice
 from ..registry import NavItem
 from . import actions as actions_page
 from . import dashboard as dashboard_page
@@ -136,13 +137,14 @@ NAV_GROUP_LABEL = i18n._("Administration")
 #: groups (:data:`services.webservice.registry.NAV_GROUPS`), in the sidebar's order. A page capability
 #: lands in the group its nav item declares — pinned by
 #: ``tests/test_webui_access_matrix.py`` — and a write or tab capability lands with the page it is
-#: reached from. A capability the table does not name still renders, under :data:`OTHER_GROUP`, so a
-#: page added later is visible instead of silently missing; the same test pins that every declared
-#: capability has a group AND a one-line description here.
+#: reached from. A capability behind a PINNED nav entry (drawn above every heading) sits with the
+#: pages it operates, because it names no heading itself. A capability the table does not name still
+#: renders, under :data:`OTHER_GROUP`, so a page added later is visible instead of silently missing;
+#: the same test pins that every declared capability has a group AND a one-line description here.
 OTHER_GROUP = i18n._("Other")
 
 GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    (i18n._("Operations"), (
+    (i18n._("Control"), (
         "dashboard.view", "servers.view",
         "servers.startup", "servers.start", "servers.stop", "servers.restart", "servers.shutdown",
         "servers.maintenance", "servers.clear_maintenance", "servers.message", "servers.add",
@@ -154,21 +156,21 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "players.view", "players.kick", "players.mute", "players.ban", "players.edit_ban",
         "players.unban", "players.watch", "players.punish", "players.message", "players.screenshot",
         "bans.view",
-    )),
-    (i18n._("Media"), (
-        "music.view", "music.write", "music.upload", "music.control",
-    )),
-    (i18n._("Cluster"), (
         "nodes.view", "nodes.online", "nodes.offline", "nodes.restart", "nodes.shutdown",
         "nodes.upgrade", "nodes.dcs_update", "nodes.settings", "instances.view",
-        "mods.view", "mods.manage", "audit.view",
+        "mods.view", "mods.manage",
+        "squadrons.view", "squadrons.write",
+    )),
+    (i18n._("Setup"), (
+        "settings.view", "settings.write", "settings.file.view", "settings.file.write",
+        "site.view", "site.write", "site.structure", "site.expert", "site.passwords",
     )),
     (i18n._("Data"), (
         "statistics.view", "logs.view", "presets.view", "presets.write",
+        "music.view", "music.write", "music.upload", "music.control",
     )),
     (i18n._("Administration"), (
-        "settings.view", "settings.write", "settings.file.view", "settings.file.write",
-        "site.view", "site.write", "site.structure", "site.expert", "site.passwords",
+        "audit.view",
         CAPABILITY_VIEW, CAPABILITY_WRITE,
     )),
 )
@@ -245,6 +247,8 @@ DESCRIPTIONS: dict[str, str] = {
     "settings.file.write": i18n._("edit the global configuration files"),
     "presets.view": i18n._("the MizEdit presets"),
     "presets.write": i18n._("edit the MizEdit presets"),
+    "squadrons.view": i18n._("the squadron list and its command posts"),
+    "squadrons.write": i18n._("create a squadron and set its CO, its XO and its lock"),
     CAPABILITY_VIEW: i18n._("this page"),
     CAPABILITY_WRITE: i18n._("changes on this page"),
 }
@@ -975,19 +979,8 @@ def _refusal_fragment(refusal: permissions.OverrideRefusal) -> str:
 
 def _notice(request: Request, message: str, *, ok: bool, refusal: bool = False,
             audit: str = "") -> None:
-    """Store the one-shot notice of this save, in the shape ``pages/actions.pop_notice`` validates."""
-    from core.actions import AUDIT_NOT_RECORDED
-
-    text = _text(message)
-    if len(text) > actions_page.NOTICE_MAX_CHARS:
-        text = text[:actions_page.NOTICE_MAX_CHARS - 1] + "…"
-    try:
-        request.session[actions_page.NOTICE_KEY] = {
-            "message": text, "ok": bool(ok), "audit": audit,
-            "audit_warning": audit == AUDIT_NOT_RECORDED, "action": "",
-            "revert": "", "revert_omitted": "", "refusal": bool(refusal),
-        }
-    except (AssertionError, KeyError):                    # pragma: no cover - a request with no session
+    """Store the one-shot notice of this save — the console's ONE shape (:func:`notices.store_notice`)."""
+    if not store_notice(request, _text(message), ok=ok, refusal=refusal, audit=audit):
         log.debug("Access page: no session to carry a notice.")
 
 

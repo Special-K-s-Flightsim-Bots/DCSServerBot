@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS squadrons (
     role BIGINT NULL,
     co_ucid TEXT NULL REFERENCES players(ucid) ON UPDATE CASCADE ON DELETE SET NULL,
     xo_ucid TEXT NULL REFERENCES players(ucid) ON UPDATE CASCADE ON DELETE SET NULL,
-    image_url TEXT NULL,
+    image_url TEXT NOT NULL DEFAULT '',
     channel BIGINT NULL,
     locked BOOLEAN NOT NULL DEFAULT FALSE
 );
@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS squadron_members (
     FOREIGN KEY (squadron_id) REFERENCES squadrons (id) ON DELETE CASCADE,
     FOREIGN KEY (player_ucid) REFERENCES players (ucid) ON UPDATE CASCADE ON DELETE CASCADE
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_squadron_members ON squadron_members (player_ucid);
+CREATE INDEX IF NOT EXISTS idx_squadron_members_player ON squadron_members (player_ucid);
 CREATE OR REPLACE FUNCTION clear_co_xo_on_member_delete()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -73,6 +73,24 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_clear_co_xo AFTER DELETE ON squadron_members FOR EACH ROW EXECUTE FUNCTION clear_co_xo_on_member_delete();
+CREATE TABLE IF NOT EXISTS squadron_applications (
+    id SERIAL PRIMARY KEY,
+    squadron_id INTEGER NOT NULL REFERENCES squadrons(id) ON DELETE CASCADE,
+    player_ucid TEXT NOT NULL REFERENCES players(ucid) ON UPDATE CASCADE ON DELETE CASCADE,
+    message TEXT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
+    decided_at TIMESTAMP NULL,
+    decided_by_ucid TEXT NULL,
+    decision_note TEXT NULL,
+    decided_via TEXT NULL
+);
+-- one PENDING application per pilot per squadron: a decided row stays as history, so a pilot may
+-- apply again later without the earlier answer vanishing
+CREATE UNIQUE INDEX IF NOT EXISTS idx_squadron_applications_pending
+    ON squadron_applications (squadron_id, player_ucid) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_squadron_applications_inbox
+    ON squadron_applications (squadron_id, status, created_at DESC);
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_statistics AS
     SELECT s.player_ucid, m.server_name, s.slot, s.tail_no, s.side, COUNT(s.slot) AS usage, SUM(s.kills) AS kills,
            SUM(s.pvp) AS pvp, SUM(s.deaths) AS deaths, SUM(s.ejections) AS ejections, SUM(s.crashes) AS crashes,
@@ -127,7 +145,7 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS mv_site_pilot_totals AS
     SELECT g.server_name,
            g.player_ucid,
            SUM(g.playtime) AS playtime,
-           SUM(g.sorties) AS sorties,
+           SUM(g.sessions) AS sessions,
            SUM(g.takeoffs) AS takeoffs,
            SUM(g.landings) AS landings,
            SUM(g.kills) AS kills,
@@ -152,7 +170,7 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS mv_site_pilot_totals AS
                    s.tail_no,
                    ROUND(SUM(EXTRACT(EPOCH FROM (COALESCE(s.hop_off, NOW() AT TIME ZONE 'UTC')
                                                  - s.hop_on)))) AS playtime,
-                   COUNT(*) AS sorties,
+                   COUNT(*) AS sessions,
                    SUM(s.takeoffs) AS takeoffs,
                    SUM(s.landings) AS landings,
                    SUM(s.kills) AS kills,
@@ -195,7 +213,7 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS mv_site_aircraft AS
     SELECT m.server_name,
            s.slot,
            COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(s.hop_off, NOW() AT TIME ZONE 'UTC') - s.hop_on))), 0)::bigint AS playtime,
-           COALESCE(SUM(s.takeoffs), 0)::bigint AS sorties
+           COALESCE(SUM(s.takeoffs), 0)::bigint AS takeoffs
       FROM statistics s JOIN missions m ON s.mission_id = m.id
      GROUP BY 1, 2;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_mv_site_aircraft ON mv_site_aircraft (server_name, slot);

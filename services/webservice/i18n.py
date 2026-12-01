@@ -601,12 +601,16 @@ def site_language_control(request, resolved, language: str) -> dict:
 def _return_path(request) -> str:
     """Where a language switch returns to: a page the console DECLARES, else the site root.
 
-    The value is the CURRENT path, but only when that path is one of the console's own page paths
-    (``registrar.page_paths``) or the sign-in page. That is deliberately narrower than "the path the
-    request carried": a raw path is still a reflection, and the login page must not advertise a door
-    by echoing it (a disabled ``/auth/discord`` is exactly such a path — see the Discord error-page
-    tests). A path the console does not declare therefore resolves to ``/``, which is a page it does.
-    The switch route re-validates the value (``_safe_target``) and never trusts the client's copy.
+    The value is the LONGEST PREFIX of the CURRENT path that is one of the console's own page paths
+    (``registrar.page_paths``) or the sign-in page. A sub-page inherits its declaring page's return
+    (``/squadrons/7/edit`` → ``/squadrons``, ``/players/<ucid>`` → ``/players``), so a language
+    switch on a page the console declares but whose exact path is a sub-route still lands on the
+    console and never on the public site. That is deliberately narrower than "the path the request
+    carried": a raw path is still a reflection, and the login page must not advertise a door by
+    echoing it (a disabled ``/auth/discord`` is exactly such a path — see the Discord error-page
+    tests). A path whose prefixes are all undeclared therefore resolves to ``/``, which is a page it
+    does. The switch route re-validates the value (``_safe_target``) and never trusts the client's
+    copy.
     """
     url = getattr(request, "url", None)
     path = (getattr(url, "path", None) or "/") if url is not None else "/"
@@ -617,7 +621,17 @@ def _return_path(request) -> str:
     from .auth import routes as auth_routes
     allowed: set[str] = set(getattr(registrar, "page_paths", ()) or ())
     allowed.add(auth_routes.LOGIN_PATH)
-    return path if path in allowed else "/"
+    # LONGEST PREFIX on a SEGMENT boundary: a declared page owns its sub-routes, never a sibling
+    # whose path merely starts with the same letters (``/players`` must not answer ``/players-x``).
+    best = ""
+    for candidate in allowed:
+        if not candidate or candidate == "/":
+            continue
+        prefix = candidate.rstrip("/")
+        if path == prefix or path.startswith(prefix + "/"):
+            if len(prefix) > len(best):
+                best = prefix
+    return best or "/"
 
 
 # ------------------------------------------------------------------- the served message map

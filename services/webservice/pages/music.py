@@ -69,6 +69,7 @@ from core.action_results import ActionResult
 from core.actions import ActionContext, action_available, audit_action, call_action, read_action
 
 from .. import i18n, mount, permissions, readmodels, session
+from ..notices import store_notice
 from ..registry import NavItem
 from . import actions as actions_page
 from . import dashboard as dashboard_page
@@ -234,6 +235,8 @@ FACT_TOTAL = i18n._("total %(length)s")
 FACT_MISSING = i18n._("%(count)s file(s) missing on the node")
 FACT_FOLDER = i18n._("%(folder)s · %(count)s track(s)")
 FACT_SELECTED = i18n._("%(count)s selected")
+#: The library card's header tag: what is free on the drive the music directory lives on.
+FACT_DISK = i18n._("%(free)s free of %(total)s")
 
 #: the control words (the glyph carries the drawing, these carry the name)
 OPEN_LABEL = i18n._("Open")
@@ -519,19 +522,8 @@ def _write_context(request: Request) -> ActionContext:
 
 
 def _notice(request: Request, message: str, *, ok: bool, audit: str = "") -> None:
-    """Store the one-shot notice of a write, in the shape ``pages/actions.pop_notice`` validates."""
-    from core.actions import AUDIT_NOT_RECORDED
-
-    text = _text(message)
-    if len(text) > actions_page.NOTICE_MAX_CHARS:
-        text = text[:actions_page.NOTICE_MAX_CHARS - 1] + "…"
-    try:
-        request.session[actions_page.NOTICE_KEY] = {
-            "message": text, "ok": bool(ok), "audit": audit,
-            "audit_warning": audit == AUDIT_NOT_RECORDED, "action": "",
-            "revert": "", "revert_omitted": "", "refusal": False,
-        }
-    except (AssertionError, KeyError):      # pragma: no cover - a request with no session
+    """Store the one-shot notice of a write — the console's ONE shape (:func:`notices.store_notice`)."""
+    if not store_notice(request, _text(message), ok=ok, audit=audit):
         log.debug("Music pages: no session to carry a notice.")
 
 
@@ -1053,6 +1045,51 @@ def _track_rows(tracks: list[dict], *, name: str, request: Request, token: str,
     return rows
 
 
+def _size_text(size) -> str:
+    """A byte count as the console's compact binary string (``1.2 GiB``).
+
+    The SAME units the Missions tab's drive line uses, so one drive cannot read as two sizes in two
+    corners of the console.
+    """
+    try:
+        value = float(size)
+    except (TypeError, ValueError):
+        return ""
+    if value < 0:
+        return ""
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024 or unit == "TiB":
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} TiB"       # pragma: no cover - the loop returns at TiB
+
+
+def _disk_figure(request: Request, figure) -> dict | None:
+    """The library card's free-space tag — its own figure, or ``None`` when there is none to draw.
+
+    *figure* is the ``{drive, free, total}`` the music service measured on the node that holds the
+    disk. ``None`` is answered for an absent or unusable figure, so the header draws no tag instead
+    of an invented one. ``warn`` marks a drive that cannot hold the largest track the console takes.
+    """
+    if not isinstance(figure, dict):
+        return None
+    try:
+        free = int(figure.get("free") or 0)
+        total = int(figure.get("total") or 0)
+    except (TypeError, ValueError):
+        return None
+    if total <= 0:
+        return None
+    return {
+        "drive": _text(figure.get("drive")),
+        "free": free,
+        "total": total,
+        "text": i18n.translate(request, FACT_DISK, free=_size_text(free),
+                              total=_size_text(total)),
+        "warn": free < UPLOAD_MAX_BYTES,
+    }
+
+
 async def _playlist_state(request: Request, name: str, *,
                           refresh: bool = False) -> tuple[dict, bool, str, str]:
     """``(playlist read data, draft, node name, failure)`` for one name."""
@@ -1088,6 +1125,7 @@ async def editor_context(request: Request, playlist: str) -> dict:
     folders: list[dict] = []
     library_message = ""
     library_node = node_name
+    library_disk = None
     if _ready("read_music_library"):
         result = (await _read(request, "read_music_library", node_name=node_name, refresh=refresh)
                   if node_name else
@@ -1097,6 +1135,8 @@ async def editor_context(request: Request, playlist: str) -> dict:
             folders = [folder for folder in (library_data.get("folders") or [])
                        if isinstance(folder, dict)]
             library_node = _text(library_data.get("node")) or node_name
+            # the node measured the drive the music directory lives on; absent when it could not
+            library_disk = library_data.get("disk")
         else:
             library_message = _text(getattr(result, "message", ""))
     else:
@@ -1120,6 +1160,8 @@ async def editor_context(request: Request, playlist: str) -> dict:
     context.update({
         "playlist": _text(data.get("name")) or name,
         "node": library_node,
+        # THE LIBRARY CARD'S HEADER TAG: the free space of the drive the music directory lives on.
+        "library_disk": _disk_figure(request, library_disk),
         "draft": draft,
         "failure": failure,
         "missing": missing,
@@ -1610,12 +1652,12 @@ def nav_items() -> tuple:
 
     The entry is advertised only while the music feature exists in this process: its read action
     (``get_music_radios``) is registered. A website process without the music plugin, or with its
-    service unregistered, therefore offers no Media › Music entry — the page itself stays reachable
+    service unregistered, therefore offers no Data › Music entry — the page itself stays reachable
     and states that the feature is unavailable.
     """
     declare()
     return (NavItem(label=NAV_LABEL, url=MUSIC_PATH, capability=CAPABILITY_VIEW,
-                    group="Media", glyph="note",
+                    group="Data", glyph="note",
                     available=lambda: _ready("get_music_radios")),)
 
 

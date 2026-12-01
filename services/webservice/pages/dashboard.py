@@ -104,18 +104,22 @@ DASHBOARD_TITLE = i18n._("Dashboard")
 DASHBOARD_LEAD = i18n._("Live state of every node, instance and server in the cluster. A server "
                         "row you may operate carries its own controls.")
 NAV_LABEL = i18n._("Dashboard")
-NAV_GROUP = i18n._("Operations")
+#: UNGROUPED on purpose: the dashboard is drawn ABOVE every heading, as the console's own front door
+#: rather than as one entry among the cluster's (see ``registry.NavItem.group``).
+NAV_GROUP = ""
 #: the glyph the page's entry wears, and a name in the nav sprite (``templates/_icons.html``)
 NAV_GLYPH = "grid"
 
 #: rendered in the top bar's breadcrumb (chrome; the page name itself comes from DASHBOARD_TITLE)
 CRUMB_GROUP = i18n._("Cluster")
 
-#: THE PUBLIC SITE'S OWN DOOR, appended to the sidebar while a public site owns the root. The group
-#: heading and its one entry are chrome; ``public_site_href`` decides which installed site it opens.
-PUBLIC_SITE_GROUP = i18n._("Public site")
+#: THE PUBLIC SITE'S OWN DOOR, appended to the sidebar (below every heading, with none of its own)
+#: while a public site owns the root. The entry is chrome; ``public_site_href`` decides which
+#: installed site it opens. Its glyph is the OUTWARD ARROW — a box whose top-right corner is open,
+#: with an arrow leaving it — because the link leaves the console, where the Public site PAGE in
+#: Setup wears `layers`.
 PUBLIC_SITE_LINK = i18n._("Open the public site")
-PUBLIC_SITE_GLYPH = "layers"
+PUBLIC_SITE_GLYPH = "external"
 
 
 def crumb(*chrome: str, target: str | None = None) -> tuple[tuple[str, bool], ...]:
@@ -625,11 +629,31 @@ LOAD_CHART_BOTTOM = 226
 LOAD_MINI_WIDTH = 520
 LOAD_MINI_HEIGHT = 124
 LOAD_MINI_LEFT = 40
-LOAD_MINI_RIGHT = 510
+#: The cards' right edge leaves room for a second axis' words ("10 %"), because a card draws the
+#: same graph as the big chart — the players/CPU card carries a percentage axis too.
+LOAD_MINI_RIGHT = 484
 LOAD_MINI_TOP = 12
 LOAD_MINI_BOTTOM = 102
 LOAD_SPARK_WIDTH = 118
 LOAD_SPARK_HEIGHT = 26
+
+#: THE ONE DRAWING AT TWO SIZES. A card is the big chart drawn smaller and coarser, never a
+#: different picture: the box decides the pixels, the gridline count and the number of time labels,
+#: and nothing else. That is what keeps a pair's colours, scale and shape identical when a reader
+#: enlarges it by picking the card.
+LOAD_BOX_BIG: dict[str, float] = {
+    "width": LOAD_CHART_WIDTH, "height": LOAD_CHART_HEIGHT, "left": LOAD_CHART_LEFT,
+    "right": LOAD_CHART_RIGHT, "top": LOAD_CHART_TOP, "bottom": LOAD_CHART_BOTTOM,
+    "steps": 5, "labels": 12}
+LOAD_BOX_CARD: dict[str, float] = {
+    "width": LOAD_MINI_WIDTH, "height": LOAD_MINI_HEIGHT, "left": LOAD_MINI_LEFT,
+    "right": LOAD_MINI_RIGHT, "top": LOAD_MINI_TOP, "bottom": LOAD_MINI_BOTTOM,
+    "steps": 3, "labels": 8}
+
+#: The hex behind each series colour name: the line, the area under it and the hover dot all read
+#: it from here, so one graph cannot draw its pair in two different blues.
+LOAD_COLOURS: dict[str, str] = {"blue": "#58a6ff", "orange": "#e8a33d", "red": "#f85149",
+                                "green": "#3fb950"}
 
 NO_VALUE = "\u2014"
 
@@ -648,6 +672,16 @@ LOAD_META_NODE = i18n._("{node}, summed \u00b7 last {window} \u00b7 {bucket} buc
 LOAD_META_SERVER = i18n._("{server} \u00b7 last {window} \u00b7 {bucket} buckets")
 LOAD_LEGEND_PLAYERS = i18n._("Players")
 LOAD_LEGEND_CPU = i18n._("CPU %")
+#: Every graph names BOTH its lines, and the name carries the unit — a bare number on an axis with
+#: no word beside it is a figure nobody can read a value off. One string per series, per graph.
+LOAD_LEGEND_FPS = i18n._("FPS")
+LOAD_LEGEND_PING = i18n._("Ping (ms)")
+LOAD_LEGEND_RAM = i18n._("RAM (MB)")
+LOAD_LEGEND_PAGED = i18n._("Paged (MB)")
+LOAD_LEGEND_READ = i18n._("Read (KB/s)")
+LOAD_LEGEND_WRITE = i18n._("Write (KB/s)")
+LOAD_LEGEND_SENT = i18n._("Sent (KB/s)")
+LOAD_LEGEND_RECV = i18n._("Recv (KB/s)")
 LOAD_NOW = i18n._("now")
 
 KPI_PLAYERS = i18n._("Players now")
@@ -674,13 +708,13 @@ STATE_OFFLINE = i18n._("offline")
 MASTER_TAG = i18n._("master")
 
 MINI_FPS = i18n._("FPS / Ping")
-MINI_FPS_META = i18n._("average across instances")
 MINI_MEMORY = i18n._("Memory")
-MINI_MEMORY_META = i18n._("RAM + paged, MB")
 MINI_DISK = i18n._("Disk")
-MINI_DISK_META = i18n._("KB/s read (blue) \u00b7 write (orange)")
 MINI_NETWORK = i18n._("Network")
-MINI_NETWORK_META = i18n._("KB/s sent (blue) \u00b7 recv (green)")
+#: What the four technical graphs show: a mean over the instances that wrote the bucket.
+#: WHAT each line is — and in which unit — is the legend's job, one string per series.
+MINI_FPS_META = MINI_MEMORY_META = MINI_DISK_META = MINI_NETWORK_META = \
+    i18n._("average across instances")
 
 #: The gauges a load row carries, in payload order (the action's own list).
 LOAD_GAUGES = ("players", "cpu", "mem_ram", "mem_paged", "read", "write", "sent", "recv", "fps",
@@ -697,20 +731,30 @@ LOAD_GRAPH_DEFAULT = "players"
 MAX_SCOPE_TOKEN = 256
 
 #: The big chart's graphs, by name: the pair of series each draws and the card words it wears.
-#: ``right`` is a second axis' unit and top — only the players/CPU graph has one, because a player
-#: count and a percentage are not the same quantity; every other graph draws both series on ONE
-#: scale. ``factor`` converts a stored figure into the unit the card states (bytes/s -> KB/s),
-#: exactly as ``load_mini`` does, so the big chart and the mini card cannot disagree.
+#: ``right`` is a second axis' unit and the FLOOR of its top — only the players/CPU graph has one,
+#: because a player count and a percentage are not the same quantity; every other graph draws both
+#: series on ONE scale. The floor keeps a quiet hour (a few percent) legible instead of drawing it
+#: flat against the baseline, and the top follows the data above it: a stored ``cpu`` is
+#: ``100 x logical cores`` for the sample's process, so a busy multi-server reading passes 100 and
+#: a fixed 100 would clamp the line against the top. ``factor`` converts a stored figure into the
+#: unit the card states (bytes/s -> KB/s), exactly as ``load_mini`` does, so the big chart and the
+#: mini card cannot disagree.
+LOAD_GRAPH_CPU_FLOOR = 10.0
 LOAD_GRAPHS: dict[str, dict] = {
-    "players": {"title": LOAD_CARD, "meta": None, "right": ("%", 100.0),
+    "players": {"title": LOAD_CARD, "meta": None, "right": ("%", LOAD_GRAPH_CPU_FLOOR),
+                "legend": (LOAD_LEGEND_PLAYERS, LOAD_LEGEND_CPU),
                 "series": (("players", 1.0), ("cpu", 1.0)), "colours": ("blue", "orange")},
-    "fps": {"title": MINI_FPS, "meta": MINI_FPS_META,
+    "fps": {"title": MINI_FPS, "meta": MINI_FPS_META, "right": ("ms", 0.0),
+            "legend": (LOAD_LEGEND_FPS, LOAD_LEGEND_PING),
             "series": (("fps", 1.0), ("ping", 1.0)), "colours": ("blue", "red")},
     "memory": {"title": MINI_MEMORY, "meta": MINI_MEMORY_META,
+               "legend": (LOAD_LEGEND_RAM, LOAD_LEGEND_PAGED),
                "series": (("mem_ram", 1.0), ("mem_paged", 1.0)), "colours": ("blue", "orange")},
     "disk": {"title": MINI_DISK, "meta": MINI_DISK_META,
+             "legend": (LOAD_LEGEND_READ, LOAD_LEGEND_WRITE),
              "series": (("read", 1.0), ("write", 1.0)), "colours": ("blue", "orange")},
     "network": {"title": MINI_NETWORK, "meta": MINI_NETWORK_META,
+                "legend": (LOAD_LEGEND_SENT, LOAD_LEGEND_RECV),
                 "series": (("sent", 1 / 1024), ("recv", 1 / 1024)), "colours": ("blue", "green")},
 }
 
@@ -918,6 +962,17 @@ def _nice_maximum(values, *, minimum: float = 1.0) -> float:
     return 10 * magnitude
 
 
+def _plot_x(index: int, count: int, *, left: float, right: float) -> float:
+    """The x a value at *index* of *count* is drawn at — one column per bucket, on every line."""
+    return left if count <= 1 else left + (right - left) * index / (count - 1)
+
+
+def _plot_y(number: float, *, top: float, bottom: float, maximum: float) -> float:
+    """The y *number* is drawn at on a scale topping at *maximum* — clamped to the plot's box."""
+    ratio = 0.0 if maximum <= 0 else min(max(number, 0.0), maximum) / maximum
+    return bottom - (bottom - top) * ratio
+
+
 def _segments(values, *, left: float, right: float, top: float, bottom: float,
               maximum: float) -> list[list[tuple[float, float]]]:
     """``values`` as drawn runs — a ``None`` ends a run, so the line shows a gap, not a dip to 0."""
@@ -931,9 +986,8 @@ def _segments(values, *, left: float, right: float, top: float, bottom: float,
                 runs.append(run)
                 run = []
             continue
-        x = left if count <= 1 else left + (right - left) * index / (count - 1)
-        ratio = 0.0 if maximum <= 0 else min(max(number, 0.0), maximum) / maximum
-        run.append((x, bottom - (bottom - top) * ratio))
+        run.append((_plot_x(index, count, left=left, right=right),
+                    _plot_y(number, top=top, bottom=bottom, maximum=maximum)))
     if run:
         runs.append(run)
     return runs
@@ -993,6 +1047,34 @@ def _load_number(value: Any, *, digits: int = 0) -> str:
     return f"{number:,.{digits}f}"
 
 
+#: A 10px monospace figure is about 6.2px wide. The gap is the 7px a label sits outside the plot's
+#: edge PLUS the white space it must keep to the viewBox edge — a label one pixel from the edge is a
+#: label that clips the moment a font renders a hair wider than this estimate.
+AXIS_CHAR = 6.2
+AXIS_GAP = 14.0
+
+
+def _text_pad(labels) -> float:
+    """The pixels a column of axis labels needs: its WIDEST word plus the gap to the plot.
+
+    The margin has to follow the word, not a constant: a network axis reading ``150,000`` is seven
+    characters where ``20`` is two, and a fixed 40px margin cut the leading digit off every figure
+    on that graph — ``00,000`` under ``50,000`` under ``00,000``.
+    """
+    return AXIS_GAP + AXIS_CHAR * max((len(label) for label in labels), default=1)
+
+
+def _axis_word(value: float) -> str:
+    """An axis figure: whole numbers whole, a quarter or half step with the tenth it needs.
+
+    A gridline every quarter of a 10 % top draws 2.5 / 5 / 7.5, and printing those as 2 / 5 / 8
+    puts three unequal gaps under four equal ones.
+    """
+    if abs(value - round(value)) < 1e-9:
+        return f"{value:,.0f}"
+    return f"{value:,.1f}"
+
+
 def _load_percent(value: Any) -> str:
     number = _value(value)
     return NO_VALUE if number is None else f"{round(number)} %"
@@ -1015,14 +1097,134 @@ def _scaled(value: Any, factor: float) -> float | None:
     return None if number is None else number * factor
 
 
+def _hover_number(value: Any, unit: str = "") -> str:
+    """A bucket's figure as the hover readout prints it: a tenth under 100, none above."""
+    number = _value(value)
+    if number is None:
+        return NO_VALUE
+    text = f"{number:,.1f}" if abs(number) < 100 else f"{number:,.0f}"
+    if text.endswith(".0"):
+        text = text[:-2]
+    return f"{text} {unit}" if unit else text
+
+
+def _hover_rows(times, first, second, *, bucket_seconds: int, first_max: float,
+                second_max: float, unit: str, box: Mapping) -> list[dict]:
+    """One row per bucket for the chart's hover readout: where to draw it and what to print.
+
+    ``ya``/``yb`` is each series' own y so the readout can dot the line it describes, and ``None``
+    where that series wrote nothing in the bucket — the readout then prints :data:`NO_VALUE` for
+    it rather than a zero, exactly as the lines leave the same hole blank.
+    """
+    count = len(times)
+    rows = []
+    for index in range(count):
+        first_value, second_value = first[index], second[index]
+        first_number, second_number = _value(first_value), _value(second_value)
+        first_y = (None if first_number is None else
+                   _plot_y(first_number, top=box["top"], bottom=box["bottom"],
+                           maximum=first_max))
+        second_y = (None if second_number is None else
+                    _plot_y(second_number, top=box["top"], bottom=box["bottom"],
+                            maximum=second_max))
+        rows.append({
+            "x": f"{_plot_x(index, count, left=box['left'], right=box['right']):.1f}",
+            "t": _clock(times[index], bucket_seconds),
+            "a": _hover_number(first_value),
+            "b": _hover_number(second_value, unit),
+            "ya": None if first_y is None else f"{first_y:.1f}",
+            "yb": None if second_y is None else f"{second_y:.1f}",
+        })
+    return rows
+
+
+def _chart(spec: Mapping, rows: list[Mapping], window: Mapping, box: Mapping) -> dict:
+    """THE drawing: *spec*'s two series in *box* — lines, area, two possible axes and the grid.
+
+    The big chart and the four cards both call this, and *box* is the ONLY thing that differs
+    between them (its pixels, its gridline count, its time-label count). A pair therefore cannot
+    change colour, scale, dash or shape when it is enlarged by picking its card.
+
+    The players graph is the one with TWO axes: a count and a percentage are not the same quantity,
+    so the pair is drawn against separate scales and the second line is dashed to say so. Its top
+    follows the data above a floor, never a constant: a quiet hour draws across the whole height
+    and a reading past 100 is not clamped. Every other graph draws its pair on ONE scale.
+    """
+    (first_key, first_factor), (second_key, second_factor) = spec["series"]
+    first_colour, second_colour = spec["colours"]
+    times = [row.get("time") for row in rows]
+    first = [_scaled(row.get(first_key), first_factor) for row in rows]
+    second = [_scaled(row.get(second_key), second_factor) for row in rows]
+    bucket_seconds = int(window.get("bucket_seconds") or 60)
+    right = spec.get("right")
+    if right:
+        first_max = _nice_maximum(first, minimum=4)
+        second_max = _nice_maximum(second, minimum=float(right[1]))
+    else:
+        first_max = second_max = _nice_maximum(list(first) + list(second), minimum=1.0)
+
+    # THE MARGINS FOLLOW THE WORDS. A label is right-anchored just outside the plot, so a word wider
+    # than the margin is drawn outside the SVG's own viewBox and loses its leading characters. The
+    # plot is therefore inset by what its own axis actually needs — per box, so the card and the big
+    # chart each fit their labels without either changing the other's scale.
+    steps = int(box["steps"])
+    words = []
+    for index in range(steps):
+        fraction = index / (steps - 1)
+        words.append((_axis_word(first_max * fraction),
+                      f"{_axis_word(second_max * fraction)} {right[0]}" if right else ""))
+    left = max(float(box["left"]), _text_pad(word[0] for word in words))
+    right_edge = min(float(box["right"]),
+                     float(box["width"]) - (_text_pad(word[1] for word in words) if right else 0.0))
+    if right_edge - left < 120:  # a plot too narrow to draw: keep the box as it is
+        left, right_edge = float(box["left"]), float(box["right"])
+    top, bottom = box["top"], box["bottom"]
+    series = []
+    areas: list[str] = []
+    for column, maximum, colour, dashed in ((first, first_max, first_colour, False),
+                                            (second, second_max, second_colour, bool(right))):
+        runs = _segments(column, left=left, right=right_edge, top=top, bottom=bottom,
+                         maximum=maximum)
+        series.append({"colour": colour, "hex": LOAD_COLOURS[colour], "dash": dashed,
+                       "points": [_points(run) for run in runs]})
+        if not areas:
+            # the fill belongs to the FIRST series, exactly as the card's meta line reads it
+            areas = _areas(runs, baseline=bottom)
+
+    grid = []
+    for index, (left_word, right_word) in enumerate(words):
+        fraction = index / (steps - 1)
+        y = bottom - (bottom - top) * fraction
+        grid.append({"y": f"{y:.1f}", "ty": f"{y + 3.4:.1f}", "x1": left, "x2": right_edge,
+                     "left": left_word, "right": right_word})
+    return {
+        "width": box["width"],
+        "height": box["height"],
+        "box": {"left": left, "right": right_edge, "top": top, "bottom": bottom},
+        "tops": (first_max, second_max),
+        "grid": grid,
+        # THE AXES THEMSELVES: a rule at each scale the chart carries, so a reader sees where the
+        # numbers are measured from — the left one always, the right one only when a second
+        # quantity has its own scale.
+        "edges": [{"x": left, "y1": top, "y2": bottom}]
+                 + ([{"x": right_edge, "y1": top, "y2": bottom}] if right else []),
+        "areas": areas,
+        "series": series,
+        "x_labels": _x_labels(times, bucket_seconds, left=left, right=right_edge,
+                              baseline=bottom, slots=int(box["labels"])),
+        "axis": {"left": [{"x": left - 7, "y": row["y"], "ty": row["ty"], "text": row["left"]}
+                          for row in grid],
+                 "right": [{"x": right_edge + 8, "y": row["y"], "ty": row["ty"],
+                            "text": row["right"]} for row in grid] if right else []},
+    }
+
+
 def load_chart(rows: list[Mapping], window: Mapping, key: str,
                graph: str = LOAD_GRAPH_DEFAULT) -> dict:
-    """The main chart: the selected graph's two series, drawn over the window with a now edge.
+    """The main chart: the selected graph's pair drawn in the big box, with a now edge.
 
-    The players graph is the one with TWO axes: players as a filled area on a count axis and CPU %
-    dashed on a percentage axis, because a count and a percentage are not the same quantity. Every
-    other graph — the mini cards' own names — draws its pair on ONE scale with the same factor the
-    mini uses, so the big chart says exactly what the card said.
+    Adds to :func:`_chart`'s drawing the two things only the big chart has — the ``now`` edge and
+    the hover readout — so the readout's rows and the lines it describes come from one source.
     """
     spec = LOAD_GRAPHS.get(graph) or LOAD_GRAPHS[LOAD_GRAPH_DEFAULT]
     (first_key, first_factor), (second_key, second_factor) = spec["series"]
@@ -1031,68 +1233,46 @@ def load_chart(rows: list[Mapping], window: Mapping, key: str,
     second = [_scaled(row.get(second_key), second_factor) for row in rows]
     bucket_seconds = int(window.get("bucket_seconds") or 60)
     right = spec.get("right")
-    if right:
-        first_max = _nice_maximum(first, minimum=4)
-        second_max = float(right[1])
-    else:
-        first_max = second_max = _nice_maximum(list(first) + list(second), minimum=1.0)
-    runs = _segments(first, left=LOAD_CHART_LEFT, right=LOAD_CHART_RIGHT, top=LOAD_CHART_TOP,
-                     bottom=LOAD_CHART_BOTTOM, maximum=first_max)
-    second_runs = _segments(second, left=LOAD_CHART_LEFT, right=LOAD_CHART_RIGHT,
-                            top=LOAD_CHART_TOP, bottom=LOAD_CHART_BOTTOM, maximum=second_max)
-    grid = []
-    for fraction in (0.0, 0.25, 0.5, 0.75, 1.0):
-        y = LOAD_CHART_BOTTOM - (LOAD_CHART_BOTTOM - LOAD_CHART_TOP) * fraction
-        grid.append({"y": f"{y:.1f}", "ty": f"{y + 3.4:.1f}", "x1": LOAD_CHART_LEFT,
-                     "x2": LOAD_CHART_RIGHT, "left": f"{round(first_max * fraction)}",
-                     "right": (f"{round(second_max * fraction)} {right[0]}" if right else "")})
-    return {
+    chart = _chart(spec, rows, window, LOAD_BOX_BIG)
+    first_max, second_max = chart["tops"]
+    chart.update({
         "id": _svg_id(key, graph, "load"),
         "gradient": _svg_id(key, graph, "area"),
-        "width": LOAD_CHART_WIDTH,
-        "height": LOAD_CHART_HEIGHT,
-        "grid": grid,
-        "areas": _areas(runs, baseline=LOAD_CHART_BOTTOM),
-        "players": [_points(run) for run in runs],
-        "cpu": [_points(run) for run in second_runs],
-        "now": {"x": LOAD_CHART_RIGHT, "top": LOAD_CHART_TOP, "bottom": LOAD_CHART_BOTTOM},
-        "x_labels": _x_labels(times, bucket_seconds, left=LOAD_CHART_LEFT, right=LOAD_CHART_RIGHT,
-                              baseline=LOAD_CHART_BOTTOM),
-        "axis": {"left": [{"x": LOAD_CHART_LEFT - 7, "y": row["y"], "ty": row["ty"],
-                           "text": row["left"]} for row in grid],
-                 "right": [{"x": LOAD_CHART_RIGHT + 8, "y": row["y"], "ty": row["ty"],
-                            "text": row["right"]} for row in grid] if right else []},
-    }
+        "now": {"x": chart["box"]["right"], "top": chart["box"]["top"],
+                "bottom": chart["box"]["bottom"]},
+        # THE HOVER READOUT. The rows travel as one JSON attribute on the chart, so the script
+        # positions the crosshair from numbers the module computed and prints nothing it invented;
+        # a graph whose two series are one quantity has no names to print and shows the figures in
+        # the meta line's own colour order.
+        # THE LEGEND names both lines with the unit each is measured in, for every graph — the
+        # swatch wears the line's own colour and carries the dash where the line does.
+        "legend": [{"name": name, "hex": entry["hex"], "dash": entry["dash"]}
+                   for name, entry in zip(spec["legend"], chart["series"])],
+        "hover": {
+            "labels": list(spec["legend"]),
+            "box": dict(chart["box"]),
+            "none": NO_VALUE,
+            "rows": _hover_rows(times, first, second, bucket_seconds=bucket_seconds,
+                                first_max=first_max, second_max=second_max,
+                                unit=right[0] if right else "", box=chart["box"]),
+        },
+    })
+    return chart
 
 
-def load_mini(rows: list[Mapping], window: Mapping, key: str, *, title, meta,
-              series: tuple[tuple[str, str, float], ...]) -> dict:
-    """One mini chart: *series* is ``((row key, colour, factor), …)`` on one shared y scale.
+def load_mini(rows: list[Mapping], window: Mapping, key: str, *, graph: str) -> dict:
+    """One card: the SAME drawing as the big chart (see :func:`_chart`), in the card's box.
 
-    ``factor`` converts a stored figure into the unit the card states (bytes/s -> KB/s), so the
-    conversion lives with the definition of the card rather than in the template.
+    Smaller and coarser — 3 gridlines and 8 time labels instead of 5 and 12 — but the pair's
+    colours, scale, area fill and dash are the big chart's own, so picking the card enlarges the
+    picture instead of replacing it with a different-looking one. A card carries no ``now`` edge
+    and no hover readout: it is a link, and the card that is picked stops existing as a card.
     """
-    bucket_seconds = int(window.get("bucket_seconds") or 60)
-    times = [row.get("time") for row in rows]
-    values = [[None if _value(row.get(name)) is None else _value(row.get(name)) * factor
-               for row in rows] for name, _colour, factor in series]
-    maximum = _nice_maximum([number for column in values for number in column], minimum=1.0)
-    drawn = []
-    for (name, colour, _factor), column in zip(series, values):
-        runs = _segments(column, left=LOAD_MINI_LEFT, right=LOAD_MINI_RIGHT, top=LOAD_MINI_TOP,
-                         bottom=LOAD_MINI_BOTTOM, maximum=maximum)
-        drawn.append({"colour": colour, "points": [_points(run) for run in runs]})
-    grid = []
-    for fraction in (0.0, 0.5, 1.0):
-        y = LOAD_MINI_BOTTOM - (LOAD_MINI_BOTTOM - LOAD_MINI_TOP) * fraction
-        grid.append({"y": f"{y:.1f}", "ty": f"{y + 3.4:.1f}", "x1": LOAD_MINI_LEFT,
-                     "x2": LOAD_MINI_RIGHT, "x": LOAD_MINI_LEFT - 7,
-                     "text": _load_number(maximum * fraction)})
-    return {"id": _svg_id(key, "mini", title), "title": title, "meta": meta,
-            "width": LOAD_MINI_WIDTH, "height": LOAD_MINI_HEIGHT, "grid": grid,
-            "series": drawn,
-            "x_labels": _x_labels(times, bucket_seconds, left=LOAD_MINI_LEFT,
-                                  right=LOAD_MINI_RIGHT, baseline=LOAD_MINI_BOTTOM, slots=8)}
+    spec = LOAD_GRAPHS[graph]
+    chart = _chart(spec, rows, window, LOAD_BOX_CARD)
+    chart.update({"id": _svg_id(key, "mini", graph), "gradient": _svg_id(key, "mini-area", graph),
+                  "title": spec["title"], "meta": spec["meta"]})
+    return chart
 
 
 def _spark(values, *, width: float = LOAD_SPARK_WIDTH, height: float = LOAD_SPARK_HEIGHT) -> list[str]:
@@ -1187,12 +1367,9 @@ def load_minis(rows: list[Mapping], window: Mapping, key: str, scope: dict,
     for slot in LOAD_MINI_SLOTS:
         shown = LOAD_GRAPH_DEFAULT if slot == graph else slot
         spec = LOAD_GRAPHS[shown]
-        series = tuple((name, colour, factor) for (name, factor), colour
-                       in zip(spec["series"], spec["colours"]))
         cards.append({"name": shown, "title": spec["title"], "meta": spec["meta"],
                       "url": _graph_url(scope, window, shown),
-                      "chart": load_mini(rows, window, key, title=shown, meta=spec["meta"],
-                                         series=series)})
+                      "chart": load_mini(rows, window, key, graph=shown)})
     return cards
 
 
@@ -1234,8 +1411,7 @@ def load_view(payload: Mapping | None, *, scale: str, scope: dict, groups: list[
                  "params": {"time": _clock(window.get("end"), 0) or NO_VALUE}},
         "card": {"title": spec["title"], "meta": _meta_sentence(scope, window),
                  "series": spec.get("meta")},
-        "legend": {"on": bool(spec.get("right")), "players": LOAD_LEGEND_PLAYERS,
-                   "cpu": LOAD_LEGEND_CPU, "now": LOAD_NOW},
+        "legend": {"now": LOAD_NOW},
         "kpis": load_kpis(rows, window) if rows else [],
         "chart": load_chart(rows, window, key, graph) if rows else None,
         "nodes": nodes,
@@ -1746,7 +1922,13 @@ def _nav_offered(item) -> bool:
         return False
 
 
-def nav_groups(registrar, roles, *, current: str, manager: bool = False) -> list[dict]:
+def _nav_link(item, current: str) -> dict:
+    """One drawn rail entry: its label, its url, its glyph and whether it is the page in force."""
+    return {"label": item.label, "url": item.url, "glyph": item.glyph,
+            "active": item.url == current}
+
+
+def nav_groups(registrar, roles, *, current: str, manager: bool = False) -> dict:
     """The sidebar, filtered by capability and availability, as plain data for the template.
 
     ONE filter (:func:`services.webservice.permissions.visible_nav`, the very predicate the access
@@ -1754,13 +1936,24 @@ def nav_groups(registrar, roles, *, current: str, manager: bool = False) -> list
     (:data:`services.webservice.registry.NAV_GROUPS`). Each page supplies its group and its glyph on
     its own nav item, so nothing here maps a page to a heading: this function only walks the order.
 
+    Three keys, in DRAW order:
+
+    * ``pinned`` — the entries whose nav item names NO group, drawn ABOVE every heading in
+      declaration order (the console's front door and its statistics);
+    * ``groups`` — the headings, each with its visible entries; a group left with NOTHING visible is
+      DROPPED rather than rendered empty, because a heading over an empty list advertises a door that
+      opens on nothing, and the entries a viewer may not open are already absent one level down (that
+      is the whole point of filtering first);
+    * ``trailing`` — the public site's door, a plain link dict carrying ``new_tab``, or ``None`` while
+      no site is enabled. It is NOT a :class:`~..registry.NavItem`: its url is resolved per request
+      (``site_pages.public_site_href``) while a nav item's url is fixed at import.
+
+    A viewer offered no heading at all still gets the pinned entries and the trailing link: chrome
+    that leaves the console is not gated by a page capability.
+
     An item whose ``available()`` answers False is dropped exactly like an unauthorised one. The test
     runs HERE, per request, because the routes and capabilities are registered once at boot while the
     plugin/service state the test reads is only reliable later.
-
-    A group left with NOTHING visible is DROPPED rather than rendered empty — a heading over an empty
-    list advertises a door that opens on nothing, and the entries a viewer may not open are already
-    absent one level down (that is the whole point of filtering first).
 
     ``manager`` is the third kind of identity, and it is passed in rather than resolved here because
     the caller holds the request (whose own resolution is memoized — see
@@ -1771,16 +1964,13 @@ def nav_groups(registrar, roles, *, current: str, manager: bool = False) -> list
     current = mount.url(current)
     visible = permissions.visible_nav(getattr(registrar, "nav", ()) or (), roles, manager=manager)
     items = [item for item in visible if _nav_offered(item)]
-    if not items:
-        return []
+    pinned = [_nav_link(item, current) for item in items if not item.group]
     groups: list[dict] = []
     for group in NAV_GROUPS:
         # NOTE the key is `links`, not `items`: in Jinja, `group.items` resolves to the dict
         # METHOD (attribute lookup wins over item lookup) and iterating it is a TypeError, not an
         # empty loop. A dict key named `items`/`keys`/`values` is a trap in this template engine.
-        links = [{"label": item.label, "url": item.url, "glyph": item.glyph,
-                  "active": item.url == current}
-                 for item in items if item.group == group.name]
+        links = [_nav_link(item, current) for item in items if item.group == group.name]
         if not links:
             continue
         # `label` is the group's ENGLISH msgid: `base.html` translates it at render, exactly as it
@@ -1793,11 +1983,9 @@ def nav_groups(registrar, roles, *, current: str, manager: bool = False) -> list
     from .. import site_pages
     app = getattr(registrar, "app", None)
     public_site = site_pages.public_site_href(app) if app is not None else None
-    if public_site:
-        groups.append({"label": PUBLIC_SITE_GROUP, "links": [
-            {"label": PUBLIC_SITE_LINK, "url": public_site, "glyph": PUBLIC_SITE_GLYPH,
-             "active": False, "new_tab": True}]})
-    return groups
+    trailing = ({"label": PUBLIC_SITE_LINK, "url": public_site, "glyph": PUBLIC_SITE_GLYPH,
+                 "active": False, "new_tab": True} if public_site else None)
+    return {"pinned": pinned, "groups": groups, "trailing": trailing}
 
 
 def identity_summary(request: Request) -> dict | None:

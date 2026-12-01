@@ -1,0 +1,207 @@
+{#-
+  THE ADD/EDIT form of one squadron — ONE template behind both routes.
+
+  `/squadrons/new` renders it empty, `/squadrons/<id>/edit` prefills it: the difference is the
+  `squadron` record the page passes, never a second template. The form's fields are the console's
+  OWN markup (`.cfg-field` / `.cfg-label` / `.cfg-control` / `.cfg-input` — the Settings page's),
+  so a control here is indistinguishable from one there and the stylesheet restyles both together.
+
+  NO WRITE HAPPENS IN THE FIELD ROWS. Save posts the whole form to the page module's save route,
+  which calls the squadron actions; the add box below the roster posts to its own route, which
+  answers THIS page again with the roster it left. Nothing is nested inside the save form: an HTML
+  form cannot hold another one.
+
+  A ROSTER ROW'S REMOVE CONTROL OPENS A CONFIRMATION (`confirm.html`), the same dialog the list's
+  Delete control draws, and never posts the removal itself: the removal runs from the dialog's own
+  button, so no member leaves the roster on one press.
+
+  THE COMMANDER SELECTS OFFER THIS SQUADRON'S ROSTER AND NOTHING ELSE (`co_options`/`xo_options`
+  are built from it), plus an empty option that leaves the post as it stands. The action refuses a
+  ucid that is not a member even so.
+
+  THE ROSTER CARD IS TWO COLUMNS. On the left, a SEARCH-FIRST picker: a search box asks the console's
+  one player-search route (the ADD-ban dialog's own, `pages/actions.BAN_ADD_UCID_LOOKUP`) and draws
+  the hits as tick boxes in a bounded panel, so the page never loads a player table; `Add a member`
+  posts the ticked UCIDs. On the right, the roster itself, with a client-side filter — the roster is
+  small and that box asks nothing. `static/player-picker.js` drives both; the markup below carries
+  the contract its header states.
+-#}
+{% extends "base.html" %}
+{% import "_editor.html" as editor %}
+{% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/settings-scope.css?v={{ asset_version }}">{% endblock %}
+{% block content %}
+
+<div class="page-head">
+  <h1>{{ _(page_title) }}</h1>
+  <div class="sub">{{ _(lead) }}</div>
+</div>
+
+{% include "_notice.html" %}
+
+<section class="card">
+  <div class="bd">
+    <form class="cfg-form" method="post" action="{{ save_path }}">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(labels.name) }}</span></div>
+        <div class="cfg-control">
+          <input class="cfg-input" type="text" name="{{ fields.name }}" maxlength="64" required
+                 value="{{ squadron.name if squadron else '' }}">
+        </div>
+      </div>
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(labels.description) }}</span></div>
+        <div class="cfg-control">
+          <textarea class="cfg-input" name="{{ fields.description }}" rows="3"
+                    maxlength="500">{{ squadron.description if squadron else '' }}</textarea>
+        </div>
+      </div>
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(labels.image) }}</span></div>
+        <div class="cfg-control">
+          <input class="cfg-input" type="text" name="{{ fields.image }}"
+                 value="{{ squadron.image_url if squadron else '' }}">
+        </div>
+      </div>
+
+      {#- THE TWO GUILD PICKERS. Same component as the Configuration tab's "Discord channels"
+          card: the editor's field row around a `cfg-input` select, the guild's own options, an
+          explicit "not set" whose VALUE is the channel sentinel, and a stored id the guild does not
+          offer rendered as its own selected option, so an untouched form posts it unchanged. With
+          no readable guild both are DISABLED and the note below says why. -#}
+      {% set role_lab %}
+        <div class="nm">{{ _(labels.role) }}</div>
+        <div class="kk"><span class="key mono">{{ fields.role }}</span><span class="ty">{% trans %}optional{% endtrans %}</span></div>
+      {% endset %}
+      {% set role_ctl %}
+          <select class="cfg-input" name="{{ fields.role }}"{% if not guild_readable %} disabled{% endif %}>
+            {% for g in role_groups %}{% if g.label %}<optgroup label="{{ g.label }}">
+              {% endif %}{% for o in g.options %}<option value="{{ o.value }}"{% if o.value == role_value %} selected{% endif %}>{{ o.label }}</option>
+              {% endfor %}{% if g.label %}</optgroup>
+            {% endif %}{% endfor %}
+            {% if role_value and not role_offered %}<option value="{{ role_value }}" selected>{{ role_value }} {% trans %}(not in this guild){% endtrans %}</option>
+            {% endif %}<option value="{{ channel_unset_value }}"{% if not role_value %} selected{% endif %}>{% trans %}— not set —{% endtrans %}</option>
+          </select>
+      {% endset %}
+      {{ editor.field_row('select', role_lab, role_ctl) }}
+
+      {% set channel_lab %}
+        <div class="nm">{{ _(labels.channel) }}</div>
+        <div class="kk"><span class="key mono">{{ fields.channel }}</span><span class="ty">{% trans %}optional{% endtrans %}</span></div>
+      {% endset %}
+      {% set channel_ctl %}
+          <select class="cfg-input" name="{{ fields.channel }}"{% if not guild_readable %} disabled{% endif %}>
+            {% for g in channel_groups %}{% if g.label %}<optgroup label="{{ g.label }}">
+              {% endif %}{% for o in g.options %}<option value="{{ o.value }}"{% if o.value == channel_value %} selected{% endif %}>{{ o.label }}</option>
+              {% endfor %}{% if g.label %}</optgroup>
+            {% endif %}{% endfor %}
+            {% if channel_value and not channel_offered %}<option value="{{ channel_value }}" selected>{{ channel_value }} {% trans %}(not in this guild){% endtrans %}</option>
+            {% endif %}<option value="{{ channel_unset_value }}"{% if not channel_value %} selected{% endif %}>{% trans %}— not set —{% endtrans %}</option>
+          </select>
+      {% endset %}
+      {{ editor.field_row('select', channel_lab, channel_ctl) }}
+
+      {% if not guild_readable %}
+      <div class="notice"><div class="sub">{% trans %}The guild's role and channel lists could not be read right now (the bot is not connected to a guild) — only "not set" can be chosen.{% endtrans %}</div></div>
+      {% endif %}
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(labels.co) }}</span></div>
+        <div class="cfg-control">
+          <select class="cfg-input" name="{{ fields.co }}">
+            <option value="">{{ _(labels.none) }}</option>
+            {% for option in co_options %}
+            <option value="{{ option.value }}"{% if squadron and squadron.co_ucid == option.value %} selected{% endif %}>{{ option.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(labels.xo) }}</span></div>
+        <div class="cfg-control">
+          <select class="cfg-input" name="{{ fields.xo }}">
+            <option value="">{{ _(labels.none) }}</option>
+            {% for option in xo_options %}
+            <option value="{{ option.value }}"{% if squadron and squadron.xo_ucid == option.value %} selected{% endif %}>{{ option.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(labels.locked) }}</span></div>
+        <div class="cfg-control">
+          <input type="hidden" name="{{ fields.locked }}" value="0">
+          <input type="checkbox" name="{{ fields.locked }}" value="1"
+                 {%- if squadron and squadron.locked %} checked{% endif %}>
+        </div>
+      </div>
+
+      <div class="cfg-row">
+        <button class="btn primary" type="submit">{{ _(labels.save) }}</button>
+        <a class="btn" href="{{ back }}">{{ _(labels.cancel) }}</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+{% if editing %}
+<section class="card">
+  <div class="hd"><h3>{{ _(labels.members) }}</h3></div>
+  <div class="bd">
+    <p class="sub">{{ _(labels.members_lead) }}</p>
+    <div class="grid g-2" data-player-picker>
+
+      {#- THE PICKER: one search box, a bounded panel of hits, one submit for the ticks. The form
+          posts nothing actionable with no tick, so the add route never writes on a stray Enter. -#}
+      <form class="cfg-form" method="post" action="{{ member_add_path }}" data-picker-form
+            data-picker-lookup="{{ lookup_url }}" data-picker-roster="{{ roster_ucids }}">
+        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+        <div class="cfg-row">
+          <input class="cfg-input" type="search" data-picker-query autocomplete="off"
+                 placeholder="{{ _(labels.placeholder) }}" aria-label="{{ _(labels.search) }}">
+        </div>
+        <div class="pick-list" data-picker-results>
+          <p class="empty" data-picker-empty hidden>{{ _(labels.no_match) }}</p>
+        </div>
+        <div class="cfg-row">
+          <button class="btn" type="submit" data-picker-add>{{ _(labels.add_member) }}</button>
+        </div>
+      </form>
+
+      {#- THE ROSTER: the rows, their tags and their confirmed remove control, plus a filter over
+          these rows and nothing else (it never queries anything). -#}
+      <div>
+        <div class="cfg-row">
+          <input class="cfg-input" type="search" data-roster-filter autocomplete="off"
+                 placeholder="{{ _(labels.filter_hint) }}" aria-label="{{ _(labels.filter) }}">
+        </div>
+        <div>
+          {% if members %}
+          {% for member in members %}
+          <div class="cfg-row" data-roster-row>
+            <span>{% if member.name %}{{ member.name }}{% else %}<span class="mono">{{ member.ucid }}</span>{% endif %}</span>
+            {% if member.name %}<span class="mono sub">{{ member.ucid }}</span>{% endif %}
+            {% if member.rank %}<span class="tag">{{ _(member.rank) }}</span>{% endif %}
+            {% set strip = member.strip %}{% include "_strip.html" %}
+          </div>
+          {% endfor %}
+          {% else %}
+          <p class="empty">{{ _(labels.no_members) }}</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% endblock %}
+{% block scripts %}
+<script src="/static/player-picker.js?v={{ asset_version }}" defer></script>
+{% endblock %}

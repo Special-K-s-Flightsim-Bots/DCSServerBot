@@ -6,7 +6,9 @@ from core import Status, Plugin, utils, Server, ServiceRegistry, PluginInstallat
     ServerUploadHandler
 from discord import SelectOption, app_commands, ButtonStyle, TextStyle
 from discord.ext import commands
+from core.utils.discord import SELECT_LIMIT
 from discord.ui import View, Select, Button, Modal, TextInput, Label
+from functools import partial
 from services.bot import DCSServerBot
 from services.modmanager import ModManagerService, Folder
 from typing import cast
@@ -128,6 +130,288 @@ async def repo_version_autocomplete(interaction: discord.Interaction, current: s
         return []
 
 
+def paged_row(*, page: int, pages: int, row: int, on_prev, on_next) -> list[Button]:
+    """The ◀ / ``page n/m`` / ▶ row an embedded select draws when its data spans several pages.
+
+    The labels and glyphs are :class:`core.utils.discord.PagedSelectView`'s own, so an embedded
+    select pages like the shared pick prompt does. The status button is disabled: it only states the
+    page.
+    """
+
+    async def status_only(interaction: discord.Interaction):
+        return None
+
+    previous = Button(label='◀', style=ButtonStyle.secondary, row=row, disabled=page <= 0)
+    previous.callback = on_prev
+    status = Button(label=f'page {page + 1}/{pages}', style=ButtonStyle.secondary, row=row,
+                    disabled=True)
+    status.callback = status_only
+    following = Button(label='▶', style=ButtonStyle.secondary, row=row, disabled=page >= pages - 1)
+    following.callback = on_next
+    return [previous, status, following]
+
+
+def page_count(length: int) -> int:
+    """The number of :data:`SELECT_LIMIT`-sized pages *length* items need; always at least one."""
+    return max(1, -(-length // SELECT_LIMIT))
+
+
+class PackageView(View):
+    """The mod manager card: the installed/available lists and the two package picks.
+
+    Each pick holds one page of at most :data:`SELECT_LIMIT` packages, with the ◀ / ``page n/m`` / ▶
+    row the shared pick prompt uses, above the card's buttons. The option VALUE is the package's index
+    in the FULL ``available`` / ``installed`` list, so a page only changes which packages are painted.
+    The page a pick sits on survives the re-render an install or uninstall triggers, clamped to the
+    list the refresh brought.
+    """
+
+    INSTALL_ROW = 0
+    INSTALL_PAGE_ROW = 1
+    UNINSTALL_ROW = 2
+    UNINSTALL_PAGE_ROW = 3
+    BUTTON_ROW = 4
+
+    def __init__(self, plugin, server: Server, embed: discord.Embed,
+                 installed: list[tuple[Folder, str, str]],
+                 available: list[tuple[Folder, str, str]]):
+        super().__init__()
+        self.plugin = plugin
+        self.server = server
+        self.installed = installed
+        self.available = available
+        self.embed = embed
+        #: The page each pick sits on, kept across a re-render and clamped to the list it then draws.
+        self.install_page = 0
+        self.uninstall_page = 0
+
+    @property
+    def service(self) -> ModManagerService:
+        return self.plugin.service
+
+    async def shutdown(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        self.embed.set_footer(text=_("Shutting down {}, please wait ...").format(self.server.name))
+        await interaction.edit_original_response(embed=self.embed)
+        await self.server.shutdown()
+        await self.render()
+        await interaction.edit_original_response(embed=self.embed, view=self)
+
+    async def render(self):
+        self.embed.clear_fields()
+        if self.installed:
+            self.embed.add_field(name='_ _', value=_('**The following mods are currently installed:**'),
+                                 inline=False)
+            packages = versions = update = ''
+            for i in range(0, len(self.installed)):
+                packages += self.installed[i][1] + '\n'
+                versions += self.installed[i][2] + '\n'
+                latest = await self.service.get_latest_version({"source": self.installed[i][0],
+                                                               "name": self.installed[i][1]})
+                if latest and latest != self.installed[i][2].strip('v'):
+                    update += latest + '\n'
+                else:
+                    update += '_ _\n'
+            self.embed.add_field(name=_('Mod'), value=packages[:1024])
+            self.embed.add_field(name=_('Version'), value=versions[:1024])
+            self.embed.add_field(name=_('Update'), value=update[:1024])
+            if len(packages) > 1024 or len(versions) > 1024 or len(update) > 1024:
+                self.embed.set_footer(text=_("List was truncated."))
+        else:
+            self.embed.add_field(name='_ _', value=_('There are no mods installed.'), inline=False)
+
+        self.clear_items()
+        if self.available and self.server.status == Status.SHUTDOWN:
+            self.draw_select(self.available, placeholder=_("Select a mod to install / update"),
+                             callback=self.install, row=self.INSTALL_ROW,
+                             page_row=self.INSTALL_PAGE_ROW, page_attr='install_page')
+        if self.installed and self.server.status == Status.SHUTDOWN:
+            self.draw_select(self.installed, placeholder=_("Select a mod to uninstall"),
+                             callback=self.uninstall, row=self.UNINSTALL_ROW,
+                             page_row=self.UNINSTALL_PAGE_ROW, page_attr='uninstall_page')
+        # noinspection PyTypeChecker
+        button = Button(label=_("Download"), style=ButtonStyle.primary, row=self.BUTTON_ROW)
+        button.callback = self.download
+        self.add_item(button)
+        if self.server.status != Status.SHUTDOWN:
+            # noinspection PyTypeChecker
+            button = Button(label=_("Shutdown"), style=ButtonStyle.secondary, row=self.BUTTON_ROW)
+            button.callback = self.shutdown
+            self.add_item(button)
+            self.embed.set_footer(
+                text=_("Server {} needs to be shut down to change mods.").format(self.server.name),
+                icon_url=WARNING_ICON)
+        # noinspection PyTypeChecker
+        button = Button(label=_("Quit"), style=ButtonStyle.red, row=self.BUTTON_ROW)
+        button.callback = self.cancel
+        self.add_item(button)
+
+    def draw_select(self, packages: list[tuple[Folder, str, str]], *, placeholder: str, callback,
+                    row: int, page_row: int, page_attr: str) -> None:
+        """Draw one package pick over ONE page of *packages*, plus its paging row when paged."""
+        pages = page_count(len(packages))
+        page = max(0, min(getattr(self, page_attr), pages - 1))
+        setattr(self, page_attr, page)
+        start = page * SELECT_LIMIT
+        select = Select(placeholder=placeholder, row=row, options=[
+            SelectOption(label=package[1] + '_' + package[2], value=str(index))
+            for index, package in enumerate(packages[start:start + SELECT_LIMIT], start=start)
+        ])
+        select.callback = callback
+        self.add_item(select)
+        if pages > 1:
+            on_turn = partial(self.turn_page, page_attr=page_attr)
+            for item in paged_row(page=page, pages=pages, row=page_row,
+                                  on_prev=partial(on_turn, delta=-1),
+                                  on_next=partial(on_turn, delta=1)):
+                self.add_item(item)
+
+    async def turn_page(self, interaction: discord.Interaction, delta: int, *, page_attr: str):
+        """Turn one pick's page; the re-render keeps the page it turned to."""
+        setattr(self, page_attr, getattr(self, page_attr) + delta)
+        await interaction.response.defer()
+        await self.render()
+        await interaction.edit_original_response(embed=self.embed, view=self)
+
+    async def install(self, interaction: discord.Interaction):
+        # noinspection PyUnresolvedReferences
+        await interaction.response.defer()
+        try:
+            folder, package, version = self.available[int(interaction.data['values'][0])]
+            current = await self.service.get_installed_package(self.server, folder, package)
+            if current:
+                self.embed.set_footer(text=_("Updating mod {}, please wait ...").format(package))
+                await interaction.edit_original_response(embed=self.embed)
+                if not await self.service.uninstall_package(self.server, folder, package, current):
+                    self.embed.set_footer(
+                        text=_("Mod {mod}_v{version} could not be uninstalled!").format(
+                            mod=package, version=version), icon_url=WARNING_ICON)
+                    await interaction.edit_original_response(embed=self.embed)
+                elif not await self.service.install_package(self.server, folder, package, version):
+                    self.embed.set_footer(
+                        text=_("Mod {mod}_v{version} could not be installed!").format(
+                            mod=package, version=version), icon_url=WARNING_ICON)
+                    await interaction.edit_original_response(embed=self.embed)
+                else:
+                    self.embed.set_footer(text=_("Mod {} updated.").format(package))
+                    self.installed = await get_installed_mods(self.service, self.server)
+                    self.available = await get_available_mods(interaction, self.service, self.server)
+                    await self.render()
+            else:
+                self.embed.set_footer(text=_("Installing mod {}, please wait ...").format(package))
+                await interaction.edit_original_response(embed=self.embed)
+                if not await self.service.install_package(self.server, folder, package, version):
+                    self.embed.set_footer(text=_("Installation of mod {} failed.").format(package),
+                                          icon_url=WARNING_ICON)
+                else:
+                    self.embed.set_footer(text=_("Mod {} installed.").format(package))
+                    self.installed = await get_installed_mods(self.service, self.server)
+                    self.available = await get_available_mods(interaction, self.service, self.server)
+                    await self.render()
+            await interaction.edit_original_response(embed=self.embed, view=self)
+        except Exception as ex:
+            self.plugin.log.exception(ex)
+
+    async def uninstall(self, interaction: discord.Interaction):
+        # noinspection PyUnresolvedReferences
+        await interaction.response.defer()
+        folder, mod, version = self.installed[int(interaction.data['values'][0])]
+        self.embed.set_footer(text=_("Uninstalling mod {}, please wait ...").format(mod))
+        await interaction.edit_original_response(embed=self.embed)
+        if not await self.service.uninstall_package(self.server, folder, mod, version):
+            self.embed.set_footer(
+                text=_("Mod {mod}_v{version} could not be uninstalled!").format(mod=mod, version=version),
+                icon_url=WARNING_ICON)
+        else:
+            self.embed.set_footer(text=_("Mod {} uninstalled.").format(mod))
+            self.installed = await get_installed_mods(self.service, self.server)
+            self.available = await get_available_mods(interaction, self.service, self.server)
+            await self.render()
+        await interaction.edit_original_response(embed=self.embed, view=self)
+
+    async def download(self, interaction: discord.Interaction):
+        class UploadModal(Modal, title=_("Download a new Mod")):
+            url = Label(
+                text=_("URL / GitHub Repo"),
+                component=TextInput(
+                    placeholder='https://github.com/...',
+                    style=TextStyle.short,
+                    required=True
+                )
+            )
+            dest = Label(
+                text=_("Destination"),
+                component=Select(
+                    options=[
+                        SelectOption(label='Saved Games', value='S', default=True),
+                        SelectOption(label='Root Folder', value='R')
+                    ]
+                )
+            )
+            version = Label(
+                text=_("Version"),
+                component=TextInput(
+                    style=TextStyle.short,
+                    required=False,
+                    default='latest'
+                )
+            )
+
+            async def on_submit(_, interaction: discord.Interaction) -> None:
+                await interaction.response.defer()
+
+        async def download(modal: UploadModal):
+            url = modal.url.component.value
+            version = modal.version.component.value
+
+            if utils.is_valid_url(url):
+                folder = Folder.RootFolder if modal.dest.component.values[0] == 'R' else Folder.SavedGames
+                if utils.is_github_repo(url):
+                    if await self.service.download_from_repo(url, folder, version=version):
+                        raise ValueError(_("Multiple returns, use /{group} {name} instead.").format(
+                            group=self.plugin.mods.name,
+                            name=self.plugin.download.name
+                        ))
+                else:
+                    await self.service.download(url, folder, "")
+            else:
+                raise ValueError(_("Not a valid URL!"))
+
+        modal = UploadModal()
+        await interaction.response.send_modal(modal)
+        if not await modal.wait():
+            url = modal.url.component.value
+            if not utils.is_valid_url(url):
+                self.embed.set_footer(text=_("{} is not a valid URL!").format(url),
+                                      icon_url=WARNING_ICON)
+            else:
+                self.embed.set_footer(text=_("Downloading {}, please wait ...").format(
+                    os.path.basename(url)))
+                for child in self.children:
+                    child.disabled = True
+                await interaction.edit_original_response(embed=self.embed, view=self)
+                try:
+                    await download(modal)
+                    self.embed.remove_footer()
+                    self.available = await get_available_mods(interaction, self.service, self.server)
+                except aiohttp.client_exceptions.ClientResponseError as ex:
+                    self.plugin.log.error(f"{ex.code}: {url} {ex.message}")
+                    self.embed.set_footer(text=f"{ex.code}: {ex.message}", icon_url=WARNING_ICON)
+                except ValueError as ex:
+                    self.embed.set_footer(text=_("Error: {}").format(str(ex)), icon_url=WARNING_ICON)
+                except Exception as ex:
+                    self.plugin.log.exception(ex)
+                    self.embed.set_footer(text=_("Error: {}").format(ex.__class__.__name__),
+                                          icon_url=WARNING_ICON)
+                for child in self.children:
+                    child.disabled = False
+                await self.render()
+            await interaction.edit_original_response(embed=self.embed, view=self)
+
+    async def cancel(self, _: discord.Interaction):
+        self.stop()
+
+
 class ModManager(Plugin):
 
     def __init__(self, bot: DCSServerBot):
@@ -156,236 +440,15 @@ class ModManager(Plugin):
     async def manage(self, interaction: discord.Interaction,
                      server: app_commands.Transform[Server, utils.ServerTransformer(
                          status=[Status.RUNNING, Status.PAUSED, Status.STOPPED, Status.SHUTDOWN])]):
-        class PackageView(View):
-
-            def __init__(derived, embed: discord.Embed, installed: list[tuple[Folder, str, str]],
-                         available: list[tuple[Folder, str, str]]):
-                super().__init__()
-                derived.installed = installed
-                derived.available = available
-                derived.embed = embed
-
-            async def shutdown(derived, interaction: discord.Interaction):
-                # noinspection PyUnresolvedReferences
-                await interaction.response.defer()
-                derived.embed.set_footer(text=_("Shutting down {}, please wait ...").format(server.name))
-                await interaction.edit_original_response(embed=derived.embed)
-                await server.shutdown()
-                await derived.render()
-                await interaction.edit_original_response(embed=derived.embed, view=derived)
-
-            async def render(derived):
-                derived.embed.clear_fields()
-                if derived.installed:
-                    derived.embed.add_field(name='_ _', value=_('**The following mods are currently installed:**'),
-                                            inline=False)
-                    packages = versions = update = ''
-                    for i in range(0, len(derived.installed)):
-                        packages += derived.installed[i][1] + '\n'
-                        versions += derived.installed[i][2] + '\n'
-                        latest = await self.service.get_latest_version({"source": derived.installed[i][0],
-                                                                        "name": derived.installed[i][1]})
-                        if latest and latest != derived.installed[i][2].strip('v'):
-                            update += latest + '\n'
-                        else:
-                            update += '_ _\n'
-                    derived.embed.add_field(name=_('Mod'), value=packages[:1024])
-                    derived.embed.add_field(name=_('Version'), value=versions[:1024])
-                    derived.embed.add_field(name=_('Update'), value=update[:1024])
-                    if len(packages) > 1024 or len(versions) > 1024 or len(update) > 1024:
-                        derived.embed.set_footer(text=_("List was truncated."))
-                else:
-                    derived.embed.add_field(name='_ _', value=_('There are no mods installed.'), inline=False)
-
-                derived.clear_items()
-                if derived.available and server.status == Status.SHUTDOWN:
-                    select = Select(placeholder=_("Select a mod to install / update"),
-                                    options=[
-                                        SelectOption(label=x[1] + '_' + x[2], value=str(idx))
-                                        for idx, x in enumerate(derived.available)
-                                        if idx < 25
-                                    ],
-                                    row=0)
-                    select.callback = derived.install
-                    derived.add_item(select)
-                if derived.installed and server.status == Status.SHUTDOWN:
-                    select = Select(placeholder=_("Select a mod to uninstall"),
-                                    options=[
-                                        SelectOption(label=x[1] + '_' + x[2], value=str(idx))
-                                        for idx, x in enumerate(derived.installed)
-                                        if idx < 25
-                                    ],
-                                    disabled=not derived.installed or server.status != Status.SHUTDOWN,
-                                    row=1)
-                    select.callback = derived.uninstall
-                    derived.add_item(select)
-                # noinspection PyTypeChecker
-                button = Button(label=_("Download"), style=ButtonStyle.primary, row=2)
-                button.callback = derived.download
-                derived.add_item(button)
-                if server.status != Status.SHUTDOWN:
-                    # noinspection PyTypeChecker
-                    button = Button(label=_("Shutdown"), style=ButtonStyle.secondary, row=2)
-                    button.callback = derived.shutdown
-                    derived.add_item(button)
-                    derived.embed.set_footer(
-                        text=_("Server {} needs to be shut down to change mods.").format(server.name),
-                        icon_url=WARNING_ICON)
-                else:
-                    for i in range(1, len(derived.children)):
-                        # noinspection PyUnresolvedReferences
-                        if isinstance(derived.children[i], Button) and derived.children[i].label == "Shutdown":
-                            derived.remove_item(derived.children[i])
-                # noinspection PyTypeChecker
-                button = Button(label=_("Quit"), style=ButtonStyle.red, row=2)
-                button.callback = derived.cancel
-                derived.add_item(button)
-
-            async def install(derived, interaction: discord.Interaction):
-                # noinspection PyUnresolvedReferences
-                await interaction.response.defer()
-                try:
-                    folder, package, version = derived.available[int(interaction.data['values'][0])]
-                    current = await self.service.get_installed_package(server, folder, package)
-                    if current:
-                        derived.embed.set_footer(text=_("Updating mod {}, please wait ...").format(package))
-                        await interaction.edit_original_response(embed=derived.embed)
-                        if not await self.service.uninstall_package(server, folder, package, current):
-                            derived.embed.set_footer(
-                                text=_("Mod {mod}_v{version} could not be uninstalled!").format(
-                                    mod=package, version=version), icon_url=WARNING_ICON)
-                            await interaction.edit_original_response(embed=derived.embed)
-                        elif not await self.service.install_package(server, folder, package, version):
-                            derived.embed.set_footer(
-                                text=_("Mod {mod}_v{version} could not be installed!").format(
-                                    mod=package, version=version), icon_url=WARNING_ICON)
-                            await interaction.edit_original_response(embed=derived.embed)
-                        else:
-                            derived.embed.set_footer(text=_("Mod {} updated.").format(package))
-                            derived.installed = await get_installed_mods(self.service, server)
-                            derived.available = await get_available_mods(interaction, self.service, server)
-                            await derived.render()
-                    else:
-                        derived.embed.set_footer(text=_("Installing mod {}, please wait ...").format(package))
-                        await interaction.edit_original_response(embed=derived.embed)
-                        if not await self.service.install_package(server, folder, package, version):
-                            derived.embed.set_footer(text=_("Installation of mod {} failed.").format(package),
-                                                     icon_url=WARNING_ICON)
-                        else:
-                            derived.embed.set_footer(text=_("Mod {} installed.").format(package))
-                            derived.installed = await get_installed_mods(self.service, server)
-                            derived.available = await get_available_mods(interaction, self.service, server)
-                            await derived.render()
-                    await interaction.edit_original_response(embed=derived.embed, view=derived)
-                except Exception as ex:
-                    self.log.exception(ex)
-
-            async def uninstall(derived, interaction: discord.Interaction):
-                # noinspection PyUnresolvedReferences
-                await interaction.response.defer()
-                folder, mod, version = derived.installed[int(interaction.data['values'][0])]
-                derived.embed.set_footer(text=_("Uninstalling mod {}, please wait ...").format(mod))
-                await interaction.edit_original_response(embed=derived.embed)
-                if not await self.service.uninstall_package(server, folder, mod, version):
-                    derived.embed.set_footer(
-                        text=_("Mod {mod}_v{version} could not be uninstalled!").format(mod=mod, version=version),
-                        icon_url=WARNING_ICON)
-                else:
-                    derived.embed.set_footer(text=_("Mod {} uninstalled.").format(mod))
-                    derived.installed = await get_installed_mods(self.service, server)
-                    derived.available = await get_available_mods(interaction, self.service, server)
-                    await derived.render()
-                await interaction.edit_original_response(embed=derived.embed, view=derived)
-
-            async def download(derived, interaction: discord.Interaction):
-                class UploadModal(Modal, title=_("Download a new Mod")):
-                    url = Label(
-                        text=_("URL / GitHub Repo"),
-                        component=TextInput(
-                            placeholder='https://github.com/...',
-                            style=TextStyle.short,
-                            required=True
-                        )
-                    )
-                    dest = Label(
-                        text=_("Destination"),
-                        component=Select(
-                            options=[
-                                SelectOption(label='Saved Games', value='S', default=True),
-                                SelectOption(label='Root Folder', value='R')
-                            ]
-                        )
-                    )
-                    version = Label(
-                        text=_("Version"),
-                        component=TextInput(
-                            style=TextStyle.short,
-                            required=False,
-                            default='latest'
-                        )
-                    )
-
-                    async def on_submit(_, interaction: discord.Interaction) -> None:
-                        await interaction.response.defer()
-
-                async def download(modal: UploadModal):
-                    url = modal.url.component.value
-                    version = modal.version.component.value
-
-                    if utils.is_valid_url(url):
-                        folder = Folder.RootFolder if modal.dest.component.values[0] == 'R' else Folder.SavedGames
-                        if utils.is_github_repo(url):
-                            if await self.service.download_from_repo(url, folder, version=version):
-                                raise ValueError(_("Multiple returns, use /{group} {name} instead.").format(
-                                    group=self.mods.name,
-                                    name=self.download.name
-                                ))
-                        else:
-                            await self.service.download(url, folder, "")
-                    else:
-                        raise ValueError(_("Not a valid URL!"))
-
-                modal = UploadModal()
-                await interaction.response.send_modal(modal)
-                if not await modal.wait():
-                    url = modal.url.component.value
-                    if not utils.is_valid_url(url):
-                        derived.embed.set_footer(text=_("{} is not a valid URL!").format(url),
-                                                 icon_url=WARNING_ICON)
-                    else:
-                        derived.embed.set_footer(text=_("Downloading {}, please wait ...").format(
-                            os.path.basename(url)))
-                        for child in derived.children:
-                            child.disabled = True
-                        await interaction.edit_original_response(embed=derived.embed, view=derived)
-                        try:
-                            await download(modal)
-                            embed.remove_footer()
-                            derived.available = await get_available_mods(interaction, self.service, server)
-                        except aiohttp.client_exceptions.ClientResponseError as ex:
-                            self.log.error(f"{ex.code}: {url} {ex.message}")
-                            embed.set_footer(text=f"{ex.code}: {ex.message}", icon_url=WARNING_ICON)
-                        except ValueError as ex:
-                            embed.set_footer(text=_("Error: {}").format(str(ex)), icon_url=WARNING_ICON)
-                        except Exception as ex:
-                            self.log.exception(ex)
-                            embed.set_footer(text=_("Error: {}").format(ex.__class__.__name__), icon_url=WARNING_ICON)
-                        for child in derived.children:
-                            child.disabled = False
-                        await derived.render()
-                    await interaction.edit_original_response(embed=derived.embed, view=derived)
-
-            async def cancel(derived, _: discord.Interaction):
-                derived.stop()
-
         embed = discord.Embed(title=_("Mod Manager"), color=discord.Color.blue())
         embed.description = _("Install or uninstall mods to {}").format(server.name)
-        view = PackageView(embed,
+        view = PackageView(self, server, embed,
                            installed=await get_installed_mods(self.service, server),
                            available=await get_available_mods(interaction, self.service, server))
         await view.render()
         # noinspection PyUnresolvedReferences
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=utils.get_ephemeral(interaction))
+        await interaction.response.send_message(embed=embed, view=view,
+                                                ephemeral=utils.get_ephemeral(interaction))
         try:
             await view.wait()
         finally:

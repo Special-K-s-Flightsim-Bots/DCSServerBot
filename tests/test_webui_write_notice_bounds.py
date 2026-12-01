@@ -11,6 +11,7 @@ behaviour that the notice survives exactly one redirect, then is gone, asserting
 from __future__ import annotations
 
 import types
+from pathlib import Path
 
 import pytest
 
@@ -161,3 +162,93 @@ async def test_the_notice_survives_exactly_one_redirect_and_then_is_gone(config_
     assert 'class="notice' in first, "the redirect's notice was not rendered"
     assert "paused" in first.lower()
     assert 'class="notice' not in second, "the notice repeated on a second read — it is not one-shot"
+
+
+# ---------------------------------------------- 4. ONE builder for the shape the template reads
+
+#: the web service's own directory, from the page module's path. Resolved with ``pathlib`` because
+#: ``__file__`` carries backslashes on Windows: a literal ``"/pages/"`` split leaves the path
+#: unsplit there, and every template read below then points INSIDE actions.py.
+WEBSERVICE = str(Path(actions_page.__file__).resolve().parents[1])
+
+
+def test_every_attribute_the_notice_template_reads_is_a_key_the_builder_returns():
+    """The notice templates read the notice as ATTRIBUTES (``notice.refusal``) and Jinja runs with
+    StrictUndefined, so one missing key 500s whichever page pops the notice — the message outlives
+    the page that wrote it. Every read of both templates is checked against the ONE builder, so a
+    writer that hand-builds a shorter dict cannot come back unnoticed.
+    """
+    import re
+    from pathlib import Path
+
+    from services.webservice.notices import build_notice
+
+    templates = Path(WEBSERVICE) / "templates"
+    reads: set[str] = set()
+    for name in ("_notice.html", "base.html"):
+        text = (templates / name).read_text(encoding="utf-8")
+        # a template's own commentary names files and flags; only the RENDERED reads count
+        text = re.sub(r"\{#.*?#\}", "", text, flags=re.S)
+        reads |= set(re.findall(r"notice\.get\(\s*['\"](\w+)['\"]\s*\)", text))
+        reads |= set(re.findall(r"notice\.(?!get\b)(\w+)", text))
+    assert reads, "the notice templates read no attribute — the template moved"
+
+    shape = build_notice("", ok=True)
+    missing = reads - set(shape)
+    assert not missing, f"the builder omits {sorted(missing)}: the page that pops the notice answers 500"
+
+
+def test_only_the_builder_stores_a_notice():
+    """The shape has ONE writer: every page goes through :func:`notices.store_notice`, so the keys the
+    template reads cannot drift page by page (the drift that made a squadron write 500 the dashboard).
+    """
+    from pathlib import Path
+
+    pages = Path(WEBSERVICE) / "pages"
+    offenders = sorted(path.name for path in pages.glob("*.py")
+                       if "NOTICE_KEY] =" in path.read_text(encoding="utf-8"))
+    assert not offenders, f"{offenders} hand-build the notice shape instead of calling store_notice"
+
+
+def test_a_notice_stored_by_an_older_build_still_renders():
+    """A notice in the COOKIE outlives a restart, so it can be narrower than the running build's shape.
+
+    Returning it as stored made the pop itself the crash — and because the failed response never
+    persists the pop, every reload crashed again: the console stayed down until the cookie was
+    cleared. Popping REBUILDS it through the builder, so any stored notice renders.
+    """
+    from pathlib import Path
+    import re as _re
+    from typing import cast
+
+    from starlette.requests import Request
+
+    from services.webservice.notices import build_notice
+
+    legacy = {"message": "Squadron created.", "ok": True, "audit": ""}
+
+    class _Request:
+        session = {actions_page.NOTICE_KEY: dict(legacy)}
+
+    notice = actions_page.pop_notice(cast(Request, _Request()))
+    assert notice is not None, "the legacy notice was dropped instead of rendered"
+    assert notice["message"] == "Squadron created." and notice["ok"] is True
+
+    # every attribute the notice templates read must be on the rebuilt notice
+    reads: set[str] = set()
+    for name in ("_notice.html", "base.html"):
+        text = (Path(WEBSERVICE) / "templates" / name).read_text(encoding="utf-8")
+        text = _re.sub(r"\{#.*?#\}", "", text, flags=_re.S)
+        reads |= set(_re.findall(r"notice\.get\(\s*['\"](\w+)['\"]\s*\)", text))
+        reads |= set(_re.findall(r"notice\.(?!get\b)(\w+)", text))
+    assert not reads - set(notice), f"the rebuilt notice omits {sorted(reads - set(notice))}"
+    assert set(build_notice("", ok=True)) <= set(notice)
+
+    # a partial apply control is dropped rather than rendered as a form that posts nowhere
+    class _Partial:
+        session = {actions_page.NOTICE_KEY: {"message": "Saved.", "ok": True,
+                                             "apply": {"kind": "site"}}}
+
+    partial = actions_page.pop_notice(cast(Request, _Partial()))
+    assert partial is not None and partial["apply"] is None
+

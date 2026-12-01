@@ -57,7 +57,8 @@ from core.data.const import (MISSION_DELETE_LOADING_REFUSAL, MISSION_LIST_BUSY_R
                              MISSION_LIST_BUSY_STATES)
 
 #: The refusal wordings a caller may import by NAME instead of reaching into the module.
-__all__ = ["MISSION_LIST_BUSY_REFUSAL", "MISSION_DELETE_LOADING_REFUSAL"]
+__all__ = ["MISSION_LIST_BUSY_REFUSAL", "MISSION_DELETE_LOADING_REFUSAL",
+           "MAX_MISSION_UPLOAD_BYTES", "MISSION_UPLOAD_MARGIN_BYTES"]
 
 
 # ── Server control ──────────────────────────────────────────────────────────
@@ -3300,6 +3301,9 @@ async def list_missions(ctx: Any, server_name: str) -> MissionListResult:
             message=f"{len(missions)} missions found.",
             server_name=server_name,
             missions=missions,
+            # THE DESTINATION DRIVE'S OWN FIGURE, measured on the node that holds it: where an
+            # upload lands is a fact of THIS server, not of the tab that draws it.
+            data={"disk": await _disk_figure(getattr(server, "node", None), base_dir)},
         )
     except Exception as ex:
         log.exception("list_missions failed")
@@ -3359,6 +3363,11 @@ async def get_mission_info(ctx: Any, server_name: str) -> MissionListResult:
 #: The size cap for an uploaded mission, as ONE named constant so the action, REST and the future
 #: tab cannot disagree about it. 100 MiB — comfortably above a real ``.miz`` and far below a mistake.
 MAX_MISSION_UPLOAD_BYTES = 100 * 1024 * 1024
+
+#: Bytes that must still be free on the destination drive AFTER the uploaded file lands. The
+#: missions directory shares its drive with DCS's own writes (logs, temporary mission copies), so a
+#: write that fills the drive exactly leaves nothing for the next one. 16 MiB.
+MISSION_UPLOAD_MARGIN_BYTES = 16 * 1024 * 1024
 
 _MIZ_SUFFIX = ".miz"
 
@@ -3438,6 +3447,51 @@ def _empty_mission_message(leaf: str) -> str:
     (the name may be perfectly valid — the content is not).
     """
     return f"The mission file '{leaf}' is empty and was not uploaded."
+
+
+def _size_text(size: int) -> str:
+    """A byte count as a compact binary string (``1.2 GiB``) — for the space refusals."""
+    value = float(max(int(size or 0), 0))
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024 or unit == "TiB":
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} TiB"  # pragma: no cover - the loop returns at TiB
+
+
+async def _disk_figure(node: Any, directory: str) -> dict[str, Any] | None:
+    """``{"drive", "free", "total"}`` for the filesystem holding *directory*, or ``None``.
+
+    ONE node call (:meth:`Node.disk_space`, measured on the node that owns the disk), and every way
+    it can fail answers ``None``: a node that does not carry the primitive, a path that cannot be
+    measured, a node that raises. A figure is information the surfaces render — never a precondition
+    for a page or a write.
+    """
+    try:
+        total, free = await node.disk_space(directory)
+    except Exception:                          # noqa: BLE001 - an unmeasurable disk is not an error
+        log.debug("disk figure unavailable for '%s'", directory, exc_info=True)
+        return None
+    total, free = int(total or 0), int(free or 0)
+    if total <= 0:
+        return None
+    return {"drive": utils.drive_label(directory), "free": free, "total": total}
+
+
+def _no_space_message(leaf: str, disk: dict[str, Any], size: int, node_name: str) -> str:
+    """The refusal an upload that cannot fit on its destination drive reads."""
+    return (f"Mission '{leaf}' was not uploaded: drive {disk['drive']} on node '{node_name}' has "
+            f"{_size_text(disk['free'])} free, and the upload needs {_size_text(size)} file space "
+            f"plus {_size_text(MISSION_UPLOAD_MARGIN_BYTES)} of headroom.")
+
+
+def _too_big_to_fit_message(leaf: str, disk: dict[str, Any], node_name: str) -> str:
+    """The refusal for a source whose size is unknown until it arrives — the transfer was capped."""
+    room = max(int(disk["free"]) - MISSION_UPLOAD_MARGIN_BYTES, 0)
+    return (f"Mission '{leaf}' was not uploaded: drive {disk['drive']} on node '{node_name}' has "
+            f"{_size_text(disk['free'])} free, which cannot hold this mission "
+            f"({_size_text(room)} available beside the "
+            f"{_size_text(MISSION_UPLOAD_MARGIN_BYTES)} of headroom).")
 
 
 async def _fetch_mission_url(node: Any, url: str, limit: int) -> bytes:
@@ -3656,6 +3710,11 @@ async def upload_mission(ctx: Any, server_name: str, name: str, source: bytes | 
        * a bare filesystem PATH — accepted ONLY from such a privileged caller and passed through
          untouched; the admin console (``web``) and the REST surface (``plugin``) may never name
          one, and an unnamed context fails CLOSED;
+    3b. the DESTINATION DRIVE is measured (:func:`_disk_figure`, on the node that owns it) and an
+       upload that cannot fit is refused BEFORE anything is staged: the bytes are compared with
+       ``free - MISSION_UPLOAD_MARGIN_BYTES``, a URL's fetch is capped at that room (so a transfer
+       that would fill the disk stops instead of truncating), and a bare path is measured. A drive
+       that cannot be measured refuses nothing;
     4. ``Server.uploadMission`` writes it — the ONE writer, which routes through
        ``create_writable_mission`` and owns ``missionList`` (``addMission``). Its typed outcome is
        carried through untouched in ``upload_status``;
@@ -3703,6 +3762,17 @@ async def upload_mission(ctx: Any, server_name: str, name: str, source: bytes | 
             success=False, message=message, server_name=server_name), server=server)
     leaf = os.path.basename(str(dest))
 
+    # THE PRE-WRITE SPACE GATE, read ONCE and before a byte is staged. A drive that cannot be
+    # measured yields ``None`` and blocks nothing; a measured one refuses an upload that would leave
+    # no headroom, so the operator reads a sentence instead of a truncated file.
+    disk = await _disk_figure(getattr(server, "node", None), base_dir)
+    node_label = getattr(getattr(server, "node", None), "name", "") or display
+
+    def _no_room(size: int, figure: dict[str, Any]) -> MissionUploadResult:
+        return MissionUploadResult(success=False, mission_name=leaf, filename=leaf,
+                                   message=_no_space_message(leaf, figure, size, node_label),
+                                   server_name=server_name)
+
     staged: bytes | str | int = source
     row_id: int | None = None
     if isinstance(source, (bytes, bytearray)):
@@ -3717,6 +3787,9 @@ async def upload_mission(ctx: Any, server_name: str, name: str, source: bytes | 
             return await _audited_upload(ctx, MissionUploadResult(
                 success=False, message=_over_cap_message(), server_name=server_name,
                 filename=leaf), server=server)
+        if disk and len(data) + MISSION_UPLOAD_MARGIN_BYTES > int(disk["free"]):
+            # THE GUARANTEE: nothing is staged and the writer is never reached.
+            return await _audited_upload(ctx, _no_room(len(data), disk), server=server)
         try:
             row_id = await _stage_mission_bytes(server.node, leaf, data)
         except Exception as ex:                 # a transport never gets a stack trace
@@ -3736,9 +3809,24 @@ async def upload_mission(ctx: Any, server_name: str, name: str, source: bytes | 
                 server=server)
         text = str(source or "")
         if _is_mission_url(text):
+            # A source whose size is unknown until it arrives: the fetch is capped at the room the
+            # destination drive has left (never above the size cap), so a transfer that cannot fit
+            # stops instead of filling the disk.
+            limit = MAX_MISSION_UPLOAD_BYTES
+            if disk:
+                room = int(disk["free"]) - MISSION_UPLOAD_MARGIN_BYTES
+                if room <= 0:
+                    return await _audited_upload(ctx, MissionUploadResult(
+                        success=False, message=_too_big_to_fit_message(leaf, disk, node_label),
+                        server_name=server_name, mission_name=leaf, filename=leaf), server=server)
+                limit = min(limit, room)
             try:
-                data = await _fetch_mission_url(server.node, text, MAX_MISSION_UPLOAD_BYTES)
+                data = await _fetch_mission_url(server.node, text, limit)
             except _SourceTooLarge:
+                if disk is not None and limit < MAX_MISSION_UPLOAD_BYTES:
+                    return await _audited_upload(ctx, MissionUploadResult(
+                        success=False, message=_too_big_to_fit_message(leaf, disk, node_label),
+                        server_name=server_name, mission_name=leaf, filename=leaf), server=server)
                 return await _audited_upload(ctx, MissionUploadResult(
                     success=False, message=_over_cap_message(), server_name=server_name,
                     filename=leaf), server=server)
@@ -3760,7 +3848,15 @@ async def upload_mission(ctx: Any, server_name: str, name: str, source: bytes | 
                     success=False, message=f"Failed to upload mission '{leaf}': {ex}",
                     server_name=server_name, filename=leaf), server=server)
             staged = row_id
-        # else: a bare master-side path from a privileged caller — passed through untouched.
+        else:
+            # a bare master-side PATH from a privileged caller, passed through untouched — but its
+            # size IS known here, so it is measured against the destination drive like any other.
+            try:
+                size = os.path.getsize(text)
+            except OSError:
+                size = None
+            if disk and size is not None and size + MISSION_UPLOAD_MARGIN_BYTES > int(disk["free"]):
+                return await _audited_upload(ctx, _no_room(size, disk), server=server)
     try:
         rc = await server.uploadMission(leaf, staged, force=force)
     except Exception as ex:
@@ -3974,7 +4070,10 @@ async def get_mission_list(ctx: Any, server_name: str) -> MissionListResult:
         success=True, message=f"{count} configured mission(s) on server '{display}'.",
         server_name=server_name, missions=missions,
         data={"missions": missions, "listStartIndex": start, "current": current_index,
-              "active": active_index, "next": next_index})
+              "active": active_index, "next": next_index,
+              # THE DESTINATION DRIVE, measured on the node that holds it: an upload lands HERE, so
+              # this is the figure the tab's own upload card states. ``None`` when unmeasurable.
+              "disk": await _disk_figure(getattr(server, "node", None), base_dir)})
 
 
 # ── Mission WEATHER: reading the current mission's own weather ──────────────

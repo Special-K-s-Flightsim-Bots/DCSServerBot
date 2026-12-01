@@ -448,7 +448,7 @@ async def test_only_the_language_step_says_where_the_preselection_came_from(tmp_
 
 @pytest.mark.asyncio
 async def test_changing_the_language_clears_the_stale_saved_answer(tmp_path):
-    """Frank's fix: picking a language rewrites the saved answer, so the next page cannot revert."""
+    """Picking a language rewrites the saved answer, so the next page cannot revert."""
     SetupDraft(step=2, language="en").save(tmp_path)
     app, _ = build(tmp_path)
     async with asgi_client(app) as client:

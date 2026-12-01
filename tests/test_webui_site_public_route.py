@@ -34,6 +34,7 @@ import types
 
 import httpx
 import pytest
+import yaml
 from fastapi import APIRouter, Depends
 
 from conftest import REPO_ROOT, create_app, install_shell
@@ -91,7 +92,7 @@ def _rest_api_router(paths: tuple[str, ...] | None = None, prefix: str = "") -> 
     return router
 
 
-def _build(config_dir, *, users=None, assets: bool = False):
+def _build(config_dir, *, users=None, assets: bool = False, nav=None):
     """The application a real installation builds: a sign-in door, a ``sites:`` block, the console
     at ``/console`` and — registered AFTER the shell, the way a plugin does it — the REST API.
 
@@ -99,6 +100,11 @@ def _build(config_dir, *, users=None, assets: bool = False):
     uploaded mark, so all three asset routes answer and the census covers them.
     """
     config = door_config(users=users)
+    # the site's nav IS the page switch: a census that declares every served page ticks them all, so
+    # an address whose page the site never asked for cannot hide the route behind it
+    for block in (config.get("sites") or {}).values():
+        if nav:
+            block["nav"] = list(nav)
     if assets:
         config["sites"]["root"]["branding"]["logo"] = CENSUS_LOGO
         config["sites"]["root"]["theme"] = {"expert": CENSUS_SHEET}
@@ -147,11 +153,14 @@ def _declared_paths() -> list[str]:
     leave exactly those declarations unexamined.
     """
     pages = [path or "/" for path in site_pages.NAV_PATHS.values()]
-    pages += [site_pages.PLAYER_PATH + "/u-somebody", site_pages.ME_PATH,
+    pages += [site_pages.PLAYER_PATH + "/u-somebody", site_pages.ME_PATH, site_pages.ME_AAR_PATH,
               site_pages.SERVER_PATH + "/u-somebody",
               site_pages.SEARCH_JSON_PATH, site_pages.FLEET_LIVE_PATH,
               site_pages.LOGO_PATH, site_pages.THEME_SHEET_PATH,
               site_pages.AVATAR_PATH, site_pages.CHROME_PREVIEW_PATH]
+    # the addresses registered below a nav page are declared in their own table, with the segment the
+    # page appends left as a named field
+    pages += list(site_pages.detail_urls())
     return pages
 
 
@@ -177,7 +186,8 @@ def _registered_root_paths(app) -> set[str]:
             continue
         if any(path == group or path.startswith(group + "/") for group in groups):
             continue
-        registered.add(re.sub(r"\{[^}]+\}", "u-somebody", path))
+        registered.add(re.sub(r"\{(\w+)(?::(\w+))?\}",
+                              lambda m: "1" if m.group(2) == "int" else "u-somebody", path))
     return registered
 
 
@@ -191,13 +201,20 @@ async def test_every_served_site_address_answers_a_visitor_while_the_rest_api_se
     checked on its own, so a page nobody thought about is covered because its address is declared —
     and the last assertion refuses to pass while a registered route has no declaration to enumerate.
     """
-    app = _build(config_dir, users=_visitor(roles=()), assets=True)
+    app = _build(config_dir, users=_visitor(roles=()), assets=True,
+                 nav=site_pages.SERVED_NAV_IDS)
+    # a web process with no bot has read no plugin list, so every page THIS BUILD serves is offered;
+    # saying otherwise would drop the plugin-backed pages out of the census without saying so
+    site_pages.set_loaded_plugins(None)
     addresses = _served_paths(app)
     expected = {site_pages.NAV_PATHS[page] or "/" for page in site_pages.SERVED_NAV_IDS}
     expected |= {site_pages.ME_PATH, site_pages.PLAYER_PATH + "/u-somebody",
                  site_pages.SEARCH_JSON_PATH, site_pages.FLEET_LIVE_PATH,
                  site_pages.LOGO_PATH, site_pages.THEME_SHEET_PATH,
                  site_pages.AVATAR_PATH}
+    # the addresses registered BELOW a nav page (a carrier record, its trap sheet, a squadron and its
+    # two forms) come from the pages' own table, so a new one has to be declared there to be counted
+    expected |= set(site_pages.detail_urls())
     assert expected <= set(addresses), (
         f"the census lost {sorted(expected - set(addresses))}: it would then pass while that "
         f"address is served, or while the route behind it is gone")
@@ -207,8 +224,23 @@ async def test_every_served_site_address_answers_a_visitor_while_the_rest_api_se
         f"nowhere; give the page an address in the module's table so the census covers it")
     async with _client(app) as client:
         await _sign_in(client)
+        detail = set(site_pages.detail_urls())
         for path in addresses:
             response = await client.get(path)
+            if path in detail:
+                # a detail page with no row behind it REFUSES (no such squadron, a trap sheet that
+                # belongs to somebody else): what the census guards is that the address is declared
+                # and registered at all, never that this installation holds the row
+                assert response.status_code in (200, 404), (
+                    f"{path} answered {response.status_code}")
+                continue
+            if path == site_pages.ME_AAR_PATH:
+                # a DOWNLOAD, not a page: with no bot in this process there is no report to build,
+                # so the route may only refuse — what the census guards is that it is declared,
+                # registered and reachable at all, never that a PDF exists here.
+                assert response.status_code in (200, 404, 503), (
+                    f"{path} answered {response.status_code}")
+                continue
             assert response.status_code == 200, f"{path} answered {response.status_code}"
             assert "does not have access" not in response.text, \
                 f"{path} answered the shell's refusal document"

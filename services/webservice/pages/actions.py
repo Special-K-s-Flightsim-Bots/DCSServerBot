@@ -20,8 +20,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from core.action_results import ActionResult, PlayerScreenshotResult
-from core.actions import (AUDIT_NOT_RECORDED, TRANSPORT_WEB, ActionContext, NodeResolution,
-                          ServerResolution, action_available, audit_action, bound_text, call_action,
+from core.actions import (TRANSPORT_WEB, ActionContext, NodeResolution,
+                          ServerResolution, action_available, audit_action, call_action,
                           in_flight_targets, read_action)
 from core.data.const import Status
 # the engine's power-off RECORD, read by :func:`node_power_states` to gate the node row's power pair
@@ -38,6 +38,9 @@ from core.utils.presets import (PRESET_PAIR_SEPARATOR, REFUSAL_NO_PICK, REFUSAL_
                                 preset_option_value, resolve_picked_values, split_preset_entry)
 
 from .. import i18n, mount, permissions, readmodels, session
+# THE ONE-SHOT NOTICE'S SHAPE: built where it is defined (``notices``), never hand-built here, so the
+# keys the template reads as attributes cannot be omitted by any page's own copy.
+from ..notices import APPLY_KEYS, NOTICE_KEY, NOTICE_MAX_CHARS, build_notice, store_notice
 # THE ONE WEATHER FIELD TABLE (``services/webservice/weather_fields.py``): the launch dialog's
 # temporary preset draws its controls from the SAME rows the presets wizard renders, so the two
 # surfaces cannot drift into two sets of labels, units or ranges.
@@ -574,10 +577,6 @@ def _upload_cap_message() -> str:
             f"{MISSIONS_UPLOAD_MAX_BYTES // (1024 * 1024)} MiB limit and was not uploaded.")
 
 MESSAGE_FIELD_MAX = 1024
-
-NOTICE_KEY = "_action_notice"
-
-NOTICE_MAX_CHARS = 300
 
 #: The most characters the one-shot REVERT payload may occupy in the session cookie. Bounded well
 #: below the browser's ~4 KiB cookie ceiling, and large enough to carry the action's per-field maximum
@@ -2379,11 +2378,13 @@ FORCE_OPTION = NodeOption(field=FORCE_FIELD, label=FORCE_LABEL, default=False, h
 #: and ``Node.upgrade()`` for the trio, and ``take_node_offline``/``bring_node_online`` — the
 #: ``server.maintenance`` pair — for offline/online.
 #:
-#: THE WORDS name the real consequence, per action and per target: every server on the node goes down
-#: with a lifecycle operation, the numbers come from the RESOLVED node (never from the request), and a
-#: node that is down cannot be started from a browser — which is the one honest thing the shutdown
-#: copy has to say. The maintenance pair's words name the SERVER effect (maintenance, stop, start) and
-#: never the node's power: the node's services, this console included, keep running.
+#: THE WORDS name the real consequence, per action and per target: a lifecycle operation ends or
+#: restarts the BOT process on the node while its DCS servers keep running — they are separate
+#: processes, and the node picks them up again when it is back — the numbers come from the RESOLVED
+#: node (never from the request), and a node that is down cannot be started from a browser, which is
+#: the one honest thing the shutdown copy has to say. The maintenance pair's words name the SERVER
+#: effect (maintenance, stop, start) and never the node's power: the node's services, this console
+#: included, keep running.
 #:
 #: UPGRADE IS OFFERED ONLY WHILE THE NODE REPORTS AN UPDATE PENDING, read from the CACHED
 #: background check. ``Node.upgrade_pending()`` is an async git/HTTP check on the local node and an
@@ -2400,53 +2401,65 @@ FORCE_OPTION = NodeOption(field=FORCE_FIELD, label=FORCE_LABEL, default=False, h
 NODE_ACTIONS: tuple[NodeAction, ...] = (
     NodeAction(key="restart", capability=NODE_RESTART_CAPABILITY, qualname="restart_node",
                path="/actions/node/restart", label=i18n._("Restart"), option=FORCE_OPTION,
-               tip=i18n._("Restart node — every server on {node} goes down while the node restarts"),
+               tip=i18n._("Restart node — ends the bot process on {node}; its DCS servers keep "
+                          "running and are picked up again when it is back"),
                aria=i18n._("Restart node {node}"),
-               hint=i18n._("every server on the node goes down"),
-               warning=i18n._("<b>Every server on {node} goes down with it</b> — {servers} server(s) "
-                              "and {players} player(s) are on it right now."),
+               hint=i18n._("ends the bot process; its DCS servers keep running"),
+               warning=i18n._("<b>The bot on {node} stops and comes back.</b> Its {servers} "
+                              "server(s) keep running with {players} player(s) on them, with "
+                              "nothing managing them until the node is back."),
                detail=i18n._("A node restart ends the bot process on that machine; the launcher "
-                             "there brings the node back, and its servers do not: they stay down "
-                             "until somebody starts them again."),
+                             "there brings the node back. Its DCS servers are separate processes: "
+                             "they keep running while the node is down, and the node picks them up "
+                             "again when it is back."),
                master_note=i18n._("<b>This console runs inside that node</b> — restarting it ends "
                                   "the process serving this page, and this window has to be reloaded "
                                   "once the node is back."),
                go=i18n._("Restart node"),
-               go_title=i18n._("Restart {node} — every server on it goes down")),
+               go_title=i18n._("Restart {node} — the bot stops and comes back, its DCS servers "
+                               "keep running")),
     NodeAction(key="shutdown", capability=NODE_SHUTDOWN_CAPABILITY, qualname="shutdown_node",
                path="/actions/node/shutdown", label=i18n._("Shut down"), option=FORCE_OPTION,
-               tip=i18n._("Shut down node — every server on {node} goes down and nothing brings it back"),
+               tip=i18n._("Shut down node — ends the bot process on {node} for good; its DCS "
+                          "servers keep running, with nothing managing them"),
                aria=i18n._("Shut down node {node}"),
-               hint=i18n._("every server on the node goes down, for good"),
-               warning=i18n._("<b>{servers} server(s) on {node} go down and {players} player(s) are "
-                              "disconnected, and nothing brings the node back.</b>"),
+               hint=i18n._("ends the bot process for good; its DCS servers keep running"),
+               warning=i18n._("<b>The bot on {node} stops and nothing brings it back.</b> Its "
+                              "{servers} server(s) keep running with {players} player(s) on them, "
+                              "with nothing managing them until somebody starts the node on that "
+                              "machine."),
                detail=i18n._("A node shutdown ends the bot process on that machine for good: "
                              "somebody has to start the node THERE, at the machine. A node that is "
-                             "down cannot be started from this browser, and its servers stay down "
-                             "with it."),
+                             "down cannot be started from this browser. Its DCS servers are separate "
+                             "processes and keep running, with nothing managing them while the node "
+                             "is down."),
                master_note=i18n._("<b>This console runs inside that node</b> — shutting it down "
                                   "ends the process serving this page, and nothing brings it back "
                                   "until somebody starts the node on that machine."),
                go=i18n._("Shut down node"),
-               go_title=i18n._("Shut down {node} — every server on it goes down")),
+               go_title=i18n._("Shut down {node} — the bot stops for good, its DCS servers keep "
+                               "running")),
     NodeAction(key="upgrade", capability=NODE_UPGRADE_CAPABILITY, qualname="upgrade_node",
                path="/actions/node/upgrade", label=i18n._("Upgrade"), check=True,
                option=FORCE_OPTION,
-               tip=i18n._("Upgrade node — update DCSServerBot on {node} and restart it; every server on "
-                   "it goes down"),
+               tip=i18n._("Upgrade node — update DCSServerBot on {node} and restart it; the bot "
+                          "stops, its DCS servers keep running"),
                aria=i18n._("Upgrade node {node}"),
-               hint=i18n._("update and restart, every server goes down"),
-               warning=i18n._("<b>Every server on {node} goes down with it</b> — {servers} server(s) "
-                              "and {players} player(s) are on it right now."),
-               detail=i18n._("The node is updated and restarted. The console offers Upgrade ONLY "
-                             "while the node itself reports an update pending — it asks every node "
-                             "in the background, never while rendering a page, and this control is "
-                             "gone again once there is nothing to upgrade."),
+               hint=i18n._("update and restart; its DCS servers keep running"),
+               warning=i18n._("<b>The bot on {node} stops for the update and comes back.</b> Its "
+                              "{servers} server(s) keep running with {players} player(s) on them, "
+                              "with nothing managing them while the node is down."),
+               detail=i18n._("The node is updated and restarted, and its DCS servers keep running "
+                             "through it. The console offers Upgrade ONLY while the node itself "
+                             "reports an update pending — it asks every node in the background, "
+                             "never while rendering a page, and this control is gone again once "
+                             "there is nothing to upgrade."),
                master_note=i18n._("<b>This console runs inside that node</b> — upgrading it ends "
                                   "the process serving this page, and this window has to be reloaded "
                                   "once the node is back."),
                go=i18n._("Upgrade node"),
-               go_title=i18n._("Upgrade {node} — every server on it goes down")),
+               go_title=i18n._("Upgrade {node} — the bot updates and restarts, its DCS servers "
+                               "keep running")),
     # ── the POWER pair ───────────────────────────────────
     # NOT a flag control any more. "offline" means THE SERVERS, never the node's own process (that is
     # *Shut down*, above): these two change the SERVERS the node carries and touch no service, so
@@ -4235,7 +4248,11 @@ def screenshot_control(request: Request) -> dict | None:
             # render without the capture (it is already spent) — the dialog's "the way out is where
             # you came from" rule, applied to a modal that opens over the page rather than as one.
             "back": f"{request.url.path}{f'?{request.url.query}' if request.url.query else ''}",
-            "image_url": f"{SCREENSHOT_IMAGE_PATH}/{capture.token}.png"}
+            # THE IMAGE IS THE CONSOLE'S OWN ADDRESS, so it carries the console's prefix: a public
+            # site at "/" moves this console to /console, and a bare path would ask the SITE for a
+            # PNG it does not serve — the modal would open over an empty box.
+            "image_url": mount.url(f"{SCREENSHOT_IMAGE_PATH}/{capture.token}.png",
+                                   app=request.app)}
 
 
 def _screenshot_capable(source) -> dict[str, bool]:
@@ -5732,8 +5749,9 @@ def node_confirm_context(request: Request, action: NodeAction, name: str, node: 
 
     Same discipline, three differences that are the whole point of a node dialog:
 
-    * the FIGURES are the node's load, not one server's — ``{servers}`` and ``{players}`` are what the
-      operation takes down with it, counted from the caller's own scoped source
+    * the FIGURES are the node's load, not one server's — ``{servers}`` and ``{players}`` are the
+      servers and the people on them that a lifecycle operation leaves running UNMANAGED (and that
+      the power pair and the DCS update stop), counted from the caller's own scoped source
       (:func:`node_load`), never from a field the browser sent;
     * the MASTER row's dialog carries one more sentence (``master_note``). The console runs INSIDE
       the master's process (``services/webservice/service.py``), so restarting or shutting that node
@@ -5877,10 +5895,9 @@ def _remember_notice(request: Request,
     re-parsed from prose: the page renders what the action reported, and a copy change in the action
     cannot make the banner lie.
 
-    The MESSAGE is BOUNDED here, at the point it enters the session, not at each render: the value
-    lives in the signed cookie, so its size is the cookie's size. The clip is VISIBLE — ``bound_text``
-    appends the truncation marker — so a refusal clipped for a crafted target does not read as a whole
-    one.
+    The MESSAGE is BOUNDED where it enters the session, not at each render: the value lives in the
+    signed cookie, so its size is the cookie's size — see :func:`services.webservice.notices.
+    build_notice`, the ONE builder of the shape.
 
     ``refusal`` marks a message the CONSOLE itself composed (a route refusal, see
     :func:`_refusal_notice`), as opposed to the ACTION's own message. It is the ONE fact that decides
@@ -5890,23 +5907,21 @@ def _remember_notice(request: Request,
     """
     data = getattr(result, "data", None) or {}
     audit = readmodels.text(data.get("audit")) if isinstance(data, dict) else ""
-    request.session[NOTICE_KEY] = {
-        "message": bound_text(readmodels.text(getattr(result, "message", "")), NOTICE_MAX_CHARS),
-        "ok": bool(getattr(result, "success", False)),
-        "audit": audit,
-        # an audit that could not be recorded is VISIBLE — never a green banner over a lost trail
-        "audit_warning": audit == AUDIT_NOT_RECORDED,
-        "action": action.label,
+    store_notice(
+        request, readmodels.text(getattr(result, "message", "")),
+        ok=bool(getattr(result, "success", False)),
+        audit=audit,
+        action=action.label,
         # THE ONE-SHOT REVERT: the OLD values of the keys just written, JSON-encoded and bounded, so
         # the page can offer a Revert that re-submits them through the SAME action. Empty for every
         # write that offers none. ``revert_omitted`` is the visible reason a Revert could not be
         # offered (a payload too large to carry) — never a silently inert button.
-        "revert": revert,
-        "revert_omitted": revert_omitted,
+        revert=revert,
+        revert_omitted=revert_omitted,
         # whether the MESSAGE is the console's OWN refusal wording (translatable chrome) rather than
         # the action's own message (composed where the action runs, shown on Discord, verbatim).
-        "refusal": bool(refusal),
-    }
+        refusal=refusal,
+    )
 
 
 def pop_notice(request: Request) -> dict | None:
@@ -5914,6 +5929,12 @@ def pop_notice(request: Request) -> dict | None:
 
     A session value is attacker-controlled data in the sense that it survives a cookie round trip,
     so the shape is re-validated here rather than trusted by the template.
+
+    It is REBUILT through :func:`notices.build_notice` rather than returned as stored: a notice can
+    be older than the running build (the cookie outlives a restart), and the template reads its keys
+    as attributes, so a narrower stored shape answers 500 on whichever page pops it — once, and then
+    again on every reload, because the failed response never persists the pop. Rebuilding makes any
+    stored notice render: unknown fields are dropped and absent ones take the builder's defaults.
     """
     try:
         stored = request.session.pop(NOTICE_KEY, None)
@@ -5921,7 +5942,25 @@ def pop_notice(request: Request) -> dict | None:
         return None
     if not isinstance(stored, dict) or not stored.get("message"):
         return None
-    return stored
+    apply = stored.get("apply")
+    if isinstance(apply, dict) and not APPLY_KEYS <= set(apply):
+        # a partial control would render a form that posts nowhere; the save itself still stands
+        log.warning("Admin web shell: dropped a notice's incomplete apply control: %s",
+                    sorted(APPLY_KEYS - set(apply)))
+        apply = None
+    return build_notice(
+        stored.get("message"),
+        ok=bool(stored.get("ok")),
+        audit=readmodels.text(stored.get("audit")),
+        refusal=bool(stored.get("refusal")),
+        action=readmodels.text(stored.get("action")),
+        revert=readmodels.text(stored.get("revert")),
+        revert_omitted=readmodels.text(stored.get("revert_omitted")),
+        applies=readmodels.text(stored.get("applies")),
+        apply=apply if isinstance(apply, dict) else None,
+        pending=bool(stored.get("pending")),
+        reload=readmodels.text(stored.get("reload")),
+    )
 
 
 #: The wording a ROUTE-recorded out-of-scope refusal carries. It is deliberately the same

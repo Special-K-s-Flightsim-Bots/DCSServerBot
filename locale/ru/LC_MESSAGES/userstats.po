@@ -1,0 +1,187 @@
+# The userstats plugin's squadron actions. THIS FILE CARRIES ONLY THE SQUADRON
+# SURFACE: every other string of the plugin falls back to English.
+# Convention: informal address, the reader is "ты". Machine-assisted, not reviewed by a native speaker.
+msgid ""
+msgstr ""
+"Project-Id-Version: DCSServerBot 3.x\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: plugins/userstats/actions.py:53
+msgid "Squadrons can only be changed from the website."
+msgstr "Эскадрильи можно менять только на сайте."
+
+#: plugins/userstats/actions.py:54
+msgid "You need the DCS Admin role to change squadrons."
+msgstr "Чтобы менять эскадрильи, нужна роль DCS Admin."
+
+#: plugins/userstats/actions.py:55
+msgid "The database is not available."
+msgstr "База данных недоступна."
+
+#: plugins/userstats/actions.py:56
+msgid "A squadron needs a name of at most {maximum} characters."
+msgstr "Эскадрилье нужно название не длиннее {maximum} символов."
+
+#: plugins/userstats/actions.py:57
+msgid "A description is at most {maximum} characters."
+msgstr "Описание — не длиннее {maximum} символов."
+
+#: plugins/userstats/actions.py:58
+msgid "A squadron named '{name}' already exists."
+msgstr "Эскадрилья с названием «{name}» уже существует."
+
+#: plugins/userstats/actions.py:59
+msgid "No squadron with id {squadron_id}."
+msgstr "Нет эскадрильи с id {squadron_id}."
+
+#: plugins/userstats/actions.py:60
+msgid "A UCID is 32 hexadecimal characters."
+msgstr "UCID — это 32 шестнадцатеричных символа."
+
+#: plugins/userstats/actions.py:61
+msgid "No player with UCID {ucid}."
+msgstr "Нет игрока с UCID {ucid}."
+
+#: plugins/userstats/actions.py:62
+msgid "The command rank must be CO or XO."
+msgstr "Командное звание должно быть CO или XO."
+
+#: plugins/userstats/actions.py:63
+msgid "That Discord role does not exist on this bot."
+msgstr "Этой роли Discord на этом боте нет."
+
+#: plugins/userstats/actions.py:64
+msgid "The squadrons could not be read."
+msgstr "Не удалось прочитать эскадрильи."
+
+#: plugins/userstats/actions.py:65
+msgid "The squadron image must be an absolute http:// or https:// URL, or empty."
+msgstr "Изображение эскадрильи должно быть абсолютным URL http:// или https:// либо пустым."
+
+#: plugins/userstats/actions.py:66
+msgid "Only a member of the squadron can take one of its command posts."
+msgstr "Командный пост эскадрильи может занять только её участник."
+
+#: plugins/userstats/actions.py:67
+msgid "Player {ucid} is already a member of '{name}'."
+msgstr "Игрок {ucid} уже состоит в «{name}»."
+
+#: plugins/userstats/actions.py:68
+msgid "Player {ucid} is not on the roster of '{name}'."
+msgstr "Игрока {ucid} нет в составе «{name}»."
+
+#: plugins/userstats/actions.py:260
+msgid "created squadron {name} with CO {ucid}."
+msgstr "создана эскадрилья {name} с CO {ucid}."
+
+#: plugins/userstats/actions.py:261
+msgid "created squadron {name}."
+msgstr "создана эскадрилья {name}."
+
+#: plugins/userstats/actions.py:292
+msgid "The squadron could not be created: {error}"
+msgstr "Не удалось создать эскадрилью: {error}"
+
+#: plugins/userstats/actions.py:298
+msgid "Squadron '{name}' created."
+msgstr "Эскадрилья «{name}» создана."
+
+#: plugins/userstats/actions.py:379
+msgid "The commander could not be set: {error}"
+msgstr "Не удалось назначить командира: {error}"
+
+#: plugins/userstats/actions.py:382
+msgid "set the {rank} of squadron {name} to {ucid}."
+msgstr "{rank} эскадрильи {name} назначен на {ucid}."
+
+#: plugins/userstats/actions.py:386
+msgid "{rank} of '{name}' set."
+msgstr "{rank} эскадрильи «{name}» назначен."
+
+#: plugins/userstats/actions.py:70
+msgid "The {rank} of '{name}' is empty."
+msgstr "Место {rank} в «{name}» свободно."
+
+#: plugins/userstats/actions.py:71
+msgid "cleared the {rank} of squadron {name}."
+msgstr "{rank} эскадрильи {name} освобождён."
+
+#: plugins/userstats/actions.py:419 plugins/userstats/actions.py:489
+msgid "The squadron could not be changed: {error}"
+msgstr "Не удалось изменить эскадрилью: {error}"
+
+#: plugins/userstats/actions.py:426
+msgid "{state} squadron {name}."
+msgstr "эскадрилья {name} {state}."
+
+#: plugins/userstats/actions.py:427 plugins/userstats/actions.py:431
+msgid "locked"
+msgstr "заблокирована"
+
+#: plugins/userstats/actions.py:427
+msgid "unlocked"
+msgstr "разблокирована"
+
+#: plugins/userstats/actions.py:430
+msgid "'{name}' is {state}."
+msgstr "«{name}» {state}."
+
+#: plugins/userstats/actions.py:431
+msgid "open"
+msgstr "открыта"
+
+#: plugins/userstats/actions.py:495
+msgid "changed squadron {name}."
+msgstr "эскадрилья {name} изменена."
+
+#: plugins/userstats/actions.py:499
+msgid "Squadron '{name}' saved."
+msgstr "Эскадрилья «{name}» сохранена."
+
+#: plugins/userstats/actions.py:538
+msgid "The squadron could not be deleted: {error}"
+msgstr "Не удалось удалить эскадрилью: {error}"
+
+#: plugins/userstats/actions.py:541
+msgid "deleted squadron {name}."
+msgstr "эскадрилья {name} удалена."
+
+#: plugins/userstats/actions.py:544
+msgid "Squadron '{name}' deleted."
+msgstr "Эскадрилья «{name}» удалена."
+
+#: plugins/userstats/actions.py:596
+msgid "The member could not be added: {error}"
+msgstr "Не удалось добавить участника: {error}"
+
+#: plugins/userstats/actions.py:600
+msgid "added player {ucid} to squadron {name}."
+msgstr "игрок {ucid} добавлен в эскадрилью {name}."
+
+#: plugins/userstats/actions.py:601
+msgid "{ucid} joined '{name}'."
+msgstr "{ucid} вступил в «{name}»."
+
+#: plugins/userstats/actions.py:603
+msgid "player {ucid} is already a member of squadron {name}."
+msgstr "игрок {ucid} уже состоит в эскадрилье {name}."
+
+#: plugins/userstats/actions.py:654
+msgid "The member could not be removed: {error}"
+msgstr "Не удалось удалить участника: {error}"
+
+#: plugins/userstats/actions.py:658
+msgid "removed player {ucid} from squadron {name}."
+msgstr "игрок {ucid} удалён из эскадрильи {name}."
+
+#: plugins/userstats/actions.py:659
+msgid "{ucid} left '{name}'."
+msgstr "{ucid} покинул «{name}»."
+
+#: plugins/userstats/actions.py:661
+msgid "player {ucid} was not on the roster of squadron {name}."
+msgstr "игрока {ucid} не было в составе эскадрильи {name}."

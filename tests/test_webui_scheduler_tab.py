@@ -1330,12 +1330,20 @@ async def test_only_a_method_that_starts_a_mission_draws_the_one_password_contro
         assert len(fields) == 1, (method, fields)
         assert 'value="hunter2"' in fields[0], (method, fields[0])
         assert 'autocomplete="off"' in fields[0], "a stored browser credential must not fill it"
-        assert "Server password" in body, method
-        assert "The server password is set when the mission starts." in body, method
+        assert "New server password" in body, method
+        assert ("The bot never needs the current password to control the server"
+                in body), method
+        # the control is FOLDED, and the entry states a password, so the disclosure is OPEN: a value
+        # the plan holds is never hidden behind a closed summary
+        fold = re.search(r"<details[^>]*>(?:(?!</details>).)*?name=\"action\.0\.password\"", body,
+                         re.S)
+        assert fold, f"{method}: the password field is not inside a disclosure"
+        assert " open" in fold.group(0).split(">")[0], (method, fold.group(0)[:200])
     else:
         assert fields == [], (method, fields)
-        assert "Server password" not in body, method
-        assert "The server password is set when the mission starts." not in body, method
+        assert "New server password" not in body, method
+        assert ("The bot never needs the current password to control the server"
+                not in body), method
     # the field is never a startup one: that block draws no password control at all
     assert 'name="startup.password"' not in body.replace("action.0.password", "")
 
@@ -1373,6 +1381,11 @@ async def test_the_password_field_states_the_file_and_never_a_live_secret(
     assert field, empty[:2000]
     assert 'value=""' in field.group(0), field.group(0)
     assert "live-secret" not in empty
+    # a plan that states no password renders the disclosure CLOSED: the fold is the default, and the
+    # control is one press away rather than in the way of the entry's ordinary keys
+    fold = re.search(r"<details[^>]*>(?:(?!</details>).)*?name=\"action\.0\.password\"", empty, re.S)
+    assert fold, empty[:2000]
+    assert " open" not in fold.group(0).split(">")[0], fold.group(0)[:200]
 
 
 @pytest.mark.asyncio

@@ -264,7 +264,7 @@ async def test_an_online_node_offers_restart_shutdown_and_upgrade_on_both_screen
         pages = await both_screens(http)
     for where, html in pages.items():
         assert offered(html) == ADMIN_DIALOGS, where
-        assert 'title="Restart node — every server on dcs-a-01 goes down while the node restarts"' in html
+        assert 'title="Restart node — ends the bot process on dcs-a-01; its DCS servers keep running and are picked up again when it is back"' in html
         assert 'aria-label="Restart node dcs-a-01"' in html
         assert 'aria-label="Shut down node dcs-a-01"' in html
         assert 'aria-label="Upgrade node dcs-a-01"' in html
@@ -300,8 +300,9 @@ async def test_the_nodes_page_stopped_claiming_read_only(config_dir, clean_node_
 
     This is the RENDERED half of the pin restated in ``test_webui_list_pages.py`` (the Nodes page
     left ``READ_ONLY_PAGES``): the old lead's "Read-only." is gone, and the lead now says what the
-    page is and that acting on a node takes its servers with it. Card F1 shortened the lead — the
-    per-action enumeration moved to the dialogs — so the assertions here follow the shortened copy.
+    page is and that a node operation ends or restarts the bot on it while its DCS servers keep
+    running. Card F1 shortened the lead — the per-action enumeration moved to the dialogs — so the
+    assertions here follow the shortened copy.
 
     Asserted on the RENDERED page and on substrings of the module's own constant.
     """
@@ -311,7 +312,8 @@ async def test_the_nodes_page_stopped_claiming_read_only(config_dir, clean_node_
         html = await open_page(http, NODES)
     assert "Read-only." not in html, "the Nodes page still claims to be read-only"
     for fragment in ("Every node in the cluster, with the instances and servers it carries.",
-                     "Acting on a node takes every server on it down with it"):
+                     "its DCS servers keep running, and taking servers offline is the control "
+                     "that stops them"):
         assert fragment in nodes_page.NODES_LEAD, fragment
         assert fragment in html, f"the lead is not rendered: {fragment}"
 
@@ -402,10 +404,10 @@ async def test_a_confirm_required_node_route_refuses_a_post_that_skipped_its_dia
         dialog = await http.post(RESTART + CONFIRM,
                                  data={"node": "dcs-a-01", "_csrf_token": token})
         assert dialog.status_code == 200
-        assert "Every server on dcs-a-01 goes down with it" in dialog.text
+        assert "<b>The bot on dcs-a-01 stops and comes back.</b>" in dialog.text
         assert "Restart node" in dialog.text
  # the numbers in the warning come from the RESOLVED node, never from the request
-        assert "1 server(s) and 0 player(s)" in dialog.text
+        assert "1 server(s) keep running with 0 player(s)" in dialog.text
 
         confirm = node_dialog(dialog.text)
         accepted = await http.post(RESTART, data={"node": "dcs-a-01", "_csrf_token": token,
@@ -434,12 +436,12 @@ async def test_the_three_node_dialogs_name_the_consequence(config_dir, clean_nod
         upgrade = await http.post(UPGRADE + CONFIRM,
                                   data={"node": "dcs-a-01", "_csrf_token": token})
 
-    assert "1 server(s) and 3 player(s)" in restart.text
-    assert "goes down with it" in restart.text
+    assert "1 server(s) keep running with 3 player(s)" in restart.text
+    assert "The bot on dcs-a-01 stops and comes back." in restart.text
     assert "Restart node" in restart.text
 
-    assert "<b>1 server(s) on dcs-a-01 go down and 3 player(s) are disconnected" in shutdown.text
-    assert "nothing brings the node back" in shutdown.text
+    assert "<b>The bot on dcs-a-01 stops and nothing brings it back.</b>" in shutdown.text
+    assert "1 server(s) keep running with 3 player(s)" in shutdown.text
     assert "cannot be started from this browser" in shutdown.text
     assert "Shut down node" in shutdown.text
 

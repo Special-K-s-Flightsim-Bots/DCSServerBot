@@ -121,7 +121,7 @@
   shafts. No container, no ring and no single full-height arrow is used here, which is what keeps
   it tellable apart at 16px.
 
-  THE SIDEBAR'S TWELVE SYMBOLS ARE A SECOND, SEPARATE TABLE (`NAV_GLYPHS`, at the end of this file):
+  THE SIDEBAR'S OWN SYMBOLS ARE A SECOND, SEPARATE TABLE (`NAV_GLYPHS`, at the end of this file):
   chrome beside a word, never a control's drawing, with its own reader (`base.html`'s rail) and its
   own rule (an unknown name draws NOTHING). The row set above and the nav set below do not share
   names except `ban`, which draws the same mark in both.
@@ -167,14 +167,13 @@
 {%- endmacro -%}
 
 {#-
-  THE NAV SET — the twelve symbols the SIDEBAR's entries draw.
+  THE NAV SET — the symbols the SIDEBAR's entries draw.
 
   A second, separate table from the control glyphs above, because its readers and its rules differ:
   this set is CHROME. An entry's glyph is decoration beside a word, so every one of them is
   `aria-hidden` and the entry is read by its label. A GROUP HEADING DRAWS NO GLYPH: it is a bare
   label printed on the rail's own gutter (`shell.css`, `.nav .grp`), so nothing in a heading line
-  stands in a link's icon column. The five names the headings used to wear (`grid`, `note`, `hex`,
-  `chart`, `cog`) stay in this table — every one of them is also an entry's symbol.
+  stands in a link's icon column.
 
   EACH ENTRY DRAWS IN `currentColor` AT 15px, so the same symbol follows the palette, the hover colour
   and the active row's accent.
@@ -183,21 +182,30 @@
   when the name is missing — never a dangling `<use>`, never a broken image, never a tofu box, and never
   an exception: a page added before its drawing exists still renders, it just draws nothing.
 
-  WHICH NAME DRAWS WHAT (the mockup is `mockups/webui-nav/06b-nav-icons.html`):
+  WHICH NAME DRAWS WHAT — this table IS the answer; the list quotes it, rail section by rail section
+  (the two pinned entries, the shell's four headings, the trailing link):
 
-    | group          | glyph the heading used to wear | entries                      | their glyphs          |
-    |----------------|-------------------------------|------------------------------|-----------------------|
-    | Operations     | grid    | Dashboard, Servers, Players, Bans | grid, server, users, ban |
-    | Media          | note    | Music                        | note                  |
-    | Cluster        | hex     | Nodes                        | hex                   |
-    | Data           | chart   | Statistics, Presets          | chart, sliders        |
-    | Administration | cog     | Settings                     | cog                   |
+    | rail section   | entry                | glyph    |
+    |----------------|----------------------|----------|
+    | pinned         | Dashboard            | grid     |
+    | pinned         | Statistics           | chart    |
+    | Control        | Nodes                | hex      |
+    | Control        | Servers              | server   |
+    | Control        | Players              | users    |
+    | Control        | Squadrons            | squadron |
+    | Control        | Bans                 | ban      |
+    | Setup          | Settings             | cog      |
+    | Setup          | Public site          | layers   |
+    | Data           | Presets              | sliders  |
+    | Data           | Music                | note     |
+    | Administration | Access               | key      |
+    | Administration | Audit                | lines    |
+    | trailing       | Open the public site | external |
 
-  `layers`, `lines` and `key` are the set's remaining three: the shapes the rail names for Instances,
-  Logs and Access. Access (`/access`, the role → capability matrix) wears `key`; Instances and Logs
-  contribute no nav ENTRY (their content is on the Dashboard), so no entry wears those two — they stay
-  in the twelve the design fixes, so a page that names one draws the right shape instead of an empty
-  span.
+  NO TWO ENTRIES DRAWN TOGETHER WEAR THE SAME DRAWING. Two identical marks inside one heading read as
+  the same row drawn twice, so `squadron` is a mast and a pennant — not `users`, the player
+  silhouette — and the trailing link's `external` is a box with an arrow leaving its open corner, not
+  `layers`, the Public site page's stacked sheets. `tests/test_webui_nav_groups.py` pins the rule.
 
   `ban` draws the ROW set's own ban mark (`GLYPHS` above) rather than a second, slightly different
   circle-and-slash: one console, one ban drawing.
@@ -214,7 +222,9 @@
   'lines': '<path d="M4.5 6.5h15"/><path d="M4.5 12h15"/><path d="M4.5 17.5h9"/>',
   'sliders': '<path d="M4 8.5h16"/><circle cx="9" cy="8.5" r="2.2"/><path d="M4 15.5h16"/><circle cx="15" cy="15.5" r="2.2"/>',
   'key': '<circle cx="8" cy="12" r="3.4"/><path d="M11.4 12H20.5"/><path d="M17 12v3.2"/><path d="M20 12v2.4"/>',
-  'cog': '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.2v2.6M12 18.2v2.6M3.2 12h2.6M18.2 12h2.6M5.8 5.8l1.9 1.9M16.3 16.3l1.9 1.9M18.2 5.8l-1.9 1.9M7.7 16.3l-1.9 1.9"/>'
+  'cog': '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.2v2.6M12 18.2v2.6M3.2 12h2.6M18.2 12h2.6M5.8 5.8l1.9 1.9M16.3 16.3l1.9 1.9M18.2 5.8l-1.9 1.9M7.7 16.3l-1.9 1.9"/>',
+  'squadron': '<path d="M5.8 3.4v17.2"/><path d="M5.8 4.2 20.4 9.6 5.8 15Z"/>',
+  'external': '<path d="M18.4 13.4v5a2 2 0 0 1-2 2H6.4a2 2 0 0 1-2-2V8.4a2 2 0 0 1 2-2h5"/><path d="M14.6 3.6h5.8v5.8"/><path d="M10.6 13.4 20.4 3.6"/>'
 } %}
 {%- macro nav_sprite() -%}
 <svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">{% for name in NAV_GLYPHS %}<symbol id="i-{{ name }}" viewBox="0 0 24 24">{{ NAV_GLYPHS[name]|safe }}</symbol>{% endfor %}</svg>

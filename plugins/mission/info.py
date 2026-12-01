@@ -78,7 +78,7 @@ class Header(report.EmbedElement):
             self.add_datetime_field('Last seen', last_seen.replace(tzinfo=timezone.utc))
             self.add_datetime_field('First seen', first_seen.replace(tzinfo=timezone.utc))
 
-        if rows[0]['vip']:
+        if rows and rows[0]['vip']:
             self.add_field(name="VIP", value="⭐")
         if banned or watchlist:
             await report.Ruler(self.env).render(header='Bans & Watches', ruler_length=ruler_length)

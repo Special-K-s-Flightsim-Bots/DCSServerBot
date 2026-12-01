@@ -11,6 +11,7 @@ composes what comes back, and how often.
 """
 from __future__ import annotations
 
+import html as html_lib
 import json
 import re
 import types
@@ -240,7 +241,7 @@ async def test_a_node_scope_asks_for_the_node_and_draws_the_sum_of_its_servers(a
                           scope={"token": f"{page.LOAD_SCOPE_NODE}dcs-master-01", "kind": "node",
                                  "node": "dcs-master-01", "server": None},
                           groups=[], masters=set())
-    peak_y = min(float(point.split(",")[1]) for point in view["chart"]["players"][0].split())
+    peak_y = min(float(point.split(",")[1]) for point in view["chart"]["series"][0]["points"][0].split())
     axis = (page.LOAD_CHART_BOTTOM - page.LOAD_CHART_TOP) * 11 / 20
     assert peak_y == pytest.approx(page.LOAD_CHART_BOTTOM - axis), "the peak is not drawn at 11"
 
@@ -498,25 +499,136 @@ async def test_no_other_tab_loads_the_load_script(app, monkeypatch):
     assert "/static/load-scope.js" not in body
 
 
-def test_the_big_chart_draws_the_picked_pair_on_one_scale():
-    """The mini cards' pairs are one quantity each, so they take ONE axis, never a percentage one."""
+def test_every_graph_names_both_its_lines_and_axes_them_by_quantity():
+    """A bare axis with no name beside it is a figure nobody can read a value off, and a second
+    series on the first series' scale is a line that says nothing: fps against milliseconds, or
+    players against a percentage, are different quantities and need their own axis.
+
+    So: every graph carries a legend naming BOTH lines with the unit each is measured in, and a
+    second axis exactly where the two quantities differ — never where they do not (MB against MB,
+    KB/s against KB/s), where one scale is the truth.
+    """
     rows = series((5, 5))
     rows[0]["read"], rows[0]["write"] = 4.0, 2.0
+    rows[0]["ping"] = 44.0
     data = payload(rows)
     scope = {"token": "", "kind": "cluster", "node": None, "server": None}
 
     players = page.load_view(data, scale="24h", scope=scope, groups=[], masters=set())
     disk = page.load_view(data, scale="24h", scope=scope, groups=[], masters=set(), graph="disk")
 
-    assert players["legend"]["on"] is True
     assert players["chart"]["axis"]["right"], "the players graph lost its percentage axis"
+    assert [item["name"] for item in players["chart"]["legend"]] == \
+        [page.LOAD_LEGEND_PLAYERS, page.LOAD_LEGEND_CPU]
 
     assert disk["card"]["title"] == page.MINI_DISK
     assert disk["card"]["series"] == page.MINI_DISK_META
-    assert disk["legend"]["on"] is False, "a one-scale graph still drew the players/CPU legend"
     assert disk["chart"]["axis"]["right"] == [], "a one-scale graph drew a second axis"
     assert disk["chart"]["axis"]["left"][-1]["text"] == "5", "the axis is not the pair's own maximum"
-    assert disk["chart"]["players"] != players["chart"]["players"], "the players line was redrawn"
+    assert (disk["chart"]["series"][0]["points"]
+            != players["chart"]["series"][0]["points"]), "the players line was redrawn"
+
+    for graph, spec in page.LOAD_GRAPHS.items():
+        view = page.load_view(data, scale="24h", scope=scope, groups=[], masters=set(), graph=graph)
+        chart = view["chart"]
+        names = [item["name"] for item in chart["legend"]]
+        assert names == list(spec["legend"]), f"{graph}: the legend does not name both lines"
+        assert all(names), f"{graph}: a line is drawn with no name"
+        assert chart["hover"]["labels"] == list(spec["legend"]), \
+            f"{graph}: the hover readout names other lines than the legend does"
+        assert bool(chart["axis"]["right"]) is bool(spec.get("right")), (
+            f"{graph}: a second axis where the two series are one quantity, or the reverse")
+    fps = page.load_view(data, scale="24h", scope=scope, groups=[], masters=set(), graph="fps")["chart"]
+    assert [label["text"] for label in fps["axis"]["right"]][0] == "0 ms", \
+        "the ping axis does not state its unit"
+    assert fps["series"][1]["dash"], "a second axis with an undashed line does not read as second"
+
+
+def test_a_wide_axis_word_reserves_its_own_margin():
+    """The left margin must follow the WIDEST word, not a constant.
+
+    A network axis reads in the tens of thousands, and a right-anchored label wider than the margin
+    is drawn outside the SVG's own viewBox: the leading digit vanished and the axis read
+    "00,000 / 50,000 / 00,000 / 50,000 / 0" — figures nobody could divide in the head, on a graph
+    whose whole job is to be read. The plot, the readout's crosshair and the "now" marker must all
+    agree on the inset that the words forced.
+    """
+    rows = series((1, 2, 3))
+    for index, (sent, recv) in enumerate(((157286400.0, 40960.0), (209715200.0, 20480.0),
+                                          (104857600.0, 81920.0))):
+        rows[index]["sent"], rows[index]["recv"] = sent, recv
+    scope = {"token": "", "kind": "cluster", "node": None, "server": None}
+    chart = page.load_view(payload(rows), scale="24h", scope=scope, groups=[], masters=set(),
+                           graph="network")["chart"]
+
+    widest = max(len(label["text"]) for label in chart["axis"]["left"])
+    needed = page.AXIS_GAP + page.AXIS_CHAR * widest
+    assert widest >= 6, f"the fixture is not a wide axis after all: {widest} characters"
+    assert page.LOAD_CHART_LEFT < needed, "this fixture no longer overflows the old constant margin"
+    assert chart["box"]["left"] >= needed, (
+        f"the widest label ({widest} characters) needs {needed:.1f}px but the plot starts at "
+        f"{chart['box']['left']:.1f}px — its leading digit is drawn outside the viewBox")
+    assert chart["box"]["left"] + (chart["box"]["right"] - chart["box"]["left"]) <= chart["width"]
+
+    assert float(chart["hover"]["rows"][0]["x"]) == chart["box"]["left"], \
+        "the readout's crosshair does not start where the plot does"
+    assert float(chart["hover"]["rows"][-1]["x"]) == chart["box"]["right"]
+    assert chart["now"]["x"] == chart["box"]["right"], "the now marker left the plot's own edge"
+    assert chart["hover"]["box"] == chart["box"], "the readout and the drawing disagree about the box"
+
+
+def test_the_cpu_axis_tops_on_the_data_and_not_on_a_fixed_hundred():
+    """A stored ``cpu`` is ``100 x logical cores``, so a fixed 100 axis drew a quiet hour flat on
+    the baseline AND clamped a busy one against the top. The top follows the data, above a floor.
+    """
+    scope = {"token": "", "kind": "cluster", "node": None, "server": None}
+
+    quiet = page.load_view(payload(series((2.0, 6.34), field="cpu")), scale="24h", scope=scope,
+                           groups=[], masters=set())
+    axis = [label["text"] for label in quiet["chart"]["axis"]["right"]]
+    assert axis == ["0 %", "2.5 %", "5 %", "7.5 %", "10 %"], (
+        f"a 6.34 % hour is not drawn on a readable axis: {axis} — quarters of the top must print "
+        "the tenth they need, or four equal gaps read as 2 / 5 / 8")
+    peak = min(float(point.split(",")[1]) for point in quiet["chart"]["series"][1]["points"][0].split())
+    height = page.LOAD_CHART_BOTTOM - page.LOAD_CHART_TOP
+    assert peak == pytest.approx(page.LOAD_CHART_BOTTOM - height * 6.34 / 10, abs=0.2), \
+        "the CPU line does not follow the axis it was given"
+
+    busy = page.load_view(payload(series((640.0,), field="cpu")), scale="24h", scope=scope,
+                          groups=[], masters=set())
+    assert [label["text"] for label in busy["chart"]["axis"]["right"]][-1] == "1,000 %", \
+        "a reading past 100 still tops the axis out at the old constant (or lost its separator)"
+    drawn = float(busy["chart"]["series"][1]["points"][0].split()[0].split(",")[1])
+    assert drawn == pytest.approx(page.LOAD_CHART_BOTTOM - height * 0.64, abs=0.2), \
+        "a busy reading is clamped against the top instead of drawn where it belongs"
+
+
+def test_every_bucket_carries_its_hover_readout():
+    """The readout is computed HERE, in the card's own unit, so the script prints no figure of its
+    own — and a bucket nothing was written in says so instead of reading as a zero."""
+    rows = series((3, None, 7))
+    rows[0]["cpu"], rows[1]["cpu"], rows[2]["cpu"] = 4.5, None, 12.26
+    scope = {"token": "", "kind": "cluster", "node": None, "server": None}
+
+    view = page.load_view(payload(rows), scale="24h", scope=scope, groups=[], masters=set())
+    hover = view["chart"]["hover"]
+
+    assert hover["labels"] == [page.LOAD_LEGEND_PLAYERS, page.LOAD_LEGEND_CPU]
+    assert len(hover["rows"]) == len(rows), "a bucket is missing from the readout"
+    first, hole, third = hover["rows"]
+    assert (first["a"], first["b"]) == ("3", "4.5 %")
+    assert first["ya"] is not None and first["yb"] is not None
+    assert (hole["a"], hole["b"]) == (page.NO_VALUE, page.NO_VALUE), \
+        "an empty bucket printed a figure the sample never carried"
+    assert hole["ya"] is None and hole["yb"] is None, "an empty bucket drew a dot"
+    assert third["b"] == "12.3 %"
+    assert float(hover["rows"][0]["x"]) == page.LOAD_CHART_LEFT
+    assert float(hover["rows"][-1]["x"]) == page.LOAD_CHART_RIGHT
+
+    disk = page.load_view(payload(rows), scale="24h", scope=scope, groups=[], masters=set(),
+                          graph="disk")
+    assert disk["chart"]["hover"]["labels"] == [page.LOAD_LEGEND_READ, page.LOAD_LEGEND_WRITE], \
+        "the readout printed two figures with no names — nobody can tell which line is which"
 
 
 @pytest.mark.asyncio
@@ -630,6 +742,117 @@ def test_the_five_graphs_appear_once_across_the_chart_and_the_cards():
         if graph != page.LOAD_GRAPH_DEFAULT:
             assert shown[page.LOAD_MINI_SLOTS.index(graph)] == page.LOAD_GRAPH_DEFAULT, (
                 "the pair that left the big chart did not land in the card that was picked")
+
+
+@pytest.mark.asyncio
+async def test_the_page_ships_the_hover_readout_its_data_and_its_script(app, monkeypatch):
+    """The readout is markup plus ONE JSON block the script reads, so a re-render carries both."""
+    stub_read(monkeypatch, payload(series((1, 2, 3))))
+    body = (await fetch(app, f"/?tab={page.LOAD_TAB}")).text
+
+    assert "/static/load-chart.js" in body, "the readout's script is not loaded"
+    assert 'class="ld-plot"' in body and 'class="ld-cross"' in body and 'class="ld-tip"' in body, \
+        "the readout's markup is missing from the chart"
+
+    # the data rides ON the chart element, never in an inline <script> block (the census that
+    # forbids one lives in test_webui_dialog_script_parses) — and the browser decodes the
+    # attribute's entities, so unescaping here models exactly what the script receives.
+    carried = re.search(r'data-load-hover="([^"]*)"', body)
+    assert carried, "the chart shipped no readout data"
+    data = json.loads(html_lib.unescape(carried.group(1)))
+    assert len(data["rows"]) == 3, data
+    assert (data["rows"][0]["a"], data["rows"][0]["b"]) == ("1", "10 %")
+    assert data["box"] == {"left": page.LOAD_CHART_LEFT, "right": page.LOAD_CHART_RIGHT,
+                           "top": page.LOAD_CHART_TOP, "bottom": page.LOAD_CHART_BOTTOM}
+    assert 'type="application/json"' not in body, \
+        "the readout shipped as an inline script block the console's census does not cover"
+
+
+def test_a_card_is_the_big_chart_drawn_smaller():
+    """A card must not be a DIFFERENT picture: same pair, same colours, same scale, same shape.
+
+    The two used to be separate builders — the cards painted their own palette and put both series
+    on one scale while the big chart gave CPU its own axis and recoloured the pair — so a pair
+    changed colour, scale and shape the moment its card was picked.
+    """
+    rows = series(tuple(4 + (index % 5) for index in range(24)))
+    for index, row in enumerate(rows):
+        row["cpu"] = 3.0 + (index % 7)
+    scope = {"token": "", "kind": "cluster", "node": None, "server": None}
+    data = payload(rows)
+
+    def fractions(chart, index):
+        """The series' drawn points as fractions of the plot box, flattened: x, y, x, y …"""
+        box = chart["box"]
+        width = box["right"] - box["left"]
+        height = box["bottom"] - box["top"]
+        drawn = []
+        for point in chart["series"][index]["points"][0].split():
+            x, y = point.split(",")
+            drawn += [(float(x) - box["left"]) / width, (box["bottom"] - float(y)) / height]
+        return drawn
+
+    for graph in page.LOAD_GRAPHS:
+        other = "players" if graph != "players" else "fps"
+        view = page.load_view(data, scale="24h", scope=scope, groups=[], masters=set(), graph=other)
+        card = next(entry for entry in view["minis"] if entry["name"] == graph)["chart"]
+        big = page._chart(page.LOAD_GRAPHS[graph], rows,
+                          {"bucket_seconds": 300}, page.LOAD_BOX_BIG)
+
+        assert [s["colour"] for s in card["series"]] == [s["colour"] for s in big["series"]] == \
+            list(page.LOAD_GRAPHS[graph]["colours"]), f"{graph}: the card recoloured its pair"
+        assert [s["dash"] for s in card["series"]] == [s["dash"] for s in big["series"]], \
+            f"{graph}: the dash changed with the size"
+        assert card["axis"]["left"][-1]["text"] == big["axis"]["left"][-1]["text"], \
+            f"{graph}: the card is drawn on another scale"
+        assert card["axis"]["right"] == [] or len(card["axis"]["right"]) == len(card["grid"]), graph
+        assert bool(card["axis"]["right"]) == bool(big["axis"]["right"]), \
+            f"{graph}: only one of the two sizes kept the second axis"
+        assert bool(card["areas"]) == bool(big["areas"]), f"{graph}: the area fill came and went"
+        for index in (0, 1):
+            assert fractions(card, index) == pytest.approx(fractions(big, index), abs=3e-4), \
+                (f"{graph}: series {index} changed shape with the size — the points are\n"
+                 f"rounded to a tenth of a user unit, so a fraction may differ by 1e-3 at most")
+        # coarser, never different: 3 gridlines and 8 time labels against 5 and 12
+        assert (len(card["grid"]), len(card["x_labels"])) == (3, 8), \
+            (graph, len(card["grid"]), len(card["x_labels"]))
+        assert (len(big["grid"]), len(big["x_labels"])) == (5, 12), graph
+
+
+@pytest.mark.asyncio
+async def test_a_line_is_never_filled_even_by_an_older_stylesheet(app, monkeypatch):
+    """An SVG line that is filled at all is filled BLACK, and the browser may still hold the sheet.
+
+    The colour of a series lives in load.css, so a reader whose cache predates the sheet draws the
+    new markup against it — and a bare `<polyline>` then paints a wall of black under every curve.
+    `fill="none"` therefore rides on the ELEMENT, where no stale sheet can undo it.
+    """
+    stub_read(monkeypatch, payload(series((1, 2, 3))))
+    body = (await fetch(app, f"/?tab={page.LOAD_TAB}")).text
+
+    lines = re.findall(r"<polyline[^>]*>", body)
+    drawn = [line for line in lines
+             if any(colour in line for colour in ("ld-blue", "ld-orange", "ld-red", "ld-green"))]
+    assert drawn, "the chart drew no series line at all"
+    for line in drawn:
+        assert 'fill="none"' in line, f"a series line can be filled black by a stale sheet: {line}"
+
+
+def test_the_load_assets_are_versioned_like_the_rest_of_the_console():
+    """The script and the sheet change with this tab; a cache-old copy must not survive a restart."""
+    template = (REPO / "services" / "webservice" / "templates" / "dashboard.html").read_text("utf-8")
+    for asset in ("load.css", "load-scope.js", "load-chart.js"):
+        assert re.search(rf"{re.escape(asset)}\?v=\{{\{{ asset_version \}}\}}", template), \
+            f"{asset} is served without an asset version, so a browser keeps the old one"
+
+
+def test_the_hover_script_is_delegated_so_a_re_render_keeps_it():
+    """The live stream replaces the panel: a listener bound to the chart would go with the markup."""
+    script = (REPO / "services" / "webservice" / "static" / "load-chart.js").read_text("utf-8")
+    assert "document.addEventListener('pointermove'" in script
+    assert "closest('.ld-plot')" in script
+    assert "getAttribute('data-load-hover')" in script, \
+        "the readout must read the chart's own attribute, not a block elsewhere in the page"
 
 
 @pytest.mark.asyncio

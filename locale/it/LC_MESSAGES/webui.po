@@ -74,9 +74,6 @@ msgstr "Ricarica il plugin %(plugin)s"
 msgid "Restart the bot on node %(node)s now?"
 msgstr "Riavviare ora il bot sul nodo %(node)s?"
 
-msgid "Every DCS server on %(node)s goes down with it. Nothing starts them again by itself: the launcher on that machine brings the bot back, and the servers with it."
-msgstr "Ogni server DCS su %(node)s si arresta con esso. Nulla li riavvia da solo: il launcher su quella macchina riporta in vita il bot, e con esso i server."
-
 msgid "The bot process ends and the launcher starts it again, so this change is read at boot."
 msgstr "Il processo del bot termina e il launcher lo avvia di nuovo, così questa modifica viene letta all'avvio."
 
@@ -97,9 +94,6 @@ msgstr "La modifica è nel file e ha effetto quando viene preparata la prossima 
 
 msgid "Reloading the %(plugin)s plugin — this page reloads once now."
 msgstr "Ricaricamento del plugin %(plugin)s — questa pagina si ricarica una volta ora."
-
-msgid "Restarting the bot on %(node)s — its DCS servers go down with it. This page reloads once now; if the console does not answer yet, reload it again in a moment."
-msgstr "Riavvio del bot su %(node)s — i suoi server DCS si arrestano con esso. Questa pagina si ricarica una volta ora; se la console non risponde ancora, ricaricarla di nuovo tra poco."
 
 msgid "Nothing was applied: this confirmation is no longer valid. Save the change again and apply the fresh one."
 msgstr "Nulla è stato applicato: questa conferma non è più valida. Salvare di nuovo la modifica e applicare quella aggiornata."
@@ -875,9 +869,6 @@ msgstr "Amministrazione"
 
 msgid "Other"
 msgstr "Altro"
-
-msgid "Operations"
-msgstr "Operazioni"
 
 msgid "Data"
 msgstr "Dati"
@@ -1986,20 +1977,8 @@ msgstr "L'eliminazione copre ogni UCID del collegamento Discord di questo giocat
 msgid "Delete every penalty entry of {player} and lift the bot's ban"
 msgstr "Elimina ogni voce di penalità di {player} e revoca il ban del bot"
 
-msgid "Restart node — every server on {node} goes down while the node restarts"
-msgstr "Riavvio nodo — ogni server su {node} si arresta durante il riavvio del nodo"
-
 msgid "Restart node {node}"
 msgstr "Riavvia il nodo {node}"
-
-msgid "every server on the node goes down"
-msgstr "ogni server sul nodo si arresta"
-
-msgid "<b>Every server on {node} goes down with it</b> — {servers} server(s) and {players} player(s) are on it right now."
-msgstr "<b>Ogni server su {node} si arresta con esso</b> — in questo momento ci sono {servers} server e {players} giocatore/i."
-
-msgid "A node restart ends the bot process on that machine; the launcher there brings the node back, and its servers do not: they stay down until somebody starts them again."
-msgstr "Un riavvio del nodo termina il processo del bot su quella macchina; il launcher locale riporta su il nodo, ma non i suoi server: restano fermi finché qualcuno non li avvia di nuovo."
 
 msgid "<b>This console runs inside that node</b> — restarting it ends the process serving this page, and this window has to be reloaded once the node is back."
 msgstr "<b>Questa console gira dentro quel nodo</b> — riavviarlo termina il processo che serve questa pagina, e questa finestra deve essere ricaricata quando il nodo torna attivo."
@@ -2007,23 +1986,8 @@ msgstr "<b>Questa console gira dentro quel nodo</b> — riavviarlo termina il pr
 msgid "Restart node"
 msgstr "Riavvia nodo"
 
-msgid "Restart {node} — every server on it goes down"
-msgstr "Riavvia {node} — ogni server su di esso si arresta"
-
-msgid "Shut down node — every server on {node} goes down and nothing brings it back"
-msgstr "Arresto nodo — ogni server su {node} si arresta e nulla lo riporta su"
-
 msgid "Shut down node {node}"
 msgstr "Arresta il nodo {node}"
-
-msgid "every server on the node goes down, for good"
-msgstr "ogni server sul nodo si arresta definitivamente"
-
-msgid "<b>{servers} server(s) on {node} go down and {players} player(s) are disconnected, and nothing brings the node back.</b>"
-msgstr "<b>{servers} server su {node} si arrestano e {players} giocatore/i vengono disconnessi, e nulla riporta su il nodo.</b>"
-
-msgid "A node shutdown ends the bot process on that machine for good: somebody has to start the node THERE, at the machine. A node that is down cannot be started from this browser, and its servers stay down with it."
-msgstr "Un arresto del nodo termina definitivamente il processo del bot su quella macchina: qualcuno deve avviare il nodo LÌ, sulla macchina. Un nodo fermo non può essere avviato da questo browser e i suoi server restano fermi con esso."
 
 msgid "<b>This console runs inside that node</b> — shutting it down ends the process serving this page, and nothing brings it back until somebody starts the node on that machine."
 msgstr "<b>Questa console gira dentro quel nodo</b> — arrestarlo termina il processo che serve questa pagina, e nulla lo riporta su finché qualcuno non avvia il nodo su quella macchina."
@@ -2031,32 +1995,17 @@ msgstr "<b>Questa console gira dentro quel nodo</b> — arrestarlo termina il pr
 msgid "Shut down node"
 msgstr "Arresta nodo"
 
-msgid "Shut down {node} — every server on it goes down"
-msgstr "Arresta {node} — ogni server su di esso si arresta"
-
 msgid "Upgrade"
 msgstr "Aggiorna"
 
-msgid "Upgrade node — update DCSServerBot on {node} and restart it; every server on it goes down"
-msgstr "Aggiorna nodo — aggiorna DCSServerBot su {node} e lo riavvia; ogni server su di esso si arresta"
-
 msgid "Upgrade node {node}"
 msgstr "Aggiorna il nodo {node}"
-
-msgid "update and restart, every server goes down"
-msgstr "aggiorna e riavvia, ogni server si arresta"
-
-msgid "The node is updated and restarted. The console offers Upgrade ONLY while the node itself reports an update pending — it asks every node in the background, never while rendering a page, and this control is gone again once there is nothing to upgrade."
-msgstr "Il nodo viene aggiornato e riavviato. La console offre Aggiorna SOLO mentre il nodo stesso segnala un aggiornamento in sospeso — interroga ogni nodo in background, mai durante il rendering di una pagina, e questo controllo scompare di nuovo quando non c'è più nulla da aggiornare."
 
 msgid "<b>This console runs inside that node</b> — upgrading it ends the process serving this page, and this window has to be reloaded once the node is back."
 msgstr "<b>Questa console gira dentro quel nodo</b> — aggiornarlo termina il processo che serve questa pagina, e questa finestra deve essere ricaricata quando il nodo torna attivo."
 
 msgid "Upgrade node"
 msgstr "Aggiorna nodo"
-
-msgid "Upgrade {node} — every server on it goes down"
-msgstr "Aggiorna {node} — ogni server su di esso si arresta"
 
 msgid "Take servers offline"
 msgstr "Metti i server offline"
@@ -3015,9 +2964,6 @@ msgstr "Questa pagina è obsoleta — il file è cambiato su disco da quando è 
 msgid "No nodes.yaml on this install, so this extension has nothing to show."
 msgstr "Nessun nodes.yaml su questa installazione, quindi questa estensione non ha nulla da mostrare."
 
-msgid "Every node in the cluster, with the instances and servers it carries. Acting on a node takes every server on it down with it, so check the servers before you act."
-msgstr "Ogni nodo del cluster, con le istanze e i server che ospita. Un'azione su un nodo arresta tutti i suoi server, quindi controllare i server prima di agire."
-
 msgid "View log"
 msgstr "Visualizza registro"
 
@@ -3834,8 +3780,16 @@ msgstr "Nessun blocco aggiunto: %(detail)s"
 msgid "no name was given."
 msgstr "non è stato indicato alcun nome."
 
-msgid "Every plugin, service and extension of this install, each with its own configuration behind one cogwheel. A service change applies on the next bot restart."
-msgstr "Ogni plugin, servizio ed estensione di questa installazione, ciascuno con la propria configurazione dietro una rotella. Una modifica a un servizio si applica al prossimo riavvio del bot."
+#: services/webservice/pages/settings.py:373
+msgid ""
+"Every plugin and service of this install, each with its own "
+"configuration behind one cogwheel. A service change applies on the "
+"next bot restart."
+msgstr "Ogni plugin e servizio di questa installazione, ciascuno con la propria configurazione dietro il proprio ingranaggio. Una modifica a un servizio ha effetto al prossimo riavvio del bot."
+
+#: services/webservice/pages/settings.py:208
+msgid "Plugins & Services"
+msgstr "Plugin e servizi"
 
 msgid "Plugins"
 msgstr "Plugin"
@@ -4549,7 +4503,7 @@ msgid "Nothing is written yet — the last screen writes your configuration."
 msgstr "Nulla è ancora stato scritto — l'ultima schermata scrive la configurazione."
 
 msgid "Setup"
-msgstr "Configurazione iniziale"
+msgstr "Configurazione"
 
 msgid "tap to see the steps"
 msgstr "toccare per vedere i passaggi"
@@ -5459,6 +5413,10 @@ msgstr "nodo"
 
 msgid "maintenance"
 msgstr "manutenzione"
+
+#: services/webservice/templates/_table_rows.html:29
+msgid "master"
+msgstr "master"
 
 msgid "%(count)s player(s)"
 msgstr "%(count)s giocatori"
@@ -6465,15 +6423,6 @@ msgstr "✅ in esecuzione · ❌ non in esecuzione · ☑️ si arresta senza gi
 msgid "+ Add block"
 msgstr "+ Aggiungi blocco"
 
-msgid "This install"
-msgstr "Questa installazione"
-
-msgid "admin only"
-msgstr "solo amministratori"
-
-msgid "The bot's own configuration: guild, database, logging, the plugin list."
-msgstr "La configurazione del bot: server Discord, database, registrazione dei log, elenco dei plugin."
-
 # ---------------------------------------------------------------- the public site
 # The site's own chrome: the shell (site_base.html), the overview page and the nav
 # labels its pages declare. Machine-assisted and not reviewed by a native speaker.
@@ -6871,8 +6820,8 @@ msgid "The aircraft"
 msgstr "I velivoli"
 
 #: services/webservice/templates/site_overview.html:226
-msgid "The squadrons that fly here."
-msgstr "Le squadriglie che volano qui."
+msgid "Every squadron, ranked by the campaign points its pilots have earned here."
+msgstr "Tutti gli squadroni, ordinati per i punti campagna che i loro piloti hanno guadagnato qui."
 
 #: services/webservice/templates/site_overview.html:83
 msgid "This community"
@@ -6947,8 +6896,8 @@ msgstr "Come combattono"
 msgid "How they fly"
 msgstr "Come volano"
 
-msgid "Last flights"
-msgstr "Ultimi voli"
+msgid "Last sessions"
+msgstr "Ultime sessioni"
 
 msgid "PvE community"
 msgstr "Community PvE"
@@ -6971,8 +6920,8 @@ msgstr "Bilancio PvP"
 msgid "Rates are of this pilot's own sorties; the bar is the rate, not a rank against other pilots."
 msgstr "Le percentuali riguardano le sortite di questo pilota; la barra è la percentuale, non una posizione rispetto agli altri piloti."
 
-msgid "Recent sorties"
-msgstr "Sortite recenti"
+msgid "Recent sessions"
+msgstr "Sessioni recenti"
 
 msgid "Targets hit"
 msgstr "Bersagli colpiti"
@@ -8637,3 +8586,696 @@ msgstr "alla settimana"
 
 msgid "{count} returned"
 msgstr "{count} rientrati"
+
+#: services/webservice/templates/site_me.html:152
+msgid "Your standing"
+msgstr "La tua posizione"
+
+#: services/webservice/templates/site_me.html:153
+msgid "not ranked yet"
+msgstr "non ancora in classifica"
+
+#: services/webservice/templates/site_me.html:153
+msgid "%(place)s of %(size)s pilots"
+msgstr "%(place)s di %(size)s piloti"
+
+#: services/webservice/pages/site_me.py:258
+msgid "You are in the top 10."
+msgstr "Sei nella top 10."
+
+#: services/webservice/pages/site_me.py:260
+msgid "You are in the best quartile."
+msgstr "Sei nel miglior quartile."
+
+#: services/webservice/pages/site_me.py:262
+msgid "You are in the better half."
+msgstr "Sei nella metà migliore."
+
+#: services/webservice/pages/site_me.py:311
+msgid "Next step: place {target}."
+msgstr "Prossimo passo: posizione {target}."
+
+#: services/webservice/pages/site_me.py:300
+msgid "Flights needed: {count} of {floor}."
+msgstr "Voli necessari: {count} di {floor}."
+
+#: services/webservice/templates/site_me.html:98
+msgid "Report"
+msgstr "Rapporto"
+
+#: services/webservice/templates/site_me.html:99
+msgid "Download the AAR (PDF)"
+msgstr "Scarica l'AAR (PDF)"
+
+#: services/webservice/pages/site_me.py:404
+msgid "The report is not available yet."
+msgstr "Il rapporto non è ancora disponibile."
+
+#: services/webservice/pages/site_me.py:406
+msgid "No record on these servers."
+msgstr "Nessun dato su questi server."
+
+#: services/webservice/templates/_table.html
+msgid "Search bans"
+msgstr "Cerca ban"
+
+#: services/webservice/templates/_table.html
+msgid "name, UCID or reason, e.g. Viper-1 or cheating"
+msgstr "nome, UCID o motivo, ad es. Viper-1 o cheating"
+
+#: services/webservice/templates/_table.html
+#, python-format
+msgid "Filter: name, UCID or reason contains %(query)s · %(filtered)s of %(total)s bans"
+msgstr "Filtro: nome, UCID o motivo contiene %(query)s · %(filtered)s di %(total)s ban"
+
+#: services/webservice/readmodels/bans.py
+msgid "No ban matches that search."
+msgstr "Nessun ban corrisponde a questa ricerca."
+
+msgid "Squadron rating"
+msgstr "Valutazione dello squadrone"
+
+msgid "Members"
+msgstr "Membri"
+
+msgid "No squadron is registered on this site yet."
+msgstr "Nessuno squadrone è ancora registrato su questo sito."
+
+msgid "That squadron was not found on this site."
+msgstr "Quello squadrone non è stato trovato su questo sito."
+
+msgid "One squadron"
+msgstr "Uno squadrone"
+
+msgid "All squadrons"
+msgstr "Tutti gli squadroni"
+
+msgid "Squadron · %(rank)s of %(total)s"
+msgstr "Squadrone · %(rank)s di %(total)s"
+
+msgid "Roster"
+msgstr "Organico"
+
+msgid "Where the credits come from"
+msgstr "Da dove vengono i punti"
+
+msgid "A squadron's campaign points are the sum of its pilots' credits; the bars show which pilots carried it."
+msgstr "I punti campagna di uno squadrone sono la somma dei punti dei suoi piloti; le barre mostrano chi li ha portati."
+
+msgid "No campaign credits have been recorded for this squadron yet."
+msgstr "Non sono ancora stati registrati punti campagna per questo squadrone."
+
+msgid "Every figure on this page is read from the site's own servers: sorties are flights recorded against this site, and playtime is seated time, not mission time."
+msgstr "Ogni cifra di questa pagina arriva dai server di questo sito: le sortite sono voli registrati qui, e il tempo di gioco è tempo in postazione, non tempo di missione."
+
+msgid "Standings · campaign"
+msgstr "Classifica · campagna"
+
+msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
+msgstr "Tutti gli squadroni, ordinati per i punti campagna che i loro piloti hanno guadagnato su questo sito. Aprine uno per vedere l'organico."
+
+msgid "Campaign standings"
+msgstr "Classifica della campagna"
+
+msgid "campaign points, scaled to the leader"
+msgstr "punti campagna, in scala sul primo"
+
+msgid "Rating"
+msgstr "Valutazione"
+
+msgid "Rank by"
+msgstr "Ordina per"
+
+msgid "Squadron"
+msgstr "Squadrone"
+
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
+msgstr "Tutti gli squadroni sono elencati qui, che i loro piloti abbiano volato o meno sui server di questo sito. Il numero di membri è l'organico completo dello squadrone; i punti campagna e la valutazione contano solo i piloti che hanno volato qui, e la valutazione è il valore TrueSkill combinato dello squadrone."
+
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
+msgstr "Tutti gli squadroni sono elencati qui, che i loro piloti abbiano volato o meno sui server di questo sito. Il numero di membri è l'organico completo dello squadrone; i punti campagna contano solo i piloti che hanno volato qui. La valutazione mostra — quando la community non ha una scala competitiva."
+
+msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
+msgstr "Il filtro server limita i punti campagna a quel server; il numero di membri è l'organico completo e non viene limitato. Anche la valutazione non dipende dal server: è un valore per pilota e vale ovunque."
+
+msgid "How the Squadrons page presents its standings"
+msgstr "Come la pagina Squadroni presenta la sua classifica"
+
+msgid "The same standings, drawn as one card per squadron or as one dense table. It changes no figure and no address."
+msgstr "La stessa classifica, disegnata come una scheda per squadrone o come una tabella compatta. Non cambia nessuna cifra e nessun indirizzo."
+
+msgid "Cards"
+msgstr "Schede"
+
+msgid "List"
+msgstr "Elenco"
+
+msgid "Carrier"
+msgstr "Portaerei"
+
+msgid "No carrier qualification has been recorded here yet."
+msgstr "Qui non è ancora stata registrata alcuna qualifica su portaerei."
+
+msgid "That pilot has no carrier record on this site."
+msgstr "Quel pilota non ha alcun record su portaerei in questo sito."
+
+msgid "No carrier pass has been recorded for you on this site's servers yet."
+msgstr "Non è ancora stato registrato nessun appontaggio per te sui server di questo sito."
+
+msgid "Grade"
+msgstr "Valutazione"
+
+msgid "All airframes"
+msgstr "Tutti i velivoli"
+
+msgid "Traps on these servers"
+msgstr "Appontaggi su questi server"
+
+msgid "Pilots qualified"
+msgstr "Piloti qualificati"
+
+msgid "Perfect passes"
+msgstr "Appontaggi perfetti"
+
+msgid "Night traps"
+msgstr "Appontaggi notturni"
+
+msgid "Traps"
+msgstr "Appontaggi"
+
+msgid "At night"
+msgstr "Di notte"
+
+msgid "Last trap"
+msgstr "Ultimo appontaggio"
+
+msgid "Average points"
+msgstr "Punti medi"
+
+msgid "Carrier · qualifications"
+msgstr "Portaerei · qualifiche"
+
+msgid "Who has been trapping on these servers, how the LSO graded each pass, and how the last weeks ran — one column per day."
+msgstr "Chi ha appontato su questi server, come l'LSO ha valutato ogni passaggio e come sono andate le ultime settimane: una colonna per giorno."
+
+msgid "Traps recorded"
+msgstr "Appontaggi registrati"
+
+msgid "Airframe"
+msgstr "Velivolo"
+
+msgid "The board"
+msgstr "Il tabellone"
+
+msgid "Avg points"
+msgstr "Punti medi"
+
+msgid "Perfect"
+msgstr "Perfetto"
+
+msgid "Night"
+msgstr "Notte"
+
+msgid "unranked"
+msgstr "non classificato"
+
+msgid "night pass"
+msgstr "appontaggio notturno"
+
+msgid "How a pass is graded"
+msgstr "Come viene valutato un passaggio"
+
+msgid "LSO grade"
+msgstr "Valutazione dell'LSO"
+
+msgid "Every trap carries the LSO's grade and the points it earns. A tile is one pass, oldest on the left; up to two are drawn per day and the rest are counted."
+msgstr "Ogni appontaggio porta la valutazione dell'LSO e i punti che vale. Un riquadro è un passaggio, il più vecchio a sinistra; al giorno se ne disegnano al massimo due e il resto viene contato."
+
+msgid "%(points)s pts"
+msgstr "%(points)s pt"
+
+msgid "Night pass"
+msgstr "Appontaggio notturno"
+
+msgid "The pass that counts"
+msgstr "Il passaggio che conta"
+
+msgid "A pilot is ranked from five passes on these servers; fewer than that is listed below the board, unranked, whatever the average. The average is the pilot's whole record on these servers."
+msgstr ""
+
+msgid "The server scope narrows every figure and the grid to that server."
+msgstr "Il filtro server riduce ogni cifra e il tabellone a quel server."
+
+msgid "Carrier record not found"
+msgstr "Record su portaerei non trovato"
+
+msgid "Carrier record"
+msgstr "Record su portaerei"
+
+msgid "No carrier record"
+msgstr "Nessun record su portaerei"
+
+msgid "Back to the carrier board"
+msgstr "Torna al tabellone della portaerei"
+
+msgid "Carrier · record"
+msgstr "Portaerei · record"
+
+msgid "Every trap this pilot has flown on these servers, with the LSO's grade and remark."
+msgstr "Ogni appontaggio di questo pilota su questi server, con la valutazione e l'osservazione dell'LSO."
+
+msgid "Carrier badges"
+msgstr "Distintivi della portaerei"
+
+msgid "earned from the trap record"
+msgstr "guadagnati dal registro degli appontaggi"
+
+msgid "%(left)s to go"
+msgstr "ancora %(left)s"
+
+msgid "Wire"
+msgstr "Cavo"
+
+msgid "Remark"
+msgstr "Osservazione"
+
+msgid "Only the newest passes are listed."
+msgstr "Sono elencati solo i passaggi più recenti."
+
+msgid "no pass recorded"
+msgstr "nessun passaggio registrato"
+
+msgid "%(count)s traps"
+msgstr "%(count)s appontaggi"
+
+msgid "The passes you flew on this site's servers, newest first, with the LSO's grade and remark and the trap sheet the pass was graded from. Nobody else sees these sheets — the grades and the remarks are the part the board shows."
+msgstr "I passaggi che hai volato sui server di questo sito, i più recenti per primi, con la valutazione e l'osservazione dell'LSO e il foglio su cui il passaggio è stato valutato. Nessun altro vede questi fogli: valutazioni e osservazioni sono la parte che il tabellone mostra."
+
+msgid "Your traps"
+msgstr "I tuoi appontaggi"
+
+msgid "Trap sheet"
+msgstr "Foglio di appontaggio"
+
+msgid "Newer passes"
+msgstr "Passaggi più recenti"
+
+msgid "Older passes"
+msgstr "Passaggi più vecchi"
+
+msgid "The pass"
+msgstr "Il passaggio"
+
+msgid "wire %(wire)s"
+msgstr "cavo %(wire)s"
+
+msgid "Trap sheet plot of the pass"
+msgstr "Grafico del foglio di appontaggio"
+
+msgid "Glideslope, lineup and angle of attack for that pass, as the LSO graded it."
+msgstr "Sentiero di discesa, allineamento e angolo d'attacco di quel passaggio, come li ha valutati l'LSO."
+
+msgid "%(points)s points"
+msgstr "%(points)s punti"
+
+msgid "First trap"
+msgstr "Primo appontaggio"
+
+msgid "Century"
+msgstr "Centinaio"
+
+msgid "Perfect pass"
+msgstr "Appontaggio perfetto"
+
+msgid "Night qual"
+msgstr "Qualifica notturna"
+
+msgid "Every wire"
+msgstr "Tutti i cavi"
+
+msgid "Clean fifty"
+msgstr "Cinquanta puliti"
+
+
+
+msgid "one column per trap"
+msgstr ""
+
+msgid "Trap %(number)s"
+msgstr ""
+
+msgid "%(count)s pending"
+msgstr "%(count)s in attesa"
+
+msgid "Applications"
+msgstr "Candidature"
+
+msgid "Applied"
+msgstr "Candidatura"
+
+msgid "Applied %(since)s."
+msgstr "Candidatura inviata il %(since)s."
+
+msgid "Apply"
+msgstr "Candidati"
+
+msgid "Apply to %(name)s"
+msgstr "Candidati per %(name)s"
+
+msgid "Apply to join"
+msgstr "Candidati per entrare"
+
+msgid "Approve"
+msgstr "Approva"
+
+msgid "Approved, and you are on the roster at once; the squadron's Discord role is handed to you if it has one."
+msgstr "Approvata: sei subito nell'elenco dei membri; il ruolo Discord dello squadrone ti viene assegnato se ne ha uno."
+
+msgid "Approving puts the pilot on the roster at once. Declining keeps your note on their own page, so their answer is never a silence."
+msgstr "Approvare mette subito il pilota nell'elenco dei membri. Rifiutare lascia la tua nota sulla sua pagina personale, così la sua risposta non è mai un silenzio."
+
+msgid "Back to the squadron"
+msgstr "Torna allo squadrone"
+
+msgid "Decision"
+msgstr "Decisione"
+
+msgid "Decline"
+msgstr "Rifiuta"
+
+msgid "Either of them approves or declines it. You get the answer here and in Discord."
+msgstr "Uno dei due la approva o la rifiuta. La risposta arriva qui e in Discord."
+
+msgid "I fly the Hornet and the Tomcat, mostly evenings CET."
+msgstr "Volo con Hornet e Tomcat, quasi sempre di sera CET."
+
+msgid "Join this squadron"
+msgstr "Unisciti a questo squadrone"
+
+msgid "Locking a squadron is the same switch as /squadron lock in Discord — one decision, one place to change it."
+msgstr "Bloccare uno squadrone è lo stesso interruttore di /squadron lock in Discord: una decisione, un solo posto dove cambiarla."
+
+msgid "Manage"
+msgstr "Gestisci"
+
+msgid "Manage this squadron"
+msgstr "Gestisci questo squadrone"
+
+msgid "No application has been made to this squadron yet."
+msgstr "Nessuna candidatura è ancora stata inviata a questo squadrone."
+
+msgid "One application per squadron at a time. You can withdraw it while it is pending."
+msgstr "Una candidatura per squadrone alla volta. Puoi ritirarla finché è in attesa."
+
+msgid "One form. The CO and the XO both see it, and one of them answers."
+msgstr "Un solo modulo. Il CO e il XO lo vedono entrambi, e uno dei due risponde."
+
+msgid "See the public page"
+msgstr "Vedi la pagina pubblica"
+
+msgid "Send application"
+msgstr "Invia candidatura"
+
+msgid "Sign in to apply to this squadron."
+msgstr "Accedi per candidarti a questo squadrone."
+
+msgid "Squadrons · application"
+msgstr "Squadroni · candidatura"
+
+msgid "Squadrons · management"
+msgstr "Squadroni · gestione"
+
+msgid "The CO and the XO both get a direct message in Discord with your application, so a squadron never waits on one person being online."
+msgstr "Il CO e il XO ricevono entrambi un messaggio diretto in Discord con la tua candidatura, così uno squadrone non aspetta mai che una persona sia in linea."
+
+msgid "The CO and the XO decide who joins — you will hear back either way."
+msgstr "Il CO e il XO decidono chi entra: riceverai comunque una risposta."
+
+msgid "The public squadron page"
+msgstr "La pagina pubblica dello squadrone"
+
+msgid "The squadron"
+msgstr "Lo squadrone"
+
+msgid "This squadron declined your application."
+msgstr "Questo squadrone ha rifiutato la tua candidatura."
+
+msgid "This squadron does not take applications."
+msgstr "Questo squadrone non accetta candidature."
+
+msgid "This squadron is locked: no application is accepted and the public page offers none."
+msgstr "Questo squadrone è bloccato: nessuna candidatura viene accettata e la pagina pubblica non ne offre alcuna."
+
+msgid "This squadron takes applications; pilots apply from its public page."
+msgstr "Questo squadrone accetta candidature; i piloti si candidano dalla sua pagina pubblica."
+
+#: services/webservice/templates/_table_rows.html:55
+msgid "VIP"
+msgstr "VIP"
+
+msgid "Waiting for you"
+msgstr "Ti aspetta"
+
+msgid "What happens next"
+msgstr "Cosa succede dopo"
+
+msgid "Why do you want to join, and what do you fly?"
+msgstr "Perché vuoi entrare e con cosa voli?"
+
+msgid "Withdraw application"
+msgstr "Ritira candidatura"
+
+msgid "You are on this squadron's roster."
+msgstr ""
+
+msgid "You command this squadron as %(rank)s."
+msgstr "Comandi questo squadrone come %(rank)s."
+
+msgid "Your application"
+msgstr "La tua candidatura"
+
+msgid "Your application is pending. The CO or the XO answers it."
+msgstr "La tua candidatura è in attesa. Il CO o il XO risponde."
+
+msgid "application"
+msgstr "candidatura"
+
+msgid "applications"
+msgstr "candidature"
+
+#: services/webservice/pages/squadrons.py:70
+msgid "Every squadron, its members and its two command posts."
+msgstr "Ogni squadrone, i suoi membri e i suoi due posti di comando."
+
+#: services/webservice/pages/squadrons.py:72
+msgid "Create a squadron"
+msgstr "Crea uno squadrone"
+
+
+
+#: services/webservice/pages/squadrons.py:144
+msgid "Discord role"
+msgstr "Ruolo Discord"
+
+#: services/webservice/pages/squadrons.py:145
+msgid "Discord channel"
+msgstr "Canale Discord"
+
+#: services/webservice/templates/squadron_form.html:101
+msgid "The guild's role and channel lists could not be read right now (the bot is "
+"not connected to a guild) — only \"not set\" can be chosen."
+msgstr "Non è stato possibile leggere gli elenchi di ruoli e canali del server in "
+"questo momento (il bot non è connesso a nessun server) — si può scegliere "
+"solo «non impostato»."
+#: services/webservice/pages/squadrons.py:84
+msgid "CO"
+msgstr "Comandante"
+
+#: services/webservice/pages/squadrons.py:85
+msgid "XO"
+msgstr "Vicecomandante"
+
+#: services/webservice/pages/squadrons.py:89
+msgid "open"
+msgstr "aperto"
+
+
+
+#: services/webservice/pages/squadrons.py:95
+msgid "No squadron exists yet."
+msgstr "Non esiste ancora alcuno squadrone."
+
+#: services/webservice/pages/squadrons.py:96
+msgid "The squadron actions are not available in this process, so this page is read-only."
+msgstr "Le azioni sugli squadroni non sono disponibili in questo processo, quindi questa pagina è in sola lettura."
+
+#: services/webservice/pages/squadrons.py:97
+msgid "A squadron name is required."
+msgstr "È richiesto un nome per lo squadrone."
+
+#: services/webservice/pages/access.py:249
+msgid "the squadron list and its command posts"
+msgstr "l'elenco degli squadroni e i suoi posti di comando"
+
+#: services/webservice/pages/access.py:250
+msgid "create a squadron and set its CO, its XO and its lock"
+msgstr "creare uno squadrone e impostarne il comandante, il vicecomandante e il blocco"
+
+#: services/webservice/pages/squadrons.py:90
+#: services/webservice/readmodels/views.py:136
+#: services/webservice/readmodels/views.py:150
+#: services/webservice/readmodels/views.py:169
+#: services/webservice/templates/player_detail.html:84
+msgid "UCID"
+msgstr "UCID"
+
+msgid "The squadron's own details, its roster and its two command posts."
+msgstr "I dati dell'equipaggio, il suo elenco dei membri e i suoi due posti di comando."
+
+msgid "New squadron"
+msgstr "Nuovo squadrone"
+
+msgid "Edit squadron"
+msgstr "Modifica squadrone"
+
+msgid "Add squadron"
+msgstr "Aggiungi squadrone"
+
+msgid "Edit"
+msgstr "Modifica"
+
+msgid "Edit this squadron"
+msgstr "Modifica questo squadrone"
+
+msgid "Delete this squadron"
+msgstr "Elimina questo squadrone"
+
+msgid "The roster, and the search box that adds players to it."
+msgstr "L'elenco dei membri e la casella di ricerca che vi aggiunge giocatori."
+
+msgid "No player is on this squadron's roster yet."
+msgstr ""
+
+msgid "Add a member"
+msgstr "Aggiungi un membro"
+
+msgid "name or UCID"
+msgstr "nome o UCID"
+
+#: services/webservice/templates/_table_rows.html:29
+msgid "offline"
+msgstr "non in linea"
+
+msgid "Image URL"
+msgstr "URL dell'immagine"
+
+msgid "Delete squadron {name}?"
+msgstr "Eliminare lo squadrone {name}?"
+
+msgid "The squadron, its roster and its applications are removed, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "Delete the squadron"
+msgstr "Elimina lo squadrone"
+
+msgid "The deletion is refused unless this matches the squadron's name exactly."
+msgstr ""
+
+msgid "Not done (that player is not on this squadron's roster)."
+msgstr ""
+
+
+msgid "That squadron was not found."
+msgstr "Quello squadrone non è stato trovato."
+
+
+msgid "Image"
+msgstr ""
+
+msgid "Remove this member from the roster"
+msgstr "Rimuovi questo membro dall'elenco"
+
+msgid "Remove {name} from the squadron?"
+msgstr "Rimuovere {name} dallo squadrone?"
+
+msgid "The player leaves the roster, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "The removal is refused unless this matches the player's name exactly."
+msgstr ""
+
+msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
+msgstr ""
+
+
+#: services/webservice/pages/actions.py
+msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
+msgstr "Riavvio nodo — termina il processo del bot su {node}; i suoi server DCS continuano a funzionare e vengono ripresi quando il nodo torna"
+
+#: services/webservice/pages/actions.py
+msgid "ends the bot process; its DCS servers keep running"
+msgstr "termina il processo del bot; i suoi server DCS continuano a funzionare"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until the node is back."
+msgstr "<b>Il bot su {node} si ferma e torna.</b> I suoi {servers} server continuano a funzionare con {players} giocatore/i a bordo, e nessuno se ne occupa finché il nodo non torna."
+
+#: services/webservice/pages/actions.py
+msgid "A node restart ends the bot process on that machine; the launcher there brings the node back. Its DCS servers are separate processes: they keep running while the node is down, and the node picks them up again when it is back."
+msgstr "Un riavvio del nodo termina il processo del bot su quella macchina; il launcher locale riporta su il nodo. I suoi server DCS sono processi separati: continuano a funzionare mentre il nodo è fermo, e il nodo li riprende quando torna."
+
+#: services/webservice/pages/actions.py
+msgid "Restart {node} — the bot stops and comes back, its DCS servers keep running"
+msgstr "Riavvia {node} — il bot si ferma e torna, i suoi server DCS continuano a funzionare"
+
+#: services/webservice/pages/actions.py
+msgid "Shut down node — ends the bot process on {node} for good; its DCS servers keep running, with nothing managing them"
+msgstr "Arresto nodo — termina definitivamente il processo del bot su {node}; i suoi server DCS continuano a funzionare, senza che nessuno se ne occupi"
+
+#: services/webservice/pages/actions.py
+msgid "ends the bot process for good; its DCS servers keep running"
+msgstr "termina definitivamente il processo del bot; i suoi server DCS continuano a funzionare"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and nothing brings it back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until somebody starts the node on that machine."
+msgstr "<b>Il bot su {node} si ferma e nulla lo riporta su.</b> I suoi {servers} server continuano a funzionare con {players} giocatore/i a bordo, e nessuno se ne occupa finché qualcuno non avvia il nodo su quella macchina."
+
+#: services/webservice/pages/actions.py
+msgid "A node shutdown ends the bot process on that machine for good: somebody has to start the node THERE, at the machine. A node that is down cannot be started from this browser. Its DCS servers are separate processes and keep running, with nothing managing them while the node is down."
+msgstr "Un arresto del nodo termina definitivamente il processo del bot su quella macchina: qualcuno deve avviare il nodo LÌ, sulla macchina. Un nodo fermo non può essere avviato da questo browser. I suoi server DCS sono processi separati e continuano a funzionare, senza che nessuno se ne occupi mentre il nodo è fermo."
+
+#: services/webservice/pages/actions.py
+msgid "Shut down {node} — the bot stops for good, its DCS servers keep running"
+msgstr "Arresta {node} — il bot si ferma definitivamente, i suoi server DCS continuano a funzionare"
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade node — update DCSServerBot on {node} and restart it; the bot stops, its DCS servers keep running"
+msgstr "Aggiorna nodo — aggiorna DCSServerBot su {node} e lo riavvia; il bot si ferma, i suoi server DCS continuano a funzionare"
+
+#: services/webservice/pages/actions.py
+msgid "update and restart; its DCS servers keep running"
+msgstr "aggiorna e riavvia; i suoi server DCS continuano a funzionare"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops for the update and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them while the node is down."
+msgstr "<b>Il bot su {node} si ferma per l'aggiornamento e torna.</b> I suoi {servers} server continuano a funzionare con {players} giocatore/i a bordo, senza che nessuno se ne occupi mentre il nodo è fermo."
+
+#: services/webservice/pages/actions.py
+msgid "The node is updated and restarted, and its DCS servers keep running through it. The console offers Upgrade ONLY while the node itself reports an update pending — it asks every node in the background, never while rendering a page, and this control is gone again once there is nothing to upgrade."
+msgstr "Il nodo viene aggiornato e riavviato, e i suoi server DCS continuano a funzionare nel frattempo. La console offre Aggiorna SOLO mentre il nodo stesso segnala un aggiornamento in sospeso — interroga ogni nodo in background, mai durante il rendering di una pagina, e questo controllo scompare di nuovo quando non c'è più nulla da aggiornare."
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade {node} — the bot updates and restarts, its DCS servers keep running"
+msgstr "Aggiorna {node} — il bot si aggiorna e si riavvia, i suoi server DCS continuano a funzionare"
+
+#: services/webservice/pages/nodes.py
+msgid "Every node in the cluster, with the instances and servers it carries. Acting on a node restarts or ends the bot on it — its DCS servers keep running, and taking servers offline is the control that stops them."
+msgstr "Ogni nodo del cluster, con le istanze e i server che ospita. Un'azione su un nodo riavvia o termina il bot che vi gira — i suoi server DCS continuano a funzionare, e solo mettere i server offline li arresta."
+
+#: services/webservice/config_apply.py
+msgid "The bot on %(node)s stops and comes back: the launcher on that machine starts it again, and its DCS servers keep running through it."
+msgstr "Il bot su %(node)s si ferma e torna: il launcher su quella macchina lo avvia di nuovo, e i suoi server DCS continuano a funzionare nel frattempo."
+
+#: services/webservice/config_apply.py
+msgid "Restarting the bot on %(node)s — its DCS servers keep running. This page reloads once now; if the console does not answer yet, reload it again in a moment."
+msgstr "Riavvio del bot su %(node)s — i suoi server DCS continuano a funzionare. Questa pagina si ricarica una volta ora; se la console non risponde ancora, ricaricarla di nuovo tra poco."

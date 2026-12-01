@@ -270,8 +270,8 @@ async def restart_node(ctx: Any, node_name: str, *, force: bool = False) -> Node
     """Restart the bot process on ONE node — the same operation ``/node restart`` performs.
 
     ``NodeImpl.restart()`` is ``shutdown(RESTART)``: the node's process ends and the launcher on that
-    machine brings it back. Every server on the node goes down with it and does not come back on its
-    own, which is why the console's control confirms first.
+    machine brings it back. Its DCS servers are separate processes and keep running through it — the
+    node picks them up again when it is back — which is why the console's control confirms first.
 
     Refused while a DCS update is in flight on that node; *force* runs it anyway and says so in the
     trail.

@@ -444,7 +444,7 @@ def test_a_scalar_or_list_is_the_hybrid_kind_and_its_rows_carry_the_scalar_type(
 def test_the_scalar_or_list_writes_the_shape_the_control_rendered(tmp_path):
     """BOTH shapes round-trip, and a ONE-row list stays a list: the marker is the operator's choice.
 
-    This is the rule Frank set: the list is the default, a scalar already in the file is offered the
+    The list is the default, a scalar already in the file is offered the
     conversion, and shrinking a list back to one entry does not silently turn it into a scalar.
     """
     from core.utils.configwrite import load_config_text

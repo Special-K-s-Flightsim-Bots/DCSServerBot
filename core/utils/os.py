@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import ntpath
 import os
 import pickle
 import platform
@@ -48,6 +49,9 @@ __all__ = [
     "find_process_async",
     "get_windows_version",
     "get_drive_space",
+    "disk_root",
+    "drive_label",
+    "disk_usage",
     "list_all_files",
     "make_unix_filename",
     "safe_rmtree",
@@ -136,6 +140,71 @@ def get_drive_space(directory) -> tuple[int, int]:
         st = os.statvfs(directory)
         total, free = st.f_blocks * st.f_frsize, st.f_bavail * st.f_frsize
         return total, free
+
+
+def disk_root(path) -> str:
+    """The nearest EXISTING ancestor of *path* — the directory whose filesystem holds it.
+
+    A destination directory is created by the write that first lands in it, so the space it will
+    occupy has to be measured on the closest ancestor that exists NOW. The walk climbs parents until
+    one exists; ``""`` is answered when nothing on the way up does (a path on a drive that is not
+    mounted, an unreadable path).
+    """
+    text = str(path or "").strip()
+    if not text:
+        return ""
+    try:
+        probe = Path(os.path.expandvars(text))
+    except (TypeError, ValueError):
+        return ""
+    while not probe.exists():
+        parent = probe.parent
+        if parent == probe:
+            return ""
+        probe = parent
+    return str(probe)
+
+
+def drive_label(path) -> str:
+    """The DRIVE a path lives on, as the short label a person reads: ``D:`` or a mount point.
+
+    A Windows path is decided by its own SPELLING (``D:``, or ``\\\\host\\share``), so a path that
+    belongs to another node is labelled exactly as that node would label it — no filesystem access is
+    needed and none is done. Anything else is a POSIX path: the mount point of the nearest EXISTING
+    ancestor, climbed to the root. For a POSIX path that does not exist in THIS process it cannot be
+    known which mount holds it, so the topmost component (``/``) is the answer.
+    """
+    text = str(path or "")
+    drive, _ = ntpath.splitdrive(text)
+    if drive and ((len(drive) == 2 and drive[1] == ":") or drive.startswith(("\\\\", "//"))):
+        return drive
+    root = disk_root(text)
+    here = os.path.abspath(root or text or os.sep)
+    while True:
+        parent = os.path.dirname(here)
+        if parent == here or os.path.ismount(here):
+            return here
+        here = parent
+
+
+def disk_usage(path) -> dict | None:
+    """``{"drive", "free", "total"}`` for the filesystem holding *path*, or ``None``.
+
+    The figure is measured on :func:`disk_root`'s directory, so a directory the write has not created
+    yet is answered by the drive it will land on. ``None`` — never an exception — is what an
+    unmeasurable path answers, so a caller can render "unknown" instead of failing the page.
+    """
+    root = disk_root(path)
+    if not root:
+        return None
+    try:
+        total, free = get_drive_space(root)
+    except (OSError, ValueError):
+        return None
+    total, free = int(total), int(free)
+    if total <= 0:
+        return None
+    return {"drive": drive_label(path), "free": free, "total": total}
 
 
 def list_all_files(path: str) -> list[str]:

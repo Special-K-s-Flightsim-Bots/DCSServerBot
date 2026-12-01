@@ -315,3 +315,17 @@ def test_the_status_line_reserves_a_fixed_height(sheet):
     value = height.group(1).strip()
     assert value not in ("auto", "min-content", "max-content", "fit-content") and value != "0", \
         f"`.cfg-yaml-status` height must be a fixed length; it is `{value}`"
+
+
+def test_every_add_row_control_shape_is_pushed_into_the_right_hand_column(sheet):
+    """An add row's switch sits in ONE right-hand column whatever SHAPE it is.
+
+    Three shapes reach a row (``_tiles.html`` ``switch_control``): a one-click ``form``, a LINK to the
+    item's own page (its block cannot pass that page's schema from its defaults alone), and the inert
+    statement span. Pushing only the ``form`` over left every linked row drawing its switch right
+    after the name — several rows of one list sat a whole column to the left of the others.
+    """
+    rule = re.search(
+        r"\.st-add-item\s*>\s*\.st-swform\s*,\s*\.st-add-item\s*>\s*\.st-sw\s*\{([^}]*)\}", sheet)
+    assert rule, "the add row aligns its control for the FORM shape only"
+    assert "margin-left: auto" in rule.group(1), rule.group(1).strip()

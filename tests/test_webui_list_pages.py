@@ -271,6 +271,16 @@ def test_the_four_pages_and_the_dashboard_render_one_table_component():
         "site_players.html": "the public site's pilot search — outside the console's shell and "
                              "stylesheet",
         "site_me.html": "the viewer's own record — outside the console's shell and stylesheet",
+        "site_squads.html": "the public site's squadron board — outside the console's shell and "
+                            "stylesheet",
+        "site_squadron.html": "the public site's one-squadron page — outside the console's shell "
+                              "and stylesheet",
+        "site_squadron_manage.html": "the application inbox the squadron's CO/XO answers from — "
+                                     "outside the console's shell and stylesheet",
+        "site_carrier.html": "the public site's carrier board — a day grid (one column per UTC "
+                             "day, tiles inside the cells), outside the console's shell",
+        "site_carrier_record.html": "the public site's pilot carrier record — outside the console's "
+                                    "shell and stylesheet",
     }
     elsewhere = [path.name for path in sorted(TEMPLATES.glob("*.html"))
                  if path.name != "_table.html" and "<thead" in path.read_text(encoding="utf-8")]

@@ -425,15 +425,22 @@ def test_every_declared_capability_has_a_group_and_a_description(app, config_dir
 
 
 def test_the_page_groups_match_the_sidebar(app):
-    """A page capability sits in the group its own nav item declares — the two cannot drift."""
+    """A page capability sits in the group its own nav item declares — the two cannot drift.
+
+    A PINNED entry (drawn above every heading) names no group, so only its PLACEMENT is pinned: the
+    matrix puts it with the pages it operates instead of under a heading of its own.
+    """
     registrar = app.state.webui_registrar
     shipped = {item.capability: item.group for item in registrar.nav}
+    pinned = {capability for capability, group in shipped.items() if not group}
+    assert pinned, "no nav item is pinned — this test would grade nothing"
     declared = {name for _, members in access_page.GROUPS for name in members}
     for capability, group in shipped.items():
         assert capability in declared, capability
-        for label, members in access_page.GROUPS:
-            if capability in members:
-                assert label == group, (capability, label, group)
+        labels = [label for label, members in access_page.GROUPS if capability in members]
+        assert len(labels) == 1, f"{capability} is placed in {len(labels)} groups: {labels}"
+        if capability not in pinned:
+            assert labels[0] == group, (capability, labels[0], group)
 
 
 def test_a_save_extends_and_narrows_and_takes_effect_on_the_next_request(config_dir):

@@ -96,6 +96,9 @@ logger = logging.getLogger(__name__)
 
 DISCORD_FILE_SIZE_LIMIT = 20 * 1024 * 1024
 
+#: The most options one Discord select carries, and the largest ``max_values`` it accepts.
+SELECT_LIMIT = 25
+
 
 class PlayerType(Enum):
     """
@@ -253,6 +256,11 @@ class SelectView(View):
         self.stop()
 
 
+def select_pages(options: list[SelectOption], size: int = SELECT_LIMIT) -> list[list[SelectOption]]:
+    """*options* split into pages of at most *size*, in the order they were given."""
+    return [options[index:index + size] for index in range(0, len(options), size)]
+
+
 async def selection(interaction: discord.Interaction | commands.Context, *, title: str | None = None,
                     placeholder: str | None = None, embed: discord.Embed = None,
                     options: list[SelectOption], min_values: int | None = 1,
@@ -265,12 +273,24 @@ async def selection(interaction: discord.Interaction | commands.Context, *, titl
     optional discord embed, list of option selections, minimum and maximum selectable values,
     and an 'ephemeral' boolean to denote if the message should be user-only visible.
     On user selection confirmation, it returns selected result(s) or None if no confirmation.
+
+    More than :data:`SELECT_LIMIT` options are drawn as pages of that size: one select carries 25
+    at most, so a longer list cannot be sent as a single select at all. The pick keeps its ticks
+    across pages and returns them in list order. ``min_values``/``max_values`` bound one page
+    (Discord's own rule); a caller that needs a bound on the TOTAL checks the length of the list.
     """
+    if not options:
+        return None
     if len(options) == 1:
         return options[0].value
     if not embed and title:
         embed = discord.Embed(description=title, color=discord.Color.blue())
-    view = SelectView(placeholder=placeholder, options=options, min_values=min_values, max_values=max_values)
+    paged = len(options) > SELECT_LIMIT
+    bound = 1 if max_values is None else max_values
+    view = (PagedSelectView(pages=select_pages(options), placeholder=placeholder,
+                            min_values=1 if min_values is None else min_values, max_values=bound)
+            if paged else
+            SelectView(placeholder=placeholder, options=options, min_values=min_values, max_values=max_values))
     msg = None
     try:
         if isinstance(interaction, discord.Interaction):
@@ -282,7 +302,10 @@ async def selection(interaction: discord.Interaction | commands.Context, *, titl
         else:
             msg = await interaction.send(embed=embed, view=view)
         if not await view.wait():
-            return view.result
+            if not paged:
+                return view.result
+            picked = view.result or []
+            return picked if bound > 1 else (picked[0] if picked else None)
     finally:
         if msg:
             with suppress(discord.NotFound):
@@ -295,7 +318,9 @@ class PagedSelectView(View):
     ``pages`` holds the options split into pages of at most 25 (one select's limit), listed in the
     order the caller wants the values back in. A tick is remembered per page and re-painted with
     ``SelectOption(default=True)`` whenever its page is drawn again, so a value ticked on page 1 is
-    still ticked after paging away and back. ``result`` is ``None`` until OK is pressed (a timeout
+    still ticked after paging away and back. A single-value pick (``max_values`` of 1) keeps only
+    the LAST tick instead: one answer is what it may report. Options the caller passes with
+    ``default=True`` start out ticked. ``result`` is ``None`` until OK is pressed (a timeout
     leaves it ``None``) and the picked values in LIST order after that — page order, then the
     option's order in its page — never click order.
 
@@ -334,7 +359,12 @@ class PagedSelectView(View):
         self.cancelled: bool = False
         self._pages: list[list[SelectOption]] = [list(page) for page in pages]
         self._page: int = 0
-        self._ticked: dict[int, set[str]] = {index: set() for index in range(len(pages))}
+        # A caller's pre-ticked options (``SelectOption(default=True)``) seed the ticks, so a pick
+        # that opens on a suggested value still answers it when OK is pressed without a change.
+        self._ticked: dict[int, set[str]] = {
+            index: {option.value for option in page if option.default}
+            for index, page in enumerate(self._pages)
+        }
         self.picks.placeholder = placeholder
         self._min_values: int = 1 if min_values is None else min_values
         self._max_values: int = 1 if max_values is None else max_values
@@ -377,6 +407,10 @@ class PagedSelectView(View):
 
     @discord.ui.select(row=0)
     async def picks(self, interaction: Interaction, select: Select):
+        # A single-value pick carries ONE answer: a tick on another page replaces the one before it,
+        # so the pick cannot report two values for a caller that asked for one.
+        if self._max_values == 1:
+            self._ticked = {index: set() for index in range(len(self._pages))}
         self._ticked[self._page] = set(select.values)
         await self._edit(interaction)
 

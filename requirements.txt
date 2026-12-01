@@ -28,14 +28,14 @@ et-xmlfile==2.0.0
 eyed3==0.9.9
 fastapi==0.165.0
 filetype==1.2.0
-fonttools==4.68.0
+fonttools==4.69.1
 frozenlist==1.8.0
 fuzzywuzzy==0.18.0
 gitdb==4.0.12
 gitpython==3.2.1
 h11==0.16.0
-httpcore2==2.16.2 ; sys_platform != 'emscripten'
-httpx2==2.16.2
+httpcore2==2.17.0 ; sys_platform != 'emscripten'
+httpx2==2.17.0
 idna==3.20
 itsdangerous==2.2.0
 jinja2==3.1.6
@@ -58,8 +58,8 @@ multidict==7.2.1
 numpy==2.3.5
 openpyxl==3.1.5
 opentelemetry-api==1.45.2
-packaging==26.3
-pandas==3.1.1
+packaging==26.4
+pandas==3.1.2
 pid==3.0.4
 pillow==13.0.0
 propcache==0.5.4
@@ -102,7 +102,7 @@ tzdata==2026.6
 tzfpy==2.1.2
 upnpy==1.1.8 ; python_version >= "3.14"
 urllib3==2.8.0
-uvicorn==0.54.0
+uvicorn==0.55.0
 watchdog==7.1.1
 wcwidth==0.9.5
 yarl==1.25.1

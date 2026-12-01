@@ -272,6 +272,34 @@ def test_a_valid_expert_edit_lands_in_the_file(settings_dir):
     assert _notice(landed) == settings_page.SAVED_RESTART
 
 
+def test_an_expert_edit_of_the_plugin_lists_still_applies(settings_dir):
+    """The FORM omits ``plugins``/``opt_plugins``; the Expert editor does not, and its save writes them.
+
+    The two doors edit the same file: hiding the lists from the generated form must not hide them
+    from the operator's own YAML.
+    """
+    path = settings_dir / "main.yaml"
+
+    async def drive():
+        app, _ = _app(settings_dir)
+        async with asgi_client(app) as client:
+            await _login(client, "staff")
+            page = await _open(client)
+            edited = _panel_text(page).replace("  - serverstats\n",
+                                               "  - serverstats\n  - tacview\n")
+            response = await _post_expert_save(client, page, edited)
+            landed = await _open(client)
+        return response, landed
+
+    response, landed = _run(drive)
+    assert response.status_code == 303
+    after = path.read_text(encoding="utf-8")
+    assert "plugins:\n  - mission\n" in after, "the expert save disturbed the plugins list"
+    assert "opt_plugins:\n  - serverstats\n  - tacview\n" in after, \
+        "the expert edit of opt_plugins did not land"
+    assert _notice(landed) == settings_page.SAVED_RESTART
+
+
 # --------------------- 5. Expert Mode OFF: the plain form, and no smuggled raw write
 
 def test_the_page_ships_the_expert_carriers_defaulted_off(settings_dir):

@@ -27,7 +27,12 @@ LOGIN_HTML = TEMPLATES / "login.html"
 SHEET = STATIC / "shell.css"
 
 MASTER = "logo.png"
-HEADER_ASSET = "logo-256.png"
+#: what the header draws: the ICON-ONLY mark (square, no wordmark). `shell.css` states why the
+#: header never serves the 3:2 lockup — at 34px its own three-line wordmark is unreadable and it
+#: repeats the product name the text brand states beside it.
+HEADER_ASSET = "logo-mark.png"
+#: the 3:2 downscale of the master, the derivative every other surface reads
+LOCKUP_ASSET = "logo-256.png"
 LOGIN_ASSET = "logo-512.png"
 
 #: the header mark's height, in px. The sheet states it once and this pin keeps the CSS from drifting
@@ -168,9 +173,9 @@ async def test_the_header_logo_is_sized_by_css_and_never_stretched(config_dir):
     tag = header_tag.group(0)
     hint = re.search(r'width="(\d+)"\s+height="(\d+)"', tag)
     assert hint, f"the header <img> carries no width/height ratio hint: {tag}"
-    master_w, master_h, _, _ = _png(STATIC / MASTER)
+    master_w, master_h, _, _ = _png(STATIC / HEADER_ASSET)
     assert abs(int(hint.group(1)) / int(hint.group(2)) - master_w / master_h) < 0.03, \
-        "the header's width/height attributes do not carry the logo's own aspect ratio"
+        "the header's width/height attributes do not carry the served mark's own aspect ratio"
 
 
 # ------------------------------------------------------------ 2. the favicon is a static request
@@ -244,7 +249,7 @@ def test_the_pages_read_a_downscale_and_the_master_is_untouched():
     assert master_colour == 6, "the master must keep its alpha channel (it is the canonical asset)"
     master_bytes = master.stat().st_size
 
-    for name, width in ((HEADER_ASSET, 256), (LOGIN_ASSET, 512)):
+    for name, width in ((LOCKUP_ASSET, 256), (LOGIN_ASSET, 512)):
         path = STATIC / name
         assert path.is_file(), f"{name} is missing: the pages reference it"
         w, h, _bd, colour = _png(path)

@@ -57,7 +57,7 @@ AUDIT_TEMPLATE = "audit.html"
 
 PAGE = lists_page.ListPage(table=AUDIT_TABLE, path=AUDIT_PATH, capability=AUDIT_CAPABILITY,
                            roles=AUDIT_ROLES, title=AUDIT_TITLE, lead=AUDIT_LEAD,
-                           nav_label=AUDIT_TITLE, group="Cluster", glyph="lines")
+                           nav_label=AUDIT_TITLE, group="Administration", glyph="lines")
 
 log = logging.getLogger(__name__)
 

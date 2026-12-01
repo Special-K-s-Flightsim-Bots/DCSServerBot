@@ -38,9 +38,10 @@ plugin's actions exist in a process only if that process imported its `actions.p
 | `music` | 9 | 4 | 13 |
 | `punishment` | 2 | 0 | 2 |
 | `scheduler` | 6 | 2 | 8 |
-| **all** | **60** | **28** | **88** |
+| `userstats` | 8 | 2 | 10 |
+| **all** | **68** | **30** | **98** |
 
-Seven plugin modules declare every one of the 88 actions, and `plugins/mission/actions.py` holds 44
+Eight plugin modules declare every one of the 98 actions, and `plugins/mission/actions.py` holds 44
 of them. The counts above are asserted against the live registry by
 `tests/test_docs_action_counts.py`: a new `@action` breaks that test instead of drifting away from
 this table.

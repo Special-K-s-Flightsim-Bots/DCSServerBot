@@ -216,13 +216,17 @@ class Node(ABC):
 
     @abstractmethod
     async def dcs_update(self, branch: str | None = None, version: str | None = None,
-                         warn_times: list[int] = None, announce: bool | None = True):
+                         warn_times: list[int] = None, announce: bool | None = True,
+                         actor: str | None = None):
         """Update DCS World on this node and return the updater's exit code.
 
         ``0`` means the installer ran and reported success. An installation that is shared between clusters is
         updated under a window, and the installer is NOT started when the window could not be taken
         (:data:`UPDATE_STOOD_BY`) or when servers were still running on it (:data:`UPDATE_SERVERS_UP`) — a caller
         that reads those as success announces an update that never happened.
+
+        :param actor: the display name of the person who triggered the update, when a person did. It is carried into
+            the start and end rows of the update's audit; a timer, a cron action or the website leave it ``None``.
         """
         raise NotImplementedError()
 
@@ -340,6 +344,42 @@ class Node(ABC):
         does), so a caller never builds a path from request data: it enumerates, and selects an entry
         by the identity the enumeration itself produced. A directory that does not exist yields the
         empty list (there are simply no files), never an error.
+        """
+        raise NotImplementedError()
+
+    @abstractmethod
+    async def disk_space(self, path: str) -> tuple[int, int]:
+        """``(total, free)`` in bytes of the FILESYSTEM holding *path*, measured on the owning node.
+
+        The measurement runs where the disk is: a node keeps its missions, its music and its logs in
+        directories that may sit on different drives, so this is the only authority on how much room
+        a write into *path* has. A path that does not exist yet is measured on its nearest existing
+        ancestor — the drive the write would land on — because a destination directory comes into
+        being with the first file written into it.
+
+        Read-only and never raising: ``(0, 0)`` is the answer when nothing can be measured (a path
+        with no existing ancestor, a drive that is not mounted), so a caller renders "unknown"
+        instead of failing.
+        """
+        raise NotImplementedError()
+
+    @abstractmethod
+    async def disk_usage(self) -> list[dict]:
+        """Every FIXED drive of the node, each as ``{"drive", "total", "free"}``, TIGHTEST FIRST.
+
+        The read-only sibling of :meth:`disk_space`, which measures the ONE filesystem holding a
+        path: this enumerates the drives a node HAS, so a console can state the room left on each of
+        them without knowing a path on any. Figures are bytes, measured on the node itself.
+
+        ``drive`` is the short label a person reads — ``"D:"`` on Windows, the mount point (``"/"``,
+        ``"/mnt/data"``) elsewhere. Left out, deliberately: a mount of zero size, a REMOVABLE medium
+        (a USB stick, a CD-ROM) and a NETWORK share — none of them is room a node's own files can
+        live on, and listing one would offer space that is not there. A mount that cannot be
+        measured is skipped too, never reported as a zero.
+
+        The order is by FREE FRACTION ascending: the tightest drive is the first entry, so a caller
+        that draws only the head of the list draws the one that will run out first. An empty list is
+        the honest answer for a node with nothing measurable, never an error.
         """
         raise NotImplementedError()
 

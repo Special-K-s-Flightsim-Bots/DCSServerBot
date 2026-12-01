@@ -64,6 +64,7 @@ from markupsafe import escape
 from core.actions import ActionContext, call_action, read_action
 
 from .. import i18n, mount, permissions, readmodels, session
+from ..notices import store_notice
 from ..readmodels import mods as mod_model
 from . import dashboard as dashboard_page
 from . import nodes as nodes_page
@@ -1025,20 +1026,8 @@ def _write_context(request: Request) -> ActionContext:
 
 
 def _notice(request: Request, message: str, *, ok: bool, audit: str = "") -> None:
-    """Store the one-shot notice of a write, in the shape ``pages/actions.pop_notice`` validates."""
-    from . import actions as actions_page
-    from core.actions import AUDIT_NOT_RECORDED
-
-    text = readmodels.text(message)
-    if len(text) > actions_page.NOTICE_MAX_CHARS:
-        text = text[:actions_page.NOTICE_MAX_CHARS - 1] + "…"
-    try:
-        request.session[actions_page.NOTICE_KEY] = {
-            "message": text, "ok": bool(ok), "audit": audit,
-            "audit_warning": audit == AUDIT_NOT_RECORDED, "action": "",
-            "revert": "", "revert_omitted": "", "refusal": False,
-        }
-    except (AssertionError, KeyError):       # pragma: no cover - no session on this request
+    """Store the one-shot notice of a write — the console's ONE shape (:func:`notices.store_notice`)."""
+    if not store_notice(request, readmodels.text(message), ok=ok, audit=audit):
         log.debug("Mods pages: no session to carry a notice.")
 
 

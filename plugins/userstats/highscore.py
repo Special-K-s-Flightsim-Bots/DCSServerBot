@@ -58,7 +58,7 @@ class HighscorePlaytime(report.GraphElement):
                     values.insert(0, row['playtime'] / 3600)
 
         num_bars = len(labels)
-        self.axes.set_title('Longest Playtimes', color='white', fontsize=25)
+        self.axes.set_title('Longest Playtimes', color='white', fontsize=16)
 
         if num_bars > 0:
             fontsize = compute_font_size(num_bars)
@@ -154,7 +154,7 @@ class HighscoreElement(report.GraphElement):
                     labels.insert(0, _escape_matplotlib_label(name))
                     values.insert(0, row['value'])
 
-        self.axes.set_title(kill_type, color='white', fontsize=25)
+        self.axes.set_title(kill_type, color='white', fontsize=16)
         self.axes.set_xlabel(xlabels[kill_type])
         if values and bar_labels:
             num_bars = len(labels)

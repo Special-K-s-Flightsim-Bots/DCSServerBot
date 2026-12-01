@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from core.utils import configwrite
 from core.utils.helper import deep_merge
-from core.utils.presets import PRESET_PAIR_SEPARATOR, preset_option_value
+from core.utils.presets import PRESET_PAIR_SEPARATOR, preset_option_value, split_preset_entry
 from croniter import CroniterBadCronError, CroniterBadDateError, CroniterError, croniter
 
 from . import i18n, readmodels
@@ -79,7 +79,8 @@ __all__ = [
     "normalise_step", "next_fires", "time_fires", "times_rows",
     "timezone_options", "form_fields", "shape_markers", "carried_fields", "plan_from_form",
     "wizard_plan", "compose_range", "schedule_from_week", "week_rows_from_pairs",
-    "mission_id_pick", "mission_file_pick", "preset_pick", "startup_picks", "wizard_view",
+    "mission_id_pick", "mission_file_pick", "preset_pick", "preset_picked", "startup_picks",
+    "wizard_view",
     # the write half: the plan keys this tab may state, the per-key override and its review
     "NEVER_WRITTEN", "PRUNABLE_ACTION_KEYS", "STARTUP_KEYS", "WARN_KEYS", "WARN_COUNTDOWN_KEYS",
     "REFUSED_STARTUP_DELAY", "REFUSED_DEPRECATED_KEY", "REFUSED_FOREIGN_KEY",
@@ -638,9 +639,6 @@ ACTION_METHOD_CONTROLS: dict[str, tuple[str, ...]] = {
     "shutdown": (),
 }
 
-#: the password control's label and its one-sentence hint. The sentence says WHEN the value takes
-#: effect (when the mission starts), never "restart password" — the value is the server's joiner
-#: password, and the bot sets it after the mission is loaded.
 #: the flag's label and its one-sentence hint. The flag stops the DCS server PROCESS before the
 #: restart or rotation, so the mission is loaded by a fresh process — it never powers a machine off,
 #: and the sentence says so, because the method of the same name means exactly that.
@@ -648,8 +646,13 @@ ACTION_SHUTDOWN_LABEL = i18n._("Stop the DCS server process")
 ACTION_SHUTDOWN_HINT = i18n._("The server process is stopped and started again, so the mission "
                               "loads fresh. The machine itself stays on.")
 
-ACTION_PASSWORD_LABEL = i18n._("Server password")
-ACTION_PASSWORD_HINT = i18n._("The server password is set when the mission starts.")
+#: the password control's label and its one-sentence hint. The value is the server's joiner
+#: password, set right after the mission is loaded — never a credential the bot needs, so the label
+#: says NEW and the hint states that a blank field keeps the password as it is.
+ACTION_PASSWORD_LABEL = i18n._("New server password")
+ACTION_PASSWORD_HINT = i18n._("Changes the password players use to join, applied after the mission "
+                              "loads. The bot never needs the current password to control the server: "
+                              "leave this blank and the password stays as it is.")
 
 #: the one leaf read and carried VERBATIM. A password is compared byte for byte, so it is never
 #: trimmed, re-encoded or coerced on its way through a form: a padded value stays padded.
@@ -777,11 +780,11 @@ PRESET_LIST_UNAVAILABLE = i18n._("The preset files could not be read, so the pre
 #: never silently drops a name the bot still applies.
 PICK_NOT_IN_FILES = i18n._("not in these files any more")
 
-#: the ``startup`` keys step 2 draws as CONTROLS. ``presets`` is deliberately absent: it is the
-#: configured file path a BARE pick name falls back to, the picker never rewrites it, so the step
-#: carries it verbatim as a hidden input instead of offering it for editing. ``password`` is carried
-#: the same way: the control belongs to an action entry, and a startup block that states one keeps
-#: the value untouched through a save.
+#: the ``startup`` keys step 2 draws as CONTROLS. ``presets`` is deliberately absent: the pick
+#: writes it when a tick names a preset file (see :func:`preset_picked`), and bare pick names fall
+#: back to it, so the step carries the file's own value hidden instead of offering a control for a
+#: list the pick already states. ``password`` is carried the same way: the control belongs to an
+#: action entry, and a startup block that states one keeps the value untouched through a save.
 RENDERED_STARTUP_KEYS: tuple[str, ...] = ("mission_id", "mission_file", "settings",
                                           "clear_maintenance")
 
@@ -851,6 +854,15 @@ _INT_LEAVES = frozenset({"startup_delay", "mission_time", "max_mission_time", "r
 #: round trip through the URL and stays a list, and a single value stays a single value.
 _SEQ_LEAVES = frozenset({"times", "settings"})
 _LIST_LEAVES = frozenset({"presets", "mission_id", "mission_file"})
+
+#: The block key a picked preset's FILE is stated under, beside the preset NAMES in ``settings`` —
+#: the schema's own pair (``presets``: files, ``settings``: MizEdit settings), which is also what the
+#: bot resolves a bare name against.
+PRESET_FILES_KEY = "presets"
+
+#: The shape-marker value saying a block's ``settings`` are the preset pick's ENTRIES: it posts one
+#: name per field, so a name that carries a comma is one name and is never split into two.
+PICK_MARKER = "pick"
 
 #: the plan key each command leaf sits under, for the shape marker of a ``str_or_map`` command.
 _COMMAND_SHAPES = {key: ("shape." + key) for key in COMMAND_KEYS}
@@ -1085,7 +1097,27 @@ def shape_markers(plan) -> list[dict]:
         if key in plan:
             shape = "str" if isinstance(plan.get(key), str) else "map"
             markers.append({"name": _COMMAND_SHAPES[key], "value": shape})
+    # a block whose settings the pick filled states them one NAME per field: the marker says so, or
+    # a name carrying a comma would be split into two names the bot refuses
+    for name, block in _pick_named_blocks(plan):
+        if isinstance(block.get("settings"), (list, tuple)):
+            markers.append({"name": f"shape.{name}.settings", "value": PICK_MARKER})
     return markers
+
+
+def _pick_named_blocks(plan) -> list[tuple[str, dict]]:
+    """Every block the pick states, with the dotted name its fields carry — ``startup``, ``action.0``."""
+    named: list[tuple[str, dict]] = []
+    startup = plan.get("startup")
+    if isinstance(startup, dict):
+        named.append(("startup", startup))
+    action = plan.get("action")
+    if isinstance(action, dict):
+        named.append(("action", action))
+    elif isinstance(action, (list, tuple)):
+        named.extend((f"action.{index}", entry) for index, entry in enumerate(action)
+                     if isinstance(entry, dict))
+    return named
 
 
 def carried_fields(plan, step: str) -> list[dict]:
@@ -1118,10 +1150,24 @@ def _pieces(text: str) -> list[str]:
     return [piece.strip() for piece in text.split(",")]
 
 
-def _leaf_value(leaf: str, text: str):
-    """One posted string as the plan's own value — a list where the schema says sequence."""
+def _clean_lines(text: str) -> str:
+    """*text* with every line break a plain ``\\n``.
+
+    A form submission normalises a newline inside a value to CRLF, so a value carrying one arrives
+    with a ``\\r`` the config file must never store.
+    """
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _leaf_value(leaf: str, text: str, *, picked: bool = False):
+    """One posted string as the plan's own value — a list where the schema says sequence.
+
+    *picked* says the value came from the preset pick, which posts ONE entry per field: such an
+    entry is a preset NAME and may carry a comma, so it is never split into two names.
+    """
     if leaf in _SEQ_LEAVES:
-        return [_scalar_value(leaf, piece) for piece in _pieces(text) if piece]
+        pieces = [text] if picked else _pieces(text)
+        return [_scalar_value(leaf, piece) for piece in pieces if piece]
     if leaf in _LIST_LEAVES and "," in text:
         return [_scalar_value(leaf, piece) for piece in _pieces(text) if piece]
     return _scalar_value(leaf, text)
@@ -1197,9 +1243,22 @@ def _form_tree(pairs) -> tuple[dict, dict]:
     cleared must not become an empty value), a name outside :data:`WIZARD_KEYS` is ignored, step 1's
     week rows and both steps' row ops have languages of their own, and a name posted twice
     accumulates into one list.
+
+    The shape markers are read in a pass of their own, BEFORE any value: one of them
+    (:data:`PICK_MARKER`) changes how the field it names is read, so a marker posted after its value
+    must still be known when that value is read.
+
+    Every posted value has its line breaks normalised to ``\\n``: a form submission turns a newline
+    inside a value into CRLF, and a stored ``\\r`` would then travel into the config file.
     """
     items = pairs.multi_items() if hasattr(pairs, "multi_items") else list(pairs)
     markers: dict[str, str] = {}
+    for name, raw in items:
+        head, _, rest = readmodels.text(name).partition(".")
+        text = readmodels.text(raw)
+        if head == "shape" and rest and text:
+            markers[rest] = text
+    picked = {name for name, shape in markers.items() if shape == PICK_MARKER}
     tree: dict = {}
     for name, raw in items:
         name = readmodels.text(name)
@@ -1207,14 +1266,13 @@ def _form_tree(pairs) -> tuple[dict, dict]:
         # a value is TRIMMED on the way in, so a cleared control states nothing — except the
         # password leaf, which is taken as posted: a password is compared byte for byte.
         text = str(raw) if _is_password_name(name) and raw is not None else readmodels.text(raw)
+        text = text if _is_password_name(name) else _clean_lines(text)
         if (head in WEEK_ROW_FIELDS or head in WARN_ROW_FIELDS
                 or head in (WEEK_ADD_FIELD, WEEK_REMOVE_FIELD,
                             ACTION_ADD_FIELD, ACTION_REMOVE_FIELD,
                             ACTION_TIME_FIELD, ACTION_TIME_ADD_FIELD, ACTION_TIME_REMOVE_FIELD)):
             continue
         if head == "shape":
-            if rest and text:
-                markers[rest] = text
             continue
         if head not in WIZARD_KEYS or (not text and not name.startswith("warn.times.")):
             continue
@@ -1226,7 +1284,7 @@ def _form_tree(pairs) -> tuple[dict, dict]:
                 break
         else:
             leaf = segments[-1]
-            value = _leaf_value(leaf, text)
+            value = _leaf_value(leaf, text, picked=name in picked)
             current = node.get(leaf, _MISSING)
             node[leaf] = value if current is _MISSING else _accumulate(current, value)
     return tree, markers
@@ -1301,6 +1359,62 @@ def _apply_startup_pick(tree: dict, pairs) -> None:
     block.pop(STARTUP_PICK_FILE if chosen == STARTUP_PICK_ID else STARTUP_PICK_ID, None)
 
 
+def _pick_blocks(plan) -> list[dict]:
+    """Every block a preset pick can state, as the mappings themselves: ``startup`` and the actions."""
+    blocks: list[dict] = []
+    startup = plan.get("startup")
+    if isinstance(startup, dict):
+        blocks.append(startup)
+    action = plan.get("action")
+    if isinstance(action, dict):
+        blocks.append(action)
+    elif isinstance(action, (list, tuple)):
+        blocks.extend(entry for entry in action if isinstance(entry, dict))
+    return blocks
+
+
+def _pick_parts(entries) -> tuple[list[str], list[str]]:
+    """The preset NAMES and the FILE labels a block's ``settings`` entries state, in their order."""
+    names: list[str] = []
+    files: list[str] = []
+    for entry in entries:
+        label, name = split_preset_entry(entry)
+        if not name:
+            continue
+        names.append(name)
+        if label and label not in files:
+            files.append(label)
+    return names, files
+
+
+def preset_picked(plan) -> dict:
+    """*plan* with every picked ``settings`` entry written as its FILE and its NAMES.
+
+    One tick names a preset of ONE preset file, but that file is not part of a block's language: the
+    schema carries the files in ``presets`` and the names alone in ``settings``, and the bot resolves
+    a bare name against those files. So a pick is written as that pair and never as the form's own
+    ``<file label>\\n<name>`` transport entry, which is a control's spelling and not something a
+    config file should hold.
+
+    The files a block already states are kept in their order, and a picked file not among them is
+    appended: ``presets`` is what a BARE name is resolved against, so a file stays listed even when
+    the preset that named it is later unticked. A block whose entries are already bare names (a
+    trusted config, or a step that carried them) states no file, so its ``presets`` is untouched.
+    """
+    for block in _pick_blocks(plan):
+        settings = block.get("settings")
+        if settings is None:
+            continue
+        names, files = _pick_parts(_stated(settings))
+        if not names:
+            continue
+        block["settings"] = names
+        if files:
+            stated = _stated(block.get(PRESET_FILES_KEY))
+            block[PRESET_FILES_KEY] = stated + [file for file in files if file not in stated]
+    return plan
+
+
 def plan_from_form(pairs) -> dict:
     """The plan a step form states, rebuilt from its flattened fields.
 
@@ -1351,7 +1465,7 @@ def plan_from_form(pairs) -> dict:
     warn_rows = warn_rows_from_pairs(pairs)
     if warn_rows is not None:
         _apply_warn_rows(tree, markers, warn_rows)
-    return _shape(tree, markers)
+    return preset_picked(_shape(tree, markers))
 
 
 def wizard_plan(effective, pairs) -> dict:
@@ -2146,32 +2260,53 @@ def mission_file_pick(missions, current) -> dict:
     return _closed_pick(options, current, MISSION_FILES_UNAVAILABLE)
 
 
-def preset_pick(records, current) -> dict:
+def preset_pick(records, current, files=None) -> dict:
     """The PRESET pick: one ``<optgroup>`` per preset FILE, one option per preset it defines.
 
     *records* is the node read's ``[(file label, path, names)]``; an option's value is
     :func:`core.utils.presets.preset_option_value` of the file label and the name, which is exactly
-    the entry ``_run_with_presets`` resolves by its own file label. The plan's entries are matched
-    against those values and marked selected; an entry the files no longer carry (a BARE name, or one
-    whose file is gone) is kept in its own group, so the step never silently drops it. No file that
-    answered with a name means the read is not offered and the step falls back to its text box.
+    what the field carries for the bot to resolve by its own file label. *current* is the block's
+    ``settings`` — bare NAMES, or (an older block, or a step that carried one) file-qualified entries
+    — and *files* its ``presets``, the files those names are resolved against.
+
+    A name is ticked in the files the block lists; a block that lists none has no such narrowing, so
+    the name is ticked wherever it appears. An entry the files no longer carry (a file-qualified entry
+    of another block, or a name whose file is gone) is kept in its own group, so the step never
+    silently drops something the bot still applies. No file that answered with a name means the read
+    is not offered and the step falls back to its text box.
     """
     stated = _stated(current)
+    allowed = set(_stated(files))
+    #: a file-qualified entry names exactly one option; a bare name matches every file that defines it
+    pairs = {entry for entry in stated if PRESET_PAIR_SEPARATOR in entry}
+    names = [entry for entry in stated if PRESET_PAIR_SEPARATOR not in entry]
     groups: list[dict] = []
     known: set[str] = set()
-    for label, _path, names in records or ():
+    matched: set[str] = set()
+    for label, _path, entries in records or ():
+        label_text = readmodels.text(label)
         options: list[dict] = []
-        for name in names or ():
-            value = preset_option_value(readmodels.text(label), readmodels.text(name))
+        for name in entries or ():
+            name_text = readmodels.text(name)
+            value = preset_option_value(label_text, name_text)
             known.add(value)
-            options.append({"value": value, "label": readmodels.text(name),
-                            "selected": value in stated})
+            selected = value in pairs or (name_text in names
+                                          and (not allowed or label_text in allowed))
+            if selected and name_text in names:
+                matched.add(name_text)
+            options.append({"value": value, "label": name_text, "selected": selected})
         if options:
-            groups.append({"label": readmodels.text(label), "options": options})
+            groups.append({"label": label_text, "options": options})
     if not groups:
         return {"offered": False, "reason": PRESET_LIST_UNAVAILABLE, "groups": [],
                 "text": ", ".join(stated)}
-    carried = [entry for entry in stated if entry not in known]
+    carried: list[str] = []
+    for entry in stated:
+        if PRESET_PAIR_SEPARATOR in entry:
+            if entry not in known:
+                carried.append(entry)
+        elif entry not in matched:
+            carried.append(entry)
     if carried:
         groups.append({"label": i18n._(PICK_NOT_IN_FILES),
                        "options": [{"value": entry, "label": entry, "selected": True}
@@ -2194,7 +2329,7 @@ def startup_picks(startup, missions=None, mission_files=None, presets=None) -> d
     return {
         "mission_id": mission_id_pick(missions, block.get("mission_id")),
         "mission_file": mission_file_pick(mission_files, block.get("mission_file")),
-        "presets": preset_pick(presets, block.get("settings")),
+        "presets": preset_pick(presets, block.get("settings"), block.get(PRESET_FILES_KEY)),
     }
 
 

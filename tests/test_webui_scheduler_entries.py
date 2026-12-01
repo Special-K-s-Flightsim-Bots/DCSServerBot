@@ -291,8 +291,9 @@ async def test_an_entry_pick_writes_its_own_settings_as_a_list(config_dir, clean
               ("action.2.settings", preset_entry("config/presets_winter.yaml", "Snow"))]
     plan = scheduler_plan.wizard_plan(THREE_ENTRIES, pairs)
 
-    assert plan["action"][2]["settings"] == [preset_entry("config/presets.yaml", "NoMods"),
-                                             preset_entry("config/presets_winter.yaml", "Snow")]
+    assert plan["action"][2]["settings"] == ["NoMods", "Snow"]
+    assert plan["action"][2]["presets"] == ["config/presets.yaml", "config/presets_winter.yaml"], \
+        "the entry states the files its names are resolved against, beside the names"
     # and the other entries are not given a settings list by it
     assert "settings" not in plan["action"][0] and "settings" not in plan["action"][1]
 

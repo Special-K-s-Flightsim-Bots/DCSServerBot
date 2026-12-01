@@ -1,12 +1,15 @@
-"""The sidebar: five named groups, a glyph per entry, and a heading that is a bare label.
+"""The sidebar: four named headings, two pinned entries, one trailing link, a glyph per entry.
 
-Five facts, and none of them is proved by the others:
+Six facts, and none of them is proved by the others:
 
 * the GROUP ORDER and the set are the shell's ONE constant, and the rail renders them in that order;
+* an entry whose nav item names NO group is PINNED: drawn above the first heading, in declaration
+  order, with no heading of its own — never as a heading with an empty label;
+* the public-site link is drawn LAST, below every heading, with none of its own;
 * a group whose visible items are all filtered away renders NO heading — an empty heading advertises
   a door that opens on nothing;
 * a page naming a group the console does not have is REFUSED when it builds its nav item, and a page
-  that names none is refused too;
+  that names none is accepted as a pinned entry;
 * a glyph name the sprite does not carry renders an EMPTY span and never raises — a page added before
   its drawing exists still renders, it just draws nothing;
 * every drawn glyph is ``aria-hidden``, because the entry is read by its label.
@@ -37,25 +40,28 @@ SHELL_CSS = WEBUI / "static" / "shell.css"
 LOCALE = Path(dashboard_page.__file__).resolve().parent.parent.parent.parent / "locale"
 
 #: The groups, in the order the rail renders them. ONE list, read off the shell's constant below.
-GROUP_ORDER: tuple[str, ...] = ("Operations", "Media", "Cluster", "Data", "Administration")
+GROUP_ORDER: tuple[str, ...] = ("Control", "Setup", "Data", "Administration")
 
-#: The console's own entries, group by group, as the Admin's rail shows them. Enumerated rather
-#: than counted: a rail that quietly LOST an entry would pass a length check.
+#: The entries drawn ABOVE every heading, in declaration order.
+PINNED_FOR_ADMIN: tuple[str, ...] = ("/", "/statistics")
+
+#: The console's own entries, heading by heading, as the Admin's rail shows them. Enumerated rather
+#: than counted: a rail that quietly LOST an entry would pass a length check; the inner order is the
+#: order the shell registers the pages in.
 GROUPS_FOR_ADMIN: dict[str, tuple[str, ...]] = {
-    "Operations": ("/", "/fleet", "/players", "/bans"),
-    "Media": ("/music",),
-    "Cluster": ("/nodes", "/audit"),
-    "Data": ("/statistics", "/presets"),
-    "Administration": ("/access", "/settings", "/settings/site"),
+    "Control": ("/nodes", "/fleet", "/players", "/squadrons", "/bans"),
+    "Setup": ("/settings/main/main", "/settings", "/settings/site"),
+    "Data": ("/presets", "/music"),
+    "Administration": ("/access", "/audit"),
 }
 
 #: The group headings in EVERY shipped language, read from the real ``.mo`` catalogs — never the
 #: ``.po``: a fuzzy or dropped entry renders the English msgid and would hide a missing translation.
 GROUP_LABELS_BY_LANGUAGE: dict[str, tuple[str, ...]] = {
-    "de": ("Betrieb", "Medien", "Cluster", "Daten", "Verwaltung"),
-    "es": ("Operaciones", "Multimedia", "Clúster", "Datos", "Administración"),
-    "ru": ("Операции", "Медиа", "Кластер", "Данные", "Администрирование"),
-    "cn": ("运维", "媒体", "集群", "数据", "管理"),
+    "de": ("Steuerung", "Einrichtung", "Daten", "Verwaltung"),
+    "es": ("Control", "Configuración", "Datos", "Administración"),
+    "ru": ("Управление", "Настройка", "Данные", "Администрирование"),
+    "cn": ("控制", "配置", "数据", "管理"),
 }
 
 RAIL = re.compile(r'<aside class="side">.*?</aside>', re.S)
@@ -94,20 +100,22 @@ def _rules(selector: str) -> list[str]:
 
 
 @pytest.fixture(autouse=True)
-def music_read_action_registered(monkeypatch):
-    """The console under test runs as an installation with the music plugin.
+def music_action_registered(monkeypatch):
+    """The console under test runs as an installation with the music read action registered.
 
-    The Media entry is offered only while the music read action is registered; this suite imports no
-    plugin module, so the registration is stubbed at the same seam the entry reads.
+    The Data › Music entry is offered only while the music action is registered: this suite imports
+    no plugin module, so the registration is stubbed at the same seam the entry reads. The Squadrons
+    entry reads its own read action the same way, so both stubs are installed here.
     """
     from core import actions as actions_module
 
     monkeypatch.setitem(actions_module._ACTIONS, "get_music_radios", lambda *args, **kwargs: None)
+    monkeypatch.setitem(actions_module._ACTIONS, "list_squadrons", lambda *args, **kwargs: None)
 
 
 @pytest.fixture
 def console():
-    """The console's own shell: the registrar with its nine nav items."""
+    """The console's own shell: the registrar with its own nav items."""
     app = create_app()
     registrar = install_shell(app, node=types.SimpleNamespace(master=True), config={})
     return app, registrar
@@ -122,15 +130,21 @@ def _request(app, *, language: str | None = None):
     return request
 
 
-def _render(app, groups, *, language: str | None = None) -> str:
-    """``base.html`` rendered with these groups and nothing else — the chrome, no page."""
-    return i18n.render(_request(app, language=language), "base.html", nav_groups=groups)
+def _render(app, rail, *, language: str | None = None) -> str:
+    """``base.html`` rendered with this rail and nothing else — the chrome, no page."""
+    return i18n.render(_request(app, language=language), "base.html", nav_groups=rail)
 
 
 def _rail(html: str) -> str:
     match = RAIL.search(html)
     assert match, "base.html rendered no sidebar"
     return match.group(0)
+
+
+def _nav(html: str) -> str:
+    match = re.search(r'<nav class="nav">(.*?)</nav>', _rail(html), re.S)
+    assert match, "base.html rendered no nav"
+    return match.group(1)
 
 
 def _anchor(rail: str, url: str) -> str:
@@ -145,6 +159,15 @@ def _headings(rail: str) -> list[str]:
             for body in re.findall(r'<div class="grp"[^>]*>(.*?)</div>', rail, re.S)]
 
 
+def _drawn(rail: dict) -> list[str]:
+    """Every url the rail DRAWS, in draw order: the pinned entries, the groups, the trailing link."""
+    urls = [link["url"] for link in rail["pinned"]]
+    urls.extend(link["url"] for group in rail["groups"] for link in group["links"])
+    if rail["trailing"] is not None:
+        urls.append(rail["trailing"]["url"])
+    return urls
+
+
 # ------------------------------------------------------------------- the groups and their order
 
 def test_the_group_set_and_its_order_are_one_constant():
@@ -152,22 +175,27 @@ def test_the_group_set_and_its_order_are_one_constant():
     assert [group.name for group in NAV_GROUPS] == list(GROUP_ORDER)
 
 
-def test_an_admin_gets_the_five_headings_in_order_with_their_own_entries(console):
-    """Every entry appears under its own heading, and the headings are the five, in order."""
+def test_an_admin_gets_the_pinned_entries_then_the_four_headings_in_order(console):
+    """Two entries above every heading, then the four headings with their own entries, in order."""
     app, registrar = console
-    groups = dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
-    assert [(group["label"], tuple(link["url"] for link in group["links"])) for group in groups] == \
-        list(GROUPS_FOR_ADMIN.items())
-    assert _headings(_rail(_render(app, groups))) == list(GROUP_ORDER)
+    rail = dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
+    assert [link["url"] for link in rail["pinned"]] == list(PINNED_FOR_ADMIN)
+    assert [(group["label"], tuple(link["url"] for link in group["links"]))
+            for group in rail["groups"]] == list(GROUPS_FOR_ADMIN.items())
+    rendered = _rail(_render(app, rail))
+    assert _headings(rendered) == list(GROUP_ORDER)
+    # the pinned entries are drawn ABOVE the first heading, and carry no heading of their own
+    assert _nav(rendered).index('href="/"') < _nav(rendered).index('class="grp"')
+    assert _nav(rendered).index('href="/statistics"') < _nav(rendered).index('class="grp"')
 
 
-def test_the_groups_partition_the_registry_with_no_entry_in_two_places(console):
-    """Grouping loses nothing and duplicates nothing: the entries are a partition of the nav."""
+def test_the_rail_partitions_the_registry_with_no_entry_in_two_places(console):
+    """Pinning and grouping lose nothing and duplicate nothing: the drawn urls are the nav."""
     _app, registrar = console
-    groups = dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
-    seen = [link["url"] for group in groups for link in group["links"]]
-    assert sorted(seen) == sorted(item.url for item in registrar.nav)
-    assert len(seen) == len(set(seen)), f"an entry is offered under two headings: {seen}"
+    rail = dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
+    drawn = _drawn(rail)
+    assert sorted(drawn) == sorted(item.url for item in registrar.nav)
+    assert len(drawn) == len(set(drawn)), f"an entry is drawn twice: {drawn}"
 
 
 # --------------------------------------------------------- an empty group renders no heading
@@ -175,46 +203,115 @@ def test_the_groups_partition_the_registry_with_no_entry_in_two_places(console):
 def test_a_group_with_nothing_visible_left_is_not_rendered(console):
     """Drive the capability filter until a whole group is empty: its heading must be ABSENT.
 
-    Settings is Admin-only, so a DCS Admin is offered nothing under Administration — the heading has
-    to go with its last entry rather than head an empty list. The generic invariant is asserted over
-    BOTH identities and over a MANAGER (a scope, no role) too: the headings rendered are exactly the
-    groups the visible entries name, never one more.
+    A heading has to go with its last entry rather than head an empty list. The generic invariant is
+    asserted over BOTH identities and over a MANAGER (a scope, no role) too: the headings rendered
+    are exactly the groups the visible entries name, never one more.
     """
     app, registrar = console
     for roles, manager in (({"Admin"}, False), ({"DCS Admin"}, False), (set(), True)):
-        groups = dashboard_page.nav_groups(registrar, roles, current="/", manager=manager)
+        rail = dashboard_page.nav_groups(registrar, roles, current="/", manager=manager)
         offered = permissions.visible_nav(registrar.nav, roles, manager=manager)
-        assert [group["label"] for group in groups] == \
+        assert [group["label"] for group in rail["groups"]] == \
             [name for name in GROUP_ORDER if any(item.group == name for item in offered)], \
             f"roles {sorted(roles) or '<none>'} (manager={manager}): the headings are not the " \
             f"groups the offered entries name"
-        assert all(group["links"] for group in groups), "a rendered heading has no entry under it"
+        assert all(group["links"] for group in rail["groups"]), \
+            "a rendered heading has no entry under it"
 
-    filtered = dashboard_page.nav_groups(registrar, {"DCS Admin"}, current="/")
-    assert "Administration" not in [group["label"] for group in filtered], \
-        "Settings is Admin-only, so a DCS Admin must lose the Administration heading"
-    rail = _rail(_render(app, filtered))
-    assert _headings(rail) == [group["label"] for group in filtered]
-    assert ">Administration<" not in rail
+    # Drive a group empty the other way — hand the same grouping a nav whose Administration entries
+    # are all absent — and the heading must go with its last entry.
+    trimmed = types.SimpleNamespace(
+        app=registrar.app,
+        nav=tuple(item for item in registrar.nav if item.group != "Administration"))
+    filtered = dashboard_page.nav_groups(trimmed, {"Admin"}, current="/")
+    assert "Administration" not in [group["label"] for group in filtered["groups"]], \
+        "a group with no visible entry must not be rendered"
+    rendered = _rail(_render(app, filtered))
+    assert _headings(rendered) == [group["label"] for group in filtered["groups"]]
+    assert ">Administration<" not in rendered
+
+
+def test_a_viewer_offered_one_page_still_gets_the_pinned_entries_and_no_empty_heading(console):
+    """A single visible page must not cost the viewer the front door, nor invent a heading.
+
+    The pinned entries name no heading, so a role that reaches exactly ONE grouped page still draws
+    both of them, that page's heading, and nothing else — no heading over an empty list.
+    """
+    app, registrar = console
+    items = tuple(item for item in registrar.nav
+                  if item.url in ("/", "/statistics", "/nodes"))
+    rail = dashboard_page.nav_groups(types.SimpleNamespace(nav=items), {"Admin"}, current="/")
+
+    assert [link["url"] for link in rail["pinned"]] == list(PINNED_FOR_ADMIN)
+    assert [(group["label"], tuple(link["url"] for link in group["links"]))
+            for group in rail["groups"]] == [("Control", ("/nodes",))]
+
+    rendered = _rail(_render(app, rail))
+    assert _headings(rendered) == ["Control"]
+    assert len(re.findall(r'<div class="grp"', rendered)) == 1
+    nav = _nav(rendered)
+    assert nav.index('href="/"') < nav.index('class="grp"')
+    assert nav.index('href="/statistics"') < nav.index('class="grp"')
+    assert _anchor(rendered, "/nodes")
 
 
 def test_no_viewer_at_all_renders_no_heading(console):
-    """The floor: a viewer offered nothing gets an empty rail, not five headings over nothing."""
+    """The floor: a viewer offered nothing gets no heading and no entry at all."""
     app, registrar = console
-    assert dashboard_page.nav_groups(registrar, {"GameMaster"}, current="/") == []
-    assert _headings(_rail(_render(app, []))) == []
+    rail = dashboard_page.nav_groups(registrar, {"GameMaster"}, current="/")
+    assert rail["groups"] == [], "a viewer with no page was given a heading"
+    assert rail["pinned"] == [], "a viewer with no page was given the front door"
+    assert _headings(_rail(_render(app, rail))) == []
+    assert "<a " not in _nav(_render(app, rail))
+
+
+def test_the_public_site_link_is_drawn_last_with_no_heading_of_its_own(console, monkeypatch):
+    """The door that leaves the console sits BELOW every heading, in a new tab, heading-less.
+
+    Its url is resolved per request (an install without a site gets no link at all), which is why it
+    is a plain link dict and not a nav item: a heading of its own would be a one-link section.
+    """
+    from services.webservice import site_pages
+
+    monkeypatch.setattr(site_pages, "public_site_href", lambda app: "/public")
+    app, registrar = console
+    rail = dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
+    assert rail["trailing"] == {"label": dashboard_page.PUBLIC_SITE_LINK, "url": "/public",
+                                "glyph": dashboard_page.PUBLIC_SITE_GLYPH, "active": False,
+                                "new_tab": True}
+
+    rendered = _rail(_render(app, rail))
+    nav = _nav(rendered)
+    assert _headings(rendered) == list(GROUP_ORDER), "the trailing link invented a heading"
+    assert nav.rindex('href="/public"') > nav.rindex('class="grp"'), \
+        "the public-site link is not drawn below the last heading"
+    assert "<a " not in nav[nav.rindex('href="/public"'):].split("</a>")[1], \
+        "an entry is drawn after the trailing link"
+    tag = re.search(r'<a [^>]*href="/public"[^>]*>', rendered)
+    assert tag and 'target="_blank"' in tag.group(0) and 'rel="noopener noreferrer"' in tag.group(0)
+
+    monkeypatch.setattr(site_pages, "public_site_href", lambda app: None)
+    assert dashboard_page.nav_groups(registrar, {"Admin"}, current="/")["trailing"] is None
 
 
 # ---------------------------------------------------------------- a group is declared, or refused
 
 def test_an_unknown_group_name_is_refused_loudly():
-    """A page naming a group outside the constant must not silently create a sixth heading."""
+    """A page naming a group outside the constant must not silently create a fifth heading."""
     with pytest.raises(ValueError) as refused:
         NavItem(label="Ghost", url="/ghost", capability=permissions.PUBLIC,
                 group="Extras", glyph="grid")
     message = str(refused.value)
     assert "Extras" in message, "the refusal does not name the group it refused"
     assert "Administration" in message, "the refusal does not name the groups that exist"
+
+
+def test_an_empty_group_is_accepted_and_means_pinned():
+    """An entry with NO group is legal: it is drawn above the first heading, not under one."""
+    item = NavItem(label="Ghost", url="/ghost", capability=permissions.PUBLIC, glyph="grid")
+    assert item.group == ""
+    assert NavItem(label="Ghost", url="/ghost", capability=permissions.PUBLIC, group="",
+                   glyph="grid").group == ""
 
 
 def test_a_nav_item_without_a_glyph_is_refused():
@@ -224,14 +321,15 @@ def test_a_nav_item_without_a_glyph_is_refused():
                 group="Data", glyph="  ")
 
 
-def test_every_declared_nav_item_has_a_known_group_and_a_glyph(console):
-    """The ratchet over the registry: a new page cannot ship an ungrouped, unglyphed entry."""
+def test_every_declared_nav_item_has_a_known_group_or_none_and_a_glyph(console):
+    """The ratchet over the registry: an ungrouped entry is legal, an UNKNOWN one is not."""
     _app, registrar = console
     known = {group.name for group in NAV_GROUPS}
     offenders = [f"{item.label} ({item.url}) group={item.group!r} glyph={item.glyph!r}"
                  for item in registrar.nav
-                 if item.group not in known or not str(item.glyph or "").strip()]
-    assert offenders == [], f"nav items with no group or no glyph: {offenders}"
+                 if (item.group and item.group not in known)
+                 or not str(item.glyph or "").strip()]
+    assert offenders == [], f"nav items with an unknown group or no glyph: {offenders}"
 
 
 # ------------------------------------------------------------- an unknown glyph renders nothing
@@ -243,33 +341,38 @@ def test_an_unknown_glyph_renders_an_empty_span_without_raising(console):
     there can never reach the document.
     """
     app, _registrar = console
-    groups = [{"label": "Data", "glyph": "no_such_group_drawing",
-               "links": [{"label": "Ghost", "url": "/ghost", "active": False,
-                          "glyph": "no_such_drawing"}]}]
-    rail = _rail(_render(app, groups))
+    rail = {"pinned": [], "trailing": None,
+            "groups": [{"label": "Data", "glyph": "no_such_group_drawing",
+                        "links": [{"label": "Ghost", "url": "/ghost", "active": False,
+                                   "glyph": "no_such_drawing"}]}]}
+    rendered = _rail(_render(app, rail))
 
-    entry = _anchor(rail, "/ghost")
+    entry = _anchor(rendered, "/ghost")
     assert entry.startswith('<span class="ic">'), "the entry lost its fixed icon column"
     assert "<svg" not in entry and "<use" not in entry, "an unknown glyph drew something"
-    assert "no_such_drawing" not in rail, "the unknown name leaked into the document"
+    assert "no_such_drawing" not in rendered, "the unknown name leaked into the document"
 
-    heading = re.search(r'<div class="grp"[^>]*>(.*?)</div>', rail, re.S).group(1)
+    match = re.search(r'<div class="grp"[^>]*>(.*?)</div>', rendered, re.S)
+    assert match, "the rail rendered no heading"
+    heading = match.group(1)
     assert "<span" not in heading and "<svg" not in heading, "a group heading drew something"
-    assert "no_such_group_drawing" not in rail, "the heading's glyph name reached the document"
-    assert "Ghost" in rail, "the entry itself must still render"
+    assert "no_such_group_drawing" not in rendered, "the heading's glyph name reached the document"
+    assert "Ghost" in rendered, "the entry itself must still render"
 
 
 def test_every_shipped_entry_draws_its_glyph(console):
-    """The nine entries the console ships all name a drawing the sprite really carries."""
+    """Every entry the console ships — pinned ones included — names a drawing the sprite carries."""
     app, registrar = console
-    rail = _rail(_render(app, dashboard_page.nav_groups(registrar, {"Admin"}, current="/")))
+    rendered = _render(app, dashboard_page.nav_groups(registrar, {"Admin"}, current="/"))
+    rail = _rail(rendered)
+    for url in PINNED_FOR_ADMIN:
+        assert '<use href="#i-' in _anchor(rail, url), f"{url} draws no glyph"
     for urls in GROUPS_FOR_ADMIN.values():
         for url in urls:
             entry = _anchor(rail, url)
             assert '<use href="#i-' in entry, f"{url} draws no glyph"
-    symbols = set(re.findall(r'<symbol id="i-([a-z_]+)"', _render(
-        app, dashboard_page.nav_groups(registrar, {"Admin"}, current="/"))))
-    assert len(symbols) == 12, f"the sprite is not the twelve symbols the design fixes: {symbols}"
+    symbols = set(re.findall(r'<symbol id="i-([a-z_]+)"', rendered))
+    assert len(symbols) == 14, f"the sprite is not the fourteen symbols the design fixes: {symbols}"
 
 
 # --------------------------------------------------------------------- decoration, never a name
@@ -344,23 +447,25 @@ def test_the_group_heading_is_a_label_on_the_gutter_closed_by_a_hairline():
     assert "border-top: 1px solid var(--line)" in rule, rule
 
 
-def test_the_first_group_heading_loses_the_hairline_under_the_brands_border(console):
-    """The rail opens under the brand's own border, so its first heading keeps the air and no rule.
+def test_the_first_heading_is_closed_above_by_the_hairline_the_pinned_entries_end_on(console):
+    """The rail now OPENS with the pinned entries, so the first heading is no longer the first child.
 
-    The pin holds in two places: the sheet's rule, and the markup that makes its selector TRUE — the
-    first ``.grp`` must be the ``.nav``'s own first element child, or ``:first-child`` would silently
-    leave a hairline under the brand.
+    That made the sheet's old ``.nav .grp:first-child`` suppression (the air and the hidden hairline
+    for a heading drawn directly under the brand) unreachable, so it was deleted: every heading,
+    including the first, is closed above by its own hairline, and THAT is what separates the pinned
+    block from the headings. Pinned as the rule's presence on ``.nav .grp`` plus the absence of any
+    first-child override, so neither half can move silently.
     """
-    rule = _rule(".nav .grp:first-child")
-    assert "padding-top: 4px" in rule, rule
-    assert "border-top: 0" in rule, rule
+    assert ".nav .grp:first-child" not in SHEET, \
+        "shell.css still carries a first-child heading override; the first heading must keep its hairline"
+    assert "border-top: 1px solid var(--line)" in _rule(".nav .grp")
 
     app, registrar = console
-    rail = _rail(_render(app, dashboard_page.nav_groups(registrar, {"Admin"}, current="/")))
-    nav = re.search(r'<nav class="nav">(.*?)</nav>', rail, re.S)
-    assert nav, "base.html rendered no nav"
-    assert re.match(r'\s*<div class="grp"', nav.group(1)), \
-        "an element precedes the first group heading; `.nav .grp:first-child` would not match it"
+    nav = _nav(_render(app, dashboard_page.nav_groups(registrar, {"Admin"}, current="/")))
+    first = re.match(r"\s*(<[^>]+>)", nav)
+    assert first, "the nav renders no element at all"
+    assert first.group(1).startswith("<a "), \
+        f"the rail does not open with a pinned entry: {first.group(1)}"
 
 
 def test_the_first_group_heading_carries_no_icon_span_and_an_entry_still_does(console):
@@ -374,7 +479,7 @@ def test_the_first_group_heading_carries_no_icon_span_and_an_entry_still_does(co
 
     headings = re.findall(r'<div class="grp"[^>]*>(.*?)</div>', rail, re.S)
     assert headings, "the rail renders no group heading"
-    assert headings[0].strip() == "Operations", headings[0]
+    assert headings[0].strip() == "Control", headings[0]
     assert [body for body in headings if "<span" in body or "<svg" in body] == [], \
         "a heading wears an icon span"
 
@@ -412,6 +517,44 @@ def test_the_group_names_are_translated_in_every_catalog(language):
 def test_a_german_rail_reads_the_german_headings(console):
     """The rail translates the group names at render — the catalog is what the reader sees."""
     app, registrar = console
-    groups = dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
-    assert _headings(_rail(_render(app, groups, language="de"))) == \
+    rail = dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
+    assert _headings(_rail(_render(app, rail, language="de"))) == \
         list(GROUP_LABELS_BY_LANGUAGE["de"])
+
+
+# --------------------------------------------------- one drawing per entry, section by section
+
+def test_no_two_entries_drawn_in_one_section_share_a_drawing(console, monkeypatch):
+    """No two entries drawn beside each other wear the same mark.
+
+    The sections are the rail's own: the pinned entries (one group of their own), then each heading.
+    Two identical marks inside one heading read as the same row drawn twice, which is what
+    Players/Squadrons in ``Control`` were. The trailing link is drawn at the rail's foot with no
+    heading, so it is compared against every entry above it — the Public site page in ``Setup`` and
+    the link that leaves the console must not share a drawing either. A site is stubbed in so the
+    trailing link is drawn at all (an installation without one renders no link).
+    """
+    from services.webservice import site_pages
+
+    monkeypatch.setattr(site_pages, "public_site_href", lambda app: "/public")
+    _app, registrar = console
+    rail = dashboard_page.nav_groups(registrar, {"Admin"}, current="/")
+    sections = [("(pinned)", rail["pinned"])]
+    sections.extend((group["label"], group["links"]) for group in rail["groups"])
+
+    offenders = []
+    for label, links in sections:
+        seen: dict[str, str] = {}
+        for link in links:
+            first = seen.setdefault(link["glyph"], link["url"])
+            if first != link["url"]:
+                offenders.append(f"{label}: {first} and {link['url']} both wear "
+                                 f"{link['glyph']!r}")
+    assert offenders == [], f"two entries in one section share a drawing: {offenders}"
+
+    trailing = rail["trailing"]
+    if trailing is not None:
+        above = {link["glyph"]: link["url"] for _label, links in sections for link in links}
+        assert trailing["glyph"] not in above, (
+            f"the trailing link ({trailing['url']}) wears {trailing['glyph']!r}, the same drawing "
+            f"as {above.get(trailing['glyph'])} above it")

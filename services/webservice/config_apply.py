@@ -148,8 +148,8 @@ RELOAD_GO = i18n._("Reload the %(plugin)s plugin")
 
 RESTART_HEADING = i18n._("Restart the bot on node %(node)s now?")
 RESTART_WARNING = i18n._(
-    "Every DCS server on %(node)s goes down with it. Nothing starts them again by itself: the "
-    "launcher on that machine brings the bot back, and the servers with it.")
+    "The bot on %(node)s stops and comes back: the launcher on that machine starts it again, and "
+    "its DCS servers keep running through it.")
 RESTART_DETAIL = i18n._(
     "The bot process ends and the launcher starts it again, so this change is read at boot.")
 RESTART_GO = i18n._("Restart the bot on node %(node)s")
@@ -174,7 +174,7 @@ OWED_LAUNCH = i18n._("The change is in the file and takes effect when the next m
 #: the state the landing page carries while the response's background work runs.
 PENDING_RELOAD = i18n._("Reloading the %(plugin)s plugin — this page reloads once now.")
 PENDING_RESTART = i18n._(
-    "Restarting the bot on %(node)s — its DCS servers go down with it. This page reloads once now; "
+    "Restarting the bot on %(node)s — its DCS servers keep running. This page reloads once now; "
     "if the console does not answer yet, reload it again in a moment.")
 PENDING_CONSOLE = i18n._("Re-reading the site settings. The public site follows on its next page "
                          "load; nothing is reloaded or restarted.")
@@ -430,9 +430,10 @@ def unchanged(record: dict, path) -> bool:
 def describe(request, target: ApplyTarget) -> dict:
     """The plain-words copy for ONE target: heading, warning, detail, the go label, the target name.
 
-    A plugin says what a reload does and that nothing goes down; a restart names the node and says
-    its servers go down with it; the console says the public site's settings file is read again and
-    that nothing at all goes down. The words never say "apply" alone.
+    A plugin says what a reload does and that nothing goes down; a restart names the node, says the
+    bot stops and comes back, and that its DCS servers keep running through it; the console says the
+    public site's settings file is read again and that nothing at all goes down. The words never say
+    "apply" alone.
     """
     if target.kind == TARGET_PLUGIN:
         values = {"plugin": target.plugin}

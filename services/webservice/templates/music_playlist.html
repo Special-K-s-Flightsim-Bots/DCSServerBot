@@ -46,6 +46,7 @@
       <h3>{{ _(labels.browser) }}</h3>
       <span class="spacer"></span>
       {% if node %}<span class="tag mono">{{ node }}</span>{% endif %}
+      {% if library_disk %}<span class="tag{% if library_disk.warn %} a{% endif %} mono">{% if library_disk.drive %}{{ library_disk.drive }} · {% endif %}{{ library_disk.text }}</span>{% endif %}
       <a class="mus-chip" href="{{ page_path }}?{{ query_field }}={{ query|urlencode }}&amp;refresh=1">{{ _(labels.rescan) }}</a>
       {% if can_upload %}
       {#- ONE DOOR, beside Rescan: the SAME route the drop target posts to. The button submits the

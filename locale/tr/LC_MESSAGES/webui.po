@@ -1924,42 +1924,10 @@ msgstr "Yasağı kaydet"
 msgid "Save the ban on {player}"
 msgstr "{player} üzerindeki yasağı kaydet"
 
-#: services/webservice/pages/actions.py:1776
-#, python-brace-format
-msgid ""
-"Restart node — every server on {node} goes down while the node restarts"
-msgstr ""
-"Oturumu yeniden başlat — oturum yeniden başlarken {node} üzerindeki her "
-"sunucu kapanır"
-
 #: services/webservice/pages/actions.py:1777
 #, python-brace-format
 msgid "Restart node {node}"
 msgstr "{node} oturumunü yeniden başlat"
-
-#: services/webservice/pages/actions.py:1778
-msgid "every server on the node goes down"
-msgstr "oturumdaki her sunucu kapanır"
-
-#: services/webservice/pages/actions.py:1779
-#: services/webservice/pages/actions.py:1811
-#, python-brace-format
-msgid ""
-"<b>Every server on {node} goes down with it</b> — {servers} server(s) and "
-"{players} player(s) are on it right now."
-msgstr ""
-"<b>{node} üzerindeki her sunucu onunla birlikte kapanır</b> — şu anda "
-"üzerinde {servers} sunucu ve {players} oyuncu bulunuyor."
-
-#: services/webservice/pages/actions.py:1781
-msgid ""
-"A node restart ends the bot process on that machine; the launcher there "
-"brings the node back, and its servers do not: they stay down until somebody "
-"starts them again."
-msgstr ""
-"Oturumun yeniden başlatılması o makinedeki bot işlemini sonlandırır; oradaki"
-" başlatıcı oturumu geri getirir ancak sunucularını getirmez: birisi onları "
-"tekrar başlatana kadar kapalı kalırlar."
 
 #: services/webservice/pages/actions.py:1784
 msgid ""
@@ -1974,47 +1942,10 @@ msgstr ""
 msgid "Restart node"
 msgstr "Oturumu yeniden başlat"
 
-#: services/webservice/pages/actions.py:1788
-#, python-brace-format
-msgid "Restart {node} — every server on it goes down"
-msgstr "{node} oturumunü yeniden başlat — üzerindeki her sunucu kapanır"
-
-#: services/webservice/pages/actions.py:1791
-#, python-brace-format
-msgid ""
-"Shut down node — every server on {node} goes down and nothing brings it back"
-msgstr ""
-"Oturumu kapat — {node} üzerindeki her sunucu kapanır ve hiçbir şey onu geri "
-"getirmez"
-
 #: services/webservice/pages/actions.py:1792
 #, python-brace-format
 msgid "Shut down node {node}"
 msgstr "{node} oturumunü kapat"
-
-#: services/webservice/pages/actions.py:1793
-msgid "every server on the node goes down, for good"
-msgstr "oturumdaki her sunucu tamamen kapanır"
-
-#: services/webservice/pages/actions.py:1794
-#, python-brace-format
-msgid ""
-"<b>{servers} server(s) on {node} go down and {players} player(s) are "
-"disconnected, and nothing brings the node back.</b>"
-msgstr ""
-"<b>{node} üzerindeki {servers} sunucu kapanır, {players} oyuncunun "
-"bağlantısı kesilir ve hiçbir şey oturumu geri getirmez.</b>"
-
-#: services/webservice/pages/actions.py:1796
-msgid ""
-"A node shutdown ends the bot process on that machine for good: somebody has "
-"to start the node THERE, at the machine. A node that is down cannot be "
-"started from this browser, and its servers stay down with it."
-msgstr ""
-"Oturumun kapatılması o makinedeki bot işlemini tamamen sonlandırır: "
-"birisinin oturumu ORADA, makinenin başında başlatması gerekir. Kapalı bir "
-"oturum bu tarayıcıdan başlatılamaz ve sunucuları da onunla birlikte kapalı "
-"kalır."
 
 #: services/webservice/pages/actions.py:1800
 msgid ""
@@ -2030,44 +1961,14 @@ msgstr ""
 msgid "Shut down node"
 msgstr "Oturumu kapat"
 
-#: services/webservice/pages/actions.py:1804
-#, python-brace-format
-msgid "Shut down {node} — every server on it goes down"
-msgstr "{node} oturumunü kapat — üzerindeki her sunucu kapanır"
-
 #: services/webservice/pages/actions.py:1806
 msgid "Upgrade"
 msgstr "Yükselt"
-
-#: services/webservice/pages/actions.py:1807
-#, python-brace-format
-msgid ""
-"Upgrade node — update DCSServerBot on {node} and restart it; every server on"
-" it goes down"
-msgstr ""
-"Oturumu yükselt — {node} üzerinde DCSServerBot'u güncelle ve yeniden başlat;"
-" üzerindeki her sunucu kapanır"
 
 #: services/webservice/pages/actions.py:1809
 #, python-brace-format
 msgid "Upgrade node {node}"
 msgstr "{node} oturumunü yükselt"
-
-#: services/webservice/pages/actions.py:1810
-msgid "update and restart, every server goes down"
-msgstr "güncelle ve yeniden başlat, her sunucu kapanır"
-
-#: services/webservice/pages/actions.py:1813
-msgid ""
-"The node is updated and restarted. The console offers Upgrade ONLY while the"
-" node itself reports an update pending — it asks every node in the "
-"background, never while rendering a page, and this control is gone again "
-"once there is nothing to upgrade."
-msgstr ""
-"Oturum güncellenir ve yeniden başlatılır. Konsol, Yükselt seçeneğini "
-"YALNIZCA oturumun kendisi bekleyen bir güncelleme bildirdiğinde sunar — arka"
-" planda her oturuma sorar, sayfa oluşturulurken asla sormaz ve yükseltilecek"
-" bir şey kalmadığında bu kontrol tekrar kaybolur."
 
 #: services/webservice/pages/actions.py:1817
 msgid ""
@@ -2081,11 +1982,6 @@ msgstr ""
 #: services/webservice/pages/actions.py:1820
 msgid "Upgrade node"
 msgstr "Oturumu yükselt"
-
-#: services/webservice/pages/actions.py:1821
-#, python-brace-format
-msgid "Upgrade {node} — every server on it goes down"
-msgstr "{node} oturumunü yükselt — üzerindeki her sunucu kapanır"
 
 #: services/webservice/pages/actions.py:1836
 #: services/webservice/pages/actions.py:1860
@@ -2567,19 +2463,11 @@ msgstr ""
 "Kümedeki her oturum, örnek ve sunucunun canlı durumu. Yönetebileceğiniz bir "
 "sunucu satırı kendi kontrollerini barındırır."
 
-#: services/webservice/pages/dashboard.py:84
-msgid "Operations"
-msgstr "Operasyonlar"
-
 #: services/webservice/pages/dashboard.py:87
 #: services/webservice/templates/_state.html:23
 #: services/webservice/templates/overview.html:34
 msgid "Cluster"
 msgstr "Küme"
-
-#: services/webservice/registry.py:101
-msgid "Media"
-msgstr "Medya"
 
 #: services/webservice/registry.py:103
 msgid "Data"
@@ -2968,16 +2856,6 @@ msgstr ""
 #: services/webservice/templates/node_page.html:30
 msgid "Nodes"
 msgstr "Oturumlar"
-
-#: services/webservice/pages/nodes.py:124
-msgid ""
-"Every node in the cluster, with the instances and servers it carries. Acting"
-" on a node takes every server on it down with it, so check the servers "
-"before you act."
-msgstr ""
-"Kümedeki her oturum, barındırdığı örnekler ve sunucularla birlikte. Bir "
-"oturum üzerinde işlem yapmak üzerindeki her sunucuyu da kapatır, bu nedenle "
-"işlem yapmadan önce sunucuları kontrol edin."
 
 #: services/webservice/pages/nodes.py:168
 msgid "View log"
@@ -4198,15 +4076,16 @@ msgstr "Blok eklenmedi: %(detail)s"
 msgid "no name was given."
 msgstr "ad verilmedi."
 
-#: services/webservice/pages/settings.py:318
+#: services/webservice/pages/settings.py:373
 msgid ""
-"Every plugin, service and extension of this install, each with its own "
-"configuration behind one cogwheel. A service change applies on the next bot "
-"restart."
-msgstr ""
-"Bu kurulumun her eklentisi, servisi ve uzantısı; her biri tek bir dişli çark"
-" simgesi arkasında kendi yapılandırmasına sahiptir. Bir servis değişikliği "
-"botun bir sonraki yeniden başlatılmasında uygulanır."
+"Every plugin and service of this install, each with its own "
+"configuration behind one cogwheel. A service change applies on the "
+"next bot restart."
+msgstr "Bu kurulumdaki her eklenti ve servis, her birinin kendi yapılandırması kendi dişli simgesinin arkasında. Bir servis değişikliği bir sonraki bot yeniden başlatmasında geçerli olur."
+
+#: services/webservice/pages/settings.py:208
+msgid "Plugins & Services"
+msgstr "Eklentiler ve servisler"
 
 #: services/webservice/pages/settings.py:322
 msgid "Plugins"
@@ -7477,21 +7356,6 @@ msgstr "✅ çalışıyor · ❌ çalışmıyor · ☑️ oyuncu yokken kapanır
 msgid "+ Add block"
 msgstr "+ Blok ekle"
 
-#: services/webservice/templates/settings_tiles.html:44
-msgid "This install"
-msgstr "Bu kurulum"
-
-#: services/webservice/templates/settings_tiles.html:45
-msgid "admin only"
-msgstr "yalnızca yönetici"
-
-#: services/webservice/templates/settings_tiles.html:49
-msgid ""
-"The bot's own configuration: guild, database, logging, the plugin list."
-msgstr ""
-"Botun kendi yapılandırması: Discord sunucusu (guild), veritabanı, "
-"günlükleme, eklenti listesi."
-
 #: services/webservice/pages/presets.py:222
 #, python-format
 msgid ""
@@ -9381,16 +9245,6 @@ msgstr "%(plugin)s eklentisini yeniden yükle"
 msgid "Restart the bot on node %(node)s now?"
 msgstr "%(node)s oturumundeki bot şimdi yeniden başlatılsın mı?"
 
-#: services/webservice/config_apply.py:119
-msgid ""
-"Every DCS server on %(node)s goes down with it. Nothing starts them again by"
-" itself: the launcher on that machine brings the bot back, and the servers "
-"with it."
-msgstr ""
-"%(node)s üzerindeki her DCS sunucusu da onunla birlikte kapanır. Hiçbir şey "
-"onları kendi kendine tekrar başlatmaz: o makinedeki başlatıcı (launcher) "
-"botu ve beraberinde sunucuları geri getirir."
-
 #: services/webservice/config_apply.py:122
 msgid ""
 "The bot process ends and the launcher starts it again, so this change is "
@@ -9435,16 +9289,6 @@ msgid "Reloading the %(plugin)s plugin — this page reloads once now."
 msgstr ""
 "%(plugin)s eklentisi yeniden yükleniyor — bu sayfa şimdi bir kez yeniden "
 "yüklenecek."
-
-#: services/webservice/config_apply.py:136
-msgid ""
-"Restarting the bot on %(node)s — its DCS servers go down with it. This page "
-"reloads once now; if the console does not answer yet, reload it again in a "
-"moment."
-msgstr ""
-"%(node)s üzerindeki bot yeniden başlatılıyor — DCS sunucuları da onunla "
-"birlikte kapanır. Bu sayfa şimdi bir kez yeniden yüklenecek; konsol henüz "
-"yanıt vermezse birazdan tekrar yenileyin."
 
 #: services/webservice/config_apply.py:140
 msgid ""
@@ -12094,8 +11938,8 @@ msgid "The aircraft"
 msgstr "Uçaklar"
 
 #: services/webservice/templates/site_overview.html:226
-msgid "The squadrons that fly here."
-msgstr "Burada uçan filolar."
+msgid "Every squadron, ranked by the campaign points its pilots have earned here."
+msgstr "Tüm filolar, pilotlarının burada kazandığı kampanya puanına göre."
 
 #: services/webservice/templates/site_overview.html:83
 msgid "This community"
@@ -12511,8 +12355,8 @@ msgstr "Nasıl savaşıyorlar"
 msgid "How they fly"
 msgstr "Nasıl uçuyorlar"
 
-msgid "Last flights"
-msgstr "Son uçuşlar"
+msgid "Last sessions"
+msgstr "Son oturumlar"
 
 msgid "PvE community"
 msgstr "PvE topluluğu"
@@ -12535,8 +12379,8 @@ msgstr "PvP karnesi"
 msgid "Rates are of this pilot's own sorties; the bar is the rate, not a rank against other pilots."
 msgstr "Oranlar bu pilotun kendi sortilerine göredir; çubuk oranı gösterir, diğer pilotlara karşı bir sıralamayı değil."
 
-msgid "Recent sorties"
-msgstr "Son sortiler"
+msgid "Recent sessions"
+msgstr "Son oturumlar"
 
 msgid "Targets hit"
 msgstr "Vurulan hedefler"
@@ -14194,3 +14038,679 @@ msgstr "haftalık"
 
 msgid "{count} returned"
 msgstr "{count} döndü"
+
+#: services/webservice/templates/site_me.html:152
+msgid "Your standing"
+msgstr "Sıralaman"
+
+#: services/webservice/templates/site_me.html:153
+msgid "not ranked yet"
+msgstr "henüz sıralanmadı"
+
+#: services/webservice/templates/site_me.html:153
+msgid "%(place)s of %(size)s pilots"
+msgstr "%(size)s pilot arasında %(place)s"
+
+#: services/webservice/pages/site_me.py:258
+msgid "You are in the top 10."
+msgstr "İlk 10'dasın."
+
+#: services/webservice/pages/site_me.py:260
+msgid "You are in the best quartile."
+msgstr "En iyi çeyrektesin."
+
+#: services/webservice/pages/site_me.py:262
+msgid "You are in the better half."
+msgstr "İyi yarıdasın."
+
+#: services/webservice/pages/site_me.py:311
+msgid "Next step: place {target}."
+msgstr "Sıradaki adım: {target}. sıra."
+
+#: services/webservice/pages/site_me.py:300
+msgid "Flights needed: {count} of {floor}."
+msgstr "Gereken uçuş: {floor} içinde {count}."
+
+#: services/webservice/templates/site_me.html:98
+msgid "Report"
+msgstr "Rapor"
+
+#: services/webservice/templates/site_me.html:99
+msgid "Download the AAR (PDF)"
+msgstr "AAR'ı indir (PDF)"
+
+#: services/webservice/pages/site_me.py:404
+msgid "The report is not available yet."
+msgstr "Rapor henüz hazır değil."
+
+#: services/webservice/pages/site_me.py:406
+msgid "No record on these servers."
+msgstr "Bu sunucularda kayıt yok."
+
+#: services/webservice/templates/_table.html
+msgid "Search bans"
+msgstr "Yasak ara"
+
+#: services/webservice/templates/_table.html
+msgid "name, UCID or reason, e.g. Viper-1 or cheating"
+msgstr "isim, UCID veya sebep, örn. Viper-1 veya hile"
+
+#: services/webservice/templates/_table.html
+#, python-format
+msgid "Filter: name, UCID or reason contains %(query)s · %(filtered)s of %(total)s bans"
+msgstr "Filtre: isim, UCID veya sebep %(query)s içeriyor · %(filtered)s / %(total)s yasak"
+
+#: services/webservice/readmodels/bans.py
+msgid "No ban matches that search."
+msgstr "Bu aramayla eşleşen yasak yok."
+
+msgid "Squadron rating"
+msgstr "Filo derecesi"
+
+msgid "Members"
+msgstr "Üyeler"
+
+msgid "No squadron is registered on this site yet."
+msgstr "Bu sitede henüz kayıtlı bir filo yok."
+
+msgid "That squadron was not found on this site."
+msgstr "Bu filo bu sitede bulunamadı."
+
+msgid "One squadron"
+msgstr "Bir filo"
+
+msgid "All squadrons"
+msgstr "Tüm filolar"
+
+msgid "Squadron · %(rank)s of %(total)s"
+msgstr "Filo · %(rank)s / %(total)s"
+
+msgid "Roster"
+msgstr "Kadro"
+
+msgid "Where the credits come from"
+msgstr "Puanlar nereden geliyor"
+
+msgid "A squadron's campaign points are the sum of its pilots' credits; the bars show which pilots carried it."
+msgstr "Bir filonun kampanya puanı, pilotlarının puanlarının toplamıdır; çubuklar bunu kimin taşıdığını gösterir."
+
+msgid "No campaign credits have been recorded for this squadron yet."
+msgstr "Bu filo için henüz kampanya puanı kaydedilmedi."
+
+msgid "Every figure on this page is read from the site's own servers: sorties are flights recorded against this site, and playtime is seated time, not mission time."
+msgstr "Bu sayfadaki her rakam bu sitenin sunucularından okunur: sortiler burada kaydedilen uçuşlardır ve oynama süresi görev süresi değil, kokpitte geçen süredir."
+
+msgid "Standings · campaign"
+msgstr "Sıralama · kampanya"
+
+msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
+msgstr "Tüm filolar, pilotlarının bu sitede kazandığı kampanya puanına göre. Kadrosunu görmek için birini açın."
+
+msgid "Campaign standings"
+msgstr "Kampanya sıralaması"
+
+msgid "campaign points, scaled to the leader"
+msgstr "kampanya puanı, liderle ölçeklenmiş"
+
+msgid "Rating"
+msgstr "Derece"
+
+msgid "Rank by"
+msgstr "Sırala"
+
+msgid "Squadron"
+msgstr "Filo"
+
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
+msgstr "Tüm filolar burada listelenir; pilotları bu sitenin sunucularında uçmuş olsun ya da olmasın. Üye sayısı filonun tam kadrosudur; kampanya puanı ve derece yalnızca burada uçan pilotları sayar ve derece filonun birleşik TrueSkill değeridir."
+
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
+msgstr "Tüm filolar burada listelenir; pilotları bu sitenin sunucularında uçmuş olsun ya da olmasın. Üye sayısı filonun tam kadrosudur; kampanya puanı yalnızca burada uçan pilotları sayar. Derece, toplulukta rekabetçi bir lig yoksa — olarak görünür."
+
+msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
+msgstr "Sunucu filtresi kampanya puanını o sunucuya daraltır; üye sayısı tam kadrodur ve daraltılmaz. Derece de sunucuya bağlı değildir: pilot başına tek bir değerdir ve her sunucuda aynıdır."
+
+msgid "How the Squadrons page presents its standings"
+msgstr "Filo sayfası sıralamasını nasıl sunar"
+
+msgid "The same standings, drawn as one card per squadron or as one dense table. It changes no figure and no address."
+msgstr "Aynı sıralama, filo başına bir kart ya da yoğun bir tablo olarak çizilir. Hiçbir sayıyı ve hiçbir adresi değiştirmez."
+
+msgid "Cards"
+msgstr "Kartlar"
+
+msgid "List"
+msgstr "Liste"
+
+msgid "Carrier"
+msgstr "Uçak gemisi"
+
+msgid "No carrier qualification has been recorded here yet."
+msgstr "Burada henüz hiçbir uçak gemisi yeterliliği kaydedilmedi."
+
+msgid "That pilot has no carrier record on this site."
+msgstr "Bu pilotun bu sitede hiçbir uçak gemisi kaydı yok."
+
+msgid "No carrier pass has been recorded for you on this site's servers yet."
+msgstr "Bu sitenin sunucularında senin için henüz hiçbir iniş kaydedilmedi."
+
+msgid "Grade"
+msgstr "Not"
+
+msgid "All airframes"
+msgstr "Tüm uçaklar"
+
+msgid "Traps on these servers"
+msgstr "Bu sunuculardaki inişler"
+
+msgid "Pilots qualified"
+msgstr "Yeterliliği olan pilotlar"
+
+msgid "Perfect passes"
+msgstr "Kusursuz inişler"
+
+msgid "Night traps"
+msgstr "Gece inişleri"
+
+msgid "Traps"
+msgstr "İnişler"
+
+msgid "At night"
+msgstr "Gece"
+
+msgid "Last trap"
+msgstr "Son iniş"
+
+msgid "Average points"
+msgstr "Ortalama puan"
+
+msgid "Carrier · qualifications"
+msgstr "Uçak gemisi · yeterlilikler"
+
+msgid "Who has been trapping on these servers, how the LSO graded each pass, and how the last weeks ran — one column per day."
+msgstr "Bu sunucularda kimler iniş yaptı, LSO her geçişi nasıl notladı ve son haftalar nasıl geçti — her gün için bir sütun."
+
+msgid "Traps recorded"
+msgstr "Kayıtlı inişler"
+
+msgid "Airframe"
+msgstr "Uçak"
+
+msgid "The board"
+msgstr "Tablo"
+
+msgid "Avg points"
+msgstr "Ort. puan"
+
+msgid "Perfect"
+msgstr "Kusursuz"
+
+msgid "Night"
+msgstr "Gece"
+
+msgid "unranked"
+msgstr "sıralamasız"
+
+msgid "night pass"
+msgstr "gece inişi"
+
+msgid "How a pass is graded"
+msgstr "Bir geçiş nasıl notlanır"
+
+msgid "LSO grade"
+msgstr "LSO notu"
+
+msgid "Every trap carries the LSO's grade and the points it earns. A tile is one pass, oldest on the left; up to two are drawn per day and the rest are counted."
+msgstr "Her iniş LSO notunu ve kazandığı puanı taşır. Bir kutu bir geçiştir, en eskisi solda; günde en çok iki tane çizilir, geri kalanı sayılır."
+
+msgid "%(points)s pts"
+msgstr "%(points)s puan"
+
+msgid "Night pass"
+msgstr "Gece inişi"
+
+msgid "The pass that counts"
+msgstr "Sayılan geçiş"
+
+msgid "A pilot is ranked from five passes on these servers; fewer than that is listed below the board, unranked, whatever the average. The average is the pilot's whole record on these servers."
+msgstr ""
+
+msgid "The server scope narrows every figure and the grid to that server."
+msgstr "Sunucu filtresi her sayıyı ve tabloyu o sunucuya daraltır."
+
+msgid "Carrier record not found"
+msgstr "Uçak gemisi kaydı bulunamadı"
+
+msgid "Carrier record"
+msgstr "Uçak gemisi kaydı"
+
+msgid "No carrier record"
+msgstr "Uçak gemisi kaydı yok"
+
+msgid "Back to the carrier board"
+msgstr "Uçak gemisi tablosuna dön"
+
+msgid "Carrier · record"
+msgstr "Uçak gemisi · kayıt"
+
+msgid "Every trap this pilot has flown on these servers, with the LSO's grade and remark."
+msgstr "Bu pilotun bu sunuculardaki her inişi, LSO notu ve yorumuyla."
+
+msgid "Carrier badges"
+msgstr "Uçak gemisi rozetleri"
+
+msgid "earned from the trap record"
+msgstr "iniş kaydından kazanılır"
+
+msgid "%(left)s to go"
+msgstr "%(left)s kaldı"
+
+msgid "Wire"
+msgstr "Tel"
+
+msgid "Remark"
+msgstr "Yorum"
+
+msgid "Only the newest passes are listed."
+msgstr "Yalnızca en yeni geçişler listelenir."
+
+msgid "no pass recorded"
+msgstr "kayıtlı geçiş yok"
+
+msgid "%(count)s traps"
+msgstr "%(count)s iniş"
+
+msgid "The passes you flew on this site's servers, newest first, with the LSO's grade and remark and the trap sheet the pass was graded from. Nobody else sees these sheets — the grades and the remarks are the part the board shows."
+msgstr "Bu sitenin sunucularında uçtuğun geçişler, en yenisi başta, LSO notu ve yorumuyla ve geçişin notlandığı trap sheet ile. Bu sheet'leri başka kimse görmez — notlar ve yorumlar tablonun gösterdiği kısımdır."
+
+msgid "Your traps"
+msgstr "İnişlerin"
+
+msgid "Trap sheet"
+msgstr "Trap sheet"
+
+msgid "Newer passes"
+msgstr "Daha yeni geçişler"
+
+msgid "Older passes"
+msgstr "Daha eski geçişler"
+
+msgid "The pass"
+msgstr "Geçiş"
+
+msgid "wire %(wire)s"
+msgstr "tel %(wire)s"
+
+msgid "Trap sheet plot of the pass"
+msgstr "Geçişin trap sheet grafiği"
+
+msgid "Glideslope, lineup and angle of attack for that pass, as the LSO graded it."
+msgstr "O geçişin süzülme yolu, hattı ve hücum açısı, LSO'nun notladığı gibi."
+
+msgid "%(points)s points"
+msgstr "%(points)s puan"
+
+msgid "First trap"
+msgstr "İlk iniş"
+
+msgid "Century"
+msgstr "Yüz"
+
+msgid "Perfect pass"
+msgstr "Kusursuz iniş"
+
+msgid "Night qual"
+msgstr "Gece yeterliliği"
+
+msgid "Every wire"
+msgstr "Her tel"
+
+msgid "Clean fifty"
+msgstr "Temiz elli"
+
+
+
+msgid "one column per trap"
+msgstr ""
+
+msgid "Trap %(number)s"
+msgstr ""
+
+msgid "%(count)s pending"
+msgstr "%(count)s bekleyen"
+
+msgid "Applications"
+msgstr "Başvurular"
+
+msgid "Applied"
+msgstr "Başvuruldu"
+
+msgid "Applied %(since)s."
+msgstr "%(since)s tarihinde başvuruldu."
+
+msgid "Apply"
+msgstr "Başvur"
+
+msgid "Apply to %(name)s"
+msgstr "%(name)s filosuna başvur"
+
+msgid "Apply to join"
+msgstr "Katılmak için başvur"
+
+msgid "Approve"
+msgstr "Onayla"
+
+msgid "Approved, and you are on the roster at once; the squadron's Discord role is handed to you if it has one."
+msgstr "Onaylandı — hemen üye listesinde olursunuz; filonun Discord rolü varsa size verilir."
+
+msgid "Approving puts the pilot on the roster at once. Declining keeps your note on their own page, so their answer is never a silence."
+msgstr "Onaylamak pilotu hemen üye listesine koyar. Reddetmek notunuzu onun kendi sayfasında bırakır; böylece verdiği cevap asla sessizlik olmaz."
+
+msgid "Back to the squadron"
+msgstr "Filoya dön"
+
+msgid "Decision"
+msgstr "Karar"
+
+msgid "Decline"
+msgstr "Reddet"
+
+msgid "Either of them approves or declines it. You get the answer here and in Discord."
+msgstr "İkisinden biri onaylar ya da reddeder. Cevabı burada ve Discord'da alırsınız."
+
+msgid "I fly the Hornet and the Tomcat, mostly evenings CET."
+msgstr "Hornet ve Tomcat uçuyorum, çoğunlukla akşamları CET."
+
+msgid "Join this squadron"
+msgstr "Bu filoya katıl"
+
+msgid "Locking a squadron is the same switch as /squadron lock in Discord — one decision, one place to change it."
+msgstr "Bir filoyu kilitlemek, Discord'daki /squadron lock ile aynı anahtardır — tek karar, değiştirmek için tek yer."
+
+msgid "Manage"
+msgstr "Yönet"
+
+msgid "Manage this squadron"
+msgstr "Bu filoyu yönet"
+
+msgid "No application has been made to this squadron yet."
+msgstr "Bu filoya henüz başvuru yapılmadı."
+
+msgid "One application per squadron at a time. You can withdraw it while it is pending."
+msgstr "Bir filoya aynı anda tek başvuru. Beklerken geri çekebilirsiniz."
+
+msgid "One form. The CO and the XO both see it, and one of them answers."
+msgstr "Tek form. CO ve XO ikisi de görür, biri cevaplar."
+
+msgid "See the public page"
+msgstr "Herkese açık sayfayı gör"
+
+msgid "Send application"
+msgstr "Başvuruyu gönder"
+
+msgid "Sign in to apply to this squadron."
+msgstr "Bu filoya başvurmak için oturum açın."
+
+msgid "Squadrons · application"
+msgstr "Filolar · başvuru"
+
+msgid "Squadrons · management"
+msgstr "Filolar · yönetim"
+
+msgid "The CO and the XO both get a direct message in Discord with your application, so a squadron never waits on one person being online."
+msgstr "CO ve XO başvurunuzu Discord'da doğrudan mesaj olarak alır, böylece bir filo hiçbir zaman tek bir kişinin çevrimiçi olmasını beklemez."
+
+msgid "The CO and the XO decide who joins — you will hear back either way."
+msgstr "Kimin katılacağına CO ve XO karar verir — her hâlükârda cevap alırsınız."
+
+msgid "The public squadron page"
+msgstr "Filonun herkese açık sayfası"
+
+msgid "The squadron"
+msgstr "Filo"
+
+msgid "This squadron declined your application."
+msgstr "Bu filo başvurunuzu reddetti."
+
+msgid "This squadron does not take applications."
+msgstr "Bu filo başvuru kabul etmiyor."
+
+msgid "This squadron is locked: no application is accepted and the public page offers none."
+msgstr "Bu filo kilitli: hiçbir başvuru kabul edilmiyor ve herkese açık sayfa hiçbirini sunmuyor."
+
+msgid "This squadron takes applications; pilots apply from its public page."
+msgstr "Bu filo başvuru kabul ediyor; pilotlar herkese açık sayfasından başvurur."
+
+msgid "Waiting for you"
+msgstr "Sizi bekliyor"
+
+msgid "What happens next"
+msgstr "Bundan sonra ne olacak"
+
+msgid "Why do you want to join, and what do you fly?"
+msgstr "Neden katılmak istiyorsunuz ve neyi uçuyorsunuz?"
+
+msgid "Withdraw application"
+msgstr "Başvuruyu geri çek"
+
+msgid "You are on this squadron's roster."
+msgstr ""
+
+msgid "You command this squadron as %(rank)s."
+msgstr "Bu filoyu %(rank)s olarak komuta ediyorsunuz."
+
+msgid "Your application"
+msgstr "Başvurunuz"
+
+msgid "Your application is pending. The CO or the XO answers it."
+msgstr "Başvurunuz beklemede. CO ya da XO cevaplar."
+
+msgid "application"
+msgstr "başvuru"
+
+msgid "applications"
+msgstr "başvurular"
+
+#: services/webservice/pages/squadrons.py:70
+msgid "Every squadron, its members and its two command posts."
+msgstr "Her filo, üyeleri ve iki komuta makamı."
+
+#: services/webservice/pages/squadrons.py:72
+msgid "Create a squadron"
+msgstr "Filo oluştur"
+
+
+
+#: services/webservice/pages/squadrons.py:144
+msgid "Discord role"
+msgstr "Discord rolü"
+
+#: services/webservice/pages/squadrons.py:145
+msgid "Discord channel"
+msgstr "Discord kanalı"
+
+#: services/webservice/templates/squadron_form.html:101
+msgid "The guild's role and channel lists could not be read right now (the bot is "
+"not connected to a guild) — only \"not set\" can be chosen."
+msgstr "Sunucunun rol ve kanal listeleri şu anda okunamadı (bot hiçbir sunucuya "
+"bağlı değil) — yalnızca «ayarlanmadı» seçilebilir."
+#: services/webservice/pages/squadrons.py:84
+msgid "CO"
+msgstr "Komutan"
+
+#: services/webservice/pages/squadrons.py:85
+msgid "XO"
+msgstr "Komutan yardımcısı"
+
+#: services/webservice/pages/squadrons.py:89
+msgid "open"
+msgstr "açık"
+
+
+
+#: services/webservice/pages/squadrons.py:95
+msgid "No squadron exists yet."
+msgstr "Henüz hiçbir filo yok."
+
+#: services/webservice/pages/squadrons.py:96
+msgid "The squadron actions are not available in this process, so this page is read-only."
+msgstr "Filo işlemleri bu süreçte kullanılamıyor, bu nedenle bu sayfa salt okunur."
+
+#: services/webservice/pages/squadrons.py:97
+msgid "A squadron name is required."
+msgstr "Bir filo adı gerekli."
+
+#: services/webservice/pages/access.py:249
+msgid "the squadron list and its command posts"
+msgstr "filo listesi ve komuta makamları"
+
+#: services/webservice/pages/access.py:250
+msgid "create a squadron and set its CO, its XO and its lock"
+msgstr "bir filo oluşturup komutanını, komutan yardımcısını ve kilidini ayarlamak"
+
+msgid "The squadron's own details, its roster and its two command posts."
+msgstr "Filonun kendi bilgileri, üye listesi ve iki komuta noktası."
+
+msgid "New squadron"
+msgstr "Yeni filo"
+
+msgid "Edit squadron"
+msgstr "Filoyu düzenle"
+
+msgid "Add squadron"
+msgstr "Filo ekle"
+
+msgid "Edit"
+msgstr "Düzenle"
+
+msgid "Edit this squadron"
+msgstr "Bu filoyu düzenle"
+
+msgid "Delete this squadron"
+msgstr "Bu filoyu sil"
+
+msgid "The roster, and the search box that adds players to it."
+msgstr "Üye listesi ve ona oyuncu ekleyen arama kutusu."
+
+msgid "No player is on this squadron's roster yet."
+msgstr ""
+
+msgid "Add a member"
+msgstr "Üye ekle"
+
+msgid "name or UCID"
+msgstr "ad veya UCID"
+
+msgid "Image URL"
+msgstr "Görsel URL'si"
+
+msgid "Delete squadron {name}?"
+msgstr "{name} filosu silinsin mi?"
+
+msgid "The squadron, its roster and its applications are removed, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "Delete the squadron"
+msgstr "Filoyu sil"
+
+msgid "The deletion is refused unless this matches the squadron's name exactly."
+msgstr ""
+
+msgid "Not done (that player is not on this squadron's roster)."
+msgstr ""
+
+
+msgid "That squadron was not found."
+msgstr "O filo bulunamadı."
+
+
+msgid "Image"
+msgstr ""
+
+msgid "Remove this member from the roster"
+msgstr "Bu üyeyi listeden çıkar"
+
+msgid "Remove {name} from the squadron?"
+msgstr "{name} filodan çıkarılsın mı?"
+
+msgid "The player leaves the roster, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "The removal is refused unless this matches the player's name exactly."
+msgstr ""
+
+msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
+msgstr ""
+
+
+#: services/webservice/pages/actions.py
+msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
+msgstr "Oturumu yeniden başlat — {node} üzerindeki bot işlemini sonlandırır; DCS sunucuları çalışmaya devam eder ve oturum geri geldiğinde devralınır"
+
+#: services/webservice/pages/actions.py
+msgid "ends the bot process; its DCS servers keep running"
+msgstr "bot işlemini sonlandırır; DCS sunucuları çalışmaya devam eder"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until the node is back."
+msgstr "<b>{node} üzerindeki bot durur ve geri gelir.</b> Üzerindeki {servers} sunucu, {players} oyuncuyla birlikte çalışmaya devam eder; oturum geri gelene kadar onları kimse yönetmez."
+
+#: services/webservice/pages/actions.py
+msgid "A node restart ends the bot process on that machine; the launcher there brings the node back. Its DCS servers are separate processes: they keep running while the node is down, and the node picks them up again when it is back."
+msgstr "Oturumun yeniden başlatılması o makinedeki bot işlemini sonlandırır; oradaki başlatıcı oturumu geri getirir. DCS sunucuları ayrı işlemlerdir: oturum kapalıyken çalışmaya devam ederler ve oturum geri geldiğinde yeniden devralınırlar."
+
+#: services/webservice/pages/actions.py
+msgid "Restart {node} — the bot stops and comes back, its DCS servers keep running"
+msgstr "{node} oturumunu yeniden başlat — bot durur ve geri gelir, DCS sunucuları çalışmaya devam eder"
+
+#: services/webservice/pages/actions.py
+msgid "Shut down node — ends the bot process on {node} for good; its DCS servers keep running, with nothing managing them"
+msgstr "Oturumu kapat — {node} üzerindeki bot işlemini tamamen sonlandırır; DCS sunucuları çalışmaya devam eder, onları kimse yönetmez"
+
+#: services/webservice/pages/actions.py
+msgid "ends the bot process for good; its DCS servers keep running"
+msgstr "bot işlemini tamamen sonlandırır; DCS sunucuları çalışmaya devam eder"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and nothing brings it back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until somebody starts the node on that machine."
+msgstr "<b>{node} üzerindeki bot durur ve hiçbir şey onu geri getirmez.</b> Üzerindeki {servers} sunucu, {players} oyuncuyla birlikte çalışmaya devam eder; birisi oturumu o makinede başlatana kadar onları kimse yönetmez."
+
+#: services/webservice/pages/actions.py
+msgid "A node shutdown ends the bot process on that machine for good: somebody has to start the node THERE, at the machine. A node that is down cannot be started from this browser. Its DCS servers are separate processes and keep running, with nothing managing them while the node is down."
+msgstr "Oturumun kapatılması o makinedeki bot işlemini tamamen sonlandırır: birisinin oturumu ORADA, makinenin başında başlatması gerekir. Kapalı bir oturum bu tarayıcıdan başlatılamaz. DCS sunucuları ayrı işlemlerdir ve çalışmaya devam eder; oturum kapalıyken onları kimse yönetmez."
+
+#: services/webservice/pages/actions.py
+msgid "Shut down {node} — the bot stops for good, its DCS servers keep running"
+msgstr "{node} oturumunu kapat — bot tamamen durur, DCS sunucuları çalışmaya devam eder"
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade node — update DCSServerBot on {node} and restart it; the bot stops, its DCS servers keep running"
+msgstr "Oturumu yükselt — {node} üzerinde DCSServerBot'u güncelle ve yeniden başlat; bot durur, DCS sunucuları çalışmaya devam eder"
+
+#: services/webservice/pages/actions.py
+msgid "update and restart; its DCS servers keep running"
+msgstr "güncelle ve yeniden başlat; DCS sunucuları çalışmaya devam eder"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops for the update and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them while the node is down."
+msgstr "<b>{node} üzerindeki bot güncelleme için durur ve geri gelir.</b> Üzerindeki {servers} sunucu, {players} oyuncuyla birlikte çalışmaya devam eder; oturum kapalıyken onları kimse yönetmez."
+
+#: services/webservice/pages/actions.py
+msgid "The node is updated and restarted, and its DCS servers keep running through it. The console offers Upgrade ONLY while the node itself reports an update pending — it asks every node in the background, never while rendering a page, and this control is gone again once there is nothing to upgrade."
+msgstr "Oturum güncellenir ve yeniden başlatılır, DCS sunucuları bu sırada çalışmaya devam eder. Konsol, Yükselt seçeneğini YALNIZCA oturumun kendisi bekleyen bir güncelleme bildirdiğinde sunar — arka planda her oturuma sorar, sayfa oluşturulurken asla sormaz ve yükseltilecek bir şey kalmadığında bu kontrol tekrar kaybolur."
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade {node} — the bot updates and restarts, its DCS servers keep running"
+msgstr "{node} oturumunu yükselt — bot güncellenir ve yeniden başlar, DCS sunucuları çalışmaya devam eder"
+
+#: services/webservice/pages/nodes.py
+msgid "Every node in the cluster, with the instances and servers it carries. Acting on a node restarts or ends the bot on it — its DCS servers keep running, and taking servers offline is the control that stops them."
+msgstr "Kümedeki her oturum, barındırdığı örnekler ve sunucularla birlikte. Bir oturum üzerinde işlem yapmak üzerindeki botu yeniden başlatır veya sonlandırır — DCS sunucuları çalışmaya devam eder, onları yalnızca sunucuları çevrimdışı yapmak durdurur."
+
+#: services/webservice/config_apply.py
+msgid "The bot on %(node)s stops and comes back: the launcher on that machine starts it again, and its DCS servers keep running through it."
+msgstr "%(node)s üzerindeki bot durur ve geri gelir: o makinedeki başlatıcı onu yeniden başlatır ve DCS sunucuları bu sırada çalışmaya devam eder."
+
+#: services/webservice/config_apply.py
+msgid "Restarting the bot on %(node)s — its DCS servers keep running. This page reloads once now; if the console does not answer yet, reload it again in a moment."
+msgstr "%(node)s üzerindeki bot yeniden başlatılıyor — DCS sunucuları çalışmaya devam eder. Bu sayfa şimdi bir kez yeniden yüklenecek; konsol henüz yanıt vermezse birazdan tekrar yenileyin."

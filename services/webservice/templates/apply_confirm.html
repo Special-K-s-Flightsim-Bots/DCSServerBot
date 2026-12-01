@@ -3,8 +3,9 @@
 
   WHAT IT IS FOR. A config save writes a file; whether the running bot picks it up depends on which
   file changed (`config_apply.resolve_target`). This page is the ASK every apply goes through: it
-  names the consequence first (a reload's "nothing restarts", or a restart's red-edged block: every
-  DCS server on that node goes down), then what will actually happen, then the two ways out.
+  names the consequence first (a reload's "nothing restarts", or a restart's red-edged block: the
+  bot on that node stops and comes back while its DCS servers keep running), then what will actually
+  happen, then the two ways out.
 
   IT IS A REAL FORM, and the two ways out are the LAST row of it: ONE `method=post` form whose two
   SUBMIT buttons differ in their `name`/`value` (`apply_action`), so it works with JavaScript off and

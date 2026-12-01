@@ -548,7 +548,7 @@ async def test_the_value_round_trips_set_clear_and_untouched(config_dir):
 
 @pytest.mark.asyncio
 async def test_emptying_a_field_that_shipped_empty_does_nothing(config_dir):
-    """FRANK'S STANDING RULE, narrowed: a blank on a field that held NOTHING is a no-op."""
+    """STANDING RULE, narrowed: a blank on a field that held NOTHING is a no-op."""
     server = CoalitionServer(red="")                 # shipped empty
     app, _ = _app(config_dir, server)
     discover_actions(["scheduler"])

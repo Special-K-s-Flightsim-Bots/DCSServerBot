@@ -190,13 +190,18 @@ def test_the_preset_pick_posts_preset_option_values_grouped_by_file():
 
 
 def test_a_preset_the_files_no_longer_carry_is_kept_in_its_own_group():
-    """A bare name, or one whose file is gone, is stated — never dropped by opening the step."""
+    """A file-qualified entry the files do not carry is stated — never dropped by opening the step.
+
+    A BARE name the files DO define is ticked where it stands, so only the entry naming a file the
+    read no longer offers needs a group of its own.
+    """
     pick = scheduler_plan.preset_pick(list(PRESETS), ["NoMods", "config/gone.yaml\nOld"])
     gone = pick["groups"][-1]
 
+    assert [(row["label"], row["selected"]) for row in pick["groups"][0]["options"]] == [
+        ("NoMods", True), ("Clear Skies", False)]
     assert gone["label"] == scheduler_plan.PICK_NOT_IN_FILES
-    assert gone["options"] == [{"value": "NoMods", "label": "NoMods", "selected": True},
-                               {"value": "config/gone.yaml\nOld",
+    assert gone["options"] == [{"value": "config/gone.yaml\nOld",
                                 "label": "config/gone.yaml\nOld", "selected": True}]
 
 
@@ -214,12 +219,17 @@ def test_a_pick_with_no_read_behind_it_is_not_offered():
 # ------------------------------------------------------------------------- 2. the reader
 
 def test_a_repeated_field_name_accumulates_into_one_list():
-    """A multiple select posts its name once per entry; the last one must not win."""
+    """A multiple select posts its name once per entry; the last one must not win.
+
+    Each entry is written as its NAMES plus the FILE it came from, so the block states the schema's
+    own pair — ``presets`` and ``settings`` — and never the form field's ``<file>\\n<name>`` spelling.
+    """
     first = preset_entry("config/presets.yaml", "NoMods")
     second = preset_entry("config/presets_winter.yaml", "Snow")
     plan = scheduler_plan.plan_from_form([("startup.settings", first), ("startup.settings", second)])
 
-    assert plan["startup"]["settings"] == [first, second]
+    assert plan["startup"] == {"settings": ["NoMods", "Snow"],
+                               "presets": ["config/presets.yaml", "config/presets_winter.yaml"]}
 
 
 def test_a_single_post_stays_a_single_value():
@@ -232,7 +242,8 @@ def test_a_single_post_stays_a_single_value():
     assert twice["startup"]["presets"] == ["config/presets.yaml", "config/presets_winter.yaml"]
     # a leaf the schema types as a SEQUENCE answers a one-element list for one pick, never a nested one
     settings = scheduler_plan.plan_from_form([("startup.settings", preset_entry("a.yaml", "X"))])
-    assert settings["startup"]["settings"] == [preset_entry("a.yaml", "X")]
+    assert settings["startup"]["settings"] == ["X"], "settings holds the preset's NAME"
+    assert settings["startup"]["presets"] == ["a.yaml"], "and presets the file it came from"
 
 
 def test_a_pick_entry_is_never_comma_split():
@@ -240,15 +251,19 @@ def test_a_pick_entry_is_never_comma_split():
     entry = preset_entry("config/presets.yaml", "Fog, Heavy")
     plan = scheduler_plan.plan_from_form([("startup.settings", entry)])
 
-    assert plan["startup"]["settings"] == [entry]
+    assert plan["startup"]["settings"] == ["Fog, Heavy"]
+    # and the marker that says so rides with the plan, so the NEXT step reads it the same way
+    markers = {field["name"]: field["value"] for field in scheduler_plan.shape_markers(plan)}
+    assert markers["shape.startup.settings"] == scheduler_plan.PICK_MARKER
+    carried = [(field["name"], field["value"]) for field in scheduler_plan.form_fields(plan)
+               + scheduler_plan.shape_markers(plan)]
+    assert scheduler_plan.plan_from_form(carried)["startup"]["settings"] == ["Fog, Heavy"]
 
 
-def test_a_pick_leaves_presets_exactly_as_the_file_states_it():
-    """The picker writes ``settings``; the configured file path a bare name falls back to is untouched."""
-    kept = [preset_entry("config/presets.yaml", "NoMods"),
-            preset_entry("config/presets.yaml", "Clear Skies")]
+def test_a_pick_adds_its_file_to_presets_and_keeps_the_stated_order():
+    """The pick states the file it came from beside the names; a file already listed keeps its place."""
     plan = {"startup": {"presets": ["config/presets.yaml", "config/presets_winter.yaml"],
-                        "settings": list(kept)}}
+                        "settings": ["NoMods", "Clear Skies"]}}
     posted = [(field["name"], field["value"])
               for field in scheduler_plan.form_fields(plan)
               + scheduler_plan.shape_markers(plan)]
@@ -256,9 +271,24 @@ def test_a_pick_leaves_presets_exactly_as_the_file_states_it():
     back = scheduler_plan.plan_from_form(posted)
 
     assert back["startup"]["presets"] == ["config/presets.yaml", "config/presets_winter.yaml"]
-    assert back["startup"]["settings"] == kept + [
-        preset_entry("config/presets_winter.yaml", "Snow")], \
+    assert back["startup"]["settings"] == ["NoMods", "Clear Skies", "Snow"], \
         "every picked entry travels as its own field"
+
+    added = scheduler_plan.plan_from_form(
+        posted + [("startup.settings", preset_entry("config/presets_extra.yaml", "Dust"))])
+    assert added["startup"]["presets"] == ["config/presets.yaml", "config/presets_winter.yaml",
+                                           "config/presets_extra.yaml"], \
+        "a file the block did not state is appended, never merged into the middle"
+
+
+def test_a_posted_entry_carrying_crlf_states_the_same_pick():
+    """A form submission turns the entry's newline into CRLF; the plan must still read the pair."""
+    entry = preset_entry("config/presets.yaml", "NoMods").replace("\n", "\r\n")
+    plan = scheduler_plan.plan_from_form([("startup.settings", entry)])
+
+    assert plan["startup"] == {"settings": ["NoMods"], "presets": ["config/presets.yaml"]}
+    for value in plan["startup"]["settings"]:
+        assert "\r" not in value and "\n" not in value
 
 
 def test_an_emptied_pick_removes_the_settings_key_the_block_states():
@@ -455,7 +485,7 @@ async def test_the_new_strings_are_translated_on_the_page(config_dir, clean_regi
 
     scheduler_file(config_dir)
     install_plugin(monkeypatch, dict(WIZARD_PLAN, startup={"mission_id": 2,
-                                                           "settings": ["NoMods"]}))
+                                                           "settings": ["Vanished"]}))
     app = build(config_dir, cluster(), plugins=("mission", "mods", "scheduler"))
 
     async def both_languages(http) -> tuple[str, str]:
@@ -496,13 +526,13 @@ async def test_the_new_strings_are_translated_on_the_page(config_dir, clean_regi
 
 
 @pytest.mark.asyncio
-async def test_a_preset_pick_reaches_the_file_as_a_list(scope_dir, node_data, clean_registry,
-                                                        monkeypatch):
-    """The whole path: a pick posted twice is written as the LIST the bot iterates, in posted order."""
+async def test_a_preset_pick_reaches_the_file_as_the_schema_pair(scope_dir, node_data, clean_registry,
+                                                                monkeypatch):
+    """The whole path: a pick is WRITTEN as the file plus the names the bot resolves against it."""
     from test_webui_scheduler_save import effective
 
-    first = preset_entry("config/presets.yaml", "NoMods")
-    second = preset_entry("config/presets_winter.yaml", "Snow")
+    first = preset_entry("config/presets_winter.yaml", "Snow")
+    second = preset_entry("config/presets_winter.yaml", "Blizzard")
     # the plan as the wizard carries it, with the pick as the ONLY change in startup
     carried = [(field["name"], field["value"])
                for field in scheduler_plan.form_fields(effective())
@@ -524,8 +554,9 @@ async def test_a_preset_pick_reaches_the_file_as_a_list(scope_dir, node_data, cl
 
     assert reply.status_code == 303, reply.text[:300]
     block = read_block(scope_dir, INSTANCE_A)
-    assert block["startup"] == {"settings": [first, second],
-                               "presets": "config/presets.yaml"}, block["startup"]
+    assert block["startup"] == {"settings": ["Snow", "Blizzard"],
+                                "presets": ["config/presets.yaml",
+                                            "config/presets_winter.yaml"]}, block["startup"]
     assert {key: value for key, value in block.items() if key != "startup"} == INSTANCE_A_BLOCK
 
 

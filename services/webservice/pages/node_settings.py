@@ -59,6 +59,7 @@ from core.utils import configwrite
 
 from .. import (catalog, config_apply, config_hints, configgen, extension_switch, i18n, mount,
                 permissions, plugin_registry, readmodels, scopes, session, validation)
+from ..notices import store_notice
 from . import actions as actions_page
 from . import dashboard as dashboard_page
 from . import nodes as nodes_page
@@ -288,11 +289,7 @@ def _notice(request: Request, message: str, *, ok: bool, apply: dict | None = No
     ``apply`` is the "Apply now" control's contract for the file just written (``config_apply``), or
     ``None`` for a save that changed nothing and has nothing to apply.
     """
-    request.session[actions_page.NOTICE_KEY] = {
-        "message": message, "ok": ok, "audit": "", "audit_warning": False,
-        "action": NODE_SETTINGS_TITLE, "revert": "", "revert_omitted": "",
-        "refusal": True, "applies": "", "apply": apply, "pending": False,
-    }
+    store_notice(request, message, ok=ok, refusal=True, apply=apply, action=NODE_SETTINGS_TITLE)
 
 
 # ------------------------------------------------------------------ the NODE page (/nodes/<node>)

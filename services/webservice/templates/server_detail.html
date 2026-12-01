@@ -745,6 +745,16 @@
       {% set up_lab %}
           <div class="nm">{% trans %}Send a .miz from your own computer{% endtrans %}</div>
           <div class="hp">{% trans %}The file is copied into the server's missions directory and added to the rotation. Use <b>Add to the rotation</b> above for a mission that is already on the server.{% endtrans %}</div>
+          {#- THE DESTINATION DRIVE, under the sentence that says where the file goes: the drive, what
+              is free on it, how big it is and the node that owns it. Drawn only when the node
+              measured it; a drive that cannot take the largest upload this console accepts wears the
+              warn chip. -#}
+          {% if missions_disk %}
+          <div class="hp">
+            <span class="tag mono">{{ missions_disk.drive }}</span>
+            {% if missions_disk.warn %}<span class="tag a">{{ missions_disk.text }}</span>{% else %}{{ missions_disk.text }}{% endif %}
+          </div>
+          {% endif %}
       {% endset %}
       {% set up_ctl %}
           {#- THE CONSOLE'S OWN FILE CONTROL. A raw `<input type="file">` makes the
@@ -756,7 +766,7 @@
               the operator sees and presses, wearing the tab's own button chip; and
               `/static/filepick.js` writes the chosen file's name into the span beside it, so what
               they picked is visible — and changes if they pick again — before they submit. -#}
-          <span class="file-pick-control" data-file-pick>
+          <span class="file-pick-control" data-file-pick{% if missions_disk %} data-disk-free="{{ missions_disk.free }}" data-file-warn="{% trans %}This file is larger than the free space on this drive.{% endtrans %}"{% endif %}>
             <input type="file" id="upload-file" name="file" accept=".miz" required
                    class="file-input-sr" aria-label="{% trans %}Mission file to upload from your computer{% endtrans %}">
             <label class="file-pick" for="upload-file">{% trans %}Choose a .miz file…{% endtrans %}</label>

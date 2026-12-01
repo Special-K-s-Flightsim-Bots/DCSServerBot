@@ -1906,39 +1906,10 @@ msgstr "Сохранить бан"
 msgid "Save the ban on {player}"
 msgstr "Сохранить бан игрока {player}"
 
-#: services/webservice/pages/actions.py:1776
-#, python-brace-format
-msgid "Restart node — every server on {node} goes down while the node restarts"
-msgstr "Перезапуск узла — все серверы на {node} падают, пока узел перезапускается"
-
 #: services/webservice/pages/actions.py:1777
 #, python-brace-format
 msgid "Restart node {node}"
 msgstr "Перезапустить узел {node}"
-
-#: services/webservice/pages/actions.py:1778
-msgid "every server on the node goes down"
-msgstr "все серверы на узле падают"
-
-#: services/webservice/pages/actions.py:1779
-#: services/webservice/pages/actions.py:1811
-#, python-brace-format
-msgid ""
-"<b>Every server on {node} goes down with it</b> — {servers} server(s) and"
-" {players} player(s) are on it right now."
-msgstr ""
-"<b>Все серверы на {node} падают вместе с ним</b> — прямо сейчас на нём "
-"{servers} сервер(ов) и {players} игрок(ов)."
-
-#: services/webservice/pages/actions.py:1781
-msgid ""
-"A node restart ends the bot process on that machine; the launcher there "
-"brings the node back, and its servers do not: they stay down until "
-"somebody starts them again."
-msgstr ""
-"Перезапуск узла завершает процесс бота на той машине; тамошний лаунчер "
-"возвращает узел, а его серверы — нет: они остаются выключенными, пока "
-"кто-нибудь не запустит их снова."
 
 #: services/webservice/pages/actions.py:1784
 msgid ""
@@ -1954,46 +1925,10 @@ msgstr ""
 msgid "Restart node"
 msgstr "Перезапустить узел"
 
-#: services/webservice/pages/actions.py:1788
-#, python-brace-format
-msgid "Restart {node} — every server on it goes down"
-msgstr "Перезапустить {node} — все серверы на нём падают"
-
-#: services/webservice/pages/actions.py:1791
-#, python-brace-format
-msgid ""
-"Shut down node — every server on {node} goes down and nothing brings it "
-"back"
-msgstr "Выключить узел — все серверы на {node} падают, и ничто его не вернёт"
-
 #: services/webservice/pages/actions.py:1792
 #, python-brace-format
 msgid "Shut down node {node}"
 msgstr "Выключить узел {node}"
-
-#: services/webservice/pages/actions.py:1793
-msgid "every server on the node goes down, for good"
-msgstr "все серверы на узле падают, окончательно"
-
-#: services/webservice/pages/actions.py:1794
-#, python-brace-format
-msgid ""
-"<b>{servers} server(s) on {node} go down and {players} player(s) are "
-"disconnected, and nothing brings the node back.</b>"
-msgstr ""
-"<b>{servers} сервер(ов) на {node} падают и {players} игрок(ов) будут "
-"отключены, и ничто не вернёт узел.</b>"
-
-#: services/webservice/pages/actions.py:1796
-msgid ""
-"A node shutdown ends the bot process on that machine for good: somebody "
-"has to start the node THERE, at the machine. A node that is down cannot "
-"be started from this browser, and its servers stay down with it."
-msgstr ""
-"Выключение узла навсегда завершает процесс бота на той машине: кто-то "
-"должен запустить узел ТАМ, на самой машине. Выключенный узел нельзя "
-"запустить из этого браузера, и его серверы остаются выключенными вместе с"
-" ним."
 
 #: services/webservice/pages/actions.py:1800
 msgid ""
@@ -2009,44 +1944,14 @@ msgstr ""
 msgid "Shut down node"
 msgstr "Выключить узел"
 
-#: services/webservice/pages/actions.py:1804
-#, python-brace-format
-msgid "Shut down {node} — every server on it goes down"
-msgstr "Выключить {node} — все серверы на нём падают"
-
 #: services/webservice/pages/actions.py:1806
 msgid "Upgrade"
 msgstr "Обновление"
-
-#: services/webservice/pages/actions.py:1807
-#, python-brace-format
-msgid ""
-"Upgrade node — update DCSServerBot on {node} and restart it; every server"
-" on it goes down"
-msgstr ""
-"Обновление узла — обновить DCSServerBot на {node} и перезапустить его; "
-"все серверы на нём падают"
 
 #: services/webservice/pages/actions.py:1809
 #, python-brace-format
 msgid "Upgrade node {node}"
 msgstr "Обновить узел {node}"
-
-#: services/webservice/pages/actions.py:1810
-msgid "update and restart, every server goes down"
-msgstr "обновить и перезапустить, все серверы падают"
-
-#: services/webservice/pages/actions.py:1813
-msgid ""
-"The node is updated and restarted. The console offers Upgrade ONLY while "
-"the node itself reports an update pending — it asks every node in the "
-"background, never while rendering a page, and this control is gone again "
-"once there is nothing to upgrade."
-msgstr ""
-"Узел обновляется и перезапускается. Консоль предлагает Обновление ТОЛЬКО "
-"пока сам узел сообщает об ожидающем обновлении — она опрашивает каждый "
-"узел в фоне, никогда при отрисовке страницы, и это управление снова "
-"исчезает, как только обновлять больше нечего."
 
 #: services/webservice/pages/actions.py:1817
 msgid ""
@@ -2061,11 +1966,6 @@ msgstr ""
 #: services/webservice/pages/actions.py:1820
 msgid "Upgrade node"
 msgstr "Обновить узел"
-
-#: services/webservice/pages/actions.py:1821
-#, python-brace-format
-msgid "Upgrade {node} — every server on it goes down"
-msgstr "Обновить {node} — все серверы на нём падают"
 
 #: services/webservice/pages/actions.py:1836
 #: services/webservice/pages/actions.py:1860
@@ -2543,19 +2443,11 @@ msgstr ""
 "сервера, которым ты можешь управлять, несёт собственные элементы "
 "управления."
 
-#: services/webservice/pages/dashboard.py:84
-msgid "Operations"
-msgstr "Операции"
-
 #: services/webservice/pages/dashboard.py:87
 #: services/webservice/templates/_state.html:23
 #: services/webservice/templates/overview.html:34
 msgid "Cluster"
 msgstr "Кластер"
-
-#: services/webservice/registry.py:101
-msgid "Media"
-msgstr "Медиа"
 
 #: services/webservice/registry.py:103
 msgid "Data"
@@ -2944,16 +2836,6 @@ msgstr ""
 msgid "Nodes"
 msgstr "Узлы"
 
-#: services/webservice/pages/nodes.py:124
-msgid ""
-"Every node in the cluster, with the instances and servers it carries. "
-"Acting on a node takes every server on it down with it, so check the "
-"servers before you act."
-msgstr ""
-"Каждый узел в кластере, с его инстансами и серверами. Действие на узле "
-"уводит вниз все его серверы, поэтому проверь серверы, прежде чем "
-"действовать."
-
 #: services/webservice/pages/nodes.py:168
 msgid "View log"
 msgstr "Посмотреть журнал"
@@ -3169,8 +3051,8 @@ msgid "The aircraft"
 msgstr "Самолёты"
 
 #: services/webservice/templates/site_overview.html:226
-msgid "The squadrons that fly here."
-msgstr "Эскадрильи, которые здесь летают."
+msgid "Every squadron, ranked by the campaign points its pilots have earned here."
+msgstr "Все эскадрильи, по очкам кампании, заработанным их пилотами здесь."
 
 #: services/webservice/templates/site_overview.html:83
 msgid "This community"
@@ -4321,12 +4203,16 @@ msgstr "Блок не добавлен: %(detail)s"
 msgid "no name was given."
 msgstr "имя не указано."
 
-#: services/webservice/pages/settings.py:318
+#: services/webservice/pages/settings.py:373
 msgid ""
-"Every plugin, service and extension of this install, each with its own "
-"configuration behind one cogwheel. A service change applies on the next "
-"bot restart."
-msgstr ""
+"Every plugin and service of this install, each with its own "
+"configuration behind one cogwheel. A service change applies on the "
+"next bot restart."
+msgstr "Каждый плагин и каждая служба этой установки, у каждого — своя конфигурация за своей шестерёнкой. Изменение службы вступает в силу при следующем перезапуске бота."
+
+#: services/webservice/pages/settings.py:208
+msgid "Plugins & Services"
+msgstr "Плагины и службы"
 
 #: services/webservice/pages/settings.py:322
 msgid "Plugins"
@@ -7544,18 +7430,6 @@ msgstr "✅ работает · ❌ не работает · ☑️ выключ
 msgid "+ Add block"
 msgstr "+ Добавить блок"
 
-#: services/webservice/templates/settings_tiles.html:44
-msgid "This install"
-msgstr ""
-
-#: services/webservice/templates/settings_tiles.html:45
-msgid "admin only"
-msgstr ""
-
-#: services/webservice/templates/settings_tiles.html:49
-msgid "The bot's own configuration: guild, database, logging, the plugin list."
-msgstr ""
-
 #~ msgid "The running mission cannot be removed — load another mission first."
 #~ msgstr "Запущенную миссию нельзя удалить — сначала загрузи другую миссию."
 
@@ -9222,10 +9096,6 @@ msgstr "Перезагрузить плагин %(plugin)s"
 msgid "Restart the bot on node %(node)s now?"
 msgstr "Перезапустить бота на узле %(node)s сейчас?"
 
-#: services/webservice/config_apply.py:119
-msgid "Every DCS server on %(node)s goes down with it. Nothing starts them again by itself: the launcher on that machine brings the bot back, and the servers with it."
-msgstr "Все серверы DCS на %(node)s падают вместе с ним. Сами они не поднимутся: лаунчер на этой машине вернёт бота, а вместе с ним и серверы."
-
 #: services/webservice/config_apply.py:122
 msgid "The bot process ends and the launcher starts it again, so this change is read at boot."
 msgstr "Процесс бота завершается, и лаунчер запускает его снова, поэтому это изменение читается при запуске."
@@ -9253,10 +9123,6 @@ msgstr "Изменение записано в файл и вступит в с�
 #: services/webservice/config_apply.py:134
 msgid "Reloading the %(plugin)s plugin — this page reloads once now."
 msgstr "Перезагружается плагин %(plugin)s — эта страница сейчас обновится один раз."
-
-#: services/webservice/config_apply.py:136
-msgid "Restarting the bot on %(node)s — its DCS servers go down with it. This page reloads once now; if the console does not answer yet, reload it again in a moment."
-msgstr "Перезапускается бот на %(node)s — его серверы DCS падают вместе с ним. Эта страница сейчас обновится один раз; если консоль ещё не отвечает, обнови её снова через момент."
 
 #: services/webservice/config_apply.py:140
 msgid "Nothing was applied: this confirmation is no longer valid. Save the change again and apply the fresh one."
@@ -10871,7 +10737,7 @@ msgstr "Применяется сразу, перезапуск не нужен.
 
 #: services/webservice/templates/access.html:85
 msgid "Control"
-msgstr "Разрешение"
+msgstr "Управление"
 
 #: services/webservice/pages/access.py:170
 msgid "Expert Mode and the shared scheduler default"
@@ -11881,8 +11747,8 @@ msgstr "Как они воюют"
 msgid "How they fly"
 msgstr "Как они летают"
 
-msgid "Last flights"
-msgstr "Последние полёты"
+msgid "Last sessions"
+msgstr "Последние сессии"
 
 msgid "PvE community"
 msgstr "PvE-сообщество"
@@ -11905,8 +11771,8 @@ msgstr "Итоги PvP"
 msgid "Rates are of this pilot's own sorties; the bar is the rate, not a rank against other pilots."
 msgstr "Проценты считаются по собственным вылетам этого пилота; полоса показывает долю, а не место среди других пилотов."
 
-msgid "Recent sorties"
-msgstr "Последние вылеты"
+msgid "Recent sessions"
+msgstr "Последние сессии"
 
 msgid "Targets hit"
 msgstr "Поражённые цели"
@@ -13564,3 +13430,679 @@ msgstr "по неделям"
 
 msgid "{count} returned"
 msgstr "{count} вернулись"
+
+#: services/webservice/templates/site_me.html:152
+msgid "Your standing"
+msgstr "Твоё место"
+
+#: services/webservice/templates/site_me.html:153
+msgid "not ranked yet"
+msgstr "пока без места"
+
+#: services/webservice/templates/site_me.html:153
+msgid "%(place)s of %(size)s pilots"
+msgstr "%(place)s из %(size)s пилотов"
+
+#: services/webservice/pages/site_me.py:258
+msgid "You are in the top 10."
+msgstr "Ты в десятке лучших."
+
+#: services/webservice/pages/site_me.py:260
+msgid "You are in the best quartile."
+msgstr "Ты в лучшем квартиле."
+
+#: services/webservice/pages/site_me.py:262
+msgid "You are in the better half."
+msgstr "Ты в лучшей половине."
+
+#: services/webservice/pages/site_me.py:311
+msgid "Next step: place {target}."
+msgstr "Следующий шаг: место {target}."
+
+#: services/webservice/pages/site_me.py:300
+msgid "Flights needed: {count} of {floor}."
+msgstr "Нужно полётов: {count} из {floor}."
+
+#: services/webservice/templates/site_me.html:98
+msgid "Report"
+msgstr "Отчёт"
+
+#: services/webservice/templates/site_me.html:99
+msgid "Download the AAR (PDF)"
+msgstr "Скачать AAR (PDF)"
+
+#: services/webservice/pages/site_me.py:404
+msgid "The report is not available yet."
+msgstr "Отчёт пока недоступен."
+
+#: services/webservice/pages/site_me.py:406
+msgid "No record on these servers."
+msgstr "Нет записей на этих серверах."
+
+#: services/webservice/templates/_table.html
+msgid "Search bans"
+msgstr "Поиск банов"
+
+#: services/webservice/templates/_table.html
+msgid "name, UCID or reason, e.g. Viper-1 or cheating"
+msgstr "имя, UCID или причина, напр. Viper-1 или читерство"
+
+#: services/webservice/templates/_table.html
+#, python-format
+msgid "Filter: name, UCID or reason contains %(query)s · %(filtered)s of %(total)s bans"
+msgstr "Фильтр: имя, UCID или причина содержит %(query)s · %(filtered)s из %(total)s банов"
+
+#: services/webservice/readmodels/bans.py
+msgid "No ban matches that search."
+msgstr "Ни один бан не соответствует этому запросу."
+
+msgid "Squadron rating"
+msgstr "Рейтинг эскадрильи"
+
+msgid "Members"
+msgstr "Участники"
+
+msgid "No squadron is registered on this site yet."
+msgstr "На этом сайте ещё не зарегистрировано ни одной эскадрильи."
+
+msgid "That squadron was not found on this site."
+msgstr "Эта эскадрилья не найдена на этом сайте."
+
+msgid "One squadron"
+msgstr "Одна эскадрилья"
+
+msgid "All squadrons"
+msgstr "Все эскадрильи"
+
+msgid "Squadron · %(rank)s of %(total)s"
+msgstr "Эскадрилья · %(rank)s из %(total)s"
+
+msgid "Roster"
+msgstr "Состав"
+
+msgid "Where the credits come from"
+msgstr "Откуда берутся очки"
+
+msgid "A squadron's campaign points are the sum of its pilots' credits; the bars show which pilots carried it."
+msgstr "Очки кампании эскадрильи — это сумма очков её пилотов; полосы показывают, кто их принёс."
+
+msgid "No campaign credits have been recorded for this squadron yet."
+msgstr "Для этой эскадрильи ещё не записано очков кампании."
+
+msgid "Every figure on this page is read from the site's own servers: sorties are flights recorded against this site, and playtime is seated time, not mission time."
+msgstr "Каждая цифра на этой странице взята с серверов этого сайта: вылеты — это полёты, записанные здесь, а наигранное время — время в кабине, а не время миссии."
+
+msgid "Standings · campaign"
+msgstr "Таблица · кампания"
+
+msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
+msgstr "Все эскадрильи, по очкам кампании, заработанным их пилотами на этом сайте. Откройте одну, чтобы увидеть состав."
+
+msgid "Campaign standings"
+msgstr "Таблица кампании"
+
+msgid "campaign points, scaled to the leader"
+msgstr "очки кампании в масштабе лидера"
+
+msgid "Rating"
+msgstr "Рейтинг"
+
+msgid "Rank by"
+msgstr "Сортировать по"
+
+msgid "Squadron"
+msgstr "Эскадрилья"
+
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
+msgstr "Здесь перечислены все эскадрильи, независимо от того, летал ли кто-либо из их пилотов на серверах этого сайта. Число участников — это полный состав эскадрильи; очки кампании и рейтинг считают только пилотов, летавших здесь, а рейтинг — это совокупное значение TrueSkill эскадрильи."
+
+msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
+msgstr "Здесь перечислены все эскадрильи, независимо от того, летал ли кто-либо из их пилотов на серверах этого сайта. Число участников — это полный состав эскадрильи; очки кампании считают только пилотов, летавших здесь. Рейтинг отображается как —, если в сообществе нет соревновательной лиги."
+
+msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
+msgstr "Фильтр сервера сужает очки кампании до этого сервера; число участников — это полный состав, и оно не сужается. Рейтинг тоже не зависит от сервера: это одно значение на пилота, одинаковое везде."
+
+msgid "How the Squadrons page presents its standings"
+msgstr "Как страница эскадрилий представляет свой рейтинг"
+
+msgid "The same standings, drawn as one card per squadron or as one dense table. It changes no figure and no address."
+msgstr "Тот же рейтинг, отрисованный как карточка на эскадрилью или как плотная таблица. Это не меняет ни одной цифры и ни одного адреса."
+
+msgid "Cards"
+msgstr "Карточки"
+
+msgid "List"
+msgstr "Список"
+
+msgid "Carrier"
+msgstr "Авианосец"
+
+msgid "No carrier qualification has been recorded here yet."
+msgstr "Здесь ещё не записано ни одной палубной квалификации."
+
+msgid "That pilot has no carrier record on this site."
+msgstr "У этого пилота нет палубной записи на этом сайте."
+
+msgid "No carrier pass has been recorded for you on this site's servers yet."
+msgstr "На серверах этого сайта у тебя ещё не записано ни одной посадки."
+
+msgid "Grade"
+msgstr "Оценка"
+
+msgid "All airframes"
+msgstr "Все типы"
+
+msgid "Traps on these servers"
+msgstr "Посадок на этих серверах"
+
+msgid "Pilots qualified"
+msgstr "Квалифицированных пилотов"
+
+msgid "Perfect passes"
+msgstr "Идеальные посадки"
+
+msgid "Night traps"
+msgstr "Ночные посадки"
+
+msgid "Traps"
+msgstr "Посадки"
+
+msgid "At night"
+msgstr "Ночью"
+
+msgid "Last trap"
+msgstr "Последняя посадка"
+
+msgid "Average points"
+msgstr "Средний балл"
+
+msgid "Carrier · qualifications"
+msgstr "Авианосец · квалификации"
+
+msgid "Who has been trapping on these servers, how the LSO graded each pass, and how the last weeks ran — one column per day."
+msgstr "Кто садился на этих серверах, как LSO оценил каждый заход и как прошли последние недели — по столбцу на день."
+
+msgid "Traps recorded"
+msgstr "Записано посадок"
+
+msgid "Airframe"
+msgstr "Тип"
+
+msgid "The board"
+msgstr "Табло"
+
+msgid "Avg points"
+msgstr "Ср. балл"
+
+msgid "Perfect"
+msgstr "Идеально"
+
+msgid "Night"
+msgstr "Ночь"
+
+msgid "unranked"
+msgstr "вне зачёта"
+
+msgid "night pass"
+msgstr "ночная посадка"
+
+msgid "How a pass is graded"
+msgstr "Как оценивается заход"
+
+msgid "LSO grade"
+msgstr "Оценка LSO"
+
+msgid "Every trap carries the LSO's grade and the points it earns. A tile is one pass, oldest on the left; up to two are drawn per day and the rest are counted."
+msgstr "Каждая посадка несёт оценку LSO и свои баллы. Клетка — это один заход, самый старый слева; в день рисуется не больше двух, остальные считаются."
+
+msgid "%(points)s pts"
+msgstr "%(points)s б."
+
+msgid "Night pass"
+msgstr "Ночная посадка"
+
+msgid "The pass that counts"
+msgstr "Заход, который считается"
+
+msgid "A pilot is ranked from five passes on these servers; fewer than that is listed below the board, unranked, whatever the average. The average is the pilot's whole record on these servers."
+msgstr ""
+
+msgid "The server scope narrows every figure and the grid to that server."
+msgstr "Фильтр по серверу сужает все цифры и табло до этого сервера."
+
+msgid "Carrier record not found"
+msgstr "Палубная запись не найдена"
+
+msgid "Carrier record"
+msgstr "Палубная запись"
+
+msgid "No carrier record"
+msgstr "Нет палубной записи"
+
+msgid "Back to the carrier board"
+msgstr "Назад к палубному табло"
+
+msgid "Carrier · record"
+msgstr "Авианосец · запись"
+
+msgid "Every trap this pilot has flown on these servers, with the LSO's grade and remark."
+msgstr "Каждая посадка этого пилота на этих серверах, с оценкой и замечанием LSO."
+
+msgid "Carrier badges"
+msgstr "Палубные знаки"
+
+msgid "earned from the trap record"
+msgstr "получены за посадки"
+
+msgid "%(left)s to go"
+msgstr "осталось %(left)s"
+
+msgid "Wire"
+msgstr "Трос"
+
+msgid "Remark"
+msgstr "Замечание"
+
+msgid "Only the newest passes are listed."
+msgstr "Показаны только самые новые заходы."
+
+msgid "no pass recorded"
+msgstr "заходов не записано"
+
+msgid "%(count)s traps"
+msgstr "%(count)s посадок"
+
+msgid "The passes you flew on this site's servers, newest first, with the LSO's grade and remark and the trap sheet the pass was graded from. Nobody else sees these sheets — the grades and the remarks are the part the board shows."
+msgstr "Твои заходы на серверах этого сайта, сначала новые, с оценкой и замечанием LSO и листом, по которому оценивался заход. Эти листы не видит никто другой — оценки и замечания и есть то, что показывает табло."
+
+msgid "Your traps"
+msgstr "Твои посадки"
+
+msgid "Trap sheet"
+msgstr "Палубный лист"
+
+msgid "Newer passes"
+msgstr "Более новые заходы"
+
+msgid "Older passes"
+msgstr "Более старые заходы"
+
+msgid "The pass"
+msgstr "Заход"
+
+msgid "wire %(wire)s"
+msgstr "трос %(wire)s"
+
+msgid "Trap sheet plot of the pass"
+msgstr "График палубного листа"
+
+msgid "Glideslope, lineup and angle of attack for that pass, as the LSO graded it."
+msgstr "Глиссада, выравнивание и угол атаки этого захода — так, как их оценил LSO."
+
+msgid "%(points)s points"
+msgstr "%(points)s баллов"
+
+msgid "First trap"
+msgstr "Первая посадка"
+
+msgid "Century"
+msgstr "Сотня"
+
+msgid "Perfect pass"
+msgstr "Идеальная посадка"
+
+msgid "Night qual"
+msgstr "Ночной допуск"
+
+msgid "Every wire"
+msgstr "Все тросы"
+
+msgid "Clean fifty"
+msgstr "Пятьдесят чистых"
+
+
+
+msgid "one column per trap"
+msgstr ""
+
+msgid "Trap %(number)s"
+msgstr ""
+
+msgid "%(count)s pending"
+msgstr "%(count)s в ожидании"
+
+msgid "Applications"
+msgstr "Заявки"
+
+msgid "Applied"
+msgstr "Заявка подана"
+
+msgid "Applied %(since)s."
+msgstr "Заявка подана %(since)s."
+
+msgid "Apply"
+msgstr "Подать заявку"
+
+msgid "Apply to %(name)s"
+msgstr "Подать заявку в %(name)s"
+
+msgid "Apply to join"
+msgstr "Подать заявку на вступление"
+
+msgid "Approve"
+msgstr "Принять"
+
+msgid "Approved, and you are on the roster at once; the squadron's Discord role is handed to you if it has one."
+msgstr "Принято — ты сразу в списке участников; роль Discord эскадрильи выдаётся тебе, если она есть."
+
+msgid "Approving puts the pilot on the roster at once. Declining keeps your note on their own page, so their answer is never a silence."
+msgstr "Принятие сразу ставит пилота в список участников. Отказ оставляет твою заметку на его собственной странице, так что его ответ никогда не остаётся молчанием."
+
+msgid "Back to the squadron"
+msgstr "Назад к эскадрилье"
+
+msgid "Decision"
+msgstr "Решение"
+
+msgid "Decline"
+msgstr "Отклонить"
+
+msgid "Either of them approves or declines it. You get the answer here and in Discord."
+msgstr "Любой из них принимает или отклоняет её. Ответ приходит здесь и в Discord."
+
+msgid "I fly the Hornet and the Tomcat, mostly evenings CET."
+msgstr "Лечу на Hornet и Tomcat, в основном по вечерам CET."
+
+msgid "Join this squadron"
+msgstr "Вступить в эту эскадрилью"
+
+msgid "Locking a squadron is the same switch as /squadron lock in Discord — one decision, one place to change it."
+msgstr "Блокировка эскадрильи — тот же переключатель, что /squadron lock в Discord: одно решение, одно место, где его менять."
+
+msgid "Manage"
+msgstr "Управление"
+
+msgid "Manage this squadron"
+msgstr "Управлять этой эскадрильей"
+
+msgid "No application has been made to this squadron yet."
+msgstr "В эту эскадрилью ещё никто не подавал заявку."
+
+msgid "One application per squadron at a time. You can withdraw it while it is pending."
+msgstr "Одна заявка на эскадрилью за раз. Пока она в ожидании, ты можешь её отозвать."
+
+msgid "One form. The CO and the XO both see it, and one of them answers."
+msgstr "Одна форма. CO и XO видят её оба, и один из них отвечает."
+
+msgid "See the public page"
+msgstr "Посмотреть публичную страницу"
+
+msgid "Send application"
+msgstr "Отправить заявку"
+
+msgid "Sign in to apply to this squadron."
+msgstr "Войди, чтобы подать заявку в эту эскадрилью."
+
+msgid "Squadrons · application"
+msgstr "Эскадрильи · заявка"
+
+msgid "Squadrons · management"
+msgstr "Эскадрильи · управление"
+
+msgid "The CO and the XO both get a direct message in Discord with your application, so a squadron never waits on one person being online."
+msgstr "CO и XO оба получают личное сообщение в Discord с твоей заявкой, так что эскадрилья никогда не ждёт, пока нужный человек будет онлайн."
+
+msgid "The CO and the XO decide who joins — you will hear back either way."
+msgstr "CO и XO решают, кто вступит, — ответ придёт в любом случае."
+
+msgid "The public squadron page"
+msgstr "Публичная страница эскадрильи"
+
+msgid "The squadron"
+msgstr "Эскадрилья"
+
+msgid "This squadron declined your application."
+msgstr "Эта эскадрилья отклонила твою заявку."
+
+msgid "This squadron does not take applications."
+msgstr "Эта эскадрилья не принимает заявки."
+
+msgid "This squadron is locked: no application is accepted and the public page offers none."
+msgstr "Эта эскадрилья заблокирована: заявки не принимаются, и публичная страница их не предлагает."
+
+msgid "This squadron takes applications; pilots apply from its public page."
+msgstr "Эта эскадрилья принимает заявки; пилоты подают их с её публичной страницы."
+
+msgid "Waiting for you"
+msgstr "Ждёт тебя"
+
+msgid "What happens next"
+msgstr "Что дальше"
+
+msgid "Why do you want to join, and what do you fly?"
+msgstr "Почему ты хочешь вступить и на чём летаешь?"
+
+msgid "Withdraw application"
+msgstr "Отозвать заявку"
+
+msgid "You are on this squadron's roster."
+msgstr ""
+
+msgid "You command this squadron as %(rank)s."
+msgstr "Ты командуешь этой эскадрильей как %(rank)s."
+
+msgid "Your application"
+msgstr "Твоя заявка"
+
+msgid "Your application is pending. The CO or the XO answers it."
+msgstr "Твоя заявка в ожидании. На неё отвечает CO или XO."
+
+msgid "application"
+msgstr "заявка"
+
+msgid "applications"
+msgstr "заявки"
+
+#: services/webservice/pages/squadrons.py:70
+msgid "Every squadron, its members and its two command posts."
+msgstr "Каждая эскадрилья, её участники и два командных поста."
+
+#: services/webservice/pages/squadrons.py:72
+msgid "Create a squadron"
+msgstr "Создать эскадрилью"
+
+
+
+#: services/webservice/pages/squadrons.py:144
+msgid "Discord role"
+msgstr "Роль Discord"
+
+#: services/webservice/pages/squadrons.py:145
+msgid "Discord channel"
+msgstr "Канал Discord"
+
+#: services/webservice/templates/squadron_form.html:101
+msgid "The guild's role and channel lists could not be read right now (the bot is "
+"not connected to a guild) — only \"not set\" can be chosen."
+msgstr "Не удалось прочитать списки ролей и каналов сервера (бот не подключён ни к "
+"одному серверу) — можно выбрать только «не задано»."
+#: services/webservice/pages/squadrons.py:84
+msgid "CO"
+msgstr "Командир"
+
+#: services/webservice/pages/squadrons.py:85
+msgid "XO"
+msgstr "Заместитель"
+
+#: services/webservice/pages/squadrons.py:89
+msgid "open"
+msgstr "открыто"
+
+
+
+#: services/webservice/pages/squadrons.py:95
+msgid "No squadron exists yet."
+msgstr "Эскадрилий пока нет."
+
+#: services/webservice/pages/squadrons.py:96
+msgid "The squadron actions are not available in this process, so this page is read-only."
+msgstr "Действия с эскадрильями недоступны в этом процессе, поэтому страница доступна только для чтения."
+
+#: services/webservice/pages/squadrons.py:97
+msgid "A squadron name is required."
+msgstr "Требуется название эскадрильи."
+
+#: services/webservice/pages/access.py:249
+msgid "the squadron list and its command posts"
+msgstr "список эскадрилий и их командные посты"
+
+#: services/webservice/pages/access.py:250
+msgid "create a squadron and set its CO, its XO and its lock"
+msgstr "создать эскадрилью и задать её командира, заместителя и блокировку"
+
+msgid "The squadron's own details, its roster and its two command posts."
+msgstr "Собственные данные эскадрильи, её список участников и два командных поста."
+
+msgid "New squadron"
+msgstr "Новая эскадрилья"
+
+msgid "Edit squadron"
+msgstr "Изменить эскадрилью"
+
+msgid "Add squadron"
+msgstr "Добавить эскадрилью"
+
+msgid "Edit"
+msgstr "Изменить"
+
+msgid "Edit this squadron"
+msgstr "Изменить эту эскадрилью"
+
+msgid "Delete this squadron"
+msgstr "Удалить эту эскадрилью"
+
+msgid "The roster, and the search box that adds players to it."
+msgstr "Список участников и поле поиска, которое добавляет в него игроков."
+
+msgid "No player is on this squadron's roster yet."
+msgstr ""
+
+msgid "Add a member"
+msgstr "Добавить участника"
+
+msgid "name or UCID"
+msgstr "имя или UCID"
+
+msgid "Image URL"
+msgstr "URL изображения"
+
+msgid "Delete squadron {name}?"
+msgstr "Удалить эскадрилью {name}?"
+
+msgid "The squadron, its roster and its applications are removed, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "Delete the squadron"
+msgstr "Удалить эскадрилью"
+
+msgid "The deletion is refused unless this matches the squadron's name exactly."
+msgstr ""
+
+msgid "Not done (that player is not on this squadron's roster)."
+msgstr ""
+
+
+msgid "That squadron was not found."
+msgstr "Эта эскадрилья не найдена."
+
+
+msgid "Image"
+msgstr ""
+
+msgid "Remove this member from the roster"
+msgstr "Убрать этого участника из списка"
+
+msgid "Remove {name} from the squadron?"
+msgstr "Убрать {name} из эскадрильи?"
+
+msgid "The player leaves the roster, and the bot log records the removal and your name."
+msgstr ""
+
+msgid "The removal is refused unless this matches the player's name exactly."
+msgstr ""
+
+msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
+msgstr ""
+
+
+#: services/webservice/pages/actions.py
+msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
+msgstr "Перезапуск узла — завершает процесс бота на {node}; его серверы DCS продолжают работать и подхватываются, когда узел возвращается"
+
+#: services/webservice/pages/actions.py
+msgid "ends the bot process; its DCS servers keep running"
+msgstr "завершает процесс бота; его серверы DCS продолжают работать"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until the node is back."
+msgstr "<b>Бот на {node} останавливается и возвращается.</b> Его серверы ({servers}) продолжают работать, на них {players} игрок(ов), и, пока узел не вернётся, ими никто не управляет."
+
+#: services/webservice/pages/actions.py
+msgid "A node restart ends the bot process on that machine; the launcher there brings the node back. Its DCS servers are separate processes: they keep running while the node is down, and the node picks them up again when it is back."
+msgstr "Перезапуск узла завершает процесс бота на той машине; тамошний лаунчер возвращает узел. Его серверы DCS — отдельные процессы: они продолжают работать, пока узел выключен, и узел снова их подхватывает, когда возвращается."
+
+#: services/webservice/pages/actions.py
+msgid "Restart {node} — the bot stops and comes back, its DCS servers keep running"
+msgstr "Перезапустить {node} — бот останавливается и возвращается, его серверы DCS продолжают работать"
+
+#: services/webservice/pages/actions.py
+msgid "Shut down node — ends the bot process on {node} for good; its DCS servers keep running, with nothing managing them"
+msgstr "Выключить узел — навсегда завершает процесс бота на {node}; его серверы DCS продолжают работать, и никто ими не управляет"
+
+#: services/webservice/pages/actions.py
+msgid "ends the bot process for good; its DCS servers keep running"
+msgstr "навсегда завершает процесс бота; его серверы DCS продолжают работать"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and nothing brings it back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until somebody starts the node on that machine."
+msgstr "<b>Бот на {node} останавливается, и ничто его не вернёт.</b> Его серверы ({servers}) продолжают работать, на них {players} игрок(ов), и никто ими не управляет, пока кто-нибудь не запустит узел на этой машине."
+
+#: services/webservice/pages/actions.py
+msgid "A node shutdown ends the bot process on that machine for good: somebody has to start the node THERE, at the machine. A node that is down cannot be started from this browser. Its DCS servers are separate processes and keep running, with nothing managing them while the node is down."
+msgstr "Выключение узла навсегда завершает процесс бота на той машине: кто-то должен запустить узел ТАМ, на самой машине. Выключенный узел нельзя запустить из этого браузера. Его серверы DCS — отдельные процессы, они продолжают работать, и, пока узел выключен, ими никто не управляет."
+
+#: services/webservice/pages/actions.py
+msgid "Shut down {node} — the bot stops for good, its DCS servers keep running"
+msgstr "Выключить {node} — бот останавливается навсегда, его серверы DCS продолжают работать"
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade node — update DCSServerBot on {node} and restart it; the bot stops, its DCS servers keep running"
+msgstr "Обновление узла — обновить DCSServerBot на {node} и перезапустить его; бот останавливается, его серверы DCS продолжают работать"
+
+#: services/webservice/pages/actions.py
+msgid "update and restart; its DCS servers keep running"
+msgstr "обновить и перезапустить; его серверы DCS продолжают работать"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops for the update and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them while the node is down."
+msgstr "<b>Бот на {node} останавливается на время обновления и возвращается.</b> Его серверы ({servers}) продолжают работать, на них {players} игрок(ов), и, пока узел выключен, ими никто не управляет."
+
+#: services/webservice/pages/actions.py
+msgid "The node is updated and restarted, and its DCS servers keep running through it. The console offers Upgrade ONLY while the node itself reports an update pending — it asks every node in the background, never while rendering a page, and this control is gone again once there is nothing to upgrade."
+msgstr "Узел обновляется и перезапускается, а его серверы DCS продолжают работать всё это время. Консоль предлагает Обновление ТОЛЬКО пока сам узел сообщает об ожидающем обновлении — она опрашивает каждый узел в фоне, никогда при отрисовке страницы, и это управление снова исчезает, как только обновлять больше нечего."
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade {node} — the bot updates and restarts, its DCS servers keep running"
+msgstr "Обновить {node} — бот обновляется и перезапускается, его серверы DCS продолжают работать"
+
+#: services/webservice/pages/nodes.py
+msgid "Every node in the cluster, with the instances and servers it carries. Acting on a node restarts or ends the bot on it — its DCS servers keep running, and taking servers offline is the control that stops them."
+msgstr "Каждый узел в кластере, с его инстансами и серверами. Действие на узле перезапускает или завершает бота на нём — его серверы DCS продолжают работать, и останавливает их только перевод серверов в офлайн."
+
+#: services/webservice/config_apply.py
+msgid "The bot on %(node)s stops and comes back: the launcher on that machine starts it again, and its DCS servers keep running through it."
+msgstr "Бот на %(node)s останавливается и возвращается: лаунчер на этой машине запускает его снова, а его серверы DCS продолжают работать всё это время."
+
+#: services/webservice/config_apply.py
+msgid "Restarting the bot on %(node)s — its DCS servers keep running. This page reloads once now; if the console does not answer yet, reload it again in a moment."
+msgstr "Перезапускается бот на %(node)s — его серверы DCS продолжают работать. Эта страница сейчас обновится один раз; если консоль ещё не отвечает, обнови её снова через момент."

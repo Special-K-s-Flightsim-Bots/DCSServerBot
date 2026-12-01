@@ -230,9 +230,13 @@ class MonitoringService(Service):
                 continue
             # check if the process is dead (on loading it might take some seconds for the process to appear)
             if server.process and not await server.is_running():
+                # if we are shutting down already, continue
+                if server.status in [Status.UNREGISTERED, Status.SHUTTING_DOWN, Status.SHUTDOWN]:
+                    server.status = Status.SHUTDOWN
+                    continue
                 # we do not need to warn if the server was just launched manually
                 if server.maintenance and server.status == Status.LOADING:
-                    return
+                    continue
                 # only escalate if the server was not stopped (maybe the process was manually shut down)
                 if server.status != Status.STOPPED:
                     log_copy = self.snapshot_log(server, datetime.now(timezone.utc))
@@ -243,7 +247,7 @@ class MonitoringService(Service):
                         await self.warn_admins(server, title=title, message=message, logfile=log_copy)
                     await self.bot.audit(f'Server died.', server=server)
                 server.status = Status.SHUTDOWN
-                return
+                continue
             # No, check if the process is still doing something
             try:
                 await server.keep_alive()
