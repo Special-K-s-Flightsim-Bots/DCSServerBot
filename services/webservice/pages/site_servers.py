@@ -189,15 +189,22 @@ def clock(seconds: Any) -> str:
 
 
 def side(entry: dict) -> dict:
-    """One coalition's slot cell: its text, its share of the seats, and whether it has a figure."""
+    """One coalition's slot cell: its text, its share of the seats, and whether it has a figure.
+
+    ``has_figure`` is the MISSION's own answer (``reported``), not whether seats are left: a side
+    the other coalition has filled up still has a seat row, it just reads ``0 / 0``. The bar is
+    clamped at a full turn, so a side holding more players than its surviving share cannot draw
+    past its own track.
+    """
     current = max(int(entry.get("current") or 0), 0)
     total = max(int(entry.get("total") or 0), 0)
+    reported = bool(entry.get("reported", total))
     return {
         "current": current,
         "total": total,
-        "text": f"{current} / {total}" if total else "",
-        "share": round(current * 100.0 / total, 1) if total else 0.0,
-        "has_figure": bool(total),
+        "text": f"{current} / {total}" if reported else "",
+        "share": min(round(current * 100.0 / total, 1), 100.0) if total else 0.0,
+        "has_figure": reported,
     }
 
 
@@ -567,7 +574,12 @@ def detail_view(answer: dict, resolved: Any = None, live: Any = None) -> dict:
             extension_sentence = NO_EXTENSIONS
     limits = _limits(answer.get("limits"))
     blue, red = row["blue"], row["red"]
+    # the two sides' seats, capped once more at the server's own ceiling: each side is bounded by
+    # the seats left for it, and the headline states a total no server of this size can hold.
     total = blue["total"] + red["total"]
+    seats = server.get("max_players")
+    if seats:
+        total = min(total, int(seats))
     used = blue["current"] + red["current"]
     return {
         "found": True,

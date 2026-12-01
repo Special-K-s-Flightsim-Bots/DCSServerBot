@@ -228,6 +228,30 @@ def test_a_master_dying_mid_upgrade_does_not_cancel_it_for_the_whole_cluster():
         "taking over must not cancel the upgrade for the cluster: the next master re-announces it"
 
 
+def test_the_announcement_waits_for_the_masters_own_update():
+    """REPORTED: the agents were restarted while the master's update.py had not run yet.
+
+    The master writes ``cluster.update_pending`` and only then stops for ``update.py``, so a heartbeat
+    tick in that window announced "upgrade" to every agent against a tree that was still the OLD one —
+    the agents came back on old code and were restarted a second time by their own version check. The
+    announce branch must refuse while this process is shutting down and while the local tree still has
+    the update pending; the announcement then comes from the restarted master's first heartbeat.
+    """
+    source = (REPO / "core" / "data" / "impl" / "nodeimpl.py").read_text(encoding="utf-8")
+    announce = 'self.log.debug("Upgrade: Master => trigger agent upgrades")'
+    assert announce in source, "the announce branch moved — review this pin"
+    branch = source.rsplit("async def handle_upgrade(", 1)[1].split(announce, 1)[0]
+    assert "is_shutdown.is_set()" in branch, \
+        "a master that is already shutting down must not announce: its update.py has not run yet"
+    assert "upgrade_pending()" in branch, \
+        "the announcement must be gated on the local tree actually being the new version"
+    guards = source.split(announce, 1)[0].rsplit("async def handle_upgrade(", 1)[1]
+    assert guards.index("is_shutdown.is_set()") < guards.index("upgrade_pending()"), \
+        "the free local check comes first; upgrade_pending() does network/git work"
+    assert "still_old" in guards, \
+        "the refused announcement must return before any intercom row is written"
+
+
 # ----------------------------------------------- a PINNED (detached) checkout is a state, not an error
 
 def _probe_git(*args, cwd):

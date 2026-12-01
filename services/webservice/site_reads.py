@@ -2074,18 +2074,38 @@ def _side_counts(server: Any) -> dict[str, int]:
     return counts
 
 
-def _slots(server: Any) -> tuple[dict, dict]:
-    """``(blue, red)`` as ``{"current", "total"}`` — the live count against the mission's own seats.
+def _capacity(reported: int, taken_by_other: int, seats: int | None) -> int:
+    """The seats *reported* can still offer once the other coalition holds *taken_by_other*.
 
-    ``total`` is the mission's ``num_slots_blue`` / ``num_slots_red``; a mission that reports no
-    count answers ``0`` and the page prints no figure rather than a zero seat row.
+    Every player on one side is one fewer seat for the other, and no side can offer more than the
+    server admits; a server that states no ``maxPlayers`` is left with the mission's own count.
+    """
+    if not seats:
+        return reported
+    return max(min(reported, int(seats) - taken_by_other), 0)
+
+
+def _slots(server: Any) -> tuple[dict, dict]:
+    """``(blue, red)`` as ``{"current", "total", "reported"}`` — the live count and the seats left.
+
+    ``total`` is what the side can still fill: the mission's ``num_slots_blue`` / ``num_slots_red``,
+    capped by the seats the server admits (``settings.maxPlayers`` less the bot's observer) MINUS
+    the players the other side already holds. ``reported`` says whether the MISSION has seats on
+    that side at all, so a side whose share the other has used up still prints its own ``0 / 0``
+    instead of the no-slots sentence — that sentence is about the mission, not about occupancy.
     """
     mission = _mission_of(server)
     counts = _side_counts(server)
-    blue_total = _number(getattr(mission, "num_slots_blue", 0)) if mission is not None else 0
-    red_total = _number(getattr(mission, "num_slots_red", 0)) if mission is not None else 0
-    return ({"current": counts["blue"], "total": int(blue_total or 0)},
-            {"current": counts["red"], "total": int(red_total or 0)})
+    seats = _max_players(server)
+
+    def reported(key: str) -> int:
+        return int(_number(getattr(mission, key, 0)) or 0) if mission is not None else 0
+
+    blue_reported, red_reported = reported("num_slots_blue"), reported("num_slots_red")
+    return ({"current": counts["blue"], "reported": bool(blue_reported),
+             "total": _capacity(blue_reported, counts["red"], seats)},
+            {"current": counts["red"], "reported": bool(red_reported),
+             "total": _capacity(red_reported, counts["blue"], seats)})
 
 
 def _max_players(server: Any) -> int | None:
