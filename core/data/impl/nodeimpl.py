@@ -1718,6 +1718,22 @@ class NodeImpl(Node):
                     if not holds_lock:
                         self.log.debug("Heartbeat: master claim present, but lock not held yet (switch-over in progress).")
                         return False
+                # The upgrade flag is set by THIS process before it stops for update.py, so a
+                # heartbeat tick in that window would announce the upgrade while this tree is still
+                # the OLD one: the agents restart onto old code and are restarted a second time by
+                # their own version check once the update has landed. Announce only when the local
+                # tree already IS the new version; the next start of this node announces instead.
+                if self.is_shutdown.is_set():
+                    return True
+                try:
+                    still_old = await self.upgrade_pending()
+                except Exception as ex:
+                    self.log.warning("Upgrade: could not check the local tree, delaying the cluster "
+                                     "announcement: %s", ex)
+                    return True
+                if still_old:
+                    self.log.debug("Upgrade: master tree is not updated yet, announcing from the next start.")
+                    return True
                 self.log.debug("Upgrade: Master => trigger agent upgrades")
                 # let all other nodes upgrade themselve
                 for node in await self.get_active_nodes():
