@@ -501,11 +501,11 @@ msgstr "Arresta il processo del server DCS"
 msgid "The server process is stopped and started again, so the mission loads fresh. The machine itself stays on."
 msgstr "Il processo del server viene arrestato e riavviato, così la missione viene caricata da zero. La macchina resta accesa."
 
-msgid "Server password"
-msgstr "Password del server"
+msgid "New server password"
+msgstr "Nuova password del server"
 
-msgid "The server password is set when the mission starts."
-msgstr "La password del server viene impostata all'avvio della missione."
+msgid "Changes the password players use to join, applied after the mission loads. The bot never needs the current password to control the server: leave this blank and the password stays as it is."
+msgstr "Cambia la password che i giocatori usano per entrare, applicata dopo il caricamento della missione. Il bot non ha mai bisogno della password attuale per controllare il server: lascia vuoto questo campo e la password resta com'è."
 
 msgid "The options below follow this choice: a load names its mission, a restart or rotate changes the presets, and stop or shutdown names no mission at all."
 msgstr "Le opzioni seguenti dipendono da questa scelta: un caricamento indica la sua missione, un riavvio o un passaggio cambia le preimpostazioni, mentre arresto o spegnimento non indicano alcuna missione."

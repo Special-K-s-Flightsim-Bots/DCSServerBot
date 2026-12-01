@@ -7709,12 +7709,12 @@ msgid "The missions directory could not be read, so the mission files are not of
 msgstr "无法读取任务目录，因此此处不提供任务文件。请改为手动输入路径。"
 
 #: services/webservice/scheduler_plan.py
-msgid "Server password"
-msgstr "服务器密码"
+msgid "New server password"
+msgstr "新服务器密码"
 
 #: services/webservice/scheduler_plan.py
-msgid "The server password is set when the mission starts."
-msgstr "服务器密码会在任务开始时设置。"
+msgid "Changes the password players use to join, applied after the mission loads. The bot never needs the current password to control the server: leave this blank and the password stays as it is."
+msgstr "更改玩家加入服务器所用的密码，在任务加载后生效。机器人控制服务器从不需要当前密码：留空即保持密码不变。"
 
 #: services/webservice/templates/scheduler_body.html
 msgid "Apply these changes now?"

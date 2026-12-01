@@ -9410,12 +9410,12 @@ msgid "The missions directory could not be read, so the mission files are not of
 msgstr "No se pudo leer el directorio de misiones, así que los archivos de misión no se ofrecen aquí. Escribe la ruta en su lugar."
 
 #: services/webservice/scheduler_plan.py
-msgid "Server password"
-msgstr "Contraseña del servidor"
+msgid "New server password"
+msgstr "Nueva contraseña del servidor"
 
 #: services/webservice/scheduler_plan.py
-msgid "The server password is set when the mission starts."
-msgstr "La contraseña del servidor se establece cuando empieza la misión."
+msgid "Changes the password players use to join, applied after the mission loads. The bot never needs the current password to control the server: leave this blank and the password stays as it is."
+msgstr "Cambia la contraseña que usan los jugadores para entrar y se aplica después de cargar la misión. El bot nunca necesita la contraseña actual para controlar el servidor: si dejas esto vacío, la contraseña queda como está."
 
 #: services/webservice/templates/scheduler_body.html
 msgid "Apply these changes now?"

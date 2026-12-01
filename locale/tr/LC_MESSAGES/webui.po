@@ -9494,12 +9494,12 @@ msgstr ""
 "yerine dosya yolunu yazın."
 
 #: services/webservice/scheduler_plan.py
-msgid "Server password"
-msgstr "Sunucu parolası"
+msgid "New server password"
+msgstr "Yeni sunucu parolası"
 
 #: services/webservice/scheduler_plan.py
-msgid "The server password is set when the mission starts."
-msgstr "Sunucu parolası görev başladığında ayarlanır."
+msgid "Changes the password players use to join, applied after the mission loads. The bot never needs the current password to control the server: leave this blank and the password stays as it is."
+msgstr "Oyuncuların sunucuya katılırken kullandığı parolayı değiştirir; görev yüklendikten sonra uygulanır. Bot, sunucuyu yönetmek için mevcut parolaya hiçbir zaman ihtiyaç duymaz: bu alanı boş bırakırsanız parola olduğu gibi kalır."
 
 #: services/webservice/templates/scheduler_body.html
 msgid "Apply these changes now?"

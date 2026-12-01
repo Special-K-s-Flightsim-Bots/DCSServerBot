@@ -9286,12 +9286,12 @@ msgid "The missions directory could not be read, so the mission files are not of
 msgstr "Не удалось прочитать каталог миссий, поэтому файлы миссий здесь не предлагаются. Введите путь вручную."
 
 #: services/webservice/scheduler_plan.py
-msgid "Server password"
-msgstr "Пароль сервера"
+msgid "New server password"
+msgstr "Новый пароль сервера"
 
 #: services/webservice/scheduler_plan.py
-msgid "The server password is set when the mission starts."
-msgstr "Пароль сервера задаётся при запуске миссии."
+msgid "Changes the password players use to join, applied after the mission loads. The bot never needs the current password to control the server: leave this blank and the password stays as it is."
+msgstr "Меняет пароль, по которому игроки подключаются к серверу; устанавливается после загрузки миссии. Боту никогда не нужен текущий пароль, чтобы управлять сервером: оставьте поле пустым, и пароль останется прежним."
 
 #: services/webservice/templates/scheduler_body.html
 msgid "Apply these changes now?"

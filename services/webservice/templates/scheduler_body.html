@@ -31,8 +31,9 @@
     `prefix` is the dotted field name the block's values live under (`startup`, `action.0`) and
     `suffix` keeps the three controls' ids unique on a page that draws several entries.
 
-    `presets` is not offered at all. It is the configured file path a BARE pick name falls back to,
-    the pick writes `settings`, and the picker never rewrites that path: the caller carries it hidden.
+    `presets` is not offered as a control of its own: it is the list of files a picked name is
+    resolved against, so the pick states the file along with the name (`scheduler_plan.preset_picked`)
+    and the caller carries the file's own value hidden beside it.
 -#}
 {#- ONE chip row per text field: the three names the bot substitutes, each with the sentence that
     says what it puts there. With the script off this IS the legend — the names and their meanings
@@ -783,16 +784,22 @@
           {#- one password field, for the three methods that set the server password after the mission
               is loaded. It states the FILE's value and nothing else: no read of the live server
               settings reaches it, so opening the step never copies a running secret onto the page.
-              ``autocomplete`` off keeps a browser's stored credential out of it too. -#}
-          <div class="sw-field">
-            <label class="k" for="sw-password-{{ a.index }}">{{ _(wizard.action_password_label) }}</label>
-            <input class="sw-inp" id="sw-password-{{ a.index }}" type="text" autocomplete="off"
-                   name="action.{{ a.index }}.password" value="{{ a.entry.get('password') or '' }}">
-            <p class="hp">{{ _(wizard.action_password_hint) }}</p>
-          </div>
+              ``autocomplete`` off keeps a browser's stored credential out of it too. FOLDED AWAY like
+              the event commands, because a blank field is the ordinary case and only a plan that
+              changes the password needs it; a value the entry already states renders OPEN, so nothing
+              stated is hidden. The summary carries the name, so the input needs only an aria-label. -#}
+          {%- set password_summary %}<span class="k">{{ _(wizard.action_password_label) }}</span><span class="r"><span class="tag a">{% trans %}optional{% endtrans %}</span></span>{% endset %}
+          {% call editor.panel(password_summary, open=a.entry.get('password')) %}
+            <div class="sw-field">
+              <input class="sw-inp" id="sw-password-{{ a.index }}" type="text" autocomplete="off"
+                     name="action.{{ a.index }}.password" value="{{ a.entry.get('password') or '' }}"
+                     aria-label="{{ _(wizard.action_password_label) }}">
+              <p class="hp">{{ _(wizard.action_password_hint) }}</p>
+            </div>
+          {% endcall %}
           {% endif %}
-          {#- the SAME preset pick step 2 draws, over this entry's own keys: the pick writes
-              ``settings`` and ``presets`` rides in ``a.extra`` unchanged -#}
+          {#- the SAME preset pick step 2 draws, over this entry's own keys: the pick states the
+              ``settings`` names and the ``presets`` file they came from -#}
           {% if 'shutdown' in a.controls %}<p class="hp">{{ _(wizard.action_shutdown_hint) }}</p>{% endif %}
           {% if 'presets' in a.controls %}{{ presets_field('action.' ~ a.index, a.picks, '-' ~ a.index) }}{% endif %}
           <div class="sw-field sw-entryops">
