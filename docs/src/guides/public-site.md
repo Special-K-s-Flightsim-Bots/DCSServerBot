@@ -105,6 +105,12 @@ registry with no database query and no RPC, so the page may poll it as often as 
 `?server=<name>` narrows it to one server of the site and adds the state of that server's cached live
 read.
 
+A side's seat count is what that coalition can still fill, not the mission's raw slot count: it is
+the mission's own `num_slots_blue` / `num_slots_red`, capped at the seats the server admits
+(`maxPlayers` less the bot's observer slot) and reduced by the players the other coalition already
+holds, since every player on one side is one seat fewer on the other. A side the other has filled up
+reads `0 / 0`; a server that states no `maxPlayers` keeps the mission's count unchanged.
+
 ## The Carrier pages
 
 `<site>/carrier` is the carrier board, `<site>/carrier/<ucid>` is one pilot's carrier record and

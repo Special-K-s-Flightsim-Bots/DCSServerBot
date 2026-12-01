@@ -203,6 +203,73 @@ def test_the_strips_slots_are_the_live_sides_and_their_totals(config_dir, fleet)
     assert 'style="width:37.5%"' in body, "the red side's occupancy bar is not scaled"
 
 
+def _wide_mission(blue_players=0, red_players=0, *, max_players=20, blue=40, red=40):
+    """A fleet of one whose mission offers far more seats than the server can admit."""
+    players = {f"b{index}": _player("Blue") for index in range(blue_players)}
+    players.update({f"r{index}": _player("Red") for index in range(red_players)})
+    server = _fleet_server("Root-1", players=players,
+                           mission=_mission(blue=blue, red=red),
+                           settings={"maxPlayers": max_players, "port": 10308})
+    return site_reads.fleet_live(types.SimpleNamespace(servers=("Root-1",)),
+                                 {"Root-1": server})[0]
+
+
+def test_a_side_never_offers_more_seats_than_the_server_admits():
+    # maxPlayers 20 is 19 seats a real player can take (the bot holds the observer slot), so a
+    # mission advertising 40 seats a side cannot state 40.
+    row = _wide_mission()
+    assert row["blue"]["total"] == 19 and row["red"]["total"] == 19
+    assert row["blue"]["reported"] and row["red"]["reported"]
+
+
+def test_the_seats_left_on_one_side_shrink_with_the_players_on_the_other():
+    # five pilots already on blue leave 19 - 5 seats on red, while blue still has its own 19
+    row = _wide_mission(blue_players=5)
+    assert row["blue"]["total"] == 19 and row["red"]["total"] == 14
+    assert row["blue"]["current"] == 5 and row["red"]["current"] == 0
+
+
+def test_a_side_the_other_has_filled_up_reads_zero_of_zero():
+    # nine blue fill a ten-seat server: red has no seat left, and that is NOT "no slots"
+    row = _wide_mission(blue_players=9, max_players=10, blue=12, red=12)
+    assert row["blue"]["total"] == 9 and row["red"]["total"] == 0
+    assert row["red"]["reported"], "the mission does report red seats; only the share is gone"
+    cell = site_servers.side(row["red"])
+    assert cell["text"] == "0 / 0" and cell["has_figure"] and cell["share"] == 0.0
+
+
+def test_a_side_holding_more_players_than_its_share_does_not_draw_past_a_full_bar():
+    cell = site_servers.side({"current": 9, "total": 4, "reported": True})
+    assert cell["share"] == 100.0
+
+
+def test_a_server_with_no_max_players_keeps_the_mission_s_own_seat_count():
+    server = _fleet_server("Root-1", players={}, mission=_mission(blue=40, red=40),
+                           settings={"port": 10308})
+    row = site_reads.fleet_live(types.SimpleNamespace(servers=("Root-1",)),
+                                {"Root-1": server})[0]
+    assert row["blue"]["total"] == 40 and row["red"]["total"] == 40
+
+
+def test_the_strip_prints_the_capped_seats(config_dir, fleet):
+    players = {f"b{index}": _player("Blue") for index in range(5)}
+    fleet.servers = ThreadSafeDict({"Root-1": _fleet_server(
+        "Root-1", players=players, mission=_mission(blue=40, red=40),
+        settings={"maxPlayers": 20, "port": 10308})})
+    body = get(build(config_dir)[0], "/fleet").text
+    assert "5 / 19" in body and "0 / 14" in body, "the strip does not print the capped seats"
+
+
+def test_the_detail_headline_never_states_more_slots_than_the_server_holds(config_dir, fleet):
+    fleet.servers = ThreadSafeDict({"Root-1": _fleet_server(
+        "Root-1", players={}, mission=_mission(blue=40, red=40),
+        settings={"maxPlayers": 20, "port": 10308})})
+    prime_live()
+    body = get(build(config_dir)[0], "/fleet/Root-1").text
+    assert "0<span> / 19 " in body, "the headline total is larger than the server's own seats"
+    assert "0<span> / 80 " not in body
+
+
 def test_the_list_answers_a_site_with_no_server_with_its_own_sentence(config_dir, fleet):
     fleet.servers = ThreadSafeDict({})
     page = get(build(config_dir)[0], "/fleet")
