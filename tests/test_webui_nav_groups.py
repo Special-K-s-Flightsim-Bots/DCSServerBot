@@ -52,7 +52,7 @@ GROUPS_FOR_ADMIN: dict[str, tuple[str, ...]] = {
     "Control": ("/nodes", "/fleet", "/players", "/squadrons", "/bans"),
     "Setup": ("/settings/main/main", "/settings", "/settings/site"),
     "Data": ("/presets", "/music"),
-    "Administration": ("/access", "/audit"),
+    "Administration": ("/access", "/users", "/audit"),
 }
 
 #: The group headings in EVERY shipped language, read from the real ``.mo`` catalogs — never the

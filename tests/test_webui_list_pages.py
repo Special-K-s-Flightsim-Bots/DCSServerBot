@@ -259,6 +259,11 @@ def test_the_four_pages_and_the_dashboard_render_one_table_component():
         # the control (a checkbox that posts the whole matrix) — no column of the sortable component
         # can express a cell that IS the write
         "access.html": "the role → capability matrix — one control per role per capability",
+        # two SHORT READ-ONLY inventories: the account directory (name, roles, scope, two controls)
+        # and the bot's console-role → Discord-role mapping. Neither can be sorted, paged, filtered
+        # or reordered, so there is no view model for the sortable inventory component to carry —
+        # and the account rows act through a link plus a token-carrying delete form, not a strip.
+        "users.html": "the account directory and the read-only role map — fixed, unsortable lists",
         # the PUBLIC site's own document: it is not the console's page tree at all (it does not
         # extend base.html, it carries its own stylesheet and its own two tables), so the console's
         # sortable inventory component — its columns, its scope and its controls — is not available

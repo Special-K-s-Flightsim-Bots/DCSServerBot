@@ -64,6 +64,7 @@ __all__ = [
     "AuthBackend",
     "AuthManager",
     "install_auth",
+    "reload_auth",
     "audit_scope_declarations",
     "session_identity_ref",
     "set_session_identity",
@@ -381,10 +382,115 @@ def install_auth(app, node=None, config: dict | None = None, *,
     if existing is not None:
         log.debug("Admin web UI auth already installed on this application, reusing it.")
         return existing
+    return _install_backends(app, config, Path(config_dir
+                                               or getattr(node, "config_dir", None) or "config"))
 
+
+def reload_auth(app, config: dict | None = None, *, config_dir: str | Path | None = None,
+                node=None) -> AuthManager:
+    """Rebuild the identity layer IN PROCESS from the configuration on disk, without a restart.
+
+    The console edits its own ``services/webservice.yaml`` (the local accounts, the Discord block),
+    and the change has to be live on the next request: the backends are rebuilt, the THREE process
+    resolvers are re-installed from the new manager (``set_role_resolver``, ``set_scope_resolver``,
+    ``set_manager_resolver``) and the manager is replaced on ``app.state``. Nothing else in the
+    application is touched — routes, the gate and the throttles keep their identity.
+
+    THE SESSION IS NOT TOUCHED, AND ITS RIGHTS ARE. A signed-in session stores a REFERENCE
+    (``{backend, subject}``) and never a role set, so the visitor stays signed in while the roles the
+    next request resolves are the ones the NEW file declares: an account demoted from ``Admin`` loses
+    the capability on its very next request, and a deleted account is refused (the local backend names
+    the removal in its log).
+
+    *config* is the service's own block when the caller has just built it in memory;
+    ``None`` re-reads ``services/webservice.yaml``'s ``DEFAULT`` block — the file the save just wrote.
+    A file that cannot be read falls back to the block already installed on the application, and the
+    failure is RAISED to the caller so the page can say the change is not live yet rather than
+    pretend it is.
+
+    A FAILED REBUILD FAILS CLOSED. The file on disk has already changed when this is called, so
+    leaving the PREVIOUS manager installed would keep a demoted or deleted Admin's rights in force
+    until the process restarts. Any failure after the rebuild was asked for installs a manager with
+    NO backends (:func:`_install_deny_all`) before it is re-raised: every capability-gated page then
+    answers 403, while the PUBLIC routes (the login page, language, theme, the OAuth start/callback)
+    still render. The failure is logged at CRITICAL, because only an operator can end it.
+    """
+    resolved_dir = Path(config_dir
+                        or getattr(getattr(app, "state", None), "webui_config_dir", None)
+                        or getattr(node, "config_dir", None) or "config")
+    try:
+        if config is None:
+            config = _service_config_from_disk(resolved_dir, app)
+        manager = _install_backends(app, config, resolved_dir)
+    except BaseException as ex:
+        _install_deny_all(app, error=ex, config_dir=resolved_dir)
+        raise
+    log.info("Admin web UI auth: reloaded in process from '%s' - backend(s) %s.",
+             resolved_dir / "services" / "webservice.yaml",
+             ", ".join(manager.describe()["backends"]) or "-")
+    return manager
+
+
+def _service_config_from_disk(config_dir: Path, app) -> dict:
+    """The service's ``DEFAULT`` block, read through the console's own config primitive.
+
+    A missing or unreadable file is not a silent shrink of the identity layer: it is raised, so
+    ``reload_auth`` fails loudly and the page reports that the save is not in effect yet.
+    """
+    from core.utils import configwrite
+
+    path = config_dir / "services" / "webservice.yaml"
+    try:
+        document = configwrite.load_config_file(path)
+    except configwrite.ConfigWriteError as ex:
+        raise ValueError(f"'{path}' could not be read ({ex}); the identity layer was not "
+                         f"rebuilt.") from ex
+    if document is None:
+        return dict(getattr(getattr(app, "state", None), "webui_config", None) or {})
+    if not hasattr(document, "get"):
+        raise ValueError(f"'{path}' is not a mapping; the identity layer was not rebuilt.")
+    block = document.get("DEFAULT")
+    if block is None:
+        return {}
+    if not hasattr(block, "get"):
+        raise ValueError(f"'{path}' has no readable DEFAULT block; the identity layer was not "
+                         f"rebuilt.")
+    return dict(block)
+
+
+def _install_deny_all(app, *, error: BaseException, config_dir: Path) -> AuthManager:
+    """Install a manager with NO backends: every identity resolves to nothing.
+
+    The state a failed rebuild leaves behind. The three resolvers are re-installed from this manager
+    so the gate reads it on the next request (no capability is granted; the public routes never ask
+    one), the failed-login throttle is replaced with a fresh one so a half-built identity layer
+    cannot keep a lockout count, and the declared scopes are cleared with the accounts that declared
+    them. Nothing is raised: the caller re-raises the failure it was already unwinding.
+    """
+    manager = AuthManager(())
+    try:
+        permissions.set_role_resolver(manager.role_names_for)
+        permissions.set_scope_resolver(manager.scope_for)
+        permissions.set_manager_resolver(manager.manages_any_server)
+        setattr(app.state, _STATE_ATTR, manager)
+        setattr(app.state, _SCOPE_DECLARATIONS_ATTR, {})
+        setattr(app.state, _LOGIN_THROTTLE_ATTR, LoginThrottle())
+    except Exception:  # noqa: BLE001 - the original failure is the one that must reach the caller
+        log.critical("Admin web UI auth: the deny-all manager could not be installed on '%s'; the "
+                     "previous identity layer stays in force.", config_dir, exc_info=True)
+        return manager
+    log.critical("Admin web UI auth: the identity layer could not be rebuilt from '%s' (%s: %s) - "
+                 "the PREVIOUS identity layer is gone and NO account can sign in or reach a "
+                 "capability-gated page until this service restarts. Fix "
+                 "'%s/services/webservice.yaml' and restart.",
+                 config_dir / "services" / "webservice.yaml", type(error).__name__, error,
+                 config_dir)
+    return manager
+
+
+def _install_backends(app, config: dict | None, resolved_config_dir: Path) -> AuthManager:
+    """Build the enabled backends for *config*, install the three resolvers, store the manager."""
     auth_config = (config or {}).get("auth") or {}
-    resolved_config_dir = Path(config_dir
-                               or getattr(node, "config_dir", None) or "config")
     backends: list[AuthBackend] = []
 
     # imported here: the backends import this module for the interface, so a module-level import

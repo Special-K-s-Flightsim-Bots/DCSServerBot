@@ -309,6 +309,7 @@ def _core_router() -> tuple[APIRouter, dict[str, str], tuple]:
     from .pages import settings as settings_page
     from .pages import squadrons as squadrons_page
     from .pages import statistics as statistics_page
+    from .pages import users as users_page
 
     router = APIRouter()
     auth_routes.add_routes(router)
@@ -357,6 +358,9 @@ def _core_router() -> tuple[APIRouter, dict[str, str], tuple]:
     # THE ACCESS PAGE: the role → capability matrix. Registered LAST among the pages that join the
     # sidebar, and it must be, because the page it renders is every OTHER page's capability — it
     # reads the declaration, so it can only be whole once everything else has declared.
+    # THE USER MANAGEMENT PAGE: the local accounts and the Discord sign-in. Registered before Access
+    # (which renders its capabilities), beside Audit in the Administration group.
+    users_page.add_routes(router)
     access_page.add_routes(router)
     capabilities = dict(auth_routes.capabilities())
     capabilities.update(i18n.capabilities())
@@ -379,13 +383,14 @@ def _core_router() -> tuple[APIRouter, dict[str, str], tuple]:
     capabilities.update(mods_page.capabilities())
     capabilities.update(music_page.capabilities())
     capabilities.update(squadrons_page.capabilities())
+    capabilities.update(users_page.capabilities())
     capabilities.update(access_page.capabilities())
     # EACH ENTRY DECLARES ITS OWN GROUP AND GLYPH on its own nav item; the shell only says which pages
     # join the sidebar, never which heading a page belongs under (``registry.NAV_GROUPS`` fixes the
     # headings and their order, and a class of wrong grouping is refused when the item is built). The
     # order below is the order the rail DRAWS: the ungrouped entries first (above every heading, in
     # this order), then one run per heading — Nodes before Servers, Squadrons before Bans, Presets
-    # before Music, Access before Audit. Logs
+    # before Music, Access before User management before Audit. Logs
     # and Instances are still PAGES — their routes are registered above and stay reachable/linkable —
     # but they contribute NO nav entry: their content is already on the Dashboard (the
     # Servers/Nodes/Instances tabs and the log panel with its expanded mode). The Players page IS an
@@ -403,6 +408,7 @@ def _core_router() -> tuple[APIRouter, dict[str, str], tuple]:
                                   + presets_page.nav_items()
                                   + music_page.nav_items()
                                   + access_page.nav_items()
+                                  + users_page.nav_items()
                                   + audit_page.nav_items())
 
 

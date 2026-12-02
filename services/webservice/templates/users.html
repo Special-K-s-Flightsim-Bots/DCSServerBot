@@ -1,0 +1,316 @@
+{#-
+  USER MANAGEMENT — the local accounts, the account editor and the Discord sign-in.
+
+  One template for the page's three views (`view`: `accounts`, `discord`, `account`), because the
+  three share the chrome and the copy: every sentence and every value comes from `pages/users.py`,
+  and this file decides nothing but the markup. A sentence written here instead of passed in is a
+  string no catalog can reach.
+
+  THE CLASSES ARE ALL SHIPPED ONES — `.page-head`, `.card`/`.hd`/`.bd`, `.tbl`/`.sbar`, `.tag`,
+  `.btn`, `.tabs`/`.tab`, `.cfg-form`/`.cfg-field`/`.cfg-label`/`.cfg-control`/`.cfg-input`,
+  `.cfg-plugin-list`/`.cfg-plugin` (the same checkbox rows `main.yaml`'s plugin block renders) and
+  `.act-btn` with the console's own glyphs. There is no `.users-` rule in `shell.css` and this page
+  adds none.
+
+  EVERY WRITE FORM carries the session's CSRF token and `data-async` (the console's one submit
+  interceptor), and every one of them returns to its page with the console's one-shot notice. The
+  account's EDIT is a link, not a form: it writes nothing, and a GET is what a link is for. DELETE is
+  a form, because it must carry the token.
+
+  `account.name` is operator data and is printed verbatim; every label beside it goes through `_`.
+-#}
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
+{% block content %}
+
+<div class="page-head">
+  <h1>{{ _(page_title) }}</h1>
+  <div class="sub">{{ _(lead) }}</div>
+</div>
+
+{% include "_notice.html" %}
+
+{% if view == 'account' %}
+{# ------------------------------------------------------------------ one account: the editor #}
+
+{% if not creating %}
+<section class="card">
+  <div class="hd"><h3>{{ _(text.account_existing) }}</h3><div class="spacer"></div>
+    <span class="tag mono">{{ account.name }}</span></div>
+  <div class="bd">
+    <form class="cfg-form" method="post" action="{{ save_path }}" data-async>
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <input type="hidden" name="{{ revision_field }}" value="{{ revision }}">
+      <input type="hidden" name="{{ view_field }}" value="account">
+      <input type="hidden" name="{{ subject_field }}" value="{{ account.name }}">
+{% else %}
+<section class="card">
+  <div class="hd"><h3>{{ _(text.account_new) }}</h3></div>
+  <div class="bd">
+    <form class="cfg-form" method="post" action="{{ save_path }}" data-async>
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <input type="hidden" name="{{ revision_field }}" value="{{ revision }}">
+      <input type="hidden" name="{{ view_field }}" value="account">
+      <input type="hidden" name="{{ subject_field }}" value="">
+{% endif %}
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(text.field_name) }}</span></div>
+        <div class="cfg-control">
+          <input class="cfg-input" type="text" name="{{ username_field }}" value="{{ account.name }}"
+                 maxlength="64" autocomplete="off" required>
+          <p class="sub">{{ _(text.name_help) }}</p>
+        </div>
+      </div>
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(text.field_password) }}</span></div>
+        <div class="cfg-control">
+          <div class="grid g-2">
+            <input class="cfg-input" type="password" name="{{ password_field }}"
+                   placeholder="{{ _(text.password_new) }}" autocomplete="new-password"
+                   maxlength="{{ max_password }}">
+            <input class="cfg-input" type="password" name="{{ password_repeat_field }}"
+                   placeholder="{{ _(text.password_repeat) }}" autocomplete="new-password"
+                   maxlength="{{ max_password }}">
+          </div>
+          <p class="sub">{% if creating %}{{ _(text.password_required_help) % {'minimum': minimum_password} }}{% else %}{{ _(text.password_help) }}{% endif %}</p>
+        </div>
+      </div>
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(text.field_roles) }}</span></div>
+        <div class="cfg-control">
+          <div class="cfg-plugin-list">
+            {%- for role in roles %}
+            <label class="cfg-plugin"><input type="checkbox" name="{{ roles_field }}"
+              value="{{ role.name }}"{% if role.name in account.roles %} checked{% endif %}>
+              <span class="cfg-plugin-name">{{ _(role.name) }}</span>
+              {%- if role.cluster %}<span class="tag">{{ _(text.cluster_tag) }}</span>{% endif %}
+              <span class="cfg-plugin-desc"></span></label>
+            {%- endfor %}
+          </div>
+          <p class="sub">{{ _(text.roles_help) }}</p>
+        </div>
+      </div>
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(text.field_scope) }}</span></div>
+        <div class="cfg-control">
+          <div class="cfg-plugin-list">
+            {%- for option in scope_options %}
+            <label class="cfg-plugin"><input type="checkbox" name="{{ scope_field }}"
+              value="{{ option.value }}"{% if option.value in account.scope %} checked{% endif %}>
+              <span class="cfg-plugin-name">{{ option.value }}</span>
+              <span class="cfg-plugin-desc">{% if option.count %}{{ _(text.scope_option) % {'count': option.count} }}{% else %}{{ _(text.scope_undeclared) }}{% endif %}</span></label>
+            {%- else %}
+            <p class="sub">{{ _(text.scope_no_servers) }}</p>
+            {%- endfor %}
+          </div>
+          <p class="sub">{{ _(text.scope_help) }}</p>
+        </div>
+      </div>
+
+      <div class="cfg-row">
+        <button class="btn primary" type="submit">{{ _(text.save) }}</button>
+        <a class="btn" href="{{ back_url }}">{{ _(text.cancel) }}</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+{% if not creating %}
+<section class="card">
+  <div class="hd"><h3>{{ _(text.delete_card) }}</h3></div>
+  <div class="bd">
+    <p class="sub">{{ _(text.delete_help) }}</p>
+    <form method="post" action="{{ delete_path }}" data-async>
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <input type="hidden" name="{{ revision_field }}" value="{{ revision }}">
+      <input type="hidden" name="{{ view_field }}" value="account">
+      <input type="hidden" name="{{ subject_field }}" value="{{ account.name }}">
+      <button class="btn danger" type="submit">{{ _(text.delete_account) % {'name': account.name} }}</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+{% else %}
+{# --------------------------------------------------- the tab strip, then the tab in force #}
+
+<nav class="tabs" aria-label="{{ _(page_title) }}">
+  {%- for t in tabs %}
+  <a class="tab{{ ' on' if t.active else '' }}" href="{{ t.url }}"{% if t.active %} aria-current="page"{% endif %}>{{ _(t.label) }}{% if t.tag is not none %} <span class="tag">{{ t.tag }}</span>{% endif %}</a>
+  {%- endfor %}
+</nav>
+
+{% if not readable %}
+<div class="card"><div class="bd"><p class="sub">{{ _(text.unreadable) }}</p></div></div>
+
+{% elif view == 'discord' %}
+{# ---------------------------------------------------------------- Discord sign-in #}
+
+<section class="card">
+  <div class="hd"><h3>{{ _(text.discord_card) }}</h3><div class="spacer"></div>
+    <span class="tag">{{ _(text.discord_configured) if discord.configured else _(text.discord_not_configured) }}</span></div>
+  <div class="bd">
+    <p class="sub">{{ _(text.discord_lead_on) if discord.enabled else _(text.discord_lead_off) }}</p>
+
+    <form class="cfg-form" method="post" action="{{ discord_save_path }}" data-async>
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <input type="hidden" name="{{ revision_field }}" value="{{ revision }}">
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(text.field_redirect) }}</span></div>
+        <div class="cfg-control">
+          <input class="cfg-input mono" type="text" readonly
+                 value="{{ discord.redirect_uri }}"
+                 aria-label="{{ _(text.field_redirect) }}">
+          <p class="sub">{% if discord.redirect_uri %}{{ _(text.redirect_help) }}{% else %}{{ _(text.redirect_missing) }}{% endif %}</p>
+        </div>
+      </div>
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(text.field_client_id) }}</span></div>
+        <div class="cfg-control">
+          <input class="cfg-input mono" type="text" name="{{ client_id_field }}"
+                 value="{{ discord.client_id }}" autocomplete="off" inputmode="numeric">
+        </div>
+      </div>
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(text.field_client_secret) }}</span></div>
+        <div class="cfg-control">
+          <input class="cfg-input" type="password" name="{{ client_secret_field }}"
+                 autocomplete="new-password" placeholder="••••••••">
+          <input type="hidden" name="{{ client_secret_key_field }}" value="{{ discord.client_secret_key }}">
+          <p class="sub">{{ _(text.secret_kept) if discord.has_secret else _(text.secret_missing) }}
+            {{ _(text.secret_help) }}</p>
+        </div>
+      </div>
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(text.field_base_url) }}</span></div>
+        <div class="cfg-control">
+          <input class="cfg-input mono" type="text" name="{{ base_url_field }}"
+                 value="{{ discord.public_base_url }}" autocomplete="off">
+          <p class="sub">{{ _(text.base_url_help) }}</p>
+        </div>
+      </div>
+
+      <div class="cfg-field">
+        <div class="cfg-label"><span class="cfg-key mono">{{ _(text.field_auto_start) }}</span></div>
+        <div class="cfg-control">
+          <label class="cfg-expert"><input type="checkbox" name="{{ auto_start_field }}" value="1"
+            {%- if discord.auto_start %} checked{% endif %}> {{ _(text.auto_start_label) }}</label>
+          <p class="sub">{{ _(text.auto_start_help) }}</p>
+        </div>
+      </div>
+
+      <div class="cfg-row">
+        <button class="btn" type="submit" formaction="{{ discord_test_path }}">{{ _(text.test_connection) }}</button>
+        <button class="btn primary" type="submit">{{ _(text.turn_on) }}</button>
+      </div>
+    </form>
+
+    {% if discord.enabled %}
+    <form method="post" action="{{ discord_save_path }}" data-async>
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <input type="hidden" name="{{ revision_field }}" value="{{ revision }}">
+      <input type="hidden" name="{{ action_field }}" value="{{ action_disable }}">
+      <input type="hidden" name="{{ client_id_field }}" value="{{ discord.client_id }}">
+      <input type="hidden" name="{{ base_url_field }}" value="{{ discord.public_base_url }}">
+      <button class="btn" type="submit">{{ _(text.turn_off) }}</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
+<section class="card">
+  <div class="hd"><h3>{{ _(text.role_map_title) }}</h3><div class="spacer"></div>
+    <span class="tag">{{ _(text.read_only_tag) }}</span></div>
+  {% if role_map.readable %}
+  <div class="bd"><p class="sub">{{ _(text.role_map_lead) }}</p></div>
+  <div class="tbl sbar">
+    <table>
+      <thead><tr><th scope="col" class="txt">{{ _(text.role_map_column_role) }}</th>
+        <th scope="col" class="txt">{{ _(text.role_map_column_granted) }}</th></tr></thead>
+      <tbody>
+        {%- for row in role_map.rows %}
+        <tr>
+          <td>{{ row.role }}</td>
+          <td>{% for entry in row.discord %}
+            <span class="tag"{% if not entry.present %} title="{{ _(text.role_map_missing) }}"{% endif %}>@{{ entry.name }}{% if not entry.present %} ?{% endif %}</span>
+            {%- else %}<span class="sub">{{ _(text.role_map_none) }}</span>{% endfor %}</td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="bd"><p class="sub">{{ _(text.role_map_unreadable) }}</p></div>
+  {% endif %}
+</section>
+
+{% else %}
+{# ---------------------------------------------------------------------------- the accounts #}
+
+<div class="card">
+  <div class="hd">
+    <h3>{{ _(text.local_accounts) }}</h3>
+    <div class="spacer"></div>
+    <span class="tag">{{ _(text.accounts_tag) % {'count': account_count} }}</span>
+    <a class="btn primary" href="{{ account_path }}">{{ _(text.add_account) }}</a>
+  </div>
+  <div class="bd">
+    <p class="sub">{{ _(text.accounts_lead) }}</p>
+    {% if not local_enabled %}<p class="sub">{{ _(text.accounts_local_off) }}</p>{% endif %}
+  </div>
+  {% if accounts %}
+  <div class="tbl sbar">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col" class="txt">{{ _(text.column_account) }}</th>
+          <th scope="col" class="txt">{{ _(text.column_roles) }}</th>
+          <th scope="col" class="txt">{{ _(text.column_scope) }}</th>
+          <th scope="col" class="acts">{{ _(text.column_actions) }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {%- for row in accounts %}
+        <tr>
+          <td class="mono">{{ row.name }}</td>
+          <td>{% for role in row.roles %}<span class="tag">{{ _(role) }}</span> {% endfor %}</td>
+          <td class="sub">{% if row.scope_kind == 'all' %}{{ _(text.scope_all) }}
+            {%- elif row.scope_kind == 'tokens' %}{% for token in row.scope %}<span class="tag">{{ token }}</span> {% endfor %}
+            {%- else %}{{ _(text.scope_none) }}{% endif %}</td>
+          <td class="acts">
+            <a class="act-btn" href="{{ account_path }}?name={{ row.name|urlencode }}"
+               title="{{ _(text.edit_account) % {'name': row.name} }}"
+               aria-label="{{ _(text.edit_account) % {'name': row.name} }}">{{ icons.act('pencil') }}</a>
+            <form method="post" action="{{ delete_path }}" data-async>
+              <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+              <input type="hidden" name="{{ revision_field }}" value="{{ revision }}">
+              <input type="hidden" name="{{ view_field }}" value="accounts">
+              <input type="hidden" name="{{ subject_field }}" value="{{ row.name }}">
+              <input type="hidden" name="{{ username_field }}" value="{{ row.name }}">
+              <button class="act-btn danger" type="submit"
+                title="{{ _(text.delete_account) % {'name': row.name} }}"
+                aria-label="{{ _(text.delete_account) % {'name': row.name} }}">{{ icons.act('delete') }}</button>
+            </form>
+          </td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="bd"><p class="sub">{{ _(text.accounts_empty) }}</p></div>
+  {% endif %}
+</div>
+{% endif %}
+{% endif %}
+
+{% endblock %}

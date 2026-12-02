@@ -175,7 +175,7 @@ async def test_a_role_without_the_capability_sees_no_item_and_its_route_refuses(
     assert [item.url for item in shown] == ["/", "/statistics", "/nodes", "/fleet", "/players",
                                             "/squadrons", "/bans", "/settings/main/main", "/settings",
                                             "/settings/site",
-                                            "/presets", "/music", "/access", "/audit",
+                                            "/presets", "/music", "/access", "/users", "/audit",
                                             "/probe/download", "/probe/settings"]
     async with asgi_client(app) as client:
         assert (await client.get("/")).status_code == 200
@@ -253,6 +253,7 @@ MAIN_MENU: tuple[tuple[str, str], ...] = (
     ("Presets", "/presets"),
     ("Music", "/music"),
     ("Access", "/access"),
+    ("User management", "/users"),
     ("Audit", "/audit"),
 )
 
@@ -267,18 +268,20 @@ REMOVED_FROM_MENU: tuple[tuple[str, str], ...] = (
 #: exhaustively so a dropped or fuzzy entry (which renders the English msgid) fails here.
 MENU_LABELS_BY_LANGUAGE: dict[str, tuple[str, ...]] = {
     "en": ("Dashboard", "Statistics", "Nodes", "Servers", "Players", "Squadrons", "Bans",
-           "Main", "Plugins & Services", "Public site", "Presets", "Music", "Access", "Audit"),
+           "Main", "Plugins & Services", "Public site", "Presets", "Music", "Access",
+           "User management", "Audit"),
     "de": ("Übersicht", "Statistik", "Knoten", "Server", "Spieler", "Staffeln", "Sperren",
            "Main", "Plugins & Dienste", "Öffentliche Site", "Missions-Presets", "Musik", "Zugriff",
-           "Audit-Log"),
+           "Benutzerverwaltung", "Audit-Log"),
     "es": ("Panel", "Estadísticas", "Nodos", "Servidores", "Jugadores", "Escuadrones",
            "Prohibiciones", "Main", "Plugins y servicios", "Sitio público", "Preajustes de misión",
-           "Música", "Acceso", "Auditoría"),
+           "Música", "Acceso", "Gestión de usuarios", "Auditoría"),
     "ru": ("Обзор", "Статистика", "Узлы", "Серверы", "Игроки", "Эскадрильи", "Баны",
            "Main", "Плагины и службы", "Публичный сайт", "Пресеты миссий", "Музыка", "Доступ",
-           "Аудит"),
+           "Управление пользователями", "Аудит"),
     "cn": ("仪表盘", "统计", "节点", "服务器", "玩家", "中队", "封禁",
-           "Main", "插件与服务", "公开站点", "任务预设", "音乐", "访问权限", "审计"),
+           "Main", "插件与服务", "公开站点", "任务预设", "音乐", "访问权限", "用户管理",
+           "审计"),
 }
 
 

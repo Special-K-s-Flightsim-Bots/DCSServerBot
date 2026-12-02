@@ -171,6 +171,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     (i18n._("Administration"), (
         "audit.view",
+        "users.view", "users.write",
         CAPABILITY_VIEW, CAPABILITY_WRITE,
     )),
 )
@@ -239,6 +240,8 @@ DESCRIPTIONS: dict[str, str] = {
     "mods.view": i18n._("the mods of a server or a node"),
     "mods.manage": i18n._("install and remove the root mods of a node"),
     "audit.view": i18n._("the cluster's audit trail"),
+    "users.view": i18n._("the local accounts and the Discord sign-in"),
+    "users.write": i18n._("add, change and delete a local account, and set up Discord sign-in"),
     "statistics.view": i18n._("the installation-wide statistics"),
     "logs.view": i18n._("the bot log"),
     "settings.view": i18n._("the bot's own configuration"),

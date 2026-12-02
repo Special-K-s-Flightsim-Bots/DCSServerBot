@@ -197,8 +197,8 @@ async def test_a_staff_role_sees_the_page_and_a_role_without_it_gets_403(config_
         dashboard_page.DASHBOARD_PATH, "/statistics",
         "/nodes", "/fleet", "/players", "/bans",
         settings_page.SETTINGS_MAIN_PATH, "/settings", "/settings/site", "/presets", "/music",
-        "/access", "/audit"]
-    assert [link["active"] for link in links] == [True] + [False] * 12, \
+        "/access", "/users", "/audit"]
+    assert [link["active"] for link in links] == [True] + [False] * 13, \
         "the rail marks the page in force and leaves every sibling unmarked"
     assert "/logs" not in [link["url"] for link in links], \
         "the Logs page must have no menu entry (the log lives on the dashboard)"
