@@ -59,6 +59,10 @@ TICK_MINUTES = 1.0
 #: so an export still being written reads as "not a zip file" while its frames are already on disk.
 WRITING_GRACE = 60.0
 
+#: Seconds one pass may take. The scheduler loop is sequential, so a pass that hangs — a database
+#: call that never returns, a share that stops answering — would stall every later tick in silence.
+SCAN_TIMEOUT = 120.0
+
 log = logging.getLogger(__name__)
 
 
@@ -649,6 +653,8 @@ class TacviewService(Service):
         self._empty_roots: set[str] = set()
         #: Directories already seen by a pass, for the one "first pass" line per start.
         self._first_seen: set[str] = set()
+        #: Whether the scheduler has ticked at all, for the one "scheduler running" line per start.
+        self._ticked = False
 
     async def start(self, *args, **kwargs):
         await super().start()
@@ -680,6 +686,10 @@ class TacviewService(Service):
 
     async def tick(self) -> None:
         """One scheduler pass. Never raises: a raising task loop stops for good."""
+        if not self._ticked:
+            self._ticked = True
+            # once per start: proves the task loop itself fires, which is otherwise invisible
+            self.log.info("Tacview index: scheduler running.")
         if not self.locals:
             return
         try:
@@ -701,7 +711,10 @@ class TacviewService(Service):
                 # interval instead of being retried on every tick
                 self._next_due[root.path] = now + root.minutes * 60
                 try:
-                    await self.scan(root)
+                    await asyncio.wait_for(self.scan(root), timeout=SCAN_TIMEOUT)
+                except asyncio.TimeoutError:
+                    log.error(f"Tacview index for {root.path} did not finish within "
+                              f"{SCAN_TIMEOUT:.0f} s - pass abandoned, the next one retries.")
                 except Exception:
                     log.exception(f"Tacview index for {root.path} failed.")
         except Exception:

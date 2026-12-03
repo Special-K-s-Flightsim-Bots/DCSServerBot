@@ -397,6 +397,50 @@ def test_an_empty_export_directory_is_named_once(tmp_path, caplog):
     ]
 
 
+def test_the_first_tick_says_the_scheduler_runs(caplog):
+    """The task loop firing is otherwise invisible: if it does not fire, nothing in the log says so."""
+    service = object.__new__(tacview_service.TacviewService)
+    service._ticked = False
+    service._empty_logged = False
+    service._next_due = {}
+    service.locals = {"DEFAULT": {"index": {"minutes": 5}}}
+    service.node = types.SimpleNamespace(name="N1", locals={}, instances={})
+    service.log = logging.getLogger("tacview.probe")
+
+    with caplog.at_level(logging.INFO, logger="tacview.probe"):
+        asyncio.run(service.tick())
+        asyncio.run(service.tick())
+
+    info = [r.message for r in caplog.records if r.levelno == logging.INFO]
+    assert info == ["Tacview index: scheduler running."]
+
+
+def test_a_run_that_never_finishes_is_abandoned_with_a_line(monkeypatch, caplog):
+    """A hung pass must not stall the loop silently: the tick gets its timeout and says so."""
+    monkeypatch.setattr(tacview_service, "SCAN_TIMEOUT", 0.05)
+    service = object.__new__(tacview_service.TacviewService)
+    service._ticked = True
+    service._empty_logged = False
+    service._next_due = {}
+    service._first_seen = set()
+    service.locals = {"DEFAULT": {"index": {"minutes": 5}}}
+    service.node = types.SimpleNamespace(
+        name="N1", locals={}, instances={"S1": types.SimpleNamespace(
+            locals={"extensions": {"Tacview": {"tacviewExportPath": "/tmp"}}})})
+    service.log = logging.getLogger("tacview.probe")
+
+    async def never_finishes(root):
+        await asyncio.sleep(10)
+
+    service.scan = never_finishes          # type: ignore[method-assign]
+
+    with caplog.at_level(logging.ERROR, logger=tacview_service.__name__):
+        asyncio.run(service.tick())
+
+    errors = [r.message for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1 and "did not finish within" in errors[0]
+
+
 def test_the_service_names_the_directories_it_scans(tmp_path, caplog):
     """A running service has to say what it scans: an index that scans nothing looks exactly like an
     index that has stopped working."""
