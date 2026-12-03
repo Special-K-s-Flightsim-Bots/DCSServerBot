@@ -16,7 +16,7 @@
   <div class="phead">
     <div>
       <div class="lbl hot">{% trans %}Tacview · recording{% endtrans %}</div>
-      <h1>{% if model.found %}{{ model.title }}{% else %}{% trans %}Recording{% endtrans %}{% endif %}</h1>
+      <h1>{% if model.found %}{{ model.title_html }}{% else %}{% trans %}Recording{% endtrans %}{% endif %}</h1>
       {% if model.found %}<p class="sub">{{ model.server }}</p>{% endif %}
     </div>
     <div class="side">
@@ -62,7 +62,22 @@
     <section class="panel">
       <div class="hd"><h2>{% trans %}Aircraft in this recording{% endtrans %}</h2><span class="meta">{{ model.aircraft_total }}</span></div>
       {% if model.aircraft %}
-      <table class="tbl">
+      <div class="controls" style="margin-bottom:var(--sp-3)">
+        <div class="ctlrows">
+          <div class="ctlrow">
+            <label class="ctl-lbl" for="flight-filter">{% trans %}Pilot{% endtrans %}</label>
+            <div class="fieldrow">
+              <input class="field" type="search" id="flight-filter" list="flight-pilots"
+                     autocomplete="off" placeholder="{% trans %}Filter these flights{% endtrans %}"
+                     data-table-filter="#flights">
+              <datalist id="flight-pilots">
+                {% for name in model.pilot_options %}<option value="{{ name }}">{% endfor %}
+              </datalist>
+            </div>
+          </div>
+        </div>
+      </div>
+      <table class="tbl" id="flights">
         <thead><tr>
           <th>{% trans %}Pilot{% endtrans %}</th>
           <th>{% trans %}Type{% endtrans %}</th>
@@ -75,7 +90,7 @@
         <tbody>
           {% for track in model.aircraft %}
           <tr>
-            <td><span class="nm">{{ track.pilot }}</span></td>
+            <td>{% if track.pilot %}<button type="button" class="pilot-go" data-filter-pilot="{{ track.pilot }}" title="{% trans %}Show only this pilot{% endtrans %}">{{ track.pilot }}</button>{% else %}—{% endif %}</td>
             <td class="mono">{{ track.type }}</td>
             <td class="hide-sm">{{ track.name }}</td>
             <td class="hide-sm">{{ track.group }}</td>
@@ -86,6 +101,7 @@
           {% endfor %}
         </tbody>
       </table>
+      <p class="note" id="flights-empty" hidden>{% trans %}No flight of this recording matches that name.{% endtrans %}</p>
       {% else %}
       <p class="note">{% trans %}This recording carries no aircraft.{% endtrans %}</p>
       {% endif %}

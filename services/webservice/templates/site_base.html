@@ -72,6 +72,7 @@
   {% for link in site.branding.footer_links %}<a href="{{ link.href }}"{% if link.href.startswith('http') %} rel="noopener"{% endif %}>{{ link.label }}</a>{% endfor %}
 </div></footer>
 <script src="/static/site-search.js?v={{ asset_version }}" defer></script>
+<script src="/static/site-table-filter.js?v={{ asset_version }}" defer></script>
 <script src="/static/site-picker.js?v={{ asset_version }}" defer></script>
 <script src="/static/site-live.js?v={{ asset_version }}" defer></script>
 </body>

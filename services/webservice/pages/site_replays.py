@@ -40,7 +40,8 @@ from typing import Any, AsyncIterator
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from markupsafe import Markup, escape
 
 from core.tacview import trim_stream
 
@@ -102,6 +103,8 @@ REPLAYS_PATH = NAV_PATHS[NAV_ID]
 
 #: the list's four controls and the value meaning "no server narrowing".
 PILOT_PARAM = "q"
+#: The filter box's suggestions, beside the library: ``<replays>/pilots.json``.
+PILOT_JSON_PATH = f"{REPLAYS_PATH}/pilots.json"
 SERVER_PARAM = site_leaderboard.SERVER_PARAM
 SERVER_ALL = site_leaderboard.SERVER_ALL
 FROM_PARAM = "from"
@@ -307,6 +310,7 @@ def view(resolved: Any, answer: dict | None, *, pilot: str = "", server: Any = N
         "all_href": _href(resolved, pilot=pilot, server=server, date_from=date_from,
                           date_to=date_to),
         "form_action": site_url(resolved, NAV_PATHS[NAV_ID]),
+        "pilot_search_href": site_url(resolved, PILOT_JSON_PATH),
         "clear_href": _href(resolved),
         "total": count(total),
         "page": int(page),
@@ -330,6 +334,20 @@ def view(resolved: Any, answer: dict | None, *, pilot: str = "", server: Any = N
         "server_options": server_options(resolved, server, pilot=pilot, date_from=date_from,
                                          date_to=date_to, mine=mine),
     }
+
+
+def _title_html(title: str) -> Markup:
+    """The recording's name with a line-break opportunity at every separator it carries.
+
+    A Tacview mission name is one unbroken token (``SERVER_1_OPERATION_URBAN_THUNDER``), so the page
+    heading has nowhere to wrap and runs out of its column onto the figure beside it. ``<wbr>`` after
+    each ``_`` and ``/`` gives the heading a break at the separator instead of mid-word. The name is
+    escaped first: it is a file name from another machine, never markup.
+    """
+    # escaped as a plain str first: Markup.replace() escapes the replacement, which would print the
+    # <wbr> as text instead of breaking the line
+    escaped = str(escape(title))
+    return Markup(escaped.replace("_", "_<wbr>").replace("/", "/<wbr>"))
 
 
 def record_view(answer: dict | None, resolved: Any) -> dict:
@@ -358,6 +376,8 @@ def record_view(answer: dict | None, resolved: Any) -> dict:
         "unavailable": False,
         "id": ident,
         "title": entry.get("title") or str(entry.get("path") or "").rsplit("/", 1)[-1],
+        "title_html": _title_html(entry.get("title")
+                                  or str(entry.get("path") or "").rsplit("/", 1)[-1]),
         "server": entry.get("server_name") or "",
         "date": day(_recorded_at(entry)),
         "time": clock(_recorded_at(entry)),
@@ -368,6 +388,7 @@ def record_view(answer: dict | None, resolved: Any) -> dict:
         "data_source": entry.get("data_source") or "",
         "recorder": entry.get("data_recorder") or "",
         "aircraft": aircraft,
+        "pilot_options": sorted({track["pilot"] for track in aircraft if track["pilot"]}),
         "download_href": recording_download_url(resolved, ident),
         "back_href": site_url(resolved, REPLAYS_PATH),
     }
@@ -623,6 +644,34 @@ def add_route(router: APIRouter, site: Any) -> str:
 
     router.add_api_route(path, site_replays, methods=["GET"], response_class=HTMLResponse,
                          name=f"site-replays-{site.key}")
+    return path
+
+
+def pilot_route(router: APIRouter, site: Any) -> str:
+    """Serve the pilot filter's JSON suggestions at *site*'s :data:`PILOT_JSON_PATH`.
+
+    The names come from the recordings themselves, so a name is offered only when the library holds a
+    recording that carries it — the same rule the list's ``pilot`` term applies. A one-character query
+    answers an empty list and runs NO statement: a lone letter names almost every pilot, and the
+    shared suggestion script does not ask before the second character either. A site without a bus
+    answers the same empty list, leaving the plain form to submit as it always did.
+    """
+    path = site_url(site, PILOT_JSON_PATH)
+
+    async def site_replays_pilots(request: Request) -> JSONResponse:
+        resolved = resolve_site(request, site)
+        if not _served(resolved):
+            return JSONResponse({"pilots": []})
+        query = str(request.query_params.get(PILOT_PARAM) or "").strip()
+        if len(query) < 2:
+            return JSONResponse({"pilots": []})
+        db = pool()
+        if db is None:
+            return JSONResponse({"pilots": []})
+        return JSONResponse({"pilots": await site_reads.replay_pilots(resolved, db, query)})
+
+    router.add_api_route(path, site_replays_pilots, methods=["GET"], response_class=JSONResponse,
+                         name=f"site-replays-pilots-{site.key}")
     return path
 
 

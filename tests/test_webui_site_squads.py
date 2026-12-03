@@ -602,10 +602,13 @@ async def test_the_roster_lists_only_members_who_flew_on_this_site(bus, config_d
     async with asgi_client(app) as http:
         page = await http.get(f"{site_pages.SQUADRON_PATH}/1")
     assert _roster_names(page.text) == ["Root One", "Root Two"], _roster_names(page.text)
-    assert "Elsewhere" not in page.text, "a pilot who never flew on this site is on the roster"
-    assert "900" not in page.text, "the other site's figures reached this page"
+    # the asset version rides every script and sheet address as `?v=<digits>`: a bare figure search
+    # over the whole document would read a digit run out of it, so the addresses are dropped first
+    document = re.sub(r"\?v=\d+", "", page.text)
+    assert "Elsewhere" not in document, "a pilot who never flew on this site is on the roster"
+    assert "900" not in document, "the other site's figures reached this page"
     # the credit split is scoped the same way: 300 and 200, never the 900 earned elsewhere
-    assert "300" in page.text and "200" in page.text
+    assert "300" in document and "200" in document
 
 
 # ------------------------------------------------------------------- the empty state

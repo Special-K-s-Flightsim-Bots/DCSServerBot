@@ -335,8 +335,57 @@ class IndexStore:
 # Directory scan
 
 
+#: The suffixes a Tacview recording is written with, longest first: ``.zip.acmi`` is the packed
+#: recording, ``.txt.acmi`` the text member (or DCS's live telemetry export) of the SAME sortie, and
+#: ``.acmi`` the plain recording. The stem is what is left once one of them is stripped.
+RECORDING_SUFFIXES: tuple[str, ...] = (".zip.acmi", ".txt.acmi", ".acmi")
+
+#: Which of one sortie's files is indexed when several are on disk: a plain recording first, then the
+#: packed one, and the text member only when it is all there is. They describe the same flight, and
+#: the library must show it once.
+SUFFIX_PREFERENCE: tuple[str, ...] = (".acmi", ".zip.acmi", ".txt.acmi")
+
+
+def _recording_suffix(name: str) -> str:
+    """The suffix *name* ends with, or ``''`` — the recording's own, not just ``.acmi``."""
+    lowered = name.lower()
+    for suffix in RECORDING_SUFFIXES:
+        if lowered.endswith(suffix):
+            return suffix
+    return ""
+
+
+def _one_per_sortie(found: list[FileInfo]) -> list[FileInfo]:
+    """One file per sortie: ``X.zip.acmi`` and ``X.txt.acmi`` in one directory are the same flight.
+
+    DCS writes the packed recording and its text member side by side, and an extraction (or a live
+    telemetry export) can leave both behind. Indexing both lists one flight twice — same mission, same
+    date, two rows — so the directory offers ONE of them, chosen by :data:`SUFFIX_PREFERENCE`. The
+    others are not deleted and are not forgotten: when the chosen file goes away, the next pass
+    indexes the one that is left.
+    """
+    groups: dict[tuple[str, str], list[FileInfo]] = {}
+    for info in found:
+        suffix = _recording_suffix(info.path)
+        stem = info.path[: -len(suffix)] if suffix else info.path
+        groups.setdefault((os.path.dirname(stem), stem), []).append(info)
+    kept: list[FileInfo] = []
+    for members in groups.values():
+        if len(members) == 1:
+            kept.extend(members)
+            continue
+        order = {suffix: rank for rank, suffix in enumerate(SUFFIX_PREFERENCE)}
+        kept.append(min(members, key=lambda info: (order.get(_recording_suffix(info.path), 99),
+                                                   info.path)))
+    return kept
+
+
 def list_directory(root: str | Path) -> list[FileInfo]:
-    """Every non-empty ``*.acmi`` below ``root`` — ``*.zip.acmi`` included — sorted by path."""
+    """Every non-empty ``*.acmi`` below ``root`` — ``*.zip.acmi`` included — sorted by path.
+
+    One file per sortie: a ``.zip.acmi`` and the ``.txt.acmi`` of the same name are one recording
+    (:func:`_one_per_sortie`).
+    """
     base = Path(root)
     if not base.is_dir():
         return []
@@ -361,7 +410,7 @@ def list_directory(root: str | Path) -> list[FileInfo]:
             relative = os.path.relpath(full, base).replace(os.sep, "/")
             found.append(FileInfo(path=relative, size=stat.st_size, mtime=stat.st_mtime))
     found.sort(key=lambda info: info.path)
-    return found
+    return _one_per_sortie(found)
 
 
 def has_entries(path: str | Path) -> bool:

@@ -215,6 +215,17 @@ class StubPool:
             tracks = sorted(picked[0]["aircraft"],
                             key=lambda track: (track["created_offset"], track["object_id"]))
             return [dict(track) for track in tracks]
+        if "GROUP BY a.pilot" in statement:
+            wanted = str(params.get("q") or "").lower()
+            counted: dict[str, int] = {}
+            for row in self._scoped(params):
+                for track in row["aircraft"]:
+                    name = track.get("pilot") or ""
+                    if name and wanted in name.lower():
+                        counted[name] = counted.get(name, 0) + 1
+            ordered = sorted(counted.items(), key=lambda item: (-item[1], item[0].lower()))
+            limit = int(params.get("limit") or 0)
+            return [{"name": name, "hits": hits} for name, hits in ordered[:limit]]
         if "JOIN tacview_recordings" in statement:
             picked = [row for row in self._scoped(params)
                       if row["id"] == params.get("recording_id")]
@@ -551,6 +562,78 @@ async def test_a_recordings_page_lists_its_aircraft_in_creation_order(bus, confi
         "the aircraft are not in the order the recording created them"
     assert "Sunday pair" in page.text
     assert f"{site_pages.REPLAYS_PATH}/2/download" in html.unescape(page.text)
+
+
+@pytest.mark.asyncio
+async def test_a_long_mission_name_breaks_under_its_underscores(bus, config_dir, monkeypatch):
+    """A mission name is one unbroken token, so the heading must offer a break at every underscore:
+    otherwise it runs out of its column and prints underneath the date beside it."""
+    original = site_reads.replay_recording
+
+    async def long_name(site, pool, recording_id):
+        row = await original(site, pool, recording_id)
+        if row is not None:
+            row["recording"]["title"] = "SERVER_1_OPERATION_URBAN_THUNDER V7.7.99"
+        return row
+
+    monkeypatch.setattr(site_reads, "replay_recording", long_name)
+    app, _ = build(config_dir)
+    page = await _page(app, f"{site_pages.REPLAYS_PATH}/2")
+
+    assert page.status_code == 200
+    assert "SERVER_<wbr>1_<wbr>OPERATION_<wbr>URBAN_<wbr>THUNDER V7.7.99" in page.text
+
+
+@pytest.mark.asyncio
+async def test_the_pilot_box_offers_the_names_the_recordings_carry(bus, config_dir):
+    """The filter's suggestions come from the recordings themselves — the same contains comparison
+    the list makes, so a name offered always narrows the list it came from."""
+    app, _ = build(config_dir)
+    answer = await _page(app, f"{site_pages.REPLAYS_PATH}/pilots.json?q=vi")
+
+    assert answer.status_code == 200
+    assert [row["name"] for row in answer.json()["pilots"]] == ["Viper"]
+
+
+@pytest.mark.asyncio
+async def test_the_pilot_box_offers_no_name_of_another_sites_recording(bus, config_dir):
+    app, _ = build(config_dir)
+    answer = await _page(app, f"{site_pages.REPLAYS_PATH}/pilots.json?q=else")
+
+    assert answer.json()["pilots"] == []
+
+
+@pytest.mark.asyncio
+async def test_the_pilot_box_answers_nothing_for_one_character(bus, config_dir):
+    """A lone letter names almost every pilot: the route runs no statement for it."""
+    app, _ = build(config_dir)
+    answer = await _page(app, f"{site_pages.REPLAYS_PATH}/pilots.json?q=v")
+
+    assert answer.json()["pilots"] == []
+
+
+@pytest.mark.asyncio
+async def test_the_library_pilot_box_carries_its_suggestion_source(bus, config_dir):
+    app, _ = build(config_dir)
+    page = await _page(app, site_pages.REPLAYS_PATH)
+
+    assert "/pilots.json" in page.text
+    assert "data-search-fill" in page.text
+    # the top bar's own "Find a pilot" box NAVIGATES: it must not be turned into a filter box
+    assert page.text.count("data-search-fill") == 1
+
+
+@pytest.mark.asyncio
+async def test_the_recording_page_filters_its_flights_by_pilot(bus, config_dir):
+    """The table filters in place: a box with the recording's own names, and each name a drilldown."""
+    app, _ = build(config_dir)
+    page = await _page(app, f"{site_pages.REPLAYS_PATH}/2")
+
+    assert page.status_code == 200
+    assert 'data-table-filter="#flights"' in page.text
+    assert '<table class="tbl" id="flights">' in page.text
+    assert '<option value="Viper">' in page.text and '<option value="Jester">' in page.text
+    assert 'data-filter-pilot="Viper"' in page.text
 
 
 @pytest.mark.asyncio

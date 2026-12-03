@@ -40,7 +40,8 @@
   {% else %}
   <section class="sect" style="padding-top:var(--sp-4)">
     <div class="controls">
-      <form class="ctlrows" method="get" action="{{ model.form_action }}" role="search">
+      <form class="ctlrows" method="get" action="{{ model.form_action }}" role="search"
+            data-search="{{ model.pilot_search_href }}" data-search-fill="1">
         <div class="ctlrow">
           <label class="ctl-lbl" for="q">{% trans %}Pilot{% endtrans %}</label>
           <div class="fieldrow">

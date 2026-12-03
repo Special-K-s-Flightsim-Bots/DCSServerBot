@@ -3572,6 +3572,45 @@ async def replay_recordings(site: Any, pool: Any, *, pilot: Any = None, server: 
     return {"rows": _plain(rows), "total": total, "offset": page_offset, "limit": size}
 
 
+#: The pilot names the filter box offers, most-flown first. A contains match on the name — the same
+#: comparison the list's own ``pilot`` term makes — so a suggestion always narrows the list it came
+#: from. ``DISTINCT`` is not needed at this level: the GROUP BY already answers one row per name.
+_REPLAY_PILOT_SQL = f"""
+SELECT a.pilot AS name, COUNT(*) AS hits
+  FROM tacview_aircraft a
+  JOIN tacview_recordings r ON r.id = a.recording_id
+ WHERE {REPLAY_SCOPE}
+   AND a.pilot IS NOT NULL
+   AND a.pilot <> ''
+   AND STRPOS(LOWER(a.pilot), %(q)s) > 0
+ GROUP BY a.pilot
+ ORDER BY COUNT(*) DESC, LOWER(a.pilot) ASC
+ LIMIT %(limit)s
+"""
+
+
+async def replay_pilots(site: Any, pool: Any, query: Any, *, limit: int = 25) -> list[dict]:
+    """The pilot names of this site's recordings that contain *query*, most-flown first.
+
+    The filter box's suggestions: the same contains comparison the list's ``pilot`` term makes, so a
+    name offered here always narrows the list it came from. A name is data from a recording, not a
+    player row — a pilot who flew under a name the players table never saw is still offered, because
+    the list would still find their flights.
+
+    An empty query answers nothing: a blank box lists every pilot this site has ever recorded.
+    """
+    term = str(query or "").strip().lower()
+    if not term:
+        return []
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, REPLAYS_TABLE):
+            return []
+        rows = await _fetch_all(conn, _REPLAY_PILOT_SQL,
+                                _params(site, q=term, limit=max(int(limit), 1)))
+    return [{"name": str(row.get("name") or ""), "hits": _number(row.get("hits"))}
+            for row in rows if str(row.get("name") or "").strip()]
+
+
 async def replay_recording(site: Any, pool: Any, recording_id: Any) -> dict | None:
     """One recording of the site's servers with its aircraft, or ``None``.
 

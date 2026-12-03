@@ -878,6 +878,13 @@ p:last-child { margin-bottom: 0; }
 .tbl tr.podium td { background: var(--hair); }
 .tbl .nm { color: var(--fg); text-decoration: none; font-weight: 600; font-size: var(--t-sm); }
 .tbl .nm:hover { color: var(--brass); text-decoration: underline; }
+/* a pilot name that filters the table down to that pilot: it looks like the name it is, and behaves
+   like the link it acts as */
+.tbl .pilot-go {
+  font: inherit; font-weight: 600; font-size: var(--t-sm); color: var(--fg);
+  background: none; border: 0; padding: 0; margin: 0; text-align: left; cursor: pointer;
+}
+.tbl .pilot-go:hover, .tbl .pilot-go:focus-visible { color: var(--brass); text-decoration: underline; }
 /* a badge in a table cell: the plugin's configured image beside its name. The image is optional —
    a badge with no configured address renders the name alone. */
 .tbl .badge { display: inline-flex; align-items: center; gap: var(--sp-2); }
@@ -1002,6 +1009,9 @@ p:last-child { margin-bottom: 0; }
   font-family: var(--disp); font-weight: 700; text-transform: uppercase;
   font-size: var(--t-phead); line-height: .9; letter-spacing: -.03em;
   margin: var(--sp-3) 0 var(--sp-4);
+  /* a mission name with no space in it (SERVER_1_OPERATION_URBAN_THUNDER) would otherwise run out of
+     its column and print underneath the figure beside it */
+  overflow-wrap: anywhere;
 }
 .phead .sub { color: var(--fg-2); font-size: var(--t-md); max-width: 48ch; margin: 0; line-height: 1.6; }
 .phead .meta {

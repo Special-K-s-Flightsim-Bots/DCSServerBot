@@ -74,6 +74,11 @@
     field.setAttribute("aria-expanded", "false");
 
     var rows = [];       /* the suggestions on screen: {name, href}, in the order the route sent them */
+    /* A FILL BOX FILTERS, IT DOES NOT NAVIGATE. The library's pilot box carries
+       `data-search-fill`: picking a name puts it in the box and submits the form, so the days, the
+       server and "my tacviews" that are already in force stay in force. The site's own search box
+       carries no such attribute and keeps navigating to the pilot's page, as it always has. */
+    var fill = form.hasAttribute && form.hasAttribute("data-search-fill");
     var options = [];    /* their rendered elements, so the highlight needs no second lookup */
     var active = -1;     /* the highlighted row, -1 for none */
     var asked = "";      /* the query the in-flight (or last) request belongs to */
@@ -103,8 +108,20 @@
 
     function choose(index) {
       if (index < 0 || index >= rows.length) { return false; }
+      var row = rows[index];
+      /* A FILL BOX: the pick is the box's value, and the form submits with every other control it
+         carries. requestSubmit() runs the form's own submit path (the route it already declares);
+         a browser without it falls back to the plain submit. */
+      if (fill) {
+        field.value = row.name || "";
+        close();
+        if (field.form) {
+          if (field.form.requestSubmit) { field.form.requestSubmit(); } else { field.form.submit(); }
+        }
+        return true;
+      }
       /* THE PICK: the visitor leaves for the pilot's page — the row's own href, never a rewrite. */
-      var target = rows[index].href;
+      var target = row.href;
       close();
       if (target) { window.location.assign(target); }
       return true;
@@ -138,7 +155,10 @@
       if (pilots && pilots.length) {
         for (var index = 0; index < pilots.length; index += 1) {
           var row = pilots[index];
-          if (row && row.href) { found.push({name: row.name || "", href: row.href}); }
+          /* a suggestion without an href is one a FILL box may still offer: its value is the name. */
+          if (row && (row.href || row.name)) {
+            found.push({name: row.name || "", href: row.href || ""});
+          }
         }
       }
       return found;

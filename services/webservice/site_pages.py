@@ -191,6 +191,8 @@ DETAIL_PATHS: tuple[str, ...] = (
     f"{SQUADRON_PATH}/{{squadron_id}}/manage",
     f"{NAV_PATHS['replays']}/{{recording_id}}",
     f"{NAV_PATHS['replays']}/{{recording_id}}/download",
+    # the replay library's pilot filter: the JSON the library page's own box asks as it is typed
+    f"{NAV_PATHS['replays']}/pilots.json",
 )
 
 
@@ -1421,6 +1423,7 @@ def _build_router(catalog) -> tuple[APIRouter, dict[str, str]] | None:
             # ``public`` exactly like the list that links them — each answers the site's not-found
             # page for a request it will not serve, and the file route refuses before it reads bytes
             capabilities[site_replays.detail_route(router, site)] = permissions.PUBLIC
+            capabilities[site_replays.pilot_route(router, site)] = permissions.PUBLIC
             capabilities[site_replays.download_route(router, site)] = permissions.PUBLIC
             # the fleet's live cells: the JSON the list page polls, declared ``public`` exactly like
             # the page whose figures it republishes

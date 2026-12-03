@@ -420,6 +420,102 @@ def test_a_pass_stops_at_its_budget_and_the_next_one_continues(tmp_path):
     assert (written, passes, result.pending) == (6, 6, 0)
 
 
+def test_a_packed_recording_and_its_text_member_are_one_row(tmp_path):
+    """DCS leaves ``X.zip.acmi`` and ``X.txt.acmi`` behind for the same sortie: the library lists the
+    flight once — the packed recording — and the text member is neither indexed nor forgotten."""
+    root = tmp_path / "exports"
+    root.mkdir()
+    write_zip_acmi(root / "sortie.zip.acmi")
+    write_acmi(root / "sortie.txt.acmi")
+
+    assert [info.path for info in list_directory(root)] == ["sortie.zip.acmi"]
+
+    store = StubStore()
+    result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S"))
+    assert (result.scanned, result.written) == (1, 1)
+    assert store.writes == ["sortie.zip.acmi"]
+
+
+def test_the_text_member_is_indexed_once_the_packed_recording_is_gone(tmp_path):
+    root = tmp_path / "exports"
+    root.mkdir()
+    write_zip_acmi(root / "sortie.zip.acmi")
+    write_acmi(root / "sortie.txt.acmi")
+    store = StubStore()
+    asyncio.run(sync(store, str(root), node_name="n1", server_name="S"))
+
+    (root / "sortie.zip.acmi").unlink()
+    result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S"))
+
+    assert (result.written, result.removed) == (1, 1)
+    assert store.writes == ["sortie.zip.acmi", "sortie.txt.acmi"]
+
+
+def test_a_text_member_of_another_directory_is_its_own_recording(tmp_path):
+    root = tmp_path / "exports"
+    (root / "monday").mkdir(parents=True)
+    write_zip_acmi(root / "monday" / "sortie.zip.acmi")
+    write_acmi(root / "sortie.txt.acmi")
+
+    assert [info.path for info in list_directory(root)] == ["monday/sortie.zip.acmi",
+                                                           "sortie.txt.acmi"]
+
+
+def test_a_plain_recording_wins_over_the_packed_one_of_the_same_name(tmp_path):
+    root = tmp_path / "exports"
+    root.mkdir()
+    write_acmi(root / "sortie.txt.acmi")
+    write_acmi(root / "sortie.acmi")
+
+    assert [info.path for info in list_directory(root)] == ["sortie.acmi"]
+
+
+#: the same sortie, ten minutes on: one more human slot appears inside a new group
+LATER_FLIGHT = """\
+#600
+8,Type=Air+FixedWing,Name=F-14B,Pilot=Pilot09,Group=Blue
+"""
+
+
+def test_a_recording_still_being_written_is_read_again_with_its_new_flights(tmp_path):
+    """The file a mission is recording right now is re-read on every pass that finds it changed, and
+    the row it already has is REPLACED — one row, the flights added since, never a second row."""
+    root = tmp_path / "exports"
+    root.mkdir()
+    path = root / "live.txt.acmi"
+    write_acmi(path)
+    store = StubStore()
+
+    first = asyncio.run(sync(store, str(root), node_name="n1", server_name="S"))
+    before = sorted(track.pilot for track in store.aircraft[("n1", str(root), "live.txt.acmi")])
+
+    write_acmi(path, body=BODY + LATER_FLIGHT)
+    second = asyncio.run(sync(store, str(root), node_name="n1", server_name="S"))
+    after = sorted(track.pilot for track in store.aircraft[("n1", str(root), "live.txt.acmi")])
+
+    assert (first.written, second.written) == (1, 1)
+    assert second.removed == 0
+    assert len(store.recordings) == 1
+    assert before == ["Pilot01", "Pilot02", "Pilot07", "Player#001-03"]
+    assert after == sorted(before + ["Pilot09"])
+
+
+def test_a_recording_that_did_not_change_is_not_read_again(tmp_path):
+    """A pass over an unchanged file re-reads nothing: the last flights of a finished sortie cost
+    no parse on every tick."""
+    root = tmp_path / "exports"
+    root.mkdir()
+    write_acmi(root / "done.acmi")
+    store = StubStore()
+
+    asyncio.run(sync(store, str(root), node_name="n1", server_name="S"))
+    reader = CountingReader()
+    second = asyncio.run(sync(store, str(root), node_name="n1", server_name="S", read=reader))
+
+    assert second.written == 0
+    assert reader.paths == []
+
+
 def test_a_long_pass_reports_its_progress(tmp_path, monkeypatch):
     """A first pass over gigabytes of ACMI must not look like a fault: it ticks every 25 files."""
     monkeypatch.setattr(tacview_service, "PROGRESS_EVERY", 2)

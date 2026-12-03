@@ -50,6 +50,9 @@ function element(tag) {
     getAttribute(name) {
       return Object.prototype.hasOwnProperty.call(this.attributes, name) ? this.attributes[name] : null;
     },
+    hasAttribute(name) {
+      return Object.prototype.hasOwnProperty.call(this.attributes, name);
+    },
     appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
     insertBefore(child, before) {
       child.parentNode = this;
@@ -142,13 +145,31 @@ async function boot() {
   form.querySelector = function (selector) {
     return selector === 'input[type="search"]' ? field : null;
   };
+  field.form = form;
+
+  /* THE FILL BOX: the same script, a form that carries `data-search-fill`. Its pick is the box's
+     VALUE and the form's own submit — the library's pilot filter — instead of a navigation. */
+  const fillField = element("input");
+  fillField.id = "q-fill";
+  fillField.setAttribute("type", "search");
+  fillField.setAttribute("aria-label", "Pilot");
+  const fillForm = element("form");
+  fillForm.setAttribute("data-search", "/replays/pilots.json");
+  fillForm.setAttribute("data-search-fill", "1");
+  fillForm.appendChild(fillField);
+  fillForm.querySelector = function (selector) {
+    return selector === 'input[type="search"]' ? fillField : null;
+  };
+  const submitted = [];
+  fillForm.requestSubmit = function () { submitted.push(fillField.value); };
+  fillField.form = fillForm;
 
   const document = {
     readyState: "complete",
     addEventListener() {},
     querySelector() { return null; },
     querySelectorAll(selector) {
-      return selector === "form[data-search]" ? [form] : [];
+      return selector === "form[data-search]" ? [form, fillForm] : [];
     },
     createElement(tag) { return element(tag); },
   };
@@ -282,6 +303,31 @@ async function boot() {
   states.cleared = snapshot();
   states.enter_alone = key("Enter");
   states.tail = snapshot();
+
+  /* 10. THE FILL BOX: the pick puts the NAME in the box and submits the form — it never navigates */
+  fillField.value = "vi";
+  fillField.fire("input");
+  runTimers();
+  reply({pilots: [{name: "Viper"}, {name: "Viper Two"}]});
+  await flush();
+  const fillList = find(fillForm, "sr-list");
+  states.fill_offered = {
+    hidden: fillList ? fillList.hidden : "no list",
+    rows: fillList ? fillList.children.map((option) => {
+      const name = find(option, "sr-name");
+      return name ? name.textContent : null;
+    }) : [],
+  };
+  const before = visited.length;
+  const fillEvent = {prevented: false, preventDefault() { this.prevented = true; }};
+  fillList.children[0].fire("mousedown", fillEvent);
+  states.fill = {
+    value: fillField.value,
+    submitted: submitted.slice(),
+    navigated: visited.length - before,
+    prevented: fillEvent.prevented,
+    hidden_after: fillList.hidden,
+  };
   return states;
 }
 
