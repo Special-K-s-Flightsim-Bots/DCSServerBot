@@ -397,6 +397,29 @@ def test_an_empty_export_directory_is_named_once(tmp_path, caplog):
     ]
 
 
+def test_a_pass_stops_at_its_budget_and_the_next_one_continues(tmp_path):
+    """A first pass over gigabytes is sliced: it stops at the budget and the next pass picks up the
+    rest without reading a row it already wrote."""
+    root = tmp_path / "exports"
+    root.mkdir()
+    for index in range(6):
+        write_acmi(root / f"{index}.acmi")
+    store = StubStore()
+
+    first = asyncio.run(sync(store, str(root), node_name="n1", server_name="S", budget=1e-6))
+    assert (first.scanned, first.written, first.pending) == (6, 1, 5)
+    assert first.truncated
+
+    written, passes, result = first.written, 1, first
+    while result.truncated and passes < 10:
+        result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S", budget=1e-6))
+        written += result.written
+        passes += 1
+
+    # every slice reads exactly one more file, and no file is read twice
+    assert (written, passes, result.pending) == (6, 6, 0)
+
+
 def test_a_long_pass_reports_its_progress(tmp_path, monkeypatch):
     """A first pass over gigabytes of ACMI must not look like a fault: it ticks every 25 files."""
     monkeypatch.setattr(tacview_service, "PROGRESS_EVERY", 2)
@@ -411,6 +434,27 @@ def test_a_long_pass_reports_its_progress(tmp_path, monkeypatch):
 
     assert (result.scanned, result.written) == (4, 4)
     assert calls == [(2, 4), (4, 4)]
+
+
+def test_rows_are_committed_as_the_pass_reads_them(tmp_path, monkeypatch):
+    """A pass that is cancelled must not lose what it already read: rows go in, and are committed, in
+    chunks of FLUSH_EVERY rather than only at the end."""
+    monkeypatch.setattr(tacview_service, "FLUSH_EVERY", 2)
+    root = tmp_path / "exports"
+    root.mkdir()
+    for index in range(5):
+        write_acmi(root / f"{index}.acmi")
+    commits: list[int] = []
+
+    async def commit() -> None:
+        commits.append(1)
+
+    result = asyncio.run(sync(StubStore(), str(root), node_name="n1", server_name="S",
+                              commit=commit))
+
+    assert result.written == 5
+    # 2 rows, 2 rows, the last one, then the closing commit after the prune
+    assert len(commits) == 4
 
 
 def test_the_first_tick_says_the_scheduler_runs(caplog):
@@ -747,6 +791,11 @@ class FakeConnection:
         self.unresolved_rows = list(unresolved_rows)
         self.calls: list[tuple[str, Any]] = []
         self.many: list[tuple[str, list]] = []
+        self.commits = 0
+
+    async def commit(self) -> None:
+        """Counted, not performed: the pass commits its rows as it writes them."""
+        self.commits += 1
 
     async def execute(self, sql, params=None):
         text = " ".join(sql.split())

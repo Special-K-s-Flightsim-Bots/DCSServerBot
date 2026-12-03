@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Mapping, Protocol, Sequence
+from typing import Any, Awaitable, Callable, Mapping, Protocol, Sequence
 
 from core import Service, ServiceRegistry, utils
 from core.const import DEFAULT_TAG
@@ -59,14 +59,21 @@ TICK_MINUTES = 1.0
 #: so an export still being written reads as "not a zip file" while its frames are already on disk.
 WRITING_GRACE = 60.0
 
-#: Seconds one pass may take. The scheduler loop is sequential, so a pass that hangs — a database
-#: call that never returns, a share that stops answering — would stall every later tick in silence.
-#: The first pass over a large export directory legitimately takes this long: a few hundred
-#: recordings of 70 MB each are gigabytes of ACMI.
-SCAN_TIMEOUT = 1800.0
+#: Seconds of reading one pass may do. A first pass over gigabytes of ACMI is cut into slices of
+#: this length and continued on the next ticks; the rows already written are never read again.
+PASS_BUDGET = 240.0
+
+#: Hard ceiling for one pass. It exists to catch a hang — a database call that never returns, a share
+#: that stops answering — because the scheduler loop is sequential and a stuck pass stalls every tick
+#: after it. The normal bound is :data:`PASS_BUDGET`.
+SCAN_TIMEOUT = 3600.0
 
 #: Files between two progress lines of one pass.
 PROGRESS_EVERY = 25
+
+#: Rows written and committed together. A pass that is cancelled — a watchdog, a shutdown, a dropped
+#: connection — must not lose the work it already did, so the rows go in as they are read.
+FLUSH_EVERY = 10
 
 log = logging.getLogger(__name__)
 
@@ -137,6 +144,12 @@ class SyncResult:
     written: int = 0
     removed: int = 0
     failed: int = 0
+    #: Recordings the pass did not get to before its budget ran out; the next pass continues.
+    pending: int = 0
+
+    @property
+    def truncated(self) -> bool:
+        return self.pending > 0
 
 
 @dataclass(slots=True)
@@ -422,6 +435,29 @@ def read_recording(info: FileInfo, root: str | Path) -> RecordingRow:
 # Scanning and reconciliation
 
 
+async def prune(store: Store, node_name: str, root: str,
+                present: Sequence[FileInfo], known: Mapping[str, tuple[int, float]]) -> int:
+    """Delete the recordings of files that are no longer in ``present``, and return how many.
+
+    Only the rows of ``root`` are in scope: another instance's export directory on the same node
+    keeps its own recordings.
+    """
+    present_paths = {info.path for info in present}
+    retired = [path for path in known if path not in present_paths]
+    if not retired:
+        return 0
+    await store.forget(node_name, root, retired)
+    return len(retired)
+
+
+async def write_rows(store: Store, node_name: str, root: str, server_name: str | None,
+                     rows: Sequence[RecordingRow]) -> int:
+    """Write these rows and return how many went in."""
+    for row in rows:
+        await store.put(node_name, root, server_name, row)
+    return len(rows)
+
+
 async def reconcile(store: Store, node_name: str, root: str, server_name: str | None,
                     present: Sequence[FileInfo], rows: Sequence[RecordingRow],
                     known: Mapping[str, tuple[int, float]]) -> SyncResult:
@@ -431,14 +467,8 @@ async def reconcile(store: Store, node_name: str, root: str, server_name: str | 
     keeps its own recordings.
     """
     result = SyncResult()
-    present_paths = {info.path for info in present}
-    retired = [path for path in known if path not in present_paths]
-    if retired:
-        await store.forget(node_name, root, retired)
-        result.removed = len(retired)
-    for row in rows:
-        await store.put(node_name, root, server_name, row)
-        result.written += 1
+    result.removed = await prune(store, node_name, root, present, known)
+    result.written = await write_rows(store, node_name, root, server_name, rows)
     return result
 
 
@@ -502,7 +532,9 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
                read: Callable[[FileInfo, str | Path], RecordingRow] = read_recording,
                unreadable: dict[tuple[str, str], tuple[int, float]] | None = None,
                now: float | None = None,
-               progress: Callable[[int, int], None] | None = None) -> SyncResult:
+               progress: Callable[[int, int], None] | None = None,
+               budget: float | None = None,
+               commit: Callable[[], Awaitable[None]] | None = None) -> SyncResult:
     """One pass: list, parse the new or changed files, reconcile, and report what it did.
 
     ``root`` is recorded with every row, so rows of two export directories on one node stay apart.
@@ -529,6 +561,39 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
     rows: list[RecordingRow] = []
     failed = 0
     total = len(present)
+    pending = 0
+    reads = 0
+    written = 0
+    has_ucids = await store.ucids_available()
+    if has_ucids:
+        # a file this pass parses again gets its UCIDs from its own contents, so the backfill skips
+        # exactly those and leaves the rest of the directory alone
+        rewritten = [info.path for info in present
+                     if known.get(info.path) != (info.size, info.mtime)]
+        await backfill(store, node_name, root, rewritten)
+    else:
+        _warn_missing_ucids()
+
+    async def flush() -> int:
+        """Resolve and write the rows read so far, then commit them.
+
+        A pass over gigabytes of ACMI can be cancelled by the watchdog or by a shutdown; the rows
+        already read must survive that, which they only do if they are committed as they go.
+        """
+        nonlocal rows
+        if not rows:
+            return 0
+        if has_ucids:
+            for pending_row in rows:
+                ucids = await resolve_ucids(store, pending_row)
+                for aircraft in pending_row.aircraft:
+                    aircraft.player_ucid = ucids.get(aircraft.pilot)
+        count = await write_rows(store, node_name, root, server_name, rows)
+        rows = []
+        if commit is not None:
+            await commit()
+        return count
+    started = time.monotonic()
     for index, info in enumerate(present, start=1):
         if progress and index % PROGRESS_EVERY == 0:
             progress(index, total)
@@ -536,6 +601,13 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
             continue
         if seen.get((root, info.path)) == (info.size, info.mtime):
             continue
+        if budget and reads and time.monotonic() - started > budget:
+            # the first pass over a large export directory is measured in gigabytes: stop at the
+            # budget and continue on the next pass, the rows written so far are never read again
+            pending = total - (index - 1)
+            written += await flush()
+            break
+        reads += 1
         try:
             row = await asyncio.to_thread(read, info, root)
         except Exception as ex:
@@ -555,19 +627,14 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
             continue
         seen.pop((root, info.path), None)
         rows.append(row)
-    if await store.ucids_available():
-        # the files rewritten this pass are parsed again, so backfill skips them
-        await backfill(store, node_name, root, [row.file.path for row in rows])
-        for row in rows:
-            ucids = await resolve_ucids(store, row)
-            for aircraft in row.aircraft:
-                aircraft.player_ucid = ucids.get(aircraft.pilot)
-    else:
-        _warn_missing_ucids()
-    result = await reconcile(store, node_name, root, server_name, present, rows, known)
-    result.scanned = len(present)
-    result.failed = failed
-    return result
+        if len(rows) >= FLUSH_EVERY:
+            written += await flush()
+    written += await flush()
+    removed = await prune(store, node_name, root, present, known)
+    if commit is not None:
+        await commit()
+    return SyncResult(scanned=len(present), written=written, removed=removed, failed=failed,
+                      pending=pending)
 
 
 # --------------------------------------------------------------------------- #
@@ -724,7 +791,10 @@ class TacviewService(Service):
                 # interval instead of being retried on every tick
                 self._next_due[root.path] = now + root.minutes * 60
                 try:
-                    await asyncio.wait_for(self.scan(root), timeout=SCAN_TIMEOUT)
+                    result = await asyncio.wait_for(self.scan(root), timeout=SCAN_TIMEOUT)
+                    if result.truncated:
+                        # the pass stopped at its budget: come back on the next tick, not in 5 minutes
+                        self._next_due[root.path] = time.monotonic() + TICK_MINUTES * 60
                 except asyncio.TimeoutError:
                     log.error(f"Tacview index for {root.path} did not finish within "
                               f"{SCAN_TIMEOUT:.0f} s - pass abandoned, the next one retries.")
@@ -746,7 +816,8 @@ class TacviewService(Service):
                 empty = zero_byte_recordings(root.path) if first else []
                 result = await sync(IndexStore(conn), root.path, node_name=self.node.name,
                                     server_name=root.server_name, unreadable=self._unreadable,
-                                    progress=self._progress(root))
+                                    progress=self._progress(root), budget=PASS_BUDGET,
+                                    commit=conn.commit)
             if first and result.scanned == 0 and has_entries(root.path):
                 log.warning(f"Tacview index: {root.path} holds files but no *.acmi recording - "
                             f"nothing can be indexed from it.")
@@ -786,14 +857,19 @@ class TacviewService(Service):
             for name in empty:
                 log.debug(f"Tacview index: {name} is 0 bytes - the recorder has created the file "
                           f"and written nothing to it yet.")
-        if result.written or result.removed:
+        active = result.written or result.removed
+        if active:
             log.info(f"Tacview index for {root.path}: {result.written} written, "
                      f"{result.removed} removed, {result.failed} failed.")
-        elif result.failed:
-            log.debug(f"Tacview index for {root.path}: {result.failed} file(s) could not be read.")
-        elif result.scanned == 0 and root.path not in self._empty_roots:
-            self._empty_roots.add(root.path)
-            log.debug(f"Tacview index: no *.acmi recording under {root.path} - nothing to index.")
+        if result.pending:
+            log.info(f"Tacview index: {result.pending} of {result.scanned} recording(s) under "
+                     f"{root.path} are still to be read - continuing on the next pass.")
+        if not active and not result.pending:
+            if result.failed:
+                log.debug(f"Tacview index for {root.path}: {result.failed} file(s) could not be read.")
+            elif result.scanned == 0 and root.path not in self._empty_roots:
+                self._empty_roots.add(root.path)
+                log.debug(f"Tacview index: no *.acmi recording under {root.path} - nothing to index.")
 
     async def _tables_present(self) -> bool:
         """Whether the plugin's tables exist. Probed again every tick while they do not, and after a
