@@ -1110,6 +1110,38 @@ p:last-child { margin-bottom: 0; }
 .search:focus-within { border-color: var(--brass); outline: var(--focus-w) solid var(--brass); outline-offset: var(--hair-w); }
 .search button { background: none; border: 0; color: var(--fg-2); padding: var(--sp-0x); cursor: pointer; font: inherit; font-size: var(--t-2xs); }
 
+/* A control row's INPUTS wear the chips' box: a date picker, a text field and the button beside them
+   read as one set of controls, at one height. `.search` above belongs to the top bar and is a
+   magnifier whose button carries no label — never reuse it for a form that has one. */
+.field {
+  font-family: var(--body); font-size: var(--t-xs); line-height: 1.3; color: var(--fg);
+  background: var(--panel); border: var(--hair-w) solid var(--line); border-radius: var(--radius);
+  padding: var(--sp-0e) var(--sp-0s); min-height: var(--ctl-h);
+}.field:hover { border-color: var(--line-2); }
+.field:focus-visible {
+  border-color: var(--brass); outline: var(--focus-w) solid var(--brass); outline-offset: var(--hair-w);
+}
+.field::placeholder { color: var(--fg-3); }
+/* the calendar glyph is the browser's own control: keep it, but let the field's colour lead */
+.field::-webkit-calendar-picker-indicator { opacity: .5; cursor: pointer; }
+.field::-webkit-calendar-picker-indicator:hover { opacity: 1; }
+/* the field and its submit: the field takes the room, the button keeps the width its label needs */
+.fieldrow { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
+.fieldrow input[type="search"] { flex: 0 1 26rem; min-width: 12rem; }
+/* a BUTTON inside a control row is a chip, not a page action: the chips, the fields and the buttons
+   share ONE height and lose their block padding, so no input's own line box can push it taller than
+   the chip beside it — a row with three heights reads as three control systems */
+.ctlrow .seg a, .ctlrow .field, .ctlrow .btn {
+  height: var(--ctl-h); padding-top: 0; padding-bottom: 0;
+}
+.ctlrow .btn { font-size: var(--t-xs); font-weight: 600; }
+/* a row's own download: the one word that opens the file, brass like the other links out */
+.tbl .dl {
+  font-family: var(--body); font-size: var(--t-xs); font-weight: 600;
+  color: var(--brass); text-decoration: none; white-space: nowrap;
+}
+.tbl .dl:hover { text-decoration: underline; }
+
 /* the search box's own suggestions: the list hangs under the field, above the page */
 .sr-wrap { position: relative; display: flex; align-items: center; min-width: 0; }
 /* THE POPUP IS WIDER THAN THE FIELD. A search box in the bar is a couple of hundred pixels — the

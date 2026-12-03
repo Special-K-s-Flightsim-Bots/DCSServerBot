@@ -178,6 +178,12 @@ __all__ = [
     "carrier_board",
     "carrier_record",
     "trap_sheet",
+    "REPLAYS_TABLE",
+    "REPLAY_PAGE_SIZE",
+    "replay_recordings",
+    "replay_recording",
+    "replay_aircraft",
+    "replay_pilot_names",
 ]
 
 #: The one substring every scoped statement carries — the ratchet's assertion, and the shape a new
@@ -248,6 +254,22 @@ EXEMPT_STATEMENTS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "trap_sheet": (
         ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "replay_recordings": (
+        ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "replay_recording": (
+        ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "replay_aircraft": (
+        ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "replay_pilot_names": (
+        ("to_regclass",
+         "a catalog probe: a table exists per database, not per site"),
+        ("FROM players",
+         "a pilot's names are players rows, not a server's figure: the UCIDs are the reader's own, "
+         "and my_ucids already narrowed them to the pilots who flew on this site's servers"),
     ),
 }
 
@@ -3371,6 +3393,245 @@ async def trap_sheet(site: Any, pool: Any, trap_id: Any, ucid: Any) -> bytes | N
                                        max_bytes=CARRIER_SHEET_MAX_BYTES))
     sheet = row.get("sheet")
     return bytes(sheet) if isinstance(sheet, (bytes, bytearray, memoryview)) else None
+
+
+# ------------------------------------------------------------------- tacview replays
+#
+# THE REPLAY READS. ``services/tacview`` (the Tacview service) writes one ``tacview_recordings`` row
+# per exported ACMI file and one ``tacview_aircraft`` row per aircraft in it; nothing here writes.
+# Every statement is scoped by the recording's ``server_name`` — the same rule every other read
+# applies — and never by ``node_name``: one node can serve several instances, and which node holds a
+# file is the download route's business, not the site's.
+#
+# A DATABASE WITHOUT THE INDEX ANSWERS ``None``. The tables belong to the tacview plugin's own
+# schema, so an installation that never loaded it has neither; the probe is the same ``to_regclass``
+# one the carrier reads use, and the page renders its empty state rather than an error.
+
+#: the plugin table every replay read takes its recordings from.
+REPLAYS_TABLE = "tacview_recordings"
+
+#: The recordings ONE page of the list holds. A recording is a whole sortie's file, so a page is
+#: smaller than the pilot directory's — twenty-five rows are already a season's evenings.
+REPLAY_PAGE_SIZE = 25
+
+#: The moment a recording was made, as the list prints it: the wall clock, ``recording_time``, for
+#: every file that carries one. ``reference_time`` is only the fallback — it is the recording's own
+#: time zero, which in a mission that ships its own date is that mission's clock, not the evening the
+#: sortie flew. Ordering, the day filters and the printed date all use this one expression.
+REPLAY_RECORDED_AT = "COALESCE(r.recording_time, r.reference_time)"
+
+#: the columns one recording row carries on the list and the detail page alike. ``aircraft`` is the
+#: count of that recording's own rows, read for the page's rows only through the recording's index.
+_REPLAY_COLUMNS = """
+       r.id, r.node_name, r.server_name, r.path, r.size, r.duration, r.title,
+       r.reference_time, r.recording_time, r.data_source, r.data_recorder,
+       (SELECT COUNT(*) FROM tacview_aircraft a WHERE a.recording_id = r.id) AS aircraft
+"""
+
+#: The page's list statement. The scope is the recording's server; the filters are optional
+#: fragments a caller appends (:func:`_replay_terms`); ``COUNT(*) OVER ()`` carries the total of the
+#: FILTERED set on every row, so a page costs one statement rather than a count beside it.
+_REPLAY_LIST_SQL = """
+SELECT {columns},
+       COUNT(*) OVER () AS total
+  FROM tacview_recordings r
+ WHERE {scope}
+{terms}
+ ORDER BY {recorded_at} DESC, r.id DESC
+ LIMIT %(limit)s OFFSET %(offset)s
+"""
+
+#: The site scope of a REPLAY row. A recording exported into a directory several instances share
+#: carries no ``server_name`` — the service cannot attribute that file to one server — so those rows
+#: are part of the site's library instead of being dropped by the equality filter. The explicit
+#: ``server`` filter never matches them: it names one server, and they belong to none.
+REPLAY_SCOPE = "(r.server_name = ANY(%(servers)s::text[]) OR r.server_name IS NULL)"
+
+#: One recording of this site's servers, by its own id. ``r.root`` is part of the DETAIL read only:
+#: the download route joins it to the stored relative ``path`` to name the file, while the list has no
+#: use for a server's own directory and never carries it.
+_REPLAY_SQL = f"""
+SELECT {_REPLAY_COLUMNS}, r.root
+  FROM tacview_recordings r
+ WHERE r.id = %(recording_id)s
+   AND {REPLAY_SCOPE}
+"""
+
+#: One recording's aircraft, in the order they were created — the order the ACMI declares them.
+_REPLAY_AIRCRAFT_SQL = """
+SELECT a.object_id, a.type, a.name, a.pilot, a.group_name, a.created_offset, a.deleted_offset
+  FROM tacview_aircraft a
+ WHERE a.recording_id = %(recording_id)s
+ ORDER BY a.created_offset, a.object_id
+"""
+
+#: One aircraft row of a recording THIS SITE holds, by its own Tacview object id. The join to the
+#: recording carries the site scope, so a row of another community's server answers no row at all.
+_REPLAY_FLIGHT_SQL = f"""
+SELECT a.object_id, a.pilot, a.created_offset, a.deleted_offset
+  FROM tacview_aircraft a
+  JOIN tacview_recordings r ON r.id = a.recording_id
+ WHERE a.recording_id = %(recording_id)s
+   AND a.object_id = %(object_id)s
+   AND {REPLAY_SCOPE}
+"""
+
+#: The two tables a viewer's pilot names live in: ``players`` holds the name in use and
+#: ``players_hist`` every name that UCID flew under. Both belong to the mission plugin.
+_REPLAY_NAMES_TABLES: tuple[str, ...] = ("players", "players_hist")
+
+#: Every distinct name the UCIDs flew under, lower-cased for the comparison against ``pilot``.
+_REPLAY_NAMES_SQL = """
+SELECT DISTINCT LOWER(p.name) AS name
+  FROM (SELECT name FROM players WHERE ucid = ANY(%(ucids)s::text[])
+        UNION
+        SELECT name FROM players_hist WHERE ucid = ANY(%(ucids)s::text[])) p
+ WHERE p.name IS NOT NULL AND p.name <> ''
+"""
+
+
+def _replay_terms(site: Any, *, pilot: Any, server: Any, date_from: Any, date_to: Any,
+                  pilots: Any, ucids: Any = None) -> tuple[list[str], dict[str, Any]]:
+    """The optional WHERE fragments of the list statement and the parameters they bind.
+
+    *pilot* is a contains term on an aircraft row's pilot (lower-cased and matched with ``STRPOS``,
+    so a name carrying ``%`` or ``_`` narrows on those characters and not on the pattern syntax).
+    *ucids* / *pilots* are the "my tacviews" narrowing of a signed-in viewer: an aircraft row whose
+    ``player_ucid`` is one of the viewer's UCIDs matches, and the name set is the fallback for the
+    rows that carry no UCID at all — a recording indexed before the names could be resolved. *server*
+    is one of the site's own server names. *date_from* / *date_to* are inclusive UTC days on the
+    moment the recording was made (:data:`REPLAY_RECORDED_AT`) — the day the page prints, so a
+    filter never admits a row that shows outside the range.
+    """
+    terms: list[str] = []
+    params: dict[str, Any] = {}
+    wanted = str(server or "").strip()
+    if wanted:
+        terms.append("AND r.server_name = %(server)s")
+        params["server"] = wanted
+    if date_from is not None:
+        terms.append(f"AND {REPLAY_RECORDED_AT} >= %(since)s")
+        params["since"] = date_from
+    if date_to is not None:
+        terms.append(f"AND {REPLAY_RECORDED_AT} < %(until)s")
+        params["until"] = datetime.combine(date_to, datetime.min.time()) + timedelta(days=1)
+    text = str(pilot or "").strip()
+    if text:
+        # STRPOS, not LIKE: the term is a plain contains match, so no metacharacter of the pattern
+        # syntax can change what it matches and the value needs no escaping
+        terms.append("AND EXISTS (SELECT 1 FROM tacview_aircraft a\n"
+                     "                WHERE a.recording_id = r.id\n"
+                     "                  AND STRPOS(LOWER(a.pilot), %(pilot)s) > 0)")
+        params["pilot"] = text.lower()
+    names = sorted({str(name).strip().lower() for name in (pilots or ()) if str(name).strip()})
+    own = sorted({str(ucid).strip() for ucid in (ucids or ()) if str(ucid).strip()})
+    if names or own:
+        matches: list[str] = []
+        if own:
+            matches.append("a.player_ucid = ANY(%(ucids)s::text[])")
+            params["ucids"] = own
+        if names:
+            matches.append("(a.player_ucid IS NULL AND LOWER(a.pilot) = ANY(%(pilots)s::text[]))")
+            params["pilots"] = names
+        terms.append("AND EXISTS (SELECT 1 FROM tacview_aircraft a\n"
+                     "                WHERE a.recording_id = r.id\n"
+                     f"                  AND ({' OR '.join(matches)}))")
+    return terms, params
+
+
+async def replay_recordings(site: Any, pool: Any, *, pilot: Any = None, server: Any = None,
+                            date_from: Any = None, date_to: Any = None, pilots: Any = None,
+                            ucids: Any = None, offset: Any = 0,
+                            limit: int = REPLAY_PAGE_SIZE) -> dict | None:
+    """One page of the site's replays, newest first, with the total of the filtered set.
+
+    ``None`` on a database without the index (the tacview plugin never wrote here): the page then
+    renders its empty state instead of reporting a failure. An empty answer is ``{"rows": [], ...}``
+    with ``total`` 0 — a site whose servers never exported a recording, which is not an error.
+
+    ``server`` narrows to one server NAME and is not validated here: a name this site does not carry
+    matches no row of the scoped statement, so the answer is an empty page rather than a leak.
+
+    *ucids* / *pilots* are the "my tacviews" narrowing: the viewer's UCIDs first, the names they flew
+    under only for the aircraft rows that carry no UCID.
+    """
+    columns = _REPLAY_COLUMNS.strip()
+    page_offset = _offset(offset)
+    size = max(int(limit), 1)
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, REPLAYS_TABLE):
+            return None
+        terms, extra = _replay_terms(site, pilot=pilot, server=server, date_from=date_from,
+                                     date_to=date_to, pilots=pilots, ucids=ucids)
+        statement = _REPLAY_LIST_SQL.format(columns=columns, scope=REPLAY_SCOPE,
+                                            terms="\n".join(terms),
+                                            recorded_at=REPLAY_RECORDED_AT)
+        rows = await _fetch_all(conn, statement,
+                                _params(site, limit=size, offset=page_offset, **extra))
+    total = int(rows[0].get("total") or 0) if rows else 0
+    return {"rows": _plain(rows), "total": total, "offset": page_offset, "limit": size}
+
+
+async def replay_recording(site: Any, pool: Any, recording_id: Any) -> dict | None:
+    """One recording of the site's servers with its aircraft, or ``None``.
+
+    ``None`` answers a recording of another site's servers (the recorded rule), an id that names no
+    row, and a database without the index — the three cases the detail page turns into its own
+    not-found document.
+    """
+    try:
+        wanted = int(recording_id)
+    except (TypeError, ValueError):
+        return None
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, REPLAYS_TABLE):
+            return None
+        row = await _fetch_one(conn, _REPLAY_SQL, _params(site, recording_id=wanted))
+        if not row:
+            return None
+        aircraft = await _fetch_all(conn, _REPLAY_AIRCRAFT_SQL, {"recording_id": wanted})
+    recording = _plain([row])[0]
+    return {"recording": recording, "aircraft": _plain(aircraft)}
+
+
+async def replay_aircraft(site: Any, pool: Any, recording_id: Any, object_id: Any) -> dict | None:
+    """One aircraft row of a recording this site holds: its pilot and its offsets, or ``None``.
+
+    ``None`` answers an object id the recording does not carry, a recording of another site's
+    servers (the join carries the scope), a database without the index, and an id that is not an
+    integer — every case the download route turns into its not-found document.
+    """
+    try:
+        recording = int(recording_id)
+        flight = int(object_id)
+    except (TypeError, ValueError):
+        return None
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, REPLAYS_TABLE):
+            return None
+        row = await _fetch_one(conn, _REPLAY_FLIGHT_SQL,
+                               _params(site, recording_id=recording, object_id=flight))
+    return _plain([row])[0] if row else None
+
+
+async def replay_pilot_names(site: Any, pool: Any, discord_id: Any) -> list[str]:
+    """Every name a signed-in viewer's UCIDs flew under, lower-cased, in a stable order.
+
+    The names come from ``players`` (the name in use) UNION ``players_hist`` (the names it replaced),
+    and the UCIDs come from :func:`my_ucids` — already narrowed to this site's servers. An empty list
+    is the answer for an anonymous viewer, one who never flew here, and a database without either
+    table: the page renders no "mine" control at all in that last case.
+    """
+    async with pool.connection() as conn:
+        for table in _REPLAY_NAMES_TABLES:
+            if not await _table_exists(conn, table):
+                return []
+    ucids = await my_ucids(site, pool, discord_id)
+    if not ucids:
+        return []
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _REPLAY_NAMES_SQL, {"ucids": ucids})
+    return sorted({str(row.get("name")) for row in rows if row.get("name")})
 
 
 

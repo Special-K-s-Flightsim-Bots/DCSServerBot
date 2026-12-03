@@ -1,0 +1,104 @@
+{% extends "site_base.html" %}
+{#-
+  One recording — the page a row of the replay library opens.
+
+  Every figure is a value `pages/site_replays.record_view()` composed from
+  `site_reads.replay_recording`'s answer. The aircraft list is the recording's own rows in the order
+  the ACMI declared them (``created_offset``), with each one's join and leave offsets into the file.
+
+  The Download control hands over the WHOLE recording: the file is streamed from the node that holds
+  it, window by window. Each aircraft row carries its own ``Download this flight`` link, which serves
+  that aircraft's window of the file, trimmed while it streams.
+-#}
+{% block title %}{% if model.found %}{{ model.title }}{% else %}{% trans %}Recording{% endtrans %}{% endif %} — {{ site.branding.title }}{% endblock %}
+{% block content %}
+<div class="stage-area"><div class="in">
+  <div class="phead">
+    <div>
+      <div class="lbl hot">{% trans %}Tacview · recording{% endtrans %}</div>
+      <h1>{% if model.found %}{{ model.title }}{% else %}{% trans %}Recording{% endtrans %}{% endif %}</h1>
+      {% if model.found %}<p class="sub">{{ model.server }}</p>{% endif %}
+    </div>
+    <div class="side">
+      <div class="lbl">{% trans %}Date{% endtrans %}</div>
+      <div class="big">{% if model.found %}{{ model.date }}{% else %}—{% endif %}</div>
+    </div>
+  </div>
+</div></div>
+
+<div class="seam"><div class="in"><div class="ticks" aria-hidden="true"></div></div></div>
+
+<main class="in">
+  {% if model.unavailable %}
+  <section class="sect" style="padding-top:var(--sp-4)">
+    <p class="note">{{ _(model.sentence) }}</p>
+  </section>
+  {% elif not model.found %}
+  <section class="sect" style="padding-top:var(--sp-4)">
+    <p class="note">{{ _(model.sentence) }} <a href="{{ model.back_href }}">{% trans %}Back to the Tacview library{% endtrans %}</a>.</p>
+  </section>
+  {% else %}
+  <section class="sect" style="padding-top:var(--sp-4)">
+    <div class="strip four">
+      <div class="readout"><div class="v">{{ model.time }}</div><div class="k">{% trans %}Start{% endtrans %}</div></div>
+      <div class="readout"><div class="v">{{ model.length }}</div><div class="k">{% trans %}Length{% endtrans %}</div></div>
+      <div class="readout"><div class="v">{{ model.size }}</div><div class="k">{% trans %}Size{% endtrans %}</div></div>
+      <div class="readout"><div class="v">{{ model.aircraft_total }}</div><div class="k">{% trans %}Aircraft{% endtrans %}</div></div>
+    </div>
+
+    <div class="controls" style="margin-top:var(--gap)">
+      <div class="ctlrows">
+        <div class="ctlrow">
+          <span class="ctl-lbl">{% trans %}File{% endtrans %}</span>
+          <div class="seg"><a href="{{ model.download_href }}">{% trans %}Download{% endtrans %}</a></div>
+        </div>
+        <div class="ctlrow">
+          <span class="ctl-lbl">{% trans %}Back{% endtrans %}</span>
+          <div class="seg"><a href="{{ model.back_href }}">{% trans %}All recordings{% endtrans %}</a></div>
+        </div>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="hd"><h2>{% trans %}Aircraft in this recording{% endtrans %}</h2><span class="meta">{{ model.aircraft_total }}</span></div>
+      {% if model.aircraft %}
+      <table class="tbl">
+        <thead><tr>
+          <th>{% trans %}Pilot{% endtrans %}</th>
+          <th>{% trans %}Type{% endtrans %}</th>
+          <th class="hide-sm">{% trans %}Name{% endtrans %}</th>
+          <th class="hide-sm">{% trans %}Group{% endtrans %}</th>
+          <th class="r">{% trans %}Joined{% endtrans %}</th>
+          <th class="r">{% trans %}Left{% endtrans %}</th>
+          <th class="r">{% trans %}Flight{% endtrans %}</th>
+        </tr></thead>
+        <tbody>
+          {% for track in model.aircraft %}
+          <tr>
+            <td><span class="nm">{{ track.pilot }}</span></td>
+            <td class="mono">{{ track.type }}</td>
+            <td class="hide-sm">{{ track.name }}</td>
+            <td class="hide-sm">{{ track.group }}</td>
+            <td class="r">{{ track.joined }}</td>
+            <td class="r">{{ track.left or "—" }}</td>
+            <td class="r">{% if track.download_href %}<a class="st-btn sm" href="{{ track.download_href }}">{% trans %}Download this flight{% endtrans %}</a>{% else %}—{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="note">{% trans %}This recording carries no aircraft.{% endtrans %}</p>
+      {% endif %}
+    </section>
+
+    {% if model.data_source or model.recorder or model.reference %}
+    <p class="note">
+      {% if model.data_source %}<span>{% trans %}Source{% endtrans %}: {{ model.data_source }}</span>{% endif %}
+      {% if model.recorder %}<span> · {% trans %}Recorder{% endtrans %}: {{ model.recorder }}</span>{% endif %}
+      {% if model.reference %}<span> · {% trans %}Mission{% endtrans %}: {{ model.reference }}</span>{% endif %}
+    </p>
+    {% endif %}
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

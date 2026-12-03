@@ -13102,3 +13102,15 @@ msgstr ""
 #: services/webservice/pages/users.py:180:180
 msgid "—"
 msgstr ""
+
+#: services/webservice/templates/site_replays.html:20
+msgid "Tacview · recordings"
+msgstr "Tacview · 录像"
+
+#: services/webservice/templates/site_replays_record.html:18
+msgid "Tacview · recording"
+msgstr "Tacview · 录像"
+
+#: services/webservice/templates/site_replays_record.html:38
+msgid "Back to the Tacview library"
+msgstr "返回 Tacview 库"

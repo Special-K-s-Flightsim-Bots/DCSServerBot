@@ -163,6 +163,12 @@ def _arguments(name, site, pool):
         return (site, pool, "U1")
     if name == "trap_sheet":
         return (site, pool, "1", "U1")
+    if name == "replay_recording":
+        return (site, pool, 1)
+    if name == "replay_aircraft":
+        return (site, pool, 1, 1)
+    if name == "replay_pilot_names":
+        return (site, pool, 123)
     return (site, pool)
 
 

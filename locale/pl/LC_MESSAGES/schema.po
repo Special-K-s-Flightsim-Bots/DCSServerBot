@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-28 13:19+0100\n"
+"POT-Creation-Date: 2026-12-02 21:52+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: pl\n"
@@ -422,7 +422,7 @@ msgstr "Liczba nietypowych taktów z rzędu potrzebna do potwierdzenia początku
 #: services/firewall/schemas/firewall_schema.yaml:14
 #: services/modmanager/schemas/modmanager_schema.yaml:70
 #: services/monitoring/schemas/monitoring_schema.yaml:14 services/music/schemas/music_schema.yaml:14
-#: services/ups/schemas/ups_schema.yaml:14
+#: services/tacview/schemas/tacview_schema.yaml:14 services/ups/schemas/ups_schema.yaml:14
 msgid "Applies to every instance."
 msgstr "Dotyczy każdej instancji."
 
@@ -468,7 +468,7 @@ msgstr "Dotyczy każdej instancji."
 #: services/firewall/schemas/firewall_schema.yaml:5
 #: services/modmanager/schemas/modmanager_schema.yaml:61
 #: services/monitoring/schemas/monitoring_schema.yaml:5 services/music/schemas/music_schema.yaml:5
-#: services/ups/schemas/ups_schema.yaml:5
+#: services/tacview/schemas/tacview_schema.yaml:5 services/ups/schemas/ups_schema.yaml:5
 msgid "Applies to one instance only."
 msgstr "Dotyczy tylko jednej instancji."
 
@@ -3819,6 +3819,12 @@ msgstr "Liczba minut, przez które koalicja pozostaje zablokowana po dołączeni
 msgid "Minutes between checks for new donations."
 msgstr "Liczba minut między sprawdzeniami nowych darowizn."
 
+#. tacview_schema:schema;element_schema.index.minutes
+#: services/tacview/schemas/tacview_schema.yaml:28
+#, fuzzy
+msgid "Minutes between two scans of the export directory."
+msgstr "Liczba minut między aktualizacjami bazy danych Lardoon."
+
 #. lardoon_schema:schema;node_lardoon_schema.minutes
 #: extensions/lardoon/schemas/lardoon_schema.yaml:37
 msgid "Minutes between updates of the Lardoon database."
@@ -5228,6 +5234,13 @@ msgstr "Procent pozostałej baterii wyzwalający każdą akcję."
 #. webservice_schema:DEFAULT.sites.regex;(.+).theme.light
 #: services/webservice/schemas/webservice_schema.yaml:385
 msgid "Render the site in the light palette."
+msgstr ""
+
+#. tacview_schema:schema;element_schema.index
+#: services/tacview/schemas/tacview_schema.yaml:19
+msgid ""
+"Replay index. Scans the Tacview export directory of this instance into the database, so a web "
+"page can list the recordings. Without this key the scan does not run."
 msgstr ""
 
 #. servers_schema:regex;(.+).display_ai_chat
@@ -7200,6 +7213,20 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "Raw HTML of the site's footer; empty renders none."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Replay index. Scans the Tacview export directory of"
+#~ " this instance into the database, so a web "
+#~ "page can list the recordings. Without this key "
+#~ "the scan does not run."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Replay index. Scans the Tacview export directory of"
+#~ " this instance into the database, so the web "
+#~ "page can list the recordings. Without this key "
+#~ "the instance is not scanned."
 #~ msgstr ""
 
 #~ msgid "The Carrier page — the qualifications board and one pilot's trap record."

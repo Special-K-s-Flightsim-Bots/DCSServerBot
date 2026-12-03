@@ -10200,3 +10200,103 @@ msgstr ""
 #: services/webservice/pages/users.py:180:180
 msgid "—"
 msgstr ""
+
+#: services/webservice/templates/site_replays_record.html:62
+msgid "Aircraft in this recording"
+msgstr "Aéronefs dans cet enregistrement"
+
+#: services/webservice/templates/site_replays_record.html:56
+msgid "All recordings"
+msgstr "Tous les enregistrements"
+
+
+#: services/webservice/templates/site_replays.html:47
+msgid "Callsign, e.g. Viper"
+msgstr "Indicatif, p. ex. Viper"
+
+#: services/webservice/templates/site_replays.html:22
+msgid "Every sortie these servers recorded, newest first. Search a pilot's name to find the flights they appear in, or narrow the list by server and by day."
+msgstr "Chaque sortie enregistrée par ces serveurs, les plus récentes d'abord. Recherchez le nom d'un pilote pour trouver les vols où il apparaît, ou restreignez la liste par serveur et par jour."
+
+#: services/webservice/templates/site_replays_record.html:51
+msgid "File"
+msgstr "Fichier"
+
+#: services/webservice/templates/site_replays_record.html:70
+msgid "Joined"
+msgstr "Entrée"
+
+#: services/webservice/templates/site_replays.html:74
+msgid "My tacviews"
+msgstr "Mes tacviews"
+
+#: services/webservice/pages/site_replays.py:108
+msgid "No recording matches that filter."
+msgstr "Aucun enregistrement ne correspond à ce filtre."
+
+#: services/webservice/pages/site_replays.py:107
+msgid "No replay has been indexed here yet."
+msgstr "Aucun replay n'a encore été indexé ici."
+
+#: services/webservice/templates/site_replays_record.html:94
+msgid "Recorder"
+msgstr "Enregistreur"
+
+#: services/webservice/templates/site_replays_record.html:18
+msgid "Recording"
+msgstr "Enregistrement"
+
+#: services/webservice/templates/site_replays.html:82
+msgid "Recordings"
+msgstr "Enregistrements"
+
+
+
+
+#: services/webservice/templates/site_replays_record.html:44
+msgid "Size"
+msgstr "Taille"
+
+#: services/webservice/templates/site_replays_record.html:93
+msgid "Source"
+msgstr "Source"
+
+#: services/webservice/pages/site_replays.py:109
+msgid "That recording is not on this site."
+msgstr "Cet enregistrement n'est pas sur ce site."
+
+#: services/webservice/templates/site_replays_record.html:87
+msgid "This recording carries no aircraft."
+msgstr "Cet enregistrement ne contient aucun aéronef."
+
+#: services/webservice/templates/site_replays_record.html:67
+msgid "Type"
+msgstr "Type"
+
+#: services/webservice/templates/site_replays.html:71
+msgid "View"
+msgstr "Vue"
+
+#: services/webservice/templates/site_replays.html:82
+msgid "rows %(first)s – %(last)s of %(total)s"
+msgstr "lignes %(first)s – %(last)s sur %(total)s"
+
+#: services/webservice/templates/site_replays_record.html:72
+msgid "Download this flight"
+msgstr "Télécharger ce vol"
+
+#: services/webservice/templates/site_replays_record.html:72
+msgid "Flight"
+msgstr "Vol"
+
+#: services/webservice/templates/site_replays.html:20
+msgid "Tacview · recordings"
+msgstr "Tacview · enregistrements"
+
+#: services/webservice/templates/site_replays_record.html:18
+msgid "Tacview · recording"
+msgstr "Tacview · enregistrement"
+
+#: services/webservice/templates/site_replays_record.html:38
+msgid "Back to the Tacview library"
+msgstr "Retour à la bibliothèque Tacview"

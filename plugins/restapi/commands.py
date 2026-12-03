@@ -1805,17 +1805,30 @@ class RestAPI(Plugin):
                 date = datetime.fromisoformat(date)
             except ValueError:
                 raise HTTPException(status_code=400, detail="Invalid date format")
-            where = "AND DATE_TRUNC('second', last_seen) = DATE_TRUNC('second', %(date)s)"
+            player_seen = "AND DATE_TRUNC('second', last_seen) = DATE_TRUNC('second', %(date)s)"
+            hist_seen = "AND DATE_TRUNC('second', time) = DATE_TRUNC('second', %(date)s)"
         else:
-            where = ""
+            player_seen = ""
+            hist_seen = ""
+        # players holds the current name only; players_hist holds each former name, in force until its
+        # time. Both carriers are candidates: newest first, players wins a tie.
         async with self.apool.connection() as conn:
             async with conn.cursor(row_factory=dict_row) as cursor:
                 await cursor.execute(f"""
                     SELECT ucid
-                    FROM players
-                    WHERE name = %(nick)s
-                    {where}
-                    ORDER BY last_seen DESC
+                    FROM (
+                        SELECT ucid, last_seen AS seen, 0 AS origin
+                        FROM players
+                        WHERE name = %(nick)s
+                        {player_seen}
+                        UNION ALL
+                        SELECT ucid, time AS seen, 1 AS origin
+                        FROM players_hist
+                        WHERE name = %(nick)s
+                        {hist_seen}
+                    ) AS candidates
+                    ORDER BY seen DESC NULLS LAST, origin
+                    LIMIT 1
                 """, {"nick": nick, "date": date})
                 row = await cursor.fetchone()
                 if not row:

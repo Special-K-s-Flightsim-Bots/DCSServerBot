@@ -1,0 +1,129 @@
+{% extends "site_base.html" %}
+{#-
+  The public site's replay library — the recordings these servers exported, newest first.
+
+  Every row is a value `pages/site_replays.rows()` composed from `site_reads.replay_recordings`'s
+  answer; no figure here is typed by hand. The four controls are GET parameters on this page's own
+  address, so the list is linkable, works with JavaScript off, and the paging links carry the
+  filter in force. The server and the "my tacviews" narrowing are `seg` links, the same control the
+  carrier board and the standings use; the pilot term and the day range are one form.
+
+  The page draws ONE sentence and no table while the database carries no replay index, and the
+  viewer's own narrowing appears only where the read answered names for their UCIDs — never as a
+  control that would filter to nothing.
+-#}
+{% block title %}{% trans %}Tacview{% endtrans %} — {{ site.branding.title }}{% endblock %}
+{% block content %}
+<div class="stage-area"><div class="in">
+  <div class="phead">
+    <div>
+      <div class="lbl hot">{% trans %}Tacview · recordings{% endtrans %}</div>
+      <h1>{% trans %}Tacview{% endtrans %}</h1>
+      <p class="sub">{% trans %}Every sortie these servers recorded, newest first. Search a pilot's name to find the flights they appear in, or narrow the list by server and by day.{% endtrans %}</p>
+    </div>
+    {% if model.indexed %}
+    <div class="side">
+      <div class="lbl">{% trans %}Recordings{% endtrans %}</div>
+      <div class="big">{{ model.total }}</div>
+    </div>
+    {% endif %}
+  </div>
+</div></div>
+
+<div class="seam"><div class="in"><div class="ticks" aria-hidden="true"></div></div></div>
+
+<main class="in">
+  {% if model.unavailable or not model.indexed %}
+  <section class="sect" style="padding-top:var(--sp-4)">
+    <p class="note">{{ _(model.sentence) }}</p>
+  </section>
+  {% else %}
+  <section class="sect" style="padding-top:var(--sp-4)">
+    <div class="controls">
+      <form class="ctlrows" method="get" action="{{ model.form_action }}" role="search">
+        <div class="ctlrow">
+          <label class="ctl-lbl" for="q">{% trans %}Pilot{% endtrans %}</label>
+          <div class="fieldrow">
+            <input class="field" type="search" id="q" name="q" value="{{ model.pilot }}" placeholder="{% trans %}Callsign, e.g. Viper{% endtrans %}">
+            <button type="submit" class="btn btn-solid">{% trans %}Search{% endtrans %}</button>
+          </div>
+        </div>
+        <div class="ctlrow">
+          <span class="ctl-lbl">{% trans %}Days{% endtrans %}</span>
+          <div class="seg">
+            <input class="field" type="date" name="from" value="{{ model.date_from }}" aria-label="{% trans %}From{% endtrans %}">
+            <input class="field" type="date" name="to" value="{{ model.date_to }}" aria-label="{% trans %}To{% endtrans %}">
+            {% if model.mine %}<input type="hidden" name="mine" value="1">{% endif %}
+            <button type="submit" class="btn">{% trans %}Filter{% endtrans %}</button>
+            <a href="{{ model.clear_href }}">{% trans %}Clear{% endtrans %}</a>
+          </div>
+        </div>
+      </form>
+      <div class="ctlrows" style="margin-top:var(--sp-2)">
+        {% if model.server_filter %}
+        <div class="ctlrow">
+          <span class="ctl-lbl">{% trans %}Server{% endtrans %}</span>
+          <div class="seg">
+            {% for option in model.server_options %}<a href="{{ option.href }}"{% if option.on %} class="on" aria-current="true"{% endif %}>{{ _(option.label) }}</a>{% endfor %}
+          </div>
+        </div>
+        {% endif %}
+        {% if model.mine_available %}
+        <div class="ctlrow">
+          <span class="ctl-lbl">{% trans %}View{% endtrans %}</span>
+          <div class="seg">
+            <a href="{{ model.all_href }}"{% if not model.mine %} class="on" aria-current="true"{% endif %}>{% trans %}All recordings{% endtrans %}</a>
+            <a href="{{ model.mine_href }}"{% if model.mine %} class="on" aria-current="true"{% endif %}>{% trans %}My tacviews{% endtrans %}</a>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="hd"><h2>{% trans %}Recordings{% endtrans %}</h2><span class="meta">{% if model.rows %}{% trans first=model.first, last=model.last, total=model.total %}rows {{ first }} – {{ last }} of {{ total }}{% endtrans %}{% endif %}</span></div>
+      {% if model.rows %}
+      <table class="tbl">
+        <thead><tr>
+          <th>{% trans %}Date{% endtrans %}</th>
+          <th>{% trans %}Recording{% endtrans %}</th>
+          <th class="hide-sm">{% trans %}Server{% endtrans %}</th>
+          <th class="r">{% trans %}Aircraft{% endtrans %}</th>
+          <th class="r">{% trans %}Length{% endtrans %}</th>
+          <th class="r hide-sm">{% trans %}Size{% endtrans %}</th>
+          <th class="r">{% trans %}File{% endtrans %}</th>
+        </tr></thead>
+        <tbody>
+          {% for row in model.rows %}
+          <tr>
+            <td>{{ row.date }}<span class="quiet"> {{ row.time }}</span></td>
+            <td><a class="nm" href="{{ row.href }}">{{ row.title }}</a></td>
+            <td class="hide-sm">{{ row.server }}</td>
+            <td class="r">{{ row.aircraft }}</td>
+            <td class="r">{{ row.length }}</td>
+            <td class="r hide-sm">{{ row.size }}</td>
+            <td class="r"><a class="dl" href="{{ row.download_href }}" download>{% trans %}Download{% endtrans %}</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% elif model.past_end %}
+      <p class="note">{% trans %}This page is empty — the list ends on an earlier page.{% endtrans %} <a href="{{ model.first_href }}">{% trans %}Back to the first page{% endtrans %}</a>.</p>
+      {% else %}
+      <p class="note">{{ _(model.sentence) }}</p>
+      {% endif %}
+    </section>
+
+    {% if model.rows %}
+    <div class="segments" style="margin-top:var(--sp-3)">
+      <div class="seg"><span class="lbl">{% trans %}Page{% endtrans %}</span>
+        {% if model.prev_href %}<a href="{{ model.prev_href }}">← {% trans %}Previous{% endtrans %}</a>{% endif %}
+        <a class="on" aria-current="page">{{ model.page }}</a>
+        {% if model.next_href %}<a href="{{ model.next_href }}">{% trans %}Next{% endtrans %} →</a>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

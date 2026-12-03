@@ -1,0 +1,8 @@
+# config/services/tacview.yaml
+DEFAULT:
+  index:                                  # Scan every instance of this node (remove for none).
+    minutes: 5                            # Minutes between two scans (default: 5).
+DCS.dcs_serverrelease:
+  dcs-01:                                 # Instance name, as in nodes.yaml.
+    index:                                # Omit the key to leave this instance unscanned.
+      minutes: 15

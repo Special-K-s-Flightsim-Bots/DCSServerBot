@@ -1,0 +1,752 @@
+"""The replay index: an export directory scanned into the recording tables, once per node.
+
+One pass lists the export directory, parses only the files that are new or whose size or mtime
+changed, and reconciles the rows: nothing is written for an unchanged file, and rows whose file is
+gone are deleted. ``core.tacview.scan`` is the only parser used, so the aircraft rule is its rule.
+
+The service decides which instances are indexed, from its own configuration, so a stopped instance
+is scanned as well: it never needs a ``Server`` object. The tables belong to the Tacview plugin;
+this service only reads and writes them, and reports once when they are missing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import time
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Mapping, Protocol, Sequence
+
+from core import Service, ServiceRegistry, utils
+from core.const import DEFAULT_TAG
+from core.tacview import scan
+from core.utils.helper import deep_merge
+from discord.ext import tasks
+from services.servicebus import ServiceBus
+
+__all__ = [
+    "AircraftRow",
+    "BackfillRow",
+    "FileInfo",
+    "IndexStore",
+    "RecordingRow",
+    "Root",
+    "SyncResult",
+    "TacviewService",
+    "backfill",
+    "due",
+    "export_path",
+    "instance_settings",
+    "list_directory",
+    "read_recording",
+    "reconcile",
+    "resolve_ucids",
+    "roots",
+    "sync",
+]
+
+#: Minutes between two scans when the instance's ``index`` block carries no ``minutes``.
+DEFAULT_MINUTES = 5
+
+#: Minutes between two ticks. A tick only scans the roots whose interval elapsed.
+TICK_MINUTES = 1.0
+
+#: Seconds a file must be untouched before it is read. A zip archive keeps its directory at the END,
+#: so an export still being written reads as "not a zip file" while its frames are already on disk.
+WRITING_GRACE = 60.0
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class FileInfo:
+    """A recording file on disk, with the two values the index compares to detect a change."""
+
+    path: str  # relative to the export directory, '/' separated
+    size: int
+    mtime: float
+
+
+@dataclass(slots=True)
+class AircraftRow:
+    object_id: int
+    type: str
+    name: str
+    pilot: str
+    group: str
+    created_offset: float
+    deleted_offset: float
+    #: The UCID the pilot name resolved to at the recording's own time. ``None`` when it cannot be
+    #: resolved — an AI name, a nick two UCIDs carried, or a name no table knows.
+    player_ucid: str | None = None
+
+
+@dataclass(slots=True)
+class BackfillRow:
+    """An indexed recording whose aircraft still carry no UCID: what re-resolving it needs.
+
+    The stored pilot names are enough, so the file is never read again for a backfill.
+    """
+
+    recording_id: int
+    reference_time: datetime
+    #: The wall clock the file was written, when the ACMI carried a ``RecordingTime``.
+    recording_time: datetime | None = None
+    names: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class RecordingRow:
+    file: FileInfo
+    title: str | None
+    reference_time: datetime
+    recording_time: datetime | None
+    duration: float
+    data_source: str | None
+    data_recorder: str | None
+    aircraft: list[AircraftRow] = field(default_factory=list)
+
+
+def recorded_at(row: BackfillRow | RecordingRow) -> datetime:
+    """The wall clock of a recording: its ``RecordingTime``, or its ``ReferenceTime`` when the ACMI
+    carried none.
+
+    Reference time is the recording's own time zero, and a mission that ships its own date sets it to
+    that mission's clock. Resolving a pilot name at that moment would look in the wrong era, so every
+    time-based lookup uses this instead.
+    """
+    return row.recording_time or row.reference_time
+
+
+@dataclass(slots=True)
+class SyncResult:
+    scanned: int = 0
+    written: int = 0
+    removed: int = 0
+    failed: int = 0
+
+
+@dataclass(slots=True)
+class Root:
+    """One export directory to scan, and the interval that applies to it."""
+
+    path: str
+    #: The instance that owns the directory, ``None`` when several instances share it.
+    server_name: str | None
+    minutes: int
+
+
+class Store(Protocol):
+    """The SQL calls the index needs, so a pass can run against a stub.
+
+    Every call is scoped by the export directory the pass scanned: one node can serve several
+    instances, each with its own directory.
+    """
+
+    async def known(self, node_name: str, root: str) -> dict[str, tuple[int, float]]: ...
+
+    async def put(self, node_name: str, root: str, server_name: str | None,
+                  row: RecordingRow) -> None: ...
+
+    async def forget(self, node_name: str, root: str, paths: Sequence[str]) -> None: ...
+
+    async def ucids_available(self) -> bool: ...
+
+    async def resolve(self, at: datetime, names: Sequence[str]) -> dict[str, str]: ...
+
+    async def unresolved(self, node_name: str, root: str,
+                         skip: Sequence[str] = ()) -> list[BackfillRow]: ...
+
+    async def attach(self, recording_id: int, ucids: Mapping[str, str]) -> None: ...
+
+
+#: A pilot name at a moment T: ``players_hist`` keeps the OLD name with ``time = last_seen``, so the
+#: name in force at T is the earliest hist row of that UCID at or after T; a UCID with no such row
+#: is still on ``players``. A hist row with no time carries nothing to compare and is skipped.
+_RESOLVE_SQL = """
+WITH changed AS (
+  SELECT DISTINCT ON (ucid) ucid, name FROM players_hist
+  WHERE time IS NOT NULL AND time >= %(t)s ORDER BY ucid, time),
+stable AS (
+  SELECT p.ucid, p.name FROM players p
+  WHERE NOT EXISTS (SELECT 1 FROM players_hist h
+                    WHERE h.ucid = p.ucid AND h.time IS NOT NULL AND h.time >= %(t)s))
+SELECT ucid, name FROM (SELECT * FROM changed UNION ALL SELECT * FROM stable) x
+WHERE x.name = ANY(%(names)s)
+"""
+
+#: The recordings of this root whose aircraft were indexed before UCIDs existed.
+_UNRESOLVED_SQL = """
+SELECT r.id, r.reference_time, r.recording_time, a.pilot
+  FROM tacview_aircraft a
+  JOIN tacview_recordings r ON r.id = a.recording_id
+ WHERE r.node_name = %s AND r.root = %s
+   AND a.player_ucid IS NULL AND a.pilot <> ''
+   AND r.path <> ALL(%s)
+ ORDER BY r.id, a.pilot
+"""
+
+#: The player tables belong to the mission plugin: an installation without it has neither, and a
+#: statement naming them would fail there. Probed so the pass can skip resolution instead.
+_PLAYERS_SQL = "SELECT to_regclass('players'), to_regclass('players_hist')"
+
+#: The column probe: an agent whose database has not been migrated yet has no place to write a UCID.
+_UCID_COLUMN_SQL = """
+SELECT 1 FROM information_schema.columns
+ WHERE table_name = 'tacview_aircraft' AND column_name = 'player_ucid'
+"""
+
+
+class IndexStore:
+    """``Store`` over a psycopg async connection."""
+
+    def __init__(self, conn):
+        self._conn = conn
+        #: Whether ``players``/``players_hist`` exist, ``None`` until the first resolution of the
+        #: pass probes them. A store lives one pass, so a plugin installed later is found next pass.
+        self._players_ready: bool | None = None
+
+    async def known(self, node_name: str, root: str) -> dict[str, tuple[int, float]]:
+        cursor = await self._conn.execute(
+            "SELECT path, size, mtime FROM tacview_recordings WHERE node_name = %s AND root = %s",
+            (node_name, root))
+        return {row[0]: (row[1], row[2]) for row in await cursor.fetchall()}
+
+    async def put(self, node_name: str, root: str, server_name: str | None,
+                  row: RecordingRow) -> None:
+        # A directory shared by two instances stays one set of rows: the key is the file, and
+        # server_name is NULL for such a directory (the ``roots()`` rule), never an instance name.
+        cursor = await self._conn.execute("""
+            INSERT INTO tacview_recordings AS r
+                (node_name, server_name, root, path, size, mtime, title, reference_time,
+                 recording_time, duration, data_source, data_recorder)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (node_name, root, path) DO UPDATE SET
+                server_name = EXCLUDED.server_name, size = EXCLUDED.size, mtime = EXCLUDED.mtime,
+                title = EXCLUDED.title, reference_time = EXCLUDED.reference_time,
+                recording_time = EXCLUDED.recording_time, duration = EXCLUDED.duration,
+                data_source = EXCLUDED.data_source, data_recorder = EXCLUDED.data_recorder,
+                indexed_at = (NOW() AT TIME ZONE 'utc')
+            RETURNING id
+        """, (node_name, server_name, root, row.file.path, row.file.size, row.file.mtime,
+              row.title, row.reference_time, row.recording_time, row.duration, row.data_source,
+              row.data_recorder))
+        recording_id = (await cursor.fetchone())[0]
+        await self._conn.execute("DELETE FROM tacview_aircraft WHERE recording_id = %s",
+                                 (recording_id,))
+        if row.aircraft:
+            # executemany lives on the CURSOR, not on the connection
+            async with self._conn.cursor() as cursor:
+                await cursor.executemany("""
+                    INSERT INTO tacview_aircraft
+                        (recording_id, object_id, type, name, pilot, player_ucid, group_name,
+                         created_offset, deleted_offset)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """, [(recording_id, a.object_id, a.type, a.name, a.pilot, a.player_ucid, a.group,
+                       a.created_offset, a.deleted_offset) for a in row.aircraft])
+
+    async def forget(self, node_name: str, root: str, paths: Sequence[str]) -> None:
+        await self._conn.execute(
+            "DELETE FROM tacview_recordings WHERE node_name = %s AND root = %s AND path = ANY(%s)",
+            (node_name, root, list(paths)))
+
+    async def ucids_available(self) -> bool:
+        cursor = await self._conn.execute(_UCID_COLUMN_SQL)
+        return await cursor.fetchone() is not None
+
+    async def resolve(self, at: datetime, names: Sequence[str]) -> dict[str, str]:
+        if not names:
+            return {}
+        if not await self._players_present():
+            # the same answer as a name no table knows: the recording still indexes, its aircraft
+            # keep an empty UCID
+            return {}
+        cursor = await self._conn.execute(_RESOLVE_SQL, {"t": at, "names": list(names)})
+        carried: dict[str, set[str]] = {}
+        for ucid, name in await cursor.fetchall():
+            if ucid and name:
+                carried.setdefault(name, set()).add(ucid)
+        # a name more than one UCID carried resolves to nothing: a wrong UCID is worse than none
+        return {name: next(iter(ucids)) for name, ucids in carried.items() if len(ucids) == 1}
+
+    async def _players_present(self) -> bool:
+        """Whether the mission plugin's player tables exist. Probed once per store, so one pass
+        asks once; a missing table answers exactly like a name no table knows."""
+        if self._players_ready is None:
+            cursor = await self._conn.execute(_PLAYERS_SQL)
+            row = await cursor.fetchone()
+            self._players_ready = bool(row and row[0] and row[1])
+            if not self._players_ready:
+                _note_missing_players()
+        return self._players_ready
+
+    async def unresolved(self, node_name: str, root: str,
+                         skip: Sequence[str] = ()) -> list[BackfillRow]:
+        cursor = await self._conn.execute(_UNRESOLVED_SQL, (node_name, root, list(skip)))
+        rows: dict[int, BackfillRow] = {}
+        for recording_id, reference_time, recording_time, pilot in await cursor.fetchall():
+            entry = rows.get(recording_id)
+            if entry is None:
+                entry = rows[recording_id] = BackfillRow(recording_id=recording_id,
+                                                         reference_time=reference_time,
+                                                         recording_time=recording_time)
+            if pilot not in entry.names:
+                entry.names.append(pilot)
+        return list(rows.values())
+
+    async def attach(self, recording_id: int, ucids: Mapping[str, str]) -> None:
+        # only the rows that still carry no UCID: a resolved row is never rewritten
+        if not ucids:
+            return
+        async with self._conn.cursor() as cursor:
+            await cursor.executemany("""
+                UPDATE tacview_aircraft SET player_ucid = %s
+                 WHERE recording_id = %s AND player_ucid IS NULL AND pilot = %s
+            """, [(ucid, recording_id, name) for name, ucid in ucids.items()])
+
+
+# --------------------------------------------------------------------------- #
+# Directory scan
+
+
+def list_directory(root: str | Path) -> list[FileInfo]:
+    """Every non-empty ``*.acmi`` below ``root`` — ``*.zip.acmi`` included — sorted by path."""
+    base = Path(root)
+    if not base.is_dir():
+        return []
+    found: list[FileInfo] = []
+    for dirpath, _dirnames, filenames in os.walk(base):
+        for name in filenames:
+            if not name.lower().endswith(".acmi"):
+                continue
+            full = os.path.join(dirpath, name)
+            try:
+                stat = os.stat(full)
+            except OSError:
+                continue
+            if stat.st_size == 0:
+                continue
+            relative = os.path.relpath(full, base).replace(os.sep, "/")
+            found.append(FileInfo(path=relative, size=stat.st_size, mtime=stat.st_mtime))
+    found.sort(key=lambda info: info.path)
+    return found
+
+
+def zero_byte_recordings(root: str | Path) -> list[str]:
+    """``*.acmi`` files of size 0 below ``root``: a name the recorder has created and not written to.
+
+    ``list_directory`` drops them, because a file that holds nothing cannot be indexed — which made
+    a directory full of them look exactly like a directory the index never visited.
+    """
+    base = Path(root)
+    if not base.is_dir():
+        return []
+    empty: list[str] = []
+    for dirpath, _dirnames, filenames in os.walk(base):
+        for name in filenames:
+            if not name.lower().endswith(".acmi"):
+                continue
+            full = os.path.join(dirpath, name)
+            try:
+                if os.stat(full).st_size == 0:
+                    empty.append(os.path.relpath(full, base).replace(os.sep, "/"))
+            except OSError:
+                continue
+    empty.sort()
+    return empty
+
+
+def _time(properties: Mapping[str, str], key: str) -> datetime | None:
+    value = properties.get(key)
+    if not value:
+        return None
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1]
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def read_recording(info: FileInfo, root: str | Path) -> RecordingRow:
+    """Parse one file into its row, using ``scan()`` for header, tracks and frame span."""
+    recording = scan(Path(root) / info.path)
+    header = recording.header
+    return RecordingRow(
+        file=info,
+        title=header.properties.get("Title"),
+        reference_time=header.reference_time,
+        recording_time=_time(header.properties, "RecordingTime"),
+        duration=recording.duration,
+        data_source=header.properties.get("DataSource"),
+        data_recorder=header.properties.get("DataRecorder"),
+        aircraft=[AircraftRow(object_id=track.id, type=track.types, name=track.name,
+                              pilot=track.pilot, group=track.group,
+                              created_offset=track.created_offset,
+                              deleted_offset=track.deleted_offset)
+                  for track in recording.tracks],
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Scanning and reconciliation
+
+
+async def reconcile(store: Store, node_name: str, root: str, server_name: str | None,
+                    present: Sequence[FileInfo], rows: Sequence[RecordingRow],
+                    known: Mapping[str, tuple[int, float]]) -> SyncResult:
+    """Write ``rows`` and delete the recordings of files that are no longer in ``present``.
+
+    Only the rows of ``root`` are in scope: another instance's export directory on the same node
+    keeps its own recordings.
+    """
+    result = SyncResult()
+    present_paths = {info.path for info in present}
+    retired = [path for path in known if path not in present_paths]
+    if retired:
+        await store.forget(node_name, root, retired)
+        result.removed = len(retired)
+    for row in rows:
+        await store.put(node_name, root, server_name, row)
+        result.written += 1
+    return result
+
+
+#: Whether the missing-column warning was already logged. One warning per process, not per pass.
+_ucids_missing_logged = False
+
+
+def _warn_missing_ucids() -> None:
+    global _ucids_missing_logged
+    if _ucids_missing_logged:
+        return
+    _ucids_missing_logged = True
+    log.warning("Tacview index: tacview_aircraft carries no player_ucid column (the Tacview plugin "
+                "migrates it). The pilot name is indexed; the UCID is left empty.")
+
+
+#: Whether the absent player tables were already reported. One line per process, not per pass.
+_players_missing_logged = False
+
+
+def _note_missing_players() -> None:
+    global _players_missing_logged
+    if _players_missing_logged:
+        return
+    _players_missing_logged = True
+    log.info("Tacview index: no players/players_hist tables (the mission plugin owns them). "
+             "Pilot names are indexed; the UCID is left empty until those tables exist.")
+
+
+async def resolve_ucids(store: Store, row: RecordingRow) -> dict[str, str]:
+    """The name→ucid map of one recording, resolved at the moment it was recorded.
+
+    All the distinct names of one recording travel in a single statement. A name the answer leaves
+    out — unknown, or carried by more than one UCID — stays ``None`` on the aircraft row.
+    """
+    names = sorted({aircraft.pilot for aircraft in row.aircraft if aircraft.pilot})
+    if not names:
+        return {}
+    return await store.resolve(recorded_at(row), names)
+
+
+async def backfill(store: Store, node_name: str, root: str,
+                   skip: Sequence[str] = ()) -> int:
+    """Re-resolve the aircraft of already indexed recordings, without reading a file again.
+
+    Only rows whose ``player_ucid`` is still NULL are picked and only those are written, so a second
+    pass over the same tree resolves nothing a first one already did. Returns how many recordings
+    were written.
+    """
+    written = 0
+    for entry in await store.unresolved(node_name, root, skip):
+        ucids = await store.resolve(recorded_at(entry), entry.names)
+        if not ucids:
+            continue
+        await store.attach(entry.recording_id, ucids)
+        written += 1
+    return written
+
+
+async def sync(store: Store, root: str | Path, *, node_name: str, server_name: str | None,
+               read: Callable[[FileInfo, str | Path], RecordingRow] = read_recording,
+               unreadable: dict[tuple[str, str], tuple[int, float]] | None = None,
+               now: float | None = None) -> SyncResult:
+    """One pass: list, parse the new or changed files, reconcile, and report what it did.
+
+    ``root`` is recorded with every row, so rows of two export directories on one node stay apart.
+    The pilot names of each parsed recording are resolved to UCIDs before it is written, and the
+    recordings already indexed without one are re-resolved from their stored names.
+
+    ``unreadable`` remembers a file that could not be read by its ``(size, mtime)``, so a broken export
+    is reported once and skipped until it changes instead of warning on every pass.
+    """
+    directory = Path(os.path.abspath(os.fspath(root)))
+    if not directory.is_dir():
+        # a missing export directory is not an empty one: keep the index rather than prune it
+        log.warning(f"Tacview export directory {directory} is not available, index left untouched.")
+        return SyncResult()
+    root = str(directory)
+    seen = {} if unreadable is None else unreadable
+    moment = time.time() if now is None else now
+    present = list_directory(root)
+    known = await store.known(node_name, root)
+    rows: list[RecordingRow] = []
+    failed = 0
+    for info in present:
+        if known.get(info.path) == (info.size, info.mtime):
+            continue
+        if seen.get((root, info.path)) == (info.size, info.mtime):
+            continue
+        try:
+            row = await asyncio.to_thread(read, info, root)
+        except Exception as ex:
+            failed += 1
+            first = (root, info.path) not in seen
+            seen[(root, info.path)] = (info.size, info.mtime)
+            if moment - info.mtime < WRITING_GRACE:
+                # an export the recorder has not finished: it is retried as soon as the file changes.
+                # The FIRST failure is reported, though — a file that never becomes readable while it
+                # is being written looks exactly like an index that is not running at all.
+                if first:
+                    log.warning(f"Tacview recording {info.path} cannot be read yet: {ex}")
+                else:
+                    log.debug(f"Tacview recording {info.path} is not readable yet: {ex}")
+            else:
+                log.warning(f"Skipped Tacview recording {info.path}: {ex}")
+            continue
+        seen.pop((root, info.path), None)
+        rows.append(row)
+    if await store.ucids_available():
+        # the files rewritten this pass are parsed again, so backfill skips them
+        await backfill(store, node_name, root, [row.file.path for row in rows])
+        for row in rows:
+            ucids = await resolve_ucids(store, row)
+            for aircraft in row.aircraft:
+                aircraft.player_ucid = ucids.get(aircraft.pilot)
+    else:
+        _warn_missing_ucids()
+    result = await reconcile(store, node_name, root, server_name, present, rows, known)
+    result.scanned = len(present)
+    result.failed = failed
+    return result
+
+
+# --------------------------------------------------------------------------- #
+# Configuration
+
+
+def export_path(node_locals: Mapping[str, Any], instance_locals: Mapping[str, Any],
+                default: str | None = None) -> str:
+    """The Tacview export directory: instance override, node default, installation default."""
+    config = (dict(node_locals.get("extensions", {}).get("Tacview", {})) |
+              dict(instance_locals.get("extensions", {}).get("Tacview", {})))
+    if "tacviewExportPath" in config:
+        return config["tacviewExportPath"]
+    if default is not None:
+        return default
+    from extensions.tacview import TACVIEW_DEFAULT_DIR
+    return TACVIEW_DEFAULT_DIR
+
+
+def instance_settings(config: Mapping[str, Any], node_name: str,
+                      instance_name: str) -> dict:
+    """One instance's effective service settings: ``DEFAULT`` under this node's block.
+
+    Read from the service's own document, never through ``get_config(server)``: the instance may be
+    stopped, and then there is no ``Server`` to hand over. Merged the way ``get_config`` merges it,
+    so a ``DEFAULT`` block reaches an instance that has no block of its own.
+    """
+    node_block = config.get(node_name, config)
+    specific = node_block.get(instance_name) if isinstance(node_block, Mapping) else None
+    if not isinstance(specific, Mapping):
+        specific = {}
+    default = config.get(DEFAULT_TAG) or {}
+    return dict(deep_merge(dict(default), dict(specific)))
+
+
+def _minutes(settings: Mapping[str, Any]) -> int:
+    block = settings["index"] if isinstance(settings["index"], Mapping) else {}
+    minutes = block.get("minutes", DEFAULT_MINUTES)
+    try:
+        return max(1, int(minutes))
+    except (TypeError, ValueError):
+        return DEFAULT_MINUTES
+
+
+def roots(config: Mapping[str, Any], node_name: str, node_locals: Mapping[str, Any],
+          instances: Mapping[str, Any]) -> list[Root]:
+    """Every distinct export directory this node indexes, with the interval that applies to it.
+
+    An instance is indexed when its block carries ``index`` and its export directory resolves. Two
+    instances naming the same directory share one scan: the shortest interval wins, and the rows are
+    named after an instance only when exactly one owns the directory.
+    """
+    owners: dict[str, list[tuple[str, int]]] = {}
+    for name in sorted(instances):
+        settings = instance_settings(config, node_name, name)
+        if "index" not in settings:
+            continue
+        instance = instances[name]
+        path = export_path(node_locals, getattr(instance, "locals", None) or {})
+        if not path or not path.strip():
+            continue
+        resolved = str(Path(os.path.abspath(os.path.expandvars(path))))
+        owners.setdefault(resolved, []).append((name, _minutes(settings)))
+    return [
+        Root(path=path,
+             server_name=names[0][0] if len(names) == 1 else None,
+             minutes=min(minutes for _, minutes in names))
+        for path, names in sorted(owners.items())
+    ]
+
+
+def due(configured: Sequence[Root], next_due: Mapping[str, float], now: float) -> list[Root]:
+    """The roots whose interval elapsed. A root never seen before is due at once."""
+    return [root for root in configured if next_due.get(root.path, 0.0) <= now]
+
+
+# --------------------------------------------------------------------------- #
+# The service
+
+
+@ServiceRegistry.register(depends_on=[ServiceBus])
+class TacviewService(Service):
+
+    def __init__(self, node):
+        super().__init__(node=node, name="Tacview")
+        #: ``{root: monotonic deadline}`` — the interval of each directory is kept per root.
+        self._next_due: dict[str, float] = {}
+        #: ``{(root, path): (size, mtime)}`` of a file that could not be read: skipped, silently, until
+        #: the file changes. Without it a permanently broken export is warned about on every pass.
+        self._unreadable: dict[tuple[str, str], tuple[int, float]] = {}
+        self._tables_ready = False
+        self._tables_logged = False
+        #: Whether the "nothing to scan" warning was already logged: once, not every minute.
+        self._empty_logged = False
+        #: Directories already reported empty, so the line appears once and not on every pass.
+        self._empty_roots: set[str] = set()
+        #: Directories already seen by a pass, for the one "first pass" line per start.
+        self._first_seen: set[str] = set()
+
+    async def start(self, *args, **kwargs):
+        await super().start()
+        self._report_roots()
+        utils.safe_start(self.schedule)
+
+    def _report_roots(self) -> None:
+        """Name every directory this service will scan, or say that it will scan none.
+
+        An instance without an ``index`` block is skipped by design, and a service that scans
+        nothing looks exactly like an index that has stopped working: nothing is written and no
+        line appears anywhere.
+        """
+        configured = roots(self.locals, self.node.name, self.node.locals, self.node.instances)
+        if not configured:
+            self.log.warning("Tacview index: no export directory to scan - an instance in "
+                             "services/tacview.yaml needs an 'index' block. Nothing is indexed.")
+            return
+        for root in configured:
+            self.log.info(f"Tacview index: scanning {root.path} every {root.minutes} minute(s)")
+
+    async def stop(self, *args, **kwargs):
+        await utils.safe_cancel(self.schedule)
+        await super().stop()
+
+    @tasks.loop(minutes=TICK_MINUTES)
+    async def schedule(self):
+        await self.tick()
+
+    async def tick(self) -> None:
+        """One scheduler pass. Never raises: a raising task loop stops for good."""
+        if not self.locals:
+            return
+        try:
+            configured = roots(self.locals, self.node.name, self.node.locals, self.node.instances)
+            if not configured:
+                if not self._empty_logged:
+                    self._empty_logged = True
+                    self.log.warning("Tacview index: nothing to scan - no instance in "
+                                     "services/tacview.yaml carries an 'index' block.")
+                return
+            self._empty_logged = False
+            now = time.monotonic()
+            # a directory no instance names any more keeps no deadline
+            configured_paths = {root.path for root in configured}
+            self._next_due = {path: stamp for path, stamp in self._next_due.items()
+                              if path in configured_paths}
+            for root in due(configured, self._next_due, now):
+                # the deadline is set before the pass, so a directory that failed waits its own
+                # interval instead of being retried on every tick
+                self._next_due[root.path] = now + root.minutes * 60
+                try:
+                    await self.scan(root)
+                except Exception:
+                    log.exception(f"Tacview index for {root.path} failed.")
+        except Exception:
+            log.exception("Tacview index tick failed; the next tick runs as scheduled.")
+
+    async def scan(self, root: Root) -> SyncResult:
+        try:
+            if not await self._tables_present():
+                if not self._tables_logged:
+                    self._tables_logged = True
+                    log.warning("Tacview index tables are missing: the Tacview plugin creates "
+                                "them. Indexing is skipped until they exist.")
+                return SyncResult()
+            async with self.apool.connection() as conn:
+                first = root.path not in self._first_seen
+                empty = zero_byte_recordings(root.path) if first else []
+                result = await sync(IndexStore(conn), root.path, node_name=self.node.name,
+                                    server_name=root.server_name, unreadable=self._unreadable)
+            self._report(root, result, empty)
+        except Exception:
+            # A failed pass may be a dropped connection or a table that is gone: probe again next
+            # tick instead of trusting the cached answer.
+            self._tables_ready = False
+            log.exception(f"Tacview index for {root.path} failed.")
+            return SyncResult()
+        return result
+
+    def _report(self, root: Root, result: SyncResult, empty: Sequence[str] = ()) -> None:
+        """Say what a pass did.
+
+        Nothing but real activity reaches INFO: a pass that changed nothing, a directory that holds
+        nothing and a file the recorder has only named are all DEBUG, so the log stays readable while
+        the detail is still available when it is asked for.
+        """
+        if root.path not in self._first_seen:
+            self._first_seen.add(root.path)
+            if result.scanned:
+                detail = f"{result.scanned} recording(s)"
+                if empty:
+                    detail += f", {len(empty)} of them 0 bytes"
+                log.debug(f"Tacview index: first pass over {root.path}: {detail}.")
+            for name in empty:
+                log.debug(f"Tacview index: {name} is 0 bytes - the recorder has created the file "
+                          f"and written nothing to it yet.")
+        if result.written or result.removed:
+            log.info(f"Tacview index for {root.path}: {result.written} written, "
+                     f"{result.removed} removed, {result.failed} failed.")
+        elif result.failed:
+            log.debug(f"Tacview index for {root.path}: {result.failed} file(s) could not be read.")
+        elif result.scanned == 0 and root.path not in self._empty_roots:
+            self._empty_roots.add(root.path)
+            log.debug(f"Tacview index: no *.acmi recording under {root.path} - nothing to index.")
+
+    async def _tables_present(self) -> bool:
+        """Whether the plugin's tables exist. Probed again every tick while they do not, and after a
+        failed pass, so a table that disappeared is noticed instead of cached as present."""
+        if self._tables_ready:
+            return True
+        async with self.apool.connection() as conn:
+            cursor = await conn.execute(
+                "SELECT to_regclass('tacview_recordings'), to_regclass('tacview_aircraft')")
+            row = await cursor.fetchone()
+        self._tables_ready = bool(row and row[0] and row[1])
+        return self._tables_ready

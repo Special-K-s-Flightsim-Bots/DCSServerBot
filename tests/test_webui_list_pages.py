@@ -286,6 +286,10 @@ def test_the_four_pages_and_the_dashboard_render_one_table_component():
                              "day, tiles inside the cells), outside the console's shell",
         "site_carrier_record.html": "the public site's pilot carrier record — outside the console's "
                                     "shell and stylesheet",
+        "site_replays.html": "the public site's replay library — outside the console's shell and "
+                             "stylesheet",
+        "site_replays_record.html": "the public site's one-recording page — outside the console's "
+                                    "shell and stylesheet",
     }
     elsewhere = [path.name for path in sorted(TEMPLATES.glob("*.html"))
                  if path.name != "_table.html" and "<thead" in path.read_text(encoding="utf-8")]

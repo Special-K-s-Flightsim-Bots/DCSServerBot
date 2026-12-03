@@ -192,7 +192,7 @@ SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 #: A page that joins the site adds its id HERE: an id this list does not carry is refused, so a
 #: typo cannot render a nav entry that leads nowhere.
 NAV_PAGE_IDS: tuple[str, ...] = ("overview", "leaderboard", "carrier", "players", "squadrons",
-                                 "servers")
+                                 "servers", "replays")
 
 #: The page ids a site must TURN ON are GONE: every page a site serves is a row in its menu, so the
 #: menu tick is the only control (``nav``). A ``pages:`` map left in an older file is accepted and
@@ -236,7 +236,7 @@ DEFAULT_METRICS: tuple[str, ...] = LEADERBOARD_METRICS
 #: entry is opt-in. A site that names no ``nav`` offers the rest, so a new site starts on the pages
 #: every community has and each optional entry is one tick in the console — the SAME tick that
 #: decides whether the page is served, because a page exists only where its bar entry does.
-OPTIONAL_NAV_IDS: tuple[str, ...] = ("carrier", "squadrons")
+OPTIONAL_NAV_IDS: tuple[str, ...] = ("carrier", "squadrons", "replays")
 
 DEFAULT_NAV: tuple[str, ...] = tuple(ident for ident in NAV_PAGE_IDS
                                      if ident not in OPTIONAL_NAV_IDS)

@@ -1,0 +1,41 @@
+schema;instance_schema:
+  type: map
+  func: is_node
+  nullable: false
+  desc: Applies to one instance only.
+  mapping:
+    regex;(.+):
+      include: 'element_schema'
+
+schema;element_schema:
+  type: map
+  func: is_element
+  nullable: false
+  desc: Applies to every instance.
+  mapping:
+    index:
+      type: map
+      nullable: false
+      desc: Replay index. Scans the Tacview export directory of this instance into the database,
+        so a web page can list the recordings. Without this key the scan does not run.
+      example: |
+        minutes: 5
+      mapping:
+        minutes:
+          type: int
+          range: {min: 1}
+          nullable: false
+          desc: Minutes between two scans of the export directory.
+          example: "5"
+
+type: map
+func: check_main_structure
+nullable: false
+mapping:
+  DEFAULT:
+    include: 'element_schema'
+  regex;(.+):
+    type: any
+    func: any_of
+    nullable: false
+    enum: ['element_schema', 'instance_schema']

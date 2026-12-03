@@ -143,6 +143,8 @@ NAV_PATHS: dict[str, str] = {
     # the carrier board; the trap sheet route and one pilot's record live below this prefix
     "carrier": "/carrier",
     "players": "/players",
+    # the replay library; one recording and its download live below this prefix
+    "replays": "/replays",
 }
 
 #: nav page id -> the English msgid its entry renders (translated at render through the request's
@@ -154,12 +156,13 @@ NAV_LABELS: dict[str, str] = {
     "servers": i18n._("Servers"),
     "carrier": i18n._("Carrier"),
     "players": i18n._("Pilots"),
+    "replays": i18n._("Tacview"),
 }
 
 #: the nav page ids whose page THIS build serves. An id absent here is not offered, whatever the
 #: site's ``nav:`` list says.
 SERVED_NAV_IDS: tuple[str, ...] = ("overview", "leaderboard", "carrier", "players", "squadrons",
-                                   "servers")
+                                   "servers", "replays")
 
 #: the path (inside the site) of the squadron list — the ``squadrons`` nav entry's own address, and
 #: the prefix the per-squadron page appends the ``squadrons.id`` primary key to.
@@ -186,17 +189,41 @@ DETAIL_PATHS: tuple[str, ...] = (
     f"{SQUADRON_PATH}/{{squadron_id}}",
     f"{SQUADRON_PATH}/{{squadron_id}}/apply",
     f"{SQUADRON_PATH}/{{squadron_id}}/manage",
+    f"{NAV_PATHS['replays']}/{{recording_id}}",
+    f"{NAV_PATHS['replays']}/{{recording_id}}/download",
 )
 
 
-def detail_urls(ucid: str = "u-somebody", trap_id: str = "1",
-                squadron_id: str = "u-somebody") -> tuple[str, ...]:
+def detail_urls(ucid: str = "u-somebody", trap_id: str = "1", squadron_id: str = "u-somebody",
+                recording_id: str = "1") -> tuple[str, ...]:
     """Every :data:`DETAIL_PATHS` address with the sample segment its route accepts.
 
-    ``trap_id`` is an ``int`` on the route, so it takes a number where the others take a UCID.
+    ``trap_id`` is an ``int`` on the route, so it takes a number where the others take a UCID;
+    ``recording_id`` is the replay library's own integer.
     """
-    return tuple(path.format(ucid=ucid, trap_id=trap_id, squadron_id=squadron_id)
+    return tuple(path.format(ucid=ucid, trap_id=trap_id, squadron_id=squadron_id,
+                             recording_id=recording_id)
                  for path in DETAIL_PATHS)
+
+#: the path (inside the site) of the replay library — the ``replays`` nav entry's own address, and
+#: the prefix one recording's page and its download hang below.
+REPLAYS_PATH: str = NAV_PATHS["replays"]
+
+
+def recording_url(site: Any, recording_id: Any) -> str:
+    """The address of one recording's page, or ``''`` for an id that is not an integer."""
+    try:
+        return site_url(site, f"{REPLAYS_PATH}/{int(recording_id)}")
+    except (TypeError, ValueError):
+        return ""
+
+
+def recording_download_url(site: Any, recording_id: Any) -> str:
+    """The address of one recording's file, or ``''`` for an id that is not an integer."""
+    try:
+        return site_url(site, f"{REPLAYS_PATH}/{int(recording_id)}/download")
+    except (TypeError, ValueError):
+        return ""
 
 #: the path (inside the site) of one pilot's profile; its UCID is appended as one path segment.
 PLAYER_PATH = "/player"
@@ -782,6 +809,28 @@ def pool() -> Any:
         return None
 
 
+def node(name: Any) -> Any:
+    """The node object that carries *name*, or ``None`` when this process cannot reach it.
+
+    The site's own seam, beside :func:`pool`: a public page reads the cluster's node registry from
+    the bus directly, because the console's scoped source is the CONSOLE's view of it and a public
+    page carries no scope. ``None`` answers a name this cluster does not know, an unknown or
+    offline node, and a process with no bus yet.
+    """
+    try:
+        from core.services.registry import ServiceRegistry
+        from services.servicebus import ServiceBus
+
+        registry = getattr(ServiceRegistry.get(ServiceBus), "node", None)
+    except Exception:  # noqa: BLE001 - no bus yet is an unreachable node, not an error
+        return None
+    if registry is None:
+        return None
+    found = dict(getattr(registry, "all_nodes", None) or {})
+    found.setdefault(str(getattr(registry, "name", "")), registry)
+    return found.get(str(name or ""))
+
+
 def render_site_page(request: Request, site: Any, template: str, *, active: str = "",
                      resolved: Any = None, search_value: str = "", status_code: int = 200,
                      who: Any = ..., demo: bool = False, inline_sheet: bool = False,
@@ -881,10 +930,10 @@ def page_modules() -> tuple[Any, ...]:
     """
     from .pages import (site_carrier, site_leaderboard, site_me, site_overview, site_player,
                         site_players)
-    from .pages import site_servers, site_squads
+    from .pages import site_replays, site_servers, site_squads
 
     return (site_overview, site_leaderboard, site_squads, site_carrier, site_servers, site_player,
-            site_players, site_me)
+            site_players, site_me, site_replays)
 
 
 #: the template the preview route renders: ``site_base.html``'s shell with the overview's hero for
@@ -1335,7 +1384,7 @@ def _build_router(catalog) -> tuple[APIRouter, dict[str, str]] | None:
     """
     if not catalog:
         return None
-    from .pages import site_carrier, site_me, site_players, site_servers, site_squads
+    from .pages import site_carrier, site_me, site_players, site_replays, site_servers, site_squads
 
     modules = page_modules()
     router = APIRouter()
@@ -1368,6 +1417,11 @@ def _build_router(catalog) -> tuple[APIRouter, dict[str, str]] | None:
             # request it will not serve, and the sheet route refuses before it reads any bytes
             capabilities[site_carrier.detail_route(router, site)] = permissions.PUBLIC
             capabilities[site_carrier.sheet_route(router, site)] = permissions.PUBLIC
+            # the replay library's two detail addresses: one recording and its file, declared
+            # ``public`` exactly like the list that links them — each answers the site's not-found
+            # page for a request it will not serve, and the file route refuses before it reads bytes
+            capabilities[site_replays.detail_route(router, site)] = permissions.PUBLIC
+            capabilities[site_replays.download_route(router, site)] = permissions.PUBLIC
             # the fleet's live cells: the JSON the list page polls, declared ``public`` exactly like
             # the page whose figures it republishes
             live_path = site_servers.live_route(router, site)

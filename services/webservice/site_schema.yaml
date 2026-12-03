@@ -200,10 +200,10 @@ mapping:
                 desc: Render the site in the light palette.
                 example: "false"
           # The pages the site offers in its navigation, in order. Default: every page id the
-          # site vocabulary offers unasked (overview, leaderboard, players, servers) — carrier
-          # and squadrons are optional entries that appear only where they are named, and a
-          # switched-on page (pages.carrier) brings its own entry. An unknown id is refused at
-          # startup, and a single string is refused too — it would iterate as characters.
+          # site vocabulary offers unasked (overview, leaderboard, players, servers) — carrier,
+          # squadrons and replays are optional entries that appear only where they are named, and
+          # a served page brings its own entry. An unknown id is refused at startup, and a single
+          # string is refused too — it would iterate as characters.
           nav:
             type: seq
             nullable: true

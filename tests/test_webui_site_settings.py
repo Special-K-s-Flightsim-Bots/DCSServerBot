@@ -1442,8 +1442,8 @@ def test_a_hidden_id_is_drawn_after_the_shown_ones_in_vocabulary_order():
     """PIN 5: the sequence holds the SHOWN ids, so a hidden one has no stored position."""
     rows = site_page.list_rows(("players", "overview"), sites.NAV_PAGE_IDS, {})
     assert [row["id"] for row in rows] == ["players", "overview", "leaderboard", "carrier",
-                                           "squadrons", "servers"]
-    assert [row["on"] for row in rows] == [True, True, False, False, False, False]
+                                           "squadrons", "servers", "replays"]
+    assert [row["on"] for row in rows] == [True, True, False, False, False, False, False]
     duplicates = site_page.list_rows(("players", "players"), sites.NAV_PAGE_IDS, {})
     assert [row["id"] for row in duplicates].count("players") == 1, (
         "a repeated id is drawn twice")
@@ -1622,7 +1622,7 @@ async def test_the_nav_editor_offers_servers_and_the_tick_moves_the_public_menu(
         unticked = await _public_menu(config_dir)
         assert unticked == [("Overview", "/"), ("Leaderboard", "/rankings"),
                             ("Pilots", "/players"), ("Carrier", "/carrier"),
-                            ("Squadrons", "/squads")], (
+                            ("Squadrons", "/squads"), ("Tacview", "/replays")], (
             f"the menu still offers the entry the card unticked: {unticked}")
 
         html = await open_page(http)
@@ -1637,7 +1637,8 @@ async def test_the_nav_editor_offers_servers_and_the_tick_moves_the_public_menu(
     assert back[0] == "overview" and back[-1] == SERVERS_ID, back
     menu = await _public_menu(config_dir)
     assert menu == [("Overview", "/"), ("Leaderboard", "/rankings"), ("Pilots", "/players"),
-                    ("Carrier", "/carrier"), ("Squadrons", "/squads"), ("Servers", "/fleet")], menu
+                    ("Carrier", "/carrier"), ("Squadrons", "/squads"), ("Tacview", "/replays"),
+                    ("Servers", "/fleet")], menu
 
 
 @pytest.mark.asyncio

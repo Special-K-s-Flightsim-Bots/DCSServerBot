@@ -14608,3 +14608,103 @@ msgstr ""
 #: services/webservice/pages/users.py:180:180
 msgid "—"
 msgstr ""
+
+#: services/webservice/templates/site_replays_record.html:62
+msgid "Aircraft in this recording"
+msgstr "Летательные аппараты в этой записи"
+
+#: services/webservice/templates/site_replays_record.html:56
+msgid "All recordings"
+msgstr "Все записи"
+
+
+#: services/webservice/templates/site_replays.html:47
+msgid "Callsign, e.g. Viper"
+msgstr "Позывной, напр. Viper"
+
+#: services/webservice/templates/site_replays.html:22
+msgid "Every sortie these servers recorded, newest first. Search a pilot's name to find the flights they appear in, or narrow the list by server and by day."
+msgstr "Каждый вылет, записанный этими серверами, сначала новые. Найдите имя пилота, чтобы увидеть полёты, в которых он участвует, или ограничьте список сервером и датой."
+
+#: services/webservice/templates/site_replays_record.html:51
+msgid "File"
+msgstr "Файл"
+
+#: services/webservice/templates/site_replays_record.html:70
+msgid "Joined"
+msgstr "Появление"
+
+#: services/webservice/templates/site_replays.html:74
+msgid "My tacviews"
+msgstr "Мои tacview"
+
+#: services/webservice/pages/site_replays.py:108
+msgid "No recording matches that filter."
+msgstr "Ни одна запись не соответствует этому фильтру."
+
+#: services/webservice/pages/site_replays.py:107
+msgid "No replay has been indexed here yet."
+msgstr "Здесь ещё нет ни одной проиндексированной записи."
+
+#: services/webservice/templates/site_replays_record.html:94
+msgid "Recorder"
+msgstr "Регистратор"
+
+#: services/webservice/templates/site_replays_record.html:18
+msgid "Recording"
+msgstr "Запись"
+
+#: services/webservice/templates/site_replays.html:82
+msgid "Recordings"
+msgstr "Записи"
+
+
+
+
+#: services/webservice/templates/site_replays_record.html:44
+msgid "Size"
+msgstr "Размер"
+
+#: services/webservice/templates/site_replays_record.html:93
+msgid "Source"
+msgstr "Источник"
+
+#: services/webservice/pages/site_replays.py:109
+msgid "That recording is not on this site."
+msgstr "Этой записи нет на этом сайте."
+
+#: services/webservice/templates/site_replays_record.html:87
+msgid "This recording carries no aircraft."
+msgstr "В этой записи нет летательных аппаратов."
+
+#: services/webservice/templates/site_replays_record.html:67
+msgid "Type"
+msgstr "Тип"
+
+#: services/webservice/templates/site_replays.html:71
+msgid "View"
+msgstr "Вид"
+
+#: services/webservice/templates/site_replays.html:82
+msgid "rows %(first)s – %(last)s of %(total)s"
+msgstr "строки %(first)s – %(last)s из %(total)s"
+
+#: services/webservice/templates/site_replays_record.html:72
+msgid "Download this flight"
+msgstr "Скачать этот полёт"
+
+#: services/webservice/templates/site_replays_record.html:72
+msgid "Flight"
+msgstr "Полёт"
+
+#: services/webservice/templates/site_replays.html:20
+msgid "Tacview · recordings"
+msgstr "Tacview · записи"
+
+#: services/webservice/templates/site_replays_record.html:18
+msgid "Tacview · recording"
+msgstr "Tacview · запись"
+
+#: services/webservice/templates/site_replays_record.html:38
+msgid "Back to the Tacview library"
+msgstr "Назад к библиотеке Tacview"

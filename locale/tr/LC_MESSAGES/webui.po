@@ -15216,3 +15216,103 @@ msgstr ""
 #: services/webservice/pages/users.py:180:180
 msgid "—"
 msgstr ""
+
+#: services/webservice/templates/site_replays_record.html:62
+msgid "Aircraft in this recording"
+msgstr "Bu kayıttaki hava araçları"
+
+#: services/webservice/templates/site_replays_record.html:56
+msgid "All recordings"
+msgstr "Tüm kayıtlar"
+
+
+#: services/webservice/templates/site_replays.html:47
+msgid "Callsign, e.g. Viper"
+msgstr "Çağrı adı, örn. Viper"
+
+#: services/webservice/templates/site_replays.html:22
+msgid "Every sortie these servers recorded, newest first. Search a pilot's name to find the flights they appear in, or narrow the list by server and by day."
+msgstr "Bu sunucuların kaydettiği her sortie, en yeniler önce. Bir pilotun adını aratarak yer aldığı uçuşları bulun veya listeyi sunucuya ve güne göre daraltın."
+
+#: services/webservice/templates/site_replays_record.html:51
+msgid "File"
+msgstr "Dosya"
+
+#: services/webservice/templates/site_replays_record.html:70
+msgid "Joined"
+msgstr "Giriş"
+
+#: services/webservice/templates/site_replays.html:74
+msgid "My tacviews"
+msgstr "Tacview kayıtlarım"
+
+#: services/webservice/pages/site_replays.py:108
+msgid "No recording matches that filter."
+msgstr "Bu filtreyle eşleşen kayıt yok."
+
+#: services/webservice/pages/site_replays.py:107
+msgid "No replay has been indexed here yet."
+msgstr "Burada henüz hiçbir kayıt dizinlenmedi."
+
+#: services/webservice/templates/site_replays_record.html:94
+msgid "Recorder"
+msgstr "Kaydedici"
+
+#: services/webservice/templates/site_replays_record.html:18
+msgid "Recording"
+msgstr "Kayıt"
+
+#: services/webservice/templates/site_replays.html:82
+msgid "Recordings"
+msgstr "Kayıtlar"
+
+
+
+
+#: services/webservice/templates/site_replays_record.html:44
+msgid "Size"
+msgstr "Boyut"
+
+#: services/webservice/templates/site_replays_record.html:93
+msgid "Source"
+msgstr "Kaynak"
+
+#: services/webservice/pages/site_replays.py:109
+msgid "That recording is not on this site."
+msgstr "Bu kayıt bu sitede yok."
+
+#: services/webservice/templates/site_replays_record.html:87
+msgid "This recording carries no aircraft."
+msgstr "Bu kayıtta hava aracı yok."
+
+#: services/webservice/templates/site_replays_record.html:67
+msgid "Type"
+msgstr "Tür"
+
+#: services/webservice/templates/site_replays.html:71
+msgid "View"
+msgstr "Görünüm"
+
+#: services/webservice/templates/site_replays.html:82
+msgid "rows %(first)s – %(last)s of %(total)s"
+msgstr "satır %(first)s – %(last)s / %(total)s"
+
+#: services/webservice/templates/site_replays_record.html:72
+msgid "Download this flight"
+msgstr "Bu uçuşu indir"
+
+#: services/webservice/templates/site_replays_record.html:72
+msgid "Flight"
+msgstr "Uçuş"
+
+#: services/webservice/templates/site_replays.html:20
+msgid "Tacview · recordings"
+msgstr "Tacview · kayıtlar"
+
+#: services/webservice/templates/site_replays_record.html:18
+msgid "Tacview · recording"
+msgstr "Tacview · kayıt"
+
+#: services/webservice/templates/site_replays_record.html:38
+msgid "Back to the Tacview library"
+msgstr "Tacview kitaplığına dön"

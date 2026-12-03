@@ -8,9 +8,9 @@ import sys
 from core import (utils, Server, get_translation, InstallException, DISCORD_FILE_SIZE_LIMIT, Status,
                   PortType, Port, InstallableExtension)
 from datetime import datetime
-from extensions.tacview.recorder import TacviewRecorder
+from core.tacview import RealtimeClient
 from packaging.version import parse
-from typing import Any
+from typing import Any, Callable
 from typing_extensions import override
 
 _ = get_translation(__name__.split('.')[1])
@@ -18,6 +18,9 @@ _ = get_translation(__name__.split('.')[1])
 TACVIEW_DEFAULT_DIR = os.path.normpath(os.path.expandvars(os.path.join('%USERPROFILE%', 'Documents', 'Tacview')))
 TACVIEW_EXPORT_LINE = "local Tacviewlfs=require('lfs');dofile(Tacviewlfs.writedir()..'Scripts/TacviewGameExport.lua')"
 TACVIEW_PATTERN_MATCH = r'Successfully saved \[(?P<filename>.*?\.acmi)\]'
+
+#: seconds to wait for the host's first telemetry line before a recording is called a failure
+RECORDING_START_TIMEOUT = 10.0
 
 __all__ = [
     "Tacview",
@@ -88,22 +91,58 @@ class Tacview(InstallableExtension):
         self._inst_path = None
         self.stop_event = asyncio.Event()
         self.stopped = asyncio.Event()
-        self.recorder: TacviewRecorder | None = None
+        self.recorder: RealtimeClient | None = None
+        self.record_task: asyncio.Task | None = None
+        self.record_path: str | None = None
 
     @override
     async def startup(self, *, quiet: bool = False) -> bool:
         self.stop_event.clear()
         self.stopped.clear()
-        if self.config.get('alternate_recording', False):
-            asyncio.create_task(
-                self.start_recording("Tacview-{}-DCS-Host-{}.acmi".format(
-                    datetime.now().strftime("%Y%m%d-%H%M%S"), utils.slugify(self.server.current_mission.name))
-                )
-            )
-        elif self.config.get('target'):
-            asyncio.create_task(self.check_log())
+        for worker in self.background_workers():
+            asyncio.create_task(worker())
 
         return await super().startup()
+
+    def background_workers(self) -> list[Callable[[], Any]]:
+        """The workers this configuration asks for.
+
+        ``alternate_recording`` and ``target`` are independent: the first writes the ACMI while the
+        mission runs, the second copies the file DCS exports when the mission stops. A server that
+        wants both records live and still gets its copy.
+        """
+        workers: list[Callable[[], Any]] = []
+        if self.config.get('alternate_recording', False):
+            workers.append(self._start_auto_recording)
+        if self.config.get('target'):
+            workers.append(self.check_log)
+        return workers
+
+    async def _stop_recording_quietly(self) -> None:
+        """Stop the recorder if one is running. A recorder that never started is not an error."""
+        if not self.recorder:
+            return
+        try:
+            await self.stop_recording()
+        except RuntimeError:
+            pass
+
+    async def _start_auto_recording(self) -> None:
+        """Start the recording ``alternate_recording`` asks for — and log the outcome either way.
+
+        This runs as a fire-and-forget task, so an exception raised in it would otherwise surface
+        only as "Task exception was never retrieved", hours after the recording should have begun.
+        One line at the start says the recorder is live, one at a failure says why it is not.
+        """
+        mission = utils.slugify(getattr(self.server.current_mission, 'name', None) or 'mission')
+        filename = "Tacview-{}-DCS-Host-{}.acmi".format(
+            datetime.now().strftime("%Y%m%d-%H%M%S"), mission)
+        try:
+            await self.start_recording(filename)
+        except Exception as ex:
+            self.log.error(f"Tacview recording could not start: {ex}", exc_info=True)
+        else:
+            self.log.info(f"Tacview recording started: {self.record_path}")
 
     async def _shutdown(self):
         await self.stopped.wait()
@@ -111,15 +150,15 @@ class Tacview(InstallableExtension):
 
     @override
     def shutdown(self, *, quiet: bool = False) -> bool:
+        handled = False
         if self.config.get('alternate_recording', False):
-            self.loop.create_task(self.stop_recording())
-            return True
-        elif self.config.get('target'):
+            self.loop.create_task(self._stop_recording_quietly())
+            handled = True
+        if self.config.get('target'):
             self.loop.create_task(self._shutdown())
             self.stop_event.set()
-            return True
-        else:
-            return super().shutdown()
+            handled = True
+        return True if handled else super().shutdown()
 
     @override
     def load_config(self) -> dict:
@@ -400,26 +439,50 @@ class Tacview(InstallableExtension):
         if self.recorder:
             raise RuntimeError("Tacview recording already running!")
 
-        self.recorder = TacviewRecorder(
+        self.record_path = os.path.join(self.locals.get('tacviewExportPath', TACVIEW_DEFAULT_DIR),
+                                        filename)
+        self.recorder = RealtimeClient(
             host="127.0.0.1",
             port=int(self.locals.get('tacviewRealTimeTelemetryPort', 42674)),
-            out_pattern=os.path.join(self.locals.get('tacviewExportPath', TACVIEW_DEFAULT_DIR), filename),
-            client_name="Recorder",
-            password=self.locals.get('tacviewRealTimeTelemetryPassword') or None
+            password=self.locals.get('tacviewRealTimeTelemetryPassword') or None,
+            client_name="Recorder"
         )
-        await self.recorder.connect()
-        await self.recorder.start()
+        try:
+            await self.recorder.connect()
+        except Exception:
+            # a refused connection must not leave a recorder that makes the next attempt answer
+            # "already running"
+            await self.recorder.close()
+            self.recorder = None
+            raise
+        self.record_task = asyncio.create_task(self.recorder.record(self.record_path))
+        # the recording is on disk once the host's first line arrives, which is what the old
+        # recorder waited for too; a host that never sends one must not leave the command hanging
+        try:
+            await asyncio.wait_for(self.recorder.recording_started.wait(),
+                                   timeout=RECORDING_START_TIMEOUT)
+        except asyncio.TimeoutError:
+            await self.recorder.close()
+            task, self.record_task = self.record_task, None
+            self.recorder = None
+            self.record_path = None
+            if task:
+                await asyncio.wait({task}, timeout=5)
+            raise RuntimeError("Tacview sent no telemetry stream - is real-time telemetry enabled?")
 
     async def stop_recording(self) -> str:
-        if not self.recorder:
+        if not self.recorder or not self.record_path:
             raise RuntimeError("Tacview recording not running!")
 
-        filename = self.recorder.out_pattern
-        await self.recorder.stop()
-        self.recorder = None
-        if self.config.get('target'):
-            asyncio.create_task(self.send_tacview_file(filename))
-        return filename
+        client, self.recorder = self.recorder, None
+        path, self.record_path = self.record_path, None
+        task, self.record_task = self.record_task, None
+        await client.close()
+        if task:
+            await asyncio.wait({task}, timeout=10)
+        if self.config.get('target') and path and os.path.exists(path):
+            asyncio.create_task(self.send_tacview_file(path))
+        return path
 
     async def get_latest_version(self) -> str | None:
         if not self.get_inst_path():
