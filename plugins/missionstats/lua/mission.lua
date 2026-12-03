@@ -737,8 +737,6 @@ function onMissionEvent(event)
         if event.weapon:isExist() then
             msg.weapon.name = event.weapon:getTypeName()
             WEAPONS[event.weapon.id_] = msg.weapon.name
-        elseif event.weapon_name then
-            msg.weapon.name = event.weapon_name
         else
             msg.weapon.name = WEAPONS[event.weapon.id_]
         end
