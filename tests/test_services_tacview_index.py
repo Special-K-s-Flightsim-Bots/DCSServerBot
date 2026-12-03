@@ -388,11 +388,13 @@ def test_an_empty_export_directory_is_named_once(tmp_path, caplog):
 
     lines = [record.message for record in caplog.records]
     assert lines.count(f"Tacview index: no *.acmi recording under {empty.path} - nothing to index.") == 1
-    assert f"Tacview index: first pass over {full.path}: 2 recording(s)." in lines
-    # the one line worth INFO: rows were written
-    written = [r for r in caplog.records if r.levelno == logging.INFO]
-    assert [r.message for r in written] == \
-        [f"Tacview index for {full.path}: 2 written, 0 removed, 0 failed."]
+    # one INFO line per directory at start, with the counts that say what happened
+    info = [r.message for r in caplog.records if r.levelno == logging.INFO]
+    assert info == [
+        f"Tacview index: first pass over {empty.path}: 0 recording(s), 0 written, 0 failed.",
+        f"Tacview index: first pass over {full.path}: 2 recording(s), 2 written, 0 failed.",
+        f"Tacview index for {full.path}: 2 written, 0 removed, 0 failed.",
+    ]
 
 
 def test_the_service_names_the_directories_it_scans(tmp_path, caplog):

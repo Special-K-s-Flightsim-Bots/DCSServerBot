@@ -319,7 +319,13 @@ def list_directory(root: str | Path) -> list[FileInfo]:
     if not base.is_dir():
         return []
     found: list[FileInfo] = []
-    for dirpath, _dirnames, filenames in os.walk(base):
+
+    def walk_error(ex: OSError) -> None:
+        # os.walk swallows this by default, which turns "the bot cannot read the directory" into
+        # "the directory is empty" with no line anywhere
+        log.warning(f"Tacview index: cannot read {ex.filename or base}: {ex.strerror or ex}")
+
+    for dirpath, _dirnames, filenames in os.walk(base, onerror=walk_error):
         for name in filenames:
             if not name.lower().endswith(".acmi"):
                 continue
@@ -334,6 +340,16 @@ def list_directory(root: str | Path) -> list[FileInfo]:
             found.append(FileInfo(path=relative, size=stat.st_size, mtime=stat.st_mtime))
     found.sort(key=lambda info: info.path)
     return found
+
+
+def has_entries(path: str | Path) -> bool:
+    """Whether a directory holds anything at all — the difference between "no recordings" and
+    "the bot cannot see into it"."""
+    try:
+        with os.scandir(path) as entries:
+            return any(True for _ in entries)
+    except OSError:
+        return False
 
 
 def zero_byte_recordings(root: str | Path) -> list[str]:
@@ -704,6 +720,9 @@ class TacviewService(Service):
                 empty = zero_byte_recordings(root.path) if first else []
                 result = await sync(IndexStore(conn), root.path, node_name=self.node.name,
                                     server_name=root.server_name, unreadable=self._unreadable)
+            if first and result.scanned == 0 and has_entries(root.path):
+                log.warning(f"Tacview index: {root.path} holds files but no *.acmi recording - "
+                            f"nothing can be indexed from it.")
             self._report(root, result, empty)
         except Exception:
             # A failed pass may be a dropped connection or a table that is gone: probe again next
@@ -722,11 +741,11 @@ class TacviewService(Service):
         """
         if root.path not in self._first_seen:
             self._first_seen.add(root.path)
-            if result.scanned:
-                detail = f"{result.scanned} recording(s)"
-                if empty:
-                    detail += f", {len(empty)} of them 0 bytes"
-                log.debug(f"Tacview index: first pass over {root.path}: {detail}.")
+            summary = (f"Tacview index: first pass over {root.path}: {result.scanned} recording(s), "
+                       f"{result.written} written, {result.failed} failed")
+            if empty:
+                summary += f", {len(empty)} of them 0 bytes"
+            log.info(summary + ".")
             for name in empty:
                 log.debug(f"Tacview index: {name} is 0 bytes - the recorder has created the file "
                           f"and written nothing to it yet.")
