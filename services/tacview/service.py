@@ -61,7 +61,12 @@ WRITING_GRACE = 60.0
 
 #: Seconds one pass may take. The scheduler loop is sequential, so a pass that hangs — a database
 #: call that never returns, a share that stops answering — would stall every later tick in silence.
-SCAN_TIMEOUT = 120.0
+#: The first pass over a large export directory legitimately takes this long: a few hundred
+#: recordings of 70 MB each are gigabytes of ACMI.
+SCAN_TIMEOUT = 1800.0
+
+#: Files between two progress lines of one pass.
+PROGRESS_EVERY = 25
 
 log = logging.getLogger(__name__)
 
@@ -496,7 +501,8 @@ async def backfill(store: Store, node_name: str, root: str,
 async def sync(store: Store, root: str | Path, *, node_name: str, server_name: str | None,
                read: Callable[[FileInfo, str | Path], RecordingRow] = read_recording,
                unreadable: dict[tuple[str, str], tuple[int, float]] | None = None,
-               now: float | None = None) -> SyncResult:
+               now: float | None = None,
+               progress: Callable[[int, int], None] | None = None) -> SyncResult:
     """One pass: list, parse the new or changed files, reconcile, and report what it did.
 
     ``root`` is recorded with every row, so rows of two export directories on one node stay apart.
@@ -505,6 +511,10 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
 
     ``unreadable`` remembers a file that could not be read by its ``(size, mtime)``, so a broken export
     is reported once and skipped until it changes instead of warning on every pass.
+
+    ``progress`` is called with ``(done, total)`` as the pass walks the files: an export directory of
+    a few hundred recordings is gigabytes of ACMI and the first pass over it is long enough that
+    silence looks like a fault.
     """
     directory = Path(os.path.abspath(os.fspath(root)))
     if not directory.is_dir():
@@ -518,7 +528,10 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
     known = await store.known(node_name, root)
     rows: list[RecordingRow] = []
     failed = 0
-    for info in present:
+    total = len(present)
+    for index, info in enumerate(present, start=1):
+        if progress and index % PROGRESS_EVERY == 0:
+            progress(index, total)
         if known.get(info.path) == (info.size, info.mtime):
             continue
         if seen.get((root, info.path)) == (info.size, info.mtime):
@@ -732,7 +745,8 @@ class TacviewService(Service):
                 first = root.path not in self._first_seen
                 empty = zero_byte_recordings(root.path) if first else []
                 result = await sync(IndexStore(conn), root.path, node_name=self.node.name,
-                                    server_name=root.server_name, unreadable=self._unreadable)
+                                    server_name=root.server_name, unreadable=self._unreadable,
+                                    progress=self._progress(root))
             if first and result.scanned == 0 and has_entries(root.path):
                 log.warning(f"Tacview index: {root.path} holds files but no *.acmi recording - "
                             f"nothing can be indexed from it.")
@@ -744,6 +758,16 @@ class TacviewService(Service):
             log.exception(f"Tacview index for {root.path} failed.")
             return SyncResult()
         return result
+
+    def _progress(self, root: Root) -> Callable[[int, int], None]:
+        """A progress line every :data:`PROGRESS_EVERY` files.
+
+        The first pass over an export directory of gigabytes runs for minutes; without a line the
+        difference between "working through 165 files" and "stuck" is invisible.
+        """
+        def report(done: int, total: int) -> None:
+            log.info(f"Tacview index: {done}/{total} files processed from {root.path}.")
+        return report
 
     def _report(self, root: Root, result: SyncResult, empty: Sequence[str] = ()) -> None:
         """Say what a pass did.

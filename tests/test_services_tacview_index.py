@@ -397,6 +397,22 @@ def test_an_empty_export_directory_is_named_once(tmp_path, caplog):
     ]
 
 
+def test_a_long_pass_reports_its_progress(tmp_path, monkeypatch):
+    """A first pass over gigabytes of ACMI must not look like a fault: it ticks every 25 files."""
+    monkeypatch.setattr(tacview_service, "PROGRESS_EVERY", 2)
+    root = tmp_path / "exports"
+    root.mkdir()
+    for index in range(4):
+        write_acmi(root / f"{index}.acmi")
+
+    calls: list[tuple[int, int]] = []
+    result = asyncio.run(sync(StubStore(), str(root), node_name="n1", server_name="S",
+                              progress=lambda done, total: calls.append((done, total))))
+
+    assert (result.scanned, result.written) == (4, 4)
+    assert calls == [(2, 4), (4, 4)]
+
+
 def test_the_first_tick_says_the_scheduler_runs(caplog):
     """The task loop firing is otherwise invisible: if it does not fire, nothing in the log says so."""
     service = object.__new__(tacview_service.TacviewService)
