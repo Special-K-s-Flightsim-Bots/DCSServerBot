@@ -314,15 +314,15 @@ Group-1:
 ```
 
 ```yaml
-# config/services/webservice.yaml
-DEFAULT:
-  frontend: true
-  sites:
-    root: {}                                      # servers with no managed_by
-    guards:
-      slug: guards
-      group_role: "5th Guards"                    # served at /guards
+# config/site.yaml
+sites:
+  root: {}                                      # servers with no managed_by
+  guards:
+    slug: guards
+    group_role: "5th Guards"                    # served at /guards
 ```
+
+`frontend: true` stays in `config/services/webservice.yaml`; the sites themselves live in `config/site.yaml`.
 
 Two consequences worth knowing before a report looks like a defect:
 
@@ -367,11 +367,10 @@ The leaderboard's default metric does **not** follow the character in this build
 choice always wins there, and the default stays the site's own.
 
 ```yaml
-# config/services/webservice.yaml
-DEFAULT:
-  sites:
-    root:
-      character: pve        # a PvE community: targets and airframe hours lead
+# config/site.yaml
+sites:
+  root:
+    character: pve        # a PvE community: targets and airframe hours lead
 ```
 
 ## Branding
@@ -509,37 +508,43 @@ the installation root: the schema's example spells `config/site/crest.png`, whic
 Two files: the site's block and its crest beside it.
 
 ```yaml
+# config/site.yaml
+sites:
+  guards:
+    slug: guards
+    group_role: "5th Guards"
+    branding:
+      title: 5th Guards
+      logo: site/crest.png
+      footer_links:
+        - {label: Imprint, href: /imprint}
+        - {label: Discord, href: "https://discord.gg/example"}
+    theme:
+      expert: |
+        --ground: #10141c;
+        --stage: #0b0f15;
+        --band: #1b2230;
+        --panel: #161d29;
+        --panel-2: #1d2534;
+        --line: #2b3648;
+        --line-2: #3d4a60;
+        --fg: #eef2f8;
+        --fg-2: #ccd4e0;
+        --fg-3: #a3aebf;
+        --brass: #6ea8ff;
+        --brass-hi: #9cc4ff;
+        --brass-dim: #3f6ea8;
+        --brass-wash: rgba(110, 168, 255, .12);
+    lang: en
+    character: pvp
+```
+
+The site also needs the web UI installed, which is a different file:
+
+```yaml
 # config/services/webservice.yaml
 DEFAULT:
   frontend: true
-  sites:
-    guards:
-      slug: guards
-      group_role: "5th Guards"
-      branding:
-        title: 5th Guards
-        logo: site/crest.png
-        footer_links:
-          - {label: Imprint, href: /imprint}
-          - {label: Discord, href: "https://discord.gg/example"}
-      theme:
-        expert: |
-          --ground: #10141c;
-          --stage: #0b0f15;
-          --band: #1b2230;
-          --panel: #161d29;
-          --panel-2: #1d2534;
-          --line: #2b3648;
-          --line-2: #3d4a60;
-          --fg: #eef2f8;
-          --fg-2: #ccd4e0;
-          --fg-3: #a3aebf;
-          --brass: #6ea8ff;
-          --brass-hi: #9cc4ff;
-          --brass-dim: #3f6ea8;
-          --brass-wash: rgba(110, 168, 255, .12);
-      lang: en
-      character: pvp
 ```
 
 The `expert` value is the body of the sheet: the server wraps it in `:root { … }` and serves it at
@@ -548,7 +553,9 @@ The `expert` value is the body of the sheet: the server wraps it in `:root { …
 
 ```
 config/
-├── services/webservice.yaml
+├── site.yaml
+├── services/
+│   └── webservice.yaml
 └── site/
     └── crest.png
 ```
