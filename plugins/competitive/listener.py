@@ -482,15 +482,16 @@ class CompetitiveListener(EventListener["Competitive"]):
             players = server.get_crew_members(player)
             config = self.get_config(server)
             if config.get('join_on', '') == 'takeoff':
-                for player in players:
+                for p in players:
                     asyncio.create_task(self._addPlayerToMatch(
-                        server, {"player_name": player.name, "match_id": GLOBAL_MATCH_ID}))
+                        server, {"player_name": p.name, "match_id": GLOBAL_MATCH_ID}))
             if config.get('win_on', '') == 'rtb':
                 if not data['arg3']:
                     self.log.error(
                         f"Competitive: Player {player.name} joined in an airstart, but win_on is 'rtb.")
                     return
-                for player in players:
+                # register the home base for the pilot
+                if player.ucid not in self.home_base[server.name]:
                     self.home_base[server.name][player.ucid] = data['arg3']
         elif data['eventName'] == 'landing':
             player = server.get_player(id=data['arg1'])
@@ -511,6 +512,8 @@ class CompetitiveListener(EventListener["Competitive"]):
                     asyncio.create_task(player.sendChatMessage(
                         _("You landed at the wrong place! You need to land at {}!").format(proper_place)))
                     return
+                # remove the home base again, as we have landed
+                self.home_base[server.name].pop(player.ucid, None)
             match.log.append((now, _("{player} landed at {place} and saved the win for the {side} side!").format(
                 player=print_crew(server.get_crew_members(player)), place=place, side=winner.name)))
             match.winner = winner
