@@ -268,9 +268,15 @@ class RestAPI(Plugin):
 
             return None
 
-        def get_required_auth_level(endpoint: str, scope: str) -> str:
+        def get_required_auth_level(endpoint: str, scope: str, min_auth: str = "none") -> str:
             endpoint_security = self.get_endpoint_config(endpoint).get('security', {})
-            required_level = endpoint_security.get(scope, default_security.get(scope, "jwt"))
+            if scope in endpoint_security:
+                required_level = endpoint_security[scope]
+            else:
+                # an endpoint without its own rule never falls below its minimum (logs carry player data)
+                required_level = default_security.get(scope, "jwt")
+                if required_level in auth_rank and auth_rank[required_level] < auth_rank[min_auth]:
+                    required_level = min_auth
 
             if required_level not in auth_rank:
                 self.log.warning(
@@ -281,14 +287,14 @@ class RestAPI(Plugin):
 
             return required_level
 
-        def auth_dependency(endpoint: str):
+        def auth_dependency(endpoint: str, min_auth: str = "none"):
             async def auth(
                     request: Request,
                     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
                     provided_api_key: str | None = Depends(api_key_header),
             ):
                 scope = get_request_scope(request)
-                required_level = get_required_auth_level(endpoint, scope)
+                required_level = get_required_auth_level(endpoint, scope, min_auth)
 
                 if required_level == 'disabled':
                     raise HTTPException(
@@ -329,7 +335,8 @@ class RestAPI(Plugin):
                 response_model: Any = None,
                 description: str = "",
                 summary: str = "",
-                tags: list[str] | None = None
+                tags: list[str] | None = None,
+                min_auth: str = "none"
         ):
             endpoint_config_key = path.lstrip("/")
             # only register enabled endpoints
@@ -342,7 +349,7 @@ class RestAPI(Plugin):
                     description=description,
                     summary=summary,
                     tags=tags,
-                    dependencies=[Depends(auth_dependency(endpoint_config_key))]
+                    dependencies=[Depends(auth_dependency(endpoint_config_key, min_auth))]
                 )
 
         ## Airbase Routes
