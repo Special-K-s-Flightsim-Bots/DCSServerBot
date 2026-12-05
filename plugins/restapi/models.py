@@ -2187,7 +2187,7 @@ class StatsPilot(BaseModel):
                              "sorties": 40, "cuts": {"top10": 3.9, "quarter": 3.1, "half": 1.4},
                              "air_starts": True},
                 "progress": {"period": "quarter", "grain": "week",
-                             "buckets": [{"start": "2026-11-30T00:00:00+00:00", "sorties": 4, "returned": 3,
+                             "buckets": [{"start": "2026-11-30", "sorties": 4, "returned": 3,
                                           "lost": 1, "kills": 5}],
                              "sorties": 40, "returned": 33, "lost": 5, "unfinished": 2, "aborted": 1,
                              "kills": 27, "kd": 5.4, "return_rate": 0.82}

@@ -335,10 +335,19 @@ def test_an_unknown_server_is_a_404_and_reads_nothing(client, pool):
     assert pool.scoped_servers() == set()
 
 
-def test_a_database_without_any_mission_scopes_to_no_server(pool):
-    client, _ = make_api(StubPool(servers=()))
+def test_a_database_without_any_mission_scopes_to_no_server():
+    empty = StubPool(servers=())
+    client, _ = make_api(empty)
 
     assert client.get("/stats/hours", headers=HEADERS).status_code == 200
+    assert empty.scoped_servers() == {()}
+
+
+def test_a_pilot_ucid_is_read_without_its_blanks(client, pool):
+    assert client.get("/stats/carrier/pilot", params={"ucid": f" {UCID} "}, headers=HEADERS).status_code == 200
+
+    bound = [params["ucids"] for _, params in pool.calls if isinstance(params, dict) and "ucids" in params]
+    assert bound and all(ucids == [UCID] for ucids in bound)
 
 
 # --------------------------------------------------------------------------- answers that are not a page
@@ -380,6 +389,8 @@ def test_a_missing_statistics_view_is_a_503(client, monkeypatch):
 
 @pytest.mark.parametrize("path,params", [("/stats/pilot", {}),
                                          ("/stats/carrier/pilot", {"ucid": ""}),
+                                         ("/stats/carrier/pilot", {"ucid": "   "}),
+                                         ("/stats/pilot", {"ucid": "   "}),
                                          ("/stats/aircraft", {"limit": 0}),
                                          ("/stats/aircraft", {"limit": 51}),
                                          ("/stats/leaderboard", {"offset": -1}),

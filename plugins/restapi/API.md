@@ -1734,8 +1734,8 @@ pattern for a new surface — both machine surfaces above carry the verified key
 ## Site Statistics
 
 The figures the bot computes for its public site (`services/webservice/site_reads.py`), served to any other client: a community website, a dashboard.
-The community figures, the all-time leaderboard and the squadrons are read from the `mv_site_*` views the userstats plugin refreshes every hour, so they can be up to one hour old.
-A pilot's detail, a leaderboard over a bounded period and the carrier reads come from the tables themselves.
+The community figures, the weekly activity, the hours, the airframes, the all-time leaderboard and the squadrons are read from the `mv_site_*` views the userstats plugin refreshes every hour, so they can be up to one hour old.
+A pilot's detail, a leaderboard over a bounded period and the carrier reads come mostly from the tables themselves.
 
 - **Scope.** Without `server_name`, a route reads every server that has a recorded mission, configured or not: a renamed or retired server still counts.
   With `server_name` (a DCS server name or an instance name), it reads that server only.
@@ -1745,7 +1745,7 @@ A pilot's detail, a leaderboard over a bounded period and the carrier reads come
 - **Errors.** `404` when there is nothing to describe: an unknown server, a pilot with no session on the servers, an unknown squadron, or no carrier data (the GreenieBoard plugin's `traps` table is missing).
   `503` when the statistics views do not exist yet.
 - **Units.** Times are seconds, timestamps are ISO-8601 strings, `period` is the bot's own vocabulary (`all`, `today`, `yesterday`, `day`, `week`, `month`, `quarter`, `halfyear`, `year`).
-  An unknown period, metric or window falls back to the default, and the answer states the one it served.
+  An unknown period falls back to `all`, an unknown metric to `playtime`, an unknown window to `30d`, and the answer states the one it served.
 - **Leaderboard.** `metric` is one of `playtime`, `air_targets`, `ships`, `air_defence`, `ground_targets`, `kd_ratio`, `pvp_kd_ratio`; `sort` is any of those or a count column (`sorties`, `landings`, `kills`, `pvp`, `crashes`, `ejections`) or `name`.
   A page is 50 rows; `offset` moves through them.
 
@@ -2052,7 +2052,7 @@ Needs at least an API key (`X-API-Key`), even from the loopback interface, unles
     "grain": "week",
     "buckets": [
       {
-        "start": "2026-11-30T00:00:00+00:00",
+        "start": "2026-11-30",
         "sorties": 4,
         "returned": 3,
         "lost": 1,
