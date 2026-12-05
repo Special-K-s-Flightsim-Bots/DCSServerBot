@@ -26,6 +26,7 @@ from typing import Any, Awaitable, Callable, Iterable, Mapping, Protocol, Sequen
 from core import Service, ServiceRegistry, utils
 from core.const import DEFAULT_TAG
 from core.tacview import scan
+from core.tacview.acmi import zip_closed
 from core.utils.helper import deep_merge
 from discord.ext import tasks
 from services.servicebus import ServiceBus
@@ -403,31 +404,6 @@ RECORDING_SUFFIXES: tuple[str, ...] = (".zip.acmi", ".txt.acmi", ".acmi")
 #: the library must show it once. A packed recording whose archive is not closed yet ranks BELOW the
 #: text member: the open file is not an archive, and the text member is what Tacview can open.
 SUFFIX_PREFERENCE: tuple[str, ...] = (".acmi", ".zip.acmi", ".txt.acmi")
-
-#: The end-of-central-directory record that closes a zip archive, and its fixed size when the archive
-#: carries no comment. DCS writes no archive comment, so a finished recording ends with this record.
-_ZIP_EOCD = b"PK\x05\x06"
-_ZIP_EOCD_SIZE = 22
-
-
-def zip_closed(path: str | Path) -> bool:
-    """Whether the zip archive at *path* is finished: its end-of-central-directory record is present.
-
-    A recording still being written has every member on disk and no directory, so Tacview and 7-zip
-    refuse it. The file is read as BYTES — a recording is never opened as text. Only the last record
-    is checked, never the tail: compressed data can carry the same four bytes, and the missing archive
-    comment is what puts the record at the very end of a finished file.
-    """
-    try:
-        with open(path, "rb") as file:
-            file.seek(0, os.SEEK_END)
-            if file.tell() < _ZIP_EOCD_SIZE:
-                return False
-            file.seek(-_ZIP_EOCD_SIZE, os.SEEK_END)
-            return file.read(len(_ZIP_EOCD)) == _ZIP_EOCD
-    except OSError:
-        return False
-
 
 def _recording_suffix(name: str) -> str:
     """The suffix *name* ends with, or ``''`` — the recording's own, not just ``.acmi``."""

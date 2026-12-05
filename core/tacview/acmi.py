@@ -12,6 +12,7 @@ from __future__ import annotations
 import codecs
 import gzip
 import io
+import os
 import re
 import struct
 import zipfile
@@ -27,6 +28,7 @@ from core.tacview.models import AIRCRAFT_TYPE_MARKERS, Frame, Header, ObjectUpda
 __all__ = [
     "HUMAN_SLOT_RE",
     "RawFrame",
+    "closed_archive",
     "collect_tracks",
     "frame_from_lines",
     "header_from_lines",
@@ -42,6 +44,7 @@ __all__ = [
     "serialize_object",
     "trim",
     "trim_stream",
+    "zip_closed",
 ]
 
 #: A DCS slot named ``<group>#nnn-nn`` is not flown by a player when its group starts the same way.
@@ -49,6 +52,108 @@ HUMAN_SLOT_RE = re.compile(r"(.+)#\d+-\d+")
 
 _ZIP_MAGIC = b"PK\x03\x04"
 _GZIP_MAGIC = b"\x1f\x8b"
+
+#: The end-of-central-directory record that closes a zip archive, and its fixed size when the
+#: archive carries no comment. DCS writes no archive comment, so a finished recording ends with it.
+_ZIP_EOCD = b"PK\x05\x06"
+_ZIP_EOCD_SIZE = 22
+
+#: The central-directory entry a zip's end-of-central-directory record points at: its signature, and
+#: how much of the entry the verdict reads (its fixed prefix — the name and extra field follow it).
+_ZIP_CD = b"PK\x01\x02"
+_ZIP_CD_ENTRY_SIZE = 46
+
+#: The fixed-size fields the verdict reads out of the two records: the entry count and the comment
+#: length of the end-of-central-directory record, its directory size and offset, and an entry's
+#: local-header offset.
+_EOCD_COUNT = slice(10, 12)
+_EOCD_SIZE = slice(12, 16)
+_EOCD_OFFSET = slice(16, 20)
+_EOCD_COMMENT = slice(20, 22)
+_CD_LOCAL_OFFSET = slice(42, 46)
+
+
+def _u16(raw: bytes, where: slice) -> int:
+    return struct.unpack("<H", raw[where])[0]
+
+
+def _u32(raw: bytes, where: slice) -> int:
+    return struct.unpack("<I", raw[where])[0]
+
+
+def closed_archive(head: bytes, eocd: bytes, entry: bytes | None, total: int) -> bool:
+    """Whether a zip archive is FINISHED: one member that starts at byte 0, and its directory last.
+
+    A file that ends with a valid end-of-central-directory record is not proof that it is closed: an
+    export DCS is still writing is a sequence of complete archives appended to one another, so the
+    file ends with the record of the last chunk while the bytes before it belong to earlier ones.
+    Both a finished archive and such a stream carry the record; only a member at byte 0 whose
+    directory sits exactly where the record says tells them apart.
+
+    ``head`` is the file's first bytes, ``eocd`` its final :data:`_ZIP_EOCD_SIZE` bytes, ``entry``
+    the central-directory entry the record points at (``None`` when it could not be read) and
+    ``total`` the file's size. Every one of these must hold:
+
+    * ``head`` opens with the member signature — a member starts at byte 0;
+    * the record is whole, opens with its own signature and carries no comment;
+    * it names exactly one entry, which is what DCS writes;
+    * ``entry`` holds the record's 46-byte prefix, opens with the entry signature, and the member's
+      local header is at offset 0;
+    * the directory offset, the directory size and the record itself add up to the file's size.
+
+    Anything else — appended chunks, no record, several members, a short or unreadable file — is not
+    a closed archive.
+    """
+    if not isinstance(total, int) or total < _ZIP_EOCD_SIZE:
+        return False
+    if not bytes(head or b"")[:len(_ZIP_MAGIC)] == _ZIP_MAGIC:
+        return False
+    record = bytes(eocd or b"")
+    if len(record) != _ZIP_EOCD_SIZE or not record.startswith(_ZIP_EOCD):
+        return False
+    if record[_EOCD_COMMENT] != b"\x00\x00" or _u16(record, _EOCD_COUNT) != 1:
+        return False
+    directory = bytes(entry or b"")
+    if len(directory) != _ZIP_CD_ENTRY_SIZE or not directory.startswith(_ZIP_CD):
+        return False
+    if _u32(directory, _CD_LOCAL_OFFSET) != 0:
+        return False
+    return _u32(record, _EOCD_OFFSET) + _u32(record, _EOCD_SIZE) + _ZIP_EOCD_SIZE == total
+
+
+def _zip_slices(file: Any, total: int) -> tuple[bytes, bytes, bytes | None]:
+    """The three slices :func:`closed_archive` reads: the head, the record and its directory entry."""
+    file.seek(0)
+    head = file.read(len(_ZIP_MAGIC))
+    if not head.startswith(_ZIP_MAGIC):
+        return head, b"", None
+    file.seek(total - _ZIP_EOCD_SIZE)
+    eocd = file.read(_ZIP_EOCD_SIZE)
+    if len(eocd) != _ZIP_EOCD_SIZE or not eocd.startswith(_ZIP_EOCD):
+        return head, eocd, None
+    file.seek(_u32(eocd, _EOCD_OFFSET))
+    return head, eocd, file.read(_ZIP_CD_ENTRY_SIZE)
+
+
+def zip_closed(path: str | Path) -> bool:
+    """Whether the zip archive at *path* is finished — see :func:`closed_archive`.
+
+    A zip archive writes its directory last, so a file still being written has every member on disk
+    and no directory; such a file is open. Three small reads answer it — the head, the final record
+    and the directory entry that record points at — never the whole file, so a 200 MB export costs
+    nothing. The file is read as BYTES: a recording is never opened as text. A file that cannot be
+    read, or is shorter than the record, is not closed.
+    """
+    try:
+        with open(path, "rb") as file:
+            file.seek(0, os.SEEK_END)
+            total = file.tell()
+            if total < _ZIP_EOCD_SIZE:
+                return False
+            head, eocd, entry = _zip_slices(file, total)
+    except OSError:
+        return False
+    return closed_archive(head, eocd, entry, total)
 
 
 @dataclass(slots=True)

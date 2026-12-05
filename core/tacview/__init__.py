@@ -5,6 +5,7 @@ from __future__ import annotations
 from core.tacview.acmi import (
     HUMAN_SLOT_RE,
     RawFrame,
+    closed_archive,
     collect_tracks,
     frame_from_lines,
     header_from_lines,
@@ -20,6 +21,7 @@ from core.tacview.acmi import (
     serialize_object,
     trim,
     trim_stream,
+    zip_closed,
 )
 from core.tacview.models import (
     AIRCRAFT_TYPE_MARKERS,
@@ -41,6 +43,7 @@ __all__ = [
     "RealtimeClient",
     "Recording",
     "Track",
+    "closed_archive",
     "collect_tracks",
     "crc64_ecma",
     "frame_from_lines",
@@ -58,4 +61,5 @@ __all__ = [
     "tacview_password_hash",
     "trim",
     "trim_stream",
+    "zip_closed",
 ]

@@ -34,6 +34,7 @@ import logging
 import os
 import queue
 import string
+import struct
 import threading
 from datetime import date
 from typing import Any, AsyncIterator
@@ -43,7 +44,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from markupsafe import Markup, escape
 
-from core.tacview import trim_stream
+from core.tacview import closed_archive, open_acmi_stream, trim_stream
 
 from .. import i18n, site_reads
 from ..readmodels.views import PAGE_PARAM, normalise_page
@@ -66,6 +67,12 @@ __all__ = [
     "FLIGHT_MARGIN",
     "DOWNLOAD_CHUNK",
     "DOWNLOAD_MEDIA_TYPE",
+    "LIVE_MEDIA_TYPE",
+    "ZIP_MAGIC",
+    "ZIP_EOCD",
+    "ZIP_EOCD_SIZE",
+    "ZIP_CD",
+    "ZIP_CD_ENTRY_SIZE",
     "EMPTY",
     "NO_MATCH",
     "NOT_FOUND",
@@ -80,6 +87,8 @@ __all__ = [
     "date_arg",
     "file_path",
     "flight_name",
+    "is_open_archive",
+    "live_name",
     "view",
     "record_view",
     "add_route",
@@ -128,6 +137,19 @@ DOWNLOAD_CHUNK = 1024 * 1024
 #: the media type of a recording: an ACMI is a text format, but it is handed over as a download and
 #: the browser must never try to render it.
 DOWNLOAD_MEDIA_TYPE = "application/octet-stream"
+
+#: the media type of a live recording handed over as the text it reads: the bytes are ACMI text, and
+#: the attachment header still keeps the browser from rendering them.
+LIVE_MEDIA_TYPE = "text/plain"
+
+#: the zip local file header's signature, which opens every member of an archive, the
+#: end-of-central-directory record that closes an archive together with its fixed size, and the
+#: central-directory entry that record points at with the length of its fixed prefix.
+ZIP_MAGIC = b"PK\x03\x04"
+ZIP_EOCD = b"PK\x05\x06"
+ZIP_EOCD_SIZE = 22
+ZIP_CD = b"PK\x01\x02"
+ZIP_CD_ENTRY_SIZE = 46
 
 #: the page's sentences: an index that holds no recording, a filter that matches none, a recording
 #: this site does not carry, and a process with no database.
@@ -444,6 +466,61 @@ def flight_name(path: Any, pilot: Any) -> str:
     return f"{base}-{who or 'flight'}.acmi"
 
 
+def is_open_archive(head: Any, eocd: Any, entry: Any, total: Any) -> bool:
+    """Whether a stored file is a zip archive that is NOT finished — hand over its text.
+
+    True means "read the member and hand the recording over as text"; the verdict itself is
+    :func:`core.tacview.acmi.closed_archive`'s, negated. A plain ``.txt.acmi``, a finished archive, an
+    archive carrying several members and a file whose size is unknown are all False: those travel the
+    byte path exactly as they are stored. An appended stream — an export DCS is still writing, which
+    ends with the record of its last chunk — is NOT finished either, so it answers True.
+
+    ``head`` is the file's first bytes, ``eocd`` its final :data:`ZIP_EOCD_SIZE` bytes, ``entry`` the
+    :data:`ZIP_CD_ENTRY_SIZE` bytes of the central-directory entry the record points at (``None``
+    when the record is missing or unreadable) and ``total`` the file's size. A file that does not
+    open like a zip at all, and one shorter than the record, is False whatever its slices say: there
+    is no member to read.
+    """
+    if not isinstance(total, int) or total < ZIP_EOCD_SIZE:
+        return False
+    if not bytes(head or b"").startswith(ZIP_MAGIC):
+        return False
+    return not closed_archive(bytes(head), bytes(eocd or b""),
+                              None if entry is None else bytes(entry), total)
+
+
+async def _archive_slices(holder: Any, path: str, head: bytes, total: Any) -> tuple[bytes, bytes | None]:
+    """The end-of-central-directory record of *path* and the directory entry it points at.
+
+    The three reads the verdict needs come off the node in bounded windows, the same way the file
+    itself does: four bytes from the head (already read by the caller), the final record, then the
+    entry that record names. A file that does not open like a zip is not asked for anything else.
+    """
+    if not (isinstance(total, int) and total >= ZIP_EOCD_SIZE and head.startswith(ZIP_MAGIC)):
+        return b"", None
+    eocd, _total, _identity = await holder.read_file_window(path, length=ZIP_EOCD_SIZE,
+                                                           offset=total - ZIP_EOCD_SIZE)
+    eocd = bytes(eocd) if isinstance(eocd, (bytes, bytearray)) else b""
+    if len(eocd) != ZIP_EOCD_SIZE or not eocd.startswith(ZIP_EOCD):
+        return eocd, None
+    offset = struct.unpack("<I", eocd[16:20])[0]
+    entry, _total, _identity = await holder.read_file_window(path, length=ZIP_CD_ENTRY_SIZE,
+                                                             offset=offset)
+    return eocd, bytes(entry) if isinstance(entry, (bytes, bytearray)) else None
+
+
+def live_name(path: Any) -> str:
+    """The download name of a live recording: its own name with the archive suffix dropped.
+
+    ``…-DCS-Host-x.zip.acmi`` is handed over as the text it reads, so the name is the recording's,
+    ending ``.acmi``. A stored name that is no ``.zip.acmi`` keeps its stem.
+    """
+    base = os.path.basename(str(path or "").replace("\\", "/")) or "recording.zip.acmi"
+    if base.lower().endswith(".zip.acmi"):
+        return base[: -len(".zip.acmi")] + ".acmi"
+    return (os.path.splitext(base)[0] or "recording") + ".acmi"
+
+
 async def _read_window(holder: Any, path: str, offset: int) -> tuple[bytes, bool]:
     """One node window from *offset*, with whether it already reaches the end of the file."""
     chunk, total, _identity = await holder.read_file_window(path, length=DOWNLOAD_CHUNK,
@@ -491,24 +568,22 @@ class FlightUnavailable(Exception):
     """A flight clip that holds no bytes: its window starts past the file's last frame."""
 
 
-class _Clip:
-    """One aircraft's trim in progress, drained by the response that streams it.
+class _Streamed:
+    """A worker thread's byte pieces, drained by the response that streams them.
 
-    The trim runs in a worker thread and hands its pieces back through a two-slot queue, so a slow
-    reader slows the node reads instead of growing a buffer; a closed response sets the stop event
-    and the worker unwinds at its next put. :meth:`open` waits for the first piece, so a window that
-    ends without one (:class:`FlightUnavailable`) is known before a status line is sent.
+    The worker hands its pieces back through a two-slot queue, so a slow reader slows the node reads
+    instead of growing a buffer; a closed response sets the stop event and the worker unwinds at its
+    next put. :meth:`open` waits for the first piece, so a producer that ends without one
+    (:class:`FlightUnavailable`) is known before a status line is sent; :meth:`pieces` alone is the
+    whole answer for a producer that has nothing to refuse.
     """
 
-    __slots__ = ("_holder", "_path", "_loop", "_start", "_end", "_pieces", "_stop", "_done",
-                 "_first", "_failure", "_task")
+    __slots__ = ("_pieces", "_stop", "_done", "_first", "_failure", "_task")
 
-    def __init__(self, holder: Any, path: str, start: float, end: float):
-        self._holder = holder
-        self._path = path
-        self._loop = asyncio.get_running_loop()
-        self._start = start
-        self._end = end
+    #: what the warning calls this stream when it stops before its end
+    failure_note = "a stream"
+
+    def __init__(self) -> None:
         self._pieces: queue.Queue = queue.Queue(maxsize=2)
         self._stop = threading.Event()
         self._done = object()
@@ -516,7 +591,11 @@ class _Clip:
         self._failure: BaseException | None = None
         self._task: asyncio.Task | None = None
 
-    def _offer(self, piece: Any) -> bool:
+    def produce(self) -> None:
+        """Feed the worker's pieces to :meth:`offer`, returning when the source ends."""
+        raise NotImplementedError
+
+    def offer(self, piece: Any) -> bool:
         while not self._stop.is_set():
             try:
                 self._pieces.put(piece, timeout=0.5)
@@ -527,15 +606,14 @@ class _Clip:
 
     def _work(self) -> None:
         try:
-            trim_stream(_NodeChunks(self._holder, self._path, self._loop),
-                        lambda text: self._offer(text.encode("utf-8")), self._start, self._end)
-        except Exception as exc:  # a refused window: the clip holds nothing
+            self.produce()
+        except Exception as exc:  # a refused source: nothing more arrives
             self._failure = exc
         finally:
-            self._offer(self._done)
+            self.offer(self._done)
 
     async def open(self) -> None:
-        """Start the trim and wait for its first piece; a clip that ends first is refused."""
+        """Start the worker and wait for its first piece; a stream that ends first is refused."""
         self._task = asyncio.create_task(asyncio.to_thread(self._work))
         while True:
             try:
@@ -548,10 +626,10 @@ class _Clip:
             break
         failure, self._failure = self._failure, None
         await self.close()
-        raise FlightUnavailable(str(failure) if failure else "the clip ended before its first piece")
+        raise FlightUnavailable(str(failure) if failure else "the stream ended before its first piece")
 
     async def pieces(self) -> AsyncIterator[bytes]:
-        """Yield the clip's pieces: the one :meth:`open` took, then the worker's, to the sentinel."""
+        """Yield the pieces: the one :meth:`open` took, then the worker's, to the sentinel."""
         try:
             if self._first is not None:
                 yield self._first
@@ -568,9 +646,14 @@ class _Clip:
                 yield piece
         finally:
             if self._failure is not None:
-                log.warning("Replays: a flight clip stopped before its last frame (%s).",
+                log.warning("Replays: %s stopped before its end (%s).", self.failure_note,
                             self._failure)
             await self.close()
+
+    async def start(self) -> "_Streamed":
+        """Start the worker without waiting for a piece: the status line is already the answer."""
+        self._task = asyncio.create_task(asyncio.to_thread(self._work))
+        return self
 
     async def close(self) -> None:
         """Stop the worker at its next put and wait for it to unwind."""
@@ -581,6 +664,51 @@ class _Clip:
     def __del__(self) -> None:
         # a response whose body never started: the worker still stops at its next put
         self._stop.set()
+
+
+class _Clip(_Streamed):
+    """One aircraft's trim in progress: the node's windows cut to the flight's own window."""
+
+    __slots__ = ("_holder", "_path", "_loop", "_start", "_end")
+
+    failure_note = "a flight clip"
+
+    def __init__(self, holder: Any, path: str, start: float, end: float):
+        super().__init__()
+        self._holder = holder
+        self._path = path
+        self._loop = asyncio.get_running_loop()
+        self._start = start
+        self._end = end
+
+    def produce(self) -> None:
+        trim_stream(_NodeChunks(self._holder, self._path, self._loop),
+                    lambda text: self.offer(text.encode("utf-8")), self._start, self._end)
+
+
+class _LiveRecording(_Streamed):
+    """A live archive in progress: the node's windows read as the recording they already hold.
+
+    The archive's directory is written last, so the file is not an archive yet while its member is
+    on disk. The reader walks the member's local header, and what leaves here is the ACMI text —
+    never the unfinished zip.
+    """
+
+    __slots__ = ("_holder", "_path", "_loop")
+
+    failure_note = "a live recording"
+
+    def __init__(self, holder: Any, path: str):
+        super().__init__()
+        self._holder = holder
+        self._path = path
+        self._loop = asyncio.get_running_loop()
+
+    def produce(self) -> None:
+        for chunk in open_acmi_stream(_NodeChunks(self._holder, self._path, self._loop)):
+            piece = chunk.encode("utf-8") if isinstance(chunk, str) else bytes(chunk)
+            if piece and not self.offer(piece):
+                return
 
 
 # --------------------------------------------------------------------------------- the route
@@ -719,6 +847,17 @@ def download_route(router: APIRouter, site: Any) -> str:
     frame, i.e. an index row a replaced file has outlived — answers that same not-found document.
     The trim's first piece is awaited before the response is built, so the refusal is a status line
     rather than a 200 whose body never carries a byte.
+
+    A LIVE RECORDING IS HANDED OVER AS ITS TEXT. With compression on, DCS writes the running export
+    as a ``.zip.acmi`` whose directory is not written until the recording closes, and Tacview and
+    7-zip both refuse such a file. Three small reads of the stored file — its head, its final
+    end-of-central-directory record and the directory entry that record names — decide it through
+    :func:`core.tacview.acmi.closed_archive`, because a stream DCS has appended chunk after chunk to
+    also ENDS with a valid record while the bytes before it belong to earlier archives. An open one
+    is streamed through the ACMI reader as ``text/plain`` and named as the recording — the member's
+    own text, never the unfinished archive. A closed archive, a plain ``.txt.acmi``, a plain
+    ``.acmi``, a file shorter than the directory record and a file that is no zip all travel the
+    byte path exactly as before, and so does a file whose slices cannot be read at all.
     """
     path = site_url(site, f"{REPLAYS_PATH}/{{recording_id:int}}/download")
 
@@ -770,6 +909,21 @@ def download_route(router: APIRouter, site: Any) -> str:
             return StreamingResponse(clip.pieces(), media_type=DOWNLOAD_MEDIA_TYPE,
                                      headers={"Content-Disposition":
                                               f'attachment; filename="{name}"'})
+        head, total, _identity = await holder.read_file_window(full, length=len(ZIP_MAGIC),
+                                                              offset=0)
+        head = bytes(head or b"")
+        opened = False
+        try:
+            eocd, entry = await _archive_slices(holder, full, head, total)
+            opened = is_open_archive(head, eocd, entry, total)
+        except Exception as exc:      # a probe that cannot complete hands the file over as stored
+            log.warning("Replays: recording %s could not be probed as an archive (%s); handed "
+                        "over as stored.", recording_id, exc)
+        if opened:
+            live = await _LiveRecording(holder, full).start()
+            return StreamingResponse(live.pieces(), media_type=LIVE_MEDIA_TYPE,
+                                     headers={"Content-Disposition":
+                                              f'attachment; filename="{live_name(full)}"'})
         name = os.path.basename(full) or "recording.acmi"
         return StreamingResponse(_windows(holder, full), media_type=DOWNLOAD_MEDIA_TYPE,
                                  headers={"Content-Disposition":
