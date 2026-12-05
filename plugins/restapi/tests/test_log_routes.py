@@ -77,6 +77,8 @@ def make_api(tmp_path: Path, config: dict) -> tuple[TestClient, RestAPI, DiskNod
     api.log = logging.getLogger("test")
     api.app = FastAPI()
     api.router = None
+    # set by RestAPI.__init__, which __new__ skips: what register_routes appended to the app
+    api._included = []
     api.register_routes()
     return TestClient(api.app, client=("127.0.0.1", 50000)), api, node
 
