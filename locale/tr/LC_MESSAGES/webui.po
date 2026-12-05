@@ -15316,3 +15316,162 @@ msgstr "Tacview · kayıt"
 #: services/webservice/templates/site_replays_record.html:38
 msgid "Back to the Tacview library"
 msgstr "Tacview kitaplığına dön"
+
+msgid "%(count)s flying"
+msgstr ""
+
+msgid "AB"
+msgstr ""
+
+msgid "APP-6"
+msgstr ""
+
+msgid "Airbases"
+msgstr ""
+
+msgid "BE"
+msgstr ""
+
+msgid "Bullseye"
+msgstr ""
+
+msgid "CL"
+msgstr ""
+
+msgid "CONNECTING"
+msgstr ""
+
+msgid "Chevron"
+msgstr ""
+
+msgid "Coastlines &amp; labels"
+msgstr ""
+
+msgid "Cursor"
+msgstr ""
+
+msgid "Declutter"
+msgstr ""
+
+msgid "Display"
+msgstr ""
+
+msgid "FRIEND"
+msgstr ""
+
+msgid "Filter these flights"
+msgstr ""
+
+msgid "Fog of war"
+msgstr ""
+
+msgid "Full"
+msgstr ""
+
+msgid "HOSTILE"
+msgstr ""
+
+msgid "Labels"
+msgstr ""
+
+msgid "Layers"
+msgstr ""
+
+msgid "Live map"
+msgstr ""
+
+msgid "Base map tiles are being built - they appear here once ready"
+msgstr ""
+
+msgid "No map assets for this theatre yet"
+msgstr ""
+
+msgid "The radar service is not running on this node, so no map tiles are being built"
+msgstr ""
+
+
+msgid "Mission time"
+msgstr "Görev saati"
+
+msgid "NEUTRAL"
+msgstr ""
+
+msgid "No flight of this recording matches that name."
+msgstr ""
+
+msgid "No server"
+msgstr ""
+
+msgid "Pan east"
+msgstr ""
+
+msgid "Pan north"
+msgstr ""
+
+msgid "Pan south"
+msgstr ""
+
+msgid "Pan west"
+msgstr ""
+
+msgid "Radar"
+msgstr ""
+
+msgid "Radar is not running"
+msgstr ""
+
+msgid "Recentre"
+msgstr ""
+
+
+msgid "Show only this pilot"
+msgstr ""
+
+msgid "Symbols"
+msgstr ""
+
+
+msgid "Zoom in"
+msgstr ""
+
+msgid "Zoom out"
+msgstr ""
+
+msgid "air"
+msgstr ""
+
+msgid "rotary"
+msgstr ""
+
+msgid "Embedding"
+msgstr "Gömme"
+
+msgid "Allow other websites to embed this site"
+msgstr "Diğer web sitelerinin bu siteyi gömmesine izin ver"
+
+msgid "A page on another website can show this site inside a frame only when that website's origin is listed here."
+msgstr "Başka bir web sitesindeki sayfa, bu siteyi ancak o sitenin kaynağı burada listelendiğinde bir çerçeve içinde gösterebilir."
+
+msgid "An origin is a scheme and a host, with an optional port — 'https://example.com' or 'http://localhost:8000'. No path, no query, no wildcard and no trailing slash."
+msgstr "Kaynak bir şema ve bir ana makinedir, isteğe bağlı bir bağlantı noktasıyla — 'https://example.com' veya 'http://localhost:8000'. Yol, sorgu, joker karakter ve sonunda eğik çizgi olmaz."
+
+msgid "Off: only this site's own pages may frame it."
+msgstr "Kapalı: bu siteyi yalnızca kendi sayfaları çerçeveleyebilir."
+
+msgid "+ Add an origin"
+msgstr "+ Bir kaynak ekle"
+
+msgid "Origin"
+msgstr "Kaynak"
+
+msgid "An embed block needs at least one origin. Add one, or untick the box to switch embedding off."
+msgstr "Bir gömme bloğu en az bir kaynak gerektirir. Bir tane ekle ya da gömmeyi kapatmak için kutunun işaretini kaldır."
+
+msgid "Units"
+msgstr "Birimler"
+
+msgid "Air"
+msgstr "Hava"
+
+msgid "Rotary"
+msgstr "Döner kanat"

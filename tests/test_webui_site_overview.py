@@ -599,7 +599,7 @@ def test_the_nav_offers_only_the_pages_this_build_serves(config_dir, bus):
     assert 'href="/"' in nav and ">Overview<" in nav
     for served in ("/rankings", "/players"):
         assert served in nav, f"the nav omits '{served}', whose page this build serves"
-    assert "/squadrons" not in markup, "the nav offers a page this build does not serve"
+    assert 'href="/squads"' in nav, "the site's squadrons entry does not link its own address"
 
 
 def test_the_group_site_nav_links_stay_inside_its_prefix(config_dir, bus):

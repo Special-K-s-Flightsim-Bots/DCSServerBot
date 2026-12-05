@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-02 21:52+0100\n"
+"POT-Creation-Date: 2026-12-04 17:44+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: tr\n"
@@ -32,6 +32,11 @@ msgstr "Bir MizEdit ayar adı."
 #: plugins/punishment/schemas/punishment_schema.yaml:233
 msgid "A player UCID."
 msgstr "Bir oyuncu UCID'si."
+
+#. radar_schema:schema;element_schema.keyframe_ticks
+#: services/radar/schemas/radar_schema.yaml:38
+msgid "A published frame is a full keyframe (every track and its trail) every N frames."
+msgstr ""
 
 #. scheduler_schema:schema;action_map.times.[0]
 #: plugins/scheduler/schemas/scheduler_schema.yaml:33
@@ -82,12 +87,12 @@ msgid "AWS secret access key used for Amazon Polly."
 msgstr "Amazon Polly için kullanılan AWS gizli erişim anahtarı."
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].username
-#: services/webservice/schemas/webservice_schema.yaml:597
+#: services/webservice/schemas/webservice_schema.yaml:619
 msgid "Account name of the local console user."
 msgstr "Yerel konsol kullanıcısının hesap adı."
 
 #. webservice_schema:DEFAULT.auth.local.users
-#: services/webservice/schemas/webservice_schema.yaml:586
+#: services/webservice/schemas/webservice_schema.yaml:608
 msgid "Accounts that may sign in with a username and password."
 msgstr "Kullanıcı adı ve parola ile oturum açabilen hesaplar."
 
@@ -371,6 +376,12 @@ msgstr "Duyuru başlığı; {} kısmı sürüm bilgisiyle değiştirilir."
 msgid "Anomalous ticks in a row needed to confirm DDoS start."
 msgstr "DDoS başlangıcını doğrulamak için gereken ardışık anormal döngü (tick) sayısı."
 
+#. radar_schema:schema;element_schema
+#: services/radar/schemas/radar_schema.yaml:14
+#, fuzzy
+msgid "Applies to every instance of this node."
+msgstr "Tüm örnekler (instance) için geçerlidir."
+
 #. admin_schema:schema;element_schema
 #. anticheat_schema:schema;element_schema
 #. cleanup_schema:schema;element_schema
@@ -442,6 +453,7 @@ msgstr "Tüm örnekler (instance) için geçerlidir."
 #. music_schema:schema;instance_schema
 #. pretense_schema:schema;instance_schema
 #. punishment_schema:schema;instance_schema
+#. radar_schema:schema;instance_schema
 #. scheduler_schema:schema;instance_schema
 #. slotblocking_schema:schema;instance_schema
 #. srs_schema:schema;instance_schema
@@ -466,7 +478,8 @@ msgstr "Tüm örnekler (instance) için geçerlidir."
 #: services/firewall/schemas/firewall_schema.yaml:5
 #: services/modmanager/schemas/modmanager_schema.yaml:61
 #: services/monitoring/schemas/monitoring_schema.yaml:5 services/music/schemas/music_schema.yaml:5
-#: services/tacview/schemas/tacview_schema.yaml:5 services/ups/schemas/ups_schema.yaml:5
+#: services/radar/schemas/radar_schema.yaml:5 services/tacview/schemas/tacview_schema.yaml:5
+#: services/ups/schemas/ups_schema.yaml:5
 msgid "Applies to one instance only."
 msgstr "Yalnızca tek bir örnek (instance) için geçerlidir."
 
@@ -861,6 +874,14 @@ msgstr "Sitenin marka başlığı."
 msgid "Briefing key the METAR text is inserted into."
 msgstr "METAR metninin ekleneceği brifing anahtarı."
 
+#. radar_schema:schema;element_schema.auto_bake
+#: services/radar/schemas/radar_schema.yaml:153
+msgid ""
+"Build the tiles of every terrain installed on this node when the service starts. The bake runs in"
+" a child process, so the bot keeps serving; a restart continues with the theatres still missing "
+"tiles."
+msgstr ""
+
 #. bot_schema:reports.cjk_font
 #: services/bot/schemas/bot_schema.yaml:131
 msgid "CJK font used when reports contain Asian characters."
@@ -1079,7 +1100,7 @@ msgid "Clear any maintenance flag when the server starts."
 msgstr "Sunucu başladığında mevcut bakım işaretini temizle."
 
 #. webservice_schema:DEFAULT.auth.discord.client_id
-#: services/webservice/schemas/webservice_schema.yaml:657
+#: services/webservice/schemas/webservice_schema.yaml:679
 msgid "Client id of your Discord application."
 msgstr "Discord uygulamanızın istemci kimliği (Client ID)."
 
@@ -1217,6 +1238,12 @@ msgstr "load, lua, call veya run ile başlayan komut dizisi."
 msgid "Compress rotated log files."
 msgstr "Döndürülen (rotated) günlük dosyalarını sıkıştır."
 
+#. radar_schema:schema;element_schema.stream_clients
+#: services/radar/schemas/radar_schema.yaml:56
+#, fuzzy
+msgid "Concurrent map streams the page accepts."
+msgstr "Konsolun sunacağı maksimum eşzamanlı canlı yayın sayısı."
+
 #. competitive_schema:schema;element_schema.win_on
 #: plugins/competitive/schemas/competitive_schema.yaml:36
 msgid "Condition that ends and wins a match."
@@ -1260,8 +1287,9 @@ msgstr "SkyEye işlemine atanan çekirdek yakınlığı (affinity)."
 #. sneaker_schema:schema;instance_sneaker_schema.auto_affinity
 #. sneaker_schema:schema;node_sneaker_schema.auto_affinity
 #: extensions/sneaker/schemas/sneaker_schema.yaml:44 extensions/sneaker/schemas/sneaker_schema.yaml:103
+#, fuzzy
 msgid "Core affinity assigned to the Sneaker process."
-msgstr "Sneaker işlemine atanan çekirdek yakınlığı (affinity)."
+msgstr "SRS işlemine atanan çekirdek yakınlığı (affinity)."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.quality
 #: schemas/nodes_schema.yaml:507
@@ -1289,8 +1317,9 @@ msgstr "Tercih edilecek çekirdek kalitesi (0=düşük, 1=normal)."
 #. sneaker_schema:schema;instance_sneaker_schema.auto_affinity.quality
 #. sneaker_schema:schema;node_sneaker_schema.auto_affinity.quality
 #: extensions/sneaker/schemas/sneaker_schema.yaml:66 extensions/sneaker/schemas/sneaker_schema.yaml:125
+#, fuzzy
 msgid "Core quality to prefer (0=low, 1=normal, 2=high)."
-msgstr "Tercih edilecek çekirdek kalitesi (0=düşük, 1=normal, 2=yüksek)."
+msgstr "Tercih edilecek çekirdek kalitesi (0=E, 1=normal, 2=yüksek)."
 
 #. lardoon_schema:schema;instance_lardoon_schema.auto_affinity.quality
 #. lardoon_schema:schema;node_lardoon_schema.auto_affinity.quality
@@ -1790,7 +1819,7 @@ msgid "Discard flights shorter than this many minutes."
 msgstr "Belirtilen dakikadan daha kısa süren uçuşları yoksay."
 
 #. webservice_schema:DEFAULT.auth.discord
-#: services/webservice/schemas/webservice_schema.yaml:642
+#: services/webservice/schemas/webservice_schema.yaml:664
 msgid "Discord OAuth login; the second door into the console."
 msgstr "Discord OAuth girişi; konsola açılan ikinci kapı."
 
@@ -1987,6 +2016,12 @@ msgstr "Bu başlangıç bakiyesinin geçerli olduğu Discord rol adı."
 msgid "Discord role names exempt from AFK kicks."
 msgstr "AFK atmalarından muaf tutulan Discord rol adları."
 
+#. radar_schema:schema;element_schema.viewers.gci.roles
+#: services/radar/schemas/radar_schema.yaml:115
+#, fuzzy
+msgid "Discord role names that carry the grant."
+msgstr "Komutu çalıştırmasına izin verilen Discord rol adı."
+
 #. servers_schema:regex;(.+).usage_alarm.role
 #: schemas/servers_schema.yaml:455
 msgid "Discord role to ping for the usage alarm."
@@ -2170,7 +2205,7 @@ msgid "ElevenLabs text-to-speech provider settings."
 msgstr "ElevenLabs metin okuma (TTS) sağlayıcı ayarları."
 
 #. webservice_schema:DEFAULT.auth.breakglass
-#: services/webservice/schemas/webservice_schema.yaml:704
+#: services/webservice/schemas/webservice_schema.yaml:726
 msgid "Emergency Admin credential for a broken identity provider."
 msgstr "Çalışmayan bir kimlik sağlayıcı durumunda kullanılacak acil durum Admin kimlik bilgisi."
 
@@ -2215,7 +2250,7 @@ msgid "Enable DDoS detection (needs NPCAP on Windows)."
 msgstr "DDoS tespitini etkinleştir (Windows'ta NPCAP gerektirir)."
 
 #. webservice_schema:DEFAULT.auth.discord.enabled
-#: services/webservice/schemas/webservice_schema.yaml:652
+#: services/webservice/schemas/webservice_schema.yaml:674
 msgid "Enable Discord OAuth login."
 msgstr "Discord OAuth girişini etkinleştir."
 
@@ -2330,8 +2365,9 @@ msgstr "Bu sunucu örneği için SkyEye eklentisini etkinleştir."
 
 #. sneaker_schema:schema;instance_sneaker_schema.enabled
 #: extensions/sneaker/schemas/sneaker_schema.yaml:76
+#, fuzzy
 msgid "Enable the Sneaker extension for this instance."
-msgstr "Bu sunucu örneği için Sneaker eklentisini etkinleştir."
+msgstr "Bu sunucu örneği için SRS eklentisini etkinleştir."
 
 #. tacview_schema:schema;instance_tacview_schema.enabled
 #: extensions/tacview/schemas/tacview_schema.yaml:126
@@ -2355,7 +2391,7 @@ msgid "Enable the competitive plugin for this server."
 msgstr "Bu sunucu için rekabetçi (competitive) eklentiyi etkinleştir."
 
 #. webservice_schema:DEFAULT.auth.breakglass.enabled
-#: services/webservice/schemas/webservice_schema.yaml:714
+#: services/webservice/schemas/webservice_schema.yaml:736
 msgid "Enable the emergency Admin credential."
 msgstr "Acil durum Admin kimlik bilgisini etkinleştir."
 
@@ -2385,7 +2421,7 @@ msgid "Enable the tournament features on this server instance."
 msgstr "Bu sunucu örneğinde turnuva özelliklerini etkinleştir."
 
 #. webservice_schema:DEFAULT.auth.local.enabled
-#: services/webservice/schemas/webservice_schema.yaml:581
+#: services/webservice/schemas/webservice_schema.yaml:603
 msgid "Enable username/password login for the console."
 msgstr "Konsol için kullanıcı adı/parola ile girişi etkinleştir."
 
@@ -2839,6 +2875,11 @@ msgstr "Diğer sunuculardan tanınan oyuncuların işlenme şekli."
 msgid "Handling of unauthorized @everyone or @here pings."
 msgstr "Yetkisiz @everyone veya @here etiketlemelerinin işlenme şekli."
 
+#. radar_schema:schema;element_schema.weapons.max
+#: services/radar/schemas/radar_schema.yaml:81
+msgid "Hard cap on stored weapons; the oldest is evicted first."
+msgstr ""
+
 #. servers_schema:schema;settings_schema.advanced.bluePasswordHash
 #: schemas/servers_schema.yaml:220
 msgid "Hashed password to join the blue coalition."
@@ -2931,6 +2972,16 @@ msgstr "İndirilen OpenAIP seyrüsefer verilerinin önbellekte tutulacağı saat
 msgid "How many seconds of samples are shipped to the bot in one message."
 msgstr ""
 
+#. radar_schema:schema;element_schema.publish_hz
+#: services/radar/schemas/radar_schema.yaml:32
+msgid "How often a browser frame is produced. 0 produces one per pull."
+msgstr ""
+
+#. radar_schema:schema;element_schema.sample_hz
+#: services/radar/schemas/radar_schema.yaml:26
+msgid "How often the reader merges a telemetry frame into the store. 0 merges every frame."
+msgstr ""
+
 #. punishment_schema:schema;element_schema.decay
 #: plugins/punishment/schemas/punishment_schema.yaml:192
 msgid "How penalty points fade away over time."
@@ -3017,7 +3068,7 @@ msgid "Id of a shipped palette preset; at most one theme source may be set."
 msgstr "Birlikte gelen palet ön ayarının kimliği; en fazla bir tema kaynağı ayarlanabilir."
 
 #. webservice_schema:DEFAULT.auth
-#: services/webservice/schemas/webservice_schema.yaml:537
+#: services/webservice/schemas/webservice_schema.yaml:559
 msgid "Identity layer of the admin web UI; optional."
 msgstr "Yönetici web arayüzünün kimlik katmanı; isteğe bağlıdır."
 
@@ -3042,7 +3093,7 @@ msgid "Inject real-world weather into the mission."
 msgstr "Göreve gerçek dünya hava durumunu aktar."
 
 #. webservice_schema:DEFAULT.auth.discord.client_secret
-#: services/webservice/schemas/webservice_schema.yaml:665
+#: services/webservice/schemas/webservice_schema.yaml:687
 #, fuzzy
 msgid "Inline Discord client secret; moved to the secret store at startup."
 msgstr "Satır içi Discord istemci gizli anahtarı (client secret); anahtar ayarlanmadığında kullanılır."
@@ -3258,7 +3309,7 @@ msgstr "Salt okunur kontrol panelinin (dashboard) canlı güncelleme ayarları."
 #. sneaker_schema:schema;node_sneaker_schema.bind
 #: extensions/sneaker/schemas/sneaker_schema.yaml:29
 msgid "Local address and port Sneaker listens on."
-msgstr "Sneaker'ın dinlediği yerel adres ve port."
+msgstr ""
 
 #. realweather_schema:schema;instance_realweather_schema.ignore_errors
 #. realweather_schema:schema;node_realweather_schema.ignore_errors
@@ -4047,8 +4098,9 @@ msgstr "Durum gömmelerinde (embed) SkyEye eklentisinin adı."
 #. sneaker_schema:schema;instance_sneaker_schema.name
 #. sneaker_schema:schema;node_sneaker_schema.name
 #: extensions/sneaker/schemas/sneaker_schema.yaml:14 extensions/sneaker/schemas/sneaker_schema.yaml:82
+#, fuzzy
 msgid "Name of the Sneaker extension in status embeds."
-msgstr "Durum gömmelerinde (embed) Sneaker eklentisinin adı."
+msgstr "Durum gömmelerinde (embed) SRS eklentisinin adı."
 
 #. houndtts_schema:schema;houndtts_schema.provider.Supertonic.voice_style
 #: extensions/houndtts/schemas/houndtts_schema.yaml:252
@@ -4456,6 +4508,16 @@ msgstr "Real Weather'ın hava durumu verilerini çektiği sıralı sağlayıcıl
 msgid "Origin header values the surface accepts; empty accepts any origin."
 msgstr ""
 
+#. webservice_schema:DEFAULT.sites.regex;(.+).embed.origins
+#: services/webservice/schemas/webservice_schema.yaml:549
+msgid "Origins allowed to frame the site, as bare http(s) origins; at least one."
+msgstr ""
+
+#. webservice_schema:DEFAULT.sites.regex;(.+).embed
+#: services/webservice/schemas/webservice_schema.yaml:542
+msgid "Origins allowed to frame this site in an iframe; absent means only the site itself may."
+msgstr ""
+
 #. cloud_schema:DEFAULT.troublemakers.kick_threshold
 #: plugins/cloud/schemas/cloud_schema.yaml:106
 msgid "Other server bans needed to trigger a kick."
@@ -4471,13 +4533,20 @@ msgstr "Bir uyarıyı tetiklemek için gereken diğer sunucu yasaklamalarının 
 msgid "Outbound network bandwidth limit per client in bytes/s."
 msgstr "İstemci başına bayt/sn cinsinden giden ağ bant genişliği sınırı."
 
+#. radar_schema:schema;element_schema.port
+#: services/radar/schemas/radar_schema.yaml:142
+msgid ""
+"Overrides the instance's plugins.Tacview tacviewRealTimeTelemetryPort. null uses the instance's "
+"own port."
+msgstr ""
+
 #. webservice_schema:DEFAULT.auth.local.users.[0].password_hash
-#: services/webservice/schemas/webservice_schema.yaml:604
+#: services/webservice/schemas/webservice_schema.yaml:626
 msgid "PBKDF2 hash of the account's password."
 msgstr "Hesap parolasının PBKDF2 özeti (hash)."
 
 #. webservice_schema:DEFAULT.auth.breakglass.password_hash
-#: services/webservice/schemas/webservice_schema.yaml:724
+#: services/webservice/schemas/webservice_schema.yaml:746
 msgid "PBKDF2 hash of the emergency password."
 msgstr "Acil durum parolasının PBKDF2 özeti (hash)."
 
@@ -4609,8 +4678,9 @@ msgstr "Bu sunucu örneği tarafından kullanılan SRS server.cfg dosyasının y
 
 #. sneaker_schema:schema;node_sneaker_schema.cmd
 #: extensions/sneaker/schemas/sneaker_schema.yaml:22
+#, fuzzy
 msgid "Path to the Sneaker executable."
-msgstr "Sneaker çalıştırılabilir dosyasının yolu."
+msgstr "Lardoon çalıştırılabilir dosyasının yolu."
 
 #. presets_schema:schema;modify_map.for-each
 #: schemas/presets_schema.yaml:74
@@ -4768,8 +4838,9 @@ msgstr "SkyEye için sabitlenmiş CPU çekirdekleri (kullanımdan kaldırıldı)
 
 #. sneaker_schema:schema;instance_sneaker_schema.affinity
 #: extensions/sneaker/schemas/sneaker_schema.yaml:98
+#, fuzzy
 msgid "Pinned CPU cores for Sneaker (deprecated)."
-msgstr "Sneaker için sabitlenmiş CPU çekirdekleri (kullanımdan kaldırıldı)."
+msgstr "SkyEye için sabitlenmiş CPU çekirdekleri (kullanımdan kaldırıldı)."
 
 #. houndtts_schema:schema;houndtts_schema.provider.Piper
 #: extensions/houndtts/schemas/houndtts_schema.yaml:54
@@ -5099,11 +5170,12 @@ msgstr "Varsa, Olympus arayüzünün (frontend) genel URL'si."
 #. sneaker_schema:schema;instance_sneaker_schema.url
 #. sneaker_schema:schema;node_sneaker_schema.url
 #: extensions/sneaker/schemas/sneaker_schema.yaml:34 extensions/sneaker/schemas/sneaker_schema.yaml:92
+#, fuzzy
 msgid "Public URL shown to players instead of the server IP."
-msgstr "Sunucu IP'si yerine oyunculara gösterilen genel URL."
+msgstr "Sunucuya katılan oyunculara gösterilen sohbet mesajı."
 
 #. webservice_schema:DEFAULT.auth.public_base_url
-#: services/webservice/schemas/webservice_schema.yaml:549
+#: services/webservice/schemas/webservice_schema.yaml:571
 msgid "Public origin the console is reachable at."
 msgstr "Konsolun erişilebilir olduğu genel kaynak adresi (origin)."
 
@@ -5111,6 +5183,11 @@ msgstr "Konsolun erişilebilir olduğu genel kaynak adresi (origin)."
 #: schemas/servers_schema.yaml:19
 msgid "Publish the server in the public multiplayer server list."
 msgstr "Sunucuyu herkese açık çok oyunculu sunucu listesinde yayınla."
+
+#. radar_schema:schema;element_schema.weapons.enabled
+#: services/radar/schemas/radar_schema.yaml:69
+msgid "Publish weapons at all."
+msgstr ""
 
 #. webservice_schema:DEFAULT.dashboard.live
 #: services/webservice/schemas/webservice_schema.yaml:74
@@ -5151,6 +5228,13 @@ msgstr "Doğrulanmış bir saldırıya uyarı veya engelleme ile yanıt ver."
 #: plugins/discord/schemas/discord_schema.yaml:93
 msgid "Reaction-role message that hands out roles."
 msgstr "Tepkiyle (reaction) rol dağıtan mesaj."
+
+#. radar_schema:schema;element_schema.enabled
+#: services/radar/schemas/radar_schema.yaml:19
+msgid ""
+"Read this instance's Tacview real-time telemetry. Off by default, because every enabled instance "
+"costs one socket and one reader task."
+msgstr ""
 
 #. realweather_schema:schema;instance_realweather_schema.realweather
 #. realweather_schema:schema;node_realweather_schema.realweather
@@ -5396,7 +5480,7 @@ msgid "Role mentioned in the welcome message."
 msgstr "Hoş geldin mesajında etiketlenen rol."
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].roles
-#: services/webservice/schemas/webservice_schema.yaml:611
+#: services/webservice/schemas/webservice_schema.yaml:633
 msgid "Role names granted to this account, validated at startup."
 msgstr "Bu hesaba verilen ve başlangıçta doğrulanan rol adları."
 
@@ -5480,6 +5564,12 @@ msgstr "Duyuruda etiketlenecek roller veya kullanıcılar."
 #: services/bot/schemas/bot_schema.yaml:188
 msgid "Roles pinged on server crashes and low performance."
 msgstr "Sunucu çökmelerinde ve düşük performansta etiketlenen roller."
+
+#. radar_schema:schema;element_schema.theatre_assets
+#: services/radar/schemas/radar_schema.yaml:148
+#, fuzzy
+msgid "Root directory of the built map tiles."
+msgstr "Supertonic model dosyalarını barındıran dizin."
 
 #. cloud_schema:DEFAULT.use_proxy
 #: plugins/cloud/schemas/cloud_schema.yaml:57
@@ -5582,7 +5672,7 @@ msgid "Seconds a launch stays correlated with the impact that follows it."
 msgstr ""
 
 #. webservice_schema:DEFAULT.auth.discord.member_ttl
-#: services/webservice/schemas/webservice_schema.yaml:686
+#: services/webservice/schemas/webservice_schema.yaml:708
 msgid "Seconds a member resolution is cached without the intent."
 msgstr "Intent olmadan üye çözümlemesinin önbellekte tutulacağı saniye süresi."
 
@@ -5617,6 +5707,11 @@ msgstr ""
 #: plugins/punishment/schemas/punishment_schema.yaml:118
 msgid "Seconds a victim can forgive the last action in-game."
 msgstr "Mağdur oyuncunun oyun içinde son eylemi affedebileceği saniye süresi."
+
+#. radar_schema:schema;element_schema.weapons.ttl_seconds
+#: services/radar/schemas/radar_schema.yaml:75
+msgid "Seconds a weapon is kept after its last update."
+msgstr ""
 
 #. punishment_schema:schema;element_schema.reslot_window
 #: plugins/punishment/schemas/punishment_schema.yaml:25
@@ -5697,6 +5792,12 @@ msgstr "Her bir DCS örneğini başlatma arasındaki saniye süresi."
 #. bot_schema:audit_log.poll_interval
 #: services/bot/schemas/bot_schema.yaml:36
 msgid "Seconds between two reads of the Discord audit log."
+msgstr "Discord denetim günlüğünün iki okuması arasındaki saniye süresi."
+
+#. radar_schema:schema;element_schema.trail_seconds
+#: services/radar/schemas/radar_schema.yaml:50
+#, fuzzy
+msgid "Seconds between two trail dots of one track."
 msgstr "Discord denetim günlüğünün iki okuması arasındaki saniye süresi."
 
 #. pretense_schema:schema;element_schema.update_interval
@@ -5782,7 +5883,7 @@ msgid "Seconds without an opposing player that wins the match."
 msgstr "Rakip oyuncu olmadığında maçın kazanılması için geçmesi gereken saniye süresi."
 
 #. webservice_schema:DEFAULT.auth.discord.client_secret_key
-#: services/webservice/schemas/webservice_schema.yaml:675
+#: services/webservice/schemas/webservice_schema.yaml:697
 msgid "Secret store key holding the client secret; wins inline."
 msgstr ""
 "İstemci gizli anahtarını (client secret) tutan secret store anahtarı; satır içi değere göre "
@@ -5802,7 +5903,7 @@ msgid "Send anonymous usage statistics to the cloud service."
 msgstr "Bulut servisine anonim kullanım istatistikleri gönder."
 
 #. webservice_schema:DEFAULT.auth.discord.auto_start
-#: services/webservice/schemas/webservice_schema.yaml:697
+#: services/webservice/schemas/webservice_schema.yaml:719
 msgid "Send anonymous visitors straight into Discord sign-in."
 msgstr ""
 
@@ -5880,6 +5981,13 @@ msgstr "CPU yoğunluklu arka plan işlemlerini azaltmak için daha yavaş ana bi
 #: services/webservice/schemas/webservice_schema.yaml:140
 msgid "Set the Secure flag on the session cookie."
 msgstr "Oturum çerezinde (cookie) Secure bayrağını etkinleştir."
+
+#. radar_schema:schema;element_schema.host
+#: services/radar/schemas/radar_schema.yaml:135
+msgid ""
+"Set this to route telemetry to another host; the per-node reader then stands down for this "
+"instance. null leaves the reader on this node."
+msgstr ""
 
 #. bot_schema:reports
 #: services/bot/schemas/bot_schema.yaml:116
@@ -5987,8 +6095,9 @@ msgstr "Sunucu durumu gömülü mesajında (embed) Olympus şifrelerini göster.
 #. sneaker_schema:schema;instance_sneaker_schema.debug
 #. sneaker_schema:schema;node_sneaker_schema.debug
 #: extensions/sneaker/schemas/sneaker_schema.yaml:39 extensions/sneaker/schemas/sneaker_schema.yaml:87
+#, fuzzy
 msgid "Show the Sneaker console output in the bot log."
-msgstr "Sneaker konsol çıktısını bot günlüğünde göster."
+msgstr "Olympus konsol çıktısını bot konsolunda göster."
 
 #. tacview_schema:schema;instance_tacview_schema.show_passwords
 #. tacview_schema:schema;node_tacview_schema.show_passwords
@@ -6051,7 +6160,7 @@ msgid "Side this restriction applies to, 0 both, 1 red, 2 blue."
 msgstr "Bu kısıtlamanın uygulandığı taraf: 0 her ikisi, 1 kırmızı, 2 mavi."
 
 #. webservice_schema:DEFAULT.auth.login_page
-#: services/webservice/schemas/webservice_schema.yaml:562
+#: services/webservice/schemas/webservice_schema.yaml:584
 msgid "Sign-in page style; fancy (animated scene) or simple (plain)."
 msgstr ""
 
@@ -6335,6 +6444,11 @@ msgstr "Genel bakıştaki topluluk göstergeleri şeridi."
 msgid "The community's name, as the hero's greeting uses it."
 msgstr ""
 
+#. radar_schema:schema;element_schema.viewers.gci
+#: services/radar/schemas/radar_schema.yaml:106
+msgid "The controller grant, a widening exception to the mission's own view."
+msgstr ""
+
 #. backup_schema:backups
 #: services/backup/schemas/backup_schema.yaml:18
 msgid "The database, servers and bot backup jobs."
@@ -6371,6 +6485,11 @@ msgstr "En çok uçulan hava aracı paneli."
 #: extensions/dks/schemas/dks_schema.yaml:14
 msgid "The name shown for the extension."
 msgstr "Eklenti için gösterilen ad."
+
+#. radar_schema:schema;element_schema.viewers.f10_fallback
+#: services/radar/schemas/radar_schema.yaml:101
+msgid "The rule applied when the mission enforces no F10 view."
+msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.season
 #: services/webservice/schemas/webservice_schema.yaml:438
@@ -6477,6 +6596,16 @@ msgstr ""
 msgid "Tool list this key is offered; an unknown level is refused."
 msgstr ""
 
+#. radar_schema:schema;element_schema.trail_samples
+#: services/radar/schemas/radar_schema.yaml:44
+msgid "Trail dots kept per track."
+msgstr ""
+
+#. radar_schema:schema;element_schema.weapons
+#: services/radar/schemas/radar_schema.yaml:61
+msgid "Transient objects (missiles, bombs, projectiles)."
+msgstr ""
+
 #. menus_schema:schema;command_menu_element.ucid
 #: schemas/menus_schema.yaml:46
 msgid "UCIDs allowed to use this menu entry."
@@ -6502,10 +6631,26 @@ msgstr "VIP statüsü verilen oyuncuların UCID'leri."
 msgid "UCIDs that are exempt from punishments."
 msgstr "Cezalardan muaf tutulan UCID'ler."
 
+#. radar_schema:schema;element_schema.viewers.gci.ucids
+#: services/radar/schemas/radar_schema.yaml:122
+msgid "UCIDs that carry the grant."
+msgstr ""
+
 #. servers_schema:schema;settings_schema.port
 #: schemas/servers_schema.yaml:50
 msgid "UDP port the DCS server listens on."
 msgstr "DCS sunucusunun dinlediği UDP portu."
+
+#. radar_schema:schema;element_schema.packs_url
+#: services/radar/schemas/radar_schema.yaml:169
+msgid ""
+"URL of a tile pack index. A pack is a theatre somebody already baked; when the index lists this "
+"map for the same version (same airfield fingerprint), it is downloaded instead of cut. A pack cut"
+" for another version of the map is refused and that theatre is baked."
+msgstr ""
+"Hazır döşeme paketleri dizininin URL'si. Paket, başkasının zaten oluşturduğu bir haritadır; dizin"
+" bu haritayı aynı sürümde (aynı havaalanı parmak izi) sunuyorsa, oluşturmak yerine indirilir. "
+"Haritanın başka bir sürümü için hazırlanmış paket reddedilir ve harita oluşturulur."
 
 #. github_schema:schema;github_schema.repo
 #: extensions/github/schemas/github_schema.yaml:14
@@ -6709,7 +6854,7 @@ msgid "User to log in to the NUT server (optional)."
 msgstr "NUT sunucusunda oturum açacak kullanıcı (isteğe bağlı)."
 
 #. webservice_schema:DEFAULT.auth.local
-#: services/webservice/schemas/webservice_schema.yaml:567
+#: services/webservice/schemas/webservice_schema.yaml:589
 msgid "Username and password login for the console."
 msgstr "Konsol için kullanıcı adı ve şifre ile giriş."
 
@@ -6724,7 +6869,7 @@ msgid "Username for the proxy, if it needs authentication."
 msgstr "Kimlik doğrulama gerekiyorsa proxy için kullanıcı adı."
 
 #. webservice_schema:DEFAULT.auth.breakglass.username
-#: services/webservice/schemas/webservice_schema.yaml:719
+#: services/webservice/schemas/webservice_schema.yaml:741
 msgid "Username of the emergency Admin account."
 msgstr "Acil durum Admin hesabının kullanıcı adı."
 
@@ -6908,10 +7053,20 @@ msgstr "Yeni bir üyeye gönderilen hoş geldin DM mesajı; {name} ve {guild} ye
 msgid "Welcome message sent to the new member."
 msgstr "Yeni üyeye gönderilen hoş geldin mesajı."
 
+#. radar_schema:schema;element_schema.viewers.anonymous
+#: services/radar/schemas/radar_schema.yaml:95
+msgid "What a visitor who is not signed in sees. It can never widen the mission's own view."
+msgstr ""
+
 #. scheduler_schema:schema;element_schema.action
 #: plugins/scheduler/schemas/scheduler_schema.yaml:272
 msgid "What should happen during the server runtime."
 msgstr "Sunucu çalışma süresi boyunca ne yapılacağı."
+
+#. radar_schema:schema;element_schema.viewers.gci.view
+#: services/radar/schemas/radar_schema.yaml:130
+msgid "What the grant widens to."
+msgstr ""
 
 #. scheduler_schema:schema;action_map.populated
 #: plugins/scheduler/schemas/scheduler_schema.yaml:86
@@ -6937,6 +7092,15 @@ msgstr "Sunucu yedeklemesinin ne zaman çalışacağı."
 #: plugins/tacview/schemas/tacview_schema.yaml:19
 msgid "Where downloaded Tacview files are uploaded to."
 msgstr "İndirilen Tacview dosyalarının yükleneceği yer."
+
+#. radar_schema:schema;element_schema.tiles_source
+#: services/radar/schemas/radar_schema.yaml:161
+msgid ""
+"Where the base map comes from. natural_earth downloads one 60 MB public-domain set once and gives"
+" every theatre a correct base in minutes; osm queries the public Overpass endpoints per map cell,"
+" which is detailed but takes hours per theatre (they answer 429/504 under load). A change of "
+"source rebuilds the tiles."
+msgstr "Temel haritanın kaynağı. natural_earth 60 MB'lık kamu malı bir kümeyi bir kez indirir ve her haritaya dakikalar içinde doğru bir taban verir; osm ortak Overpass sunucularını harita hücresi başına sorgular — ayrıntılıdır ama harita başına saatler sürer (yük altında 429/504 dönerler). Kaynağı değiştirmek döşemeleri yeniden oluşturur."
 
 #. admin_schema:schema;downloads.[0].target
 #: plugins/admin/schemas/admin_schema.yaml:29
@@ -7085,6 +7249,11 @@ msgstr ""
 msgid "Whisper model used by the local recognizer."
 msgstr "Yerel konuşma tanıyıcı tarafından kullanılan Whisper modeli."
 
+#. radar_schema:schema;element_schema.viewers
+#: services/radar/schemas/radar_schema.yaml:86
+msgid "Who may see what. Policy, not wire."
+msgstr ""
+
 #. presets_schema:schema;preset_map.wind.at2000.dir
 #: schemas/presets_schema.yaml:264
 msgid "Wind direction at 2000 metres in degrees."
@@ -7201,7 +7370,7 @@ msgid "managed_by token this site shows; absent only for the root site."
 msgstr ""
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].scope
-#: services/webservice/schemas/webservice_schema.yaml:627
+#: services/webservice/schemas/webservice_schema.yaml:649
 msgid "managed_by values this account may see and act on."
 msgstr "Bu hesabın görebileceği ve işlem yapabileceği managed_by değerleri."
 
@@ -7210,11 +7379,26 @@ msgstr "Bu hesabın görebileceği ve işlem yapabileceği managed_by değerleri
 msgid "standard collects evidence; tournament additionally expects a client agent (reserved)."
 msgstr ""
 
+#~ msgid "Core affinity assigned to the Sneaker process."
+#~ msgstr "SRS işlemine atanan çekirdek yakınlığı (affinity)."
+
+#~ msgid "Core quality to prefer (0=low, 1=normal, 2=high)."
+#~ msgstr "Tercih edilecek çekirdek kalitesi (0=E, 1=normal, 2=yüksek)."
+
 #~ msgid "Dust haze density from 0 (none) to 10 (thick)."
 #~ msgstr "0 (yok) ile 10 (yoğun) arasında toz pus yoğunluğu."
 
+#~ msgid "Enable the Sneaker extension for this instance."
+#~ msgstr "Bu sunucu örneği için SRS eklentisini etkinleştir."
+
 #~ msgid "Leaderboard metric ids the site offers."
 #~ msgstr "Sitenin sunduğu sıralama ölçütü kimlikleri."
+
+#~ msgid "Local address and port Sneaker listens on."
+#~ msgstr ""
+
+#~ msgid "Name of the Sneaker extension in status embeds."
+#~ msgstr "Durum gömmelerinde (embed) SRS eklentisinin adı."
 
 #~ msgid ""
 #~ "Page id -> true/false, for the pages a site"
@@ -7225,11 +7409,20 @@ msgstr ""
 #~ "gereken sayfalar için. Girdi yoksa sayfa KAPALI "
 #~ "kalır."
 
+#~ msgid "Path to the Sneaker executable."
+#~ msgstr "Lardoon çalıştırılabilir dosyasının yolu."
+
 #~ msgid "Path to the instance DCS installation."
 #~ msgstr "Bu sunucu örneğinin (instance) DCS kurulum klasörü yolu."
 
+#~ msgid "Pinned CPU cores for Sneaker (deprecated)."
+#~ msgstr "SkyEye için sabitlenmiş CPU çekirdekleri (kullanımdan kaldırıldı)."
+
 #~ msgid "Plain text of the site's footer, rendered escaped; empty renders none."
 #~ msgstr ""
+
+#~ msgid "Public URL shown to players instead of the server IP."
+#~ msgstr "Sunucuya katılan oyunculara gösterilen sohbet mesajı."
 
 #~ msgid "Raw HTML of the site's footer; empty renders none."
 #~ msgstr ""
@@ -7247,6 +7440,9 @@ msgstr ""
 #~ "page can list the recordings. Without this key "
 #~ "the instance is not scanned."
 #~ msgstr ""
+
+#~ msgid "Show the Sneaker console output in the bot log."
+#~ msgstr "Olympus konsol çıktısını bot konsolunda göster."
 
 #~ msgid "The Carrier page — the qualifications board and one pilot's trap record."
 #~ msgstr "Uçak gemisi sayfası — yeterlilik tablosu ve bir pilotun iniş kaydı."

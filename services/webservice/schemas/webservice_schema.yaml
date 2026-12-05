@@ -529,6 +529,28 @@ mapping:
                 default: pvpve
                 desc: The kind of community the site is; decides which figures lead and which metric the board opens on.
                 example: "\"pvpve\""
+              # Default: none (the site may be framed only by itself). The origins allowed to put
+              # this site in an iframe. `origins` is required inside the block and must hold at
+              # least one entry — a block that names none is refused at startup, because an
+              # operator who wrote `embed:` meant to hand out a frame permission. Each entry is a
+              # bare origin: absolute `http://` or `https://`, a host and an optional port, with no
+              # path, no query or fragment, no wildcard and no trailing slash. One entry listed
+              # twice is refused too.
+              embed:
+                type: map
+                nullable: true
+                desc: Origins allowed to frame this site in an iframe; absent means only the site itself may.
+                example: |
+                  origins: ["https://5thguards.example"]
+                mapping:
+                  origins:
+                    type: seq
+                    nullable: true
+                    desc: Origins allowed to frame the site, as bare http(s) origins; at least one.
+                    example: |
+                      - https://5thguards.example
+                    sequence:
+                      - type: str
       # The identity layer of the admin web UI (services/webservice/auth/). Optional: without it
       # every non-public page is refused (deny by default), which is the safe direction.
       auth:

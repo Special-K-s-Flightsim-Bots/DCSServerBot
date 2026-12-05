@@ -438,7 +438,7 @@ async def startup_server(ctx: Any, server_name: str, modify_mission: bool = True
                 message=f"Failed to list missions: {ex}",
                 server_name=server_name,
             )
-        index = _resolve_mission_id(missions, mission)
+        index = _resolve_mission_id(missions, mission, await _server_missions_dir(server))
         if index is None:
             return ServerControlResult(
                 success=False,
@@ -1027,7 +1027,7 @@ async def set_active_mission(ctx: Any, server_name: str, mission: int | str,
         log.exception("set_active_mission failed")
         return MissionListResult(success=False, message=f"Failed to list missions: {ex}",
                                  server_name=server_name)
-    index = _resolve_mission_id(missions, mission)
+    index = _resolve_mission_id(missions, mission, await _server_missions_dir(server))
     if index is None:
         return MissionListResult(
             success=False, message=f"Mission '{mission}' not found on server '{display}'.",
@@ -3612,14 +3612,61 @@ def _lookup_configured(configured_path: str, resolved: dict[str, tuple], base_di
     return name, name, "missing", None
 
 
-def _resolve_mission_id(missions: list[str], mission: Any) -> int | None:
+def _fold_path(value: Any) -> str:
+    """*value* folded for COMPARISON: both separators unified to ``/`` and the case folded.
+
+    ``missionList`` may hold Windows paths while the caller spells the same mission with either
+    separator (the console renders ``os.sep``, a chat command may be typed with ``/``), and the master
+    itself is not always the node that owns the files — so a string comparison that respects neither
+    case nor separator matches nothing it should.
+    """
+    return str(value).replace("\\", "/").casefold()
+
+
+def _mission_relative_spelling(path: str, base_dir: str | None) -> str:
+    """*path* spelled RELATIVE to *base_dir*, or ``""`` when it is not under it.
+
+    This is the spelling the console names a mission by — ``get_mission_list``'s ``name``, which is
+    what every mission action is posted back with. The comparison is separator- and case-folded (see
+    :func:`_fold_path`) and the result keeps ``/``, so the caller's own spelling never has to be
+    guessed at: a configured ``C:\\…\\Missions\\Heli Days\\Civil\\X.miz`` answers
+    ``Heli Days/Civil/X.miz``, and a mission in the root answers its bare basename.
+    """
+    if not base_dir:
+        return ""
+    folded_path = _fold_path(path)
+    folded_base = _fold_path(base_dir).rstrip("/")
+    if not folded_base or not folded_path.startswith(folded_base + "/"):
+        return ""
+    return folded_path[len(folded_base) + 1:]
+
+
+async def _server_missions_dir(server: Any) -> str:
+    """*server*'s missions directory, environment-expanded — ``""`` when it cannot be read.
+
+    A resolver that cannot see the base simply matches FEWER spellings; it must never turn a readable
+    ``missionList`` into a failed action, so every failure answers the empty string.
+    """
+    try:
+        return os.path.expandvars(str(await server.get_missions_dir() or ""))
+    except Exception as ex:  # noqa: BLE001 - an unreadable base only narrows the match
+        log.warning("The missions directory could not be read, so relative mission names will not "
+                    "resolve against it: %s", ex)
+        return ""
+
+
+def _resolve_mission_id(missions: list[str], mission: Any,
+                        base_dir: str | None = None) -> int | None:
     """The 1-BASED ``missionList`` position *mission* names, or ``None`` — the identifier the bot's
     own ``deleteMission`` / ``setStartIndex`` take (``missionList`` order).
 
     An INT is the 1-based position itself. A NAME matches the configured entry's LOGICAL name (its
-    ``.dcssb`` / ``.orig`` stripped form), its basename, or either without the ``.miz`` extension,
-    all case-insensitively — so a caller may pass what the tab shows. A path can never smuggle a
-    directory component in that resolves to something else: an unmatched name is ``None``.
+    ``.dcssb`` / ``.orig`` stripped form), its basename, its spelling RELATIVE to *base_dir* (the
+    missions directory — the value ``get_mission_list`` shows and the console posts back, which carries
+    a directory component for a mission in a subfolder), or any of those without the ``.miz``
+    extension, all case-insensitively and whichever separator is used — so a caller may pass what the
+    tab shows. A path can never smuggle a directory component in that resolves to something else: an
+    unmatched name is ``None``.
     """
     if isinstance(mission, bool):
         return None
@@ -3628,17 +3675,23 @@ def _resolve_mission_id(missions: list[str], mission: Any) -> int | None:
     wanted = str(mission or "")
     if not wanted:
         return None
-    folded = wanted.casefold()
+    folded = _fold_path(wanted)
     for index, configured in enumerate(missions, start=1):
         logical = _configured_name(configured, os.path.dirname(str(configured)) or "")
         base = os.path.basename(str(configured))
         candidates = {str(configured), base, logical, os.path.basename(logical)}
+        # THE SPELLING THE CONSOLE POSTS: missions-dir-relative, computed off the LOGICAL path so a
+        # configured ``.dcssb`` sibling answers the name the tab shows rather than its own spelling.
+        relative = _mission_relative_spelling(utils.logical_mission_path(str(configured)), base_dir)
+        if relative:
+            candidates.add(relative)
+            candidates.add(relative.rsplit("/", 1)[-1])
         expanded = set()
         for candidate in candidates:
             expanded.add(candidate)
             if candidate.casefold().endswith(_MIZ_SUFFIX):
                 expanded.add(candidate[:-len(_MIZ_SUFFIX)])
-        if folded in {candidate.casefold() for candidate in expanded}:
+        if folded in {_fold_path(candidate) for candidate in expanded}:
             return index
     return None
 
@@ -3881,7 +3934,7 @@ async def upload_mission(ctx: Any, server_name: str, name: str, source: bytes | 
                 missions = await server.getMissionList()
             except Exception:
                 missions = []
-            index = _resolve_mission_id(missions, leaf)
+            index = _resolve_mission_id(missions, leaf, await _server_missions_dir(server))
             if index is None:
                 message += " It could not be found in the mission list, so it was not armed to load."
             else:
@@ -4120,17 +4173,26 @@ class MissionWeatherResult(ActionResult):
 
 
 def _plain_mission_name(value: str) -> bool:
-    """Whether *value* is a mission NAME and not a PATH — one leaf, no directory component.
+    """Whether *value* is a mission NAME and not a PATH that steps out of the missions tree.
 
-    The read names a mission by index or logical name; a value carrying either separator, an absolute
-    lead or a bare ``.``/``..`` is a PATH and is refused before anything is resolved, so nothing a
-    request states is ever joined to a directory.
+    The console names a mission by the missions-dir-RELATIVE path ``get_mission_list`` shows, so a
+    mission in a subfolder arrives with a directory component (``Heli Days\\Civil\\X.miz``) and must be
+    accepted — it is only ever matched against the server's own configured list, never joined to a
+    directory, so the traversal the old one-leaf rule guarded against cannot be reached by it.
+
+    What stays refused is everything that NAMES a location rather than a mission: an absolute path
+    (either separator, a drive letter, a UNC lead) and any ``..`` component, which claims to step out
+    of the tree rather than name something inside it.
     """
     if not value or value in (".", ".."):
         return False
-    if "/" in value or "\\" in value:
+    if os.path.isabs(value) or value[:1] in ("/", "\\"):
         return False
-    if os.path.isabs(value):
+    parts = value.replace("\\", "/").split("/")
+    if any(part == ".." for part in parts):
+        return False
+    if ":" in parts[0]:
+        # a drive-relative spelling ('C:missions') is a location, not a mission name
         return False
     return True
 
@@ -4170,10 +4232,11 @@ async def read_mission_weather(ctx: Any, server_name: str, mission: int | str = 
 
     ``mission`` is the LOGICAL mission: a 1-based INDEX into the server's ``missionList`` (the
     position :func:`_resolve_mission_id` / :func:`set_active_mission` take; a NUMERIC STRING is the
-    same index, because a route query parameter is always a string) or a NAME (the logical name or
-    its basename, with or without the ``.miz`` extension, case-insensitive), resolved against the
-    server's OWN list. Empty reads the mission ``server.get_current_mission_file()`` names. A PATH is
-    never accepted: nothing a request states is joined to a directory.
+    same index, because a route query parameter is always a string) or a NAME — the logical name, its
+    basename, or its missions-dir-RELATIVE spelling for a mission in a subfolder, with or without the
+    ``.miz`` extension, case-insensitive — resolved against the server's OWN list. Empty reads the
+    mission ``server.get_current_mission_file()`` names. An ABSOLUTE path and any ``..`` component are
+    refused: the value only ever matches the configured list, it is never joined to a directory.
 
     ``original`` reads the mission's ORIGINAL file instead of the copy the server is on — the file a
     launch with "apply them to the original mission" bases its rewrite on
@@ -4233,7 +4296,7 @@ async def read_mission_weather(ctx: Any, server_name: str, mission: int | str = 
             return MissionWeatherResult(
                 success=False, status=400, server_name=server_name,
                 message=MISSION_WEATHER_PATH_REFUSED.format(mission=mission))
-        index = _resolve_mission_id(mission_list, wanted)
+        index = _resolve_mission_id(mission_list, wanted, await _server_missions_dir(server))
         if index is None:
             return MissionWeatherResult(
                 success=False, status=404, server_name=server_name,
@@ -4405,7 +4468,8 @@ async def add_mission(ctx: Any, server_name: str, path: str, *, autostart: bool 
         return MissionListResult(success=False,
                                  message=f"Failed to add mission '{name}': {ex}",
                                  server_name=server_name)
-    index = _resolve_mission_id([os.path.normpath(x) for x in new_list], os.path.normpath(dest))
+    index = _resolve_mission_id([os.path.normpath(x) for x in new_list], os.path.normpath(dest),
+                                base_dir)
     message = f"Mission '{name}' added to server '{display}'."
     loaded = False
     if autostart:
@@ -4462,7 +4526,7 @@ async def delete_mission(ctx: Any, server_name: str, mission: int | str, *,
         log.exception("delete_mission failed")
         return MissionListResult(success=False, message=f"Failed to list missions: {ex}",
                                  server_name=server_name)
-    index = _resolve_mission_id(missions, mission)
+    index = _resolve_mission_id(missions, mission, await _server_missions_dir(server))
     if index is None:
         return MissionListResult(success=False,
                                  message=f"Mission '{mission}' not found on server '{display}'.",
@@ -4841,17 +4905,21 @@ async def reorder_mission(ctx: Any, server_name: str, mission: int | str | None 
         log.exception("reorder_mission failed")
         return MissionListResult(success=False, message=f"Failed to list missions: {ex}",
                                  server_name=server_name)
+    # THE BASE the console names a mission by: every row's ``data-reorder-id`` and the bar's expected
+    # name are missions-dir-RELATIVE, so the permutation check resolves against the same base the
+    # names were rendered from.
+    missions_dir = await _server_missions_dir(server)
     if order is not None:
         # THE FULL-ORDER FORM: the dropped rows ARE the intent, so the permutation check is the
         # stale-page guard — a set that no longer matches the fresh snapshot is refused whole.
-        reordered = _mission_order(current, order)
+        reordered = _mission_order(current, order, missions_dir)
         if isinstance(reordered, str):
             return MissionListResult(success=False, message=reordered, server_name=server_name,
                                      missions=current)
         return await _write_mission_order(
             server, server_name, current, reordered,
             f"Reordered {len(reordered)} mission(s) on server '{display}'.")
-    index = _resolve_mission_id(current, mission)
+    index = _resolve_mission_id(current, mission, missions_dir)
     if index is None:
         return MissionListResult(success=False,
                                  message=f"Mission '{mission}' not found on server '{display}'.",
@@ -4882,7 +4950,7 @@ async def reorder_mission(ctx: Any, server_name: str, mission: int | str | None 
                                       f"Moved '{name}' {move}.")
 
 
-def _mission_order(current: list[str], order: Any) -> list[str] | str:
+def _mission_order(current: list[str], order: Any, base_dir: str | None = None) -> list[str] | str:
     """The permuted list *order* names, or the refusal sentence when it is not a permutation.
 
     *order* names its members the way ``mission`` does — a 1-based index or the logical name — and
@@ -4895,7 +4963,7 @@ def _mission_order(current: list[str], order: Any) -> list[str] | str:
         return f"{MISSION_ORDER_NOT_A_PERMUTATION} The order is empty."
     positions: list[int] = []
     for entry in order:
-        index = _resolve_mission_id(current, entry)
+        index = _resolve_mission_id(current, entry, base_dir)
         if index is None:
             return f"{MISSION_ORDER_NOT_A_PERMUTATION} '{entry}' is not in the list."
         positions.append(index)

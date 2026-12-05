@@ -13114,3 +13114,225 @@ msgstr "Tacview · 录像"
 #: services/webservice/templates/site_replays_record.html:38
 msgid "Back to the Tacview library"
 msgstr "返回 Tacview 库"
+
+msgid "%(count)s flying"
+msgstr ""
+
+msgid "AB"
+msgstr ""
+
+msgid "APP-6"
+msgstr ""
+
+msgid "Airbases"
+msgstr ""
+
+msgid "Aircraft in this recording"
+msgstr ""
+
+msgid "All recordings"
+msgstr ""
+
+msgid "BE"
+msgstr ""
+
+msgid "Bullseye"
+msgstr ""
+
+msgid "CL"
+msgstr ""
+
+msgid "CONNECTING"
+msgstr ""
+
+msgid "Callsign, e.g. Viper"
+msgstr ""
+
+msgid "Chevron"
+msgstr ""
+
+msgid "Coastlines &amp; labels"
+msgstr ""
+
+msgid "Cursor"
+msgstr ""
+
+msgid "Declutter"
+msgstr ""
+
+msgid "Display"
+msgstr ""
+
+msgid "Download this flight"
+msgstr ""
+
+msgid "Every sortie these servers recorded, newest first. Search a pilot's name to find the flights they appear in, or narrow the list by server and by day."
+msgstr ""
+
+msgid "FRIEND"
+msgstr ""
+
+msgid "File"
+msgstr ""
+
+msgid "Filter these flights"
+msgstr ""
+
+msgid "Flight"
+msgstr ""
+
+msgid "Fog of war"
+msgstr ""
+
+msgid "Full"
+msgstr ""
+
+msgid "HOSTILE"
+msgstr ""
+
+msgid "Joined"
+msgstr ""
+
+msgid "Labels"
+msgstr ""
+
+msgid "Layers"
+msgstr ""
+
+msgid "Live map"
+msgstr ""
+
+msgid "Base map tiles are being built - they appear here once ready"
+msgstr ""
+
+msgid "No map assets for this theatre yet"
+msgstr ""
+
+msgid "The radar service is not running on this node, so no map tiles are being built"
+msgstr ""
+
+
+msgid "Mission time"
+msgstr "任务时间"
+
+msgid "My tacviews"
+msgstr ""
+
+msgid "NEUTRAL"
+msgstr ""
+
+msgid "No flight of this recording matches that name."
+msgstr ""
+
+msgid "No recording matches that filter."
+msgstr ""
+
+msgid "No replay has been indexed here yet."
+msgstr ""
+
+msgid "No server"
+msgstr ""
+
+msgid "Pan east"
+msgstr ""
+
+msgid "Pan north"
+msgstr ""
+
+msgid "Pan south"
+msgstr ""
+
+msgid "Pan west"
+msgstr ""
+
+msgid "Radar"
+msgstr ""
+
+msgid "Radar is not running"
+msgstr ""
+
+msgid "Recentre"
+msgstr ""
+
+msgid "Recorder"
+msgstr ""
+
+msgid "Recording"
+msgstr ""
+
+msgid "Recordings"
+msgstr ""
+
+
+msgid "Show only this pilot"
+msgstr ""
+
+msgid "Size"
+msgstr ""
+
+msgid "Source"
+msgstr ""
+
+msgid "Symbols"
+msgstr ""
+
+msgid "That recording is not on this site."
+msgstr ""
+
+msgid "This recording carries no aircraft."
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "View"
+msgstr ""
+
+
+msgid "Zoom in"
+msgstr ""
+
+msgid "Zoom out"
+msgstr ""
+
+msgid "air"
+msgstr ""
+
+msgid "rotary"
+msgstr ""
+
+msgid "rows %(first)s – %(last)s of %(total)s"
+msgstr ""
+
+msgid "Embedding"
+msgstr "嵌入"
+
+msgid "Allow other websites to embed this site"
+msgstr "允许其他网站嵌入此站点"
+
+msgid "A page on another website can show this site inside a frame only when that website's origin is listed here."
+msgstr "只有当另一个网站的源在此列出时，该网站上的页面才能用框架显示此站点。"
+
+msgid "An origin is a scheme and a host, with an optional port — 'https://example.com' or 'http://localhost:8000'. No path, no query, no wildcard and no trailing slash."
+msgstr "源由协议和主机组成，可带端口 — 'https://example.com' 或 'http://localhost:8000'。不要路径、不要查询、不要通配符，也不要末尾斜杠。"
+
+msgid "Off: only this site's own pages may frame it."
+msgstr "已关闭：只有此站点自己的页面可以用框架显示它。"
+
+msgid "+ Add an origin"
+msgstr "+ 添加一个源"
+
+msgid "Origin"
+msgstr "源"
+
+msgid "An embed block needs at least one origin. Add one, or untick the box to switch embedding off."
+msgstr "嵌入区块至少需要一个源。请添加一个，或取消勾选以关闭嵌入。"
+
+msgid "Units"
+msgstr "单位"
+
+msgid "Air"
+msgstr "空中"
+
+msgid "Rotary"
+msgstr "旋翼机"

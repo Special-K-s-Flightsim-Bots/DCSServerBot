@@ -303,12 +303,16 @@ async def test_the_route_refuses_index_zero_with_the_one_based_sentence(config_d
 # ---------------------------------------------------- 2. the traversal refusal (the risk to close)
 
 @pytest.mark.parametrize("bad", [
-    "../evil.miz", "/etc/passwd", "sub/evil.miz", "sub\\evil.miz", "..",
+    "../evil.miz", "/etc/passwd", "..",
 ])
 @pytest.mark.asyncio
 async def test_the_route_refuses_a_path_without_asking_the_node(config_dir, clean_registry,
                                                                 tmp_path, bad):
-    """THE PROPERTY THIS CARD EXISTS TO KEEP: a path never reaches ``read_file``."""
+    """THE PROPERTY THIS CARD EXISTS TO KEEP: a path never reaches ``read_file``.
+
+    An ABSOLUTE path and any ``..`` component name a LOCATION rather than a mission, so the action
+    refuses them before anything is resolved and the node is never asked.
+    """
     node = WeatherNode(content=b"MISSION")
     server = WeatherServer(node=node, configured=[m("A.miz")])
     async with client(app_for(config_dir, server)) as http:
@@ -319,6 +323,43 @@ async def test_the_route_refuses_a_path_without_asking_the_node(config_dir, clea
     assert "never by a path" in response.text
     assert response.headers["content-type"].startswith("text/plain")
     assert node.reads == [], f"a refused path was still asked of the node: {node.reads}"
+
+
+@pytest.mark.parametrize("wanted", ["sub/evil.miz", "sub\\evil.miz"])
+@pytest.mark.asyncio
+async def test_the_route_refuses_a_relative_name_the_rotation_does_not_carry(config_dir,
+                                                                             clean_registry,
+                                                                             tmp_path, wanted):
+    """A relative subfolder spelling IS how the console names a mission, so it is RESOLVED: one the
+    rotation does not carry answers the unknown-mission sentence, and the node is still never asked."""
+    node = WeatherNode(content=b"MISSION")
+    server = WeatherServer(node=node, configured=[m("A.miz")])
+    async with client(app_for(config_dir, server)) as http:
+        await sign_in(http, "specialk")
+        response = await http.get(detail_page.mission_weather_path("SRS-1"), params={"mission": wanted})
+
+    assert response.status_code == 404, response.text
+    assert "not found on server" in response.text, response.text
+    assert node.reads == [], f"an unconfigured spelling was still asked of the node: {node.reads}"
+
+
+@pytest.mark.asyncio
+async def test_the_route_reads_a_mission_in_a_subfolder_by_its_relative_name(config_dir,
+                                                                             clean_registry,
+                                                                             tmp_path):
+    """The launch dialog's read of a NESTED mission, end to end: the posted value is the
+    missions-dir-relative path, and the file the node is asked for is the CONFIGURED one."""
+    node = WeatherNode(content=miz_payload(tmp_path))
+    configured = m("Heli Days", "Civil", "Training.miz")
+    server = WeatherServer(node=node, configured=[m("A.miz"), configured])
+    async with client(app_for(config_dir, server)) as http:
+        await sign_in(http, "specialk")
+        response = await http.get(detail_page.mission_weather_path("SRS-1"),
+                                  params={"mission": "Heli Days/Civil/Training.miz"})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Training.miz"
+    assert node.reads == [configured]
 
 
 # ------------------------------------------------------------- 3. every failure is its own answer

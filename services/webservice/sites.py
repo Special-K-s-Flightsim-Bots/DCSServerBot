@@ -61,6 +61,16 @@ while the footer printed ``© <year> <holder>``; now that the footer carries the
 attribution the value has nowhere to go, and it is dropped rather than refused — a ``site.yaml``
 written for a release that still documents the key must keep loading.
 
+The ``embed:`` block
+--------------------
+``embed.origins`` lists the origins allowed to frame this site in an iframe. A site either names at
+least one origin or carries no ``embed:`` key at all: an empty ``embed:`` block, a missing ``origins:``
+and an empty list are all REFUSED at startup, because "framed by nobody" and "framed by any of these"
+have no third meaning. Each entry is a bare origin — absolute ``http(s)``, a host, an optional port —
+with no path, no query, no fragment, no wildcard and no trailing slash, so the string can be written
+into a ``frame-ancestors`` directive verbatim. A duplicate inside one site is refused too, and the
+refusal names the site, the key and the offending value.
+
 The other per-site keys
 -----------------------
 ``enabled`` is the site's own switch: absent or ``true`` = served, ``false`` = the block is kept but
@@ -113,6 +123,7 @@ from collections.abc import Iterable, Mapping, MutableMapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, NoReturn
+from urllib.parse import urlsplit
 
 from .registry import RESERVED_PATHS, RESERVED_PREFIXES
 from .site_reads import LEADERBOARD_METRICS
@@ -139,6 +150,7 @@ __all__ = [
     "DEFAULT_NAV",
     "DEFAULT_PAGE_LAYOUT",
     "DEFAULT_TILES",
+    "EMBED_KEYS",
     "NAV_PAGE_IDS",
     "OPTIONAL_NAV_IDS",
     "PAGE_LAYOUTS",
@@ -152,6 +164,7 @@ __all__ = [
     "THEME_KEYS",
     "TILE_IDS",
     "Branding",
+    "Embed",
     "FooterLink",
     "LiveCatalog",
     "Site",
@@ -173,6 +186,7 @@ __all__ = [
     "managed_by_of",
     "managed_by_values",
     "parse_sites",
+    "page_offered",
     "sheet_path",
     "site_file",
     "sites_for",
@@ -192,7 +206,7 @@ SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 #: A page that joins the site adds its id HERE: an id this list does not carry is refused, so a
 #: typo cannot render a nav entry that leads nowhere.
 NAV_PAGE_IDS: tuple[str, ...] = ("overview", "leaderboard", "carrier", "players", "squadrons",
-                                 "servers", "replays")
+                                 "servers", "replays", "radar")
 
 #: The page ids a site must TURN ON are GONE: every page a site serves is a row in its menu, so the
 #: menu tick is the only control (``nav``). A ``pages:`` map left in an older file is accepted and
@@ -236,7 +250,7 @@ DEFAULT_METRICS: tuple[str, ...] = LEADERBOARD_METRICS
 #: entry is opt-in. A site that names no ``nav`` offers the rest, so a new site starts on the pages
 #: every community has and each optional entry is one tick in the console — the SAME tick that
 #: decides whether the page is served, because a page exists only where its bar entry does.
-OPTIONAL_NAV_IDS: tuple[str, ...] = ("carrier", "squadrons", "replays")
+OPTIONAL_NAV_IDS: tuple[str, ...] = ("carrier", "squadrons", "replays", "radar")
 
 DEFAULT_NAV: tuple[str, ...] = tuple(ident for ident in NAV_PAGE_IDS
                                      if ident not in OPTIONAL_NAV_IDS)
@@ -259,7 +273,11 @@ DEFAULT_BRANDING_TITLE = "DCSServerBot"
 #: ``enabled`` are parsed but never posted by a form: an uploaded file and the page's own switch
 #: write them.
 SITE_KEYS: tuple[str, ...] = ("slug", "group_role", "enabled", "avatar", "branding", "theme", "nav",
-                              "tiles", "sections", "metrics", "lang", "character", "layout")
+                              "tiles", "sections", "metrics", "lang", "character", "layout", "embed")
+
+#: the keys an ``embed:`` block may carry, exhaustively. ``origins`` is the whole vocabulary: the
+#: block says whom the site may be framed by, and nothing else.
+EMBED_KEYS: tuple[str, ...] = ("origins",)
 
 #: the keys a site block carried in an earlier release and the parser accepts WITHOUT reading. The
 #: value is parsed as nothing and never reaches the site: ``pages`` named the one page a site had to
@@ -426,6 +444,20 @@ class Theme:
 
 
 @dataclass(frozen=True, slots=True)
+class Embed:
+    """The origins allowed to frame this site in an iframe.
+
+    ``origins`` is never empty: the parser refuses a block that names none, so a site either carries
+    an :class:`Embed` with at least one origin or carries ``None`` (and is then frameable only by
+    itself). Every entry is a bare origin — see :func:`_origin` — and is written into the site's
+    ``frame-ancestors`` directive verbatim.
+    """
+
+    #: the allowed origins, in declaration order, as the operator wrote them.
+    origins: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Site:
     """One configured site, as declared. Static: it carries no server names.
 
@@ -459,6 +491,8 @@ class Site:
     enabled: bool = True
     #: whether the avatar upload wrote the site's four PNGs (see :func:`avatar_path`).
     avatar: bool = False
+    #: the origins allowed to frame the site; ``None`` means the site declares no ``embed:`` block.
+    embed: Embed | None = None
 
     @property
     def is_root(self) -> bool:
@@ -526,6 +560,7 @@ class Site:
             character=self.character,
             enabled=self.enabled,
             avatar=self.avatar,
+            embed=self.embed,
         )
 
 
@@ -559,6 +594,8 @@ class SiteContext:
     enabled: bool = True
     #: whether the site has an uploaded avatar; pages resolve the three files from it.
     avatar: bool = False
+    #: the origins allowed to frame the site; ``None`` means the site may be framed only by itself.
+    embed: Embed | None = None
 
     def page_layout(self, page_id: str) -> str:
         """The layout *page_id* renders in: the block's own choice, else :data:`DEFAULT_PAGE_LAYOUT`."""
@@ -1137,6 +1174,102 @@ def _theme(path: str, block, config_dir=None) -> Theme:
                  light=_flag(f"{path}.light", block.get("light"), default=False))
 
 
+#: a bare origin: ``http``/``https``, a host (a DNS name or a bracketed IPv6 literal) and an
+#: optional port — and NOTHING else. No path, no query, no fragment, no user info, no wildcard and
+#: no trailing slash: the string is written into a ``frame-ancestors`` directive verbatim, so this
+#: grammar is the whole defence.
+_ORIGIN = re.compile(
+    r"^https?://(?P<host>\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)"
+    r"(?::(?P<port>\d{1,5}))?$",
+    re.IGNORECASE)
+
+#: the highest port an origin may name.
+_MAX_PORT = 65535
+
+#: each scheme's default port: naming it is the same origin as omitting it.
+_DEFAULT_PORTS = {"https": 443, "http": 80}
+
+
+def _origin(path: str, value) -> str:
+    """One ``embed.origins`` entry: a bare origin, kept exactly as the operator wrote it.
+
+    The value is pasted into a ``frame-ancestors`` directive, so a path, a query, a fragment, a
+    wildcard, a trailing slash, leading or trailing whitespace, an empty dot-label or a user-info
+    section is REFUSED by name rather than trimmed into an origin the operator did not write — a
+    browser matches the whole string, and a silently shortened value would look right in the file
+    and do something else in the header.
+    """
+    if not isinstance(value, str):
+        _fail(path, f"must be a string (an http(s) origin; got {type(value).__name__})")
+    if not value.strip():
+        _fail(path, "is empty; an origin is an absolute 'http://' or 'https://' URL with a host")
+    if value != value.strip():
+        _fail(path, f"{value!r} is padded with leading or trailing whitespace; write the origin "
+                    f"with no padding")
+    text = value
+    match = _ORIGIN.match(text)
+    if match is None:
+        _fail(path, f"'{text}' is not a bare origin: it must be absolute 'http://' or 'https://' "
+                    f"with a host and an optional port, and carry no path, query or fragment, no "
+                    f"wildcard, no user info and no trailing slash")
+    if ".." in match.group("host"):
+        _fail(path, f"'{text}' has an empty dot-label in its host; every label of an origin host "
+                    f"must be non-empty")
+    port = match.group("port")
+    if port is not None and not 1 <= int(port) <= _MAX_PORT:
+        _fail(path, f"'{text}' names port {port}, which is outside 1-{_MAX_PORT}")
+    return text
+
+
+def _origin_key(origin: str) -> str:
+    """An origin's comparison form: scheme and host case-folded, the scheme's default port dropped."""
+    parts = urlsplit(origin)
+    scheme = parts.scheme.lower()
+    port = parts.port
+    port_text = "" if port is None or port == _DEFAULT_PORTS.get(scheme) else f":{port}"
+    return f"{scheme}://{(parts.hostname or '').lower()}{port_text}"
+
+
+def _embed(path: str, block) -> Embed | None:
+    """A site's ``embed:`` block: the origins allowed to frame it, ``None`` when it declares none.
+
+    A block that names no origin is REFUSED rather than read as "no embedding": an operator who
+    wrote ``embed:`` meant to hand out a frame permission, so an empty block fails closed at startup
+    instead of leaving them wondering why a widget answers nothing.
+    """
+    if block is None:
+        return None
+    if not isinstance(block, Mapping):
+        _fail(path, f"must be a map carrying 'origins:' (known keys: {', '.join(EMBED_KEYS)})")
+    for key in block:
+        if key not in EMBED_KEYS:
+            _fail(f"{path}.{key}", f"unknown key; known keys: {', '.join(EMBED_KEYS)}")
+    declared = block.get("origins")
+    if declared is None:
+        _fail(f"{path}.origins", "is required: an embed block must name whom it may be framed by "
+                                 "(remove the whole 'embed:' block to declare no embedding at all)")
+    if isinstance(declared, (str, bytes)) or not isinstance(declared, (list, tuple)):
+        _fail(f"{path}.origins", f"must be a list of origins (got {type(declared).__name__}); a "
+                                 f"single string is refused — it would be read as one origin at best")
+    origins: list[str] = []
+    first_seen: dict[str, int] = {}
+    for index, item in enumerate(declared):
+        item_path = f"{path}.origins[{index}]"
+        origin = _origin(item_path, item)
+        marker = _origin_key(origin)
+        if marker in first_seen:
+            _fail(item_path, f"'{origin}' duplicates '{declared[first_seen[marker]]}' at "
+                             f"sites.{path}.origins[{first_seen[marker]}]; each origin may be "
+                             f"listed once")
+        first_seen[marker] = index
+        origins.append(origin)
+    if not origins:
+        _fail(f"{path}.origins", "is empty: a site either lists the origins that may frame it or "
+                                 "carries no 'embed:' block at all (remove the block to declare no "
+                                 "embedding)")
+    return Embed(origins=tuple(origins))
+
+
 def parse_sites(block, *, known_roles: Iterable[str] = (), config_dir=None) -> "SiteCatalog":
     """Parse and validate a ``sites:`` block. Every refusal names the offending key.
 
@@ -1228,10 +1361,11 @@ def parse_sites(block, *, known_roles: Iterable[str] = (), config_dir=None) -> "
         layout = _layout(f"{path}.layout", raw.get("layout"))
         enabled = _flag(f"{path}.enabled", raw.get("enabled"), default=True)
         avatar = _flag(f"{path}.avatar", raw.get("avatar"), default=False)
+        embed = _embed(f"{path}.embed", raw.get("embed"))
         sites.append(Site(key=str(key), slug=slug, group_role=group_role, branding=branding,
                           theme=theme, nav=nav, tiles=tiles, sections=sections, metrics=metrics,
                           layout=layout, lang=lang, character=character,
-                          enabled=enabled, avatar=avatar))
+                          enabled=enabled, avatar=avatar, embed=embed))
     return SiteCatalog(tuple(sites))
 
 
@@ -1357,6 +1491,36 @@ def load_sites(config, *, config_dir=None) -> SiteCatalog:
     return parse_sites(block, known_roles=known_managed_by(declared), config_dir=config_dir)
 
 
+def page_offered(config_dir, page_id: str, config: Mapping | None = None) -> bool | None:
+    """Whether an ENABLED site serves *page_id*; ``None`` when no site block is readable here.
+
+    A service that only exists for a page asks this on start and stands down when the page is off:
+    a site that does not link the page serves nothing from it, so its worker has nothing to do.
+    ``None`` means this installation declares no site at all — the caller then keeps its configured
+    behaviour instead of guessing, which matters on a cluster node that holds only its own config.
+    """
+    try:
+        block = load_site_block(config_dir)
+        if not block:
+            legacy = Path(config_dir or ".") / "services" / "webservice.yaml"
+            if legacy.is_file():
+                from core.utils.yaml_helper import new_yaml
+
+                document = new_yaml().load(legacy.read_text(encoding="utf-8")) or {}
+                block = document.get("sites") if isinstance(document, Mapping) else None
+        if not block:
+            block = config.get("sites") if isinstance(config, Mapping) else None
+        if not block:
+            return None
+        catalog = parse_sites(block, known_roles=known_managed_by(load_servers_config(config_dir)),
+                              config_dir=config_dir)
+    except Exception:  # noqa: BLE001 - a service must not die on a broken site block
+        log.warning("Sites: the site block on this node could not be read; a page-gated service "
+                    "keeps its configured behaviour.", exc_info=True)
+        return None
+    return any(site.enabled and site.page_enabled(page_id) for site in catalog.sites)
+
+
 def install_sites(app, config, *, config_dir=None) -> SiteCatalog:
     """Validate the block and store the catalog on *app*, once per application install."""
     catalog = load_sites(config, config_dir=config_dir)
@@ -1380,7 +1544,7 @@ def sites_for(app) -> SiteCatalog:
 #: every route is registered per site at install and asks its switch at request time
 #: (``page_enabled``), so turning the Carrier page on or off is served by the next page load.
 CONTENT_FIELDS: tuple[str, ...] = ("branding", "character", "avatar", "nav", "tiles", "sections",
-                                   "metrics", "layout", "lang", "theme")
+                                   "metrics", "layout", "lang", "theme", "embed")
 
 #: the ``Site`` fields a route was registered for: a difference in any of them needs a reload.
 STRUCTURAL_FIELDS: tuple[str, ...] = ("slug", "group_role", "enabled")

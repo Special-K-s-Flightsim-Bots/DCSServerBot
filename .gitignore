@@ -32,3 +32,10 @@ version.sha
 .coverage.*
 htmlcov/
 *.zip
+
+# Radar tile bake: fetched OSM / terrain sources, rebuilt on demand
+/.cache/
+# Local render/inspection scratch from Scripts/radar, never part of the build
+/.probe/
+# Baked theatre tiles live beside reports/ and export/ in the installation root
+/radar/

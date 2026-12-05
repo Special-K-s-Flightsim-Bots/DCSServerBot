@@ -5,8 +5,8 @@ The page module owns no statement: every read and write goes through the action 
 drive the real shell, so the capability gate, the CSRF check, the form parsing and every redirect
 run as they do in production.
 
-The surface under test is the list (``/squadrons``) and the ONE add/edit form behind
-``/squadrons/new`` and ``/squadrons/<id>/edit``, plus the confirmation the delete control opens.
+The surface under test is the list (``/squads``) and the ONE add/edit form behind
+``/squads/new`` and ``/squads/<id>/edit``, plus the confirmation the delete control opens.
 """
 from __future__ import annotations
 
@@ -229,9 +229,9 @@ async def test_the_list_carries_no_create_form_and_add_posts_to_the_new_page(
     async with client(app) as http:
         await sign_in(http, "specialk")
         body = await _list(http)
-    assert 'action="/squadrons/new"' in body, "the Add control does not open the new form page"
+    assert 'action="/squads/new"' in body, "the Add control does not open the new form page"
     assert 'name="name"' not in body, "the list carries a create form"
-    assert 'action="/squadrons/create"' not in body
+    assert 'action="/squads/create"' not in body
 
 
 @pytest.mark.asyncio
@@ -245,8 +245,8 @@ async def test_each_row_carries_an_edit_and_a_delete_control(config_dir, clean_r
         body = await _list(http)
     forms = re.findall(r'<form method="post" action="([^"]+)">(<input type="hidden" name="_csrf_token" value="[^"]*">)(?:<input[^>]*>)*<button class="act-btn[^"]*" type="submit"[^>]*>', body)
     actions = sorted(action for action, _token, in forms)
-    assert actions == ["/squadrons/7/delete", "/squadrons/7/edit",
-                       "/squadrons/8/delete", "/squadrons/8/edit"], actions
+    assert actions == ["/squads/7/delete", "/squads/7/edit",
+                       "/squads/8/delete", "/squads/8/edit"], actions
     assert body.count('type="hidden" name="squadron_id"') == 4
 
 
@@ -261,8 +261,8 @@ async def test_a_view_only_caller_sees_no_write_control(config_dir, clean_regist
         await sign_in(http, "specialk")
         body = await _list(http)
     assert "Jolly Rogers" in body
-    assert 'action="/squadrons/new"' not in body
-    assert "/squadrons/7/edit" not in body and "/squadrons/7/delete" not in body
+    assert 'action="/squads/new"' not in body
+    assert "/squads/7/edit" not in body and "/squads/7/delete" not in body
     assert '<th scope="col" class="acts">' not in body
     assert '<span class="tag">read-only</span>' in body
 
@@ -297,9 +297,9 @@ async def test_the_new_page_renders_the_empty_form(config_dir, clean_registry):
     app = build(config_dir, Cluster([]))
     async with client(app) as http:
         await sign_in(http, "specialk")
-        body = await _open_form(http, "/squadrons/new")
+        body = await _open_form(http, "/squads/new")
     assert 'name="name"' in body and 'value=""' in body
-    assert 'action="/squadrons/save"' in body
+    assert 'action="/squads/save"' in body
     assert 'name="image_url"' in body and 'name="role_id"' in body and 'name="channel_id"' in body
     assert 'name="locked"' in body
     assert "Members" not in body, "the new form drew a roster it cannot have"
@@ -315,8 +315,8 @@ async def test_the_edit_page_prefills_and_its_commanders_are_the_roster(
     app = build(config_dir, Cluster([]))
     async with client(app) as http:
         await sign_in(http, "specialk")
-        body = await _open_form(http, "/squadrons/7/edit")
-    assert 'action="/squadrons/7/save"' in body
+        body = await _open_form(http, "/squads/7/edit")
+    assert 'action="/squads/7/save"' in body
     assert 'value="Jolly Rogers"' in body and ">VF-84</textarea>" in body
     assert f'value="{IMAGE}"' in body
     for field in ("co_ucid", "xo_ucid"):
@@ -330,7 +330,7 @@ async def test_the_edit_page_prefills_and_its_commanders_are_the_roster(
     assert body.count('<option value=""') >= 2, "the commander selects carry no empty option"
     # the roster list itself, with one remove control per member
     assert "Viper-1" in body and "Ghost" in body and "Maverick" in body
-    assert body.count("/squadrons/7/members/remove") == 3
+    assert body.count("/squads/7/members/remove") == 3
 
 
 @pytest.mark.asyncio
@@ -342,7 +342,7 @@ async def test_the_roster_reads_through_the_members_action(config_dir, clean_reg
     app = build(config_dir, Cluster([]))
     async with client(app) as http:
         await sign_in(http, "specialk")
-        body = await _open_form(http, "/squadrons/7/edit")
+        body = await _open_form(http, "/squads/7/edit")
     roster_calls = [kwargs for name, kwargs in stub.calls
                     if name == squadrons_page.LIST_MEMBERS_ACTION]
     assert roster_calls == [{"squadron_id": 7}], roster_calls
@@ -359,7 +359,7 @@ async def test_a_failed_roster_read_still_renders_the_form(config_dir, clean_reg
     app = build(config_dir, Cluster([]))
     async with client(app) as http:
         await sign_in(http, "specialk")
-        body = await _open_form(http, "/squadrons/7/edit")
+        body = await _open_form(http, "/squads/7/edit")
     assert 'value="Jolly Rogers"' in body
     assert "No player is on this" in body
     for field in ("co_ucid", "xo_ucid"):
@@ -377,7 +377,7 @@ async def test_the_form_renders_the_search_first_picker(config_dir, clean_regist
     app = build(config_dir, Cluster([]))
     async with client(app) as http:
         await sign_in(http, "specialk")
-        body = await _open_form(http, "/squadrons/7/edit")
+        body = await _open_form(http, "/squads/7/edit")
     # the single `data-lookup` text field is gone; the picker's own nodes are there
     assert "data-lookup" not in body, "the form still renders the single-field autocomplete"
     assert 'data-player-picker' in body
@@ -408,7 +408,7 @@ async def test_the_form_renders_the_guilds_roles_and_channels_as_pickers(
     app = build(config_dir, Cluster([]))
     async with client(app) as http:
         await sign_in(http, "specialk")
-        body = await _open_form(http, "/squadrons/7/edit")
+        body = await _open_form(http, "/squads/7/edit")
     for field in ("role_id", "channel_id"):
         assert re.search(rf'<select class="cfg-input" name="{field}">', body), \
             f"{field} is not a picker"
@@ -436,7 +436,7 @@ async def test_with_no_guild_both_pickers_are_disabled_and_say_why(
     app = build(config_dir, Cluster([]))
     async with client(app) as http:
         await sign_in(http, "specialk")
-        body = await _open_form(http, "/squadrons/new")
+        body = await _open_form(http, "/squads/new")
     for field in ("role_id", "channel_id"):
         assert re.search(rf'<select class="cfg-input" name="{field}" disabled>', body), \
             f"{field} is not disabled without a guild"
@@ -459,7 +459,7 @@ async def test_a_role_the_guild_does_not_offer_is_its_own_selected_option(
     app = build(config_dir, Cluster([]))
     async with client(app) as http:
         await sign_in(http, "specialk")
-        body = await _open_form(http, "/squadrons/7/edit")
+        body = await _open_form(http, "/squads/7/edit")
     assert '<option value="999999" selected>999999' in body
     assert "not in this guild" in body
 
@@ -474,7 +474,7 @@ async def test_the_not_set_option_posts_no_id(config_dir, clean_registry):
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/save", data={
+        reply = await http.post("/squads/save", data={
             "_csrf_token": token, "name": "VF-1", "description": "",
             "image_url": "", "role_id": server_config.CHANNEL_UNSET_VALUE,
             "channel_id": server_config.CHANNEL_UNSET_VALUE, "locked": "0",
@@ -503,7 +503,7 @@ async def test_save_updates_and_returns_to_the_list_with_the_notice(
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/save", data={
+        reply = await http.post("/squads/7/save", data={
             "_csrf_token": token, "name": " Jolly Rogers ", "description": "VF-84",
             "image_url": IMAGE, "role_id": "123", "channel_id": "456",
             "co_ucid": CO, "xo_ucid": XO, "locked": "0",
@@ -530,7 +530,7 @@ async def test_save_refuses_a_commander_the_roster_does_not_hold(
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/save", data={
+        reply = await http.post("/squads/7/save", data={
             "_csrf_token": token, "name": "Jolly Rogers", "description": "",
             "image_url": "", "role_id": "", "channel_id": "",
             "co_ucid": "f" * 32, "xo_ucid": "", "locked": "0",
@@ -551,7 +551,7 @@ async def test_save_assigns_a_commander_the_roster_holds(config_dir, clean_regis
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/save", data={
+        reply = await http.post("/squads/7/save", data={
             "_csrf_token": token, "name": "Jolly Rogers", "description": "",
             "image_url": "", "role_id": "", "channel_id": "",
             "co_ucid": THIRD, "xo_ucid": XO, "locked": "0",
@@ -571,7 +571,7 @@ async def test_an_emptied_co_select_clears_the_post_the_roster_held(config_dir, 
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/save", data={
+        reply = await http.post("/squads/7/save", data={
             "_csrf_token": token, "name": "Jolly Rogers", "description": "",
             "image_url": "", "role_id": "", "channel_id": "",
             "co_ucid": "", "xo_ucid": XO, "locked": "0",
@@ -594,7 +594,7 @@ async def test_both_emptied_selects_clear_both_posts(config_dir, clean_registry)
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/save", data={
+        reply = await http.post("/squads/7/save", data={
             "_csrf_token": token, "name": "Jolly Rogers", "description": "",
             "image_url": "", "role_id": "", "channel_id": "",
             "co_ucid": "", "xo_ucid": "", "locked": "0",
@@ -616,7 +616,7 @@ async def test_an_emptied_select_on_a_post_nobody_holds_clears_nothing(config_di
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/save", data={
+        reply = await http.post("/squads/7/save", data={
             "_csrf_token": token, "name": "Jolly Rogers", "description": "",
             "image_url": "", "role_id": "", "channel_id": "",
             "co_ucid": "", "xo_ucid": "", "locked": "0",
@@ -635,7 +635,7 @@ async def test_the_new_page_issues_no_clear_for_its_empty_selects(config_dir, cl
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/save", data={
+        reply = await http.post("/squads/save", data={
             "_csrf_token": token, "name": "VF-1", "description": "",
             "image_url": "", "role_id": "", "channel_id": "",
             "co_ucid": "", "xo_ucid": "", "locked": "0",
@@ -653,7 +653,7 @@ async def test_the_new_page_saves_through_the_create_action(config_dir, clean_re
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/save", data={
+        reply = await http.post("/squads/save", data={
             "_csrf_token": token, "name": "  VF-1  ", "description": "Wolves",
             "image_url": "", "role_id": "123", "channel_id": "456", "locked": "1",
         })
@@ -673,7 +673,7 @@ async def test_an_empty_name_is_refused_before_the_action(config_dir, clean_regi
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/save", data={"_csrf_token": token, "name": "   "})
+        reply = await http.post("/squads/save", data={"_csrf_token": token, "name": "   "})
         landed = await _list(http)
     assert reply.status_code == 303
     assert "create_squadron" not in dict(stub.calls)
@@ -693,7 +693,7 @@ async def test_two_ticked_ucids_are_added_one_call_each_and_reported_once(
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/members/add", data={
+        reply = await http.post("/squads/7/members/add", data={
             "_csrf_token": token,
             "ucid": [THIRD.upper(), XO], "member_name": ["Ghost", "Maverick"],
         })
@@ -716,7 +716,7 @@ async def test_a_refused_tick_is_reported_by_name_beside_the_one_that_worked(
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/members/add", data={
+        reply = await http.post("/squads/7/members/add", data={
             "_csrf_token": token,
             "ucid": [THIRD, "f" * 32], "member_name": ["Ghost", "Nobody"],
         })
@@ -737,7 +737,7 @@ async def test_a_submit_with_no_tick_writes_nothing(config_dir, clean_registry):
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/members/add",
+        reply = await http.post("/squads/7/members/add",
                                 data={"_csrf_token": token, "search": "vip"})
     assert reply.status_code == 200
     assert "add_squadron_member" not in dict(stub.calls), "a tickless submit reached the action"
@@ -747,7 +747,7 @@ async def _open_removal(http, ucid, token=None):
     """POST one roster row's remove control, as its glyph does, and return the CONFIRMATION page."""
     if token is None:
         token = token_of(await _list(http))
-    reply = await http.post("/squadrons/7/members/remove",
+    reply = await http.post("/squads/7/members/remove",
                             data={"_csrf_token": token, "ucid": ucid})
     assert reply.status_code == 200, reply.text[:400]
     return reply.text
@@ -761,7 +761,7 @@ def _location(reply) -> str:
 
 async def _edit_page(http, squadron_id=7, token=None):
     """Fetch the squadron's own form page, the way its Edit control does, and return the text."""
-    return await _open_form(http, f"/squadrons/{squadron_id}/edit", token)
+    return await _open_form(http, f"/squads/{squadron_id}/edit", token)
 
 
 async def _run_removal(http, ucid, *, name=None, token=None):
@@ -771,7 +771,7 @@ async def _run_removal(http, ucid, *, name=None, token=None):
     data = {"_csrf_token": token, "ucid": ucid}
     if name is not None:
         data["confirm_name"] = name
-    return await http.post("/squadrons/7/members/remove/run", data=data)
+    return await http.post("/squads/7/members/remove/run", data=data)
 
 
 @pytest.mark.asyncio
@@ -784,10 +784,10 @@ async def test_every_roster_row_opens_the_confirmation_and_none_posts_the_remova
     app = build(config_dir, Cluster([]))
     async with client(app) as http:
         await sign_in(http, "specialk")
-        body = await _open_form(http, "/squadrons/7/edit")
+        body = await _open_form(http, "/squads/7/edit")
     actions = re.findall(r'<form method="post" action="([^"]*members/remove[^"]*)"', body)
-    assert actions == ["/squadrons/7/members/remove"] * 3, actions
-    assert "/squadrons/7/members/remove/run" not in body, "the roster page posts the removal itself"
+    assert actions == ["/squads/7/members/remove"] * 3, actions
+    assert "/squads/7/members/remove/run" not in body, "the roster page posts the removal itself"
     assert "remove_squadron_member" not in dict(stub.calls), "the roster page wrote before asking"
 
 
@@ -802,14 +802,14 @@ async def test_the_confirmation_for_a_post_holder_demands_the_players_name(
     async with client(app) as http:
         await sign_in(http, "specialk")
         body = await _open_removal(http, CO)
-    assert 'action="/squadrons/7/members/remove/run"' in body
+    assert 'action="/squads/7/members/remove/run"' in body
     assert 'name="confirm_name"' in body, "a post holder's removal asks for no name"
     assert "Viper-1" in body
     assert "holds the CO post" in body, "the dialog does not name the post the removal clears"
     # the dialog carries the target in the body and returns to the squadron's own page once the
     # write answered: the interceptor navigates to `data-back`, never to the route's 303
     assert f'name="ucid" value="{CO}"' in body
-    assert 'data-back="/squadrons/7/edit"' in body and "data-await" in body, \
+    assert 'data-back="/squads/7/edit"' in body and "data-await" in body, \
         "the dialog returns the operator to the list instead of the squadron it came from"
     assert "remove_squadron_member" not in dict(stub.calls), "the dialog wrote before it was answered"
 
@@ -824,7 +824,7 @@ async def test_the_confirmation_for_an_ordinary_member_asks_without_a_name(
     async with client(app) as http:
         await sign_in(http, "specialk")
         body = await _open_removal(http, THIRD)
-    assert 'action="/squadrons/7/members/remove/run"' in body
+    assert 'action="/squads/7/members/remove/run"' in body
     assert 'name="confirm_name"' not in body, "an ordinary member's removal demands a name"
     assert "Ghost" in body
     assert "holds the" not in body, "an ordinary member's removal warns about a command post"
@@ -864,7 +864,7 @@ async def test_the_matching_typed_name_removes_the_member(config_dir, clean_regi
         await _open_removal(http, CO, token)
         reply = await _run_removal(http, CO, name="  vIpEr-1 ", token=token)
         landed = await _edit_page(http, 7, token)
-    assert _location(reply) == "/squadrons/7/edit", \
+    assert _location(reply) == "/squads/7/edit", \
         "the removal dropped the operator out of the squadron's own page"
     assert dict(stub.calls)["remove_squadron_member"] == {"squadron_id": 7, "ucid": CO}
     assert "Member removed." in landed
@@ -882,7 +882,7 @@ async def test_an_ordinary_members_removal_needs_no_name(config_dir, clean_regis
         await _open_removal(http, THIRD, token)
         reply = await _run_removal(http, THIRD, token=token)
         landed = await _edit_page(http, 7, token)
-    assert _location(reply) == "/squadrons/7/edit"
+    assert _location(reply) == "/squads/7/edit"
     assert dict(stub.calls)["remove_squadron_member"] == {"squadron_id": 7, "ucid": THIRD}
     assert "Member removed." in landed
 
@@ -941,10 +941,10 @@ async def test_the_removal_answers_the_squadrons_own_page_with_its_notice(
         await _open_removal(http, THIRD, token)
         reply = await _run_removal(http, THIRD, token=token)
         landed = await _edit_page(http, 7, token)
-    assert _location(reply) == "/squadrons/7/edit", \
+    assert _location(reply) == "/squads/7/edit", \
         f"the removal answered {reply.headers.get('location')!r} instead of the squadron's page"
     assert "Member removed." in landed, "the notice is not on the page the removal returned to"
-    assert 'action="/squadrons/7/save"' in landed, "the returned page is not the squadron's form"
+    assert 'action="/squads/7/save"' in landed, "the returned page is not the squadron's form"
 
 
 @pytest.mark.asyncio
@@ -957,12 +957,12 @@ async def test_the_add_route_still_answers_the_same_page_it_posts_to(config_dir,
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/members/add",
+        reply = await http.post("/squads/7/members/add",
                                 data={"_csrf_token": token, "ucid": [THIRD],
                                       "member_name": ["Ghost"]})
     assert reply.status_code == 200, reply.text[:400]
     assert "location" not in reply.headers, "the add route started redirecting"
-    assert 'action="/squadrons/7/save"' in reply.text, "the add route answered another page"
+    assert 'action="/squads/7/save"' in reply.text, "the add route answered another page"
     assert "Ghost: " in reply.text, "the add route lost its one notice"
 
 
@@ -976,10 +976,10 @@ async def test_the_squadron_delete_still_answers_the_list(config_dir, clean_regi
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/delete/run",
+        reply = await http.post("/squads/7/delete/run",
                                 data={"_csrf_token": token, "confirm_name": "Jolly Rogers"})
         landed = await _list(http)
-    assert _location(reply) == "/squadrons", \
+    assert _location(reply) == "/squads", \
         f"the delete answered {reply.headers.get('location')!r} instead of the list"
     assert "Squadron removed." in landed
 
@@ -996,13 +996,13 @@ async def test_the_delete_control_opens_the_confirmation_with_the_typed_name(
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/delete", data={"_csrf_token": token})
+        reply = await http.post("/squads/7/delete", data={"_csrf_token": token})
     assert reply.status_code == 200, reply.text[:400]
     body = reply.text
-    assert 'action="/squadrons/7/delete/run"' in body
+    assert 'action="/squads/7/delete/run"' in body
     assert 'name="confirm_name"' in body
     assert "Jolly Rogers" in body
-    assert 'data-back="/squadrons"' in body, "the delete no longer returns to the list"
+    assert 'data-back="/squads"' in body, "the delete no longer returns to the list"
     assert "delete_squadron" not in dict(stub.calls), "the dialog wrote before it was answered"
 
 
@@ -1015,7 +1015,7 @@ async def test_a_wrong_typed_name_is_refused_and_nothing_is_written(config_dir, 
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/delete/run",
+        reply = await http.post("/squads/7/delete/run",
                                 data={"_csrf_token": token, "confirm_name": "Jolly Roger"})
         landed = await _list(http)
     assert reply.status_code == 303
@@ -1033,7 +1033,7 @@ async def test_the_matching_typed_name_deletes_the_squadron(config_dir, clean_re
     async with client(app) as http:
         await sign_in(http, "specialk")
         token = token_of(await _list(http))
-        reply = await http.post("/squadrons/7/delete/run",
+        reply = await http.post("/squads/7/delete/run",
                                 data={"_csrf_token": token, "confirm_name": "Jolly Rogers"})
         landed = await _list(http)
     assert reply.status_code == 303
@@ -1068,7 +1068,7 @@ async def test_the_page_renders_read_only_without_its_actions(config_dir, clean_
         reply = await http.get(squadrons_page.SQUADRONS_PATH)
     assert reply.status_code == 200
     assert squadrons_page.READ_ONLY in reply.text
-    assert 'action="/squadrons/new"' not in reply.text
+    assert 'action="/squads/new"' not in reply.text
 
 
 # ------------------------------------------------------- the shipped picker, against a minimal DOM
@@ -1488,22 +1488,22 @@ def _language_request(path: str, page_paths: tuple[str, ...]):
 
 def test_a_language_switch_on_a_form_page_returns_to_the_declared_page():
     """The defect: a sub-page fell back to the site root. It must land on its declaring page."""
-    assert i18n._return_path(_language_request("/squadrons/7/edit", ("/squadrons",))) == "/squadrons"
-    assert i18n._return_path(_language_request("/squadrons", ("/squadrons",))) == "/squadrons"
+    assert i18n._return_path(_language_request("/squads/7/edit", ("/squads",))) == "/squads"
+    assert i18n._return_path(_language_request("/squads", ("/squads",))) == "/squads"
     assert i18n._return_path(
         _language_request("/players/" + "f" * 32, ("/players",))) == "/players"
-    assert i18n._return_path(_language_request("/nope/x", ("/squadrons", "/players"))) == "/"
+    assert i18n._return_path(_language_request("/nope/x", ("/squads", "/players"))) == "/"
 
 
 def test_the_longest_declared_prefix_wins():
     """A declared sub-page owns its own sub-routes rather than the shorter page above it."""
-    page_paths = ("/squadrons", "/squadrons/7")
-    assert i18n._return_path(_language_request("/squadrons/7/edit", page_paths)) == "/squadrons/7"
+    page_paths = ("/squads", "/squads/7")
+    assert i18n._return_path(_language_request("/squads/7/edit", page_paths)) == "/squads/7"
 
 
 def test_a_prefix_only_matches_on_a_segment_boundary():
-    """``/squadronsx`` is not under ``/squadrons``; a bare string prefix would wrongly match it."""
-    assert i18n._return_path(_language_request("/squadronsx", ("/squadrons",))) == "/"
+    """``/squadsx`` is not under ``/squads``; a bare string prefix would wrongly match it."""
+    assert i18n._return_path(_language_request("/squadsx", ("/squads",))) == "/"
 
 
 def test_the_sign_in_page_returns_to_itself():
@@ -1515,14 +1515,14 @@ def test_the_sign_in_page_returns_to_itself():
 @pytest.mark.asyncio
 async def test_the_form_pages_language_switch_returns_to_the_squadron_list(
         config_dir, clean_registry):
-    """The live defect: the control on ``/squadrons/7/edit`` pointed at ``/`` — the public site."""
+    """The live defect: the control on ``/squads/7/edit`` pointed at ``/`` — the public site."""
     stub = _Stub()
     stub.rows = _rows()
     _install(stub)
     app = build(config_dir, Cluster([]))
     async with client(app) as http:
         await sign_in(http, "specialk")
-        body = await _open_form(http, "/squadrons/7/edit")
-    assert "next=/squadrons" in body, \
-        "the form's language switch does not return to the declared /squadrons page"
+        body = await _open_form(http, "/squads/7/edit")
+    assert "next=/squads" in body, \
+        "the form's language switch does not return to the declared /squads page"
 

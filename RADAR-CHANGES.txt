@@ -1,0 +1,54 @@
+Radar / moving map: full change set
+===================================
+
+New package:  services/radar/ (reader service, bake runner, beacons + manifest builders,
+              assets/caucasus.json, schemas, README)
+New script:   Scripts/radar/ (build_tiles.py, make_manifest.py, render_page.py)
+New page:     services/webservice pages/site_radar.py + template, site-radar.js, radar.css
+New tests:    tests/test_radar_*.py, tests/test_service_page_gate.py, tests/fixtures/radar/
+Modified:     services/tacview/service.py   (stands down without the replays page)
+              services/webservice/sites.py  (page_offered)
+              samples/services/radar.yaml   (auto_bake)
+              .gitignore                    (/.cache/ and /radar/)
+
+Not included on purpose: baked tiles (<install>/radar/), .cache/, and the generated
+services/radar/assets/*.json for other theatres (the service writes them on first start).
+
+Files in this zip:
+  .gitignore
+  Scripts/radar/build_tiles.py
+  Scripts/radar/make_manifest.py
+  Scripts/radar/render_page.py
+  samples/services/radar.yaml
+  services/radar/README.md
+  services/radar/__init__.py
+  services/radar/assets/__init__.py
+  services/radar/assets/caucasus.json
+  services/radar/bake.py
+  services/radar/beacons.py
+  services/radar/fog.py
+  services/radar/manifest.py
+  services/radar/projection.py
+  services/radar/schemas/radar_schema.yaml
+  services/radar/service.py
+  services/radar/tracks.py
+  services/tacview/service.py
+  services/webservice/pages/site_radar.py
+  services/webservice/sites.py
+  services/webservice/static/radar.css
+  services/webservice/static/site-radar.js
+  services/webservice/templates/site_radar.html
+  tests/fixtures/radar/caucasus-30s.acmi
+  tests/fixtures/radar/miz/README.md
+  tests/fixtures/radar/miz/optview_all.miz
+  tests/fixtures/radar/miz/optview_extended.miz
+  tests/fixtures/radar/miz/optview_myaircraft.miz
+  tests/test_radar_bake.py
+  tests/test_radar_fog.py
+  tests/test_radar_manifest_builder.py
+  tests/test_radar_page.py
+  tests/test_radar_projection.py
+  tests/test_radar_service.py
+  tests/test_radar_tiles_manifest.py
+  tests/test_radar_tracks.py
+  tests/test_service_page_gate.py

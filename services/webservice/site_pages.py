@@ -23,7 +23,11 @@ module only builds addresses, declares what is offered, and renders the page a m
 """
 from __future__ import annotations
 
+import asyncio
 import base64
+import contextlib
+import contextvars
+import functools
 import json
 import logging
 import threading
@@ -37,6 +41,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from starlette.datastructures import MutableHeaders
 
 from . import i18n, mount, permissions, session, sites, theme_css
 
@@ -76,6 +81,23 @@ __all__ = [
     "remember_draft",
     "reset_drafts",
     "THEME_SHEET_PATH",
+    "EMBED_PARAM",
+    "EMBED_VALUE",
+    "EMBED_PRIVATE_PATHS",
+    "EMBED_PRIVATE_PREFIXES",
+    "EMBED_PRIVATE_SQUADRON_DOORS",
+    "NOT_FOUND_TEMPLATE",
+    "NOT_FOUND_LABEL",
+    "SITE_FRAME_GUARD_ATTR",
+    "SiteFrameGuard",
+    "install_site_frame_guard",
+    "site_owning_path",
+    "embed_not_found",
+    "embed_private",
+    "embed_refused",
+    "embed_requested",
+    "frame_ancestors",
+    "site_path",
     "ME_PATH",
     "PLAYER_PATH",
     "SERVER_PATH",
@@ -145,6 +167,8 @@ NAV_PATHS: dict[str, str] = {
     "players": "/players",
     # the replay library; one recording and its download live below this prefix
     "replays": "/replays",
+    # the live map; its stream and its baked tiles live below this prefix
+    "radar": "/radar",
 }
 
 #: nav page id -> the English msgid its entry renders (translated at render through the request's
@@ -157,12 +181,13 @@ NAV_LABELS: dict[str, str] = {
     "carrier": i18n._("Carrier"),
     "players": i18n._("Pilots"),
     "replays": i18n._("Tacview"),
+    "radar": i18n._("Radar"),
 }
 
 #: the nav page ids whose page THIS build serves. An id absent here is not offered, whatever the
 #: site's ``nav:`` list says.
 SERVED_NAV_IDS: tuple[str, ...] = ("overview", "leaderboard", "carrier", "players", "squadrons",
-                                   "servers", "replays")
+                                   "servers", "replays", "radar")
 
 #: the path (inside the site) of the squadron list — the ``squadrons`` nav entry's own address, and
 #: the prefix the per-squadron page appends the ``squadrons.id`` primary key to.
@@ -201,11 +226,17 @@ def detail_urls(ucid: str = "u-somebody", trap_id: str = "1", squadron_id: str =
     """Every :data:`DETAIL_PATHS` address with the sample segment its route accepts.
 
     ``trap_id`` is an ``int`` on the route, so it takes a number where the others take a UCID;
-    ``recording_id`` is the replay library's own integer.
+    ``recording_id`` is the replay library's own integer. The radar's two siblings are appended here
+    with the same sample segments: its stream takes no segment and its tiles take the manifest's
+    ``(level, tx, ty)``, all integers.
     """
+    radar = NAV_PATHS["radar"]
     return tuple(path.format(ucid=ucid, trap_id=trap_id, squadron_id=squadron_id,
                              recording_id=recording_id)
-                 for path in DETAIL_PATHS)
+                 for path in DETAIL_PATHS) + (
+        f"{radar}/stream",
+        f"{radar}/tiles/1/1/1",
+    )
 
 #: the path (inside the site) of the replay library — the ``replays`` nav entry's own address, and
 #: the prefix one recording's page and its download hang below.
@@ -237,6 +268,92 @@ ME_PATH = "/me"
 #: the path (inside the site) of the AAR download: a sibling of the own page, which links it. It
 #: answers a PDF for the SIGNED-IN viewer only — the page's own identity, never a UCID from the URL.
 ME_AAR_PATH: str = f"{ME_PATH}/aar"
+
+# ---------------------------------------------------------------- a framed document (embed)
+
+#: the query parameter that asks for a page WITHOUT the site's chrome: top bar, menu, footer and
+#: sign-in chip all leave the document, and the page keeps its own content.
+EMBED_PARAM = "embed"
+
+#: the ONE value that turns embed mode on. Every other value — absent, ``0``, a typo — is the normal
+#: page. The value is read from the query string directly (:func:`embed_requested`), never declared
+#: as a typed route parameter, so no value can become the framework's ``422``.
+EMBED_VALUE = "1"
+
+#: the addresses INSIDE a site a framed document may never show: the viewer's own pages. Everything
+#: else the site serves is public, and a framed copy of a public page discloses nothing a visitor
+#: could not open by hand.
+EMBED_PRIVATE_PATHS: tuple[str, ...] = (ME_PATH, ME_AAR_PATH)
+
+#: the prefixes whose EVERY address below them is private: one pass's trap sheet answers only the
+#: pilot the pass belongs to, so it is identity-gated like the two paths above.
+EMBED_PRIVATE_PREFIXES: tuple[str, ...] = (f"{CARRIER_TRAP_PATH}/",)
+
+#: the squadron doors that act on ONE visitor's membership. The squadron's own page is public and
+#: stays embeddable; applying, withdrawing an application and the CO/XO decision page do not.
+EMBED_PRIVATE_SQUADRON_DOORS: tuple[str, ...] = ("apply", "withdraw", "manage")
+
+
+def embed_requested(request: Request) -> bool:
+    """Whether this request asks for the chrome-less document: the query says ``embed=1``."""
+    return str(request.query_params.get(EMBED_PARAM) or "").strip() == EMBED_VALUE
+
+
+def site_path(resolved: Any, request: Request) -> str:
+    """The request's address INSIDE *resolved*: the site's prefix removed, a trailing slash dropped.
+
+    The gate and the framer list are phrased in site addresses (``/me``), never in installation
+    addresses (``/group1/me``), so one rule serves the root site and every group's site.
+    """
+    path = str(request.url.path or "/")
+    prefix = str(getattr(resolved, "prefix", "") or "")
+    if prefix and path.startswith(prefix):
+        path = path[len(prefix):]
+    return ("/" + path.strip("/")) if path.strip("/") else "/"
+
+
+def embed_private(path: str) -> bool:
+    """Whether *path* — an address inside a site — is one a framed document may not show."""
+    path = ("/" + path.strip("/")) if path.strip("/") else "/"
+    if path in EMBED_PRIVATE_PATHS:
+        return True
+    if any(path.startswith(prefix.rstrip("/") + "/") for prefix in EMBED_PRIVATE_PREFIXES):
+        return True
+    squadrons = f"{SQUADRON_PATH}/"
+    if path.startswith(squadrons):
+        parts = path[len(squadrons):].split("/")
+        return len(parts) == 2 and parts[1] in EMBED_PRIVATE_SQUADRON_DOORS
+    return False
+
+
+def frame_ancestors(resolved: Any) -> str:
+    """The ``frame-ancestors`` source list for *resolved*: ``'self'`` plus the site's framers.
+
+    ``'self'`` is never dropped: the console's settings card frames the site own-origin, and a site
+    with no ``embed:`` block is frameable by itself alone.
+    """
+    embed = getattr(resolved, "embed", None)
+    origins = tuple(getattr(embed, "origins", ()) or ())
+    return " ".join(("'self'", *origins))
+
+
+def embed_refused(request: Request, site: Any) -> bool:
+    """Whether THIS request must be answered with the site's not-found document.
+
+    Both halves are required: the visitor asked for the chrome-less document, the site allows
+    framing, and the address asked for is one no frame may show. A site that declares no ``embed:``
+    is unaffected by the query value, and a public address is unaffected by it too.
+    """
+    if not embed_requested(request):
+        return False
+    try:
+        resolved = resolve_site(request, site)
+    except sites.SiteNotFound:
+        return False
+    if getattr(resolved, "embed", None) is None:
+        return False
+    return embed_private(site_path(resolved, request))
+
 
 #: the path (inside the site) of the pilot search — the ``players`` nav entry's own address, so the
 #: top bar's search box submits to the page the menu already links.
@@ -800,13 +917,81 @@ def resolve_site(request: Request, site: Any) -> Any:
     return _scheme_of(catalog.resolve(getattr(site, "slug", "")))
 
 
+#: How many of the shared pool's connections the PUBLIC SITE may hold at once. The site and the bot
+#: draw from the SAME pool (``ServiceBus.apool``), so without a share a burst of public page loads —
+#: the replay list's filtered count is the expensive one — can hold every connection and leave the
+#: bot's own database work waiting on the pool's timeout. A site read that has to wait here delays
+#: one page; it never starves the bot.
+SITE_POOL_SHARE = 8
+
+#: The ONE slot counter every site read takes. Created on first use, on the running loop.
+_site_slots: asyncio.Semaphore | None = None
+
+#: How many slots the CURRENT task already holds. A read that calls another read must not wait for a
+#: slot it is itself part of the reason for holding — that is a deadlock at SITE_POOL_SHARE, not a
+#: bounded share — so a nested acquire passes straight through.
+_held: contextvars.ContextVar[int] = contextvars.ContextVar("site_pool_slots", default=0)
+
+
+def _slots() -> asyncio.Semaphore:
+    """The site's slot semaphore, created on the loop that first needs it."""
+    global _site_slots
+    if _site_slots is None:
+        _site_slots = asyncio.Semaphore(SITE_POOL_SHARE)
+    return _site_slots
+
+
+@contextlib.asynccontextmanager
+async def _site_slot():
+    """Hold one of the site's SITE_POOL_SHARE slots for the block, re-entrant within a task."""
+    depth = _held.get()
+    if depth:
+        token = _held.set(depth + 1)
+        try:
+            yield
+        finally:
+            _held.reset(token)
+        return
+    async with _slots():
+        token = _held.set(1)
+        try:
+            yield
+        finally:
+            _held.reset(token)
+
+
+class _SharedPool:
+    """The process's pool as the SITE sees it: ``connection()`` takes a slot first, nothing else."""
+
+    __slots__ = ("_pool",)
+
+    def __init__(self, pool: Any):
+        self._pool = pool
+
+    @contextlib.asynccontextmanager
+    async def connection(self):
+        """A pooled connection, once this request holds one of the site's slots."""
+        async with _site_slot():
+            async with self._pool.connection() as conn:
+                yield conn
+
+    def __repr__(self) -> str:  # a nested read's error text stays readable
+        return f"<site pool share {SITE_POOL_SHARE} of {self._pool!r}>"
+
+
 def pool() -> Any:
-    """The database pool this process already holds, or ``None`` before the bus is up."""
+    """The database pool this process already holds, BOUNDED to the site's share, or ``None``.
+
+    One pool serves the bot and the public site, so the site reads through a view that can hold at
+    most :data:`SITE_POOL_SHARE` connections at once (:class:`_SharedPool`). Returning the bare pool
+    here is what let a burst of public page loads take every connection.
+    """
     try:
         from core.services.registry import ServiceRegistry
         from services.servicebus import ServiceBus
 
-        return getattr(ServiceRegistry.get(ServiceBus), "apool", None)
+        shared = getattr(ServiceRegistry.get(ServiceBus), "apool", None)
+        return _SharedPool(shared) if shared is not None else None
     except Exception:  # noqa: BLE001 - a site without a bus renders its own empty state
         return None
 
@@ -864,8 +1049,13 @@ def render_site_page(request: Request, site: Any, template: str, *, active: str 
     config_dir = getattr(getattr(getattr(request, "app", None), "state", None),
                          "webui_config_dir", None)
     community = community_name(resolved, config_dir=config_dir)
+    # THE CHROME-LESS DOCUMENT, decided once per render: the site allowed framing AND the query
+    # asked for it. Every page model carries the answer, so the shell's `{% if not embed %}` reads
+    # one boolean and no page module decides it again.
+    embed = getattr(resolved, "embed", None) is not None and embed_requested(request)
     values: dict[str, Any] = {
         "language": language,
+        "embed": embed,
         "language_control": i18n.site_language_control(request, resolved, language),
         "site": resolved,
         # the hero's greeting: the community's name (declared, Discord, main.yaml, title) and the
@@ -918,7 +1108,181 @@ def render_site_page(request: Request, site: Any, template: str, *, active: str 
         # here, the sheet is the one the draft describes, and no address is added to the document.
         values["theme_sheet"] = _demo_sheet(resolved, config_dir)
     markup = environment.get_template(template).render(**values, **context)
-    return HTMLResponse(markup, status_code=status_code)
+    # THE ONE PLACE A SITE'S DOCUMENT IS ANSWERED, so the one place its CSP is written: a site with
+    # an `embed:` block may be framed by itself and by its declared origins, a site without one only
+    # by itself. `X-Frame-Options` is never sent — it cannot express a per-site origin list and
+    # `SAMEORIGIN` would break every customer's domain.
+    return HTMLResponse(markup, status_code=status_code,
+                        headers={"Content-Security-Policy": f"frame-ancestors {frame_ancestors(resolved)}"})
+
+
+#: the template the framed-document gate renders for a private address: the site's OWN shell, with
+#: no page model at all. A second base template would drift from `site_base.html`; this is the same
+#: document minus a page, so the answer cannot disagree with the site it belongs to.
+NOT_FOUND_TEMPLATE = "site_base.html"
+
+#: the ONE sentence the not-found document prints, as a msgid the catalog already carries. It is
+#: passed to the shell and translated there (:func:`i18n._` is the extraction marker).
+NOT_FOUND_LABEL = i18n._("Page not found")
+
+
+def embed_not_found(request: Request, site: Any) -> HTMLResponse:
+    """The site's own not-found document: its shell, one line, ``404``.
+
+    The answer a private address gets under embed is the site's not-found page, never a ``403``: a
+    refusal that names the reason would confirm that the page exists and belongs to somebody.
+    """
+    return render_site_page(request, site, NOT_FOUND_TEMPLATE, not_found=True,
+                            not_found_label=NOT_FOUND_LABEL, status_code=404)
+
+
+def _embed_gated(endpoint: Any, site: Any) -> Any:
+    """*endpoint* behind the framed-document gate.
+
+    A site route runs ONLY when its answer may be framed: the gate runs before the route body, so a
+    private address is the not-found document whatever the route would have answered (a sign-in
+    redirect included). ``functools.wraps`` keeps the endpoint's own signature visible to the
+    framework's parameter binding.
+    """
+    @functools.wraps(endpoint)
+    async def gated(*args: Any, **kwargs: Any) -> Response:
+        request = kwargs.get("request") or (args[0] if args else None)
+        if isinstance(request, Request) and embed_refused(request, site):
+            return embed_not_found(request, site)
+        return await endpoint(*args, **kwargs)
+
+    return gated
+
+
+class _GatedRouter(APIRouter):
+    """The router the site's page modules register on: every route answers through the gate.
+
+    It forwards the ONE method a page module calls (:meth:`add_api_route`) to the site's own router,
+    so the framed-document rule is stated once for the whole tree instead of in eleven page modules.
+    A route's own return value is untouched.
+    """
+
+    def __init__(self, router: APIRouter, site: Any) -> None:
+        super().__init__()
+        self._site_router = router
+        self._site = site
+
+    def add_api_route(self, path: str, endpoint: Any, **kwargs: Any) -> Any:
+        return self._site_router.add_api_route(path, _embed_gated(endpoint, self._site), **kwargs)
+
+
+# ------------------------------------------------- the guard the whole prefix answers through
+#
+# THE GATE MUST RUN BEFORE THE ROUTER. `_GatedRouter` wraps a route's ENDPOINT, so the gate it
+# installs is reached only once a route has been chosen — and Starlette rejects a method it does
+# not find on a matching path with `405 Method Not Allowed` before any endpoint runs. A POST-only
+# door (a squadron's withdraw) therefore answered the framework's 405 to a GET, chrome-less
+# response under a site prefix: it confirmed the address exists and carried no CSP at all, so any
+# origin could frame it.
+#
+# One ASGI layer answers both halves instead, for every address under a served site's prefix: the
+# embed gate is decided from the PATH (so the method is never consulted), and the response — the
+# gate's own document, a site page, a JSON sibling, or the framework's 404/405 — is stamped with
+# that site's `frame-ancestors`. It is installed ONCE on the application, resolves the site from
+# the path on every request, and therefore survives a live rebuild of the route table untouched.
+
+#: the application-state marker that the guard is installed (once per application).
+SITE_FRAME_GUARD_ATTR = "webui_site_frame_guard"
+
+
+def site_owning_path(app, path: str) -> Any | None:
+    """The enabled site whose prefix owns *path*, or ``None`` when the path belongs to no site.
+
+    Ownership is STRUCTURE, so it is read from the installed catalogue (a route exists only for
+    what was installed): a group's site owns ``/<slug>`` and everything below it, the installation's
+    fixed surface and the console's own mount belong to no site, and the root site owns everything
+    else — the same reading :func:`services.webservice.mount.surface_of` makes. A switched-off site
+    owns no address (it registers no page), so it is answered like any other unclaimed path.
+    """
+    text = str(path or "/")
+    catalog = sites.sites_for(app)
+    best: Any | None = None
+    for site in catalog.sites:
+        prefix = str(getattr(site, "prefix", "") or "")
+        if not prefix:
+            continue
+        if text == prefix or text.startswith(prefix + "/"):
+            if best is None or len(prefix) > len(str(getattr(best, "prefix", "") or "")):
+                best = site
+    if best is not None:
+        return best if getattr(best, "enabled", True) else None
+    if mount.is_fixed(text):
+        return None
+    console = mount.console_prefix(app)
+    if console and (text == console or text.startswith(console + "/")):
+        return None
+    root = catalog.root
+    if root is None or not getattr(root, "enabled", True):
+        return None
+    return root
+
+
+def _live_site(app, site: Any) -> Any:
+    """*site* with the content fields the site file carries RIGHT NOW (``embed`` included)."""
+    try:
+        live = sites.live_catalog(app).catalog.site_for_slug(str(getattr(site, "slug", "")))
+    except Exception:  # noqa: BLE001 - an unreadable file keeps the installed value serving
+        return site
+    return live if live is not None else site
+
+
+class SiteFrameGuard:
+    """The embed gate and the ``frame-ancestors`` header for every address under a site prefix.
+
+    A pure ASGI middleware (it never buffers a body): a request whose path belongs to an enabled
+    site is answered by the site's not-found document when the framed-document gate refuses it, and
+    every response under that prefix leaves with the site's own ``Content-Security-Policy``. A path
+    that belongs to no site is passed through untouched — no header, no gate.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        application = scope.get("app")
+        if application is None:
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope, receive=receive)
+        site = site_owning_path(application, request.url.path)
+        if site is None:
+            await self.app(scope, receive, send)
+            return
+        if embed_refused(request, site):
+            await embed_not_found(request, site)(scope, receive, send)
+            return
+        value = f"frame-ancestors {frame_ancestors(_live_site(application, site))}"
+
+        async def send_with_csp(message: dict) -> None:
+            if message.get("type") == "http.response.start":
+                MutableHeaders(scope=message)["Content-Security-Policy"] = value
+            await send(message)
+
+        await self.app(scope, receive, send_with_csp)
+
+
+def install_site_frame_guard(app) -> bool:
+    """Install :class:`SiteFrameGuard` on *app* once. Returns whether it was installed now.
+
+    Must run before the server starts serving (Starlette refuses ``add_middleware`` afterwards),
+    which is why the site's registration installs it. A second call is a no-op, so a rebuilt
+    application cannot carry the guard twice.
+    """
+    if getattr(getattr(app, "state", None), SITE_FRAME_GUARD_ATTR, False):
+        return False
+    app.add_middleware(SiteFrameGuard)
+    setattr(app.state, SITE_FRAME_GUARD_ATTR, True)
+    log.debug("Sites: the framed-document guard and the per-site CSP are installed once for the "
+              "whole site prefix surface.")
+    return True
 
 
 # --------------------------------------------------------------------------------- the pages
@@ -932,10 +1296,10 @@ def page_modules() -> tuple[Any, ...]:
     """
     from .pages import (site_carrier, site_leaderboard, site_me, site_overview, site_player,
                         site_players)
-    from .pages import site_replays, site_servers, site_squads
+    from .pages import site_replays, site_radar, site_servers, site_squads
 
     return (site_overview, site_leaderboard, site_squads, site_carrier, site_servers, site_player,
-            site_players, site_me, site_replays)
+            site_players, site_me, site_replays, site_radar)
 
 
 #: the template the preview route renders: ``site_base.html``'s shell with the overview's hero for
@@ -1386,52 +1750,60 @@ def _build_router(catalog) -> tuple[APIRouter, dict[str, str]] | None:
     """
     if not catalog:
         return None
-    from .pages import site_carrier, site_me, site_players, site_replays, site_servers, site_squads
+    from .pages import site_carrier, site_me, site_players, site_radar, site_replays, site_servers, site_squads
 
     modules = page_modules()
     router = APIRouter()
     capabilities: dict[str, str] = {}
     for site in catalog.sites:
         served = bool(getattr(site, "enabled", True))
+        # the gate the whole tree answers through: a framed request may only reach a public address
+        gated = _GatedRouter(router, site)
         if served:
             for module in modules:
-                path = module.add_route(router, site)
+                path = module.add_route(gated, site)
                 capabilities[path] = permissions.PUBLIC
             # the own page's AAR download: a sibling of /me, declared public exactly like the page
             # that links it. It answers the sign-in redirect itself, never a figure.
-            capabilities[site_me.aar_route(router, site)] = permissions.PUBLIC
+            capabilities[site_me.aar_route(gated, site)] = permissions.PUBLIC
             # the per-server page: the list's own path plus one encoded name segment, declared
             # ``public`` exactly like the page whose row links it
-            detail_path = site_servers.detail_route(router, site)
+            detail_path = site_servers.detail_route(gated, site)
             capabilities[detail_path] = permissions.PUBLIC
             # the per-squadron page: the list's own path plus the squadron's id, declared
             # ``public`` exactly like the page whose row links it
-            squadron_path = site_squads.detail_route(router, site)
+            squadron_path = site_squads.detail_route(gated, site)
             capabilities[squadron_path] = permissions.PUBLIC
             # a squadron's application form and its two decision doors: the form answers the
             # sign-in redirect itself, the withdraw and manage paths answer the site's not-found
             # page to anyone who is not the applicant or that squadron's CO/XO
-            capabilities[site_squads.apply_route(router, site)] = permissions.PUBLIC
-            capabilities[site_squads.withdraw_route(router, site)] = permissions.PUBLIC
-            capabilities[site_squads.manage_route(router, site)] = permissions.PUBLIC
+            capabilities[site_squads.apply_route(gated, site)] = permissions.PUBLIC
+            capabilities[site_squads.withdraw_route(gated, site)] = permissions.PUBLIC
+            capabilities[site_squads.manage_route(gated, site)] = permissions.PUBLIC
             # the carrier routes: one pilot's record and one pass's trap sheet, declared ``public``
             # exactly like the board that links them — each answers the site's not-found page for a
             # request it will not serve, and the sheet route refuses before it reads any bytes
-            capabilities[site_carrier.detail_route(router, site)] = permissions.PUBLIC
-            capabilities[site_carrier.sheet_route(router, site)] = permissions.PUBLIC
+            capabilities[site_carrier.detail_route(gated, site)] = permissions.PUBLIC
+            capabilities[site_carrier.sheet_route(gated, site)] = permissions.PUBLIC
             # the replay library's two detail addresses: one recording and its file, declared
             # ``public`` exactly like the list that links them — each answers the site's not-found
             # page for a request it will not serve, and the file route refuses before it reads bytes
-            capabilities[site_replays.detail_route(router, site)] = permissions.PUBLIC
-            capabilities[site_replays.pilot_route(router, site)] = permissions.PUBLIC
-            capabilities[site_replays.download_route(router, site)] = permissions.PUBLIC
+            capabilities[site_replays.detail_route(gated, site)] = permissions.PUBLIC
+            capabilities[site_replays.pilot_route(gated, site)] = permissions.PUBLIC
+            capabilities[site_replays.download_route(gated, site)] = permissions.PUBLIC
+            # the radar page's two siblings: the SSE stream and the baked tiles, declared ``public``
+            # exactly like the page that opens them — each answers the site's not-found page (or a
+            # bare 404 for a tile) for a request it will not serve, and the tile route refuses
+            # before it builds a path from any request value
+            capabilities[site_radar.stream_route(gated, site)] = permissions.PUBLIC
+            capabilities[site_radar.tile_route(gated, site)] = permissions.PUBLIC
             # the fleet's live cells: the JSON the list page polls, declared ``public`` exactly like
             # the page whose figures it republishes
-            live_path = site_servers.live_route(router, site)
+            live_path = site_servers.live_route(gated, site)
             capabilities[live_path] = permissions.PUBLIC
             # the top bar's suggestions: a JSON sibling of the search page, registered here so it
             # is declared ``public`` exactly like the page whose read it reuses.
-            search_path = site_players.search_route(router, site)
+            search_path = site_players.search_route(gated, site)
             if search_path is not None:
                 capabilities[search_path] = permissions.PUBLIC
         else:
@@ -1477,6 +1849,9 @@ def register(registrar, catalog) -> Any:
     if built is None:
         return None
     router, capabilities = built
+    # the gate and the CSP belong to the PREFIX, not to the routes (see SiteFrameGuard): installed
+    # on the application once, so a live rebuild of the table below cannot duplicate it
+    install_site_frame_guard(registrar.app)
     registration = registrar.register_pages(OWNER, router, capabilities=capabilities, prefix="")
     log.debug("Sites: registered %d public page(s) at %s.",
               len(capabilities), ", ".join(sorted(capabilities)))

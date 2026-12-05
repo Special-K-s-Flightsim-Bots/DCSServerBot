@@ -171,42 +171,52 @@ class StubPool:
         return [row for row in self.recordings
                 if row["server_name"] in names or row["server_name"] is None]
 
+    def _filtered(self, params) -> list[dict]:
+        """The site's rows after every filter the request states, newest first.
+
+        Shared by the LIST statement and the COUNT statement: the page's rows and its total must
+        answer the same set, which is exactly what a single statement with ``COUNT(*) OVER ()`` used
+        to guarantee — and what this pair has to keep.
+        """
+        rows = self._scoped(params)
+        if params.get("server"):
+            rows = [row for row in rows if row["server_name"] == params["server"]]
+        if params.get("since") is not None:
+            # ``since`` arrives as a day, ``until`` as the following midnight: the statement
+            # compares a timestamp column, so its double compares the day of the timestamp
+            rows = [row for row in rows if _recorded(row).date() >= params["since"]]
+        if params.get("until") is not None:
+            rows = [row for row in rows if _recorded(row) < params["until"]]
+        if params.get("pilot"):
+            wanted = params["pilot"].lower()
+            rows = [row for row in rows
+                    if any(wanted in track["pilot"].lower() for track in row["aircraft"])]
+        if params.get("pilots") or params.get("ucids"):
+            names = set(params.get("pilots") or ())
+            own = set(params.get("ucids") or ())
+
+            def carries(track: dict) -> bool:
+                # the UCID wins; the name only stands in for a row that carries none
+                if own and track.get("player_ucid") in own:
+                    return True
+                return bool(names) and track.get("player_ucid") is None \
+                    and track["pilot"].lower() in names
+
+            rows = [row for row in rows
+                    if any(carries(track) for track in row["aircraft"])]
+        rows.sort(key=lambda row: (_recorded(row), row["id"]), reverse=True)
+        return rows
+
     def answer(self, statement, params):
         if "to_regclass" in statement:
             return [{"present": params.get("name") in self.tables}]
-        if "COUNT(*) OVER ()" in statement:
-            rows = self._scoped(params)
-            if params.get("server"):
-                rows = [row for row in rows if row["server_name"] == params["server"]]
-            if params.get("since") is not None:
-                # ``since`` arrives as a day, ``until`` as the following midnight: the statement
-                # compares a timestamp column, so its double compares the day of the timestamp
-                rows = [row for row in rows if _recorded(row).date() >= params["since"]]
-            if params.get("until") is not None:
-                rows = [row for row in rows if _recorded(row) < params["until"]]
-            if params.get("pilot"):
-                wanted = params["pilot"].lower()
-                rows = [row for row in rows
-                        if any(wanted in track["pilot"].lower() for track in row["aircraft"])]
-            if params.get("pilots") or params.get("ucids"):
-                names = set(params.get("pilots") or ())
-                own = set(params.get("ucids") or ())
-
-                def carries(track: dict) -> bool:
-                    # the UCID wins; the name only stands in for a row that carries none
-                    if own and track.get("player_ucid") in own:
-                        return True
-                    return bool(names) and track.get("player_ucid") is None \
-                        and track["pilot"].lower() in names
-
-                rows = [row for row in rows
-                        if any(carries(track) for track in row["aircraft"])]
-            rows.sort(key=lambda row: (_recorded(row), row["id"]), reverse=True)
-            total = len(rows)
+        if "COUNT(*) AS total" in statement:
+            return [{"total": len(self._filtered(params))}]
+        if "FROM tacview_recordings r" in statement and "ORDER BY" in statement:
+            rows = self._filtered(params)
             offset = int(params.get("offset") or 0)
             limit = int(params.get("limit") or 0)
-            return [{**_columns(row, statement), "aircraft": len(row["aircraft"]),
-                     "total": total}
+            return [{**_columns(row, statement), "aircraft": len(row["aircraft"])}
                     for row in rows[offset:offset + limit]]
         if "ORDER BY a.created_offset" in statement:
             picked = [row for row in self.recordings if row["id"] == params.get("recording_id")]
@@ -957,7 +967,9 @@ async def test_mine_prefers_the_ucid_and_only_falls_back_to_the_name(bus, config
     ids = {href.rsplit("/", 1)[-1] for href in _row_hrefs(page.text)}
     assert ids == {"10", "11"}, f"the mine filter returned {ids}"
 
-    (statement, params) = [call for call in bus.apool.calls if "COUNT(*) OVER ()" in call[0]][-1]
+    (statement, params) = [call for call in bus.apool.calls
+                           if "FROM tacview_recordings r" in call[0]
+                           and "ORDER BY" in call[0]][-1]
     assert "a.player_ucid = ANY(%(ucids)s::text[])" in statement
     assert "a.player_ucid IS NULL AND LOWER(a.pilot)" in statement
     assert params["ucids"] == ["u-root-1"]
@@ -1076,3 +1088,37 @@ async def test_an_attributed_directory_keeps_the_server_filter(bus, config_dir):
     app, _ = build(config_dir)
     body = (await _page(app, site_pages.REPLAYS_PATH)).text
     assert ">All servers<" in body and "Root-1" in body, "the filter is gone where it works"
+
+
+# --------------------------------------------------------------- the total is its own statement
+
+@pytest.mark.asyncio
+async def test_the_list_carries_no_window_and_the_total_is_its_own_statement(bus, config_dir):
+    """The page's rows and its total are TWO statements, and the list has no ``COUNT(*) OVER ()``.
+
+    A window function makes the executor read EVERY filtered recording before the ``LIMIT`` can
+    answer page 1 — measured at 5.5 s for a "my tacviews" page on a 60k-recording library, holding a
+    pool connection for that whole time. The list must stop at its 25 rows; the total, which cannot,
+    travels on its own.
+    """
+    app, _ = build(config_dir, door_config())
+    async with asgi_client(app) as http:
+        await _login(http)
+        page = await http.get(f"{site_pages.REPLAYS_PATH}?q=viper")
+    assert page.status_code == 200
+
+    statements = [text for text, _params in bus.apool.calls]
+    lists = [s for s in statements if "FROM tacview_recordings r" in s and "ORDER BY" in s]
+    counts = [s for s in statements if "COUNT(*) AS total" in s]
+
+    assert lists, "the page still runs its list statement"
+    assert counts, "the total is answered by its own statement"
+    assert not any("OVER (" in text for text in lists), \
+        "the list must not read every row to fill one page"
+    assert "OVER (" not in counts[0], "the total is a plain COUNT, not a window"
+    # the total must count the SAME set the page shows: same filters, same site scope
+    list_params = [p for s, p in bus.apool.calls
+                   if "FROM tacview_recordings r" in s and "ORDER BY" in s][-1]
+    count_params = [p for s, p in bus.apool.calls if "COUNT(*) AS total" in s][-1]
+    assert count_params["pilot"] == list_params["pilot"] == "viper"
+    assert count_params["servers"] == list_params["servers"], "one scope for both statements"

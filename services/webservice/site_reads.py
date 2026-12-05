@@ -2178,14 +2178,29 @@ def _mission_clock(mission: Any) -> dict[str, str]:
         return {"date": "", "time": ""}
     elapsed = int(_number(getattr(mission, "mission_time", 0)) or 0)
     start = int(_number(getattr(mission, "start_time", 0)) or 0)
+    if start <= 0:
+        # a mission the bot did not start itself can reach the page with its start time unset, and
+        # a clock counting from midnight reads as "00:00:00" beside a server at 06:50
+        from services.radar.bullseye import start_time_of
+
+        start = start_time_of(getattr(mission, "filename", "") or "")
     date = getattr(mission, "date", None)
     if isinstance(date, datetime):
         moment = datetime.fromtimestamp(date.timestamp() + start + elapsed)
         return {"date": f"{moment:%d %b %Y}", "time": f"{moment:%H:%M:%S}"}
     if not _text(date):
-        return {"date": "", "time": ""}
+        # no date to anchor it, but a start time is still a clock: a mission that begins at 06:50
+        # reads 06:50, never midnight
+        if start <= 0:
+            return {"date": "", "time": ""}
+        return {"date": "", "time": str(timedelta(seconds=max(start + elapsed, 0))).zfill(8)}
     return {"date": _text(date),
             "time": str(timedelta(seconds=max(start + elapsed, 0))).zfill(8)}
+
+
+#: The public spelling of the in-mission clock: the radar page prints the same value the server page
+#: does, so the two cannot disagree about what time it is in a running mission.
+mission_clock = _mission_clock
 
 
 def _limits(server: Any) -> list[dict]:
@@ -3429,16 +3444,27 @@ _REPLAY_COLUMNS = """
 """
 
 #: The page's list statement. The scope is the recording's server; the filters are optional
-#: fragments a caller appends (:func:`_replay_terms`); ``COUNT(*) OVER ()`` carries the total of the
-#: FILTERED set on every row, so a page costs one statement rather than a count beside it.
+#: fragments a caller appends (:func:`_replay_terms`). NO window function: a ``COUNT(*) OVER ()``
+#: here makes the executor read EVERY filtered recording before the ``LIMIT`` can answer a page — on
+#: a 60k-recording library that is seconds per page load, and it also forces the per-row aircraft
+#: probe. The total is a SEPARATE statement (:data:`_REPLAY_COUNT_SQL`), so the page's rows come back
+#: in milliseconds and only the figure costs a scan.
 _REPLAY_LIST_SQL = """
-SELECT {columns},
-       COUNT(*) OVER () AS total
+SELECT {columns}
   FROM tacview_recordings r
  WHERE {scope}
 {terms}
  ORDER BY {recorded_at} DESC, r.id DESC
  LIMIT %(limit)s OFFSET %(offset)s
+"""
+
+#: The total of the FILTERED set, for the page's "N recordings" line and its page links. Its own
+#: statement, on the SAME connection the list used, so paging never needs a second acquisition.
+_REPLAY_COUNT_SQL = """
+SELECT COUNT(*) AS total
+  FROM tacview_recordings r
+ WHERE {scope}
+{terms}
 """
 
 #: The site scope of a REPLAY row. A recording exported into a directory several instances share
@@ -3549,26 +3575,25 @@ async def replay_recordings(site: Any, pool: Any, *, pilot: Any = None, server: 
     renders its empty state instead of reporting a failure. An empty answer is ``{"rows": [], ...}``
     with ``total`` 0 — a site whose servers never exported a recording, which is not an error.
 
-    ``server`` narrows to one server NAME and is not validated here: a name this site does not carry
-    matches no row of the scoped statement, so the answer is an empty page rather than a leak.
-
-    *ucids* / *pilots* are the "my tacviews" narrowing: the viewer's UCIDs first, the names they flew
-    under only for the aircraft rows that carry no UCID.
+    TWO statements, ONE connection: the page's rows (:data:`_REPLAY_LIST_SQL`, no window function, so
+    the ``LIMIT`` really stops early) and then the filtered total (:data:`_REPLAY_COUNT_SQL`, whose
+    scan is the only expensive half — see the constant for why it must not ride on the list).
     """
     columns = _REPLAY_COLUMNS.strip()
     page_offset = _offset(offset)
     size = max(int(limit), 1)
+    terms, extra = _replay_terms(site, pilot=pilot, server=server, date_from=date_from,
+                                 date_to=date_to, pilots=pilots, ucids=ucids)
+    where = {"scope": REPLAY_SCOPE, "terms": "\n".join(terms)}
+    statement = _REPLAY_LIST_SQL.format(columns=columns, recorded_at=REPLAY_RECORDED_AT, **where)
+    counted = _REPLAY_COUNT_SQL.format(**where)
     async with pool.connection() as conn:
         if not await _table_exists(conn, REPLAYS_TABLE):
             return None
-        terms, extra = _replay_terms(site, pilot=pilot, server=server, date_from=date_from,
-                                     date_to=date_to, pilots=pilots, ucids=ucids)
-        statement = _REPLAY_LIST_SQL.format(columns=columns, scope=REPLAY_SCOPE,
-                                            terms="\n".join(terms),
-                                            recorded_at=REPLAY_RECORDED_AT)
         rows = await _fetch_all(conn, statement,
                                 _params(site, limit=size, offset=page_offset, **extra))
-    total = int(rows[0].get("total") or 0) if rows else 0
+        total_row = await _fetch_one(conn, counted, _params(site, **extra))
+    total = int(total_row.get("total") or 0)
     return {"rows": _plain(rows), "total": total, "offset": page_offset, "limit": size}
 
 

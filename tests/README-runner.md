@@ -29,7 +29,23 @@ directory, and it prints every pytest command before running it.
 `test_scheduler_launched_preset.py`. An argument that matches no file prints the known
 components and exits 2 — the runner never passes an empty selection to pytest.
 
-Exit codes: `0` ok, `1` test failure or a coverage-floor breach, `2` usage error.
+Exit codes: `0` ok, `1` test failure or a coverage-floor breach, `2` usage error,
+`4` pytest was given a bad option, `5` pytest collected no tests.
+
+## The verdict line
+
+Every exit path ends with one line, printed last:
+
+```
+VERDICT: PASS (exit 0)
+VERDICT: FAIL (exit 1)
+VERDICT: NO TESTS RAN (exit 5) - this is not a pass
+VERDICT: USAGE ERROR (exit 2)
+```
+
+It is last on purpose: a run whose output is piped or tailed (`tests/run.sh all 2>&1 | tail -3`)
+keeps the verdict while the counts scroll away, so a filtered run cannot read as a pass. The
+line reports the script's own exit status, which is unchanged.
 
 ## `changed` — the inner loop
 

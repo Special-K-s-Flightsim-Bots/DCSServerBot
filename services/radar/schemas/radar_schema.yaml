@@ -1,0 +1,243 @@
+schema;instance_schema:
+  type: map
+  func: is_node
+  nullable: false
+  desc: Applies to one instance only.
+  mapping:
+    regex;(.+):
+      include: 'element_schema'
+
+schema;element_schema:
+  type: map
+  func: is_element
+  nullable: false
+  desc: Applies to every instance of this node.
+  mapping:
+    enabled:
+      type: bool
+      nullable: false
+      desc: Read this instance's Tacview real-time telemetry. Off by default, because every
+        enabled instance costs one socket and one reader task.
+      example: "true"
+    sample_hz:
+      type: float
+      nullable: false
+      range: {min: 0}
+      desc: How often the reader merges a telemetry frame into the store. 0 merges every frame.
+      example: "5"
+    publish_hz:
+      type: float
+      nullable: false
+      range: {min: 0}
+      desc: How often a browser frame is produced. 0 produces one per pull.
+      example: "1"
+    keyframe_ticks:
+      type: int
+      nullable: false
+      range: {min: 1}
+      desc: A published frame is a full keyframe (every track and its trail) every N frames.
+      example: "10"
+    trail_samples:
+      type: int
+      nullable: false
+      range: {min: 1}
+      desc: Trail dots kept per track.
+      example: "15"
+    trail_seconds:
+      type: float
+      nullable: false
+      range: {min: 0}
+      desc: Seconds between two trail dots of one track.
+      example: "2"
+    stream_clients:
+      type: int
+      nullable: false
+      range: {min: 1}
+      desc: Concurrent map streams the page accepts.
+      example: "32"
+    weapons:
+      type: map
+      nullable: false
+      desc: Transient objects (missiles, bombs, projectiles).
+      example: |
+        ttl_seconds: 30
+        max: 2000
+      mapping:
+        enabled:
+          type: bool
+          nullable: false
+          desc: Publish weapons at all.
+          example: "true"
+        ttl_seconds:
+          type: float
+          nullable: false
+          range: {min: 1}
+          desc: Seconds a weapon is kept after its last update.
+          example: "30"
+        max:
+          type: int
+          nullable: false
+          range: {min: 0}
+          desc: Hard cap on stored weapons; the oldest is evicted first.
+          example: "2000"
+    type_names:
+      type: map
+      nullable: false
+      desc: DCS type name -> the display name the map prints under the symbol. Overrides and
+        extends the built-in set (FA-18C_hornet -> F/A-18, A-10C_2 -> A-10C, CV_1143_5 ->
+        Kuznetsov). A name with no alias falls back to the part before "_", else its first word.
+      example: |
+        FA-18C_hornet: F/A-18
+        A-10C_2: A-10C
+        my_mod_type: My Mod
+      mapping:
+        regex;(.+):
+          type: str
+          nullable: false
+          desc: The name the map prints for this DCS type.
+          example: "F/A-18"
+    viewers:
+      type: map
+      nullable: false
+      desc: Who may see what. Policy, not wire.
+      example: |
+        anonymous: map
+        f10_fallback: allies_only
+      mapping:
+        anonymous:
+          type: str
+          nullable: false
+          enum: ['map', 'allies', 'none']
+          desc: What a visitor who is not signed in sees. It can never widen the mission's own view.
+          example: "map"
+        f10_fallback:
+          type: str
+          nullable: false
+          enum: ['all', 'allies_only', 'own', 'map']
+          desc: The rule applied when the mission enforces no F10 view.
+          example: "allies_only"
+        gci:
+          type: map
+          nullable: false
+          desc: The controller grant, a widening exception to the mission's own view.
+          example: |
+            roles: []
+            ucids: []
+            view: all
+          mapping:
+            roles:
+              type: seq
+              nullable: false
+              desc: Discord role names that carry the grant.
+              example: '["GCI"]'
+              sequence:
+                - type: str
+            ucids:
+              type: seq
+              nullable: false
+              desc: UCIDs that carry the grant.
+              example: '[]'
+              sequence:
+                - type: str
+            view:
+              type: str
+              nullable: false
+              enum: ['all', 'allies']
+              desc: What the grant widens to.
+              example: "all"
+            blue:
+              type: map
+              nullable: false
+              desc: The blue-side controller grant. A blue controller sees the whole picture but
+                reads a callsign only on blue tracks; a red track is its type alone.
+              example: |
+                roles: ["Blue GCI"]
+              mapping:
+                roles:
+                  type: seq
+                  nullable: false
+                  desc: Discord role names that carry the blue grant.
+                  example: '["Blue GCI"]'
+                  sequence:
+                    - type: str
+                ucids:
+                  type: seq
+                  nullable: false
+                  desc: UCIDs that carry the blue grant.
+                  example: '[]'
+                  sequence:
+                    - type: str
+            red:
+              type: map
+              nullable: false
+              desc: The red-side controller grant, the mirror of ``blue``.
+              example: |
+                roles: ["Red GCI"]
+              mapping:
+                roles:
+                  type: seq
+                  nullable: false
+                  desc: Discord role names that carry the red grant.
+                  example: '["Red GCI"]'
+                  sequence:
+                    - type: str
+                ucids:
+                  type: seq
+                  nullable: false
+                  desc: UCIDs that carry the red grant.
+                  example: '[]'
+                  sequence:
+                    - type: str
+    host:
+      type: str
+      nullable: true
+      desc: Set this to route telemetry to another host; the per-node reader then stands down for
+        this instance. null leaves the reader on this node.
+      example: "192.168.178.22"
+    port:
+      type: int
+      nullable: true
+      range: {min: 1, max: 65535}
+      desc: Overrides the instance's plugins.Tacview tacviewRealTimeTelemetryPort. null uses the
+        instance's own port.
+      example: "42674"
+    theatre_assets:
+      type: str
+      nullable: false
+      desc: Root directory of the built map tiles.
+      example: "radar"
+    auto_bake:
+      type: bool
+      nullable: false
+      desc: Build the tiles of every terrain installed on this node when the service starts. The
+        bake runs in a child process, so the bot keeps serving; a restart continues with the
+        theatres still missing tiles.
+      example: "true"
+    tiles_source:
+      type: str
+      nullable: false
+      enum: ['natural_earth', 'osm']
+      desc: Where the base map comes from. natural_earth downloads one 60 MB public-domain set
+        once and gives every theatre a correct base in minutes; osm queries the public Overpass
+        endpoints per map cell, which is detailed but takes hours per theatre (they answer 429/504
+        under load). A change of source rebuilds the tiles.
+      example: "natural_earth"
+    packs_url:
+      type: str
+      nullable: true
+      desc: URL of a tile pack index. A pack is a theatre somebody already baked; when the index
+        lists this map for the same version (same airfield fingerprint), it is downloaded instead
+        of cut. A pack cut for another version of the map is refused and that theatre is baked.
+      example: "https://example.org/radar/packs.json"
+
+type: map
+func: check_main_structure
+nullable: false
+mapping:
+  DEFAULT:
+    include: 'element_schema'
+  regex;(.+):
+    type: any
+    func: any_of
+    nullable: false
+    enum: ['element_schema', 'instance_schema']

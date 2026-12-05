@@ -587,6 +587,19 @@
  * drawn — it states a case, not a current value. */
 .sc-blk .sc-offnote { margin: 9px 0 0; }
 
+/* ==================================================== §F · THE EMBEDDING BLOCK (.sc-embed)
+ * ONE switch and its origin rows. The rows are drawn exactly while the box is ticked — `:has()`, the
+ * same device the parked rows above use, so no script is needed — and the off sentence stands in
+ * their place until it is. A plain checkbox, never a disabled one. No colour is declared below:
+ * every value is a shipped token. */
+.sc-embed .sc-embedrows { display: none; }
+.sc-embed:has(.sc-embedtick input[type="checkbox"]:checked) .sc-embedrows { display: block; }
+.sc-embed:has(.sc-embedtick input[type="checkbox"]:checked) .sc-embedoff { display: none; }
+.sc-embed .sc-embedtick { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.sc-embed .sc-embedtick input[type="checkbox"] { flex: 0 0 auto; margin: 0; }
+.sc-embed .sc-embedtick .lbl { font-size: 12.5px; color: var(--text); }
+.sc-embed .sc-embedrows > .sc-need { margin: 0 0 8px; }
+
 /* ==================================================== §D · THE EXPERT SHEET (.sc-x, .sc-sheet)
  * The row becomes a block of the card's own width: its bar (the badge, the count, the two controls),
  * the sheet at 460 px with a 52 px gutter, the verdict's reserved line, and the foot. No colour is

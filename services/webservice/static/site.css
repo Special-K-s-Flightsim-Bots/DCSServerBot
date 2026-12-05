@@ -84,6 +84,8 @@
   --max: 1360px;
   --pad: clamp(20px, 4vw, 48px);
   --pad-y: clamp(44px, 4.6vw, 72px);
+  /* an embedded document sits in the HOST's column, so the host's page owns the margin around it */
+  --embed-pad: 0px;
   --radius: 2px;
   --hair-w: 1px;
   --rule-w: 2px;
@@ -1307,6 +1309,14 @@ p:last-child { margin-bottom: 0; }
 .foot a { text-decoration: none; color: var(--fg-2); }
 .foot a:hover { color: var(--fg); }
 .foot .sp { margin-left: auto; }
+
+/* ---------------------------------------------------------------- embedded */
+/* A framed document is ONE band inside the host's own column: the chrome is not rendered at all
+ * (site_base.html decides that, not this sheet), and the stage drops its OUTER padding — the
+ * left/right gutter every band shares, and the viewport-tall band the hero leaves under the top
+ * bar that is no longer there. Everything inside a band keeps its own rhythm. */
+body.embed .in { padding-left: var(--embed-pad); padding-right: var(--embed-pad); }
+body.embed .hero .in { min-height: auto; }
 
 /* ---------------------------------------------------------------- responsive */
 

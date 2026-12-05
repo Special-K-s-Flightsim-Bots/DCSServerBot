@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-02 21:52+0100\n"
+"POT-Creation-Date: 2026-12-04 17:44+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: cn\n"
@@ -31,6 +31,11 @@ msgstr "一个 MizEdit 设置名称。"
 #: plugins/punishment/schemas/punishment_schema.yaml:233
 msgid "A player UCID."
 msgstr "玩家 UCID。"
+
+#. radar_schema:schema;element_schema.keyframe_ticks
+#: services/radar/schemas/radar_schema.yaml:38
+msgid "A published frame is a full keyframe (every track and its trail) every N frames."
+msgstr ""
 
 #. scheduler_schema:schema;action_map.times.[0]
 #: plugins/scheduler/schemas/scheduler_schema.yaml:33
@@ -81,12 +86,12 @@ msgid "AWS secret access key used for Amazon Polly."
 msgstr "用于 Amazon Polly 的 AWS 私有访问密钥。"
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].username
-#: services/webservice/schemas/webservice_schema.yaml:597
+#: services/webservice/schemas/webservice_schema.yaml:619
 msgid "Account name of the local console user."
 msgstr "本地控制台用户的账户名称。"
 
 #. webservice_schema:DEFAULT.auth.local.users
-#: services/webservice/schemas/webservice_schema.yaml:586
+#: services/webservice/schemas/webservice_schema.yaml:608
 msgid "Accounts that may sign in with a username and password."
 msgstr "可以使用用户名和密码登录的账户。"
 
@@ -370,6 +375,12 @@ msgstr "公告标题；{} 会被版本号替换。"
 msgid "Anomalous ticks in a row needed to confirm DDoS start."
 msgstr "确认 DDoS 开始所需的连续异常 tick 数。"
 
+#. radar_schema:schema;element_schema
+#: services/radar/schemas/radar_schema.yaml:14
+#, fuzzy
+msgid "Applies to every instance of this node."
+msgstr "适用于所有实例。"
+
 #. admin_schema:schema;element_schema
 #. anticheat_schema:schema;element_schema
 #. cleanup_schema:schema;element_schema
@@ -441,6 +452,7 @@ msgstr "适用于所有实例。"
 #. music_schema:schema;instance_schema
 #. pretense_schema:schema;instance_schema
 #. punishment_schema:schema;instance_schema
+#. radar_schema:schema;instance_schema
 #. scheduler_schema:schema;instance_schema
 #. slotblocking_schema:schema;instance_schema
 #. srs_schema:schema;instance_schema
@@ -465,7 +477,8 @@ msgstr "适用于所有实例。"
 #: services/firewall/schemas/firewall_schema.yaml:5
 #: services/modmanager/schemas/modmanager_schema.yaml:61
 #: services/monitoring/schemas/monitoring_schema.yaml:5 services/music/schemas/music_schema.yaml:5
-#: services/tacview/schemas/tacview_schema.yaml:5 services/ups/schemas/ups_schema.yaml:5
+#: services/radar/schemas/radar_schema.yaml:5 services/tacview/schemas/tacview_schema.yaml:5
+#: services/ups/schemas/ups_schema.yaml:5
 msgid "Applies to one instance only."
 msgstr "仅适用于一个实例。"
 
@@ -860,6 +873,14 @@ msgstr "站点的品牌标题。"
 msgid "Briefing key the METAR text is inserted into."
 msgstr "METAR 文本插入的简报键。"
 
+#. radar_schema:schema;element_schema.auto_bake
+#: services/radar/schemas/radar_schema.yaml:153
+msgid ""
+"Build the tiles of every terrain installed on this node when the service starts. The bake runs in"
+" a child process, so the bot keeps serving; a restart continues with the theatres still missing "
+"tiles."
+msgstr ""
+
 #. bot_schema:reports.cjk_font
 #: services/bot/schemas/bot_schema.yaml:131
 msgid "CJK font used when reports contain Asian characters."
@@ -1078,7 +1099,7 @@ msgid "Clear any maintenance flag when the server starts."
 msgstr "服务器启动时清除所有维护标记。"
 
 #. webservice_schema:DEFAULT.auth.discord.client_id
-#: services/webservice/schemas/webservice_schema.yaml:657
+#: services/webservice/schemas/webservice_schema.yaml:679
 msgid "Client id of your Discord application."
 msgstr "你的 Discord 应用程序的客户端 ID。"
 
@@ -1216,6 +1237,12 @@ msgstr "以 load、lua、call 或 run 开头的命令字符串。"
 msgid "Compress rotated log files."
 msgstr "压缩轮转后的日志文件。"
 
+#. radar_schema:schema;element_schema.stream_clients
+#: services/radar/schemas/radar_schema.yaml:56
+#, fuzzy
+msgid "Concurrent map streams the page accepts."
+msgstr "控制台可提供的最大并发实时流数量。"
+
 #. competitive_schema:schema;element_schema.win_on
 #: plugins/competitive/schemas/competitive_schema.yaml:36
 msgid "Condition that ends and wins a match."
@@ -1257,8 +1284,9 @@ msgstr "分配给 SkyEye 进程的核心亲和性。"
 #. sneaker_schema:schema;instance_sneaker_schema.auto_affinity
 #. sneaker_schema:schema;node_sneaker_schema.auto_affinity
 #: extensions/sneaker/schemas/sneaker_schema.yaml:44 extensions/sneaker/schemas/sneaker_schema.yaml:103
+#, fuzzy
 msgid "Core affinity assigned to the Sneaker process."
-msgstr "分配给 Sneaker 进程的核心亲和性。"
+msgstr "分配给 SRS 进程的核心亲和性。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.quality
 #: schemas/nodes_schema.yaml:507
@@ -1286,8 +1314,9 @@ msgstr "首选的核心质量（0=低，1=普通）。"
 #. sneaker_schema:schema;instance_sneaker_schema.auto_affinity.quality
 #. sneaker_schema:schema;node_sneaker_schema.auto_affinity.quality
 #: extensions/sneaker/schemas/sneaker_schema.yaml:66 extensions/sneaker/schemas/sneaker_schema.yaml:125
+#, fuzzy
 msgid "Core quality to prefer (0=low, 1=normal, 2=high)."
-msgstr "优先使用的核心质量（0=低，1=普通，2=高）。"
+msgstr "优先选择的核心质量（0=E，1=普通，2=高）。"
 
 #. lardoon_schema:schema;instance_lardoon_schema.auto_affinity.quality
 #. lardoon_schema:schema;node_lardoon_schema.auto_affinity.quality
@@ -1783,7 +1812,7 @@ msgid "Discard flights shorter than this many minutes."
 msgstr "丢弃短于该分钟数的飞行。"
 
 #. webservice_schema:DEFAULT.auth.discord
-#: services/webservice/schemas/webservice_schema.yaml:642
+#: services/webservice/schemas/webservice_schema.yaml:664
 msgid "Discord OAuth login; the second door into the console."
 msgstr "Discord OAuth 登录；进入控制台的第二道门。"
 
@@ -1980,6 +2009,12 @@ msgstr "此初始余额适用的 Discord 角色名称。"
 msgid "Discord role names exempt from AFK kicks."
 msgstr "免于 AFK 踢出的 Discord 身份组名称。"
 
+#. radar_schema:schema;element_schema.viewers.gci.roles
+#: services/radar/schemas/radar_schema.yaml:115
+#, fuzzy
+msgid "Discord role names that carry the grant."
+msgstr "允许运行该命令的 Discord 身份组名称。"
+
 #. servers_schema:regex;(.+).usage_alarm.role
 #: schemas/servers_schema.yaml:455
 msgid "Discord role to ping for the usage alarm."
@@ -2163,7 +2198,7 @@ msgid "ElevenLabs text-to-speech provider settings."
 msgstr "ElevenLabs 文本转语音提供商设置。"
 
 #. webservice_schema:DEFAULT.auth.breakglass
-#: services/webservice/schemas/webservice_schema.yaml:704
+#: services/webservice/schemas/webservice_schema.yaml:726
 msgid "Emergency Admin credential for a broken identity provider."
 msgstr "身份提供商损坏时使用的应急管理员凭据。"
 
@@ -2208,7 +2243,7 @@ msgid "Enable DDoS detection (needs NPCAP on Windows)."
 msgstr "启用 DDoS 检测（Windows 上需要 NPCAP）。"
 
 #. webservice_schema:DEFAULT.auth.discord.enabled
-#: services/webservice/schemas/webservice_schema.yaml:652
+#: services/webservice/schemas/webservice_schema.yaml:674
 msgid "Enable Discord OAuth login."
 msgstr "启用 Discord OAuth 登录。"
 
@@ -2323,8 +2358,9 @@ msgstr "为此实例启用 SkyEye 扩展。"
 
 #. sneaker_schema:schema;instance_sneaker_schema.enabled
 #: extensions/sneaker/schemas/sneaker_schema.yaml:76
+#, fuzzy
 msgid "Enable the Sneaker extension for this instance."
-msgstr "为此实例启用 Sneaker 扩展。"
+msgstr "为此实例启用 SRS 扩展。"
 
 #. tacview_schema:schema;instance_tacview_schema.enabled
 #: extensions/tacview/schemas/tacview_schema.yaml:126
@@ -2348,7 +2384,7 @@ msgid "Enable the competitive plugin for this server."
 msgstr "为此服务器启用 competitive 插件。"
 
 #. webservice_schema:DEFAULT.auth.breakglass.enabled
-#: services/webservice/schemas/webservice_schema.yaml:714
+#: services/webservice/schemas/webservice_schema.yaml:736
 msgid "Enable the emergency Admin credential."
 msgstr "启用应急管理员凭据。"
 
@@ -2378,7 +2414,7 @@ msgid "Enable the tournament features on this server instance."
 msgstr "在此服务器实例上启用锦标赛功能。"
 
 #. webservice_schema:DEFAULT.auth.local.enabled
-#: services/webservice/schemas/webservice_schema.yaml:581
+#: services/webservice/schemas/webservice_schema.yaml:603
 msgid "Enable username/password login for the console."
 msgstr "为控制台启用用户名/密码登录。"
 
@@ -2832,6 +2868,11 @@ msgstr "对来自其他服务器的已知玩家的处理方式。"
 msgid "Handling of unauthorized @everyone or @here pings."
 msgstr "对未授权的 @everyone 或 @here ping 的处理。"
 
+#. radar_schema:schema;element_schema.weapons.max
+#: services/radar/schemas/radar_schema.yaml:81
+msgid "Hard cap on stored weapons; the oldest is evicted first."
+msgstr ""
+
 #. servers_schema:schema;settings_schema.advanced.bluePasswordHash
 #: schemas/servers_schema.yaml:220
 msgid "Hashed password to join the blue coalition."
@@ -2924,6 +2965,16 @@ msgstr "缓存已下载 OpenAIP 导航数据的小时数。"
 msgid "How many seconds of samples are shipped to the bot in one message."
 msgstr ""
 
+#. radar_schema:schema;element_schema.publish_hz
+#: services/radar/schemas/radar_schema.yaml:32
+msgid "How often a browser frame is produced. 0 produces one per pull."
+msgstr ""
+
+#. radar_schema:schema;element_schema.sample_hz
+#: services/radar/schemas/radar_schema.yaml:26
+msgid "How often the reader merges a telemetry frame into the store. 0 merges every frame."
+msgstr ""
+
 #. punishment_schema:schema;element_schema.decay
 #: plugins/punishment/schemas/punishment_schema.yaml:192
 msgid "How penalty points fade away over time."
@@ -3008,7 +3059,7 @@ msgid "Id of a shipped palette preset; at most one theme source may be set."
 msgstr "内置配色预设的 ID；最多只能设置一个主题来源。"
 
 #. webservice_schema:DEFAULT.auth
-#: services/webservice/schemas/webservice_schema.yaml:537
+#: services/webservice/schemas/webservice_schema.yaml:559
 msgid "Identity layer of the admin web UI; optional."
 msgstr "管理 Web UI 的身份层；可选。"
 
@@ -3033,7 +3084,7 @@ msgid "Inject real-world weather into the mission."
 msgstr "将真实世界天气注入任务。"
 
 #. webservice_schema:DEFAULT.auth.discord.client_secret
-#: services/webservice/schemas/webservice_schema.yaml:665
+#: services/webservice/schemas/webservice_schema.yaml:687
 #, fuzzy
 msgid "Inline Discord client secret; moved to the secret store at startup."
 msgstr "内联的 Discord 客户端密钥；未设置密钥时使用。"
@@ -3247,7 +3298,7 @@ msgstr "只读仪表盘的实时更新设置。"
 #. sneaker_schema:schema;node_sneaker_schema.bind
 #: extensions/sneaker/schemas/sneaker_schema.yaml:29
 msgid "Local address and port Sneaker listens on."
-msgstr "Sneaker 监听的本地地址和端口。"
+msgstr ""
 
 #. realweather_schema:schema;instance_realweather_schema.ignore_errors
 #. realweather_schema:schema;node_realweather_schema.ignore_errors
@@ -4030,8 +4081,9 @@ msgstr "状态嵌入中 SkyEye 扩展的名称。"
 #. sneaker_schema:schema;instance_sneaker_schema.name
 #. sneaker_schema:schema;node_sneaker_schema.name
 #: extensions/sneaker/schemas/sneaker_schema.yaml:14 extensions/sneaker/schemas/sneaker_schema.yaml:82
+#, fuzzy
 msgid "Name of the Sneaker extension in status embeds."
-msgstr "Sneaker 扩展在状态嵌入中的名称。"
+msgstr "状态嵌入消息中 SRS 扩展的名称。"
 
 #. houndtts_schema:schema;houndtts_schema.provider.Supertonic.voice_style
 #: extensions/houndtts/schemas/houndtts_schema.yaml:252
@@ -4435,6 +4487,16 @@ msgstr "Real Weather 获取天气的提供程序顺序。"
 msgid "Origin header values the surface accepts; empty accepts any origin."
 msgstr ""
 
+#. webservice_schema:DEFAULT.sites.regex;(.+).embed.origins
+#: services/webservice/schemas/webservice_schema.yaml:549
+msgid "Origins allowed to frame the site, as bare http(s) origins; at least one."
+msgstr ""
+
+#. webservice_schema:DEFAULT.sites.regex;(.+).embed
+#: services/webservice/schemas/webservice_schema.yaml:542
+msgid "Origins allowed to frame this site in an iframe; absent means only the site itself may."
+msgstr ""
+
 #. cloud_schema:DEFAULT.troublemakers.kick_threshold
 #: plugins/cloud/schemas/cloud_schema.yaml:106
 msgid "Other server bans needed to trigger a kick."
@@ -4450,13 +4512,20 @@ msgstr "触发警告所需的在其他服务器上的封禁数。"
 msgid "Outbound network bandwidth limit per client in bytes/s."
 msgstr "每个客户端的出站网络带宽限制，单位为字节/秒。"
 
+#. radar_schema:schema;element_schema.port
+#: services/radar/schemas/radar_schema.yaml:142
+msgid ""
+"Overrides the instance's plugins.Tacview tacviewRealTimeTelemetryPort. null uses the instance's "
+"own port."
+msgstr ""
+
 #. webservice_schema:DEFAULT.auth.local.users.[0].password_hash
-#: services/webservice/schemas/webservice_schema.yaml:604
+#: services/webservice/schemas/webservice_schema.yaml:626
 msgid "PBKDF2 hash of the account's password."
 msgstr "账户密码的 PBKDF2 哈希。"
 
 #. webservice_schema:DEFAULT.auth.breakglass.password_hash
-#: services/webservice/schemas/webservice_schema.yaml:724
+#: services/webservice/schemas/webservice_schema.yaml:746
 msgid "PBKDF2 hash of the emergency password."
 msgstr "应急密码的 PBKDF2 哈希。"
 
@@ -4588,8 +4657,9 @@ msgstr "此实例使用的 SRS server.cfg 路径。"
 
 #. sneaker_schema:schema;node_sneaker_schema.cmd
 #: extensions/sneaker/schemas/sneaker_schema.yaml:22
+#, fuzzy
 msgid "Path to the Sneaker executable."
-msgstr "Sneaker 可执行文件的路径。"
+msgstr "Lardoon 可执行文件的路径。"
 
 #. presets_schema:schema;modify_map.for-each
 #: schemas/presets_schema.yaml:74
@@ -4747,8 +4817,9 @@ msgstr "为 SkyEye 固定的 CPU 核心（已弃用）。"
 
 #. sneaker_schema:schema;instance_sneaker_schema.affinity
 #: extensions/sneaker/schemas/sneaker_schema.yaml:98
+#, fuzzy
 msgid "Pinned CPU cores for Sneaker (deprecated)."
-msgstr "为 Sneaker 固定的 CPU 核心（已弃用）。"
+msgstr "为 SkyEye 固定的 CPU 核心（已弃用）。"
 
 #. houndtts_schema:schema;houndtts_schema.provider.Piper
 #: extensions/houndtts/schemas/houndtts_schema.yaml:54
@@ -5074,11 +5145,12 @@ msgstr "Olympus 前端的公共 URL（如果有）。"
 #. sneaker_schema:schema;instance_sneaker_schema.url
 #. sneaker_schema:schema;node_sneaker_schema.url
 #: extensions/sneaker/schemas/sneaker_schema.yaml:34 extensions/sneaker/schemas/sneaker_schema.yaml:92
+#, fuzzy
 msgid "Public URL shown to players instead of the server IP."
-msgstr "向玩家显示的公共 URL，替代服务器 IP。"
+msgstr "向加入服务器的玩家显示的聊天消息。"
 
 #. webservice_schema:DEFAULT.auth.public_base_url
-#: services/webservice/schemas/webservice_schema.yaml:549
+#: services/webservice/schemas/webservice_schema.yaml:571
 msgid "Public origin the console is reachable at."
 msgstr "控制台可供访问的公共源。"
 
@@ -5086,6 +5158,11 @@ msgstr "控制台可供访问的公共源。"
 #: schemas/servers_schema.yaml:19
 msgid "Publish the server in the public multiplayer server list."
 msgstr "将服务器发布到公开的多人服务器列表。"
+
+#. radar_schema:schema;element_schema.weapons.enabled
+#: services/radar/schemas/radar_schema.yaml:69
+msgid "Publish weapons at all."
+msgstr ""
 
 #. webservice_schema:DEFAULT.dashboard.live
 #: services/webservice/schemas/webservice_schema.yaml:74
@@ -5126,6 +5203,13 @@ msgstr "对已确认的攻击以警报或封禁作出反应。"
 #: plugins/discord/schemas/discord_schema.yaml:93
 msgid "Reaction-role message that hands out roles."
 msgstr "发放角色的反应角色消息。"
+
+#. radar_schema:schema;element_schema.enabled
+#: services/radar/schemas/radar_schema.yaml:19
+msgid ""
+"Read this instance's Tacview real-time telemetry. Off by default, because every enabled instance "
+"costs one socket and one reader task."
+msgstr ""
 
 #. realweather_schema:schema;instance_realweather_schema.realweather
 #. realweather_schema:schema;node_realweather_schema.realweather
@@ -5371,7 +5455,7 @@ msgid "Role mentioned in the welcome message."
 msgstr "欢迎消息中提及的角色。"
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].roles
-#: services/webservice/schemas/webservice_schema.yaml:611
+#: services/webservice/schemas/webservice_schema.yaml:633
 msgid "Role names granted to this account, validated at startup."
 msgstr "授予此账户的角色名称，启动时校验。"
 
@@ -5455,6 +5539,12 @@ msgstr "公告中要提及的角色或用户。"
 #: services/bot/schemas/bot_schema.yaml:188
 msgid "Roles pinged on server crashes and low performance."
 msgstr "服务器崩溃和性能低下时 @ 的角色。"
+
+#. radar_schema:schema;element_schema.theatre_assets
+#: services/radar/schemas/radar_schema.yaml:148
+#, fuzzy
+msgid "Root directory of the built map tiles."
+msgstr "存放 Supertonic 模型文件的目录。"
 
 #. cloud_schema:DEFAULT.use_proxy
 #: plugins/cloud/schemas/cloud_schema.yaml:57
@@ -5557,7 +5647,7 @@ msgid "Seconds a launch stays correlated with the impact that follows it."
 msgstr ""
 
 #. webservice_schema:DEFAULT.auth.discord.member_ttl
-#: services/webservice/schemas/webservice_schema.yaml:686
+#: services/webservice/schemas/webservice_schema.yaml:708
 msgid "Seconds a member resolution is cached without the intent."
 msgstr "未启用 intent 时成员解析的缓存秒数。"
 
@@ -5592,6 +5682,11 @@ msgstr ""
 #: plugins/punishment/schemas/punishment_schema.yaml:118
 msgid "Seconds a victim can forgive the last action in-game."
 msgstr "受害者可在游戏内原谅上一次操作的秒数。"
+
+#. radar_schema:schema;element_schema.weapons.ttl_seconds
+#: services/radar/schemas/radar_schema.yaml:75
+msgid "Seconds a weapon is kept after its last update."
+msgstr ""
 
 #. punishment_schema:schema;element_schema.reslot_window
 #: plugins/punishment/schemas/punishment_schema.yaml:25
@@ -5672,6 +5767,12 @@ msgstr "启动每个 DCS 实例之间的秒数。"
 #. bot_schema:audit_log.poll_interval
 #: services/bot/schemas/bot_schema.yaml:36
 msgid "Seconds between two reads of the Discord audit log."
+msgstr "两次读取 Discord 审计日志之间的秒数。"
+
+#. radar_schema:schema;element_schema.trail_seconds
+#: services/radar/schemas/radar_schema.yaml:50
+#, fuzzy
+msgid "Seconds between two trail dots of one track."
 msgstr "两次读取 Discord 审计日志之间的秒数。"
 
 #. pretense_schema:schema;element_schema.update_interval
@@ -5755,7 +5856,7 @@ msgid "Seconds without an opposing player that wins the match."
 msgstr "没有对手玩家并赢得比赛的秒数。"
 
 #. webservice_schema:DEFAULT.auth.discord.client_secret_key
-#: services/webservice/schemas/webservice_schema.yaml:675
+#: services/webservice/schemas/webservice_schema.yaml:697
 msgid "Secret store key holding the client secret; wins inline."
 msgstr "保存客户端密钥的密钥库键；优先于内联值。"
 
@@ -5773,7 +5874,7 @@ msgid "Send anonymous usage statistics to the cloud service."
 msgstr "向云服务发送匿名使用统计。"
 
 #. webservice_schema:DEFAULT.auth.discord.auto_start
-#: services/webservice/schemas/webservice_schema.yaml:697
+#: services/webservice/schemas/webservice_schema.yaml:719
 msgid "Send anonymous visitors straight into Discord sign-in."
 msgstr ""
 
@@ -5851,6 +5952,13 @@ msgstr "在较慢的主机上设置，以减少占用 CPU 的后台工作。"
 #: services/webservice/schemas/webservice_schema.yaml:140
 msgid "Set the Secure flag on the session cookie."
 msgstr "在会话 Cookie 上设置 Secure 标志。"
+
+#. radar_schema:schema;element_schema.host
+#: services/radar/schemas/radar_schema.yaml:135
+msgid ""
+"Set this to route telemetry to another host; the per-node reader then stands down for this "
+"instance. null leaves the reader on this node."
+msgstr ""
 
 #. bot_schema:reports
 #: services/bot/schemas/bot_schema.yaml:116
@@ -5958,8 +6066,9 @@ msgstr "在服务器状态嵌入中显示 Olympus 密码。"
 #. sneaker_schema:schema;instance_sneaker_schema.debug
 #. sneaker_schema:schema;node_sneaker_schema.debug
 #: extensions/sneaker/schemas/sneaker_schema.yaml:39 extensions/sneaker/schemas/sneaker_schema.yaml:87
+#, fuzzy
 msgid "Show the Sneaker console output in the bot log."
-msgstr "在机器人日志中显示 Sneaker 的控制台输出。"
+msgstr "在机器人控制台中显示 Olympus 控制台输出。"
 
 #. tacview_schema:schema;instance_tacview_schema.show_passwords
 #. tacview_schema:schema;node_tacview_schema.show_passwords
@@ -6020,7 +6129,7 @@ msgid "Side this restriction applies to, 0 both, 1 red, 2 blue."
 msgstr "此限制适用的阵营：0 双方，1 红方，2 蓝方。"
 
 #. webservice_schema:DEFAULT.auth.login_page
-#: services/webservice/schemas/webservice_schema.yaml:562
+#: services/webservice/schemas/webservice_schema.yaml:584
 msgid "Sign-in page style; fancy (animated scene) or simple (plain)."
 msgstr ""
 
@@ -6304,6 +6413,11 @@ msgstr "概览页的社区数据条。"
 msgid "The community's name, as the hero's greeting uses it."
 msgstr ""
 
+#. radar_schema:schema;element_schema.viewers.gci
+#: services/radar/schemas/radar_schema.yaml:106
+msgid "The controller grant, a widening exception to the mission's own view."
+msgstr ""
+
 #. backup_schema:backups
 #: services/backup/schemas/backup_schema.yaml:18
 msgid "The database, servers and bot backup jobs."
@@ -6338,6 +6452,11 @@ msgstr "最常驾驶机型面板。"
 #: extensions/dks/schemas/dks_schema.yaml:14
 msgid "The name shown for the extension."
 msgstr "为该扩展显示的名称。"
+
+#. radar_schema:schema;element_schema.viewers.f10_fallback
+#: services/radar/schemas/radar_schema.yaml:101
+msgid "The rule applied when the mission enforces no F10 view."
+msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.season
 #: services/webservice/schemas/webservice_schema.yaml:438
@@ -6444,6 +6563,16 @@ msgstr ""
 msgid "Tool list this key is offered; an unknown level is refused."
 msgstr ""
 
+#. radar_schema:schema;element_schema.trail_samples
+#: services/radar/schemas/radar_schema.yaml:44
+msgid "Trail dots kept per track."
+msgstr ""
+
+#. radar_schema:schema;element_schema.weapons
+#: services/radar/schemas/radar_schema.yaml:61
+msgid "Transient objects (missiles, bombs, projectiles)."
+msgstr ""
+
 #. menus_schema:schema;command_menu_element.ucid
 #: schemas/menus_schema.yaml:46
 msgid "UCIDs allowed to use this menu entry."
@@ -6469,10 +6598,23 @@ msgstr "被授予 VIP 身份的玩家 UCID。"
 msgid "UCIDs that are exempt from punishments."
 msgstr "免于处罚的 UCID。"
 
+#. radar_schema:schema;element_schema.viewers.gci.ucids
+#: services/radar/schemas/radar_schema.yaml:122
+msgid "UCIDs that carry the grant."
+msgstr ""
+
 #. servers_schema:schema;settings_schema.port
 #: schemas/servers_schema.yaml:50
 msgid "UDP port the DCS server listens on."
 msgstr "DCS 服务器监听的 UDP 端口。"
+
+#. radar_schema:schema;element_schema.packs_url
+#: services/radar/schemas/radar_schema.yaml:169
+msgid ""
+"URL of a tile pack index. A pack is a theatre somebody already baked; when the index lists this "
+"map for the same version (same airfield fingerprint), it is downloaded instead of cut. A pack cut"
+" for another version of the map is refused and that theatre is baked."
+msgstr "预生成地图瓦片包索引的 URL。包是他人已经生成的地图；若索引提供的地图版本相同（机场指纹一致），则下载该包而不重新生成。为其他版本地图制作的包会被拒绝，并重新生成该地图。"
 
 #. github_schema:schema;github_schema.repo
 #: extensions/github/schemas/github_schema.yaml:14
@@ -6676,7 +6818,7 @@ msgid "User to log in to the NUT server (optional)."
 msgstr "登录 NUT 服务器的用户（可选）。"
 
 #. webservice_schema:DEFAULT.auth.local
-#: services/webservice/schemas/webservice_schema.yaml:567
+#: services/webservice/schemas/webservice_schema.yaml:589
 msgid "Username and password login for the console."
 msgstr "控制台的用户名和密码登录。"
 
@@ -6691,7 +6833,7 @@ msgid "Username for the proxy, if it needs authentication."
 msgstr "代理的用户名（若需要身份验证）。"
 
 #. webservice_schema:DEFAULT.auth.breakglass.username
-#: services/webservice/schemas/webservice_schema.yaml:719
+#: services/webservice/schemas/webservice_schema.yaml:741
 msgid "Username of the emergency Admin account."
 msgstr "应急管理员账户的用户名。"
 
@@ -6875,10 +7017,20 @@ msgstr "发送给新成员的欢迎私信；包含 {name} 和 {guild}。"
 msgid "Welcome message sent to the new member."
 msgstr "发送给新成员的欢迎消息。"
 
+#. radar_schema:schema;element_schema.viewers.anonymous
+#: services/radar/schemas/radar_schema.yaml:95
+msgid "What a visitor who is not signed in sees. It can never widen the mission's own view."
+msgstr ""
+
 #. scheduler_schema:schema;element_schema.action
 #: plugins/scheduler/schemas/scheduler_schema.yaml:272
 msgid "What should happen during the server runtime."
 msgstr "服务器运行期间应发生的情况。"
+
+#. radar_schema:schema;element_schema.viewers.gci.view
+#: services/radar/schemas/radar_schema.yaml:130
+msgid "What the grant widens to."
+msgstr ""
 
 #. scheduler_schema:schema;action_map.populated
 #: plugins/scheduler/schemas/scheduler_schema.yaml:86
@@ -6904,6 +7056,15 @@ msgstr "服务器备份的运行时间。"
 #: plugins/tacview/schemas/tacview_schema.yaml:19
 msgid "Where downloaded Tacview files are uploaded to."
 msgstr "下载的 Tacview 文件上传到哪里。"
+
+#. radar_schema:schema;element_schema.tiles_source
+#: services/radar/schemas/radar_schema.yaml:161
+msgid ""
+"Where the base map comes from. natural_earth downloads one 60 MB public-domain set once and gives"
+" every theatre a correct base in minutes; osm queries the public Overpass endpoints per map cell,"
+" which is detailed but takes hours per theatre (they answer 429/504 under load). A change of "
+"source rebuilds the tiles."
+msgstr "底图的来源。natural_earth 只需一次性下载 60 MB 的公有领域数据集，几分钟内就能为每张地图生成正确的底图；osm 会按地图分块查询公共 Overpass 服务器，细节更丰富，但每张地图要花数小时（负载高时返回 429/504）。更改来源会重建瓦片。"
 
 #. admin_schema:schema;downloads.[0].target
 #: plugins/admin/schemas/admin_schema.yaml:29
@@ -7049,6 +7210,11 @@ msgstr "站点显示哪些概览分区；缺少的标识视为开启。关闭的
 msgid "Whisper model used by the local recognizer."
 msgstr "本地识别器使用的 Whisper 模型。"
 
+#. radar_schema:schema;element_schema.viewers
+#: services/radar/schemas/radar_schema.yaml:86
+msgid "Who may see what. Policy, not wire."
+msgstr ""
+
 #. presets_schema:schema;preset_map.wind.at2000.dir
 #: schemas/presets_schema.yaml:264
 msgid "Wind direction at 2000 metres in degrees."
@@ -7165,7 +7331,7 @@ msgid "managed_by token this site shows; absent only for the root site."
 msgstr ""
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].scope
-#: services/webservice/schemas/webservice_schema.yaml:627
+#: services/webservice/schemas/webservice_schema.yaml:649
 msgid "managed_by values this account may see and act on."
 msgstr "此账户可查看和操作的 managed_by 值。"
 
@@ -7174,11 +7340,26 @@ msgstr "此账户可查看和操作的 managed_by 值。"
 msgid "standard collects evidence; tournament additionally expects a client agent (reserved)."
 msgstr ""
 
+#~ msgid "Core affinity assigned to the Sneaker process."
+#~ msgstr "分配给 SRS 进程的核心亲和性。"
+
+#~ msgid "Core quality to prefer (0=low, 1=normal, 2=high)."
+#~ msgstr "优先选择的核心质量（0=E，1=普通，2=高）。"
+
 #~ msgid "Dust haze density from 0 (none) to 10 (thick)."
 #~ msgstr "沙尘霾密度，从 0（无）到 10（浓）。"
 
+#~ msgid "Enable the Sneaker extension for this instance."
+#~ msgstr "为此实例启用 SRS 扩展。"
+
 #~ msgid "Leaderboard metric ids the site offers."
 #~ msgstr "站点提供的排行榜指标 ID。"
+
+#~ msgid "Local address and port Sneaker listens on."
+#~ msgstr ""
+
+#~ msgid "Name of the Sneaker extension in status embeds."
+#~ msgstr "状态嵌入消息中 SRS 扩展的名称。"
 
 #~ msgid ""
 #~ "Page id -> true/false, for the pages a site"
@@ -7186,8 +7367,17 @@ msgstr ""
 #~ "the page OFF."
 #~ msgstr "页面 id -> true/false，用于站点必须开启的页面。缺少该项时页面为关闭状态。"
 
+#~ msgid "Path to the Sneaker executable."
+#~ msgstr "Lardoon 可执行文件的路径。"
+
+#~ msgid "Pinned CPU cores for Sneaker (deprecated)."
+#~ msgstr "为 SkyEye 固定的 CPU 核心（已弃用）。"
+
 #~ msgid "Plain text of the site's footer, rendered escaped; empty renders none."
 #~ msgstr ""
+
+#~ msgid "Public URL shown to players instead of the server IP."
+#~ msgstr "向加入服务器的玩家显示的聊天消息。"
 
 #~ msgid "Raw HTML of the site's footer; empty renders none."
 #~ msgstr ""
@@ -7205,6 +7395,9 @@ msgstr ""
 #~ "page can list the recordings. Without this key "
 #~ "the instance is not scanned."
 #~ msgstr ""
+
+#~ msgid "Show the Sneaker console output in the bot log."
+#~ msgstr "在机器人控制台中显示 Olympus 控制台输出。"
 
 #~ msgid "The Carrier page — the qualifications board and one pilot's trap record."
 #~ msgstr "舰载机页面——资质看板和单个飞行员的着舰记录。"

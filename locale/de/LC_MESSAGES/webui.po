@@ -14867,3 +14867,162 @@ msgstr "Tacview · Aufzeichnung"
 #: services/webservice/templates/site_replays_record.html:38
 msgid "Back to the Tacview library"
 msgstr "Zurück zur Tacview-Bibliothek"
+
+msgid "%(count)s flying"
+msgstr ""
+
+msgid "AB"
+msgstr ""
+
+msgid "APP-6"
+msgstr ""
+
+msgid "Airbases"
+msgstr ""
+
+msgid "BE"
+msgstr ""
+
+msgid "Bullseye"
+msgstr ""
+
+msgid "CL"
+msgstr ""
+
+msgid "CONNECTING"
+msgstr ""
+
+msgid "Chevron"
+msgstr ""
+
+msgid "Coastlines &amp; labels"
+msgstr ""
+
+msgid "Cursor"
+msgstr ""
+
+msgid "Declutter"
+msgstr ""
+
+msgid "Display"
+msgstr ""
+
+msgid "FRIEND"
+msgstr ""
+
+msgid "Filter these flights"
+msgstr ""
+
+msgid "Fog of war"
+msgstr ""
+
+msgid "Full"
+msgstr ""
+
+msgid "HOSTILE"
+msgstr ""
+
+msgid "Labels"
+msgstr ""
+
+msgid "Layers"
+msgstr ""
+
+msgid "Live map"
+msgstr ""
+
+msgid "Base map tiles are being built - they appear here once ready"
+msgstr ""
+
+msgid "No map assets for this theatre yet"
+msgstr ""
+
+msgid "The radar service is not running on this node, so no map tiles are being built"
+msgstr ""
+
+
+msgid "Mission time"
+msgstr "Missionszeit"
+
+msgid "NEUTRAL"
+msgstr ""
+
+msgid "No flight of this recording matches that name."
+msgstr ""
+
+msgid "No server"
+msgstr ""
+
+msgid "Pan east"
+msgstr ""
+
+msgid "Pan north"
+msgstr ""
+
+msgid "Pan south"
+msgstr ""
+
+msgid "Pan west"
+msgstr ""
+
+msgid "Radar"
+msgstr ""
+
+msgid "Radar is not running"
+msgstr ""
+
+msgid "Recentre"
+msgstr ""
+
+
+msgid "Show only this pilot"
+msgstr ""
+
+msgid "Symbols"
+msgstr ""
+
+
+msgid "Zoom in"
+msgstr ""
+
+msgid "Zoom out"
+msgstr ""
+
+msgid "air"
+msgstr ""
+
+msgid "rotary"
+msgstr ""
+
+msgid "Embedding"
+msgstr "Einbetten"
+
+msgid "Allow other websites to embed this site"
+msgstr "Anderen Websites erlauben, diese Seite einzubetten"
+
+msgid "A page on another website can show this site inside a frame only when that website's origin is listed here."
+msgstr "Eine Seite auf einer anderen Website kann diese Seite nur dann in einem Frame anzeigen, wenn die Herkunft (Origin) dieser Website hier aufgeführt ist."
+
+msgid "An origin is a scheme and a host, with an optional port — 'https://example.com' or 'http://localhost:8000'. No path, no query, no wildcard and no trailing slash."
+msgstr "Eine Herkunft ist ein Schema und ein Host mit optionalem Port — 'https://example.com' oder 'http://localhost:8000'. Kein Pfad, keine Abfrage, kein Platzhalter und kein abschließender Schrägstrich."
+
+msgid "Off: only this site's own pages may frame it."
+msgstr "Aus: Nur die eigenen Seiten dieser Website dürfen sie einrahmen."
+
+msgid "+ Add an origin"
+msgstr "+ Herkunft hinzufügen"
+
+msgid "Origin"
+msgstr "Herkunft"
+
+msgid "An embed block needs at least one origin. Add one, or untick the box to switch embedding off."
+msgstr "Ein Embed-Block braucht mindestens eine Herkunft. Füge eine hinzu oder entferne das Häkchen, um das Einbetten auszuschalten."
+
+msgid "Units"
+msgstr "Einheiten"
+
+msgid "Air"
+msgstr "Luft"
+
+msgid "Rotary"
+msgstr "Drehflügler"

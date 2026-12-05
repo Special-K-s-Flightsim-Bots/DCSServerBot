@@ -1,8 +1,10 @@
 """The replay index: an export directory scanned into the recording tables, once per node.
 
-One pass lists the export directory, parses only the files that are new or whose size or mtime
-changed, and reconciles the rows: nothing is written for an unchanged file, and rows whose file is
-gone are deleted. ``core.tacview.scan`` is the only parser used, so the aircraft rule is its rule.
+One pass lists the export directory, parses only the files that are new, whose size or mtime
+changed, or whose sortie is stored under another member's path, and reconciles the rows: nothing is
+written for an unchanged file, rows whose file is gone are deleted, and the switch from a sortie's
+live member to its closed archive keeps the recording's row id. ``core.tacview.scan`` is the only
+parser used, so the aircraft rule is its rule.
 
 The service decides which instances are indexed, from its own configuration, so a stopped instance
 is scanned as well: it never needs a ``Server`` object. The tables belong to the Tacview plugin;
@@ -19,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Mapping, Protocol, Sequence
+from typing import Any, Awaitable, Callable, Iterable, Mapping, Protocol, Sequence
 
 from core import Service, ServiceRegistry, utils
 from core.const import DEFAULT_TAG
@@ -27,6 +29,7 @@ from core.tacview import scan
 from core.utils.helper import deep_merge
 from discord.ext import tasks
 from services.servicebus import ServiceBus
+from services.webservice.sites import page_offered
 
 __all__ = [
     "AircraftRow",
@@ -157,7 +160,8 @@ class Root:
     """One export directory to scan, and the interval that applies to it."""
 
     path: str
-    #: The instance that owns the directory, ``None`` when several instances share it.
+    #: The DCS server name of the instance that owns the directory, never the instance key; ``None``
+    #: when several instances share the directory or the name is unknown.
     server_name: str | None
     minutes: int
 
@@ -171,8 +175,10 @@ class Store(Protocol):
 
     async def known(self, node_name: str, root: str) -> dict[str, tuple[int, float]]: ...
 
+    async def attribute(self, node_name: str, root: str, server_name: str | None) -> None: ...
+
     async def put(self, node_name: str, root: str, server_name: str | None,
-                  row: RecordingRow) -> None: ...
+                  row: RecordingRow, aliases: Sequence[str] = ()) -> None: ...
 
     async def forget(self, node_name: str, root: str, paths: Sequence[str]) -> None: ...
 
@@ -238,26 +244,44 @@ class IndexStore:
             (node_name, root))
         return {row[0]: (row[1], row[2]) for row in await cursor.fetchall()}
 
+    async def attribute(self, node_name: str, root: str, server_name: str | None) -> None:
+        # ``sync`` skips a file whose size and mtime did not change, so only a statement can carry this
+        # pass's name onto the rows already stored. ``IS DISTINCT FROM`` makes the NULL of a shared
+        # directory rewrite rows that still carry a name, and makes a pass that changes nothing write
+        # nothing.
+        await self._conn.execute("""
+            UPDATE tacview_recordings
+               SET server_name = %s
+             WHERE node_name = %s AND root = %s
+               AND server_name IS DISTINCT FROM %s
+        """, (server_name, node_name, root, server_name))
+
     async def put(self, node_name: str, root: str, server_name: str | None,
-                  row: RecordingRow) -> None:
+                  row: RecordingRow, aliases: Sequence[str] = ()) -> None:
         # A directory shared by two instances stays one set of rows: the key is the file, and
         # server_name is NULL for such a directory (the ``roots()`` rule), never an instance name.
-        cursor = await self._conn.execute("""
-            INSERT INTO tacview_recordings AS r
-                (node_name, server_name, root, path, size, mtime, title, reference_time,
-                 recording_time, duration, data_source, data_recorder)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (node_name, root, path) DO UPDATE SET
-                server_name = EXCLUDED.server_name, size = EXCLUDED.size, mtime = EXCLUDED.mtime,
-                title = EXCLUDED.title, reference_time = EXCLUDED.reference_time,
-                recording_time = EXCLUDED.recording_time, duration = EXCLUDED.duration,
-                data_source = EXCLUDED.data_source, data_recorder = EXCLUDED.data_recorder,
-                indexed_at = (NOW() AT TIME ZONE 'utc')
-            RETURNING id
-        """, (node_name, server_name, root, row.file.path, row.file.size, row.file.mtime,
-              row.title, row.reference_time, row.recording_time, row.duration, row.data_source,
-              row.data_recorder))
-        recording_id = (await cursor.fetchone())[0]
+        recording_id = None
+        if aliases:
+            # the sortie is already stored under another of its members: its row moves onto this
+            # path, so the id a visitor holds still names the recording
+            recording_id = await self._rename_onto(node_name, root, server_name, row, aliases)
+        if recording_id is None:
+            cursor = await self._conn.execute("""
+                INSERT INTO tacview_recordings AS r
+                    (node_name, server_name, root, path, size, mtime, title, reference_time,
+                     recording_time, duration, data_source, data_recorder)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (node_name, root, path) DO UPDATE SET
+                    server_name = EXCLUDED.server_name, size = EXCLUDED.size, mtime = EXCLUDED.mtime,
+                    title = EXCLUDED.title, reference_time = EXCLUDED.reference_time,
+                    recording_time = EXCLUDED.recording_time, duration = EXCLUDED.duration,
+                    data_source = EXCLUDED.data_source, data_recorder = EXCLUDED.data_recorder,
+                    indexed_at = (NOW() AT TIME ZONE 'utc')
+                RETURNING id
+            """, (node_name, server_name, root, row.file.path, row.file.size, row.file.mtime,
+                  row.title, row.reference_time, row.recording_time, row.duration, row.data_source,
+                  row.data_recorder))
+            recording_id = (await cursor.fetchone())[0]
         await self._conn.execute("DELETE FROM tacview_aircraft WHERE recording_id = %s",
                                  (recording_id,))
         if row.aircraft:
@@ -270,6 +294,38 @@ class IndexStore:
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """, [(recording_id, a.object_id, a.type, a.name, a.pilot, a.player_ucid, a.group,
                        a.created_offset, a.deleted_offset) for a in row.aircraft])
+
+    async def _rename_onto(self, node_name: str, root: str, server_name: str | None,
+                           row: RecordingRow, aliases: Sequence[str]) -> int | None:
+        """Move the stored row of this sortie onto ``row.file.path`` and return its id.
+
+        One sortie keeps one row: when several of its members were indexed, the OLDEST id survives
+        and the newer rows are deleted first (their aircraft go with them through the foreign key).
+        Every column the insert sets is rewritten, so a renamed row is exactly what a fresh insert
+        would have stored. ``None`` means no row of the sortie is stored, or the survivor already
+        carries the new path — the insert then upserts it in place.
+        """
+        cursor = await self._conn.execute(
+            "SELECT id FROM tacview_recordings"
+            " WHERE node_name = %s AND root = %s AND path = ANY(%s::text[])"
+            " ORDER BY id", (node_name, root, [row.file.path, *aliases]))
+        ids = [answer[0] for answer in await cursor.fetchall()]
+        if not ids:
+            return None
+        for stale in ids[1:]:
+            await self._conn.execute("DELETE FROM tacview_recordings WHERE id = %s", (stale,))
+        cursor = await self._conn.execute("""
+            UPDATE tacview_recordings
+               SET server_name = %s, path = %s, size = %s, mtime = %s, title = %s,
+                   reference_time = %s, recording_time = %s, duration = %s, data_source = %s,
+                   data_recorder = %s, indexed_at = (NOW() AT TIME ZONE 'utc')
+             WHERE node_name = %s AND root = %s AND path = ANY(%s::text[])
+            RETURNING id
+        """, (server_name, row.file.path, row.file.size, row.file.mtime, row.title,
+              row.reference_time, row.recording_time, row.duration, row.data_source,
+              row.data_recorder, node_name, root, list(aliases)))
+        answer = await cursor.fetchone()
+        return answer[0] if answer else None
 
     async def forget(self, node_name: str, root: str, paths: Sequence[str]) -> None:
         await self._conn.execute(
@@ -337,13 +393,40 @@ class IndexStore:
 
 #: The suffixes a Tacview recording is written with, longest first: ``.zip.acmi`` is the packed
 #: recording, ``.txt.acmi`` the text member (or DCS's live telemetry export) of the SAME sortie, and
-#: ``.acmi`` the plain recording. The stem is what is left once one of them is stripped.
+#: ``.acmi`` the plain recording. The stem is what is left once one of them is stripped. A packed
+#: recording the recorder has not closed yet is not an archive: :func:`zip_closed` tells the two
+#: apart, and :func:`_one_per_sortie` ranks an open one below the text member.
 RECORDING_SUFFIXES: tuple[str, ...] = (".zip.acmi", ".txt.acmi", ".acmi")
 
 #: Which of one sortie's files is indexed when several are on disk: a plain recording first, then the
 #: packed one, and the text member only when it is all there is. They describe the same flight, and
-#: the library must show it once.
+#: the library must show it once. A packed recording whose archive is not closed yet ranks BELOW the
+#: text member: the open file is not an archive, and the text member is what Tacview can open.
 SUFFIX_PREFERENCE: tuple[str, ...] = (".acmi", ".zip.acmi", ".txt.acmi")
+
+#: The end-of-central-directory record that closes a zip archive, and its fixed size when the archive
+#: carries no comment. DCS writes no archive comment, so a finished recording ends with this record.
+_ZIP_EOCD = b"PK\x05\x06"
+_ZIP_EOCD_SIZE = 22
+
+
+def zip_closed(path: str | Path) -> bool:
+    """Whether the zip archive at *path* is finished: its end-of-central-directory record is present.
+
+    A recording still being written has every member on disk and no directory, so Tacview and 7-zip
+    refuse it. The file is read as BYTES — a recording is never opened as text. Only the last record
+    is checked, never the tail: compressed data can carry the same four bytes, and the missing archive
+    comment is what puts the record at the very end of a finished file.
+    """
+    try:
+        with open(path, "rb") as file:
+            file.seek(0, os.SEEK_END)
+            if file.tell() < _ZIP_EOCD_SIZE:
+                return False
+            file.seek(-_ZIP_EOCD_SIZE, os.SEEK_END)
+            return file.read(len(_ZIP_EOCD)) == _ZIP_EOCD
+    except OSError:
+        return False
 
 
 def _recording_suffix(name: str) -> str:
@@ -355,36 +438,71 @@ def _recording_suffix(name: str) -> str:
     return ""
 
 
-def _one_per_sortie(found: list[FileInfo]) -> list[FileInfo]:
+def _one_per_sortie(found: list[FileInfo], base: str | Path) -> list[FileInfo]:
     """One file per sortie: ``X.zip.acmi`` and ``X.txt.acmi`` in one directory are the same flight.
 
     DCS writes the packed recording and its text member side by side, and an extraction (or a live
     telemetry export) can leave both behind. Indexing both lists one flight twice — same mission, same
-    date, two rows — so the directory offers ONE of them, chosen by :data:`SUFFIX_PREFERENCE`. The
-    others are not deleted and are not forgotten: when the chosen file goes away, the next pass
-    indexes the one that is left.
+    date, two rows — so the directory offers ONE of them, chosen by :data:`SUFFIX_PREFERENCE` with one
+    exception: a packed recording whose archive is not closed yet (:func:`zip_closed`) ranks below the
+    text member, because the open file is not an archive and the text member is what Tacview opens. An
+    open packed recording on its own is still offered — it reads through its member's local header,
+    though the download stays unopenable until the recording closes. The others are not deleted and are
+    not forgotten: when the chosen file goes away, the next pass indexes the one that is left.
+
+    ``base`` is the directory the relative paths are resolved against.
     """
     groups: dict[tuple[str, str], list[FileInfo]] = {}
     for info in found:
         suffix = _recording_suffix(info.path)
         stem = info.path[: -len(suffix)] if suffix else info.path
         groups.setdefault((os.path.dirname(stem), stem), []).append(info)
+    order = {suffix: rank for rank, suffix in enumerate(SUFFIX_PREFERENCE)}
+
+    def preference(info: FileInfo) -> tuple[int, str]:
+        suffix = _recording_suffix(info.path)
+        rank = order.get(suffix, len(order))
+        if suffix == ".zip.acmi" and not zip_closed(Path(base) / info.path):
+            rank = len(order)
+        return rank, info.path
+
     kept: list[FileInfo] = []
     for members in groups.values():
         if len(members) == 1:
             kept.extend(members)
             continue
-        order = {suffix: rank for rank, suffix in enumerate(SUFFIX_PREFERENCE)}
-        kept.append(min(members, key=lambda info: (order.get(_recording_suffix(info.path), 99),
-                                                   info.path)))
+        kept.append(min(members, key=preference))
     return kept
+
+
+def _sortie_siblings(path: str) -> list[str]:
+    """The other names a file's sortie can be stored under: the same stem, the other suffixes.
+
+    ``a/X.txt.acmi`` → ``["a/X.zip.acmi", "a/X.acmi"]``. The paths are relative and '/'-separated,
+    so the stem is a string operation and never an ``os.path`` one.
+    """
+    suffix = _recording_suffix(path)
+    if not suffix:
+        return []
+    stem = path[: -len(suffix)]
+    return [stem + other for other in RECORDING_SUFFIXES if other != suffix]
+
+
+def _stale_siblings(known: Mapping[str, tuple[int, float]], info: FileInfo) -> list[str]:
+    """The stored paths of this file's sortie that are not this file: a rename is waiting.
+
+    One member of a sortie is present at a time, so a row carrying another member's path is the
+    recording stored under the file that went away — the pass re-reads this one and moves the row.
+    """
+    return [path for path in _sortie_siblings(info.path) if path in known]
 
 
 def list_directory(root: str | Path) -> list[FileInfo]:
     """Every non-empty ``*.acmi`` below ``root`` — ``*.zip.acmi`` included — sorted by path.
 
     One file per sortie: a ``.zip.acmi`` and the ``.txt.acmi`` of the same name are one recording
-    (:func:`_one_per_sortie`).
+    (:func:`_one_per_sortie`). An unclosed ``.zip.acmi`` is passed over for its text member until the
+    archive is finished, since an open zip is not an archive yet.
     """
     base = Path(root)
     if not base.is_dir():
@@ -410,7 +528,7 @@ def list_directory(root: str | Path) -> list[FileInfo]:
             relative = os.path.relpath(full, base).replace(os.sep, "/")
             found.append(FileInfo(path=relative, size=stat.st_size, mtime=stat.st_mtime))
     found.sort(key=lambda info: info.path)
-    return _one_per_sortie(found)
+    return _one_per_sortie(found, base)
 
 
 def has_entries(path: str | Path) -> bool:
@@ -485,14 +603,27 @@ def read_recording(info: FileInfo, root: str | Path) -> RecordingRow:
 
 
 async def prune(store: Store, node_name: str, root: str,
-                present: Sequence[FileInfo], known: Mapping[str, tuple[int, float]]) -> int:
+                present: Sequence[FileInfo], known: Mapping[str, tuple[int, float]],
+                keep: Iterable[str] = ()) -> int:
     """Delete the recordings of files that are no longer in ``present``, and return how many.
 
     Only the rows of ``root`` are in scope: another instance's export directory on the same node
     keeps its own recordings.
+
+    Two kinds of stored path are not deletions. ``keep`` names the paths a write of this pass
+    renamed away: those rows were moved onto another member of their sortie. And a path whose SORTIE
+    has a member among ``present`` is the same recording stored under the member that went away — the
+    pass that reads this member moves it. Until then the row's stored file is gone, so its DOWNLOAD
+    answers the not-found document; its detail page and its id survive, which is the point. A sortie
+    with no member present at all is pruned as an ordinary deletion.
     """
     present_paths = {info.path for info in present}
-    retired = [path for path in known if path not in present_paths]
+    renamed = set(keep)
+    waiting: set[str] = set()
+    for info in present:
+        waiting.update(_sortie_siblings(info.path))
+    retired = [path for path in known
+               if path not in present_paths and path not in renamed and path not in waiting]
     if not retired:
         return 0
     await store.forget(node_name, root, retired)
@@ -500,11 +631,20 @@ async def prune(store: Store, node_name: str, root: str,
 
 
 async def write_rows(store: Store, node_name: str, root: str, server_name: str | None,
-                     rows: Sequence[RecordingRow]) -> int:
-    """Write these rows and return how many went in."""
+                     rows: Sequence[RecordingRow],
+                     known: Mapping[str, tuple[int, float]] | None = None) -> list[str]:
+    """Write these rows and return the stored paths they renamed away.
+
+    A row is offered the sortie's other members that ``known`` already carries a row for, so a file
+    with no stored sibling costs no extra statement.
+    """
+    stored = known or {}
+    renamed: list[str] = []
     for row in rows:
-        await store.put(node_name, root, server_name, row)
-    return len(rows)
+        aliases = _stale_siblings(stored, row.file)
+        await store.put(node_name, root, server_name, row, aliases=aliases)
+        renamed.extend(aliases)
+    return renamed
 
 
 async def reconcile(store: Store, node_name: str, root: str, server_name: str | None,
@@ -513,11 +653,13 @@ async def reconcile(store: Store, node_name: str, root: str, server_name: str | 
     """Write ``rows`` and delete the recordings of files that are no longer in ``present``.
 
     Only the rows of ``root`` are in scope: another instance's export directory on the same node
-    keeps its own recordings.
+    keeps its own recordings. The writes come first, so a path they renamed away is known to the
+    prune.
     """
     result = SyncResult()
-    result.removed = await prune(store, node_name, root, present, known)
-    result.written = await write_rows(store, node_name, root, server_name, rows)
+    renamed = await write_rows(store, node_name, root, server_name, rows, known)
+    result.written = len(rows)
+    result.removed = await prune(store, node_name, root, present, known, keep=renamed)
     return result
 
 
@@ -603,6 +745,9 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
         log.warning(f"Tacview export directory {directory} is not available, index left untouched.")
         return SyncResult()
     root = str(directory)
+    # the rows already stored are named after this pass, not left as an earlier pass or an earlier
+    # instance name wrote them: an unchanged file is never rewritten
+    await store.attribute(node_name, root, server_name)
     seen = {} if unreadable is None else unreadable
     moment = time.time() if now is None else now
     present = list_directory(root)
@@ -618,10 +763,14 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
         # a file this pass parses again gets its UCIDs from its own contents, so the backfill skips
         # exactly those and leaves the rest of the directory alone
         rewritten = [info.path for info in present
-                     if known.get(info.path) != (info.size, info.mtime)]
+                     if known.get(info.path) != (info.size, info.mtime)
+                     or _stale_siblings(known, info)]
         await backfill(store, node_name, root, rewritten)
     else:
         _warn_missing_ucids()
+
+    #: the paths a write of this pass renamed away: the prune must not read them as deletions
+    renamed: set[str] = set()
 
     async def flush() -> int:
         """Resolve and write the rows read so far, then commit them.
@@ -637,7 +786,8 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
                 ucids = await resolve_ucids(store, pending_row)
                 for aircraft in pending_row.aircraft:
                     aircraft.player_ucid = ucids.get(aircraft.pilot)
-        count = await write_rows(store, node_name, root, server_name, rows)
+        count = len(rows)
+        renamed.update(await write_rows(store, node_name, root, server_name, rows, known))
         rows = []
         if commit is not None:
             await commit()
@@ -646,7 +796,7 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
     for index, info in enumerate(present, start=1):
         if progress and index % PROGRESS_EVERY == 0:
             progress(index, total)
-        if known.get(info.path) == (info.size, info.mtime):
+        if known.get(info.path) == (info.size, info.mtime) and not _stale_siblings(known, info):
             continue
         if seen.get((root, info.path)) == (info.size, info.mtime):
             continue
@@ -679,7 +829,7 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
         if len(rows) >= FLUSH_EVERY:
             written += await flush()
     written += await flush()
-    removed = await prune(store, node_name, root, present, known)
+    removed = await prune(store, node_name, root, present, known, keep=renamed)
     if commit is not None:
         await commit()
     return SyncResult(scanned=len(present), written=written, removed=removed, failed=failed,
@@ -734,9 +884,9 @@ def roots(config: Mapping[str, Any], node_name: str, node_locals: Mapping[str, A
 
     An instance is indexed when its block carries ``index`` and its export directory resolves. Two
     instances naming the same directory share one scan: the shortest interval wins, and the rows are
-    named after an instance only when exactly one owns the directory.
+    named after the owning instance's DCS server name only when exactly one owns the directory.
     """
-    owners: dict[str, list[tuple[str, int]]] = {}
+    owners: dict[str, list[tuple[str, int, str | None]]] = {}
     for name in sorted(instances):
         settings = instance_settings(config, node_name, name)
         if "index" not in settings:
@@ -746,11 +896,15 @@ def roots(config: Mapping[str, Any], node_name: str, node_locals: Mapping[str, A
         if not path or not path.strip():
             continue
         resolved = str(Path(os.path.abspath(os.path.expandvars(path))))
-        owners.setdefault(resolved, []).append((name, _minutes(settings)))
+        # the DCS server name, not the instance key: the site's replay page is scoped by the name in
+        # servers.yaml. Read through ``Instance.server_name`` so a stopped instance still resolves;
+        # an absent or empty name stays unattributed rather than hiding the rows under a wrong name.
+        server_name = getattr(instance, "server_name", None) or None
+        owners.setdefault(resolved, []).append((name, _minutes(settings), server_name))
     return [
         Root(path=path,
-             server_name=names[0][0] if len(names) == 1 else None,
-             minutes=min(minutes for _, minutes in names))
+             server_name=names[0][2] if len(names) == 1 else None,
+             minutes=min(minutes for _, minutes, _ in names))
         for path, names in sorted(owners.items())
     ]
 
@@ -784,9 +938,19 @@ class TacviewService(Service):
         self._first_seen: set[str] = set()
         #: Whether the scheduler has ticked at all, for the one "scheduler running" line per start.
         self._ticked = False
+        #: set when no site offers the replays page: nothing is scanned and nothing scheduled.
+        self._idle = False
 
     async def start(self, *args, **kwargs):
         await super().start()
+        if page_offered(self.node.config_dir, "replays") is False:
+            self._idle = True
+            self.log.info("Tacview index: no enabled site offers the replays page - the service "
+                          "stays idle. Add 'replays' to a site's menu to index recordings.")
+            return
+        if not self.locals:
+            self.log.info("Tacview index: no services/tacview.yaml - nothing to index.")
+            return
         self._report_roots()
         utils.safe_start(self.schedule)
 
@@ -815,6 +979,8 @@ class TacviewService(Service):
 
     async def tick(self) -> None:
         """One scheduler pass. Never raises: a raising task loop stops for good."""
+        if getattr(self, "_idle", False):
+            return
         if not self._ticked:
             self._ticked = True
             # once per start: proves the task loop itself fires, which is otherwise invisible

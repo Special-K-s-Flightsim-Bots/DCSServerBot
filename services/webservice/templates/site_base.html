@@ -22,7 +22,11 @@
 
   The asset path (`/static/…`) is the installation's fixed surface and keeps its address under every
   mount; it is not built from the site's prefix.
+
+  `framed` is the ONE read of `embed`: a caller that predates the variable renders the ordinary page
+  instead of failing the whole document with an undefined name.
 -#}
+{%- set framed = embed is defined and embed -%}
 <!DOCTYPE html>
 <html lang="{{ language|default(site.lang, true) }}" data-theme="{{ 'light' if site.theme.light else 'dark' }}">
 <head>
@@ -34,7 +38,13 @@
   {% if theme_sheet %}<link rel="stylesheet" href="{{ theme_sheet }}">{% endif %}
   {% block head %}{% endblock %}
 </head>
-<body{% block body_attrs %}{% endblock %}>
+<body{% if framed %} class="embed"{% else %}{% block body_attrs %}{% endblock %}{% endif %}>
+{#- ONE class attribute, one owner: a framed document states `embed` (its sheet keys on it and the
+    height post checks it), and every other render leaves the slot to `body_attrs` — a page that
+    declares its own body class (the settings card's preview does) keeps it. `framed` is the one
+    read of `embed`, so a caller that predates the variable renders the normal page instead of
+    failing the whole document. -#}
+{% if not framed %}
 <header class="top"><div class="in">
   <a class="brand" href="{{ home_href }}">
     {% if logo_href %}<img src="{{ logo_href }}" alt="">{% else %}<img class="brand-logo" src="/static/logo-mark.png" alt="">{% endif %}
@@ -60,9 +70,19 @@
   {% if language_control is defined and language_control %}{% with language = language_control %}{% include "_language.html" %}{% endwith %}{% endif %}
   </div>
 </div></header>
+{% endif %}
 
-{% block content %}{% endblock %}
+{% block content %}
+{% if not_found|default(false) %}
+{#- THE SITE'S OWN NOT-FOUND DOCUMENT: the shell a private address answers under embed, with no
+    page model at all. It carries the site's brand and sheet and ONE line, so a frame can never be
+    shown a refusal that would confirm the page exists. The sentence is a msgid the gate passes in
+    (`site_pages.NOT_FOUND_LABEL`), translated here like every other string on a site page. -#}
+<main class="in"><section class="sect"><h1>{{ _(not_found_label) }}</h1></section></main>
+{% endif %}
+{% endblock %}
 
+{% if not framed %}
 <footer class="foot"><div class="in">
   {#- THE PRODUCT'S ATTRIBUTION: one literal line, identical in every language and for every site,
       and no configuration value reaches it — a site adds its own anchors beside it and can neither
@@ -71,6 +91,7 @@
   <span class="sp"></span>
   {% for link in site.branding.footer_links %}<a href="{{ link.href }}"{% if link.href.startswith('http') %} rel="noopener"{% endif %}>{{ link.label }}</a>{% endfor %}
 </div></footer>
+{% endif %}
 <script src="/static/site-search.js?v={{ asset_version }}" defer></script>
 <script src="/static/site-table-filter.js?v={{ asset_version }}" defer></script>
 <script src="/static/site-picker.js?v={{ asset_version }}" defer></script>

@@ -628,7 +628,61 @@
             {% for leaf in card.pages_fields %}{{ render_field(leaf, card.vals, card.rows, card.customs, card.elements, card.choices, 1, {}, card.hidden, card.picks, card.removable) }}{% endfor %}
           </section>
 
-          {#-  7 · SERVER PASSWORDS — one row per server of this site, one switch per row, one Save.
+          {#-  7 · EMBEDDING — ONE block per site: a plain checkbox and, under it, the origin rows.
+               The tick writes `embed: {origins: [...]}` on Save and unticking DROPS the key; the rows
+               are hand-drawn values and stay editable in place, reusing `configgen.js`'s list contract
+               (`data-cfg-list` + `data-cfg-row` + `data-cfg-template`) so Add and ✕ work with no new
+               script. The empty hidden value STATES the list, so removing every row posts an empty
+               list instead of nothing (the parser refuses that, and the card says why). The row's
+               `pattern` is the parser's grammar: a typo is refused in the card, not at the next
+               restart. The rows' visibility is `settings-scope.css`'s (`.sc-embed`): `:has()` shows
+               them exactly while the box is ticked, with no script.  -#}
+          <section class="sc-sec sc-embed" data-sc-block="embed">
+            <div class="sc-sechd">
+              <h3>{{ card.embed.title }}</h3>
+              <span class="st-chip k">{{ card.embed.key }}</span>
+            </div>
+            <div class="sc-blk" data-sc-embed="{{ 'on' if card.embed.allow else 'off' }}">
+              <p class="sc-what">{{ card.embed.what }}</p>
+              {#-  THE HIDDEN ``0`` COMES FIRST, the tick second: an unticked box still posts its
+                   state, and the LAST value is the one the save reads.  -#}
+              <label class="sc-embedtick">
+                <input type="hidden" name="{{ card.embed.field }}" value="0">
+                <input type="checkbox" name="{{ card.embed.field }}" value="1"
+                       {{ 'checked' if card.embed.allow }}>
+                <span class="lbl">{{ card.embed.allow_label }}</span>
+              </label>
+              <p class="sc-need sc-embedoff">{{ card.embed.off }}</p>
+              <div class="sc-embedrows">
+                <p class="sc-need">{{ card.embed.rule }}</p>
+                <div class="sc-seq" data-cfg-list="{{ card.embed.name }}">
+                  {% for origin in card.embed.origins %}
+                  <div class="cfg-row sc-cfgrow" data-cfg-row>
+                    <input class="st-in mono" type="text" name="f.{{ card.embed.name }}" value="{{ origin }}"
+                           pattern="{{ card.embed.pattern }}" placeholder="{{ card.embed.placeholder }}"
+                           title="{{ card.embed.rule }}" spellcheck="false"
+                           aria-label="{{ card.embed.origin_label }}">
+                    <button type="button" class="cfg-x" data-cfg-remove aria-label="{{ _(labels.remove) }}">✕</button>
+                  </div>
+                  {% endfor %}
+                  <template data-cfg-template>
+                    <div class="cfg-row sc-cfgrow" data-cfg-row>
+                      <input class="st-in mono" type="text" name="f.{{ card.embed.name }}" value=""
+                             pattern="{{ card.embed.pattern }}" placeholder="{{ card.embed.placeholder }}"
+                             title="{{ card.embed.rule }}" spellcheck="false"
+                             aria-label="{{ card.embed.origin_label }}">
+                      <button type="button" class="cfg-x" data-cfg-remove aria-label="{{ _(labels.remove) }}">✕</button>
+                    </div>
+                  </template>
+                  <button type="button" class="cfg-add" data-cfg-add>{{ card.embed.add }}</button>
+                  {#- the empty value STATES the list: every row removed posts an empty list -#}
+                  <input type="hidden" name="f.{{ card.embed.name }}" value="">
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {#-  8 · SERVER PASSWORDS — one row per server of this site, one switch per row, one Save.
                A server's password is the server's own setting (servers.yaml), so this block is the
                one place a member server gets a setting of its own. Its controls name the sibling
                form below; the block's own POST is its own route.  -#}
@@ -668,7 +722,7 @@
           </section>
           {% endif %}
 
-          {#-  8 · THE SITE ITSELF — the role alone. The address and the card's own header
+          {#-  9 · THE SITE ITSELF — the role alone. The address and the card's own header
                row now; `group_role` is the one structural key that changes no pixel, so it is the one
                folded here. READ-ONLY on purpose for a group admin: membership is computed per request
                from each server's `managed_by`, so a second place to set it would disagree.  -#}

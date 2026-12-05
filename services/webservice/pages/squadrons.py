@@ -1,8 +1,8 @@
 """The Squadrons page: the squadron list and the one add/edit form behind it.
 
-Two surfaces and one seam. ``/squadrons`` renders the list through the console's ONE table
-component (``_table.html`` with its rows in ``_table_rows.html``), and ``/squadrons/new`` /
-``/squadrons/<id>/edit`` render the SAME form template — the edit route prefills it, the new route
+Two surfaces and one seam. ``/squads`` renders the list through the console's ONE table
+component (``_table.html`` with its rows in ``_table_rows.html``), and ``/squads/new`` /
+``/squads/<id>/edit`` render the SAME form template — the edit route prefills it, the new route
 does not. Every read is a ``userstats`` action — ``list_squadrons`` for the table and
 ``list_squadron_members`` for the roster — and every write is one of the plugin's squadron actions,
 called by name; the page holds no statement of its own.
@@ -64,18 +64,25 @@ OWNER = "squadrons"
 #: page-only column set (``readmodels.views.PAGE_COLUMNS``)
 TABLE = "squadrons"
 
-SQUADRONS_PATH = "/squadrons"
-SQUADRONS_NEW_PATH = "/squadrons/new"
-SQUADRONS_SAVE_PATH = "/squadrons/save"
-SQUADRONS_EDIT_PATH = "/squadrons/{squadron_id}/edit"
-SQUADRONS_UPDATE_PATH = "/squadrons/{squadron_id}/save"
-SQUADRONS_DELETE_PATH = "/squadrons/{squadron_id}/delete"
-SQUADRONS_DELETE_RUN_PATH = "/squadrons/{squadron_id}/delete/run"
-SQUADRONS_MEMBER_ADD_PATH = "/squadrons/{squadron_id}/members/add"
+#: The page's addresses. ``/squads`` and not ``/squadrons``: the legacy REST API
+#: (``plugins/restapi``) registers ``GET /squadrons`` at its default root prefix, and a page route is
+#: mounted LOW priority, so a peer's normal route wins a shared path. While the console sat at ``/``
+#: — no public site enabled — ``/squadrons`` therefore reached the API's auth dependency and a
+#: signed-in browser was refused with the console's own "Access denied" page. ``/squads`` is the same
+#: word the public site's squadron list uses; the two never share a mount. The class is pinned by the
+#: census in ``tests/test_webui_nav.py``.
+SQUADRONS_PATH = "/squads"
+SQUADRONS_NEW_PATH = "/squads/new"
+SQUADRONS_SAVE_PATH = "/squads/save"
+SQUADRONS_EDIT_PATH = "/squads/{squadron_id}/edit"
+SQUADRONS_UPDATE_PATH = "/squads/{squadron_id}/save"
+SQUADRONS_DELETE_PATH = "/squads/{squadron_id}/delete"
+SQUADRONS_DELETE_RUN_PATH = "/squads/{squadron_id}/delete/run"
+SQUADRONS_MEMBER_ADD_PATH = "/squads/{squadron_id}/members/add"
 #: the roster row's remove control OPENS the confirmation here
-SQUADRONS_MEMBER_REMOVE_PATH = "/squadrons/{squadron_id}/members/remove"
+SQUADRONS_MEMBER_REMOVE_PATH = "/squads/{squadron_id}/members/remove"
 #: the confirmation's own button runs the removal here
-SQUADRONS_MEMBER_REMOVE_RUN_PATH = "/squadrons/{squadron_id}/members/remove/run"
+SQUADRONS_MEMBER_REMOVE_RUN_PATH = "/squads/{squadron_id}/members/remove/run"
 
 SQUADRONS_TEMPLATE = "squadrons.html"
 FORM_TEMPLATE = "squadron_form.html"

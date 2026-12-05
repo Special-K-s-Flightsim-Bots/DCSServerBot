@@ -33,6 +33,28 @@ else
     PY="python3"
 fi
 
+# --- verdict -----------------------------------------------------------------
+
+# Printed last, on every exit path, so a piped run still shows what happened:
+# `tests/run.sh all 2>&1 | tail -3` keeps the verdict and drops the counts, never
+# the other way round. The exit code is the script's own, unchanged.
+cleanup_dir=""
+finish() {
+    rc=$?
+    if [ -n "$cleanup_dir" ] && [ -d "$cleanup_dir" ]; then
+        rm -rf "$cleanup_dir"
+    fi
+    printf '\n'
+    case $rc in
+        0) printf 'VERDICT: PASS (exit 0)\n' ;;
+        2) printf 'VERDICT: USAGE ERROR (exit 2)\n' ;;
+        5) printf 'VERDICT: NO TESTS RAN (exit 5) - this is not a pass\n' ;;
+        *) printf 'VERDICT: FAIL (exit %s)\n' "$rc" ;;
+    esac
+    exit "$rc"
+}
+trap finish EXIT
+
 # --- component discovery -----------------------------------------------------
 
 # Every component name in the tree, sorted, derived by globbing at run time.
@@ -165,7 +187,7 @@ cmd_cov() {
     fi
 
     tmpd=$(mktemp -d "${TMPDIR:-/tmp}/dcssb-cov.XXXXXX")
-    trap 'rm -rf "$tmpd"' EXIT HUP INT TERM
+    cleanup_dir="$tmpd"
     report="$tmpd/coverage.json"
 
     printf '+ (cd %s && COVERAGE_FILE=%s/.coverage %s -m pytest %s -p no:randomly \\\n' \

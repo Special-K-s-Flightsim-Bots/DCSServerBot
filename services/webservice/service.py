@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Depends
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 from fastapi.openapi.utils import get_openapi
 from services.servicebus import ServiceBus
+from services.radar.service import RadarService
 from services.webservice.auth.discord_oauth import secure_client_secret
 from services.webservice.shell import create_app, frontend_enabled, install_shell
 from starlette.requests import Request
@@ -51,7 +52,7 @@ def drop_cancellation_records(logger: logging.Logger | None = None) -> None:
         logger.addFilter(DropCancellationRecords())
 
 
-@ServiceRegistry.register(master_only=True, depends_on=[ServiceBus])
+@ServiceRegistry.register(master_only=True, depends_on=[ServiceBus, RadarService])
 class WebService(Service):
 
     def _secure_client_secret(self) -> bool:

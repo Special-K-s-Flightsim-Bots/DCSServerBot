@@ -49,7 +49,7 @@ PINNED_FOR_ADMIN: tuple[str, ...] = ("/", "/statistics")
 #: than counted: a rail that quietly LOST an entry would pass a length check; the inner order is the
 #: order the shell registers the pages in.
 GROUPS_FOR_ADMIN: dict[str, tuple[str, ...]] = {
-    "Control": ("/nodes", "/fleet", "/players", "/squadrons", "/bans"),
+    "Control": ("/nodes", "/fleet", "/players", "/squads", "/bans"),
     "Setup": ("/settings/main/main", "/settings", "/settings/site"),
     "Data": ("/presets", "/music"),
     "Administration": ("/access", "/users", "/audit"),

@@ -1,4 +1,4 @@
-"""The tacview plugin's own schema: a fresh install, and every migration that carries an old one.
+"""The tacview plugin's own schema: a fresh install and the one migration that carries an old one.
 
 The page's scope and the service's write path are pinned beside their own modules; what is pinned here
 is the DATABASE side — the column shapes, which migration runs for which installed version, and the
@@ -40,30 +40,33 @@ def test_a_recording_may_name_no_server_in_a_fresh_install():
     assert "server_name TEXT NOT NULL" not in text
 
 
-def test_an_install_that_has_the_constraint_gets_the_migration_that_drops_it():
-    """The loader runs ``update_v<installed>.sql``: 3.2 installed must find a file named after it."""
-    assert version() == "3.4"
-    migration = migrations()["update_v3.2"]
-    assert "ALTER TABLE tacview_recordings ALTER COLUMN server_name DROP NOT NULL" in \
-        migration.read_text(encoding="utf-8")
+def test_the_plugin_version_is_the_one_the_schema_ships():
+    assert version() == "3.1"
 
 
-def test_an_install_without_the_ordering_index_gets_the_migration_that_adds_it():
-    """The replay list orders by the moment a recording was made, so the expression index travels."""
-    assert version() == "3.4"
-    assert "idx_tacview_recordings_recorded" in (DB / "update_v3.3.sql").read_text(encoding="utf-8")
+def test_an_existing_install_gets_one_migration_that_carries_the_whole_index():
+    """The loader runs ``update_v<installed>.sql``: a 3.0 install must end with the schema a fresh
+    3.1 install has, and the one migration is the file that takes it there."""
+    migration = migrations()["update_v3.0"]
+    assert set(statements(migration)) == set(statements(TABLES))
 
 
 def test_every_installed_version_has_its_migration_file():
-    """The loader runs ``update_v<installed>.sql``: 3.3 needs the file that turns a 3.2 install."""
+    """The loader runs ``update_v<installed>.sql``: 3.1 needs the file that turns a 3.0 install."""
     major, minor = version().split(".")
     expected = f"update_v{major}.{int(minor) - 1}"
     assert expected in migrations(), f"version {version()} needs {expected}.sql"
 
 
-def test_the_column_that_resolves_a_pilot_name_arrives_with_its_migration():
-    assert "player_ucid TEXT" in TABLES.read_text(encoding="utf-8")
-    assert "ADD COLUMN IF NOT EXISTS player_ucid" in (DB / "update_v3.1.sql").read_text(encoding="utf-8")
+def test_the_column_that_resolves_a_pilot_name_is_in_the_fresh_schema_and_the_migration():
+    for path in (TABLES, migrations()["update_v3.0"]):
+        assert "player_ucid TEXT" in path.read_text(encoding="utf-8"), path.name
+
+
+def test_the_ordering_index_is_in_the_fresh_schema_and_the_migration():
+    """The replay list orders by the moment a recording was made, so the expression index travels."""
+    for path in (TABLES, migrations()["update_v3.0"]):
+        assert "idx_tacview_recordings_recorded" in path.read_text(encoding="utf-8"), path.name
 
 
 def test_no_migration_names_a_table_this_plugin_does_not_create():
@@ -77,9 +80,7 @@ def test_no_migration_names_a_table_this_plugin_does_not_create():
 
 def test_every_statement_of_a_migration_is_rerunnable():
     """The loader re-runs a file whose version was never stored, so each statement must tolerate it."""
-    for name in ("update_v3.0", "update_v3.1", "update_v3.2"):
-        for stmt in statements(migrations()[name]):
+    for name, path in sorted(migrations().items()):
+        for stmt in statements(path):
             lowered = " ".join(stmt.lower().split())
-            assert "if not exists" in lowered or lowered.startswith("alter table tacview_recordings "
-                                                                    "alter column server_name drop not null"), \
-                f"{name}: {stmt[:80]}"
+            assert "if not exists" in lowered, f"{name}: {stmt[:80]}"

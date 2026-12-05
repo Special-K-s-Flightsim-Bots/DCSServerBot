@@ -41,6 +41,17 @@ def tacview_password_hash(password: str) -> str:
     return f"{crc64_ecma(password.encode('utf-16le')):016X}"
 
 
+#: The lines a host repeats when it starts a new recording inside an open stream.
+_PREAMBLE = ("FileType=", "FileVersion=", "0,ReferenceTime=", "0,ReferenceLongitude=",
+             "0,ReferenceLatitude=", "0,ReferenceTime=")
+
+
+def _is_preamble(line: str) -> bool:
+    """Whether *line* belongs to a preamble rather than to a body of object updates."""
+    text = line.strip()
+    return any(text.startswith(prefix) for prefix in _PREAMBLE) or text.startswith("Reference")
+
+
 class RealtimeClient:
     """A telemetry subscriber: connect, read the header, iterate frames, close."""
 
@@ -184,12 +195,26 @@ class RealtimeClient:
                 block.append(text)
             yield "".join(f"{item}\n" for item in block)
 
-    async def frames(self) -> AsyncIterator[Frame]:
-        """Yield every time frame as it arrives, parsed."""
+    async def frame_texts(self) -> AsyncIterator[tuple[float, list[str]]]:
+        """Yield every time frame as its offset and its object lines, unparsed.
+
+        A host that starts a new recording on the same socket writes a fresh preamble in the middle
+        of a block — it does not begin with ``#``, so it used to be handed to the object parser,
+        which read ``FileType=…`` as a hexadecimal object id and raised. The reader then reconnected
+        in silence and the picture froze. Blank lines, ``//`` comments and preamble lines are
+        dropped here instead, so a caller that only needs the offset and the deletion scan pays
+        nothing for the object parse.
+        """
         async for block in self.frame_blocks():
             lines = block.splitlines()
             offset = float(lines[0][1:].strip())
-            body = [line for line in lines[1:] if line.strip() and not line.startswith("//")]
+            body = [line for line in lines[1:] if line.strip() and not line.startswith("//")
+                    and not _is_preamble(line)]
+            yield offset, body
+
+    async def frames(self) -> AsyncIterator[Frame]:
+        """Yield every time frame as it arrives, parsed."""
+        async for offset, body in self.frame_texts():
             yield frame_from_lines(offset, body)
 
     async def raw_lines(self) -> AsyncIterator[str]:

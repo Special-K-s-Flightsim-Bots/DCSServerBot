@@ -306,8 +306,6 @@ async def test_a_server_with_no_current_mission_is_refused(actions, miz_service)
 @pytest.mark.parametrize("bad", [
     "../evil.miz",              # a relative escape
     "/etc/passwd",              # an absolute path
-    "sub/evil.miz",             # a directory component (posix)
-    "sub\\evil.miz",            # a directory component (windows)
     "..",                       # the parent directory
     ".",                        # the current directory
     "../../missions/A.miz",     # an escape that names a real configured mission
@@ -317,7 +315,8 @@ async def test_a_raw_path_is_refused_before_the_node_is_asked(actions, miz_servi
     """THE PROPERTY THIS CARD EXISTS TO KEEP: a path never reaches ``read_file``.
 
     The assertion on ``reads`` is the point — a 400 that had already opened a path would look
-    identical in the result.
+    identical in the result. An ABSOLUTE path and any ``..`` component name a LOCATION rather than a
+    mission, so they are refused before anything is resolved.
     """
     node = NodeDouble(content=b"MISSION")
     server = ServerDouble(node=node, configured=[m("A.miz")])
@@ -328,6 +327,43 @@ async def test_a_raw_path_is_refused_before_the_node_is_asked(actions, miz_servi
     assert result.status == 400
     assert "never by a path" in result.message
     assert node.reads == [], f"a refused path was still asked of the node: {node.reads}"
+
+
+@pytest.mark.parametrize("wanted", [
+    "sub/evil.miz",             # a directory component (posix)
+    "sub\\evil.miz",            # a directory component (windows)
+])
+@pytest.mark.asyncio
+async def test_a_relative_subfolder_name_names_no_mission_and_reads_nothing(actions, miz_service, wanted):
+    """A relative subfolder spelling IS a mission name (that is how the console names one), so it is
+    resolved — and one that names no configured mission is refused as UNKNOWN, still without a read.
+
+    ``reads`` is asserted for the same reason as above: the classification moved, the property did
+    not — the node is never asked for a path a caller stated.
+    """
+    node = NodeDouble(content=b"MISSION")
+    server = ServerDouble(node=node, configured=[m("A.miz")])
+
+    result = await run(actions, server, mission=wanted)
+
+    assert result.success is False
+    assert result.status == 404, "a name the list does not carry is UNKNOWN, not a path refusal"
+    assert node.reads == [], f"an unconfigured spelling was still asked of the node: {node.reads}"
+
+
+@pytest.mark.asyncio
+async def test_a_mission_in_a_subfolder_is_read_by_its_relative_name(actions, miz_service, tmp_path):
+    """The launch dialog's read for a nested mission: the value is missions-dir-relative, and the file
+    that is opened is the CONFIGURED path — never the caller's own text joined to a directory."""
+    node = NodeDouble(content=mission_payload(tmp_path))
+    configured = m("Heli Days", "Civil", "Training.miz")
+    server = ServerDouble(node=node, configured=[m("A.miz"), configured])
+
+    result = await run(actions, server, mission="Heli Days/Civil/Training.miz")
+
+    assert result.success is True, result.message
+    assert result.mission_name == "Training.miz"
+    assert node.reads == [configured], "the configured absolute path is what was read"
 
 
 # ------------------------------------------------------------- 3. every failure is its own answer

@@ -1,0 +1,167 @@
+{% extends "site_base.html" %}
+{#-
+  The public site's live map — the AWACS scope over one server of this community.
+
+  Every figure the page prints is a value `pages/site_radar.view()` composed from the site's own
+  servers and the radar service's frames; the strip states the fog rule in force and why the map may
+  be empty, and the canvas draws the track picture the stream sends. No track is drawn by the
+  template: the client owns the overlay and redraws it on every frame.
+
+  THE MAP ASSETS ARE BAKED, NOT FETCHED PER REQUEST: the base is a fixed-zoom quadtree the operator
+  builds offline (`Scripts/radar/build_tiles.py`); the overlay draws on top of it in screen space,
+  so symbols and type keep a constant size at any zoom. A site with no built tiles draws its own
+  "map assets not built" sentence in the strip rather than an empty square.
+
+  THE STREAM IS `text/event-stream`. The client opens one EventSource per connection, redraws from
+  the first (keyframe) frame, wipes when the epoch moves and interpolates between frames so the
+  picture moves smoothly between the 1 Hz pushes. A polled snapshot is the fallback when EventSource
+  is unavailable — the page still draws, it simply does not interpolate.
+-#}
+{% block title %}{% trans %}Live map{% endtrans %} — {{ site.branding.title }}{% endblock %}
+{% block body_attrs %} class="pub"{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/radar.css?v={{ asset_version }}">
+{% endblock %}
+{% block content %}
+<div class="sc-bar">
+  <div class="sc-id">
+    <span class="k">{% trans %}Mission{% endtrans %}</span>
+    <h1 id="mission-name">{{ model.mission.name }}</h1>
+    <span class="th" id="mission-theatre">{{ model.mission.theatre }}</span>
+  </div>
+  <div class="sc-bar-right">
+    <div class="sc-pick">
+      <button class="sc-pick-btn" id="pick-btn" aria-haspopup="listbox" aria-expanded="false">
+        <span class="dot {{ 'run' if model.server else 'stop' }}"></span>
+        <span class="nm" id="pick-name">{{ model.server or _('No server') }}</span>
+        <span class="n" id="pick-count">{% trans count=model.mission.players %}{{ count }} flying{% endtrans %}</span>
+        <span class="cv"></span>
+      </button>
+      <div class="sc-menu" id="pick-menu" role="listbox" hidden>
+        {% for row in model.servers %}
+        <button data-id="{{ row.id }}" data-n="{{ row.flying }}" aria-checked="{{ 'true' if row.id == model.server else 'false' }}">
+          <span class="dot {{ 'run' if row.on else 'stop' }}"></span>
+          <span class="nm">{{ row.name }}</span>
+          <span class="n">{{ row.flying }}</span>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="sc-clock">
+      <span class="v" id="clock">{{ model.mission.clock }}</span>
+      <span class="k">{% trans %}Mission time{% endtrans %}</span>
+    </div>
+  </div>
+</div>
+
+<main class="sc-scope" id="scope"
+      data-boot="{{ {
+        "extent": model.extent,
+        "airbases": model.airbases|default([], true),
+        "towns": model.towns|default([], true),
+        "bullseyes": model.bullseyes|default({}, true),
+        "server": model.server,
+        "stream_href": model.stream_href,
+        "tiles_href": model.tiles_href,
+        "server_param": model.server_param,
+        "has_tiles": model.has_tiles,
+        "no_tiles": model.no_tiles_sentence,
+      } | tojson | forceescape }}">
+  <canvas class="sc-map" id="map"></canvas>
+  <svg class="sc-ov" id="overlay" viewBox="0 0 1920 900" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <div class="sc-empty" id="empty"{% if model.has_tiles %} hidden{% endif %}>
+    <p id="empty-sentence">{{ model.no_tiles_sentence or _('Base map tiles are being built - they appear here once ready') }}</p>
+  </div>
+
+  <section class="sc-panel sc-layers">
+    <div class="sc-panel-hd">{% trans %}Layers{% endtrans %}<span class="sp">3</span></div>
+    <div class="sc-panel-bd">
+      <button class="sc-row" data-layer="coast" aria-pressed="true">
+        <span class="bx"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1.5 5.2 L3.9 7.6 L8.6 2.4"/></svg></span>
+        {% trans %}Coastlines &amp; labels{% endtrans %}<span class="h">{% trans %}CL{% endtrans %}</span>
+      </button>
+      <button class="sc-row" data-layer="bases" aria-pressed="true">
+        <span class="bx"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1.5 5.2 L3.9 7.6 L8.6 2.4"/></svg></span>
+        {% trans %}Airbases{% endtrans %}<span class="h">{% trans %}AB{% endtrans %}</span>
+      </button>
+      <button class="sc-row" data-layer="bull" aria-pressed="true">
+        <span class="bx"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1.5 5.2 L3.9 7.6 L8.6 2.4"/></svg></span>
+        {% trans %}Bullseye{% endtrans %}<span class="h">{% trans %}BE{% endtrans %}</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="sc-panel sc-setup">
+    <div class="sc-panel-hd">{% trans %}Display{% endtrans %}</div>
+    <div class="sc-panel-bd">
+      <div class="sc-cap">{% trans %}Symbols{% endtrans %}</div>
+      <div class="sc-seg">
+        <button data-seg="symbols" data-val="chevron" aria-pressed="true">{% trans %}Chevron{% endtrans %}</button>
+        <button data-seg="symbols" data-val="app6" aria-pressed="false">{% trans %}APP-6{% endtrans %}</button>
+      </div>
+      <div class="sc-cap">{% trans %}Labels{% endtrans %}</div>
+      <div class="sc-seg">
+        <button data-seg="labels" data-val="full" aria-pressed="true">{% trans %}Full{% endtrans %}</button>
+        <button data-seg="labels" data-val="declutter" aria-pressed="false">{% trans %}Declutter{% endtrans %}</button>
+      </div>
+      <div class="sc-cap">{% trans %}Units{% endtrans %}</div>
+      <div class="sc-seg sc-cats">
+        <button data-cat="air" aria-pressed="true">{% trans %}Air{% endtrans %}</button>
+        <button data-cat="rotary" aria-pressed="true">{% trans %}Rotary{% endtrans %}</button>
+        <button data-cat="ship" aria-pressed="true">{% trans %}Ships{% endtrans %}</button>
+        <button data-cat="ground" aria-pressed="true">{% trans %}Ground{% endtrans %}</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="sc-card" id="card" hidden></div>
+
+  <div class="sc-scale" id="scale"></div>
+  <div class="sc-north">
+    <svg viewBox="0 0 10 14" fill="none" stroke="currentColor" stroke-width="1.2">
+      <path d="M5 13 V1 M5 1 L2 4.4 M5 1 L8 4.4"/>
+    </svg>N
+  </div>
+
+  <div class="sc-panel sc-ctrl">
+    <div class="sc-pad">
+      <span></span>
+      <button data-pan="n" aria-label="{% trans %}Pan north{% endtrans %}"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 10 V2 M6 2 L2.6 5.4 M6 2 L9.4 5.4"/></svg></button>
+      <span></span>
+      <button data-pan="w" aria-label="{% trans %}Pan west{% endtrans %}"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10 6 H2 M2 6 L5.4 2.6 M2 6 L5.4 9.4"/></svg></button>
+      <button class="mid" id="zfit" aria-label="{% trans %}Recentre{% endtrans %}"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1 4 V1 H4 M8 1 H11 V4 M11 8 V11 H8 M4 11 H1 V8"/></svg></button>
+      <button data-pan="e" aria-label="{% trans %}Pan east{% endtrans %}"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 6 H10 M10 6 L6.6 2.6 M10 6 L6.6 9.4"/></svg></button>
+      <span></span>
+      <button data-pan="s" aria-label="{% trans %}Pan south{% endtrans %}"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 2 V10 M6 10 L2.6 6.6 M6 10 L9.4 6.6"/></svg></button>
+      <span></span>
+    </div>
+    <div class="sc-zoom">
+      <button id="zout" aria-label="{% trans %}Zoom out{% endtrans %}">−</button>
+      <button id="zin" aria-label="{% trans %}Zoom in{% endtrans %}">+</button>
+    </div>
+  </div>
+</main>
+
+<footer class="sc-status">
+  <div class="cell" id="st-state">
+    <span class="dot {{ 'run' if model.has_tiles else 'stop' }}"></span>
+    <span class="word">{% trans %}CONNECTING{% endtrans %}</span>
+    <span class="sub"></span>
+  </div>
+  <div class="cell"><span class="k">{% trans %}Fog of war{% endtrans %}</span><span class="mono" id="st-fog">{{ model.fog }}</span></div>
+  <div class="cell sc-legend">
+    <span class="b"><i></i>{% trans %}FRIEND{% endtrans %}</span>
+    <span class="r"><i></i>{% trans %}HOSTILE{% endtrans %}</span>
+    <span class="n"><i></i>{% trans %}NEUTRAL{% endtrans %}</span>
+    <span class="shapes">
+      <svg viewBox="0 0 10 10" fill="currentColor"><path d="M5 0.6 L9.4 9.2 L5 7 L0.6 9.2 Z"/></svg>{% trans %}air{% endtrans %}
+      <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="5" cy="5" r="2.6"/><path d="M1 1 L9 9 M9 1 L1 9"/></svg>{% trans %}rotary{% endtrans %}
+      <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.6" y="2.6" width="6.8" height="4.8"/></svg>{% trans %}ground{% endtrans %}
+    </span>
+  </div>
+  <div class="cell sp"><span class="k">{% trans %}Tracks{% endtrans %}</span><span class="mono" id="st-tracks">0</span></div>
+  <div class="cell"><span class="k">{% trans %}Cursor{% endtrans %}</span><span class="mono" id="st-pos">—</span></div>
+</footer>
+
+<script src="/static/site-radar.js?v={{ asset_version }}" defer></script>
+{% endblock %}

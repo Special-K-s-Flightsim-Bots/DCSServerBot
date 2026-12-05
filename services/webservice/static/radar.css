@@ -1,0 +1,399 @@
+/* radar.css — the live map page (AWACS scope) for the public site.
+ *
+ * Chrome tokens are the public site's own values, copied verbatim from site.css so this page
+ * follows the same palette without linking a second sheet. The --scope-* block is the only place
+ * this page introduces colour, and it is confined to the map itself.
+ */
+
+:root {
+  /* The page's own chrome tokens. This page is a dark scope in EVERY site theme — the map's
+     palette is dark, so the header, panels and readouts are drawn on the same dark surface — and
+     it states the ink and the accent it means instead of inheriting the reader's theme. Without
+     these, `var(--accent)` on a ticked layer resolved to nothing and an enabled switch was drawn
+     exactly like a disabled one. */
+  --text: #f5eee1;
+  --text-2: #d8ccb8;
+  --text-3: #b6a992;
+  --accent: #d9a04a;
+  --font-mono: "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+  --radius-s: 4px;
+  --line-hover: #6b5a44;
+  --run: #63c08a;
+  --stop: #c0563f;
+  --pause: #d9a04a;
+
+  --scope-void: #04070a;
+  --scope-sea: #05080c;
+  --scope-land: #0f151d;
+  --scope-coast: #2f6b7d;
+  --scope-grid: #16202b;
+  --scope-grid-2: #202c3a;
+  --scope-halo: rgba(3, 6, 10, .88);
+  --scope-airbase: #e8a33d;
+  --scope-town: #9fb0c3;
+  --track-blue: #58a6ff;
+  --track-red: #f85149;
+  --track-neutral: #8b98a8;
+  --scope-glass: rgba(16, 22, 31, .975);
+  --scope-glass-2: rgba(9, 13, 19, .985);
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body.pub {
+  margin: 0;
+  background: var(--scope-void);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ================================================================ scope bar */
+.sc-bar {
+  flex: 0 0 auto; height: 54px;
+  display: flex; align-items: center; gap: 26px;
+  padding: 0 20px 0 22px;
+  background: linear-gradient(180deg, #0d131c, #090d14);
+  border-bottom: 1px solid var(--line);
+  position: relative; z-index: 30;
+}
+.sc-id { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.sc-id .k { font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--text-3); }
+.sc-id h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: .02em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-id .th { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+
+.sc-bar-right { margin-left: auto; display: flex; align-items: center; gap: 18px; }
+
+/* server picker */
+.sc-pick { position: relative; }
+.sc-pick-btn {
+  display: flex; align-items: center; gap: 9px;
+  padding: 6px 10px 6px 11px; cursor: pointer;
+  font: inherit; font-size: 12.5px; color: var(--text);
+  background: var(--scope-glass); border: 1px solid var(--line-2);
+  border-radius: var(--radius-s); min-width: 210px;
+}
+.sc-pick-btn:hover { border-color: var(--line-hover); }
+.sc-pick-btn .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 150px; }
+.sc-pick-btn .n { margin-left: auto; font-family: var(--font-mono); font-size: 11px;
+  color: var(--text-3); }
+.sc-pick-btn .cv { width: 8px; height: 8px; border-right: 1.5px solid var(--text-3);
+  border-bottom: 1.5px solid var(--text-3); transform: rotate(45deg) translateY(-2px); }
+.sc-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; width: 300px; padding: 5px;
+  background: var(--scope-glass-2); border: 1px solid var(--line-2);
+  border-radius: var(--radius-s); box-shadow: 0 18px 44px rgba(0, 0, 0, .6);
+  z-index: 60;
+}
+.sc-menu[hidden] { display: none; }
+.sc-menu button {
+  display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
+  padding: 8px 10px; font: inherit; font-size: 12.5px; color: var(--text-2);
+  background: none; border: 0; border-radius: 4px; cursor: pointer;
+}
+.sc-menu button:hover { background: rgba(255, 255, 255, .04); color: var(--text); }
+.sc-menu button[aria-checked="true"] { color: var(--text); background: rgba(232, 163, 61, .10); }
+.sc-menu .nm { flex: 1 1 auto; }
+.sc-menu .nm small { display: block; color: var(--text-3); font-size: 10.5px; }
+.sc-menu .n { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); }
+
+.sc-clock { display: flex; align-items: baseline; gap: 9px; }
+.sc-clock .v { font-family: var(--font-mono); font-size: 17px; letter-spacing: .02em;
+  font-variant-numeric: tabular-nums; }
+.sc-clock .k { font-size: 9.5px; letter-spacing: .13em; text-transform: uppercase;
+  color: var(--text-3); line-height: 1.2; }
+.sc-clock .k b { display: block; color: var(--text-3); font-weight: 500; }
+
+/* ================================================================ the scope */
+.sc-scope {
+  position: relative; flex: 1 1 auto; min-height: 260px;
+  background: var(--scope-void); overflow: hidden;
+  cursor: grab; touch-action: none;
+  /* the whole scope is a dragged surface: a drag across the chrome must pan the map, never start a
+     text selection of a legend or a panel label */
+  user-select: none; -webkit-user-select: none;
+}
+.sc-scope.drag { cursor: grabbing; }
+
+.sc-map { position: absolute; inset: 0; display: block; pointer-events: none;
+  user-select: none; -webkit-user-select: none; }
+
+.sc-ov { position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; }
+
+/* ================================================================ panels */
+.sc-panel {
+  position: absolute; z-index: 20;
+  background: linear-gradient(180deg, var(--scope-glass), var(--scope-glass-2));
+  border: 1px solid var(--line); border-radius: var(--radius-s);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .04);
+  backdrop-filter: blur(7px);
+}
+.sc-panel-hd {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-bottom: 1px solid var(--line);
+  font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3);
+}
+.sc-panel-hd .sp { margin-left: auto; font-family: var(--font-mono); letter-spacing: .04em;
+  text-transform: none; font-size: 10px; }
+.sc-panel-bd { padding: 7px 10px 9px; display: flex; flex-direction: column; gap: 2px; }
+
+.sc-layers { left: 14px; top: 14px; width: 186px; }
+.sc-setup { right: 14px; top: 14px; width: 186px; }
+
+/* a layer row: checkbox square + label + hint */
+.sc-row {
+  display: flex; align-items: center; gap: 9px;
+  padding: 5px 0; cursor: pointer; font-size: 12px; color: var(--text-2);
+  border: 0; background: none; font-family: inherit; text-align: left; width: 100%;
+}
+.sc-row:hover { color: var(--text); }
+.sc-row .bx {
+  width: 13px; height: 13px; flex: 0 0 auto; border-radius: 3px;
+  border: 1px solid var(--line-2); background: rgba(0, 0, 0, .35);
+  display: grid; place-items: center;
+}
+.sc-row[aria-pressed="true"] .bx { background: var(--accent); border-color: var(--accent);
+  color: #1a1204; }
+.sc-row .bx svg { width: 9px; height: 9px; opacity: 0; }
+.sc-row[aria-pressed="true"] .bx svg { opacity: 1; }
+.sc-row .h { margin-left: auto; font-family: var(--font-mono); font-size: 9.5px;
+  color: var(--text-3); letter-spacing: .04em; }
+
+/* segmented control */
+.sc-seg { display: flex; gap: 0; border: 1px solid var(--line-2); border-radius: 5px;
+  overflow: hidden; margin: 3px 0 6px; }
+.sc-seg button {
+  flex: 1 1 0; padding: 4px 2px; font: inherit; font-size: 10.5px; cursor: pointer;
+  color: var(--text-3); background: rgba(0, 0, 0, .25); border: 0;
+  letter-spacing: .04em; text-transform: uppercase;
+}
+.sc-seg button + button { border-left: 1px solid var(--line-2); }
+.sc-seg button:hover { color: var(--text); }
+/* a contact that has not moved for half a minute is not what the eye should follow */
+.trk.stale { opacity: .5; }
+.sc-seg button[aria-pressed="true"] { color: var(--accent); background: rgba(232, 163, 61, .13); }
+/* four class toggles in one row: each is an on/off, so a pressed one is the one being drawn */
+.sc-cats button { font-size: 9.5px; letter-spacing: .02em; }
+.sc-cats button[aria-pressed="false"] { color: var(--text-3); opacity: .55;
+  text-decoration: line-through; }
+.sc-cap { font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--text-3); margin-top: 4px; }
+.sc-cap:first-child { margin-top: 0; }
+
+/* zoom / pan cluster */
+.sc-ctrl { right: 14px; bottom: 14px; padding: 6px; display: grid; gap: 4px; }
+.sc-pad { display: grid; grid-template-columns: repeat(3, 22px); grid-template-rows: repeat(3, 22px);
+  gap: 2px; }
+.sc-ctrl button {
+  display: grid; place-items: center; padding: 0; cursor: pointer;
+  background: rgba(255, 255, 255, .03); color: var(--text-2);
+  border: 1px solid var(--line); border-radius: 4px; font: inherit;
+}
+.sc-ctrl button:hover { color: var(--text); border-color: var(--line-hover); }
+.sc-ctrl button:active { background: rgba(232, 163, 61, .18); }
+.sc-ctrl svg { width: 11px; height: 11px; }
+.sc-pad .mid { border-style: dashed; border-color: var(--line-2); }
+.sc-pad .mid svg { width: 9px; height: 9px; }
+.sc-zoom { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.sc-zoom button { height: 22px; font-size: 14px; line-height: 1; }
+
+/* scale bar + north */
+.sc-scale { position: absolute; left: 16px; bottom: 16px; z-index: 15;
+  display: flex; align-items: center; gap: 10px; color: var(--text-3);
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .04em; }
+.sc-scale .bar { height: 6px; border: 1px solid var(--line-hover); border-top: 0;
+  position: relative; }
+.sc-scale .bar i { position: absolute; top: 0; bottom: 0; width: 1px;
+  background: var(--line-hover); }
+.sc-scale .bar i:first-child { left: 0; }
+.sc-scale .bar i:last-child { right: 0; }
+.sc-north { position: absolute; left: 16px; bottom: 40px; z-index: 15;
+  display: flex; align-items: center; gap: 5px; color: var(--text-3);
+  font-size: 9.5px; letter-spacing: .14em; }
+.sc-north svg { width: 9px; height: 12px; }
+
+/* ================================================================ hover card */
+.sc-card {
+  position: absolute; z-index: 25; width: 232px;
+  background: linear-gradient(180deg, rgba(21, 28, 38, .97), rgba(10, 14, 20, .98));
+  border: 1px solid var(--line-2); border-radius: var(--radius-s);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .62);
+  overflow: hidden; pointer-events: none;
+}
+.sc-card[hidden] { display: none; }
+.sc-card .bar { height: 3px; background: var(--track-blue); }
+.sc-card.blue .bar { background: var(--track-blue); }
+.sc-card.red .bar { background: var(--track-red); }
+.sc-card.neutral .bar { background: var(--track-neutral); }
+.sc-card .hd { padding: 8px 11px 7px; border-bottom: 1px solid var(--line); }
+.sc-card .hd .co { font-size: 9px; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--text-3); display: flex; gap: 6px; align-items: center; }
+.sc-card .hd .co i { width: 6px; height: 6px; border-radius: 50%; background: var(--track-blue); }
+.sc-card.red .hd .co i { background: var(--track-red); }
+.sc-card.neutral .hd .co i { background: var(--track-neutral); }
+.sc-card .hd .cs { font-size: 14.5px; font-weight: 650; letter-spacing: .03em; margin-top: 2px; }
+.sc-card .hd .ty { color: var(--text-3); font-size: 11.5px; }
+.sc-card .gr { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px;
+  padding: 8px 11px 10px; }
+.sc-card .gr .k { font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--text-3); align-self: center; }
+.sc-card .gr .v { font-family: var(--font-mono); font-size: 11.5px; text-align: right;
+  color: var(--text); font-variant-numeric: tabular-nums; }
+.sc-card .gr .v.dim { color: var(--text-2); }
+.sc-card .ft { padding: 6px 11px; border-top: 1px solid var(--line);
+  font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3);
+  display: flex; gap: 8px; }
+.sc-card .ft b { color: var(--text-2); font-weight: 500; font-family: var(--font-mono);
+  letter-spacing: 0; }
+
+/* ================================================================ status strip */
+.sc-status {
+  flex: 0 0 auto; height: 30px;
+  display: flex; align-items: center; gap: 0;
+  padding: 0 16px;
+  background: linear-gradient(180deg, #0a0e13, #070a0e);
+  border-top: 1px solid var(--line);
+  font-size: 10.5px; color: var(--text-3); letter-spacing: .06em;
+  position: relative; z-index: 30;
+}
+.sc-status .cell { display: flex; align-items: center; gap: 7px; padding: 0 14px;
+  white-space: nowrap; }
+.sc-status .cell + .cell { border-left: 1px solid var(--line); }
+.sc-status .cell:first-child { padding-left: 0; }
+.sc-status .cell:last-child { padding-right: 0; }
+.sc-status .mono { font-family: var(--font-mono); letter-spacing: .02em;
+  font-variant-numeric: tabular-nums; color: var(--text-2); }
+.sc-status .sp { margin-left: auto; }
+.sc-status .k { text-transform: uppercase; letter-spacing: .12em; }
+
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; display: inline-block;
+  background: var(--stop); }
+.dot.run { background: var(--run); box-shadow: 0 0 7px rgba(63, 185, 80, .65); }
+.dot.pause { background: var(--pause); box-shadow: 0 0 7px rgba(232, 163, 61, .6); }
+.dot.stop { background: var(--stop); }
+
+/* legend inside the strip */
+.sc-legend { display: flex; align-items: center; gap: 14px; }
+.sc-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sc-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.sc-legend .b i { background: var(--track-blue); }
+.sc-legend .r i { background: var(--track-red); }
+.sc-legend .n i { background: var(--track-neutral); }
+.sc-legend .shapes { gap: 9px; color: var(--text-3); }
+.sc-legend .shapes svg { width: 9px; height: 9px; }
+
+/* ================================================================ stale (reconnecting) */
+.sc-scope.stale .sc-map { filter: saturate(.5) brightness(.7); }
+.sc-scope.stale .trk { opacity: .55; }
+
+/* ================================================================ overlay drawing */
+.sc-ov text { user-select: none; }
+/* The overlay ignores the pointer so panning and box-zoom can start on the map underneath; the hit
+   area is the one part that takes it back, and without this line nothing on the map is clickable. */
+.sc-ov .hit { pointer-events: all; fill: transparent; stroke: none; }
+.sc-ov .grat { stroke: var(--scope-grid); stroke-width: 1; shape-rendering: crispEdges; }
+.sc-ov .glab { fill: var(--text-3); opacity: .40; font: 9px var(--font-mono);
+  letter-spacing: .07em; paint-order: stroke; stroke: var(--scope-halo); stroke-width: 2.4px; }
+
+.sc-ov .trk { filter: drop-shadow(0 0 2px rgba(3, 6, 10, .95)); }
+/* place names: a small dot and a name, the same size at every zoom */
+.sc-ov .twm { fill: var(--scope-town, #9fb0c3); opacity: .75; }
+.sc-ov .twn { fill: var(--scope-town, #9fb0c3); font: 9px var(--font-mono); letter-spacing: .02em;
+  opacity: .62; paint-order: stroke; stroke: var(--scope-void); stroke-width: 2.5px; }
+.sc-ov .twn.city { font-weight: 600; font-size: 10px; opacity: .85; }
+/* the fixed references: an airfield and a bullseye are drawn under the tracks and never shout */
+.sc-ov .ab, .sc-ov .be { filter: drop-shadow(0 0 2px rgba(3, 6, 10, .95)); }
+.sc-ov .abn { fill: var(--scope-airbase); font: 9.5px var(--font-mono); letter-spacing: .02em;
+  paint-order: stroke; stroke: var(--scope-void); stroke-width: 2.5px; opacity: .85; }
+.sc-ov .ben { font: 600 9.5px var(--font-mono); letter-spacing: .06em;
+  paint-order: stroke; stroke: var(--scope-void); stroke-width: 2.5px; }
+.sc-ov .vv { stroke-width: 1.2; opacity: .78; }
+.sc-ov .vv-tick { stroke-width: 1.2; opacity: .5; }
+.sc-ov .sym { stroke-linejoin: round; }
+.sc-ov .blade { stroke-width: 1.5; fill: none; }
+
+.sc-ov .lb1 { font: 600 10.5px system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
+  letter-spacing: .045em; paint-order: stroke; stroke: var(--scope-halo); stroke-width: 2.8px;
+  stroke-linejoin: round; }
+.sc-ov .lb1 .ty { fill: var(--text-3); font-weight: 500; font-size: 9.5px; letter-spacing: .03em; }
+.sc-ov .lb2 { font: 9.5px var(--font-mono); fill: var(--text-2); letter-spacing: .02em;
+  paint-order: stroke; stroke: var(--scope-halo); stroke-width: 2.6px; stroke-linejoin: round; }
+.sc-ov .trk.act .lb1 { stroke-width: 3.2px; }
+.sc-ov .trk.act .vv { opacity: 1; stroke-width: 1.5; }
+
+.sc-ov .pl { font: 10px system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
+  fill: var(--text-3); opacity: .8; paint-order: stroke; stroke: var(--scope-halo);
+  stroke-width: 2.6px; stroke-linejoin: round; }
+.sc-ov .pl.lg { font-size: 12px; fill: var(--text-2); letter-spacing: .07em; }
+.sc-ov .pl.sm { font-size: 9px; opacity: .55; }
+.sc-ov .pl.sea { font-size: 13px; letter-spacing: .62em; fill: var(--scope-coast);
+  opacity: .85; font-weight: 500; }
+.sc-ov .pl.range { font-size: 9px; letter-spacing: .46em; opacity: .45; }
+.sc-ov .pdot { fill: var(--text-3); opacity: .45; }
+
+.sc-ov .ab circle { stroke: var(--text-3); stroke-width: 1.1; opacity: .58; fill: none; }
+.sc-ov .ab line { stroke: var(--text-3); stroke-width: 1.8; opacity: .72; }
+.sc-ov .ab text { fill: var(--text-3); font: 9px var(--font-mono); letter-spacing: .07em;
+  opacity: .72; paint-order: stroke; stroke: var(--scope-halo); stroke-width: 2.2px; }
+
+.sc-ov .bul { fill: var(--accent); font: 9px var(--font-mono); letter-spacing: .18em;
+  opacity: .85; paint-order: stroke; stroke: var(--scope-halo); stroke-width: 2.4px; }
+.sc-ov .bul2 { fill: var(--accent); font: 8px var(--font-mono); opacity: .5; }
+
+.sc-ov .coastline { fill: none; stroke: var(--scope-coast); stroke-width: 1.25; opacity: .95;
+  stroke-linejoin: round; }
+.sc-ov .coastglow { fill: none; stroke: var(--scope-coast); stroke-width: 5.5; opacity: .16; }
+
+.sc-ov .hit { fill: transparent; pointer-events: all; cursor: pointer; }
+
+/* ================================================================ the empty map */
+.sc-empty { position: absolute; inset: 0; z-index: 14; display: grid; place-items: center;
+  color: var(--text-3); font-size: 13px; letter-spacing: .04em; pointer-events: none; }
+.sc-empty[hidden] { display: none; }
+.sc-empty p { margin: 0; max-width: 320px; text-align: center; line-height: 1.5; }
+
+/* ================================================================ responsive */
+@media (max-width: 1100px) {
+  .sc-status .sc-legend { display: none; }
+  .ps-nav a { padding: 6px 8px; font-size: 12.5px; }
+  .sc-id .th { display: none; }
+  .sc-layers, .sc-setup { width: 168px; }
+}
+@media (max-width: 860px) {
+  .sc-bar { height: auto; flex-wrap: wrap; padding: 8px 12px; gap: 10px; }
+  .sc-bar-right { margin-left: 0; width: 100%; justify-content: space-between; }
+  .sc-pick-btn { min-width: 0; }
+  .sc-clock .v { font-size: 15px; }
+  .sc-layers, .sc-setup { width: 150px; }
+  .sc-layers { left: 8px; top: 8px; }
+  .sc-setup { right: 8px; top: 8px; }
+  .sc-ctrl { right: 8px; bottom: 8px; }
+  .sc-scale { left: 10px; bottom: 10px; }
+  .sc-status { height: 26px; font-size: 9.5px; overflow-x: auto; }
+  .sc-status .cell { padding: 0 9px; }
+}
+@media (max-width: 560px) {
+  .sc-setup { display: none; }
+  .sc-card { width: 200px; }
+}
+
+/* Shift-drag: the selection box that says which part of the map the camera is about to fit. */
+.sc-boxzoom {
+  position: absolute;
+  display: none;
+  border: 1px solid var(--scope-town, #9fb0c3);
+  background: rgba(159, 176, 195, .12);
+  pointer-events: none;
+  z-index: 6;
+}

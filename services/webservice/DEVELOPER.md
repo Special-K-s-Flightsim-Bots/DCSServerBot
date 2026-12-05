@@ -649,11 +649,37 @@ list, so a page added on an API path fails instead of answering the API's refusa
 | One carrier record | `GET <site>/carrier/{ucid}` | `public` | `carrier_record` for one UCID: totals, the six badges over the whole history, one page of passes. A pilot with no trap on this site answers the not-found page |
 | One trap sheet | `GET <site>/carrier/trap/{id}` | `public` | `trap_sheet`, answered as `image/png` ONLY for the signed-in viewer's own pass on this site's servers: every other request — anonymous, another pilot, another site, a NULL sheet — answers the not-found page with `404`, so the route never confirms a trap id. No bytes are read unless the rule holds |
 | My statistics | `GET <site>/me` | `public` | `my_statistics` for the request's own identity; anonymous visitors get the sign-in control, never a redirect. The page also carries the viewer's own carrier section: `carrier_available` gates it (no `traps` table, no section), and `carrier_record` answers the list and the trap sheets of the viewer's own passes |
+| A framed page | `GET <site>/<page>?embed=1` | `public` | the same page with the site's chrome removed: no top bar, menu, search box, language pill, sign-in chip or footer (`site_pages.embed_requested`). The value is read from the query string, never a typed route parameter. A private address — `/me`, the AAR download, a private trap sheet, the squadron apply/withdraw/manage doors — answers the not-found document instead (`embed_refused`, `site_pages.embed_not_found`) |
 
 Two asset routes exist beside the pages: `GET <site>/theme.css` serves the site's palette sheet
 (the `theme.preset` sheet, or the `theme.expert` block wrapped in one `:root` rule) and
 `GET <site>/logo.png` serves `branding.logo` (a raster suffix only). Both are `public`; the logo
-route reads one file from the config directory per request.
+route reads one file from the config directory per request. A third asset is NOT a site route: the
+embed widget ships at the installation's fixed surface as `GET /static/embed.js`
+(`services/webservice/static/embed.js`).
+
+**`?embed=1` and the widget.** Any site page answers a chrome-less copy when its query carries
+`embed=1` — the top bar, menu, search box, language pill, sign-in chip and footer leave the document
+and the page keeps its content. The flag is not a second per-page switch: the menu (`nav`) still
+decides which pages exist, so embed follows it. The shipped widget is one IIFE (no dependency, no
+window global): it turns each `[data-dcssb]` host into a single lazy iframe on `<url>?embed=1`
+(`data-theme` adds `&theme=`, an existing query is preserved via `URL`/`URLSearchParams`), applies a
+height only to the frame that sent it and only when that frame's `origin` matches the iframe's own
+origin (clamped 120..4000), and posts a `dcssb-embed-resize` re-measure per frame on a throttled
+window resize. The console's settings card previews the site own-origin, which is why `'self'` is
+never dropped from `frame-ancestors`.
+
+**`frame-ancestors` is stamped by ONE ASGI layer.** Every response under a served site's prefix
+leaves with `Content-Security-Policy: frame-ancestors 'self' <origins>` — `'self'` alone for a site
+that declares no `embed:` block. `SiteFrameGuard`
+(`site_pages.install_site_frame_guard`, installed once on the application) resolves the owning site
+from the request's PATH, so it covers the gate's own document, a site page, a JSON sibling and the
+framework's own `404`/`405` alike — a route-level endpoint wrapper would miss the method-mismatch
+answers Starlette produces before any endpoint runs, and a `POST`-only door answered a GET with an
+unframed `405`. No `X-Frame-Options` header is ever sent: it cannot express a per-site origin list,
+and `SAMEORIGIN` would break every customer's domain. The site's `embed.origins` is read live
+(`site_pages._live_site`, `sites.live_catalog`), so a saved origin list takes effect on the next
+request with no reload.
 
 **The per-server page's two live blocks are cached reads.** Weather (`getFog`) and the public
 extensions render are RPCs to the game server, so `site_reads.live_read` answers the snapshot the

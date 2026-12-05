@@ -795,7 +795,7 @@ def test_the_nav_offers_the_pages_that_are_served(config_dir, bus):
     markup = get(app, "/").text
     nav = markup.split('<nav class="nav"', 1)[1].split("</nav>", 1)[0]
     assert ">Leaderboard<" in nav and ">Pilots<" in nav
-    assert "/squadrons" not in markup, "the nav offers a page this build does not serve"
+    assert 'href="/squads"' in nav, "the site's squadrons entry does not link its own address"
 
 
 #: the menu a site renders when its block names NO ``nav:``: the default ids at the address the
@@ -993,7 +993,7 @@ def test_the_players_page_is_the_search_path_the_nav_declares():
     assert site_pages.SEARCH_PATH == site_pages.NAV_PATHS["players"]
     assert site_pages.page_modules()[1] is site_leaderboard
     assert set(site_pages.SERVED_NAV_IDS) == {"overview", "leaderboard", "squadrons", "servers",
-                                              "carrier", "players", "replays"}
+                                              "carrier", "players", "replays", "radar"}
 
 
 # ----------------------------------------------------------------------------- the sign-in control
@@ -1083,3 +1083,29 @@ def test_the_public_profile_states_what_it_shows_and_no_link_state(config_dir, b
     assert "no session has been recorded" not in markup.lower(), "the inventory is back"
     tags = re.findall(r'<span class="tag">([^<]*)</span>', markup)
     assert tags == ["PvP and PvE community"], f"the tag row carries more than the character: {tags}"
+
+
+def test_the_shell_renders_when_the_caller_says_nothing_about_embed():
+    """`embed` is decided in ``render_site_page``; a caller or a template revision that predates it
+    must still get the ordinary page.
+
+    The shell is the ONE owner of the chrome and every site page extends it, so a single undefined
+    name here takes down every page of a live site with a 500 — a shell that cannot read a missing
+    flag is a liability, not a strictness.
+    """
+    class Registrar:
+        template_dirs: list = []
+
+    environment = i18n.environment_for_language(Registrar(), "en")
+    site = types.SimpleNamespace(lang="en", theme=types.SimpleNamespace(light=False),
+                                 branding=types.SimpleNamespace(title="Root Site",
+                                                                footer_links=[]))
+    markup = environment.get_template("site_base.html").render(
+        language="en", site=site, asset_version="1", theme_sheet=None, home_href="/",
+        logo_href=None, nav=[], signed_in=False, chip=None, sign_in_href=None,
+        search_href="/search", search_json_href="/search.json", search_value="",
+        greeting={"name": "X", "sentence": "hi"}, welcome="", hero_mark=None,
+        servers=[], footer_links=[])
+
+    assert '<header class="top">' in markup, "the ordinary page lost its chrome"
+    assert 'class="embed"' not in markup
