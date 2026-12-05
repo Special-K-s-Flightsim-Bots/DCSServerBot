@@ -2197,3 +2197,448 @@ class MissionUnitResponse(BaseModel):
             }
         }
     }
+
+
+# --------------------------------------------------------------------------------------- site statistics
+# The figures the bot computes for its public site (services/webservice/site_reads.py), served over all
+# the servers of the installation or over one of them. Every number is a JSON number: seconds for a time,
+# a count otherwise. Timestamps are ISO-8601 strings, as site_reads renders them.
+
+class StatsCommunity(BaseModel):
+    known_pilots: int = Field(..., description="Distinct pilots with at least one session")
+    total_playtime: int = Field(..., description="Seconds flown over the closed sessions")
+    avg_session: int = Field(..., description="Average closed session, in seconds")
+    sessions: int = Field(..., description="Closed sessions (a seat taken until it is left)")
+    sorties: int = Field(..., description="Flights: takeoffs plus air starts when air_starts is true")
+    air_starts: bool = Field(..., description="Whether the missionstats event stream was there to count air starts")
+    missions_flown: int = Field(..., description="Distinct missions with at least one session")
+    active_this_week: int = Field(..., description="Distinct pilots in the current ISO week")
+    active_last_week: int = Field(..., description="Distinct pilots in the previous ISO week")
+    active_change: int = Field(..., description="active_this_week minus active_last_week")
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "known_pilots": 1834, "total_playtime": 31536000, "avg_session": 3420, "sessions": 9221,
+                "sorties": 12004, "air_starts": True, "missions_flown": 2210, "active_this_week": 64,
+                "active_last_week": 71, "active_change": -7
+            }
+        }
+    }
+
+
+class StatsActivityWeek(BaseModel):
+    week: str = Field(..., description="ISO week label, e.g. 2026-W48")
+    playtime: int = Field(..., description="Seconds flown in sessions started that week")
+    pilots: int = Field(..., description="Sum of each server's distinct pilots for the week")
+    sorties: int = Field(..., description="Takeoffs plus air starts of the week")
+
+
+class StatsActivity(BaseModel):
+    window: str = Field(..., description="The window served: 30d, 90d, 1y or all")
+    weeks: list[StatsActivityWeek] = Field(..., description="One entry per ISO week, oldest first, zero-filled")
+    air_starts: bool = Field(..., description="Whether the sorties include the air starts")
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "window": "30d", "air_starts": True,
+                "weeks": [{"week": "2026-W48", "playtime": 360000, "pilots": 58, "sorties": 412}]
+            }
+        }
+    }
+
+
+class StatsHour(BaseModel):
+    hour: int = Field(..., description="UTC hour of day, 0 to 23")
+    seconds: int = Field(..., description="Flight seconds that fell inside that hour")
+    sessions: int = Field(..., description="Sessions whose span touched that hour")
+
+
+class StatsWeekday(BaseModel):
+    dow: int = Field(..., description="ISO weekday, 1 = Monday to 7 = Sunday")
+    seconds: int = Field(..., description="Flight seconds that fell on that weekday")
+    sessions: int = Field(..., description="Sessions whose span touched that weekday")
+
+
+class StatsHours(BaseModel):
+    hours: list[StatsHour] = Field(..., description="24 entries, zero-filled")
+    weekdays: list[StatsWeekday] = Field(..., description="7 entries, zero-filled")
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "hours": [{"hour": 20, "seconds": 540000, "sessions": 610}],
+                "weekdays": [{"dow": 3, "seconds": 1200000, "sessions": 1400}]
+            }
+        }
+    }
+
+
+class StatsAircraftRow(BaseModel):
+    slot: str = Field(..., description="Airframe (DCS unit type)")
+    playtime: int = Field(..., description="Seconds flown in it")
+    sessions: int = Field(..., description="How many times it was boarded")
+
+
+class StatsAircraft(BaseModel):
+    limit: int = Field(..., description="The number of rows asked for")
+    rows: list[StatsAircraftRow] = Field(..., description="Airframes by playtime, most flown first")
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {"limit": 5, "rows": [{"slot": "F-16C_50", "playtime": 4200000, "sessions": 2900}]}
+        }
+    }
+
+
+class StatsLeaderboardRow(BaseModel):
+    ucid: str
+    name: str | None = None
+    value: int | float = Field(..., description="The figure of the ranked metric")
+    aircraft: str = Field(..., description="The pilot's most flown airframe")
+    playtime: int | float
+    sorties: int | float
+    landings: int | float
+    kills: int | float
+    pvp: int | float
+    crashes: int | float
+    ejections: int | float
+
+
+class StatsLeaderboard(BaseModel):
+    metric: str = Field(..., description="The metric served (an unknown one falls back to playtime)")
+    label: str = Field(..., description="The metric's display name")
+    period: str = Field(..., description="The period served (an unknown one falls back to all)")
+    sort: str = Field(..., description="The column the page is sorted by")
+    direction: str = Field(..., description="asc or desc")
+    columns: list[str] = Field(..., description="The count columns every row carries, in reading order")
+    offset: int
+    limit: int = Field(..., description="The page size, fixed by the bot")
+    rows: list[StatsLeaderboardRow]
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "metric": "kd_ratio", "label": "KD-Ratio", "period": "month", "sort": "kd_ratio",
+                "direction": "desc", "columns": ["playtime", "sorties", "landings", "kills", "pvp", "crashes",
+                                                 "ejections"],
+                "offset": 0, "limit": 50,
+                "rows": [{"ucid": "aabbccddeeffgghhiiffkk1234567890", "name": "Player1", "value": 4.5,
+                          "aircraft": "F-16C_50", "playtime": 72000, "sorties": 40, "landings": 38, "kills": 27,
+                          "pvp": 0, "crashes": 1, "ejections": 1}]
+            }
+        }
+    }
+
+
+class StatsRatingPoint(BaseModel):
+    time: str
+    mu: float
+    sigma: float
+
+
+class StatsRating(BaseModel):
+    mu: int | float
+    sigma: int | float
+    conservative: float = Field(..., description="mu - 3 sigma, the rating the competitive plugin displays")
+    points: list[StatsRatingPoint] = Field(..., description="Recorded updates, oldest first, downsampled")
+    count: int
+    history: bool = Field(..., description="False when there is a single reading")
+
+
+class StatsPilotName(BaseModel):
+    ucid: str
+    name: str
+
+
+class StatsPilotTotals(BaseModel):
+    playtime: int
+    sessions: int
+    sorties: int
+    kills: int
+    pvp: int
+    deaths: int
+    teamkills: int
+    takeoffs: int
+    landings: int
+    crashes: int
+    ejections: int
+    kills_planes: int
+    kills_helicopters: int
+    kills_ground: int
+    kills_sams: int
+    deaths_pvp: int
+    air_starts: int | None = Field(None, description="Starts seen on the event stream, null without missionstats")
+
+
+class StatsPilotAircraft(BaseModel):
+    aircraft: str | None = None
+    playtime: int
+    sessions: int
+
+
+class StatsPilotServer(BaseModel):
+    server_name: str | None = None
+    playtime: int
+    sessions: int
+
+
+class StatsPilotSession(BaseModel):
+    hop_on: str | None = None
+    hop_off: str | None = None
+    slot: str | None = None
+    server_name: str | None = None
+    mission_name: str | None = None
+    playtime: int | None = None
+
+
+class StatsPilotCampaign(BaseModel):
+    name: str
+    points: int | float
+    badge: str
+    badge_url: str
+    running: bool
+
+
+class StatsPilotProfile(BaseModel):
+    ucid: str
+    name: str
+    found: bool
+    discord_id: int = Field(..., description="Linked Discord user ID, -1 when unlinked")
+    rating: StatsRating | None = Field(None, description="Competitive rating (all servers), null without it")
+    ucids: list[StatsPilotName] = Field(..., description="The UCIDs of the same Discord link seen on the servers")
+    totals: StatsPilotTotals
+    per_aircraft: list[StatsPilotAircraft]
+    per_server: list[StatsPilotServer]
+    recent: list[StatsPilotSession] = Field(..., description="The newest sessions, newest first")
+    campaigns: list[StatsPilotCampaign] = Field(default_factory=list)
+
+
+class StatsStandingCuts(BaseModel):
+    top10: float | None = None
+    quarter: float | None = None
+    half: float | None = None
+
+
+class StatsPilotStanding(BaseModel):
+    period: str
+    floor: int = Field(..., description="Flights needed in the period to enter the cohort")
+    size: int = Field(..., description="Pilots in the K/D cohort")
+    place: int | None = Field(None, description="The pilot's place, null when not ranked")
+    value: float | None = Field(None, description="The pilot's K/D, null when not ranked")
+    sorties: int
+    cuts: StatsStandingCuts = Field(..., description="The K/D at the last place of each band")
+    air_starts: bool
+
+
+class StatsProgressBucket(BaseModel):
+    start: str
+    sorties: int
+    returned: int
+    lost: int
+    kills: int
+
+
+class StatsPilotProgress(BaseModel):
+    period: str
+    grain: str = Field(..., description="week or month")
+    buckets: list[StatsProgressBucket]
+    sorties: int
+    returned: int
+    lost: int
+    unfinished: int
+    aborted: int
+    kills: int
+    kd: float | None = Field(None, description="Kills per lost sortie, null when nothing was lost")
+    return_rate: float | None = Field(None, description="Returned per sortie, null without sortie")
+
+
+class StatsPilot(BaseModel):
+    profile: StatsPilotProfile
+    standing: StatsPilotStanding
+    progress: StatsPilotProgress | None = Field(None, description="Null without the missionstats plugin")
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "profile": {
+                    "ucid": "aabbccddeeffgghhiiffkk1234567890", "name": "Player1", "found": True,
+                    "discord_id": 123456789012345678, "rating": None,
+                    "ucids": [{"ucid": "aabbccddeeffgghhiiffkk1234567890", "name": "Player1"}],
+                    "totals": {"playtime": 72000, "sessions": 51, "sorties": 40, "kills": 27, "pvp": 0,
+                               "deaths": 6, "teamkills": 0, "takeoffs": 39, "landings": 38, "crashes": 1,
+                               "ejections": 1, "kills_planes": 12, "kills_helicopters": 2, "kills_ground": 10,
+                               "kills_sams": 3, "deaths_pvp": 0, "air_starts": 40},
+                    "per_aircraft": [{"aircraft": "F-16C_50", "playtime": 50000, "sessions": 30}],
+                    "per_server": [{"server_name": "My Fancy Server", "playtime": 72000, "sessions": 51}],
+                    "recent": [{"hop_on": "2026-12-01T19:02:11", "hop_off": "2026-12-01T20:40:03",
+                                "slot": "F-16C_50", "server_name": "My Fancy Server",
+                                "mission_name": "Training", "playtime": 5872}],
+                    "campaigns": []
+                },
+                "standing": {"period": "quarter", "floor": 10, "size": 42, "place": 7, "value": 4.5,
+                             "sorties": 40, "cuts": {"top10": 3.9, "quarter": 3.1, "half": 1.4},
+                             "air_starts": True},
+                "progress": {"period": "quarter", "grain": "week",
+                             "buckets": [{"start": "2026-11-30T00:00:00+00:00", "sorties": 4, "returned": 3,
+                                          "lost": 1, "kills": 5}],
+                             "sorties": 40, "returned": 33, "lost": 5, "unfinished": 2, "aborted": 1,
+                             "kills": 27, "kd": 5.4, "return_rate": 0.82}
+            }
+        }
+    }
+
+
+class StatsCarrierPass(BaseModel):
+    grade: str
+    night: bool
+    points: int | float
+    time: str | None = None
+    wire: int | None = None
+    ordinal: int
+
+
+class StatsCarrierPilot(BaseModel):
+    ucid: str
+    name: str
+    traps: int
+    average_points: float | None = None
+    perfect: int
+    night: int
+    last_trap: str | None = None
+    ranked: bool = Field(..., description="Whether the pilot has enough traps to be ranked")
+    passes: list[StatsCarrierPass] = Field(..., description="The pilot's passes, oldest first, one per column")
+
+
+class StatsCarrierTotals(BaseModel):
+    traps: int
+    pilots: int
+    perfect: int
+    night: int
+
+
+class StatsCarrierBoard(BaseModel):
+    columns: int = Field(..., description="The widest pass sequence on the board")
+    airframes: list[str] = Field(..., description="The airframes with traps, for the airframe filter")
+    pilots: list[StatsCarrierPilot] = Field(..., description="Ranked pilots by average points, then the rest")
+    totals: StatsCarrierTotals
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "columns": 1, "airframes": ["FA-18C_hornet"],
+                "pilots": [{"ucid": "aabbccddeeffgghhiiffkk1234567890", "name": "Player1", "traps": 12,
+                            "average_points": 3.6, "perfect": 2, "night": 3, "last_trap": "2026-12-01T20:12:00",
+                            "ranked": True,
+                            "passes": [{"grade": "OK", "night": False, "points": 4, "time": "2026-11-02T20:00:00",
+                                        "wire": 3, "ordinal": 1}]}],
+                "totals": {"traps": 12, "pilots": 1, "perfect": 2, "night": 3}
+            }
+        }
+    }
+
+
+class StatsCarrierRecordTotals(BaseModel):
+    traps: int
+    perfect: int
+    night: int
+    average_points: float | None = None
+    last_trap: str | None = None
+
+
+class StatsCarrierTrap(BaseModel):
+    id: int
+    time: str | None = None
+    unit_type: str
+    grade: str
+    points: int | float
+    wire: int | None = None
+    night: bool
+    comment: str
+    has_sheet: bool = Field(..., description="Whether /traps_image can serve its trap sheet")
+
+
+class StatsCarrierAchievement(BaseModel):
+    id: str
+    mark: str
+    earned: bool
+    have: int
+    need: int
+
+
+class StatsCarrierRecord(BaseModel):
+    ucid: str
+    name: str
+    totals: StatsCarrierRecordTotals
+    traps: list[StatsCarrierTrap] = Field(..., description="One page of traps, newest first")
+    achievements: list[StatsCarrierAchievement]
+    page: int
+    truncated: bool = Field(..., description="Whether another page follows")
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "ucid": "aabbccddeeffgghhiiffkk1234567890", "name": "Player1",
+                "totals": {"traps": 12, "perfect": 2, "night": 3, "average_points": 3.6,
+                           "last_trap": "2026-12-01T20:12:00"},
+                "traps": [{"id": 811, "time": "2026-12-01T20:12:00", "unit_type": "FA-18C_hornet", "grade": "OK",
+                           "points": 4, "wire": 3, "night": True, "comment": "(LUL)X", "has_sheet": True}],
+                "achievements": [{"id": "first", "mark": "1", "earned": True, "have": 12, "need": 1}],
+                "page": 1, "truncated": False
+            }
+        }
+    }
+
+
+class StatsSquadron(BaseModel):
+    id: int
+    name: str
+    description: str
+    image_url: str
+    members: int = Field(..., description="Roster size")
+    active_members: int = Field(..., description="Members who flew on the servers")
+    campaign_points: int | float
+    rating: float | None = Field(None, description="Combined competitive rating, null without it")
+    rating_available: bool
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {"id": 3, "name": "Blue Flag", "description": "", "image_url": "", "members": 12,
+                        "active_members": 9, "campaign_points": 340, "rating": 21.4, "rating_available": True}
+        }
+    }
+
+
+class StatsSquadronMember(BaseModel):
+    ucid: str
+    name: str
+    sorties: int
+    playtime: int
+    kd: float | None = Field(None, description="Kills per death, null for a member who never flew")
+    last_seen: str | None = None
+
+
+class StatsSquadronCredit(BaseModel):
+    ucid: str
+    name: str
+    points: int
+
+
+class StatsSquadronDetail(StatsSquadron):
+    rank: int = Field(..., description="Place by campaign points")
+    total: int = Field(..., description="Number of squadrons")
+    roster: list[StatsSquadronMember]
+    credits: list[StatsSquadronCredit]
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {"id": 3, "name": "Blue Flag", "description": "", "image_url": "", "members": 12,
+                        "active_members": 9, "campaign_points": 340, "rating": 21.4, "rating_available": True,
+                        "rank": 1, "total": 4,
+                        "roster": [{"ucid": "aabbccddeeffgghhiiffkk1234567890", "name": "Player1", "sorties": 40,
+                                    "playtime": 72000, "kd": 4.5, "last_seen": "2026-12-01T20:40:03"}],
+                        "credits": [{"ucid": "aabbccddeeffgghhiiffkk1234567890", "name": "Player1",
+                                     "points": 120}]}
+        }
+    }

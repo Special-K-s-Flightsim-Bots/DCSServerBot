@@ -16,6 +16,7 @@ from fastapi import (FastAPI, APIRouter, Form, Query, HTTPException, Depends, Fi
 from fastapi.security import APIKeyHeader, HTTPBearer, HTTPAuthorizationCredentials
 from pathlib import Path
 from starlette.requests import Request
+from types import SimpleNamespace
 from typing import Any, Literal, cast, TYPE_CHECKING, Callable
 
 from plugins.creditsystem.squadron import Squadron
@@ -25,7 +26,7 @@ from psycopg.errors import UndefinedTable
 from psycopg.rows import dict_row
 from services.bot import DCSServerBot
 from services.servicebus import ServiceBus
-from services.webservice import WebService
+from services.webservice import WebService, site_reads
 from services.webservice.registry import exclude_router, include_router_counted
 
 from core.utils.yaml_helper import new_yaml
@@ -81,7 +82,17 @@ from .models import (
     MissionBullseyesResponse,
     MissionDrawingsResponse,
     MissionUnitResponse,
-    EventEntry, RefuelingEntry
+    EventEntry, RefuelingEntry,
+    StatsCommunity,
+    StatsActivity,
+    StatsHours,
+    StatsAircraft,
+    StatsLeaderboard,
+    StatsPilot,
+    StatsCarrierBoard,
+    StatsCarrierRecord,
+    StatsSquadron,
+    StatsSquadronDetail
 )
 
 app: FastAPI | None = None
@@ -759,6 +770,102 @@ class RestAPI(Plugin):
             description="Upload a .miz mission file to the server.",
             summary="Upload mission file",
             tags=["Mission"]
+        )
+
+        ## Site statistics routes: the figures the bot computes each hour for its public site, over all the
+        # servers or one of them. They carry pilot names and UCIDs, so they need at least an API key, even
+        # on the loopback interface, unless the endpoint has its own security rule
+        add_secured_api_route(
+            "/stats/community", self.stats_community,
+            methods = ["GET"],
+            response_model = StatsCommunity,
+            description = "Headline figures of the community: pilots, playtime, sessions, sorties, missions, "
+                          "pilots active this week and last week.",
+            summary = "Community totals.",
+            tags = ["Site Statistics"],
+            min_auth = "api_key"
+        )
+        add_secured_api_route(
+            "/stats/activity", self.stats_activity,
+            methods = ["GET"],
+            response_model = StatsActivity,
+            description = "Playtime, pilots and sorties per ISO week over a window (30d, 90d, 1y or all).",
+            summary = "Weekly activity.",
+            tags = ["Site Statistics"],
+            min_auth = "api_key"
+        )
+        add_secured_api_route(
+            "/stats/hours", self.stats_hours,
+            methods = ["GET"],
+            response_model = StatsHours,
+            description = "Flight time by UTC hour of day and by ISO weekday.",
+            summary = "Activity by hour and weekday.",
+            tags = ["Site Statistics"],
+            min_auth = "api_key"
+        )
+        add_secured_api_route(
+            "/stats/aircraft", self.stats_aircraft,
+            methods = ["GET"],
+            response_model = StatsAircraft,
+            description = "The most flown airframes by playtime, with how many times each was boarded.",
+            summary = "Most flown airframes.",
+            tags = ["Site Statistics"],
+            min_auth = "api_key"
+        )
+        add_secured_api_route(
+            "/stats/leaderboard", self.stats_leaderboard,
+            methods = ["GET"],
+            response_model = StatsLeaderboard,
+            description = "One page of the leaderboard of a metric over a period, sortable by any column.",
+            summary = "Leaderboard.",
+            tags = ["Site Statistics"],
+            min_auth = "api_key"
+        )
+        add_secured_api_route(
+            "/stats/pilot", self.stats_pilot,
+            methods = ["GET"],
+            response_model = StatsPilot,
+            description = "One pilot by UCID: profile, K/D standing in the period and flights over time.",
+            summary = "Pilot statistics.",
+            tags = ["Site Statistics"],
+            min_auth = "api_key"
+        )
+        add_secured_api_route(
+            "/stats/carrier", self.stats_carrier,
+            methods = ["GET"],
+            response_model = StatsCarrierBoard,
+            description = "The carrier board: every pilot's trap record and their passes, one column per trap.",
+            summary = "Carrier board.",
+            tags = ["Site Statistics"],
+            min_auth = "api_key"
+        )
+        add_secured_api_route(
+            "/stats/carrier/pilot", self.stats_carrier_pilot,
+            methods = ["GET"],
+            response_model = StatsCarrierRecord,
+            description = "One pilot's carrier record: totals, one page of traps and the achievements.",
+            summary = "Carrier record of a pilot.",
+            tags = ["Site Statistics"],
+            min_auth = "api_key"
+        )
+        add_secured_api_route(
+            "/stats/squadrons", self.stats_squadrons,
+            methods = ["GET"],
+            response_model = list[StatsSquadron],
+            description = "Every squadron with its roster size, active members, campaign points and rating.",
+            summary = "Squadrons.",
+            tags = ["Site Statistics"],
+            min_auth = "api_key"
+        )
+        add_secured_api_route(
+            "/stats/squadron", self.stats_squadron,
+            methods = ["GET"],
+            response_model = StatsSquadronDetail,
+            description = "One squadron: its row, its rank, its roster with each member's figures and its "
+                          "credit split.",
+            summary = "Squadron detail.",
+            tags = ["Site Statistics"],
+            min_auth = "api_key"
         )
 
         if self._included:
@@ -3046,6 +3153,105 @@ class RestAPI(Plugin):
             "timestamp": expiry_timestamp,
             "rc": rc
         })
+
+    # ------------------------------------------------------------------------------------ site statistics
+
+    async def _stats_scope(self, server_name: str | None) -> SimpleNamespace:
+        """The server set a statistics read is scoped to: one server, or every server with a recorded mission.
+
+        The site_reads functions read only ``servers`` from their site context. Without a server name the
+        scope is every server the database knows, live or not, so a renamed or retired server still counts.
+        A server name is accepted when the server is configured or has a recorded mission, else 404.
+        """
+        if server_name:
+            name = self.resolve_server_name(server_name)
+            if name not in self.bot.servers:
+                async with self.apool.connection() as conn:
+                    cursor = await conn.execute("SELECT 1 FROM missions WHERE server_name = %s LIMIT 1", (name,))
+                    if not await cursor.fetchone():
+                        raise HTTPException(status_code=404, detail=f"Server '{server_name}' not found.")
+            return SimpleNamespace(servers=frozenset({name}))
+        async with self.apool.connection() as conn:
+            cursor = await conn.execute("SELECT DISTINCT server_name FROM missions")
+            return SimpleNamespace(servers=frozenset(row[0] for row in await cursor.fetchall() if row[0]))
+
+    async def _stats_call(self, coro):
+        """Run a site_reads call; a missing statistics view is a 503, not a 500."""
+        try:
+            return await coro
+        except UndefinedTable as ex:
+            self.log.warning(f"RestAPI: statistics view missing: {ex}")
+            raise HTTPException(status_code=503,
+                                detail="Statistics are not available yet, the statistics views are missing.")
+
+    async def stats_community(self, server_name: str | None = Query(default=None)) -> StatsCommunity:
+        scope = await self._stats_scope(server_name)
+        return StatsCommunity.model_validate(await self._stats_call(site_reads.community_totals(scope, self.apool)))
+
+    async def stats_activity(self, window: str = Query(default=site_reads.DEFAULT_ACTIVITY_WINDOW),
+                             server_name: str | None = Query(default=None)) -> StatsActivity:
+        scope = await self._stats_scope(server_name)
+        return StatsActivity.model_validate(
+            await self._stats_call(site_reads.activity_over_time(scope, self.apool, window)))
+
+    async def stats_hours(self, server_name: str | None = Query(default=None)) -> StatsHours:
+        scope = await self._stats_scope(server_name)
+        return StatsHours.model_validate(await self._stats_call(site_reads.hours_of_day(scope, self.apool)))
+
+    async def stats_aircraft(self, limit: int = Query(default=site_reads.AIRCRAFT_ROWS, ge=1, le=50),
+                             server_name: str | None = Query(default=None)) -> StatsAircraft:
+        scope = await self._stats_scope(server_name)
+        return StatsAircraft.model_validate(
+            await self._stats_call(site_reads.top_aircraft(scope, self.apool, limit)))
+
+    async def stats_leaderboard(self, metric: str = Query(default="playtime"), period: str = Query(default="all"),
+                                offset: int = Query(default=0, ge=0), sort: str | None = Query(default=None),
+                                direction: Literal['asc', 'desc'] | None = Query(default=None),
+                                server_name: str | None = Query(default=None)) -> StatsLeaderboard:
+        scope = await self._stats_scope(server_name)
+        return StatsLeaderboard.model_validate(await self._stats_call(
+            site_reads.leaderboard(scope, self.apool, metric=metric, period=period, offset=offset, sort=sort,
+                                   direction=direction)))
+
+    async def stats_pilot(self, ucid: str = Query(..., min_length=1), period: str = Query(default="quarter"),
+                          server_name: str | None = Query(default=None)) -> StatsPilot:
+        scope = await self._stats_scope(server_name)
+        profile = await self._stats_call(site_reads.pilot_profile(scope, self.apool, ucid))
+        if not profile.get("found"):
+            raise HTTPException(status_code=404, detail=f"Pilot '{ucid}' has no session on these servers.")
+        standing, progress = await self._stats_call(asyncio.gather(
+            site_reads.pilot_standing(scope, self.apool, ucid, period),
+            site_reads.pilot_progress(scope, self.apool, ucid, period)))
+        return StatsPilot.model_validate({"profile": profile, "standing": standing, "progress": progress})
+
+    async def stats_carrier(self, airframe: str | None = Query(default=None),
+                            server_name: str | None = Query(default=None)) -> StatsCarrierBoard:
+        scope = await self._stats_scope(server_name)
+        board = await self._stats_call(site_reads.carrier_board(scope, self.apool, airframe or None))
+        if board is None:
+            raise HTTPException(status_code=404, detail="No carrier data: the GreenieBoard plugin's table is missing.")
+        return StatsCarrierBoard.model_validate(board)
+
+    async def stats_carrier_pilot(self, ucid: str = Query(..., min_length=1), offset: int = Query(default=0, ge=0),
+                                  server_name: str | None = Query(default=None)) -> StatsCarrierRecord:
+        scope = await self._stats_scope(server_name)
+        record = await self._stats_call(site_reads.carrier_record(scope, self.apool, ucid, offset))
+        if record is None:
+            raise HTTPException(status_code=404, detail="No carrier data: the GreenieBoard plugin's table is missing.")
+        return StatsCarrierRecord.model_validate(record)
+
+    async def stats_squadrons(self, server_name: str | None = Query(default=None)) -> list[StatsSquadron]:
+        scope = await self._stats_scope(server_name)
+        rows = await self._stats_call(site_reads.squadrons(scope, self.apool))
+        return [StatsSquadron.model_validate(row) for row in rows]
+
+    async def stats_squadron(self, squadron_id: int = Query(...),
+                             server_name: str | None = Query(default=None)) -> StatsSquadronDetail:
+        scope = await self._stats_scope(server_name)
+        detail = await self._stats_call(site_reads.squadron_detail(scope, self.apool, squadron_id))
+        if detail is None:
+            raise HTTPException(status_code=404, detail=f"Squadron {squadron_id} not found.")
+        return StatsSquadronDetail.model_validate(detail)
 
 
 async def setup(bot: DCSServerBot):
