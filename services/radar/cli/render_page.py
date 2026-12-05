@@ -7,8 +7,8 @@ and the sheet and script come from ``/static``. So this harness boots the real a
 bake in ``<install>/radar``, serves it on a loopback port and drives Chromium against that
 URL. Nothing is inlined and no markup is invented.
 
-    ./venv/bin/python Scripts/radar/render_page.py
-    ./venv/bin/python Scripts/radar/render_page.py --probe frames.json
+    ./venv/bin/python services/radar/cli/render_page.py
+    ./venv/bin/python services/radar/cli/render_page.py --probe frames.json
 
 ``--probe`` feeds the page one or more synthetic frames through its own ``window.__scope`` hook and
 prints the markup the page produced (overlay SVG, hover card, tile readout) as one JSON document —
@@ -30,7 +30,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "tests"))
 

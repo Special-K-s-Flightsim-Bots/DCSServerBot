@@ -45,7 +45,7 @@ log = logging.getLogger(__name__)
 REPO = Path(__file__).resolve().parents[2]
 
 #: The bake command, relative to the installation root.
-BUILD_SCRIPT = Path("Scripts") / "radar" / "build_tiles.py"
+BUILD_SCRIPT = Path("services") / "radar" / "cli" / "build_tiles.py"
 
 #: Where a theatre's tiles are served from: ``<install>/radar/<theatre>/``.
 TILES_DIR = "radar"

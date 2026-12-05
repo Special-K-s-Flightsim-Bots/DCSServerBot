@@ -98,7 +98,7 @@ A theatre's square — its north-west corner and the metres it covers — is der
 own `beacons.lua`, which DCS ships in plain text:
 
 ```bash
-python Scripts/radar/make_manifest.py --terrain Kola --beacons "<DCS>/Mods/terrains/Kola/beacons.lua"
+python services/radar/cli/make_manifest.py --terrain Kola --beacons "<DCS>/Mods/terrains/Kola/beacons.lua"
 ```
 
 The outermost airfields are taken, `--leeway` metres (default 50 km) are added around them, and the
@@ -134,8 +134,8 @@ theatre needs dozens of them. An installation that already has the tiles can pub
 other installation downloads a few tens of megabytes instead of spending hours.
 
 ```bash
-python Scripts/radar/make_pack.py --root radar --out dist          # every baked theatre
-python Scripts/radar/make_pack.py --root radar --out dist --theatre Kola
+python services/radar/cli/make_pack.py --root radar --out dist          # every baked theatre
+python services/radar/cli/make_pack.py --root radar --out dist --theatre Kola
 ```
 
 That writes one `radar-<theatre>-<hash>.zip` per theatre plus `packs.json`, which lists each pack's
@@ -159,7 +159,7 @@ A theatre's tiles are cut once, offline, from public sources — you do not need
 build them:
 
 ```bash
-python Scripts/radar/build_tiles.py
+python services/radar/cli/build_tiles.py
 ```
 
 By default this bakes **Caucasus**, using a cache under `.cache/radar` so a re-run needs no network.
@@ -234,7 +234,7 @@ Three symptoms cover almost everything an operator will hit:
 
 - **No map, "Base map tiles are being built".** The theatre's tiles do not exist yet. `auto_bake`
   starts on the first service start (see the log lines `Radar bake: ...`); to cut them by hand, run
-  `python Scripts/radar/build_tiles.py` on the node that serves the page (see
+  `python services/radar/cli/build_tiles.py` on the node that serves the page (see
   [Baking a theatre](#baking-a-theatre)).
 - **`RECONNECTING` / `unreachable`.** The reader cannot reach the telemetry port. Check that
   Tacview's real-time telemetry is enabled on the instance and that the port and password
