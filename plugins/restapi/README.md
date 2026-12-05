@@ -158,6 +158,16 @@ The following commands are available through the API. For detailed parameter def
 | /squadron_members | POST | name: string | List squadron members |
 | /squadrons | GET | [limit: int], [offset: int] | List all squadrons and their roles |
 | /stats | POST | nick: string, [date: string | None], [server_name: string | None], [last_session: bool | None] | Get player statistics |
+| /stats/community | GET | [server_name: string | None] | Headline figures of the community: pilots, playtime, sessions, sorties, missions, pilots active this week and last week. |
+| /stats/activity | GET | [window: string], [server_name: string | None] | Playtime, pilots and sorties per ISO week over a window (30d, 90d, 1y or all). |
+| /stats/hours | GET | [server_name: string | None] | Flight time by UTC hour of day and by ISO weekday. |
+| /stats/aircraft | GET | [limit: int], [server_name: string | None] | The most flown airframes by playtime, with how many times each was boarded. |
+| /stats/leaderboard | GET | [metric: string], [period: string], [offset: int], [sort: string | None], [direction: string | None], [server_name: string | None] | One page of the leaderboard of a metric over a period, sortable by any column. |
+| /stats/pilot | GET | ucid: string, [period: string], [server_name: string | None] | One pilot by UCID: profile, K/D standing in the period and flights over time. |
+| /stats/carrier | GET | [airframe: string | None], [server_name: string | None] | The carrier board: every pilot's trap record and their passes, one column per trap. |
+| /stats/carrier/pilot | GET | ucid: string, [offset: int], [server_name: string | None] | One pilot's carrier record: totals, one page of traps and the achievements. |
+| /stats/squadrons | GET | [server_name: string | None] | Every squadron with its roster size, active members, campaign points and rating. |
+| /stats/squadron | GET | squadron_id: int, [server_name: string | None] | One squadron: its row, its rank, its roster with each member's figures and its credit split. |
 | /topkdr | GET | [limit: int], [offset: int], [server_name: string] | Get top KDR statistics for players |
 | /topkills | GET | [limit: int], [offset: int], [server_name: string] | Get top kills statistics for players |
 | /traps | POST | nick: string, [date: string | None], [limit: int | None], [offset: int | None], [server_name: string | None] | Get traps for players |
@@ -170,6 +180,12 @@ The following commands are available through the API. For detailed parameter def
 > access https://localhost:9876/docs.
 
 ## New Features
+
+### Site Statistics
+The `/stats/...` routes serve the figures the bot computes each hour for its public site: community totals, weekly activity, activity by hour, most flown airframes, leaderboards, a pilot's profile and progress, the carrier board and the squadrons.
+They read every server with a recorded mission, or one server with `server_name`.
+They need at least an API key, even from the loopback interface, because they carry pilot names and UCIDs.
+See [Site Statistics](API.md#site-statistics) for the parameters and the responses.
 
 ### Weather Information
 The `/servers` endpoint now includes real-time weather data for running DCS servers:

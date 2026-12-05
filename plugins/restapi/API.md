@@ -8,6 +8,7 @@ This documentation is automatically generated from the RestAPI plugin definition
 - [Airbase](#airbase)
 - [Info](#info)
 - [Statistics](#statistics)
+- [Site Statistics](#site-statistics)
 - [Credits](#credits)
 - [Utilities](#utilities)
 - [Instance Control](#instance-control)
@@ -63,6 +64,16 @@ This documentation is automatically generated from the RestAPI plugin definition
 | /squadron_members | POST | name: string | List squadron members |
 | /squadrons | GET | [limit: int], [offset: int] | List all squadrons and their roles |
 | /stats | POST | nick: string, [date: string | None], [server_name: string | None], [last_session: bool | None] | Get player statistics |
+| /stats/community | GET | [server_name: string | None] | Headline figures of the community: pilots, playtime, sessions, sorties, missions, pilots active this week and last week. |
+| /stats/activity | GET | [window: string], [server_name: string | None] | Playtime, pilots and sorties per ISO week over a window (30d, 90d, 1y or all). |
+| /stats/hours | GET | [server_name: string | None] | Flight time by UTC hour of day and by ISO weekday. |
+| /stats/aircraft | GET | [limit: int], [server_name: string | None] | The most flown airframes by playtime, with how many times each was boarded. |
+| /stats/leaderboard | GET | [metric: string], [period: string], [offset: int], [sort: string | None], [direction: string | None], [server_name: string | None] | One page of the leaderboard of a metric over a period, sortable by any column. |
+| /stats/pilot | GET | ucid: string, [period: string], [server_name: string | None] | One pilot by UCID: profile, K/D standing in the period and flights over time. |
+| /stats/carrier | GET | [airframe: string | None], [server_name: string | None] | The carrier board: every pilot's trap record and their passes, one column per trap. |
+| /stats/carrier/pilot | GET | ucid: string, [offset: int], [server_name: string | None] | One pilot's carrier record: totals, one page of traps and the achievements. |
+| /stats/squadrons | GET | [server_name: string | None] | Every squadron with its roster size, active members, campaign points and rating. |
+| /stats/squadron | GET | squadron_id: int, [server_name: string | None] | One squadron: its row, its rank, its roster with each member's figures and its credit split. |
 | /topkdr | GET | [limit: int], [offset: int], [server_name: string] | Get top KDR statistics for players |
 | /topkills | GET | [limit: int], [offset: int], [server_name: string] | Get top kills statistics for players |
 | /traps | POST | nick: string, [date: string | None], [limit: int | None], [offset: int | None], [server_name: string | None] | Get traps for players |
@@ -1716,6 +1727,555 @@ pattern for a new surface — both machine surfaces above carry the verified key
     "tanker": "KC-135"
   }
 ]
+```
+
+---
+
+## Site Statistics
+
+The figures the bot computes for its public site (`services/webservice/site_reads.py`), served to any other client: a community website, a dashboard.
+They are read from the `mv_site_*` views the userstats plugin refreshes every hour, so a figure can be up to one hour old.
+
+- **Scope.** Without `server_name`, a route reads every server that has a recorded mission, configured or not: a renamed or retired server still counts.
+  With `server_name` (a DCS server name or an instance name), it reads that server only.
+  A name that is neither configured nor in the mission history answers `404`.
+- **Auth.** These routes carry pilot names and UCIDs, so they need at least an API key, even from the loopback interface.
+  An endpoint's own `security` rule in `restapi.yaml` still wins over that minimum.
+- **Errors.** `404` when there is nothing to describe: an unknown server, a pilot with no session on the servers, an unknown squadron, or no carrier data (the GreenieBoard plugin's `traps` table is missing).
+  `503` when the statistics views do not exist yet.
+- **Units.** Times are seconds, timestamps are ISO-8601 strings, `period` is the bot's own vocabulary (`all`, `today`, `yesterday`, `day`, `week`, `month`, `quarter`, `halfyear`, `year`).
+  An unknown period, metric or window falls back to the default, and the answer states the one it served.
+- **Leaderboard.** `metric` is one of `playtime`, `air_targets`, `ships`, `air_defence`, `ground_targets`, `kd_ratio`, `pvp_kd_ratio`; `sort` is any of those or a count column (`sorties`, `landings`, `kills`, `pvp`, `crashes`, `ejections`) or `name`.
+  A page is 50 rows; `offset` moves through them.
+
+### `GET` /stats/community
+
+**Summary:** Community totals.
+
+**Description:** Headline figures of the community: pilots, playtime, sessions, sorties, missions, pilots active this week and last week.
+
+Needs at least an API key (`X-API-Key`), even from the loopback interface, unless the endpoint has its own `security` rule.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `server_name` | `string | None` | query | No | - | Server Name |
+
+**Response:** `StatsCommunity`
+
+#### Response Example
+
+```json
+{
+  "known_pilots": 1834,
+  "total_playtime": 31536000,
+  "avg_session": 3420,
+  "sessions": 9221,
+  "sorties": 12004,
+  "air_starts": true,
+  "missions_flown": 2210,
+  "active_this_week": 64,
+  "active_last_week": 71,
+  "active_change": -7
+}
+```
+
+---
+
+### `GET` /stats/activity
+
+**Summary:** Weekly activity.
+
+**Description:** Playtime, pilots and sorties per ISO week over a window (30d, 90d, 1y or all).
+
+Needs at least an API key (`X-API-Key`), even from the loopback interface, unless the endpoint has its own `security` rule.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `window` | `string` | query | No | 30d | Window |
+| `server_name` | `string | None` | query | No | - | Server Name |
+
+**Response:** `StatsActivity`
+
+#### Response Example
+
+```json
+{
+  "window": "30d",
+  "air_starts": true,
+  "weeks": [
+    {
+      "week": "2026-W48",
+      "playtime": 360000,
+      "pilots": 58,
+      "sorties": 412
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /stats/hours
+
+**Summary:** Activity by hour and weekday.
+
+**Description:** Flight time by UTC hour of day and by ISO weekday.
+
+Needs at least an API key (`X-API-Key`), even from the loopback interface, unless the endpoint has its own `security` rule.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `server_name` | `string | None` | query | No | - | Server Name |
+
+**Response:** `StatsHours`
+
+#### Response Example
+
+```json
+{
+  "hours": [
+    {
+      "hour": 20,
+      "seconds": 540000,
+      "sessions": 610
+    }
+  ],
+  "weekdays": [
+    {
+      "dow": 3,
+      "seconds": 1200000,
+      "sessions": 1400
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /stats/aircraft
+
+**Summary:** Most flown airframes.
+
+**Description:** The most flown airframes by playtime, with how many times each was boarded.
+
+Needs at least an API key (`X-API-Key`), even from the loopback interface, unless the endpoint has its own `security` rule.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `limit` | `int` | query | No | 5 | Limit |
+| `server_name` | `string | None` | query | No | - | Server Name |
+
+**Response:** `StatsAircraft`
+
+#### Response Example
+
+```json
+{
+  "limit": 5,
+  "rows": [
+    {
+      "slot": "F-16C_50",
+      "playtime": 4200000,
+      "sessions": 2900
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /stats/leaderboard
+
+**Summary:** Leaderboard.
+
+**Description:** One page of the leaderboard of a metric over a period, sortable by any column.
+
+Needs at least an API key (`X-API-Key`), even from the loopback interface, unless the endpoint has its own `security` rule.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `metric` | `string` | query | No | playtime | Metric |
+| `period` | `string` | query | No | all | Period |
+| `offset` | `int` | query | No | 0 | Offset |
+| `sort` | `string | None` | query | No | - | Sort |
+| `direction` | `string | None` | query | No | - | Direction |
+| `server_name` | `string | None` | query | No | - | Server Name |
+
+**Response:** `StatsLeaderboard`
+
+#### Response Example
+
+```json
+{
+  "metric": "kd_ratio",
+  "label": "KD-Ratio",
+  "period": "month",
+  "sort": "kd_ratio",
+  "direction": "desc",
+  "columns": [
+    "playtime",
+    "sorties",
+    "landings",
+    "kills",
+    "pvp",
+    "crashes",
+    "ejections"
+  ],
+  "offset": 0,
+  "limit": 50,
+  "rows": [
+    {
+      "ucid": "aabbccddeeffgghhiiffkk1234567890",
+      "name": "Player1",
+      "value": 4.5,
+      "aircraft": "F-16C_50",
+      "playtime": 72000,
+      "sorties": 40,
+      "landings": 38,
+      "kills": 27,
+      "pvp": 0,
+      "crashes": 1,
+      "ejections": 1
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /stats/pilot
+
+**Summary:** Pilot statistics.
+
+**Description:** One pilot by UCID: profile, K/D standing in the period and flights over time.
+
+Needs at least an API key (`X-API-Key`), even from the loopback interface, unless the endpoint has its own `security` rule.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `ucid` | `string` | query | Yes | - | Ucid |
+| `period` | `string` | query | No | quarter | Period |
+| `server_name` | `string | None` | query | No | - | Server Name |
+
+**Response:** `StatsPilot`
+
+#### Response Example
+
+```json
+{
+  "profile": {
+    "ucid": "aabbccddeeffgghhiiffkk1234567890",
+    "name": "Player1",
+    "found": true,
+    "discord_id": 123456789012345678,
+    "rating": null,
+    "ucids": [
+      {
+        "ucid": "aabbccddeeffgghhiiffkk1234567890",
+        "name": "Player1"
+      }
+    ],
+    "totals": {
+      "playtime": 72000,
+      "sessions": 51,
+      "sorties": 40,
+      "kills": 27,
+      "pvp": 0,
+      "deaths": 6,
+      "teamkills": 0,
+      "takeoffs": 39,
+      "landings": 38,
+      "crashes": 1,
+      "ejections": 1,
+      "kills_planes": 12,
+      "kills_helicopters": 2,
+      "kills_ground": 10,
+      "kills_sams": 3,
+      "deaths_pvp": 0,
+      "air_starts": 40
+    },
+    "per_aircraft": [
+      {
+        "aircraft": "F-16C_50",
+        "playtime": 50000,
+        "sessions": 30
+      }
+    ],
+    "per_server": [
+      {
+        "server_name": "My Fancy Server",
+        "playtime": 72000,
+        "sessions": 51
+      }
+    ],
+    "recent": [
+      {
+        "hop_on": "2026-12-01T19:02:11",
+        "hop_off": "2026-12-01T20:40:03",
+        "slot": "F-16C_50",
+        "server_name": "My Fancy Server",
+        "mission_name": "Training",
+        "playtime": 5872
+      }
+    ],
+    "campaigns": []
+  },
+  "standing": {
+    "period": "quarter",
+    "floor": 10,
+    "size": 42,
+    "place": 7,
+    "value": 4.5,
+    "sorties": 40,
+    "cuts": {
+      "top10": 3.9,
+      "quarter": 3.1,
+      "half": 1.4
+    },
+    "air_starts": true
+  },
+  "progress": {
+    "period": "quarter",
+    "grain": "week",
+    "buckets": [
+      {
+        "start": "2026-11-30T00:00:00+00:00",
+        "sorties": 4,
+        "returned": 3,
+        "lost": 1,
+        "kills": 5
+      }
+    ],
+    "sorties": 40,
+    "returned": 33,
+    "lost": 5,
+    "unfinished": 2,
+    "aborted": 1,
+    "kills": 27,
+    "kd": 5.4,
+    "return_rate": 0.82
+  }
+}
+```
+
+---
+
+### `GET` /stats/carrier
+
+**Summary:** Carrier board.
+
+**Description:** The carrier board: every pilot's trap record and their passes, one column per trap.
+
+Needs at least an API key (`X-API-Key`), even from the loopback interface, unless the endpoint has its own `security` rule.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `airframe` | `string | None` | query | No | - | Airframe |
+| `server_name` | `string | None` | query | No | - | Server Name |
+
+**Response:** `StatsCarrierBoard`
+
+#### Response Example
+
+```json
+{
+  "columns": 1,
+  "airframes": [
+    "FA-18C_hornet"
+  ],
+  "pilots": [
+    {
+      "ucid": "aabbccddeeffgghhiiffkk1234567890",
+      "name": "Player1",
+      "traps": 12,
+      "average_points": 3.6,
+      "perfect": 2,
+      "night": 3,
+      "last_trap": "2026-12-01T20:12:00",
+      "ranked": true,
+      "passes": [
+        {
+          "grade": "OK",
+          "night": false,
+          "points": 4,
+          "time": "2026-11-02T20:00:00",
+          "wire": 3,
+          "ordinal": 1
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "traps": 12,
+    "pilots": 1,
+    "perfect": 2,
+    "night": 3
+  }
+}
+```
+
+---
+
+### `GET` /stats/carrier/pilot
+
+**Summary:** Carrier record of a pilot.
+
+**Description:** One pilot's carrier record: totals, one page of traps and the achievements.
+
+Needs at least an API key (`X-API-Key`), even from the loopback interface, unless the endpoint has its own `security` rule.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `ucid` | `string` | query | Yes | - | Ucid |
+| `offset` | `int` | query | No | 0 | Offset |
+| `server_name` | `string | None` | query | No | - | Server Name |
+
+**Response:** `StatsCarrierRecord`
+
+#### Response Example
+
+```json
+{
+  "ucid": "aabbccddeeffgghhiiffkk1234567890",
+  "name": "Player1",
+  "totals": {
+    "traps": 12,
+    "perfect": 2,
+    "night": 3,
+    "average_points": 3.6,
+    "last_trap": "2026-12-01T20:12:00"
+  },
+  "traps": [
+    {
+      "id": 811,
+      "time": "2026-12-01T20:12:00",
+      "unit_type": "FA-18C_hornet",
+      "grade": "OK",
+      "points": 4,
+      "wire": 3,
+      "night": true,
+      "comment": "(LUL)X",
+      "has_sheet": true
+    }
+  ],
+  "achievements": [
+    {
+      "id": "first",
+      "mark": "1",
+      "earned": true,
+      "have": 12,
+      "need": 1
+    }
+  ],
+  "page": 1,
+  "truncated": false
+}
+```
+
+---
+
+### `GET` /stats/squadrons
+
+**Summary:** Squadrons.
+
+**Description:** Every squadron with its roster size, active members, campaign points and rating.
+
+Needs at least an API key (`X-API-Key`), even from the loopback interface, unless the endpoint has its own `security` rule.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `server_name` | `string | None` | query | No | - | Server Name |
+
+**Response:** `list[StatsSquadron]`
+
+#### Response Example
+
+```json
+[
+  {
+    "id": 3,
+    "name": "Blue Flag",
+    "description": "",
+    "image_url": "",
+    "members": 12,
+    "active_members": 9,
+    "campaign_points": 340,
+    "rating": 21.4,
+    "rating_available": true
+  }
+]
+```
+
+---
+
+### `GET` /stats/squadron
+
+**Summary:** Squadron detail.
+
+**Description:** One squadron: its row, its rank, its roster with each member's figures and its credit split.
+
+Needs at least an API key (`X-API-Key`), even from the loopback interface, unless the endpoint has its own `security` rule.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `squadron_id` | `int` | query | Yes | - | Squadron Id |
+| `server_name` | `string | None` | query | No | - | Server Name |
+
+**Response:** `StatsSquadronDetail`
+
+#### Response Example
+
+```json
+{
+  "id": 3,
+  "name": "Blue Flag",
+  "description": "",
+  "image_url": "",
+  "members": 12,
+  "active_members": 9,
+  "campaign_points": 340,
+  "rating": 21.4,
+  "rating_available": true,
+  "rank": 1,
+  "total": 4,
+  "roster": [
+    {
+      "ucid": "aabbccddeeffgghhiiffkk1234567890",
+      "name": "Player1",
+      "sorties": 40,
+      "playtime": 72000,
+      "kd": 4.5,
+      "last_seen": "2026-12-01T20:40:03"
+    }
+  ],
+  "credits": [
+    {
+      "ucid": "aabbccddeeffgghhiiffkk1234567890",
+      "name": "Player1",
+      "points": 120
+    }
+  ]
+}
 ```
 
 ---
@@ -4456,6 +5016,474 @@ Below are the data structures and response models used across the API endpoints:
   "role": "Squadron Leader"
 }
 ```
+
+### `StatsActivity`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `window` | `string` | **Yes** | The window served: 30d, 90d, 1y or all |
+| `weeks` | `list[StatsActivityWeek]` | **Yes** | One entry per ISO week, oldest first, zero-filled |
+| `air_starts` | `bool` | **Yes** | Whether the sorties include the air starts |
+
+---
+
+### `StatsActivityWeek`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `week` | `string` | **Yes** | ISO week label, e.g. 2026-W48 |
+| `playtime` | `int` | **Yes** | Seconds flown in sessions started that week |
+| `pilots` | `int` | **Yes** | Sum of each server's distinct pilots for the week |
+| `sorties` | `int` | **Yes** | Takeoffs plus air starts of the week |
+
+---
+
+### `StatsAircraft`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `limit` | `int` | **Yes** | The number of rows asked for |
+| `rows` | `list[StatsAircraftRow]` | **Yes** | Airframes by playtime, most flown first |
+
+---
+
+### `StatsAircraftRow`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `slot` | `string` | **Yes** | Airframe (DCS unit type) |
+| `playtime` | `int` | **Yes** | Seconds flown in it |
+| `sessions` | `int` | **Yes** | How many times it was boarded |
+
+---
+
+### `StatsCarrierAchievement`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `id` | `string` | **Yes** | Id |
+| `mark` | `string` | **Yes** | Mark |
+| `earned` | `bool` | **Yes** | Earned |
+| `have` | `int` | **Yes** | Have |
+| `need` | `int` | **Yes** | Need |
+
+---
+
+### `StatsCarrierBoard`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `columns` | `int` | **Yes** | The widest pass sequence on the board |
+| `airframes` | `list[string]` | **Yes** | The airframes with traps, for the airframe filter |
+| `pilots` | `list[StatsCarrierPilot]` | **Yes** | Ranked pilots by average points, then the rest |
+| `totals` | `StatsCarrierTotals` | **Yes** | - |
+
+---
+
+### `StatsCarrierPass`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `grade` | `string` | **Yes** | Grade |
+| `night` | `bool` | **Yes** | Night |
+| `points` | `int | float` | **Yes** | Points |
+| `time` | `string | None` | No | Time |
+| `wire` | `int | None` | No | Wire |
+| `ordinal` | `int` | **Yes** | Ordinal |
+
+---
+
+### `StatsCarrierPilot`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `ucid` | `string` | **Yes** | Ucid |
+| `name` | `string` | **Yes** | Name |
+| `traps` | `int` | **Yes** | Traps |
+| `average_points` | `float | None` | No | Average Points |
+| `perfect` | `int` | **Yes** | Perfect |
+| `night` | `int` | **Yes** | Night |
+| `last_trap` | `string | None` | No | Last Trap |
+| `ranked` | `bool` | **Yes** | Whether the pilot has enough traps to be ranked |
+| `passes` | `list[StatsCarrierPass]` | **Yes** | The pilot's passes, oldest first, one per column |
+
+---
+
+### `StatsCarrierRecord`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `ucid` | `string` | **Yes** | Ucid |
+| `name` | `string` | **Yes** | Name |
+| `totals` | `StatsCarrierRecordTotals` | **Yes** | - |
+| `traps` | `list[StatsCarrierTrap]` | **Yes** | One page of traps, newest first |
+| `achievements` | `list[StatsCarrierAchievement]` | **Yes** | Achievements |
+| `page` | `int` | **Yes** | Page |
+| `truncated` | `bool` | **Yes** | Whether another page follows |
+
+---
+
+### `StatsCarrierRecordTotals`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `traps` | `int` | **Yes** | Traps |
+| `perfect` | `int` | **Yes** | Perfect |
+| `night` | `int` | **Yes** | Night |
+| `average_points` | `float | None` | No | Average Points |
+| `last_trap` | `string | None` | No | Last Trap |
+
+---
+
+### `StatsCarrierTotals`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `traps` | `int` | **Yes** | Traps |
+| `pilots` | `int` | **Yes** | Pilots |
+| `perfect` | `int` | **Yes** | Perfect |
+| `night` | `int` | **Yes** | Night |
+
+---
+
+### `StatsCarrierTrap`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `id` | `int` | **Yes** | Id |
+| `time` | `string | None` | No | Time |
+| `unit_type` | `string` | **Yes** | Unit Type |
+| `grade` | `string` | **Yes** | Grade |
+| `points` | `int | float` | **Yes** | Points |
+| `wire` | `int | None` | No | Wire |
+| `night` | `bool` | **Yes** | Night |
+| `comment` | `string` | **Yes** | Comment |
+| `has_sheet` | `bool` | **Yes** | Whether /traps_image can serve its trap sheet |
+
+---
+
+### `StatsCommunity`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `known_pilots` | `int` | **Yes** | Distinct pilots with at least one session |
+| `total_playtime` | `int` | **Yes** | Seconds flown over the closed sessions |
+| `avg_session` | `int` | **Yes** | Average closed session, in seconds |
+| `sessions` | `int` | **Yes** | Closed sessions (a seat taken until it is left) |
+| `sorties` | `int` | **Yes** | Flights: takeoffs plus air starts when air_starts is true |
+| `air_starts` | `bool` | **Yes** | Whether the missionstats event stream was there to count air starts |
+| `missions_flown` | `int` | **Yes** | Distinct missions with at least one session |
+| `active_this_week` | `int` | **Yes** | Distinct pilots in the current ISO week |
+| `active_last_week` | `int` | **Yes** | Distinct pilots in the previous ISO week |
+| `active_change` | `int` | **Yes** | active_this_week minus active_last_week |
+
+---
+
+### `StatsHour`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `hour` | `int` | **Yes** | UTC hour of day, 0 to 23 |
+| `seconds` | `int` | **Yes** | Flight seconds that fell inside that hour |
+| `sessions` | `int` | **Yes** | Sessions whose span touched that hour |
+
+---
+
+### `StatsHours`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `hours` | `list[StatsHour]` | **Yes** | 24 entries, zero-filled |
+| `weekdays` | `list[StatsWeekday]` | **Yes** | 7 entries, zero-filled |
+
+---
+
+### `StatsLeaderboard`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `metric` | `string` | **Yes** | The metric served (an unknown one falls back to playtime) |
+| `label` | `string` | **Yes** | The metric's display name |
+| `period` | `string` | **Yes** | The period served (an unknown one falls back to all) |
+| `sort` | `string` | **Yes** | The column the page is sorted by |
+| `direction` | `string` | **Yes** | asc or desc |
+| `columns` | `list[string]` | **Yes** | The count columns every row carries, in reading order |
+| `offset` | `int` | **Yes** | Offset |
+| `limit` | `int` | **Yes** | The page size, fixed by the bot |
+| `rows` | `list[StatsLeaderboardRow]` | **Yes** | Rows |
+
+---
+
+### `StatsLeaderboardRow`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `ucid` | `string` | **Yes** | Ucid |
+| `name` | `string | None` | No | Name |
+| `value` | `int | float` | **Yes** | The figure of the ranked metric |
+| `aircraft` | `string` | **Yes** | The pilot's most flown airframe |
+| `playtime` | `int | float` | **Yes** | Playtime |
+| `sorties` | `int | float` | **Yes** | Sorties |
+| `landings` | `int | float` | **Yes** | Landings |
+| `kills` | `int | float` | **Yes** | Kills |
+| `pvp` | `int | float` | **Yes** | Pvp |
+| `crashes` | `int | float` | **Yes** | Crashes |
+| `ejections` | `int | float` | **Yes** | Ejections |
+
+---
+
+### `StatsPilot`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `profile` | `StatsPilotProfile` | **Yes** | - |
+| `standing` | `StatsPilotStanding` | **Yes** | - |
+| `progress` | `StatsPilotProgress | None` | No | Null without the missionstats plugin |
+
+---
+
+### `StatsPilotAircraft`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `aircraft` | `string | None` | No | Aircraft |
+| `playtime` | `int` | **Yes** | Playtime |
+| `sessions` | `int` | **Yes** | Sessions |
+
+---
+
+### `StatsPilotCampaign`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `name` | `string` | **Yes** | Name |
+| `points` | `int | float` | **Yes** | Points |
+| `badge` | `string` | **Yes** | Badge |
+| `badge_url` | `string` | **Yes** | Badge Url |
+| `running` | `bool` | **Yes** | Running |
+
+---
+
+### `StatsPilotName`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `ucid` | `string` | **Yes** | Ucid |
+| `name` | `string` | **Yes** | Name |
+
+---
+
+### `StatsPilotProfile`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `ucid` | `string` | **Yes** | Ucid |
+| `name` | `string` | **Yes** | Name |
+| `found` | `bool` | **Yes** | Found |
+| `discord_id` | `int` | **Yes** | Linked Discord user ID, -1 when unlinked |
+| `rating` | `StatsRating | None` | No | Competitive rating (all servers), null without it |
+| `ucids` | `list[StatsPilotName]` | **Yes** | The UCIDs of the same Discord link seen on the servers |
+| `totals` | `StatsPilotTotals` | **Yes** | - |
+| `per_aircraft` | `list[StatsPilotAircraft]` | **Yes** | Per Aircraft |
+| `per_server` | `list[StatsPilotServer]` | **Yes** | Per Server |
+| `recent` | `list[StatsPilotSession]` | **Yes** | The newest sessions, newest first |
+| `campaigns` | `list[StatsPilotCampaign]` | No | Campaigns |
+
+---
+
+### `StatsPilotProgress`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `period` | `string` | **Yes** | Period |
+| `grain` | `string` | **Yes** | week or month |
+| `buckets` | `list[StatsProgressBucket]` | **Yes** | Buckets |
+| `sorties` | `int` | **Yes** | Sorties |
+| `returned` | `int` | **Yes** | Returned |
+| `lost` | `int` | **Yes** | Lost |
+| `unfinished` | `int` | **Yes** | Unfinished |
+| `aborted` | `int` | **Yes** | Aborted |
+| `kills` | `int` | **Yes** | Kills |
+| `kd` | `float | None` | No | Kills per lost sortie, null when nothing was lost |
+| `return_rate` | `float | None` | No | Returned per sortie, null without sortie |
+
+---
+
+### `StatsPilotServer`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `server_name` | `string | None` | No | Server Name |
+| `playtime` | `int` | **Yes** | Playtime |
+| `sessions` | `int` | **Yes** | Sessions |
+
+---
+
+### `StatsPilotSession`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `hop_on` | `string | None` | No | Hop On |
+| `hop_off` | `string | None` | No | Hop Off |
+| `slot` | `string | None` | No | Slot |
+| `server_name` | `string | None` | No | Server Name |
+| `mission_name` | `string | None` | No | Mission Name |
+| `playtime` | `int | None` | No | Playtime |
+
+---
+
+### `StatsPilotStanding`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `period` | `string` | **Yes** | Period |
+| `floor` | `int` | **Yes** | Flights needed in the period to enter the cohort |
+| `size` | `int` | **Yes** | Pilots in the K/D cohort |
+| `place` | `int | None` | No | The pilot's place, null when not ranked |
+| `value` | `float | None` | No | The pilot's K/D, null when not ranked |
+| `sorties` | `int` | **Yes** | Sorties |
+| `cuts` | `StatsStandingCuts` | **Yes** | The K/D at the last place of each band |
+| `air_starts` | `bool` | **Yes** | Air Starts |
+
+---
+
+### `StatsPilotTotals`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `playtime` | `int` | **Yes** | Playtime |
+| `sessions` | `int` | **Yes** | Sessions |
+| `sorties` | `int` | **Yes** | Sorties |
+| `kills` | `int` | **Yes** | Kills |
+| `pvp` | `int` | **Yes** | Pvp |
+| `deaths` | `int` | **Yes** | Deaths |
+| `teamkills` | `int` | **Yes** | Teamkills |
+| `takeoffs` | `int` | **Yes** | Takeoffs |
+| `landings` | `int` | **Yes** | Landings |
+| `crashes` | `int` | **Yes** | Crashes |
+| `ejections` | `int` | **Yes** | Ejections |
+| `kills_planes` | `int` | **Yes** | Kills Planes |
+| `kills_helicopters` | `int` | **Yes** | Kills Helicopters |
+| `kills_ground` | `int` | **Yes** | Kills Ground |
+| `kills_sams` | `int` | **Yes** | Kills Sams |
+| `deaths_pvp` | `int` | **Yes** | Deaths Pvp |
+| `air_starts` | `int | None` | No | Starts seen on the event stream, null without missionstats |
+
+---
+
+### `StatsProgressBucket`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `start` | `string` | **Yes** | Start |
+| `sorties` | `int` | **Yes** | Sorties |
+| `returned` | `int` | **Yes** | Returned |
+| `lost` | `int` | **Yes** | Lost |
+| `kills` | `int` | **Yes** | Kills |
+
+---
+
+### `StatsRating`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `mu` | `int | float` | **Yes** | Mu |
+| `sigma` | `int | float` | **Yes** | Sigma |
+| `conservative` | `float` | **Yes** | mu - 3 sigma, the rating the competitive plugin displays |
+| `points` | `list[StatsRatingPoint]` | **Yes** | Recorded updates, oldest first, downsampled |
+| `count` | `int` | **Yes** | Count |
+| `history` | `bool` | **Yes** | False when there is a single reading |
+
+---
+
+### `StatsRatingPoint`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `time` | `string` | **Yes** | Time |
+| `mu` | `float` | **Yes** | Mu |
+| `sigma` | `float` | **Yes** | Sigma |
+
+---
+
+### `StatsSquadron`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `id` | `int` | **Yes** | Id |
+| `name` | `string` | **Yes** | Name |
+| `description` | `string` | **Yes** | Description |
+| `image_url` | `string` | **Yes** | Image Url |
+| `members` | `int` | **Yes** | Roster size |
+| `active_members` | `int` | **Yes** | Members who flew on the servers |
+| `campaign_points` | `int | float` | **Yes** | Campaign Points |
+| `rating` | `float | None` | No | Combined competitive rating, null without it |
+| `rating_available` | `bool` | **Yes** | Rating Available |
+
+---
+
+### `StatsSquadronCredit`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `ucid` | `string` | **Yes** | Ucid |
+| `name` | `string` | **Yes** | Name |
+| `points` | `int` | **Yes** | Points |
+
+---
+
+### `StatsSquadronDetail`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `id` | `int` | **Yes** | Id |
+| `name` | `string` | **Yes** | Name |
+| `description` | `string` | **Yes** | Description |
+| `image_url` | `string` | **Yes** | Image Url |
+| `members` | `int` | **Yes** | Roster size |
+| `active_members` | `int` | **Yes** | Members who flew on the servers |
+| `campaign_points` | `int | float` | **Yes** | Campaign Points |
+| `rating` | `float | None` | No | Combined competitive rating, null without it |
+| `rating_available` | `bool` | **Yes** | Rating Available |
+| `rank` | `int` | **Yes** | Place by campaign points |
+| `total` | `int` | **Yes** | Number of squadrons |
+| `roster` | `list[StatsSquadronMember]` | **Yes** | Roster |
+| `credits` | `list[StatsSquadronCredit]` | **Yes** | Credits |
+
+---
+
+### `StatsSquadronMember`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `ucid` | `string` | **Yes** | Ucid |
+| `name` | `string` | **Yes** | Name |
+| `sorties` | `int` | **Yes** | Sorties |
+| `playtime` | `int` | **Yes** | Playtime |
+| `kd` | `float | None` | No | Kills per death, null for a member who never flew |
+| `last_seen` | `string | None` | No | Last Seen |
+
+---
+
+### `StatsStandingCuts`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `top10` | `float | None` | No | Top10 |
+| `quarter` | `float | None` | No | Quarter |
+| `half` | `float | None` | No | Half |
+
+---
+
+### `StatsWeekday`
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| `dow` | `int` | **Yes** | ISO weekday, 1 = Monday to 7 = Sunday |
+| `seconds` | `int` | **Yes** | Flight seconds that fell on that weekday |
+| `sessions` | `int` | **Yes** | Sessions whose span touched that weekday |
+
+---
 
 ### `TopKill`
 
