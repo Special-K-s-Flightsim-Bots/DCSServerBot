@@ -82,18 +82,10 @@ from .models import (
     MissionBullseyesResponse,
     MissionDrawingsResponse,
     MissionUnitResponse,
-    EventEntry, RefuelingEntry,
-    StatsCommunity,
-    StatsActivity,
-    StatsHours,
-    StatsAircraft,
-    StatsLeaderboard,
-    StatsPilot,
-    StatsCarrierBoard,
-    StatsCarrierRecord,
-    StatsSquadron,
-    StatsSquadronDetail
+    EventEntry, RefuelingEntry
 )
+from .models import (StatsCommunity, StatsActivity, StatsHours, StatsAircraft, StatsLeaderboard, StatsPilot,
+                     StatsCarrierBoard, StatsCarrierRecord, StatsSquadron, StatsSquadronDetail)
 
 app: FastAPI | None = None
 
