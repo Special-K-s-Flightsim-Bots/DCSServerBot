@@ -1734,7 +1734,8 @@ pattern for a new surface — both machine surfaces above carry the verified key
 ## Site Statistics
 
 The figures the bot computes for its public site (`services/webservice/site_reads.py`), served to any other client: a community website, a dashboard.
-They are read from the `mv_site_*` views the userstats plugin refreshes every hour, so a figure can be up to one hour old.
+The community figures, the all-time leaderboard and the squadrons are read from the `mv_site_*` views the userstats plugin refreshes every hour, so they can be up to one hour old.
+A pilot's detail, a leaderboard over a bounded period and the carrier reads come from the tables themselves.
 
 - **Scope.** Without `server_name`, a route reads every server that has a recorded mission, configured or not: a renamed or retired server still counts.
   With `server_name` (a DCS server name or an instance name), it reads that server only.

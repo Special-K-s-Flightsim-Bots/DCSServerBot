@@ -772,7 +772,7 @@ class RestAPI(Plugin):
             tags=["Mission"]
         )
 
-        ## Site statistics routes: the figures the bot computes each hour for its public site, over all the
+        ## Site statistics routes: the figures the bot computes for its public site, over all the
         # servers or one of them. They carry pilot names and UCIDs, so they need at least an API key, even
         # on the loopback interface, unless the endpoint has its own security rule
         add_secured_api_route(
