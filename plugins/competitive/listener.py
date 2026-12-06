@@ -304,12 +304,14 @@ class CompetitiveListener(EventListener["Competitive"]):
     async def onMissionEvent(self, server: Server, data: dict) -> None:
         if data['eventName'] in ['S_EVENT_BIRTH', 'S_EVENT_PLAYER_ENTER_UNIT']:
             # we don't care about AI
-            if not data['initiator'].get('name'):
+            initiator = data.get('initiator') or {}
+            name = initiator.get('name')
+            if not name:
                 return
             config = self.get_config(server)
             if config.get('join_on', '').lower() == 'birth':
                 new_data = {
-                    'player_name': data['initiator']['name'],
+                    'player_name': name,
                     'match_id': GLOBAL_MATCH_ID
                 }
                 asyncio.create_task(self._addPlayerToMatch(server, new_data))

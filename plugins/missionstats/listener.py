@@ -202,9 +202,9 @@ class MissionStatisticsEventListener(EventListener["MissionStatistics"]):
 
         stats = self.mission_stats[data['server_name']]
         update = False
+        initiator = data.get('initiator') or {}
 
         if data['eventName'] == 'S_EVENT_BIRTH':
-            initiator = data['initiator']
             # set the real unit id in the player
             player_name = initiator.get('name')
             init_player = server.get_player(name=player_name) if player_name else None
@@ -236,7 +236,7 @@ class MissionStatisticsEventListener(EventListener["MissionStatistics"]):
             update = True
 
         elif data['eventName'] == 'S_EVENT_KILL':
-            killer = data['initiator']
+            killer = initiator
             victim = data.get('target')
             if killer and victim:
                 coalition: Coalition = self.COALITION[killer['coalition']]
@@ -255,7 +255,6 @@ class MissionStatisticsEventListener(EventListener["MissionStatistics"]):
                 update = True
 
         elif data['eventName'] in ['S_EVENT_UNIT_LOST', 'S_EVENT_PLAYER_LEAVE_UNIT']:
-            initiator = data['initiator']
             # no stats for Neutral
             coalition: Coalition = self.COALITION[initiator.get('coalition', 0)]
             if coalition == Coalition.NEUTRAL:
@@ -279,8 +278,8 @@ class MissionStatisticsEventListener(EventListener["MissionStatistics"]):
 
         elif data['eventName'] == 'S_EVENT_BASE_CAPTURED':
             # TODO: rewrite that code, so the initiator is not needed
-            win_coalition = self.COALITION[data['initiator']['coalition']]
-            lose_coalition = self.COALITION[(data['initiator']['coalition'] % 2) + 1]
+            win_coalition = self.COALITION[initiator['coalition']]
+            lose_coalition = self.COALITION[(initiator['coalition'] % 2) + 1]
             name = data.get('place', {}).get('name')
             # in the unlikely event that we do not have a name, return
             if not name:
@@ -317,7 +316,7 @@ class MissionStatisticsEventListener(EventListener["MissionStatistics"]):
                 asyncio.create_task(events_channel.send(message))
 
         elif data['eventName'] == 'S_EVENT_REFUELING':
-            player = server.get_player(name=data['initiator'].get('name'))
+            player = server.get_player(name=initiator.get('name'))
             if player and data.get('target'):
                 tanker = data['target']['unit_type']
                 async with self.apool.connection() as conn:
@@ -330,7 +329,7 @@ class MissionStatisticsEventListener(EventListener["MissionStatistics"]):
                     """, (server.mission_id, player.ucid, player.unit_type, tanker))
 
         elif data['eventName'] == 'S_EVENT_REFUELING_STOP':
-            player = server.get_player(name=data['initiator'].get('name'))
+            player = server.get_player(name=initiator.get('name'))
             if player and data.get('comment'):
                 comment = json.loads(data['comment'])
                 tanker = (data.get('target') or {}).get('unit_type')
@@ -354,7 +353,7 @@ class MissionStatisticsEventListener(EventListener["MissionStatistics"]):
                           server.mission_id, player.ucid, player.unit_type))
                 events_channel = self.bot.get_channel(server.channels.get(Channel.EVENTS, -1))
                 if events_channel and tanker:
-                    coalition = self.COALITION[data['initiator']['coalition']]
+                    coalition = self.COALITION[initiator['coalition']]
                     message = self.EVENT_TEXTS[coalition]['refueling'].format(
                         player.name, comment['lbs'], tanker
                     )

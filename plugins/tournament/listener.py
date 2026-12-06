@@ -260,7 +260,9 @@ class TournamentEventListener(EventListener["Tournament"]):
     @event(name="onMissionEvent")
     async def onMissionEvent(self, server: Server, data: dict) -> None:
         # ignore events with a blank initiator
-        if not data.get('initiator'):
+        initiator = data.get('initiator') or {}
+        name = initiator.get('name')
+        if not name:
             return
 
         if not self.round_started.get(server.name, False):
@@ -272,13 +274,12 @@ class TournamentEventListener(EventListener["Tournament"]):
                 reason = None
 
             if reason:
-                player = server.get_player(name=data['initiator']['name'])
+                player = server.get_player(name=name)
                 asyncio.create_task(self.disqualify(server, player, reason))
 
         if data['eventName'] == 'S_EVENT_BIRTH':
             tournament = self.tournaments[server.name]
-            initiator = data['initiator']
-            player = server.get_player(name=initiator.get('name'))
+            player = server.get_player(name=name)
             # ignore AI and multicrew members
             if not player or player.sub_slot != 0:
                 return
@@ -313,15 +314,15 @@ class TournamentEventListener(EventListener["Tournament"]):
                     asyncio.create_task(self.audit(server, f"Win-method {win_on} is not supported yet!"))
                 asyncio.create_task(server.sendPopupMessage(Coalition.ALL, '\n'.join(messages)))
             elif num_planes < tournament['num_players'] * 2:
-                player = server.get_player(name=initiator['name'])
+                player = server.get_player(name=name)
                 asyncio.create_task(player.sendPopupMessage(
                     _("The server will be unpaused, if all players have chosen their slots!")))
             else:
-                player = server.get_player(name=initiator['name'])
+                player = server.get_player(name=name)
                 await server.kick(player, "All seats are taken, you are not allowed to join anymore!")
 
         elif data['eventName'] == 'S_EVENT_SHOT':
-            initiator = server.get_player(name=data['initiator'].get('name'))
+            initiator = server.get_player(name=name)
             target = server.get_player(name=data.get('target', {}).get('name'))
             if initiator and target:
                 asyncio.create_task(self.inform_streamer(server, _("{} player {} shot an {} at {} player {}").format(
@@ -329,7 +330,7 @@ class TournamentEventListener(EventListener["Tournament"]):
                     target.coalition.value, target.display_name), coalition=initiator.coalition))
 
         elif data['eventName'] == 'S_EVENT_HIT':
-            initiator = server.get_player(name=data['initiator'].get('name'))
+            initiator = server.get_player(name=name)
             target = server.get_player(name=data['target'].get('name'))
             if initiator and target:
                 asyncio.create_task(self.inform_streamer(server, _("{} player {} hit {} player {}").format(
@@ -337,9 +338,7 @@ class TournamentEventListener(EventListener["Tournament"]):
                     target.display_name), coalition=initiator.coalition))
 
         elif data['eventName'] == 'S_EVENT_PLAYER_LEAVE_UNIT':
-            if not data['initiator']:
-                return
-            player = server.get_player(name=data['initiator'].get('name'))
+            player = server.get_player(name=name)
             if player:
                 coalition = player.coalition.value.title() if player.coalition else Coalition.NEUTRAL.value.title()
                 asyncio.create_task(self.inform_streamer(server, _("{} player {} is out!").format(
@@ -348,7 +347,7 @@ class TournamentEventListener(EventListener["Tournament"]):
         elif data['eventName'] in ['S_EVENT_UNIT_LOST']:
             config = self.get_config(server)
             pattern = config.get('remove_on_death')
-            initiator = server.get_player(name=data['initiator'].get('name'))
+            initiator = server.get_player(name=name)
             if initiator and pattern and re.search(pattern, initiator.unit_name):
                 self.log.debug(f"The unit {initiator.unit_name} will be removed from the match.")
                 match_id = await self.get_active_match(server)

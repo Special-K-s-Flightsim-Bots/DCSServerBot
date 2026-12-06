@@ -259,13 +259,14 @@ class GreenieBoardEventListener(EventListener["GreenieBoard"]):
 
     @event(name="onMissionEvent")
     async def onMissionEvent(self, server: Server, data: dict) -> None:
-        if 'initiator' not in data:
+        initiator = data.get('initiator') or {}
+        if not initiator:
             return
         config = self.plugin.get_config(server)
         # ignore SC / Moose.AIRBOSS events, if FunkMan is enabled
         if 'FunkMan' in config and config['FunkMan'].get('enabled', True):
             return
-        player: Player = server.get_player(name=data['initiator']['name']) if 'name' in data['initiator'] else None
+        player: Player = server.get_player(name=initiator['name']) if 'name' in initiator else None
         if player:
             update = False
             if 'Moose.AIRBOSS' in config:
