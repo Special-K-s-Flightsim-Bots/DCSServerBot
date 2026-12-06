@@ -177,6 +177,10 @@ class SRS(Plugin[SRSEventListener]):
                   coalition: Literal['blue', 'red', 'neutral'] | None = None,
                   frequency: float | None = None):
         ephemeral = utils.get_ephemeral(interaction)
+        if not frequency:
+            await interaction.response.send_message(_("You need to provide a frequency."), ephemeral=True)
+            return
+
         await interaction.response.defer(ephemeral=ephemeral)
         try:
             if player:
