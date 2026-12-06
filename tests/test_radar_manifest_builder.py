@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "Scripts" / "radar"))
+sys.path.insert(0, str(REPO / "services" / "radar" / "cli"))
 
 import make_manifest as mm  # noqa: E402
 from build_tiles import parse_beacons  # noqa: E402

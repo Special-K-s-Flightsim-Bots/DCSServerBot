@@ -290,10 +290,10 @@ def test_a_changed_terrain_makes_its_tiles_stale(tmp_path):
 
 
 def _build_tiles_module():
-    """Load Scripts/radar/build_tiles.py by path — it is a command, not an importable package."""
+    """Load services/radar/cli/build_tiles.py by path — it is a command, not an importable package."""
     import importlib.util
 
-    path = Path(__file__).resolve().parents[1] / "Scripts" / "radar" / "build_tiles.py"
+    path = Path(__file__).resolve().parents[1] / "services" / "radar" / "cli" / "build_tiles.py"
     spec = importlib.util.spec_from_file_location("radar_build_tiles_for_tests", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

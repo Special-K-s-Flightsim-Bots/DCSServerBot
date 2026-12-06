@@ -441,11 +441,11 @@ def test_the_frame_cut_carries_the_fog_sentence_and_no_forbidden_id():
 # ------------------------------------------------------------------------------- the drawn page
 #
 # The overlay is drawn by ``static/site-radar.js`` in the browser, so the pins below drive the real
-# page in headless Chromium over the harness at ``Scripts/radar/render_page.py`` — served over HTTP,
+# page in headless Chromium over the harness at ``services/radar/cli/render_page.py`` — served over HTTP,
 # so the page, its stream, ``/static`` and the baked tiles all answer — and read the markup the page
 # produced. A screenshot cannot be read by a test; the SVG it drew can.
 
-HARNESS = Path(__file__).resolve().parents[1] / "Scripts" / "radar" / "render_page.py"
+HARNESS = Path(__file__).resolve().parents[1] / "services" / "radar" / "cli" / "render_page.py"
 ABSENT = "\u2014"
 
 
@@ -467,7 +467,7 @@ def _drawn(tmp_path, cases):
 def _wire_track(**fields) -> dict:
     """One track in the form ``RadarService.track_payload`` sends it."""
     row = {"id": 1, "x": -120000, "z": 520000, "hdg": 48, "c": "#58a6ff",
-           "k": "air", "s": "blue", "n": "VIPER 11", "g": "Viper", "p": "Ghostrider"}
+           "k": "air", "cat": "air", "s": "blue", "n": "VIPER 11", "g": "Viper", "p": "Ghostrider"}
     row.update(fields)
     return row
 
@@ -702,7 +702,7 @@ def test_the_card_lists_ground_speed_and_vertical_speed(tmp_path):
 
 def test_the_label_never_prints_a_class_word(tmp_path):
     """``FixedWing`` under a fighter repeats what the symbol already says."""
-    row = _wire_track(id=6, cat="air", ty="", alt=8500, spd=0)
+    row = _wire_track(id=6, cat="air", ty="", alt=8500, spd=250)
     (drawn,), _tiles = _drawn(tmp_path, [{"frame": _drawn_frame(row)}])
     assert "FixedWing" not in drawn["svg"]
     assert "FL85" in drawn["svg"]

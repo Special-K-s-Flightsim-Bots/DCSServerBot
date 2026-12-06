@@ -8,6 +8,12 @@ that carries only its own configuration.
 
 from __future__ import annotations
 
+import asyncio
+import logging
+
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 
 from services.radar.service import RadarService
@@ -119,28 +125,22 @@ async def test_a_node_with_no_site_block_keeps_its_configured_behaviour(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_the_radar_bakes_with_no_config_file_at_all(tmp_path, monkeypatch):
-    """`services/radar.yaml` is optional: auto_bake defaults on, the tiles root to `<install>/radar`.
+async def test_the_radar_does_not_bake_with_no_config_file_at_all(tmp_path, monkeypatch, caplog):
+    """With no site file the gate answers ``None``: the reader runs, no bake is spent on a guess.
 
-    An install that copies the package and nothing else must still build its maps — the page has a
-    sentence for "the service is not running", so "it runs but silently does nothing" is the one
-    state that would leave a reader with no explanation and no tiles.
+    ``auto_bake`` defaults on, so the only thing holding the bake back is the unreadable site
+    block. The start line names the file, so an operator reads why the tiles were skipped.
     """
-    import asyncio
-    from pathlib import Path
-    from types import SimpleNamespace
-
-    seen: dict = {}
+    built: list = []
 
     class FakeRunner:
         def __init__(self, node, root, **kwargs):
-            seen["root"] = root
+            built.append(root)
 
         def jobs(self):
             return [SimpleNamespace(theatre="Kola")]
 
         async def ensure_all(self):
-            seen["ran"] = True
             return 1
 
     monkeypatch.setattr("services.radar.service.BakeRunner", FakeRunner)
@@ -150,10 +150,16 @@ async def test_the_radar_bakes_with_no_config_file_at_all(tmp_path, monkeypatch)
     subject.locals = {}
     subject._in_registry_cascade = True
 
-    await subject.start()
-    await asyncio.sleep(0.05)
-    try:
-        assert seen["root"] == Path(node.config_dir).parent / "radar"
-        assert seen.get("ran") is True, "the bake was never started"
-    finally:
-        await subject.stop()
+    with caplog.at_level(logging.INFO, logger="services.radar.service"):
+        await subject.start()
+        try:
+            assert subject._idle is False
+            assert subject.schedule.is_running() is True
+            assert subject._bake_task is None
+            await asyncio.sleep(0.05)
+            assert built == [], "a bake was started without a readable site block"
+        finally:
+            await subject.stop()
+
+    assert "there is no site file at" in caplog.text
+    assert str(Path(tmp_path).resolve() / "site.yaml") in caplog.text

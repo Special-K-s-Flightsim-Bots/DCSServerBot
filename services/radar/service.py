@@ -43,7 +43,7 @@ from services.radar.packs import PackSource
 from services.radar.projection import Projection, projection_for
 from services.radar.tracks import CLASS_WORDS, Track, TrackStore, Weapon
 from services.servicebus import ServiceBus
-from services.webservice.sites import page_offered
+from services.webservice.sites import page_offered, site_file
 from discord.ext import tasks
 
 if TYPE_CHECKING:
@@ -72,12 +72,17 @@ __all__ = [
     "instance_settings",
     "mission_theatre",
     "reader_key",
+    "site_gap",
     "telemetry_enabled",
     "telemetry_options",
     "type_names_of",
 ]
 
 log = logging.getLogger(__name__)
+
+#: The installation root, the parent of ``services``: ``node.config_dir`` is read against it when it
+#: arrives as a relative path.
+REPO = Path(__file__).resolve().parents[2]
 
 #: Seconds between two connection attempts, by attempt number. The last value repeats forever.
 BACKOFF = (1.0, 2.0, 5.0, 10.0, 30.0)
@@ -640,6 +645,18 @@ def _mark(track: Track) -> tuple:
 # The service
 
 
+def site_gap(config_dir) -> str:
+    """Why no site block could be read under *config_dir*: the file is absent, or unreadable.
+
+    The sentence names the file, so an operator reading the start line knows whether to create
+    ``config/site.yaml`` or whether theirs exists and is broken.
+    """
+    path = site_file(config_dir)
+    if not path.is_file():
+        return f"there is no site file at {path}"
+    return f"the site file at {path} could not be read"
+
+
 @ServiceRegistry.register(depends_on=[ServiceBus])
 class RadarService(Service):
     """Per-node reader lifecycle, per-instance store, single-flight pull, publish cache."""
@@ -665,6 +682,9 @@ class RadarService(Service):
         #: set when no site offers the radar page: the service keeps its registration but reads
         #: nothing, schedules nothing and bakes nothing.
         self._idle = False
+        #: the site gate's answer for this start: ``True`` a site offers the page, ``False`` none
+        #: does, ``None`` no site block is readable here. Only ``True`` ever spends a bake.
+        self._page_offered: bool | None = None
         #: the one-shot background bake of this start, kept so it is not garbage-collected
         self._bake_task: asyncio.Task | None = None
         #: True once the bake has been decided for this run (see ``_start_bake``)
@@ -674,17 +694,42 @@ class RadarService(Service):
 
     async def start(self, *args, **kwargs):
         await super().start()
-        if page_offered(self.node.config_dir, "radar") is False:
+        config_dir = self.config_root()
+        offered = self._page_offered = page_offered(config_dir, "radar")
+        if offered is False:
             self._idle = True
             log.info("Radar: no enabled site offers the radar page - the service stays idle. "
                      "Add 'radar' to a site's menu to turn the moving map on.")
             return
         self._report()
         utils.safe_start(self.schedule)
-        if self._settings().get("auto_bake", True):
-            log.info("Radar: service starting - tiles root %s, auto_bake on. No services/radar.yaml "
-                     "is required; every value has a default.", self.tiles_root())
-            self._start_bake()
+        if offered is None:
+            # no site block here: this node cannot know the page is wanted, and a bake is gigabytes
+            # of CPU spent on a guess. The reader still runs — a node that holds no site block is
+            # still the node that reads its own telemetry.
+            log.info("Radar: %s, so the radar tiles are not baked at this start; the reader still "
+                     "reads telemetry until a site block offers the page.", site_gap(config_dir))
+            return
+        log.info("Radar: an enabled site offers the radar page - the reader starts.")
+        if not self._settings().get("auto_bake", True):
+            log.info("Radar: auto_bake is off in radar.yaml - the tiles are not baked at this start.")
+            return
+        log.info("Radar: service starting - tiles root %s, auto_bake on. No services/radar.yaml "
+                 "is required; every value has a default.", self.tiles_root())
+        self._start_bake()
+
+    def config_root(self) -> Path:
+        """The bot's config directory as an absolute path: ``<install>/config``.
+
+        ``node.config_dir`` defaults to the relative string ``config``, and a relative path is
+        resolved against the process' working directory — the site file would then be looked for
+        wherever the bot happened to be started. A relative config dir is anchored at the
+        installation root instead.
+        """
+        declared = Path(self.node.config_dir or "config")
+        if not declared.is_absolute():
+            declared = REPO / declared
+        return declared.resolve()
 
     def _start_bake(self) -> None:
         """Kick the background bake once, unless it is already running or was decided."""
@@ -701,10 +746,10 @@ class RadarService(Service):
     def tiles_root(self) -> Path:
         """``<install>/<theatre_assets>`` — where the baked tiles are served from, absolute."""
         name = str(self._settings().get("theatre_assets") or "radar")
-        # `config_dir` can arrive relative ("config"), and a relative root is resolved against the
-        # process' working directory — a bake started from anywhere but the install would land its
-        # tiles where the page never looks.
-        return (Path(self.node.config_dir).parent / name).resolve()
+        # anchored at the config root, which is absolute even when `config_dir` arrived relative:
+        # a root resolved against the process' working directory would land the tiles where the
+        # page never looks
+        return (self.config_root().parent / name).resolve()
 
     async def _autobake(self) -> None:
         """Bake the tiles of every installed theatre this node has no tiles for; never raises.
@@ -781,7 +826,7 @@ class RadarService(Service):
         """One reconcile pass. Never raises: a raising task loop stops for good."""
         if getattr(self, "_idle", False):
             return
-        if self._settings().get("auto_bake", True):
+        if getattr(self, "_page_offered", None) is True and self._settings().get("auto_bake", True):
             # a service starts before the node has read its instances, so the bake is retried here
             self._start_bake()
         if not self._ticked:

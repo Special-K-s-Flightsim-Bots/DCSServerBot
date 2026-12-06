@@ -28,6 +28,7 @@ import pytest
 
 from core import Status
 from core.tacview.models import Frame, Header, ObjectUpdate
+from services.webservice.sites import page_offered
 from services.radar import service as radar_service
 from services.radar.service import (
     BACKOFF,
@@ -105,9 +106,10 @@ class _Session:
     async def header(self) -> Header:
         return self._owner.header
 
-    async def frames(self):
+    async def frame_texts(self):
+        """Yield each scripted frame as its offset and object lines, unparsed, like the client."""
         for frame in self._frames:
-            yield frame
+            yield frame.offset, acmi_lines(frame)
 
     async def close(self) -> None:
         self._owner.closed += 1
@@ -189,6 +191,16 @@ def deletion(object_id: int = 1, offset: float = 1.0) -> Frame:
     return Frame(offset=offset, updates=[ObjectUpdate(id=object_id, deleted=True)])
 
 
+def acmi_lines(frame: Frame) -> list[str]:
+    """One frame's updates as the object lines a telemetry stream carries: ``<hex id>,K=V,…``."""
+    lines: list[str] = []
+    for update in frame.updates:
+        head = f"{'-' if update.deleted else ''}{update.id:x}"
+        properties = ",".join(f"{key}={value}" for key, value in update.properties.items())
+        lines.append(f"{head},{properties}" if properties else head)
+    return lines
+
+
 def tacview_options(port: int | str = 42674, password: str = "", *,
                     telemetry: bool = True, module: bool = True) -> dict:
     return {"plugins": {"Tacview": {
@@ -259,7 +271,7 @@ def test_a_refused_connect_waits_the_backoff_instead_of_busy_looping():
 
 
 def test_one_warning_per_state_change_and_not_one_per_attempt(caplog):
-    """The first refusal warns; the retries it causes do not."""
+    """Five attempts, two state changes into the failing state, so two warnings and no more."""
     sleeps = SleepRecorder(limit=5)
     telemetry = FakeTelemetry([ConnectionError("refused")] * 3 + [[]] + [ConnectionError("refused")])
     reader = make_reader(client_factory=telemetry, sleep=sleeps)
@@ -268,11 +280,14 @@ def test_one_warning_per_state_change_and_not_one_per_attempt(caplog):
         with pytest.raises(_Stop):
             asyncio.run(reader.run())
 
-    warnings = [record for record in caplog.records if record.levelno == logging.WARNING]
-    assert len(warnings) == 2
-    assert "unreachable" in warnings[0].message
-    # the second one is the stream that ended after the successful connect, not another refusal
-    assert "stream ended" in warnings[1].message
+    warnings = [record.message for record in caplog.records
+                if record.levelno == logging.WARNING]
+    # attempt 1 refuses (unreachable), attempts 2 and 3 refuse again without a word, attempt 4
+    # connects and its empty stream ends at once (unreachable again), attempt 5 refuses without one
+    assert telemetry.opened == 5
+    assert reader.state == UNREACHABLE
+    assert len(warnings) == 2, f"one warning per state change, not one per attempt: {warnings}"
+    assert len(set(warnings)) == 2, "the second state change was named apart from the first"
 
 
 def test_a_recovered_reader_says_so_once(caplog):
@@ -284,9 +299,12 @@ def test_a_recovered_reader_says_so_once(caplog):
         with pytest.raises(_Stop):
             asyncio.run(reader.run())
 
-    live = [record.message for record in caplog.records
-            if record.levelno == logging.INFO and "telemetry live" in record.message]
-    assert len(live) == 1
+    records = [record for record in caplog.records if record.name == radar_service.__name__]
+    levels = [record.levelno for record in records]
+    # one refusal, then the connect that worked: the recovery is one INFO line, said once
+    assert telemetry.opened == 2
+    assert levels.count(logging.INFO) == 1, [record.message for record in records]
+    assert levels.index(logging.INFO) == levels.index(logging.WARNING) + 1
 
 
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
@@ -324,11 +342,25 @@ def test_a_deletion_is_never_sampled_away():
     """DCS sends nothing for a parked aircraft, so the line that removes one must always land."""
     reader = make_reader(settings=ReaderSettings(sample_hz=1))
 
-    assert reader._sampled_now(moving(offset=1.0)) is True
-    assert reader._sampled_now(moving(offset=1.4)) is False
-    assert reader._sampled_now(deletion(offset=1.5)) is True
-    assert reader._sampled_now(moving(offset=1.9)) is False
-    assert reader._sampled_now(moving(offset=2.6)) is True
+    assert reader._sampled_now(1.0, False) is True
+    assert reader._sampled_now(1.4, False) is False
+    assert reader._sampled_now(1.5, True) is True   # a deletion lands between two samples
+    assert reader._sampled_now(1.9, False) is False
+    assert reader._sampled_now(2.6, False) is True
+
+
+def test_a_sampled_stream_still_forgets_a_deleted_track():
+    """The same rule seen from the store: a frame the sampler wrote off cannot keep a track alive."""
+    telemetry = FakeTelemetry([[moving(1, offset=1.0), moving(1, offset=1.2, u=510000.0),
+                                deletion(1, offset=1.3), moving(1, offset=1.4, u=520000.0)]])
+    reader = make_reader(settings=ReaderSettings(sample_hz=1), client_factory=telemetry,
+                         sleep=SleepRecorder(limit=1))
+
+    with pytest.raises(_Stop):
+        asyncio.run(reader.run())
+
+    assert 1 not in reader.store.tracks, "the deletion reached the store with no sample due"
+    assert reader._sampled == 1.3, "the frames the sampler dropped are the ones after it"
 
 
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
@@ -347,18 +379,22 @@ def test_the_first_snapshot_is_a_keyframe_with_trails_then_a_delta():
     assert [track["id"] for track in first["u"]][0] == 1
     assert first["u"][0]["t"], "a keyframe carries the trail of every track"
     assert first["u"][0]["z"] == 500000 and first["u"][0]["x"] == -250000
+    assert first["a"] == [], "aerodromes travel on their own key, beside the tracks"
 
     unchanged = reader.snapshot()
     assert unchanged["k"] is False and unchanged["u"] == []
+    assert "a" not in unchanged, "a delta carries no aerodrome list it did not change"
 
     reader.store.apply(moving(1, offset=2.0, u=501000.0))
     moved = reader.snapshot()
     assert [track["id"] for track in moved["u"]] == [1]
     assert "t" not in moved["u"][0], "a delta carries no trail"
+    assert "a" not in moved
 
     reader.store.apply(deletion(1, offset=3.0))
     gone = reader.snapshot()
     assert gone["g"] == [1] and gone["u"] == []
+    assert "a" not in gone
 
 
 def test_a_new_epoch_forces_a_keyframe():
@@ -780,18 +816,19 @@ def test_a_state_change_warns_once_on_the_publishing_side(caplog):
     async def go():
         subject.snapshot = works
         clock.now += 1.0
-        await subject.frame_for(instance.server)
+        frames = [await subject.frame_for(instance.server)]
         subject.snapshot = broken
         for _ in range(3):
             clock.now += 1.0
-            await subject.frame_for(instance.server)
+            frames.append(await subject.frame_for(instance.server))
+        return frames
 
     with caplog.at_level(logging.WARNING, logger=radar_service.__name__):
-        asyncio.run(go())
+        frames = asyncio.run(go())
 
     warnings = [record for record in caplog.records if record.levelno == logging.WARNING]
-    assert len(warnings) == 1
-    assert "no answer from the node" in warnings[0].message
+    assert [frame.state for frame in frames] == [LIVE, STALE, STALE, STALE]
+    assert len(warnings) == 1, "the change to stale warns once, the ticks after it do not"
 
 
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
@@ -865,7 +902,7 @@ def test_the_settings_are_read_from_strings_and_clamped():
 
 def test_an_empty_frame_names_its_state():
     assert empty_payload(RADAR_OFF) == {"e": 0, "st": "radar off", "age": 0.0, "k": True,
-                                  "u": [], "g": [], "w": []}
+                                        "u": [], "g": [], "w": [], "a": []}
 
 
 SCHEMA_DIR = Path(__file__).resolve().parents[1] / "services" / "radar" / "schemas"
@@ -954,3 +991,195 @@ def test_the_sample_document_is_accepted_by_its_own_schema(config_dir):
 
     validate_against_schema(SAMPLE.read_text(encoding="utf-8"), [str(SERVICE_SCHEMA)],
                             path=config_dir / "services" / "radar.yaml")
+
+
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# 9. The start gate: the bake is spent only on a site that offers the page
+
+
+def write_site(directory, nav: str, enabled: bool = True) -> None:
+    """``site.yaml`` with one root site whose menu carries *nav*."""
+    body = f"sites:\n  root:\n    slug: ''\n    nav: [{nav}]\n"
+    if not enabled:
+        body += "    enabled: false\n"
+    (Path(directory) / "site.yaml").write_text(body, encoding="utf-8")
+
+
+def baking(monkeypatch) -> list:
+    """Replace ``BakeRunner`` with a double; returns the tiles roots it was handed."""
+    roots: list = []
+
+    class FakeRunner:
+        def __init__(self, node, root, **kwargs):
+            roots.append(root)
+
+        def jobs(self):
+            return []
+
+        def installs(self):
+            return [object()]
+
+        async def ensure_all(self):
+            return 0
+
+    monkeypatch.setattr(radar_service, "BakeRunner", FakeRunner)
+    return roots
+
+
+def start_service(tmp_path, *, config_dir=None, locals: dict | None = None, **kwargs):
+    """A service with one running instance, ready to be started in an ``asyncio.run`` body."""
+    instance = running("S1")
+    subject = make_service(tmp_path, {"S1": instance},
+                           locals=locals if locals is not None
+                           else {"DEFAULT": {"enabled": True}},
+                           telemetry=FakeTelemetry([[]]), sleep=SleepRecorder(), **kwargs)
+    if config_dir is not None:
+        subject.node.config_dir = str(config_dir)
+    subject._in_registry_cascade = True
+    return subject
+
+
+def test_a_site_that_does_not_offer_the_page_reads_nothing_and_bakes_nothing(tmp_path, caplog,
+                                                                            monkeypatch):
+    """The operator's report: no menu entry, no tiles, and no telemetry either."""
+    write_site(tmp_path, "overview, leaderboard")
+    roots = baking(monkeypatch)
+    subject = start_service(tmp_path)
+
+    async def go():
+        await subject.start()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        return subject._idle, subject.schedule.is_running(), dict(subject._readers)
+
+    with caplog.at_level(logging.INFO, logger=radar_service.__name__):
+        idle, scheduled, readers = asyncio.run(go())
+
+    assert idle is True
+    assert subject._page_offered is False
+    assert scheduled is False
+    assert readers == {}
+    assert roots == []
+    assert subject._bake_task is None
+    assert any("no enabled site offers the radar page" in record.message
+               for record in caplog.records)
+
+
+def test_no_site_file_reads_telemetry_and_bakes_nothing(tmp_path, caplog, monkeypatch):
+    """A cluster node that holds no site block still reads its own instances."""
+    roots = baking(monkeypatch)
+    subject = start_service(tmp_path)
+
+    async def go():
+        await subject.start()
+        for _ in range(4):
+            await asyncio.sleep(0)
+        # the reconcile retry must not bake on a guess either
+        await subject.tick()
+        started = subject._readers["S1"].running
+        await subject.stop()
+        return started
+
+    with caplog.at_level(logging.INFO, logger=radar_service.__name__):
+        started = asyncio.run(go())
+
+    assert subject._page_offered is None
+    assert subject._idle is False
+    assert started is True
+    assert subject._bake_task is None
+    assert roots == []
+    reasons = [record.message for record in caplog.records if "not baked" in record.message]
+    assert len(reasons) == 1, "the reason must be said once, in one line"
+    assert "there is no site file at" in reasons[0]
+    assert str(tmp_path / "site.yaml") in reasons[0]
+
+
+def test_an_unreadable_site_file_reads_telemetry_and_bakes_nothing(tmp_path, caplog, monkeypatch):
+    (tmp_path / "site.yaml").write_text("sites: [this is not a map\n  - either\n", encoding="utf-8")
+    roots = baking(monkeypatch)
+    subject = start_service(tmp_path)
+
+    async def go():
+        await subject.start()
+        for _ in range(4):
+            await asyncio.sleep(0)
+        started = subject._readers["S1"].running
+        await subject.stop()
+        return started
+
+    with caplog.at_level(logging.INFO, logger=radar_service.__name__):
+        started = asyncio.run(go())
+
+    assert subject._page_offered is None
+    assert started is True
+    assert roots == []
+    assert subject._bake_task is None
+    reasons = [record.message for record in caplog.records if "not baked" in record.message]
+    assert len(reasons) == 1
+    assert "could not be read" in reasons[0]
+
+
+def test_a_site_that_offers_the_page_bakes(tmp_path, monkeypatch):
+    write_site(tmp_path, "overview, radar")
+    roots = baking(monkeypatch)
+    subject = start_service(tmp_path)
+
+    async def go():
+        await subject.start()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        started = subject._bake_task is not None
+        await subject.stop()
+        return started
+
+    assert asyncio.run(go()) is True
+    assert subject._page_offered is True
+    assert roots and roots[0] == subject.tiles_root()
+
+
+def test_a_site_that_offers_the_page_does_not_bake_when_auto_bake_is_off(tmp_path, monkeypatch):
+    write_site(tmp_path, "overview, radar")
+    roots = baking(monkeypatch)
+    subject = start_service(tmp_path,
+                            locals={"DEFAULT": {"enabled": True, "auto_bake": False}})
+
+    async def go():
+        await subject.start()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        await subject.tick()
+        await subject.stop()
+
+    asyncio.run(go())
+
+    assert subject._page_offered is True
+    assert subject._bake_task is None
+    assert roots == []
+
+
+def test_a_relative_config_dir_finds_the_site_file_from_another_cwd(tmp_path, monkeypatch,
+                                                                   caplog):
+    """``node.config_dir`` defaults to ``config``: resolved against the CWD it finds nothing."""
+    install = tmp_path / "install"
+    (install / "config").mkdir(parents=True)
+    write_site(install / "config", "overview, radar")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.setattr(radar_service, "REPO", install)
+    roots = baking(monkeypatch)
+    subject = start_service(tmp_path, config_dir="config")
+
+    async def go():
+        await subject.start()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        await subject.stop()
+
+    with caplog.at_level(logging.INFO, logger=radar_service.__name__):
+        asyncio.run(go())
+
+    assert page_offered("config", "radar") is None, "the bare relative path misses the file"
+    assert subject.config_root() == (install / "config").resolve()
+    assert subject._page_offered is True
+    assert roots and roots[0] == subject.tiles_root()

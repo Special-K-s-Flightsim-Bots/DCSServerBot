@@ -8,7 +8,7 @@
   template: the client owns the overlay and redraws it on every frame.
 
   THE MAP ASSETS ARE BAKED, NOT FETCHED PER REQUEST: the base is a fixed-zoom quadtree the operator
-  builds offline (`Scripts/radar/build_tiles.py`); the overlay draws on top of it in screen space,
+  builds offline (`services/radar/cli/build_tiles.py`); the overlay draws on top of it in screen space,
   so symbols and type keep a constant size at any zoom. A site with no built tiles draws its own
   "map assets not built" sentence in the strip rather than an empty square.
 
