@@ -25,31 +25,31 @@ msgstr ""
 
 #: services/webservice/catalog.py:77
 msgid "per node"
-msgstr ""
+msgstr "на узел"
 
 #: services/webservice/catalog.py:78
 msgid "per instance"
-msgstr ""
+msgstr "на инстанс"
 
 #: services/webservice/catalog.py:79
 msgid "node + instance"
-msgstr ""
+msgstr "узел + инстанс"
 
 #: services/webservice/catalog.py:80
 msgid "always on"
-msgstr ""
+msgstr "всегда включён"
 
 #: services/webservice/catalog.py:88
 msgid "master node"
-msgstr ""
+msgstr "главный узел"
 
 #: services/webservice/catalog.py:89
 msgid "agent node"
-msgstr ""
+msgstr "узел-агент"
 
 #: services/webservice/catalog.py:90
 msgid "both nodes"
-msgstr ""
+msgstr "оба узла"
 
 #: services/webservice/catalog.py:98 services/webservice/pages/settings.py:140
 msgid "Plugin"
@@ -57,7 +57,7 @@ msgstr "Плагин"
 
 #: services/webservice/catalog.py:99 services/webservice/pages/settings.py:139
 msgid "Service"
-msgstr ""
+msgstr "Служба"
 
 #: services/webservice/catalog.py:100
 msgid "Extension"
@@ -66,7 +66,7 @@ msgstr "Расширение"
 #: services/webservice/catalog.py:111
 #, python-format
 msgid "held off by the %(plugin)s plugin: add it to opt_plugins"
-msgstr ""
+msgstr "удерживается плагином %(plugin)s: добавьте его в opt_plugins"
 
 #: services/webservice/configgen.py:148
 msgid "Switch"
@@ -267,15 +267,15 @@ msgstr ""
 
 #: services/webservice/i18n.py:594
 msgid "Checking…"
-msgstr ""
+msgstr "Проверка…"
 
 #: services/webservice/i18n.py:595
 msgid "Valid."
-msgstr ""
+msgstr "Действительно."
 
 #: services/webservice/i18n.py:596
 msgid "editing"
-msgstr ""
+msgstr "редактирование"
 
 #: services/webservice/pages/actions.py:781
 #: services/webservice/plugin_registry.py:67
@@ -675,21 +675,21 @@ msgstr "{label} — на {name} выполняется действие"
 
 #: services/webservice/pages/actions.py:701
 msgid "Everyone"
-msgstr ""
+msgstr "Все"
 
 #: services/webservice/pages/actions.py:702
 msgid "Red coalition"
-msgstr ""
+msgstr "Красная коалиция"
 
 #: services/webservice/pages/actions.py:703
 msgid "Blue coalition"
-msgstr ""
+msgstr "Синяя коалиция"
 
 #: services/webservice/pages/actions.py:708
 msgid ""
 "The choice is the audience: everyone on the server, or one side of the "
 "mission."
-msgstr ""
+msgstr "Выбор определяет аудиторию: все на сервере или одна сторона миссии."
 
 #: services/webservice/pages/actions.py:718
 #: services/webservice/pages/presets.py:1155
@@ -1174,7 +1174,7 @@ msgstr "сервер снова может быть запущен — этим 
 #: services/webservice/pages/actions.py:1017
 #: services/webservice/pages/actions.py:1451
 msgid "Chat"
-msgstr ""
+msgstr "Чат"
 
 #: services/webservice/pages/actions.py:1019
 #: services/webservice/pages/actions.py:1041
@@ -1185,7 +1185,7 @@ msgstr "Сообщение"
 
 #: services/webservice/pages/actions.py:1021
 msgid "Written into the game chat of the recipients you choose below."
-msgstr ""
+msgstr "Записывается в игровой чат выбранных ниже получателей."
 
 #: services/webservice/pages/actions.py:1025
 #: services/webservice/pages/actions.py:1047
@@ -1194,17 +1194,17 @@ msgstr "Кому отправить"
 
 #: services/webservice/pages/actions.py:1028
 msgid "Chat — a chat line in game, to the recipients you choose"
-msgstr ""
+msgstr "Чат — строка в игровом чате для выбранных получателей"
 
 #: services/webservice/pages/actions.py:1029
 #: services/webservice/pages/actions.py:1037
 #, python-brace-format
 msgid "Send a chat line on {server}"
-msgstr ""
+msgstr "Отправить строку чата на {server}"
 
 #: services/webservice/pages/actions.py:1030
 msgid "a chat line in game, addressed to the recipients you choose"
-msgstr ""
+msgstr "строка в игровом чате для выбранных получателей"
 
 #: services/webservice/pages/actions.py:1031
 #, python-brace-format
@@ -1213,6 +1213,8 @@ msgid ""
 "their game chat on {server} under your name, as if you had typed it "
 "there."
 msgstr ""
+"<b>Выбранные ниже получатели видят эту строку.</b> Она появляется в их "
+"игровом чате на {server} от вашего имени, как будто вы ввели её сами."
 
 #: services/webservice/pages/actions.py:1034
 #, python-brace-format
@@ -1220,34 +1222,36 @@ msgid ""
 "The line goes into the game chat of every player on {server}, or of the "
 "one side you choose below."
 msgstr ""
+"Строка попадает в игровой чат каждого игрока на {server} или одной "
+"выбранной ниже стороны."
 
 #: services/webservice/pages/actions.py:1036
 #: services/webservice/pages/actions.py:1463
 msgid "Send chat line"
-msgstr ""
+msgstr "Отправить строку чата"
 
 #: services/webservice/pages/actions.py:1039
 #: services/webservice/pages/actions.py:1466
 msgid "Popup"
-msgstr ""
+msgstr "Всплывающее окно"
 
 #: services/webservice/pages/actions.py:1043
 msgid "Arrives in a box of its own and closes by itself."
-msgstr ""
+msgstr "Появляется в отдельном окне и закрывается автоматически."
 
 #: services/webservice/pages/actions.py:1050
 msgid "Popup — a message box on every screen"
-msgstr ""
+msgstr "Всплывающее окно — сообщение на экране у всех"
 
 #: services/webservice/pages/actions.py:1051
 #: services/webservice/pages/actions.py:1059
 #, python-brace-format
 msgid "Send a popup to {server}"
-msgstr ""
+msgstr "Отправить всплывающее окно на {server}"
 
 #: services/webservice/pages/actions.py:1052
 msgid "a message box on every screen"
-msgstr ""
+msgstr "сообщение на экране у всех"
 
 #: services/webservice/pages/actions.py:1053
 #, python-brace-format
@@ -1256,18 +1260,21 @@ msgid ""
 "chosen below, every player on that side. It closes by itself after the "
 "server's configured message timeout."
 msgstr ""
+"<b>Каждый игрок на {server} видит это окно</b> — или, при выбранной ниже "
+"коалиции, каждый игрок этой стороны. Оно закрывается само по истечении "
+"настроенного на сервере времени ожидания."
 
 #: services/webservice/pages/actions.py:1056
 #, python-brace-format
 msgid ""
 "The box is addressed to everyone on {server}, or to the one side you "
 "choose below."
-msgstr ""
+msgstr "Окно адресовано всем на {server} или одной выбранной ниже стороне."
 
 #: services/webservice/pages/actions.py:1058
 #: services/webservice/pages/actions.py:1479
 msgid "Send popup"
-msgstr ""
+msgstr "Отправить окно"
 
 #: services/webservice/pages/actions.py:1085
 msgid "Delete"
@@ -1659,11 +1666,11 @@ msgstr "Забанить {player} — пустая длительность оз
 
 #: services/webservice/pages/actions.py:1454
 msgid "Sent to this player's game chat — only they read it."
-msgstr ""
+msgstr "Отправляется в игровой чат этого игрока — видит только он."
 
 #: services/webservice/pages/actions.py:1456
 msgid "Chat — a chat line only this player reads"
-msgstr ""
+msgstr "Чат — строка, которую видит только этот игрок"
 
 #: services/webservice/pages/actions.py:1457
 #: services/webservice/pages/actions.py:1464
@@ -1673,7 +1680,7 @@ msgstr "Отправить строку чата {player} на {server}"
 
 #: services/webservice/pages/actions.py:1458
 msgid "a chat line in game only they read"
-msgstr ""
+msgstr "строка в игровом чате, которую видит только он"
 
 #: services/webservice/pages/actions.py:1459
 #, python-brace-format
@@ -1681,6 +1688,8 @@ msgid ""
 "<b>Only {player} reads this line.</b> It is written in their own game "
 "chat under your name, as if you had typed it there."
 msgstr ""
+"<b>Эту строку видит только {player}.</b> Она записывается в его игровой "
+"чат от вашего имени, как будто вы ввели её сами."
 
 #: services/webservice/pages/actions.py:1461
 #, python-brace-format
@@ -1688,10 +1697,12 @@ msgid ""
 "The line is addressed to {player} alone: it goes into their game chat and"
 " nobody else on {server} sees it."
 msgstr ""
+"Строка адресована только {player}: она попадает в его игровой чат, и "
+"больше никто на {server} её не видит."
 
 #: services/webservice/pages/actions.py:1469
 msgid "A popup — only this player sees it."
-msgstr ""
+msgstr "Всплывающее окно — видит только этот игрок."
 
 #: services/webservice/pages/actions.py:1471
 msgid "Popup — a private message in game"
@@ -1704,7 +1715,7 @@ msgstr "Отправить всплывающее окно {player} на {server
 
 #: services/webservice/pages/actions.py:1473
 msgid "a private message only they see"
-msgstr ""
+msgstr "личное сообщение, которое видит только он"
 
 #: services/webservice/pages/actions.py:1474
 #, python-brace-format
@@ -1712,6 +1723,9 @@ msgid ""
 "<b>Only {player} sees this message.</b> It arrives in a box of its own "
 "and closes by itself after the server's configured message timeout."
 msgstr ""
+"<b>Это сообщение видит только {player}.</b> Оно появляется в отдельном "
+"окне и закрывается само по истечении настроенного на сервере времени "
+"ожидания."
 
 #: services/webservice/pages/actions.py:1477
 #, python-brace-format
@@ -1719,11 +1733,14 @@ msgid ""
 "The popup is addressed to {player} alone. It arrives in a box of its own,"
 " not as a line in their chat."
 msgstr ""
+"Окно адресовано только {player}. Оно появляется отдельно, а не строкой в "
+"чате."
 
 #: services/webservice/pages/actions.py:1480
 #, python-brace-format
 msgid "Send a popup to {player} on {server} — only they see it"
 msgstr ""
+"Отправить всплывающее окно игроку {player} на {server} — видит только он"
 
 #: services/webservice/pages/actions.py:1482
 msgid "Mute"
@@ -2686,7 +2703,7 @@ msgstr ""
 #: services/webservice/pages/node_settings.py:374
 #: services/webservice/pages/settings.py:348
 msgid "Configured"
-msgstr ""
+msgstr "Настроено"
 
 #: services/webservice/pages/node_settings.py:375
 #: services/webservice/pages/settings.py:349
@@ -4015,12 +4032,12 @@ msgstr ""
 #: services/webservice/pages/settings.py:138
 #: services/webservice/templates/settings_tiles.html:48
 msgid "Main"
-msgstr ""
+msgstr "Main"
 
 #: services/webservice/pages/settings.py:143
 #: services/webservice/templates/_settings_files.html:13
 msgid "Configuration files"
-msgstr ""
+msgstr "Файлы конфигурации"
 
 #: services/webservice/pages/settings.py:156
 msgid ""
@@ -4035,17 +4052,17 @@ msgstr ""
 #: services/webservice/pages/settings.py:177
 #, python-format
 msgid "Not valid YAML on line %(line)s, column %(column)s."
-msgstr ""
+msgstr "Недопустимый YAML в строке %(line)s, столбце %(column)s."
 
 #: services/webservice/pages/settings.py:178
 #, python-format
 msgid "Not valid against the schema — line %(line)s, in %(block)s."
-msgstr ""
+msgstr "Не соответствует схеме — строка %(line)s, в %(block)s."
 
 #: services/webservice/pages/settings.py:179
 #, python-format
 msgid "Not valid against the schema — in %(block)s."
-msgstr ""
+msgstr "Не соответствует схеме — в %(block)s."
 
 #: services/webservice/pages/settings.py:207
 msgid "Saved — this configuration applies on the next bot restart."
@@ -4127,12 +4144,17 @@ msgid ""
 "generated from the schema, but the file on disk has an error — correct it"
 " before saving."
 msgstr ""
+"Этот файл не проходит проверку по своей схеме. Форма всё равно создаётся "
+"по схеме, но в файле на диске есть ошибка — исправьте её перед "
+"сохранением."
 
 #: services/webservice/pages/settings.py:267
 msgid ""
 "No schema ships for this file, so its form cannot be generated — it is "
 "shown read-only."
 msgstr ""
+"Для этого файла нет схемы, поэтому форма не может быть создана — он "
+"показан только для чтения."
 
 #: services/webservice/pages/settings.py:285
 msgid "instance name"
@@ -4216,11 +4238,11 @@ msgstr "Плагины и службы"
 
 #: services/webservice/pages/settings.py:322
 msgid "Plugins"
-msgstr ""
+msgstr "Плагины"
 
 #: services/webservice/pages/settings.py:323
 msgid "Services"
-msgstr ""
+msgstr "Службы"
 
 #: services/webservice/pages/settings.py:329
 #, python-format
@@ -4228,12 +4250,16 @@ msgid ""
 "Load on the bot master node · the lists live in main.yaml › plugins and "
 "opt_plugins · %(on)s of %(total)s load today"
 msgstr ""
+"Загружать на главном узле бота · списки находятся в main.yaml › plugins "
+"и opt_plugins · сегодня загружается %(on)s из %(total)s"
 
 #: services/webservice/pages/settings.py:332
 msgid ""
 "Node-wide background workers · one file each in config/services/ · "
 "changes apply on the next bot restart"
 msgstr ""
+"Фоновые процессы всего узла · по одному файлу в config/services/ · "
+"изменения вступают в силу при следующем перезапуске бота"
 
 #: services/webservice/pages/settings.py:339
 msgid "Every optional plugin is enabled already — there is nothing left to add."
@@ -4241,19 +4267,19 @@ msgstr "Все необязательные плагины уже включен
 
 #: services/webservice/pages/settings.py:342
 msgid "runs on"
-msgstr ""
+msgstr "работает на"
 
 #: services/webservice/pages/settings.py:346
 msgid "Load on"
-msgstr ""
+msgstr "Загрузка вкл."
 
 #: services/webservice/pages/settings.py:347
 msgid "Load off"
-msgstr ""
+msgstr "Загрузка выкл."
 
 #: services/webservice/pages/settings.py:350
 msgid "Config"
-msgstr ""
+msgstr "Конфиг"
 
 #: services/webservice/pages/settings.py:354
 #, python-format
@@ -4261,6 +4287,8 @@ msgid ""
 "Held off by the %(plugin)s plugin — it is not in opt_plugins. Add it "
 "there to enable this service; nothing is moved."
 msgstr ""
+"Удерживается плагином %(plugin)s — его нет в opt_plugins. Добавьте его "
+"туда, чтобы включить эту службу; ничего не перемещается."
 
 #: services/webservice/pages/settings.py:357
 #, python-format
@@ -4268,10 +4296,14 @@ msgid ""
 "No config/services/%(name)s.yaml — the service has nothing to read and "
 "does not run."
 msgstr ""
+"Нет config/services/%(name)s.yaml — службе нечего читать, она не "
+"работает."
 
 #: services/webservice/pages/settings.py:360
 msgid "Saved — the service change applies on the next bot restart."
 msgstr ""
+"Сохранено — изменение службы вступит в силу при следующем перезапуске "
+"бота."
 
 #: services/webservice/pages/settings.py:371
 msgid ""
@@ -4295,6 +4327,8 @@ msgid ""
 "Service turned off — its config was moved to %(path)s. It applies on the "
 "next bot restart."
 msgstr ""
+"Служба отключена — её конфигурация перемещена в %(path)s. Вступит в силу "
+"при следующем перезапуске бота."
 
 #: services/webservice/pages/settings.py:379
 #, python-format
@@ -4302,20 +4336,25 @@ msgid ""
 "Service turned on — its config was moved back to %(path)s. It applies on "
 "the next bot restart."
 msgstr ""
+"Служба включена — её конфигурация возвращена в %(path)s. Вступит в силу "
+"при следующем перезапуске бота."
 
 #: services/webservice/pages/settings.py:380
 msgid "No change was made: this service has no config file to move."
-msgstr ""
+msgstr "Изменений нет: у этой службы нет файла конфигурации для перемещения."
 
 #: services/webservice/pages/settings.py:382
 msgid ""
 "Nothing was moved: this service is held off by its plugin dependency, not"
 " by a missing file. Add the plugin to opt_plugins instead."
 msgstr ""
+"Ничего не перемещено: эта служба удерживается из-за зависимости от "
+"плагина, а не из-за отсутствующего файла. Вместо этого добавьте плагин в "
+"opt_plugins."
 
 #: services/webservice/pages/settings.py:384
 msgid "No such service."
-msgstr ""
+msgstr "Такой службы нет."
 
 #: services/webservice/pages/settings.py:796
 msgid "defaults"
@@ -4331,6 +4370,9 @@ msgid ""
 "page produces, so the setting was left exactly as it was. Reload the page"
 " and remove it again from there."
 msgstr ""
+"Ничего не удалено: у этого удаления не было подтверждения, которое "
+"создаёт страница, поэтому параметр остался как был. Перезагрузите "
+"страницу и удалите его оттуда снова."
 
 #: services/webservice/readmodels/bans.py:55
 msgid "No bans are in place on the servers you manage."
@@ -6418,22 +6460,22 @@ msgstr "Превратить это значение в список значе�
 #: services/webservice/templates/_config_fields.html:149
 #: services/webservice/templates/_scope_fields.html:49
 msgid "Remove this setting from the file"
-msgstr ""
+msgstr "Удалить этот параметр из файла"
 
 #: services/webservice/templates/_config_fields.html:151
 #: services/webservice/templates/_scope_fields.html:51
 msgid "This removes the setting and its value from the file."
-msgstr ""
+msgstr "Это удалит параметр и его значение из файла."
 
 #: services/webservice/templates/_config_fields.html:179
 #: services/webservice/templates/_scope_fields.html:74
 msgid "Fields"
-msgstr ""
+msgstr "Поля"
 
 #: services/webservice/templates/_config_fields.html:179
 #: services/webservice/templates/_scope_fields.html:74
 msgid "Blocks"
-msgstr ""
+msgstr "Блоки"
 
 #: services/webservice/templates/_config_fields.html:215
 #: services/webservice/templates/_config_fields.html:233
@@ -6919,6 +6961,8 @@ msgid ""
 "Edit the file directly. Every change is checked against the bot's own "
 "schema, and a document that does not pass cannot be saved."
 msgstr ""
+"Редактируйте файл напрямую. Каждое изменение проверяется по схеме самого "
+"бота, и документ, не прошедший проверку, сохранить нельзя."
 
 #: services/webservice/templates/node_page.html:112
 #: services/webservice/templates/settings.html:128
@@ -7391,7 +7435,7 @@ msgstr "Красные"
 
 #: services/webservice/templates/server_detail.html:767
 msgid "QNH (QFF)"
-msgstr ""
+msgstr "QNH (QFF)"
 
 #: services/webservice/templates/server_detail.html:769
 msgid "Cloudbase"
@@ -9461,37 +9505,37 @@ msgstr "Забанить {player}"
 #: services/webservice/pages/player_detail.py
 #, python-brace-format
 msgid "%(ai)s AI · %(players)s players"
-msgstr ""
+msgstr "%(ai)s ИИ · %(players)s игроков"
 
 #: services/webservice/pages/player_detail.py
 #, python-brace-format
 msgid "%(ai)s AI · %(players)s players · %(own)s self"
-msgstr ""
+msgstr "%(ai)s ИИ · %(players)s игроков · %(own)s своих"
 
 #: services/webservice/pages/player_detail.py
 msgid "1 active ban"
-msgstr ""
+msgstr "1 активный бан"
 
 #: services/webservice/pages/player_detail.py
 msgid "1 watch entry"
-msgstr ""
+msgstr "1 запись наблюдения"
 
 #: services/webservice/pages/player_detail.py
 msgid "Active"
-msgstr ""
+msgstr "Активен"
 
 #: services/webservice/pages/player_detail.py
 #, python-brace-format
 msgid "Added %(at)s · no expiry"
-msgstr ""
+msgstr "Добавлено %(at)s · без срока"
 
 #: services/webservice/pages/player_detail.py
 msgid "Added by"
-msgstr ""
+msgstr "Добавил"
 
 #: services/webservice/pages/player_detail.py
 msgid "Aircraft"
-msgstr ""
+msgstr "Самолёт"
 
 #: services/webservice/pages/player_detail.py
 msgid "All time"
@@ -9499,59 +9543,59 @@ msgstr "За всё время"
 
 #: services/webservice/pages/player_detail.py
 msgid "Approved"
-msgstr ""
+msgstr "Одобрено"
 
 #: services/webservice/pages/player_detail.py
 msgid "Auto-Unbanned"
-msgstr ""
+msgstr "Автоматически разбанен"
 
 #: services/webservice/pages/player_detail.py
 msgid "Back to the players directory"
-msgstr ""
+msgstr "Назад к списку игроков"
 
 #: services/webservice/pages/player_detail.py
 msgid "Ban history"
-msgstr ""
+msgstr "История банов"
 
 #: services/webservice/pages/player_detail.py
 msgid "Banned by"
-msgstr ""
+msgstr "Забанил"
 
 #: services/webservice/pages/player_detail.py
 msgid "Bans, all time"
-msgstr ""
+msgstr "Баны за всё время"
 
 #: services/webservice/pages/player_detail.py
 msgid "Count"
-msgstr ""
+msgstr "Количество"
 
 #: services/webservice/pages/player_detail.py
 msgid "Crash / own fault"
-msgstr ""
+msgstr "Авария / своя вина"
 
 #: services/webservice/pages/player_detail.py
 msgid "Crashes (pilot dead)"
-msgstr ""
+msgstr "Аварии (пилот погиб)"
 
 #: services/webservice/pages/player_detail.py
 msgid "Current activity"
-msgstr ""
+msgstr "Текущая активность"
 
 #: services/webservice/pages/player_detail.py
 msgid "DCS name"
-msgstr ""
+msgstr "Имя в DCS"
 
 #: services/webservice/pages/player_detail.py
 msgid "Deaths"
-msgstr ""
+msgstr "Смерти"
 
 #: services/webservice/pages/player_detail.py
 msgid "Deaths by cause"
-msgstr ""
+msgstr "Смерти по причинам"
 
 #: services/webservice/pages/player_detail.py
 msgid "Discord ID"
-msgstr ""
+msgstr "Discord ID"
 
 #: services/webservice/pages/player_detail.py
 msgid "Ejections"
@@ -9559,51 +9603,53 @@ msgstr "Катапультирования"
 
 #: services/webservice/pages/player_detail.py
 msgid "Event"
-msgstr ""
+msgstr "Событие"
 
 #: services/webservice/pages/player_detail.py
 msgid "Every event where this player hit or killed someone on their OWN side (shot, hit, kill — grouped per event and minute)."
 msgstr ""
+"Все события, где этот игрок попал или убил своего (выстрел, попадание, "
+"убийство — с группировкой по событию и минуте)."
 
 #: services/webservice/pages/player_detail.py
 msgid "First seen"
-msgstr ""
+msgstr "Первое появление"
 
 #: services/webservice/pages/player_detail.py
 msgid "Flight performance"
-msgstr ""
+msgstr "Лётные показатели"
 
 #: services/webservice/pages/player_detail.py
 msgid "Forgiven"
-msgstr ""
+msgstr "Прощено"
 
 #: services/webservice/pages/player_detail.py
 msgid "Friendly fire and teamkills"
-msgstr ""
+msgstr "Огонь по своим и убийства союзников"
 
 #: services/webservice/pages/player_detail.py
 msgid "Ground units"
-msgstr ""
+msgstr "Наземная техника"
 
 #: services/webservice/pages/player_detail.py
 msgid "Helicopters"
-msgstr ""
+msgstr "Вертолёты"
 
 #: services/webservice/pages/player_detail.py
 msgid "IP hash"
-msgstr ""
+msgstr "Хеш IP"
 
 #: services/webservice/pages/player_detail.py
 msgid "Identity & link"
-msgstr ""
+msgstr "Личность и связь"
 
 #: services/webservice/pages/player_detail.py
 msgid "Infraction"
-msgstr ""
+msgstr "Нарушение"
 
 #: services/webservice/pages/player_detail.py
 msgid "Infractions"
-msgstr ""
+msgstr "Нарушения"
 
 #: services/webservice/pages/player_detail.py
 msgid "K/D"
@@ -9611,11 +9657,11 @@ msgstr "У/С"
 
 #: services/webservice/pages/player_detail.py
 msgid "Killed by AI"
-msgstr ""
+msgstr "Убит ИИ"
 
 #: services/webservice/pages/player_detail.py
 msgid "Killed by a player"
-msgstr ""
+msgstr "Убит игроком"
 
 #: services/webservice/pages/player_detail.py
 msgid "Kills"
@@ -9623,15 +9669,15 @@ msgstr "Убийства"
 
 #: services/webservice/pages/player_detail.py
 msgid "Kills by target type"
-msgstr ""
+msgstr "Убийства по типу цели"
 
 #: services/webservice/pages/player_detail.py
 msgid "LIVE"
-msgstr ""
+msgstr "В ЭФИРЕ"
 
 #: services/webservice/pages/player_detail.py
 msgid "Landing rate"
-msgstr ""
+msgstr "Скорость посадки"
 
 #: services/webservice/pages/player_detail.py
 msgid "Landings"
@@ -9640,46 +9686,56 @@ msgstr "Посадки"
 #: services/webservice/pages/player_detail.py
 msgid "Lifting one leaves the other untouched: lifting the ban keeps the watch entry, and removing the watch keeps the ban running until it expires."
 msgstr ""
+"Снятие одного не затрагивает другое: снятие бана сохраняет запись "
+"наблюдения, а удаление наблюдения оставляет бан в силе до истечения "
+"срока."
 
 #: services/webservice/pages/player_detail.py
 msgid "Moderation"
-msgstr ""
+msgstr "Модерация"
 
 #: services/webservice/pages/player_detail.py
 msgid "Module"
-msgstr ""
+msgstr "Модуль"
 
 #: services/webservice/pages/player_detail.py
 msgid "No"
-msgstr ""
+msgstr "Нет"
 
 #: services/webservice/pages/player_detail.py
 msgid "No Discord member is linked to this UCID. Linking happens in Discord, so this page states the fact and offers no control for it."
 msgstr ""
+"С этим UCID не связан ни один участник Discord. Связывание выполняется в "
+"Discord, поэтому страница лишь сообщает об этом и не даёт элементов "
+"управления."
 
 #: services/webservice/pages/player_detail.py
 msgid "No ban"
-msgstr ""
+msgstr "Банов нет"
 
 #: services/webservice/pages/player_detail.py
 msgid "No player on this installation carries this UCID. It may have been removed, or the link may be mistyped."
 msgstr ""
+"Ни один игрок на этой установке не имеет этого UCID. Возможно, он был "
+"удалён или ссылка введена с ошибкой."
 
 #: services/webservice/pages/player_detail.py
 msgid "No session has been recorded for this player, so there is nothing to chart."
 msgstr ""
+"Для этого игрока не записано ни одного сеанса, поэтому строить график не "
+"из чего."
 
 #: services/webservice/pages/player_detail.py
 msgid "No such player"
-msgstr ""
+msgstr "Нет такого игрока"
 
 #: services/webservice/pages/player_detail.py
 msgid "Not approved"
-msgstr ""
+msgstr "Не одобрено"
 
 #: services/webservice/pages/player_detail.py
 msgid "Not on a server right now."
-msgstr ""
+msgstr "Сейчас не на сервере."
 
 #: services/webservice/pages/player_detail.py
 msgid "Penalty points"
@@ -9691,19 +9747,19 @@ msgstr "Период"
 
 #: services/webservice/pages/player_detail.py
 msgid "Permanent · no expiry"
-msgstr ""
+msgstr "Навсегда · без срока"
 
 #: services/webservice/pages/player_detail.py
 msgid "Playtime per map"
-msgstr ""
+msgstr "Время по картам"
 
 #: services/webservice/pages/player_detail.py
 msgid "Playtime per module"
-msgstr ""
+msgstr "Время по модулям"
 
 #: services/webservice/pages/player_detail.py
 msgid "Playtime per server"
-msgstr ""
+msgstr "Время по серверам"
 
 #: services/webservice/pages/player_detail.py
 msgid "Points"
@@ -9711,11 +9767,11 @@ msgstr "Очки"
 
 #: services/webservice/pages/player_detail.py
 msgid "Points decay over time, so this total is today's value."
-msgstr ""
+msgstr "Очки со временем уменьшаются, поэтому эта сумма — значение на сегодня."
 
 #: services/webservice/pages/player_detail.py
 msgid "Presence"
-msgstr ""
+msgstr "Присутствие"
 
 #: services/webservice/pages/player_detail.py
 msgid "Radios"
@@ -9727,7 +9783,7 @@ msgstr ""
 
 #: services/webservice/pages/player_detail.py
 msgid "SAM sites"
-msgstr ""
+msgstr "Позиции ПВО"
 
 #: services/webservice/pages/player_detail.py
 msgid "Sessions"
@@ -9739,7 +9795,7 @@ msgstr "Корабли"
 
 #: services/webservice/pages/player_detail.py
 msgid "Side"
-msgstr ""
+msgstr "Сторона"
 
 #: services/webservice/pages/player_detail.py
 msgid "Statistics"
@@ -9751,44 +9807,44 @@ msgstr "Взлёты"
 
 #: services/webservice/pages/player_detail.py
 msgid "Teamkills"
-msgstr ""
+msgstr "Убийства союзников"
 
 #: services/webservice/pages/player_detail.py
 #, python-brace-format
 msgid "Temporary · expires %(until)s"
-msgstr ""
+msgstr "Временно · истекает %(until)s"
 
 #: services/webservice/pages/player_detail.py
 msgid "There are no bans logged for this player."
-msgstr ""
+msgstr "Для этого игрока баны не зарегистрированы."
 
 #: services/webservice/pages/player_detail.py
 msgid "There are no infractions of this player logged."
-msgstr ""
+msgstr "Для этого игрока нарушения не зарегистрированы."
 
 #: services/webservice/pages/player_detail.py
 msgid "This month"
-msgstr ""
+msgstr "Этот месяц"
 
 #: services/webservice/pages/player_detail.py
 msgid "This player has no penalty points."
-msgstr ""
+msgstr "У этого игрока нет штрафных баллов."
 
 #: services/webservice/pages/player_detail.py
 msgid "This quarter"
-msgstr ""
+msgstr "Этот квартал"
 
 #: services/webservice/pages/player_detail.py
 msgid "This year"
-msgstr ""
+msgstr "Этот год"
 
 #: services/webservice/pages/player_detail.py
 msgid "Time (UTC)"
-msgstr ""
+msgstr "Время (UTC)"
 
 #: services/webservice/pages/player_detail.py
 msgid "Timeframe"
-msgstr ""
+msgstr "Период"
 
 #: services/webservice/pages/player_detail.py
 msgid "Total"
@@ -9796,51 +9852,51 @@ msgstr "Всего"
 
 #: services/webservice/pages/player_detail.py
 msgid "Validated"
-msgstr ""
+msgstr "Подтверждено"
 
 #: services/webservice/pages/player_detail.py
 msgid "Watch"
-msgstr ""
+msgstr "Наблюдение"
 
 #: services/webservice/pages/player_detail.py
 msgid "and not on the watchlist · nothing is waiting here."
-msgstr ""
+msgstr "и нет в списке наблюдения · здесь ничего не ожидает."
 
 #: services/webservice/pages/player_detail.py
 msgid "last seen"
-msgstr ""
+msgstr "последний раз замечен"
 
 #: services/webservice/pages/player_detail.py
 msgid "linked to"
-msgstr ""
+msgstr "связан с"
 
 #: services/webservice/pages/player_detail.py
 msgid "most recent"
-msgstr ""
+msgstr "последнее"
 
 #: services/webservice/pages/player_detail.py
 msgid "no expiry"
-msgstr ""
+msgstr "без срока"
 
 #: services/webservice/pages/player_detail.py
 msgid "not linked to a Discord member"
-msgstr ""
+msgstr "не связан с участником Discord"
 
 #: services/webservice/pages/player_detail.py
 msgid "players only:"
-msgstr ""
+msgstr "только игроки:"
 
 #: services/webservice/pages/player_detail.py
 msgid "see the log"
-msgstr ""
+msgstr "см. журнал"
 
 #: services/webservice/pages/player_detail.py
 msgid "sessions"
-msgstr ""
+msgstr "сеансы"
 
 #: services/webservice/pages/player_detail.py
 msgid "the ban ends"
-msgstr ""
+msgstr "бан заканчивается"
 
 #: services/webservice/pages/statistics.py
 msgid "30 days"
@@ -11212,68 +11268,80 @@ msgid ""
 "of plugins for all the servers you just configured — you can change any "
 "of it, and nothing is written yet."
 msgstr ""
+"Выберите то, что подходит вашему серверу. Каждая галочка предзаполняет "
+"набор плагинов для всех только что настроенных серверов — всё можно "
+"изменить, ничего ещё не записано."
 
 #: services/webservice/setup/plugins.py
 msgid "Also install"
-msgstr ""
+msgstr "Также установить"
 
 #: services/webservice/setup/plugins.py
 msgid "Radio for {instance} — pick one"
-msgstr ""
+msgstr "Радио для {instance} — выберите одно"
 
 #: services/webservice/setup/plugins.py
 msgid "Both at once would fight over the same audio."
-msgstr ""
+msgstr "Оба сразу будут бороться за один и тот же звук."
 
 #: services/webservice/setup/plugins.py
 msgid "DCS-SRS"
-msgstr ""
+msgstr "DCS-SRS"
 
 #: services/webservice/setup/plugins.py
 msgid "Found at {path}. Each server gets its own SRS port, two apart, above the ports already in use."
 msgstr ""
+"Найдено в {path}. Каждый сервер получает свой порт SRS с шагом два выше "
+"уже занятых портов."
 
 #: services/webservice/setup/plugins.py
 msgid ""
 "Not found on this machine. Install it first, or add the path later in the console. Each server "
 "gets its own SRS port, two apart, above the ports already in use."
 msgstr ""
+"Не найдено на этой машине. Сначала установите его или добавьте путь "
+"позже в консоли. Каждый сервер получает свой порт SRS с шагом два выше "
+"уже занятых портов."
 
 #: services/webservice/setup/plugins.py
 msgid "DCS Voice Chat"
-msgstr ""
+msgstr "DCS Voice Chat"
 
 #: services/webservice/setup/plugins.py
 msgid ""
 "Built into DCS. Nothing to install; the bot just switches the server "
 "side on."
 msgstr ""
+"Встроено в DCS. Устанавливать ничего не нужно; бот лишь включает "
+"серверную часть."
 
 #: services/webservice/setup/plugins.py
 msgid "Tactical view"
-msgstr ""
+msgstr "Тактический вид"
 
 #: services/webservice/setup/plugins.py
 msgid "Tacview"
-msgstr ""
+msgstr "Tacview"
 
 #: services/webservice/setup/plugins.py
 msgid "Found at {path}. One recorded ACMI per flight."
-msgstr ""
+msgstr "Найдено в {path}. Один записанный ACMI на полёт."
 
 #: services/webservice/setup/plugins.py
 msgid "LotAtC"
-msgstr ""
+msgstr "LotAtC"
 
 #: services/webservice/setup/plugins.py
 msgid "Found at {path}."
-msgstr ""
+msgstr "Найдено в {path}."
 
 #: services/webservice/setup/plugins.py
 msgid ""
 "Not found on this machine. Install it first, or add the path later in "
 "the console."
 msgstr ""
+"Не найдено на этой машине. Сначала установите его или добавьте путь "
+"позже в консоли."
 
 #: services/webservice/setup/plugins.py
 msgid ""
@@ -11281,14 +11349,17 @@ msgid ""
 "and others. Every one of them has a form in the web admin console once "
 "the bot is running."
 msgstr ""
+"Есть гораздо больше расширений — GCI, погода, сохранение состояния, "
+"менеджер модов и другие. Когда бот запущен, у каждого из них есть форма "
+"в веб-консоли."
 
 #: services/webservice/setup/tour.py
 msgid "What do you run?"
-msgstr ""
+msgstr "Что вы запускаете?"
 
 #: services/webservice/setup/tour.py
 msgid "the extensions are merged into this file"
-msgstr ""
+msgstr "расширения объединяются в этот файл"
 
 #: services/webservice/setup/review.py
 msgid "{instance}: SRS was not found — no port allocated"
@@ -12983,27 +13054,32 @@ msgstr "Последняя проверка обновления DCS: {when}."
 
 #: services/webservice/pages/node_settings.py
 msgid "Enabling…"
-msgstr ""
+msgstr "Включение…"
 
 #: services/webservice/pages/node_settings.py
 msgid "Disabling…"
-msgstr ""
+msgstr "Отключение…"
 
 #: services/webservice/pages/node_settings.py
 msgid "This is running now — the switch unlocks when it is done"
-msgstr ""
+msgstr "Выполняется — переключатель разблокируется по завершении"
 
 #: services/webservice/pages/node_settings.py
 msgid "Turning %(name)s on — installing can take a few minutes. The switch stays locked until it is done and the result follows here."
 msgstr ""
+"Включение %(name)s — установка может занять несколько минут. "
+"Переключатель остаётся заблокированным до завершения, результат появится "
+"здесь."
 
 #: services/webservice/pages/node_settings.py
 msgid "Turning %(name)s off — the switch stays locked until it is done and the result follows here."
 msgstr ""
+"Отключение %(name)s — переключатель остаётся заблокированным до "
+"завершения, результат появится здесь."
 
 #: services/webservice/pages/node_settings.py
 msgid "%(name)s is already being switched — wait for it to finish. Nothing was started."
-msgstr ""
+msgstr "%(name)s уже переключается — дождитесь завершения. Ничего не запущено."
 
 # ---------------------------------------------------------------- the public fleet pages
 msgid "%(count)s credential line(s) withheld"
@@ -13649,6 +13725,9 @@ msgstr "Заход, который считается"
 
 msgid "A pilot is ranked from five passes on these servers; fewer than that is listed below the board, unranked, whatever the average. The average is the pilot's whole record on these servers."
 msgstr ""
+"Пилот попадает в зачёт с пяти посадок на этих серверах; при меньшем "
+"числе он стоит под таблицей, вне зачёта, независимо от среднего. Среднее "
+"- это вся история пилота на этих серверах."
 
 msgid "The server scope narrows every figure and the grid to that server."
 msgstr "Фильтр по серверу сужает все цифры и табло до этого сервера."
@@ -13746,10 +13825,10 @@ msgstr "Пятьдесят чистых"
 
 
 msgid "one column per trap"
-msgstr ""
+msgstr "по одной колонке на посадку"
 
 msgid "Trap %(number)s"
-msgstr ""
+msgstr "Посадка %(number)s"
 
 msgid "%(count)s pending"
 msgstr "%(count)s в ожидании"
@@ -13869,7 +13948,7 @@ msgid "Withdraw application"
 msgstr "Отозвать заявку"
 
 msgid "You are on this squadron's roster."
-msgstr ""
+msgstr "Вы в составе этой эскадрильи."
 
 msgid "You command this squadron as %(rank)s."
 msgstr "Ты командуешь этой эскадрильей как %(rank)s."
@@ -13968,7 +14047,7 @@ msgid "The roster, and the search box that adds players to it."
 msgstr "Список участников и поле поиска, которое добавляет в него игроков."
 
 msgid "No player is on this squadron's roster yet."
-msgstr ""
+msgstr "В составе этой эскадрильи пока нет игроков."
 
 msgid "Add a member"
 msgstr "Добавить участника"
@@ -13984,15 +14063,19 @@ msgstr "Удалить эскадрилью {name}?"
 
 msgid "The squadron, its roster and its applications are removed, and the bot log records the removal and your name."
 msgstr ""
+"Эскадрилья, её состав и заявки удаляются, а журнал бота фиксирует "
+"удаление и ваше имя."
 
 msgid "Delete the squadron"
 msgstr "Удалить эскадрилью"
 
 msgid "The deletion is refused unless this matches the squadron's name exactly."
 msgstr ""
+"Удаление будет отклонено, если это не совпадает с названием эскадрильи "
+"точно."
 
 msgid "Not done (that player is not on this squadron's roster)."
-msgstr ""
+msgstr "Не выполнено (этого игрока нет в составе этой эскадрильи)."
 
 
 msgid "That squadron was not found."
@@ -14000,7 +14083,7 @@ msgstr "Эта эскадрилья не найдена."
 
 
 msgid "Image"
-msgstr ""
+msgstr "Изображение"
 
 msgid "Remove this member from the roster"
 msgstr "Убрать этого участника из списка"
@@ -14009,13 +14092,15 @@ msgid "Remove {name} from the squadron?"
 msgstr "Убрать {name} из эскадрильи?"
 
 msgid "The player leaves the roster, and the bot log records the removal and your name."
-msgstr ""
+msgstr "Игрок покидает состав, а журнал бота фиксирует удаление и ваше имя."
 
 msgid "The removal is refused unless this matches the player's name exactly."
-msgstr ""
+msgstr "Удаление будет отклонено, если это не совпадает с именем игрока точно."
 
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""
+"Этот участник занимает должность {rank}. Удаление освобождает её, и в "
+"эскадрилье не будет {rank}, пока не назначат другого."
 
 
 #: services/webservice/pages/actions.py
@@ -14092,15 +14177,15 @@ msgstr "Перезапускается бот на %(node)s — его серв�
 
 #: services/webservice/pages/users.py:165:165
 msgid "%(count)s account(s)"
-msgstr ""
+msgstr "%(count)s аккаунт(ов)"
 
 #: services/webservice/pages/music.py:239
 msgid "%(free)s free of %(total)s"
-msgstr ""
+msgstr "%(free)s свободно из %(total)s"
 
 #: services/webservice/pages/server_detail.py:1421
 msgid "%(free)s free of %(total)s on node %(node)s"
-msgstr ""
+msgstr "%(free)s свободно из %(total)s на узле %(node)s"
 
 #: services/webservice/pages/users.py:263
 msgid ""
@@ -14108,15 +14193,21 @@ msgid ""
 "roles they hold, mapped in the bot's own configuration. This is that "
 "mapping, as the bot reads it."
 msgstr ""
+"Посетитель Discord здесь не является аккаунтом: его права определяются "
+"ролями, которые он имеет на сервере гильдии, и сопоставляются в "
+"конфигурации самого бота. Вот это сопоставление — так, как его читает "
+"бот."
 
 #: services/webservice/pages/users.py:191
 msgid ""
 "A new local account. It can sign in as soon as it is saved — no restart."
 msgstr ""
+"Новый локальный аккаунт. Он может войти сразу после сохранения — без "
+"перезапуска."
 
 #: services/webservice/pages/users.py:245:245
 msgid "A secret is stored. Paste a new one to replace it."
-msgstr ""
+msgstr "Секрет сохранён. Вставьте новый, чтобы заменить его."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -14124,6 +14215,9 @@ msgid ""
 "of its servers, and its member count is those pilots only. Rating reads — "
 "where the community runs no competitive ladder."
 msgstr ""
+"Эскадрилья есть на этом сайте, если хотя бы один её пилот летал на одном "
+"из этих серверов, и число участников - только эти пилоты. Рейтинг "
+"показывает —, если в сообществе нет соревновательной таблицы."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -14131,42 +14225,50 @@ msgid ""
 "of its servers, and its member count is those pilots only. The rating is the "
 "squadron's combined TrueSkill figure."
 msgstr ""
+"Эскадрилья есть на этом сайте, если хотя бы один её пилот летал на одном "
+"из этих серверов, и число участников - только эти пилоты. Рейтинг - "
+"общий показатель TrueSkill эскадрильи."
 
 #: services/webservice/pages/users.py:175:175
 msgid "Account"
-msgstr ""
+msgstr "Аккаунт"
 
 #: services/webservice/pages/users.py:273:273
 msgid "Account %(name)s deleted — in effect now, no restart."
-msgstr ""
+msgstr "Аккаунт %(name)s удалён — уже действует, перезапуск не нужен."
 
 #: services/webservice/pages/users.py:272:272
 msgid "Account %(name)s saved — in effect now, no restart."
-msgstr ""
+msgstr "Аккаунт %(name)s сохранён — уже действует, перезапуск не нужен."
 
 #: services/webservice/pages/users.py:1164
 msgid ""
 "Account %(name)s was written, but this process could not rebuild its "
 "identity layer; the next start applies it."
 msgstr ""
+"Аккаунт %(name)s записан, но этот процесс не смог перестроить свой слой "
+"идентичности; изменения применятся при следующем запуске."
 
 #: services/webservice/pages/users.py:122:122
 msgid "Accounts"
-msgstr ""
+msgstr "Аккаунты"
 
 #: services/webservice/pages/users.py:166:166
 msgid "Add account"
-msgstr ""
+msgstr "Добавить аккаунт"
 
 #: services/webservice/pages/users.py:168
 msgid ""
 "An account holding a cluster role sees every server. An account with only a "
 "scoped role sees the servers it is scoped to."
 msgstr ""
+"Аккаунт с ролью кластера видит все серверы. Аккаунт только с "
+"ограниченной ролью видит серверы, на которые распространяется его "
+"область."
 
 #: services/webservice/pages/users.py:204:204
 msgid "At least %(minimum)s characters. Only the hash is stored."
-msgstr ""
+msgstr "Не менее %(minimum)s символов. Сохраняется только хеш."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -14174,81 +14276,91 @@ msgid ""
 "The bot never needs the current password to control the server: leave this "
 "blank and the password stays as it is."
 msgstr ""
+"Меняет пароль, который игроки используют для входа; применяется после "
+"загрузки миссии. Боту никогда не нужен текущий пароль для управления "
+"сервером: оставьте поле пустым, и пароль останется прежним."
 
 #: services/webservice/pages/users.py:267:267
 msgid "Console role"
-msgstr ""
+msgstr "Роль консоли"
 
 #: services/webservice/pages/actions.py:4398
 msgid "Controls for {player}"
-msgstr ""
+msgstr "Управление для {player}"
 
 #: services/webservice/pages/users.py:232:232
 msgid "Copy"
-msgstr ""
+msgstr "Копировать"
 
 #: services/webservice/pages/users.py:182:182
 msgid "Delete %(name)s"
-msgstr ""
+msgstr "Удалить %(name)s"
 
 #: services/webservice/pages/users.py:219:219
 msgid "Delete this account"
-msgstr ""
+msgstr "Удалить этот аккаунт"
 
 #: services/webservice/pages/users.py:275
 msgid ""
 "Discord accepted these credentials — the application and its secret match."
-msgstr ""
+msgstr "Discord принял эти учётные данные — приложение и его секрет совпадают."
 
 #: services/webservice/pages/users.py:164:164
 msgid "Discord application"
-msgstr ""
+msgstr "Приложение Discord"
 
 #: services/webservice/pages/users.py:229
 msgid ""
 "Discord is a second door into this console. The roles a visitor holds in the "
 "guild decide what they may do; the mapping below is where."
 msgstr ""
+"Discord — вторая дверь в эту консоль. Что посетитель может делать, "
+"определяют его роли на сервере гильдии; сопоставление ниже задаётся "
+"именно там."
 
 #: services/webservice/pages/users.py:123:123
 msgid "Discord sign-in"
-msgstr ""
+msgstr "Вход через Discord"
 
 #: services/webservice/pages/users.py:274:274
 msgid "Discord sign-in saved — in effect now, no restart."
-msgstr ""
+msgstr "Вход через Discord сохранён — уже действует, перезапуск не нужен."
 
 #: services/webservice/pages/users.py:1240
 msgid ""
 "Discord sign-in was written, but this process could not rebuild its identity "
 "layer; the next start applies it."
 msgstr ""
+"Вход через Discord записан, но этот процесс не смог перестроить свой "
+"слой идентичности; изменения применятся при следующем запуске."
 
 #: services/webservice/pages/users.py:181:181
 msgid "Edit %(name)s"
-msgstr ""
+msgstr "Изменить %(name)s"
 
 #: services/webservice/templates/_missions_filter.html:13
 msgid "Filter missions"
-msgstr ""
+msgstr "Фильтр миссий"
 
 #: services/webservice/pages/users.py
 msgid ""
 "Filter: name or path contains %(query)s · %(shown)s of %(total)s missions"
-msgstr ""
+msgstr "Фильтр: имя или путь содержит %(query)s · %(shown)s из %(total)s миссий"
 
 #: services/webservice/pages/users.py:268:268
 msgid "Granted by"
-msgstr ""
+msgstr "Кем выдано"
 
 #: services/webservice/pages/users.py:202
 msgid ""
 "Leave both empty to keep the current password. Only the hash is stored."
 msgstr ""
+"Оставьте оба поля пустыми, чтобы сохранить текущий пароль. Сохраняется "
+"только хеш."
 
 #: services/webservice/pages/users.py:163:163
 msgid "Local accounts"
-msgstr ""
+msgstr "Локальные аккаунты"
 
 #: services/webservice/pages/users.py:211
 msgid ""
@@ -14256,120 +14368,143 @@ msgid ""
 "and see nothing. An account that holds Admin or DCS Admin sees everything "
 "regardless."
 msgstr ""
+"Нужно аккаунту без роли кластера: без области он может войти и ничего не "
+"увидеть. Аккаунт с ролью Admin или DCS Admin видит всё в любом случае."
 
 #: services/webservice/pages/users.py:188:188
 msgid "New account"
-msgstr ""
+msgstr "Новый аккаунт"
 
 #: services/webservice/pages/users.py:199:199
 msgid "New password"
-msgstr ""
+msgstr "Новый пароль"
 
 #: services/webservice/scheduler_plan.py:652
 msgid "New server password"
-msgstr ""
+msgstr "Новый пароль сервера"
 
 #: services/webservice/templates/server_detail.html:578
 #: services/webservice/templates/server_detail.html:804
 msgid "No mission matches the filter."
-msgstr ""
+msgstr "Ни одна миссия не соответствует фильтру."
 
 #: services/webservice/pages/users.py:246:246
 msgid "No secret is stored yet."
-msgstr ""
+msgstr "Секрет ещё не сохранён."
 
 #: services/webservice/pages/users.py:216
 msgid ""
 "No server declares a managed_by value yet, so there is nothing to scope an "
 "account to."
 msgstr ""
+"Пока ни один сервер не объявляет значение managed_by, поэтому "
+"ограничивать аккаунт не на что."
 
 #: services/webservice/pages/users.py:226
 msgid ""
 "Nobody signs in with Discord yet. Connect the application and the sign-in "
 "page grows a second button beside the name-and-password form."
 msgstr ""
+"Пока никто не входит через Discord. Подключите приложение, и на странице "
+"входа рядом с формой имени и пароля появится вторая кнопка."
 
 #: services/webservice/pages/users.py:298
 msgid ""
 "Nothing was saved: %(name)s holds no cluster role and no scope, so it could "
 "sign in and see nothing. Give it a scope, or a cluster role."
 msgstr ""
+"Ничего не сохранено: у %(name)s нет ни роли кластера, ни области, "
+"поэтому он мог бы войти и ничего не увидеть. Назначьте ему область или "
+"роль кластера."
 
 #: services/webservice/pages/users.py:301
 msgid ""
 "Nothing was saved: %(name)s is the last account holding Admin, and the "
 "console would be left without one."
 msgstr ""
+"Ничего не сохранено: %(name)s — последний аккаунт с ролью Admin, и "
+"консоль осталась бы без него."
 
 #: services/webservice/pages/users.py:294:294
 msgid "Nothing was saved: %(role)s is not a role this installation defines."
-msgstr ""
+msgstr "Ничего не сохранено: %(role)s — не роль, определённая в этой установке."
 
 #: services/webservice/pages/users.py:309
 msgid ""
 "Nothing was saved: Discord needs a client secret — paste it here once and it "
 "is kept in the secret store."
 msgstr ""
+"Ничего не сохранено: Discord требуется клиентский секрет — вставьте его "
+"здесь один раз, и он сохранится в хранилище секретов."
 
 #: services/webservice/pages/users.py:287:287
 msgid "Nothing was saved: a new account needs a password."
-msgstr ""
+msgstr "Ничего не сохранено: новому аккаунту нужен пароль."
 
 #: services/webservice/pages/users.py:286:286
 msgid "Nothing was saved: an account named %(name)s already exists."
-msgstr ""
+msgstr "Ничего не сохранено: аккаунт с именем %(name)s уже существует."
 
 #: services/webservice/pages/users.py:285:285
 msgid "Nothing was saved: an account needs a name."
-msgstr ""
+msgstr "Ничего не сохранено: аккаунту нужно имя."
 
 #: services/webservice/pages/users.py:296:296
 msgid "Nothing was saved: no server declares %(value)s in its managed_by."
 msgstr ""
+"Ничего не сохранено: ни один сервер не объявляет %(value)s в своём "
+"managed_by."
 
 #: services/webservice/pages/users.py:305
 msgid ""
 "Nothing was saved: the client id must be the numeric id of the Discord "
 "application."
 msgstr ""
+"Ничего не сохранено: client id должен быть числовым идентификатором "
+"приложения Discord."
 
 #: services/webservice/pages/users.py:290
 msgid ""
 "Nothing was saved: the password must be at least %(minimum)s characters."
 msgstr ""
+"Ничего не сохранено: пароль должен содержать не менее %(minimum)s "
+"символов."
 
 #: services/webservice/pages/users.py:292
 msgid ""
 "Nothing was saved: the password must be at most %(maximum)s characters."
 msgstr ""
+"Ничего не сохранено: пароль должен содержать не более %(maximum)s "
+"символов."
 
 #: services/webservice/pages/users.py:307
 msgid ""
 "Nothing was saved: the public base URL must be an absolute http:// or "
 "https:// address."
 msgstr ""
+"Ничего не сохранено: публичный базовый URL должен быть абсолютным "
+"адресом http:// или https://."
 
 #: services/webservice/pages/users.py:284:284
 msgid "Nothing was saved: the service configuration could not be read."
-msgstr ""
+msgstr "Ничего не сохранено: не удалось прочитать конфигурацию службы."
 
 #: services/webservice/pages/users.py:288:288
 msgid "Nothing was saved: the two passwords are not the same."
-msgstr ""
+msgstr "Ничего не сохранено: пароли не совпадают."
 
 #: services/webservice/pages/users.py:303:303
 msgid "Nothing was saved: there is no account named %(name)s."
-msgstr ""
+msgstr "Ничего не сохранено: аккаунта с именем %(name)s нет."
 
 #: services/webservice/pages/users.py:276:276
 msgid "Nothing was stored: Discord refused these credentials (%(reason)s)."
-msgstr ""
+msgstr "Ничего не сохранено: Discord отклонил эти учётные данные (%(reason)s)."
 
 #: services/webservice/pages/users.py:278
 msgid ""
 "Nothing was tested: fill in the client id and the client secret first."
-msgstr ""
+msgstr "Ничего не проверено: сначала заполните client id и клиентский секрет."
 
 #: services/webservice/pages/users.py:254
 msgid ""
@@ -14377,6 +14512,10 @@ msgid ""
 "between. It only takes effect while Discord is the only door — as long as a "
 "local account exists, the sign-in page is where the visitor chooses."
 msgstr ""
+"Если включено, при отказе в доступе посетитель сразу попадает в Discord, "
+"без промежуточной страницы входа. Это работает, только пока Discord — "
+"единственная дверь; если есть локальный аккаунт, выбор происходит на "
+"странице входа."
 
 #: services/webservice/pages/users.py:193
 msgid ""
@@ -14384,14 +14523,17 @@ msgid ""
 "no restart. A session that is already open stays signed in; its roles are "
 "read from the configuration again on its next request."
 msgstr ""
+"Один локальный аккаунт. Сохранение применяется к следующему запросу "
+"этого аккаунта — без перезапуска. Уже открытая сессия остаётся активной; "
+"её роли перечитываются из конфигурации при следующем запросе."
 
 #: services/webservice/pages/users.py:252:252
 msgid "Open Discord straight away"
-msgstr ""
+msgstr "Сразу открыть Discord"
 
 #: services/webservice/pages/dashboard.py:680
 msgid "Paged (MB)"
-msgstr ""
+msgstr "Выгружено (MB)"
 
 #: services/webservice/pages/users.py:234
 msgid ""
@@ -14400,45 +14542,52 @@ msgid ""
 "code builds it the same way — from the configuration, never from the "
 "request."
 msgstr ""
+"Вставьте это в точности как есть в список redirects OAuth2 приложения "
+"Discord. Здесь адрес строится из публичного базового URL на этой "
+"странице, и код строит его так же — из конфигурации, а не из запроса."
 
 #: services/webservice/pages/dashboard.py:678
 msgid "Ping (ms)"
-msgstr ""
+msgstr "Ping (ms)"
 
 #: services/webservice/pages/dashboard.py:679
 msgid "RAM (MB)"
-msgstr ""
+msgstr "RAM (MB)"
 
 #: services/webservice/pages/dashboard.py:681
 msgid "Read (KB/s)"
-msgstr ""
+msgstr "Чтение (KB/s)"
 
 #: services/webservice/pages/dashboard.py:684
 msgid "Recv (KB/s)"
-msgstr ""
+msgstr "Принято (KB/s)"
 
 #: services/webservice/pages/users.py
 msgid ""
 "Reordering is only offered on the full list — clear the filter to drag rows."
 msgstr ""
+"Изменение порядка доступно только в полном списке — сбросьте фильтр, "
+"чтобы перетаскивать строки."
 
 #: services/webservice/pages/users.py:200:200
 msgid "Repeat it"
-msgstr ""
+msgstr "Повторите"
 
 #: services/webservice/pages/users.py:176:176
 msgid "Roles"
-msgstr ""
+msgstr "Роли"
 
 #: services/webservice/pages/dashboard.py:683
 msgid "Sent (KB/s)"
-msgstr ""
+msgstr "Отправлено (KB/s)"
 
 #: services/webservice/pages/users.py:238
 msgid ""
 "Set the public base URL and this address follows: the code builds it as that "
 "origin plus /auth/discord/callback."
 msgstr ""
+"Задайте публичный базовый URL, и этот адрес последует за ним: код строит "
+"его как этот origin плюс /auth/discord/callback."
 
 #: services/webservice/readmodels/views.py:144
 msgid "Storage"
@@ -14449,6 +14598,8 @@ msgid ""
 "Stored in this installation's secret store, never written into the "
 "configuration file. Leave it empty to keep the secret that is stored."
 msgstr ""
+"Хранится в хранилище секретов этой установки и никогда не попадает в "
+"файл конфигурации. Оставьте пустым, чтобы сохранить текущий секрет."
 
 #: services/webservice/pages/users.py:249
 msgid ""
@@ -14456,27 +14607,36 @@ msgid ""
 "compared against it, so a reverse proxy has to forward the same scheme and "
 "host."
 msgstr ""
+"Адрес, по которому браузер обращается к этой консоли. С ним сравнивается "
+"redirect URI, поэтому обратный прокси должен передавать ту же схему и "
+"тот же хост."
 
 #: services/webservice/pages/users.py:266
 msgid ""
 "The bot or its Discord guild cannot be read right now, so this mapping "
 "cannot be shown."
 msgstr ""
+"Сейчас не удаётся прочитать бота или его гильдию Discord, поэтому это "
+"сопоставление показать нельзя."
 
 #: services/webservice/pages/users.py:197:197
 msgid "The name typed in the sign-in form. Renaming keeps the password."
-msgstr ""
+msgstr "Имя, вводимое в форме входа. При переименовании пароль сохраняется."
 
 #: services/webservice/pages/users.py:173
 msgid ""
 "The name-and-password door is switched off, so these accounts cannot sign "
 "in. Saving an account switches it on."
 msgstr ""
+"Вход по имени и паролю отключён, поэтому эти аккаунты не могут войти. "
+"Сохранение аккаунта включает его."
 
 #: services/webservice/pages/users.py:221
 msgid ""
 "The password goes with it. Sessions it has open end on their next request."
 msgstr ""
+"Пароль удаляется вместе с ним. Открытые сессии завершатся при следующем "
+"запросе."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -14484,47 +14644,61 @@ msgid ""
 "server. The rating is not server-scoped: it is one figure per pilot and "
 "reads the same on every server."
 msgstr ""
+"Фильтр сервера сужает число участников и кампанийные очки до этого "
+"сервера. Рейтинг не привязан к серверу: это один показатель на пилота, "
+"одинаковый везде."
 
 #: services/webservice/pages/users.py
 msgid ""
 "The squadrons that fly here, ranked by the campaign points their pilots have "
 "earned. Open one to see its roster."
 msgstr ""
+"Эскадрильи, которые летают здесь, по кампанийным очкам, заработанным их "
+"пилотами. Откройте одну, чтобы увидеть её состав."
 
 #: services/webservice/pages/users.py
 msgid ""
 "The watchlist pair lives here: it changes the player's record, not their "
 "session."
 msgstr ""
+"Пара кнопок списка наблюдения находится здесь: она меняет запись игрока, "
+"а не его сеанс."
 
 #: services/webservice/pages/users.py:207
 msgid ""
 "These are the role names this installation defines. Admin and DCS Admin see "
 "every server; which page a role opens is the Access page's matrix."
 msgstr ""
+"Это имена ролей, определённых в этой установке. Admin и DCS Admin видят "
+"все серверы; какие страницы открывает роль, задаёт матрица на странице "
+"Access."
 
 #: services/webservice/templates/server_detail.html:769
 msgid "This file is larger than the free space on this drive."
-msgstr ""
+msgstr "Этот файл больше свободного места на этом диске."
 
 #: services/webservice/pages/users.py:171
 msgid ""
 "This installation has no local account. Add one to sign in without Discord."
 msgstr ""
+"В этой установке нет локального аккаунта. Добавьте его, чтобы входить "
+"без Discord."
 
 #: services/webservice/pages/users.py:184
 msgid ""
 "This page could not read the service configuration, so it cannot show the "
 "accounts. Nothing here is saved."
 msgstr ""
+"Эта страница не смогла прочитать конфигурацию службы и поэтому не может "
+"показать аккаунты. Здесь ничего не сохраняется."
 
 #: services/webservice/pages/users.py:259:259
 msgid "Turn off Discord sign-in"
-msgstr ""
+msgstr "Отключить вход через Discord"
 
 #: services/webservice/pages/users.py:258:258
 msgid "Turn on Discord sign-in"
-msgstr ""
+msgstr "Включить вход через Discord"
 
 #: services/webservice/pages/users.py:112
 #: services/webservice/pages/users.py:113:112
@@ -14535,91 +14709,93 @@ msgstr "Управление пользователями"
 
 #: services/webservice/pages/users.py:260:260
 msgid "What a Discord member may do"
-msgstr ""
+msgstr "Что может делать участник Discord"
 
 #: services/webservice/pages/users.py:114:114
 msgid "Who may sign in to this website, and what each account may do."
-msgstr ""
+msgstr "Кто может входить на этот сайт и что может делать каждый аккаунт."
 
 #: services/webservice/pages/dashboard.py:682
 msgid "Write (KB/s)"
-msgstr ""
+msgstr "Запись (KB/s)"
 
 #: services/webservice/pages/access.py:244
 msgid "add, change and delete a local account, and set up Discord sign-in"
 msgstr ""
+"добавлять, изменять и удалять локальную учётную запись и настроить вход "
+"через Discord"
 
 #: services/webservice/pages/users.py:251:251
 msgid "auto start"
-msgstr ""
+msgstr "автозапуск"
 
 #: services/webservice/pages/users.py:240:240
 msgid "client id"
-msgstr ""
+msgstr "client id"
 
 #: services/webservice/pages/users.py:186:186
 msgid "cluster"
-msgstr ""
+msgstr "кластер"
 
 #: services/webservice/pages/users.py:223:223
 msgid "configured"
-msgstr ""
+msgstr "настроено"
 
 #: services/webservice/pages/users.py:189:189
 msgid "local"
-msgstr ""
+msgstr "локальный"
 
 #: services/webservice/pages/users.py:213:213
 msgid "managed_by of %(count)s server(s)"
-msgstr ""
+msgstr "managed_by у %(count)s сервер(ов)"
 
 #: services/webservice/pages/users.py:196:196
 msgid "name"
-msgstr ""
+msgstr "имя"
 
 #: services/webservice/templates/_missions_filter.html:16
 msgid "name or path"
-msgstr ""
+msgstr "имя или путь"
 
 #: services/webservice/pages/users.py:269:269
 msgid "no Discord role grants it"
-msgstr ""
+msgstr "ни одна роль Discord его не даёт"
 
 #: services/webservice/pages/users.py:214:214
 msgid "no server declares it right now"
-msgstr ""
+msgstr "сейчас ни один сервер его не объявляет"
 
 #: services/webservice/pages/users.py:224:224
 msgid "not configured"
-msgstr ""
+msgstr "не настроено"
 
 #: services/webservice/pages/users.py:247:247
 msgid "public base url"
-msgstr ""
+msgstr "публичный базовый URL"
 
 #: services/webservice/pages/users.py:231:231
 msgid "redirect uri"
-msgstr ""
+msgstr "redirect uri"
 
 #: services/webservice/pages/users.py:205:205
 msgid "roles"
-msgstr ""
+msgstr "роли"
 
 #: services/webservice/pages/users.py:209:209
 msgid "scope"
-msgstr ""
+msgstr "область"
 
 #: services/webservice/pages/access.py:243
 msgid "the local accounts and the Discord sign-in"
-msgstr ""
+msgstr "локальные учётные записи и вход через Discord"
 
 #: services/webservice/pages/users.py:270:270
 msgid "this role does not exist in the guild"
-msgstr ""
+msgstr "этой роли нет на сервере гильдии"
 
 #: services/webservice/pages/users.py:180:180
 msgid "—"
-msgstr ""
+msgstr "—"
 
 #: services/webservice/templates/site_replays_record.html:62
 msgid "Aircraft in this recording"
@@ -14722,130 +14898,133 @@ msgid "Back to the Tacview library"
 msgstr "Назад к библиотеке Tacview"
 
 msgid "%(count)s flying"
-msgstr ""
+msgstr "%(count)s в воздухе"
 
 msgid "AB"
-msgstr ""
+msgstr "AB"
 
 msgid "APP-6"
-msgstr ""
+msgstr "APP-6"
 
 msgid "Airbases"
-msgstr ""
+msgstr "Аэродромы"
 
 msgid "BE"
-msgstr ""
+msgstr "BE"
 
 msgid "Bullseye"
-msgstr ""
+msgstr "Bullseye"
 
 msgid "CL"
-msgstr ""
+msgstr "CL"
 
 msgid "CONNECTING"
-msgstr ""
+msgstr "ПОДКЛЮЧЕНИЕ"
 
 msgid "Chevron"
-msgstr ""
+msgstr "Шеврон"
 
 msgid "Coastlines &amp; labels"
-msgstr ""
+msgstr "Береговые линии и подписи"
 
 msgid "Cursor"
-msgstr ""
+msgstr "Курсор"
 
 msgid "Declutter"
-msgstr ""
+msgstr "Упростить"
 
 msgid "Display"
-msgstr ""
+msgstr "Отображение"
 
 msgid "FRIEND"
-msgstr ""
+msgstr "СВОЙ"
 
 msgid "Filter these flights"
-msgstr ""
+msgstr "Фильтровать эти вылеты"
 
 msgid "Fog of war"
-msgstr ""
+msgstr "Туман войны"
 
 msgid "Full"
-msgstr ""
+msgstr "Полно"
 
 msgid "HOSTILE"
-msgstr ""
+msgstr "ВРАГ"
 
 msgid "Labels"
-msgstr ""
+msgstr "Подписи"
 
 msgid "Layers"
-msgstr ""
+msgstr "Слои"
 
 msgid "Live map"
-msgstr ""
+msgstr "Живая карта"
 
 msgid "Base map tiles are being built - they appear here once ready"
 msgstr ""
+"Базовые плитки карты ещё строятся - они появятся здесь, как только будут "
+"готовы"
 
 msgid "No map assets for this theatre yet"
-msgstr ""
+msgstr "Для этого ТВД пока нет карт"
 
 msgid "The radar service is not running on this node, so no map tiles are being built"
 msgstr ""
+"Служба радара не запущена на этом узле, поэтому плитки карты не строятся"
 
 
 msgid "Mission time"
 msgstr "Время миссии"
 
 msgid "NEUTRAL"
-msgstr ""
+msgstr "НЕЙТРАЛЬНЫЙ"
 
 msgid "No flight of this recording matches that name."
-msgstr ""
+msgstr "Ни один вылет в этой записи не совпадает с этим именем."
 
 msgid "No server"
-msgstr ""
+msgstr "Нет сервера"
 
 msgid "Pan east"
-msgstr ""
+msgstr "Сдвиг на восток"
 
 msgid "Pan north"
-msgstr ""
+msgstr "Сдвиг на север"
 
 msgid "Pan south"
-msgstr ""
+msgstr "Сдвиг на юг"
 
 msgid "Pan west"
-msgstr ""
+msgstr "Сдвиг на запад"
 
 msgid "Radar"
-msgstr ""
+msgstr "Радар"
 
 msgid "Radar is not running"
-msgstr ""
+msgstr "Радар не запущен"
 
 msgid "Recentre"
-msgstr ""
+msgstr "Центрировать"
 
 
 msgid "Show only this pilot"
-msgstr ""
+msgstr "Показать только этого пилота"
 
 msgid "Symbols"
-msgstr ""
+msgstr "Символы"
 
 
 msgid "Zoom in"
-msgstr ""
+msgstr "Приблизить"
 
 msgid "Zoom out"
-msgstr ""
+msgstr "Отдалить"
 
 msgid "air"
-msgstr ""
+msgstr "Самолёт"
 
 msgid "rotary"
-msgstr ""
+msgstr "Вертолёт"
 
 msgid "Embedding"
 msgstr "Встраивание"
