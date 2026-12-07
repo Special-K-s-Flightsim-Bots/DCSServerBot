@@ -3883,7 +3883,7 @@ msgstr ""
 #: services/webservice/pages/settings.py:138
 #: services/webservice/templates/settings_tiles.html:48
 msgid "Main"
-msgstr "Ana"
+msgstr "Main"
 
 #: services/webservice/pages/settings.py:143
 #: services/webservice/templates/_settings_files.html:13
@@ -13591,27 +13591,33 @@ msgstr "Son DCS güncelleme kontrolü: {when}."
 
 #: services/webservice/pages/node_settings.py
 msgid "Enabling…"
-msgstr ""
+msgstr "Etkinleştiriliyor…"
 
 #: services/webservice/pages/node_settings.py
 msgid "Disabling…"
-msgstr ""
+msgstr "Devre dışı bırakılıyor…"
 
 #: services/webservice/pages/node_settings.py
 msgid "This is running now — the switch unlocks when it is done"
-msgstr ""
+msgstr "Şu anda çalışıyor — işlem bitince anahtar açılır"
 
 #: services/webservice/pages/node_settings.py
 msgid "Turning %(name)s on — installing can take a few minutes. The switch stays locked until it is done and the result follows here."
 msgstr ""
+"%(name)s etkinleştiriliyor — kurulum birkaç dakika sürebilir. Anahtar "
+"işlem bitene kadar kilitli kalır ve sonuç burada görünür."
 
 #: services/webservice/pages/node_settings.py
 msgid "Turning %(name)s off — the switch stays locked until it is done and the result follows here."
 msgstr ""
+"%(name)s devre dışı bırakılıyor — anahtar işlem bitene kadar kilitli "
+"kalır ve sonuç burada görünür."
 
 #: services/webservice/pages/node_settings.py
 msgid "%(name)s is already being switched — wait for it to finish. Nothing was started."
 msgstr ""
+"%(name)s zaten değiştiriliyor — bitmesini bekleyin. Hiçbir şey "
+"başlatılmadı."
 
 # ---------------------------------------------------------------- the public fleet pages
 msgid "%(count)s credential line(s) withheld"
@@ -14257,6 +14263,9 @@ msgstr "Sayılan geçiş"
 
 msgid "A pilot is ranked from five passes on these servers; fewer than that is listed below the board, unranked, whatever the average. The average is the pilot's whole record on these servers."
 msgstr ""
+"Bir pilot bu sunucularda beş inişten itibaren derecelendirilir; daha "
+"azıyla tablonun altında, derecelendirilmeden listelenir, ortalaması ne "
+"olursa olsun. Ortalama, pilotun bu sunuculardaki tüm kaydıdır."
 
 msgid "The server scope narrows every figure and the grid to that server."
 msgstr "Sunucu filtresi her sayıyı ve tabloyu o sunucuya daraltır."
@@ -14354,10 +14363,10 @@ msgstr "Temiz elli"
 
 
 msgid "one column per trap"
-msgstr ""
+msgstr "her iniş için bir sütun"
 
 msgid "Trap %(number)s"
-msgstr ""
+msgstr "Trap %(number)s"
 
 msgid "%(count)s pending"
 msgstr "%(count)s bekleyen"
@@ -14477,7 +14486,7 @@ msgid "Withdraw application"
 msgstr "Başvuruyu geri çek"
 
 msgid "You are on this squadron's roster."
-msgstr ""
+msgstr "Bu filonun listesindesiniz."
 
 msgid "You command this squadron as %(rank)s."
 msgstr "Bu filoyu %(rank)s olarak komuta ediyorsunuz."
@@ -14576,7 +14585,7 @@ msgid "The roster, and the search box that adds players to it."
 msgstr "Üye listesi ve ona oyuncu ekleyen arama kutusu."
 
 msgid "No player is on this squadron's roster yet."
-msgstr ""
+msgstr "Bu filonun kadrosunda henüz oyuncu yok."
 
 msgid "Add a member"
 msgstr "Üye ekle"
@@ -14592,15 +14601,17 @@ msgstr "{name} filosu silinsin mi?"
 
 msgid "The squadron, its roster and its applications are removed, and the bot log records the removal and your name."
 msgstr ""
+"Filo, kadrosu ve başvuruları kaldırılır; bot günlüğü kaldırmayı ve adını "
+"kaydeder."
 
 msgid "Delete the squadron"
 msgstr "Filoyu sil"
 
 msgid "The deletion is refused unless this matches the squadron's name exactly."
-msgstr ""
+msgstr "Bu, filonun adıyla tam olarak eşleşmezse silme reddedilir."
 
 msgid "Not done (that player is not on this squadron's roster)."
-msgstr ""
+msgstr "Yapılmadı (bu oyuncu bu filonun kadrosunda değil)."
 
 
 msgid "That squadron was not found."
@@ -14608,7 +14619,7 @@ msgstr "O filo bulunamadı."
 
 
 msgid "Image"
-msgstr ""
+msgstr "Görsel"
 
 msgid "Remove this member from the roster"
 msgstr "Bu üyeyi listeden çıkar"
@@ -14617,13 +14628,15 @@ msgid "Remove {name} from the squadron?"
 msgstr "{name} filodan çıkarılsın mı?"
 
 msgid "The player leaves the roster, and the bot log records the removal and your name."
-msgstr ""
+msgstr "Oyuncu kadrodan ayrılır; bot günlüğü kaldırmayı ve adını kaydeder."
 
 msgid "The removal is refused unless this matches the player's name exactly."
-msgstr ""
+msgstr "Bu, oyuncunun adıyla tam olarak eşleşmezse kaldırma reddedilir."
 
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""
+"Bu üye {rank} görevini yürütüyor. Kaldırma bu görevi boşaltır ve başka "
+"biri atanana kadar filoda {rank} olmaz."
 
 
 #: services/webservice/pages/actions.py
@@ -14700,15 +14713,15 @@ msgstr "%(node)s üzerindeki bot yeniden başlatılıyor — DCS sunucuları ça
 
 #: services/webservice/pages/users.py:165:165
 msgid "%(count)s account(s)"
-msgstr ""
+msgstr "%(count)s hesap"
 
 #: services/webservice/pages/music.py:239
 msgid "%(free)s free of %(total)s"
-msgstr ""
+msgstr "%(total)s alanın %(free)s kadarı boş"
 
 #: services/webservice/pages/server_detail.py:1421
 msgid "%(free)s free of %(total)s on node %(node)s"
-msgstr ""
+msgstr "%(node)s düğümünde %(total)s alanın %(free)s kadarı boş"
 
 #: services/webservice/pages/users.py:263
 msgid ""
@@ -14716,15 +14729,20 @@ msgid ""
 "roles they hold, mapped in the bot's own configuration. This is that "
 "mapping, as the bot reads it."
 msgstr ""
+"Bir Discord ziyaretçisi burada hesap değildir: yetkileri, Discord "
+"sunucusunda sahip olduğu ve botun kendi yapılandırmasında eşlenen "
+"rollerden gelir. Bu, botun okuduğu haliyle o eşlemedir."
 
 #: services/webservice/pages/users.py:191
 msgid ""
 "A new local account. It can sign in as soon as it is saved — no restart."
 msgstr ""
+"Yeni bir yerel hesap. Kaydedildiği anda oturum açabilir — yeniden "
+"başlatma gerekmez."
 
 #: services/webservice/pages/users.py:245:245
 msgid "A secret is stored. Paste a new one to replace it."
-msgstr ""
+msgstr "Bir gizli anahtar kayıtlı. Değiştirmek için yenisini yapıştırın."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -14732,6 +14750,9 @@ msgid ""
 "of its servers, and its member count is those pilots only. Rating reads — "
 "where the community runs no competitive ladder."
 msgstr ""
+"Bir filo, pilotlarından en az biri sunucularından birinde uçtuysa bu "
+"sitededir ve üye sayısı yalnızca o pilotlardır. Topluluk rekabetçi bir "
+"sıralama yürütmüyorsa puanlama — gösterir."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -14739,42 +14760,49 @@ msgid ""
 "of its servers, and its member count is those pilots only. The rating is the "
 "squadron's combined TrueSkill figure."
 msgstr ""
+"Bir filo, pilotlarından en az biri sunucularından birinde uçtuysa bu "
+"sitededir ve üye sayısı yalnızca o pilotlardır. Puanlama, filonun "
+"birleşik TrueSkill değeridir."
 
 #: services/webservice/pages/users.py:175:175
 msgid "Account"
-msgstr ""
+msgstr "Hesap"
 
 #: services/webservice/pages/users.py:273:273
 msgid "Account %(name)s deleted — in effect now, no restart."
-msgstr ""
+msgstr "Hesap %(name)s silindi — hemen geçerli, yeniden başlatma gerekmez."
 
 #: services/webservice/pages/users.py:272:272
 msgid "Account %(name)s saved — in effect now, no restart."
-msgstr ""
+msgstr "Hesap %(name)s kaydedildi — hemen geçerli, yeniden başlatma gerekmez."
 
 #: services/webservice/pages/users.py:1164
 msgid ""
 "Account %(name)s was written, but this process could not rebuild its "
 "identity layer; the next start applies it."
 msgstr ""
+"Hesap %(name)s yazıldı, ancak bu süreç kimlik katmanını yeniden "
+"oluşturamadı; bir sonraki başlatmada uygulanacak."
 
 #: services/webservice/pages/users.py:122:122
 msgid "Accounts"
-msgstr ""
+msgstr "Hesaplar"
 
 #: services/webservice/pages/users.py:166:166
 msgid "Add account"
-msgstr ""
+msgstr "Hesap ekle"
 
 #: services/webservice/pages/users.py:168
 msgid ""
 "An account holding a cluster role sees every server. An account with only a "
 "scoped role sees the servers it is scoped to."
 msgstr ""
+"Küme rolüne sahip bir hesap tüm sunucuları görür. Yalnızca kapsamlı bir "
+"rolü olan hesap ise yalnızca kapsamındaki sunucuları görür."
 
 #: services/webservice/pages/users.py:204:204
 msgid "At least %(minimum)s characters. Only the hash is stored."
-msgstr ""
+msgstr "En az %(minimum)s karakter. Yalnızca karma değeri saklanır."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -14782,81 +14810,95 @@ msgid ""
 "The bot never needs the current password to control the server: leave this "
 "blank and the password stays as it is."
 msgstr ""
+"Oyuncuların katılmak için kullandığı parolayı değiştirir, görev "
+"yüklendikten sonra uygulanır. Bot sunucuyu kontrol etmek için mevcut "
+"parolaya hiç ihtiyaç duymaz: boş bırakın, parola olduğu gibi kalır."
 
 #: services/webservice/pages/users.py:267:267
 msgid "Console role"
-msgstr ""
+msgstr "Konsol rolü"
 
 #: services/webservice/pages/actions.py:4398
 msgid "Controls for {player}"
-msgstr ""
+msgstr "{player} için kontroller"
 
 #: services/webservice/pages/users.py:232:232
 msgid "Copy"
-msgstr ""
+msgstr "Kopyala"
 
 #: services/webservice/pages/users.py:182:182
 msgid "Delete %(name)s"
-msgstr ""
+msgstr "%(name)s öğesini sil"
 
 #: services/webservice/pages/users.py:219:219
 msgid "Delete this account"
-msgstr ""
+msgstr "Bu hesabı sil"
 
 #: services/webservice/pages/users.py:275
 msgid ""
 "Discord accepted these credentials — the application and its secret match."
 msgstr ""
+"Discord bu kimlik bilgilerini kabul etti — uygulama ve gizli anahtarı "
+"eşleşiyor."
 
 #: services/webservice/pages/users.py:164:164
 msgid "Discord application"
-msgstr ""
+msgstr "Discord uygulaması"
 
 #: services/webservice/pages/users.py:229
 msgid ""
 "Discord is a second door into this console. The roles a visitor holds in the "
 "guild decide what they may do; the mapping below is where."
 msgstr ""
+"Discord bu konsola açılan ikinci kapıdır. Bir ziyaretçinin Discord "
+"sunucusunda sahip olduğu roller neler yapabileceğini belirler; aşağıdaki "
+"eşleme bunun tanımlandığı yerdir."
 
 #: services/webservice/pages/users.py:123:123
 msgid "Discord sign-in"
-msgstr ""
+msgstr "Discord ile oturum açma"
 
 #: services/webservice/pages/users.py:274:274
 msgid "Discord sign-in saved — in effect now, no restart."
 msgstr ""
+"Discord ile oturum açma kaydedildi — hemen geçerli, yeniden başlatma "
+"gerekmez."
 
 #: services/webservice/pages/users.py:1240
 msgid ""
 "Discord sign-in was written, but this process could not rebuild its identity "
 "layer; the next start applies it."
 msgstr ""
+"Discord ile oturum açma yazıldı, ancak bu süreç kimlik katmanını yeniden "
+"oluşturamadı; bir sonraki başlatmada uygulanacak."
 
 #: services/webservice/pages/users.py:181:181
 msgid "Edit %(name)s"
-msgstr ""
+msgstr "%(name)s öğesini düzenle"
 
 #: services/webservice/templates/_missions_filter.html:13
 msgid "Filter missions"
-msgstr ""
+msgstr "Görevleri filtrele"
 
 #: services/webservice/pages/users.py
 msgid ""
 "Filter: name or path contains %(query)s · %(shown)s of %(total)s missions"
-msgstr ""
+msgstr "Filtre: ad veya yol %(query)s içeriyor · %(total)s görevden %(shown)s"
 
 #: services/webservice/pages/users.py:268:268
 msgid "Granted by"
-msgstr ""
+msgstr "Veren"
 
 #: services/webservice/pages/users.py:202
 msgid ""
 "Leave both empty to keep the current password. Only the hash is stored."
 msgstr ""
+"Mevcut parolayı korumak için ikisini de boş bırakın. Yalnızca karma "
+"değeri saklanır."
 
 #: services/webservice/pages/users.py:163:163
 msgid "Local accounts"
-msgstr ""
+msgstr "Yerel hesaplar"
 
 #: services/webservice/pages/users.py:211
 msgid ""
@@ -14864,120 +14906,146 @@ msgid ""
 "and see nothing. An account that holds Admin or DCS Admin sees everything "
 "regardless."
 msgstr ""
+"Küme rolü olmayan bir hesap için gereklidir: kapsamı yoksa oturum "
+"açabilir ama hiçbir şey göremez. Admin veya DCS Admin rolüne sahip bir "
+"hesap ise her durumda her şeyi görür."
 
 #: services/webservice/pages/users.py:188:188
 msgid "New account"
-msgstr ""
+msgstr "Yeni hesap"
 
 #: services/webservice/pages/users.py:199:199
 msgid "New password"
-msgstr ""
+msgstr "Yeni parola"
 
 #: services/webservice/scheduler_plan.py:652
 msgid "New server password"
-msgstr ""
+msgstr "Yeni sunucu parolası"
 
 #: services/webservice/templates/server_detail.html:578
 #: services/webservice/templates/server_detail.html:804
 msgid "No mission matches the filter."
-msgstr ""
+msgstr "Filtreyle eşleşen görev yok."
 
 #: services/webservice/pages/users.py:246:246
 msgid "No secret is stored yet."
-msgstr ""
+msgstr "Henüz bir gizli anahtar kayıtlı değil."
 
 #: services/webservice/pages/users.py:216
 msgid ""
 "No server declares a managed_by value yet, so there is nothing to scope an "
 "account to."
 msgstr ""
+"Henüz hiçbir sunucu bir managed_by değeri bildirmiyor, bu yüzden hesabı "
+"kapsamlandıracak bir şey yok."
 
 #: services/webservice/pages/users.py:226
 msgid ""
 "Nobody signs in with Discord yet. Connect the application and the sign-in "
 "page grows a second button beside the name-and-password form."
 msgstr ""
+"Henüz kimse Discord ile oturum açmıyor. Uygulamayı bağlayın; oturum açma "
+"sayfası, ad ve parola formunun yanında ikinci bir düğme kazanır."
 
 #: services/webservice/pages/users.py:298
 msgid ""
 "Nothing was saved: %(name)s holds no cluster role and no scope, so it could "
 "sign in and see nothing. Give it a scope, or a cluster role."
 msgstr ""
+"Hiçbir şey kaydedilmedi: %(name)s hesabının ne küme rolü ne de kapsamı "
+"var; oturum açsa hiçbir şey göremezdi. Ona bir kapsam ya da küme rolü "
+"verin."
 
 #: services/webservice/pages/users.py:301
 msgid ""
 "Nothing was saved: %(name)s is the last account holding Admin, and the "
 "console would be left without one."
 msgstr ""
+"Hiçbir şey kaydedilmedi: %(name)s, Admin rolüne sahip son hesap; konsol "
+"bu durumda rolsüz kalırdı."
 
 #: services/webservice/pages/users.py:294:294
 msgid "Nothing was saved: %(role)s is not a role this installation defines."
 msgstr ""
+"Hiçbir şey kaydedilmedi: %(role)s bu kurulumun tanımladığı bir rol "
+"değil."
 
 #: services/webservice/pages/users.py:309
 msgid ""
 "Nothing was saved: Discord needs a client secret — paste it here once and it "
 "is kept in the secret store."
 msgstr ""
+"Hiçbir şey kaydedilmedi: Discord bir istemci gizli anahtarı gerektiriyor "
+"— buraya bir kez yapıştırın, gizli anahtar deposunda saklanır."
 
 #: services/webservice/pages/users.py:287:287
 msgid "Nothing was saved: a new account needs a password."
-msgstr ""
+msgstr "Hiçbir şey kaydedilmedi: yeni bir hesap parola gerektirir."
 
 #: services/webservice/pages/users.py:286:286
 msgid "Nothing was saved: an account named %(name)s already exists."
-msgstr ""
+msgstr "Hiçbir şey kaydedilmedi: %(name)s adlı bir hesap zaten var."
 
 #: services/webservice/pages/users.py:285:285
 msgid "Nothing was saved: an account needs a name."
-msgstr ""
+msgstr "Hiçbir şey kaydedilmedi: bir hesap ad gerektirir."
 
 #: services/webservice/pages/users.py:296:296
 msgid "Nothing was saved: no server declares %(value)s in its managed_by."
 msgstr ""
+"Hiçbir şey kaydedilmedi: hiçbir sunucu managed_by alanında %(value)s "
+"bildirmiyor."
 
 #: services/webservice/pages/users.py:305
 msgid ""
 "Nothing was saved: the client id must be the numeric id of the Discord "
 "application."
 msgstr ""
+"Hiçbir şey kaydedilmedi: istemci kimliği, Discord uygulamasının sayısal "
+"kimliği olmalıdır."
 
 #: services/webservice/pages/users.py:290
 msgid ""
 "Nothing was saved: the password must be at least %(minimum)s characters."
-msgstr ""
+msgstr "Hiçbir şey kaydedilmedi: parola en az %(minimum)s karakter olmalıdır."
 
 #: services/webservice/pages/users.py:292
 msgid ""
 "Nothing was saved: the password must be at most %(maximum)s characters."
-msgstr ""
+msgstr "Hiçbir şey kaydedilmedi: parola en fazla %(maximum)s karakter olabilir."
 
 #: services/webservice/pages/users.py:307
 msgid ""
 "Nothing was saved: the public base URL must be an absolute http:// or "
 "https:// address."
 msgstr ""
+"Hiçbir şey kaydedilmedi: genel temel URL mutlak bir http:// veya "
+"https:// adresi olmalıdır."
 
 #: services/webservice/pages/users.py:284:284
 msgid "Nothing was saved: the service configuration could not be read."
-msgstr ""
+msgstr "Hiçbir şey kaydedilmedi: servis yapılandırması okunamadı."
 
 #: services/webservice/pages/users.py:288:288
 msgid "Nothing was saved: the two passwords are not the same."
-msgstr ""
+msgstr "Hiçbir şey kaydedilmedi: iki parola aynı değil."
 
 #: services/webservice/pages/users.py:303:303
 msgid "Nothing was saved: there is no account named %(name)s."
-msgstr ""
+msgstr "Hiçbir şey kaydedilmedi: %(name)s adlı bir hesap yok."
 
 #: services/webservice/pages/users.py:276:276
 msgid "Nothing was stored: Discord refused these credentials (%(reason)s)."
 msgstr ""
+"Hiçbir şey kaydedilmedi: Discord bu kimlik bilgilerini reddetti "
+"(%(reason)s)."
 
 #: services/webservice/pages/users.py:278
 msgid ""
 "Nothing was tested: fill in the client id and the client secret first."
 msgstr ""
+"Hiçbir şey test edilmedi: önce istemci kimliğini ve istemci gizli "
+"anahtarını girin."
 
 #: services/webservice/pages/users.py:254
 msgid ""
@@ -14985,6 +15053,10 @@ msgid ""
 "between. It only takes effect while Discord is the only door — as long as a "
 "local account exists, the sign-in page is where the visitor chooses."
 msgstr ""
+"Açıkken, reddedilen bir sayfa ziyaretçiyi arada oturum açma sayfası "
+"olmadan doğrudan Discord'a gönderir. Yalnızca Discord tek kapı olduğu "
+"sürece geçerlidir — yerel bir hesap varsa seçim oturum açma sayfasında "
+"yapılır."
 
 #: services/webservice/pages/users.py:193
 msgid ""
@@ -14992,14 +15064,17 @@ msgid ""
 "no restart. A session that is already open stays signed in; its roles are "
 "read from the configuration again on its next request."
 msgstr ""
+"Tek bir yerel hesap. Kaydetme, bu hesabın bir sonraki isteğinde geçerli "
+"olur — yeniden başlatma gerekmez. Zaten açık bir oturum açık kalır; "
+"rolleri bir sonraki istekte yapılandırmadan yeniden okunur."
 
 #: services/webservice/pages/users.py:252:252
 msgid "Open Discord straight away"
-msgstr ""
+msgstr "Doğrudan Discord'u aç"
 
 #: services/webservice/pages/dashboard.py:680
 msgid "Paged (MB)"
-msgstr ""
+msgstr "Sayfalanmış (MB)"
 
 #: services/webservice/pages/users.py:234
 msgid ""
@@ -15008,45 +15083,52 @@ msgid ""
 "code builds it the same way — from the configuration, never from the "
 "request."
 msgstr ""
+"Bunu olduğu gibi Discord uygulamasının OAuth2 yönlendirmelerine "
+"yapıştırın. Burada, bu sayfadaki genel temel URL'den oluşturulur ve kod "
+"da aynı şekilde oluşturur — yapılandırmadan, asla istekten değil."
 
 #: services/webservice/pages/dashboard.py:678
 msgid "Ping (ms)"
-msgstr ""
+msgstr "Ping (ms)"
 
 #: services/webservice/pages/dashboard.py:679
 msgid "RAM (MB)"
-msgstr ""
+msgstr "RAM (MB)"
 
 #: services/webservice/pages/dashboard.py:681
 msgid "Read (KB/s)"
-msgstr ""
+msgstr "Okuma (KB/s)"
 
 #: services/webservice/pages/dashboard.py:684
 msgid "Recv (KB/s)"
-msgstr ""
+msgstr "Alınan (KB/s)"
 
 #: services/webservice/pages/users.py
 msgid ""
 "Reordering is only offered on the full list — clear the filter to drag rows."
 msgstr ""
+"Sıralama yalnızca tam listede sunulur — satırları sürüklemek için "
+"filtreyi temizleyin."
 
 #: services/webservice/pages/users.py:200:200
 msgid "Repeat it"
-msgstr ""
+msgstr "Tekrarlayın"
 
 #: services/webservice/pages/users.py:176:176
 msgid "Roles"
-msgstr ""
+msgstr "Roller"
 
 #: services/webservice/pages/dashboard.py:683
 msgid "Sent (KB/s)"
-msgstr ""
+msgstr "Gönderilen (KB/s)"
 
 #: services/webservice/pages/users.py:238
 msgid ""
 "Set the public base URL and this address follows: the code builds it as that "
 "origin plus /auth/discord/callback."
 msgstr ""
+"Genel temel URL'yi ayarlayın; bu adres onu izler: kod, onu bu origin "
+"artı /auth/discord/callback olarak oluşturur."
 
 #: services/webservice/readmodels/views.py:144
 msgid "Storage"
@@ -15057,6 +15139,8 @@ msgid ""
 "Stored in this installation's secret store, never written into the "
 "configuration file. Leave it empty to keep the secret that is stored."
 msgstr ""
+"Bu kurulumun gizli anahtar deposunda saklanır, yapılandırma dosyasına "
+"asla yazılmaz. Kayıtlı gizli anahtarı korumak için boş bırakın."
 
 #: services/webservice/pages/users.py:249
 msgid ""
@@ -15064,27 +15148,36 @@ msgid ""
 "compared against it, so a reverse proxy has to forward the same scheme and "
 "host."
 msgstr ""
+"Tarayıcının bu konsola ulaşmak için kullandığı adres. Yönlendirme URI'si "
+"bununla karşılaştırılır; bu yüzden ters vekil sunucu aynı şemayı ve ana "
+"bilgisayarı iletmelidir."
 
 #: services/webservice/pages/users.py:266
 msgid ""
 "The bot or its Discord guild cannot be read right now, so this mapping "
 "cannot be shown."
 msgstr ""
+"Bot ya da Discord sunucusu şu anda okunamıyor, bu yüzden bu eşleme "
+"gösterilemiyor."
 
 #: services/webservice/pages/users.py:197:197
 msgid "The name typed in the sign-in form. Renaming keeps the password."
-msgstr ""
+msgstr "Oturum açma formuna yazılan ad. Yeniden adlandırma parolayı korur."
 
 #: services/webservice/pages/users.py:173
 msgid ""
 "The name-and-password door is switched off, so these accounts cannot sign "
 "in. Saving an account switches it on."
 msgstr ""
+"Ad ve parola kapısı kapalı, bu yüzden bu hesaplar oturum açamaz. Bir "
+"hesabı kaydetmek kapıyı açar."
 
 #: services/webservice/pages/users.py:221
 msgid ""
 "The password goes with it. Sessions it has open end on their next request."
 msgstr ""
+"Parola da onunla birlikte silinir. Açık oturumlar bir sonraki "
+"isteklerinde sona erer."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -15092,47 +15185,61 @@ msgid ""
 "server. The rating is not server-scoped: it is one figure per pilot and "
 "reads the same on every server."
 msgstr ""
+"Sunucu filtresi üye sayısını ve kampanya puanlarını o sunucuya daraltır. "
+"Puanlama sunucuya bağlı değildir: pilot başına tek bir değerdir ve her "
+"sunucuda aynıdır."
 
 #: services/webservice/pages/users.py
 msgid ""
 "The squadrons that fly here, ranked by the campaign points their pilots have "
 "earned. Open one to see its roster."
 msgstr ""
+"Burada uçan filolar, pilotlarının kazandığı kampanya puanlarına göre "
+"sıralanır. Listesini görmek için birini açın."
 
 #: services/webservice/pages/users.py
 msgid ""
 "The watchlist pair lives here: it changes the player's record, not their "
 "session."
 msgstr ""
+"İzleme listesi çifti burada: oyuncunun kaydını değiştirir, oturumunu "
+"değil."
 
 #: services/webservice/pages/users.py:207
 msgid ""
 "These are the role names this installation defines. Admin and DCS Admin see "
 "every server; which page a role opens is the Access page's matrix."
 msgstr ""
+"Bunlar bu kurulumun tanımladığı rol adlarıdır. Admin ve DCS Admin tüm "
+"sunucuları görür; bir rolün hangi sayfayı açtığını Access sayfasındaki "
+"matris belirler."
 
 #: services/webservice/templates/server_detail.html:769
 msgid "This file is larger than the free space on this drive."
-msgstr ""
+msgstr "Bu dosya bu sürücüdeki boş alandan daha büyük."
 
 #: services/webservice/pages/users.py:171
 msgid ""
 "This installation has no local account. Add one to sign in without Discord."
 msgstr ""
+"Bu kurulumda yerel hesap yok. Discord olmadan oturum açmak için bir tane "
+"ekleyin."
 
 #: services/webservice/pages/users.py:184
 msgid ""
 "This page could not read the service configuration, so it cannot show the "
 "accounts. Nothing here is saved."
 msgstr ""
+"Bu sayfa servis yapılandırmasını okuyamadı, bu yüzden hesapları "
+"gösteremiyor. Burada hiçbir şey kaydedilmez."
 
 #: services/webservice/pages/users.py:259:259
 msgid "Turn off Discord sign-in"
-msgstr ""
+msgstr "Discord ile oturum açmayı kapat"
 
 #: services/webservice/pages/users.py:258:258
 msgid "Turn on Discord sign-in"
-msgstr ""
+msgstr "Discord ile oturum açmayı aç"
 
 #: services/webservice/pages/users.py:112
 #: services/webservice/pages/users.py:113:112
@@ -15143,91 +15250,95 @@ msgstr "Kullanıcı yönetimi"
 
 #: services/webservice/pages/users.py:260:260
 msgid "What a Discord member may do"
-msgstr ""
+msgstr "Bir Discord üyesinin yapabilecekleri"
 
 #: services/webservice/pages/users.py:114:114
 msgid "Who may sign in to this website, and what each account may do."
 msgstr ""
+"Bu web sitesine kimlerin oturum açabileceği ve her hesabın neler "
+"yapabileceği."
 
 #: services/webservice/pages/dashboard.py:682
 msgid "Write (KB/s)"
-msgstr ""
+msgstr "Yazma (KB/s)"
 
 #: services/webservice/pages/access.py:244
 msgid "add, change and delete a local account, and set up Discord sign-in"
 msgstr ""
+"yerel bir hesap ekleme, değiştirme ve silme ile Discord oturum açmayı "
+"ayarlama"
 
 #: services/webservice/pages/users.py:251:251
 msgid "auto start"
-msgstr ""
+msgstr "otomatik başlat"
 
 #: services/webservice/pages/users.py:240:240
 msgid "client id"
-msgstr ""
+msgstr "istemci kimliği"
 
 #: services/webservice/pages/users.py:186:186
 msgid "cluster"
-msgstr ""
+msgstr "küme"
 
 #: services/webservice/pages/users.py:223:223
 msgid "configured"
-msgstr ""
+msgstr "yapılandırıldı"
 
 #: services/webservice/pages/users.py:189:189
 msgid "local"
-msgstr ""
+msgstr "yerel"
 
 #: services/webservice/pages/users.py:213:213
 msgid "managed_by of %(count)s server(s)"
-msgstr ""
+msgstr "%(count)s sunucunun managed_by değeri"
 
 #: services/webservice/pages/users.py:196:196
 msgid "name"
-msgstr ""
+msgstr "ad"
 
 #: services/webservice/templates/_missions_filter.html:16
 msgid "name or path"
-msgstr ""
+msgstr "ad veya yol"
 
 #: services/webservice/pages/users.py:269:269
 msgid "no Discord role grants it"
-msgstr ""
+msgstr "hiçbir Discord rolü bunu vermiyor"
 
 #: services/webservice/pages/users.py:214:214
 msgid "no server declares it right now"
-msgstr ""
+msgstr "şu anda hiçbir sunucu bunu bildirmiyor"
 
 #: services/webservice/pages/users.py:224:224
 msgid "not configured"
-msgstr ""
+msgstr "yapılandırılmadı"
 
 #: services/webservice/pages/users.py:247:247
 msgid "public base url"
-msgstr ""
+msgstr "genel temel URL"
 
 #: services/webservice/pages/users.py:231:231
 msgid "redirect uri"
-msgstr ""
+msgstr "yönlendirme URI'si"
 
 #: services/webservice/pages/users.py:205:205
 msgid "roles"
-msgstr ""
+msgstr "roller"
 
 #: services/webservice/pages/users.py:209:209
 msgid "scope"
-msgstr ""
+msgstr "kapsam"
 
 #: services/webservice/pages/access.py:243
 msgid "the local accounts and the Discord sign-in"
-msgstr ""
+msgstr "yerel hesaplar ve Discord oturum açma"
 
 #: services/webservice/pages/users.py:270:270
 msgid "this role does not exist in the guild"
-msgstr ""
+msgstr "bu rol sunucuda mevcut değil"
 
 #: services/webservice/pages/users.py:180:180
 msgid "—"
-msgstr ""
+msgstr "—"
 
 #: services/webservice/templates/site_replays_record.html:62
 msgid "Aircraft in this recording"
@@ -15330,130 +15441,134 @@ msgid "Back to the Tacview library"
 msgstr "Tacview kitaplığına dön"
 
 msgid "%(count)s flying"
-msgstr ""
+msgstr "%(count)s havada"
 
 msgid "AB"
-msgstr ""
+msgstr "AB"
 
 msgid "APP-6"
-msgstr ""
+msgstr "APP-6"
 
 msgid "Airbases"
-msgstr ""
+msgstr "Hava üsleri"
 
 msgid "BE"
-msgstr ""
+msgstr "BE"
 
 msgid "Bullseye"
-msgstr ""
+msgstr "Bullseye"
 
 msgid "CL"
-msgstr ""
+msgstr "CL"
 
 msgid "CONNECTING"
-msgstr ""
+msgstr "BAĞLANIYOR"
 
 msgid "Chevron"
-msgstr ""
+msgstr "Şevron"
 
 msgid "Coastlines &amp; labels"
-msgstr ""
+msgstr "Kıyı şeritleri ve etiketler"
 
 msgid "Cursor"
-msgstr ""
+msgstr "İmleç"
 
 msgid "Declutter"
-msgstr ""
+msgstr "Sadeleştir"
 
 msgid "Display"
-msgstr ""
+msgstr "Görünüm"
 
 msgid "FRIEND"
-msgstr ""
+msgstr "DOST"
 
 msgid "Filter these flights"
-msgstr ""
+msgstr "Bu uçuşları filtrele"
 
 msgid "Fog of war"
-msgstr ""
+msgstr "Savaş sisi"
 
 msgid "Full"
-msgstr ""
+msgstr "Tam"
 
 msgid "HOSTILE"
-msgstr ""
+msgstr "DÜŞMAN"
 
 msgid "Labels"
-msgstr ""
+msgstr "Etiketler"
 
 msgid "Layers"
-msgstr ""
+msgstr "Katmanlar"
 
 msgid "Live map"
-msgstr ""
+msgstr "Canlı harita"
 
 msgid "Base map tiles are being built - they appear here once ready"
 msgstr ""
+"Temel harita karoları oluşturuluyor - hazır olduklarında burada "
+"görünecek"
 
 msgid "No map assets for this theatre yet"
-msgstr ""
+msgstr "Bu bölge için henüz harita yok"
 
 msgid "The radar service is not running on this node, so no map tiles are being built"
 msgstr ""
+"Radar servisi bu düğümde çalışmıyor, bu yüzden harita karoları "
+"oluşturulmuyor"
 
 
 msgid "Mission time"
 msgstr "Görev saati"
 
 msgid "NEUTRAL"
-msgstr ""
+msgstr "TARAFSIZ"
 
 msgid "No flight of this recording matches that name."
-msgstr ""
+msgstr "Bu kayıttaki hiçbir uçuş bu adla eşleşmiyor."
 
 msgid "No server"
-msgstr ""
+msgstr "Sunucu yok"
 
 msgid "Pan east"
-msgstr ""
+msgstr "Doğuya kaydır"
 
 msgid "Pan north"
-msgstr ""
+msgstr "Kuzeye kaydır"
 
 msgid "Pan south"
-msgstr ""
+msgstr "Güneye kaydır"
 
 msgid "Pan west"
-msgstr ""
+msgstr "Batıya kaydır"
 
 msgid "Radar"
-msgstr ""
+msgstr "Radar"
 
 msgid "Radar is not running"
-msgstr ""
+msgstr "Radar çalışmıyor"
 
 msgid "Recentre"
-msgstr ""
+msgstr "Ortala"
 
 
 msgid "Show only this pilot"
-msgstr ""
+msgstr "Yalnızca bu pilotu göster"
 
 msgid "Symbols"
-msgstr ""
+msgstr "Semboller"
 
 
 msgid "Zoom in"
-msgstr ""
+msgstr "Yakınlaştır"
 
 msgid "Zoom out"
-msgstr ""
+msgstr "Uzaklaştır"
 
 msgid "air"
-msgstr ""
+msgstr "Uçak"
 
 msgid "rotary"
-msgstr ""
+msgstr "Helikopter"
 
 msgid "Embedding"
 msgstr "Gömme"

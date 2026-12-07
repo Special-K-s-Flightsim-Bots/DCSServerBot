@@ -24,31 +24,31 @@ msgstr ""
 
 #: services/webservice/catalog.py:77
 msgid "per node"
-msgstr ""
+msgstr "por nodo"
 
 #: services/webservice/catalog.py:78
 msgid "per instance"
-msgstr ""
+msgstr "por instancia"
 
 #: services/webservice/catalog.py:79
 msgid "node + instance"
-msgstr ""
+msgstr "nodo + instancia"
 
 #: services/webservice/catalog.py:80
 msgid "always on"
-msgstr ""
+msgstr "siempre activo"
 
 #: services/webservice/catalog.py:88
 msgid "master node"
-msgstr ""
+msgstr "nodo maestro"
 
 #: services/webservice/catalog.py:89
 msgid "agent node"
-msgstr ""
+msgstr "nodo agente"
 
 #: services/webservice/catalog.py:90
 msgid "both nodes"
-msgstr ""
+msgstr "ambos nodos"
 
 #: services/webservice/catalog.py:98 services/webservice/pages/settings.py:140
 msgid "Plugin"
@@ -56,7 +56,7 @@ msgstr "Plugin"
 
 #: services/webservice/catalog.py:99 services/webservice/pages/settings.py:139
 msgid "Service"
-msgstr ""
+msgstr "Servicio"
 
 #: services/webservice/catalog.py:100
 msgid "Extension"
@@ -65,7 +65,7 @@ msgstr "Extensión"
 #: services/webservice/catalog.py:111
 #, python-format
 msgid "held off by the %(plugin)s plugin: add it to opt_plugins"
-msgstr ""
+msgstr "retenido por el plugin %(plugin)s: añádelo a opt_plugins"
 
 #: services/webservice/configgen.py:148
 msgid "Switch"
@@ -266,15 +266,15 @@ msgstr ""
 
 #: services/webservice/i18n.py:594
 msgid "Checking…"
-msgstr ""
+msgstr "Comprobando…"
 
 #: services/webservice/i18n.py:595
 msgid "Valid."
-msgstr ""
+msgstr "Válido."
 
 #: services/webservice/i18n.py:596
 msgid "editing"
-msgstr ""
+msgstr "editando"
 
 #: services/webservice/pages/actions.py:781
 #: services/webservice/plugin_registry.py:67
@@ -682,21 +682,23 @@ msgstr "{label} — hay una acción en curso sobre {name}"
 
 #: services/webservice/pages/actions.py:701
 msgid "Everyone"
-msgstr ""
+msgstr "Todos"
 
 #: services/webservice/pages/actions.py:702
 msgid "Red coalition"
-msgstr ""
+msgstr "Coalición roja"
 
 #: services/webservice/pages/actions.py:703
 msgid "Blue coalition"
-msgstr ""
+msgstr "Coalición azul"
 
 #: services/webservice/pages/actions.py:708
 msgid ""
 "The choice is the audience: everyone on the server, or one side of the "
 "mission."
 msgstr ""
+"La elección define la audiencia: todos en el servidor o un bando de la "
+"misión."
 
 #: services/webservice/pages/actions.py:718
 #: services/webservice/pages/presets.py:1155
@@ -1187,7 +1189,7 @@ msgstr "el servidor podrá arrancarse de nuevo — esto no arranca nada"
 #: services/webservice/pages/actions.py:1017
 #: services/webservice/pages/actions.py:1451
 msgid "Chat"
-msgstr ""
+msgstr "Chat"
 
 #: services/webservice/pages/actions.py:1019
 #: services/webservice/pages/actions.py:1041
@@ -1198,7 +1200,7 @@ msgstr "Mensaje"
 
 #: services/webservice/pages/actions.py:1021
 msgid "Written into the game chat of the recipients you choose below."
-msgstr ""
+msgstr "Se escribe en el chat del juego de los destinatarios que elijas abajo."
 
 #: services/webservice/pages/actions.py:1025
 #: services/webservice/pages/actions.py:1047
@@ -1207,17 +1209,17 @@ msgstr "Enviar a"
 
 #: services/webservice/pages/actions.py:1028
 msgid "Chat — a chat line in game, to the recipients you choose"
-msgstr ""
+msgstr "Chat — una línea de chat en el juego, para los destinatarios que elijas"
 
 #: services/webservice/pages/actions.py:1029
 #: services/webservice/pages/actions.py:1037
 #, python-brace-format
 msgid "Send a chat line on {server}"
-msgstr ""
+msgstr "Enviar una línea de chat en {server}"
 
 #: services/webservice/pages/actions.py:1030
 msgid "a chat line in game, addressed to the recipients you choose"
-msgstr ""
+msgstr "una línea de chat en el juego, dirigida a los destinatarios que elijas"
 
 #: services/webservice/pages/actions.py:1031
 #, python-brace-format
@@ -1226,6 +1228,9 @@ msgid ""
 "their game chat on {server} under your name, as if you had typed it "
 "there."
 msgstr ""
+"<b>Los destinatarios que elijas abajo leen esta línea.</b> Aparece en su "
+"chat del juego en {server} con tu nombre, como si la hubieras escrito "
+"allí."
 
 #: services/webservice/pages/actions.py:1034
 #, python-brace-format
@@ -1233,34 +1238,36 @@ msgid ""
 "The line goes into the game chat of every player on {server}, or of the "
 "one side you choose below."
 msgstr ""
+"La línea entra en el chat del juego de cada jugador en {server}, o del "
+"bando que elijas abajo."
 
 #: services/webservice/pages/actions.py:1036
 #: services/webservice/pages/actions.py:1463
 msgid "Send chat line"
-msgstr ""
+msgstr "Enviar línea de chat"
 
 #: services/webservice/pages/actions.py:1039
 #: services/webservice/pages/actions.py:1466
 msgid "Popup"
-msgstr ""
+msgstr "Ventana emergente"
 
 #: services/webservice/pages/actions.py:1043
 msgid "Arrives in a box of its own and closes by itself."
-msgstr ""
+msgstr "Aparece en su propia ventana y se cierra sola."
 
 #: services/webservice/pages/actions.py:1050
 msgid "Popup — a message box on every screen"
-msgstr ""
+msgstr "Ventana emergente — un cuadro de mensaje en cada pantalla"
 
 #: services/webservice/pages/actions.py:1051
 #: services/webservice/pages/actions.py:1059
 #, python-brace-format
 msgid "Send a popup to {server}"
-msgstr ""
+msgstr "Enviar una ventana emergente a {server}"
 
 #: services/webservice/pages/actions.py:1052
 msgid "a message box on every screen"
-msgstr ""
+msgstr "un cuadro de mensaje en cada pantalla"
 
 #: services/webservice/pages/actions.py:1053
 #, python-brace-format
@@ -1269,18 +1276,21 @@ msgid ""
 "chosen below, every player on that side. It closes by itself after the "
 "server's configured message timeout."
 msgstr ""
+"<b>Todos los jugadores de {server} ven este cuadro</b> — o, con una "
+"coalición elegida abajo, todos los jugadores de ese bando. Se cierra "
+"solo tras el tiempo de espera configurado en el servidor."
 
 #: services/webservice/pages/actions.py:1056
 #, python-brace-format
 msgid ""
 "The box is addressed to everyone on {server}, or to the one side you "
 "choose below."
-msgstr ""
+msgstr "El cuadro se dirige a todos en {server}, o al bando que elijas abajo."
 
 #: services/webservice/pages/actions.py:1058
 #: services/webservice/pages/actions.py:1479
 msgid "Send popup"
-msgstr ""
+msgstr "Enviar ventana emergente"
 
 #: services/webservice/pages/actions.py:1085
 msgid "Delete"
@@ -1681,11 +1691,11 @@ msgstr "Banear a {player} — una duración vacía es permanente"
 
 #: services/webservice/pages/actions.py:1454
 msgid "Sent to this player's game chat — only they read it."
-msgstr ""
+msgstr "Se envía al chat del juego de este jugador: solo él lo lee."
 
 #: services/webservice/pages/actions.py:1456
 msgid "Chat — a chat line only this player reads"
-msgstr ""
+msgstr "Chat — una línea de chat que solo lee este jugador"
 
 #: services/webservice/pages/actions.py:1457
 #: services/webservice/pages/actions.py:1464
@@ -1695,7 +1705,7 @@ msgstr "Enviar una línea de chat a {player} en {server}"
 
 #: services/webservice/pages/actions.py:1458
 msgid "a chat line in game only they read"
-msgstr ""
+msgstr "una línea de chat en el juego que solo él lee"
 
 #: services/webservice/pages/actions.py:1459
 #, python-brace-format
@@ -1703,6 +1713,8 @@ msgid ""
 "<b>Only {player} reads this line.</b> It is written in their own game "
 "chat under your name, as if you had typed it there."
 msgstr ""
+"<b>Solo {player} lee esta línea.</b> Se escribe en su propio chat del "
+"juego con tu nombre, como si la hubieras escrito allí."
 
 #: services/webservice/pages/actions.py:1461
 #, python-brace-format
@@ -1710,10 +1722,12 @@ msgid ""
 "The line is addressed to {player} alone: it goes into their game chat and"
 " nobody else on {server} sees it."
 msgstr ""
+"La línea se dirige solo a {player}: entra en su chat del juego y nadie "
+"más en {server} la ve."
 
 #: services/webservice/pages/actions.py:1469
 msgid "A popup — only this player sees it."
-msgstr ""
+msgstr "Una ventana emergente: solo la ve este jugador."
 
 #: services/webservice/pages/actions.py:1471
 msgid "Popup — a private message in game"
@@ -1726,7 +1740,7 @@ msgstr "Enviar un popup a {player} en {server}"
 
 #: services/webservice/pages/actions.py:1473
 msgid "a private message only they see"
-msgstr ""
+msgstr "un mensaje privado que solo él ve"
 
 #: services/webservice/pages/actions.py:1474
 #, python-brace-format
@@ -1734,6 +1748,8 @@ msgid ""
 "<b>Only {player} sees this message.</b> It arrives in a box of its own "
 "and closes by itself after the server's configured message timeout."
 msgstr ""
+"<b>Solo {player} ve este mensaje.</b> Aparece en su propia ventana y se "
+"cierra sola tras el tiempo de espera configurado en el servidor."
 
 #: services/webservice/pages/actions.py:1477
 #, python-brace-format
@@ -1741,11 +1757,13 @@ msgid ""
 "The popup is addressed to {player} alone. It arrives in a box of its own,"
 " not as a line in their chat."
 msgstr ""
+"La ventana emergente se dirige solo a {player}. Aparece en su propia "
+"ventana, no como una línea en su chat."
 
 #: services/webservice/pages/actions.py:1480
 #, python-brace-format
 msgid "Send a popup to {player} on {server} — only they see it"
-msgstr ""
+msgstr "Enviar una ventana emergente a {player} en {server}: solo él la ve"
 
 #: services/webservice/pages/actions.py:1482
 msgid "Mute"
@@ -2728,7 +2746,7 @@ msgstr ""
 #: services/webservice/pages/node_settings.py:374
 #: services/webservice/pages/settings.py:348
 msgid "Configured"
-msgstr ""
+msgstr "Configurado"
 
 #: services/webservice/pages/node_settings.py:375
 #: services/webservice/pages/settings.py:349
@@ -4084,12 +4102,12 @@ msgstr ""
 #: services/webservice/pages/settings.py:138
 #: services/webservice/templates/settings_tiles.html:48
 msgid "Main"
-msgstr ""
+msgstr "Main"
 
 #: services/webservice/pages/settings.py:143
 #: services/webservice/templates/_settings_files.html:13
 msgid "Configuration files"
-msgstr ""
+msgstr "Archivos de configuración"
 
 #: services/webservice/pages/settings.py:156
 msgid ""
@@ -4104,17 +4122,17 @@ msgstr ""
 #: services/webservice/pages/settings.py:177
 #, python-format
 msgid "Not valid YAML on line %(line)s, column %(column)s."
-msgstr ""
+msgstr "YAML no válido en la línea %(line)s, columna %(column)s."
 
 #: services/webservice/pages/settings.py:178
 #, python-format
 msgid "Not valid against the schema — line %(line)s, in %(block)s."
-msgstr ""
+msgstr "No válido según el esquema — línea %(line)s, en %(block)s."
 
 #: services/webservice/pages/settings.py:179
 #, python-format
 msgid "Not valid against the schema — in %(block)s."
-msgstr ""
+msgstr "No válido según el esquema — en %(block)s."
 
 #: services/webservice/pages/settings.py:207
 msgid "Saved — this configuration applies on the next bot restart."
@@ -4196,12 +4214,17 @@ msgid ""
 "generated from the schema, but the file on disk has an error — correct it"
 " before saving."
 msgstr ""
+"Este archivo no valida según su esquema. El formulario se sigue "
+"generando a partir del esquema, pero el archivo en disco tiene un error "
+"— corrígelo antes de guardar."
 
 #: services/webservice/pages/settings.py:267
 msgid ""
 "No schema ships for this file, so its form cannot be generated — it is "
 "shown read-only."
 msgstr ""
+"No hay esquema para este archivo, así que no se puede generar su "
+"formulario — se muestra en solo lectura."
 
 #: services/webservice/pages/settings.py:285
 msgid "instance name"
@@ -4285,11 +4308,11 @@ msgstr "Plugins y servicios"
 
 #: services/webservice/pages/settings.py:322
 msgid "Plugins"
-msgstr ""
+msgstr "Plugins"
 
 #: services/webservice/pages/settings.py:323
 msgid "Services"
-msgstr ""
+msgstr "Servicios"
 
 #: services/webservice/pages/settings.py:329
 #, python-format
@@ -4297,12 +4320,16 @@ msgid ""
 "Load on the bot master node · the lists live in main.yaml › plugins and "
 "opt_plugins · %(on)s of %(total)s load today"
 msgstr ""
+"Cargar en el nodo maestro del bot · las listas están en main.yaml › "
+"plugins y opt_plugins · %(on)s de %(total)s se cargan hoy"
 
 #: services/webservice/pages/settings.py:332
 msgid ""
 "Node-wide background workers · one file each in config/services/ · "
 "changes apply on the next bot restart"
 msgstr ""
+"Procesos en segundo plano de todo el nodo · un archivo cada uno en "
+"config/services/ · los cambios se aplican al reiniciar el bot"
 
 #: services/webservice/pages/settings.py:339
 msgid "Every optional plugin is enabled already — there is nothing left to add."
@@ -4312,19 +4339,19 @@ msgstr ""
 
 #: services/webservice/pages/settings.py:342
 msgid "runs on"
-msgstr ""
+msgstr "se ejecuta en"
 
 #: services/webservice/pages/settings.py:346
 msgid "Load on"
-msgstr ""
+msgstr "Cargar activado"
 
 #: services/webservice/pages/settings.py:347
 msgid "Load off"
-msgstr ""
+msgstr "Cargar desactivado"
 
 #: services/webservice/pages/settings.py:350
 msgid "Config"
-msgstr ""
+msgstr "Config"
 
 #: services/webservice/pages/settings.py:354
 #, python-format
@@ -4332,6 +4359,8 @@ msgid ""
 "Held off by the %(plugin)s plugin — it is not in opt_plugins. Add it "
 "there to enable this service; nothing is moved."
 msgstr ""
+"Retenido por el plugin %(plugin)s — no está en opt_plugins. Añádelo allí "
+"para activar este servicio; no se mueve nada."
 
 #: services/webservice/pages/settings.py:357
 #, python-format
@@ -4339,10 +4368,12 @@ msgid ""
 "No config/services/%(name)s.yaml — the service has nothing to read and "
 "does not run."
 msgstr ""
+"No existe config/services/%(name)s.yaml — el servicio no tiene nada que "
+"leer y no se ejecuta."
 
 #: services/webservice/pages/settings.py:360
 msgid "Saved — the service change applies on the next bot restart."
-msgstr ""
+msgstr "Guardado — el cambio del servicio se aplica al reiniciar el bot."
 
 #: services/webservice/pages/settings.py:371
 msgid ""
@@ -4366,6 +4397,8 @@ msgid ""
 "Service turned off — its config was moved to %(path)s. It applies on the "
 "next bot restart."
 msgstr ""
+"Servicio desactivado — su configuración se movió a %(path)s. Se aplica "
+"al reiniciar el bot."
 
 #: services/webservice/pages/settings.py:379
 #, python-format
@@ -4373,20 +4406,26 @@ msgid ""
 "Service turned on — its config was moved back to %(path)s. It applies on "
 "the next bot restart."
 msgstr ""
+"Servicio activado — su configuración volvió a %(path)s. Se aplica al "
+"reiniciar el bot."
 
 #: services/webservice/pages/settings.py:380
 msgid "No change was made: this service has no config file to move."
 msgstr ""
+"No se hizo ningún cambio: este servicio no tiene archivo de "
+"configuración que mover."
 
 #: services/webservice/pages/settings.py:382
 msgid ""
 "Nothing was moved: this service is held off by its plugin dependency, not"
 " by a missing file. Add the plugin to opt_plugins instead."
 msgstr ""
+"No se movió nada: este servicio está retenido por su dependencia de "
+"plugin, no por un archivo ausente. Añade el plugin a opt_plugins."
 
 #: services/webservice/pages/settings.py:384
 msgid "No such service."
-msgstr ""
+msgstr "No existe ese servicio."
 
 #: services/webservice/pages/settings.py:796
 msgid "defaults"
@@ -4402,6 +4441,9 @@ msgid ""
 "page produces, so the setting was left exactly as it was. Reload the page"
 " and remove it again from there."
 msgstr ""
+"No se eliminó nada: esta eliminación no llevaba la confirmación que "
+"genera la página, así que el ajuste quedó tal cual. Recarga la página y "
+"elimínalo de nuevo desde allí."
 
 #: services/webservice/readmodels/bans.py:55
 msgid "No bans are in place on the servers you manage."
@@ -6517,22 +6559,22 @@ msgstr "Convertir este valor en una lista de valores"
 #: services/webservice/templates/_config_fields.html:149
 #: services/webservice/templates/_scope_fields.html:49
 msgid "Remove this setting from the file"
-msgstr ""
+msgstr "Eliminar este ajuste del archivo"
 
 #: services/webservice/templates/_config_fields.html:151
 #: services/webservice/templates/_scope_fields.html:51
 msgid "This removes the setting and its value from the file."
-msgstr ""
+msgstr "Esto elimina el ajuste y su valor del archivo."
 
 #: services/webservice/templates/_config_fields.html:179
 #: services/webservice/templates/_scope_fields.html:74
 msgid "Fields"
-msgstr ""
+msgstr "Campos"
 
 #: services/webservice/templates/_config_fields.html:179
 #: services/webservice/templates/_scope_fields.html:74
 msgid "Blocks"
-msgstr ""
+msgstr "Bloques"
 
 #: services/webservice/templates/_config_fields.html:215
 #: services/webservice/templates/_config_fields.html:233
@@ -7022,6 +7064,8 @@ msgid ""
 "Edit the file directly. Every change is checked against the bot's own "
 "schema, and a document that does not pass cannot be saved."
 msgstr ""
+"Edita el archivo directamente. Cada cambio se valida contra el esquema "
+"del bot, y un documento que no lo supere no se puede guardar."
 
 #: services/webservice/templates/node_page.html:112
 #: services/webservice/templates/settings.html:128
@@ -7502,7 +7546,7 @@ msgstr "Rojo"
 
 #: services/webservice/templates/server_detail.html:767
 msgid "QNH (QFF)"
-msgstr ""
+msgstr "QNH (QFF)"
 
 #: services/webservice/templates/server_detail.html:769
 msgid "Cloudbase"
@@ -11336,68 +11380,80 @@ msgid ""
 "of plugins for all the servers you just configured — you can change any "
 "of it, and nothing is written yet."
 msgstr ""
+"Elige lo que encaje con tu servidor. Cada marca rellena un conjunto de "
+"plugins para todos los servidores que acabas de configurar — puedes "
+"cambiar lo que quieras y todavía no se escribe nada."
 
 #: services/webservice/setup/plugins.py
 msgid "Also install"
-msgstr ""
+msgstr "Instalar también"
 
 #: services/webservice/setup/plugins.py
 msgid "Radio for {instance} — pick one"
-msgstr ""
+msgstr "Radio para {instance} — elige una"
 
 #: services/webservice/setup/plugins.py
 msgid "Both at once would fight over the same audio."
-msgstr ""
+msgstr "Ambos a la vez competirían por el mismo audio."
 
 #: services/webservice/setup/plugins.py
 msgid "DCS-SRS"
-msgstr ""
+msgstr "DCS-SRS"
 
 #: services/webservice/setup/plugins.py
 msgid "Found at {path}. Each server gets its own SRS port, two apart, above the ports already in use."
 msgstr ""
+"Encontrado en {path}. Cada servidor recibe su propio puerto SRS, "
+"separados por dos, por encima de los puertos ya en uso."
 
 #: services/webservice/setup/plugins.py
 msgid ""
 "Not found on this machine. Install it first, or add the path later in the console. Each server "
 "gets its own SRS port, two apart, above the ports already in use."
 msgstr ""
+"No se encontró en esta máquina. Instálalo primero o añade la ruta más "
+"tarde en la consola. Cada servidor recibe su propio puerto SRS, "
+"separados por dos, por encima de los puertos ya en uso."
 
 #: services/webservice/setup/plugins.py
 msgid "DCS Voice Chat"
-msgstr ""
+msgstr "DCS Voice Chat"
 
 #: services/webservice/setup/plugins.py
 msgid ""
 "Built into DCS. Nothing to install; the bot just switches the server "
 "side on."
 msgstr ""
+"Integrado en DCS. No hay nada que instalar; el bot solo activa el lado "
+"del servidor."
 
 #: services/webservice/setup/plugins.py
 msgid "Tactical view"
-msgstr ""
+msgstr "Vista táctica"
 
 #: services/webservice/setup/plugins.py
 msgid "Tacview"
-msgstr ""
+msgstr "Tacview"
 
 #: services/webservice/setup/plugins.py
 msgid "Found at {path}. One recorded ACMI per flight."
-msgstr ""
+msgstr "Encontrado en {path}. Un ACMI grabado por vuelo."
 
 #: services/webservice/setup/plugins.py
 msgid "LotAtC"
-msgstr ""
+msgstr "LotAtC"
 
 #: services/webservice/setup/plugins.py
 msgid "Found at {path}."
-msgstr ""
+msgstr "Encontrado en {path}."
 
 #: services/webservice/setup/plugins.py
 msgid ""
 "Not found on this machine. Install it first, or add the path later in "
 "the console."
 msgstr ""
+"No se encontró en esta máquina. Instálalo primero o añade la ruta más "
+"tarde en la consola."
 
 #: services/webservice/setup/plugins.py
 msgid ""
@@ -11405,14 +11461,17 @@ msgid ""
 "and others. Every one of them has a form in the web admin console once "
 "the bot is running."
 msgstr ""
+"Hay muchas más extensiones — GCI, clima, persistencia, gestor de mods y "
+"otras. Cuando el bot esté en marcha, cada una tiene un formulario en la "
+"consola web."
 
 #: services/webservice/setup/tour.py
 msgid "What do you run?"
-msgstr ""
+msgstr "¿Qué ejecutas?"
 
 #: services/webservice/setup/tour.py
 msgid "the extensions are merged into this file"
-msgstr ""
+msgstr "las extensiones se fusionan en este archivo"
 
 #: services/webservice/setup/review.py
 msgid "{instance}: SRS was not found — no port allocated"
@@ -13792,6 +13851,10 @@ msgstr "La pasada que cuenta"
 
 msgid "A pilot is ranked from five passes on these servers; fewer than that is listed below the board, unranked, whatever the average. The average is the pilot's whole record on these servers."
 msgstr ""
+"Un piloto se clasifica a partir de cinco aterrizajes en estos "
+"servidores; con menos aparece debajo de la tabla, sin clasificar, sea "
+"cual sea la media. La media es el registro completo del piloto en estos "
+"servidores."
 
 msgid "The server scope narrows every figure and the grid to that server."
 msgstr "El filtro de servidor reduce todas las cifras y el tablero a ese servidor."
@@ -13889,10 +13952,10 @@ msgstr "Cincuenta limpias"
 
 
 msgid "one column per trap"
-msgstr ""
+msgstr "una columna por aterrizaje"
 
 msgid "Trap %(number)s"
-msgstr ""
+msgstr "Aterrizaje %(number)s"
 
 msgid "%(count)s pending"
 msgstr "%(count)s pendientes"
@@ -14012,7 +14075,7 @@ msgid "Withdraw application"
 msgstr "Retirar solicitud"
 
 msgid "You are on this squadron's roster."
-msgstr ""
+msgstr "Estás en la plantilla de este escuadrón."
 
 msgid "You command this squadron as %(rank)s."
 msgstr "Diriges este escuadrón como %(rank)s."
@@ -14112,7 +14175,7 @@ msgid "The roster, and the search box that adds players to it."
 msgstr "La lista de miembros y el cuadro de búsqueda que añade jugadores a ella."
 
 msgid "No player is on this squadron's roster yet."
-msgstr ""
+msgstr "Todavía no hay ningún jugador en la plantilla de este escuadrón."
 
 msgid "Add a member"
 msgstr "Añadir un miembro"
@@ -14128,15 +14191,19 @@ msgstr "¿Eliminar el escuadrón {name}?"
 
 msgid "The squadron, its roster and its applications are removed, and the bot log records the removal and your name."
 msgstr ""
+"Se eliminan el escuadrón, su plantilla y sus solicitudes, y el registro "
+"del bot anota la eliminación y tu nombre."
 
 msgid "Delete the squadron"
 msgstr "Eliminar el escuadrón"
 
 msgid "The deletion is refused unless this matches the squadron's name exactly."
 msgstr ""
+"La eliminación se rechaza a menos que esto coincida exactamente con el "
+"nombre del escuadrón."
 
 msgid "Not done (that player is not on this squadron's roster)."
-msgstr ""
+msgstr "No realizado (ese jugador no está en la plantilla de este escuadrón)."
 
 
 msgid "That squadron was not found."
@@ -14144,7 +14211,7 @@ msgstr "No se ha encontrado ese escuadrón."
 
 
 msgid "Image"
-msgstr ""
+msgstr "Imagen"
 
 msgid "Remove this member from the roster"
 msgstr "Quitar a este miembro de la lista"
@@ -14154,12 +14221,18 @@ msgstr "¿Quitar a {name} del escuadrón?"
 
 msgid "The player leaves the roster, and the bot log records the removal and your name."
 msgstr ""
+"El jugador sale de la plantilla y el registro del bot anota la "
+"eliminación y tu nombre."
 
 msgid "The removal is refused unless this matches the player's name exactly."
 msgstr ""
+"La retirada se rechaza a menos que esto coincida exactamente con el "
+"nombre del jugador."
 
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""
+"Este miembro ocupa el puesto de {rank}. La retirada lo libera y el "
+"escuadrón se queda sin {rank} hasta que se asigne a otro."
 
 
 #: services/webservice/pages/actions.py
@@ -14236,15 +14309,15 @@ msgstr "Reiniciando el bot en %(node)s: sus servidores DCS siguen funcionando. E
 
 #: services/webservice/pages/users.py:165:165
 msgid "%(count)s account(s)"
-msgstr ""
+msgstr "%(count)s cuenta(s)"
 
 #: services/webservice/pages/music.py:239
 msgid "%(free)s free of %(total)s"
-msgstr ""
+msgstr "%(free)s libres de %(total)s"
 
 #: services/webservice/pages/server_detail.py:1421
 msgid "%(free)s free of %(total)s on node %(node)s"
-msgstr ""
+msgstr "%(free)s libres de %(total)s en el nodo %(node)s"
 
 #: services/webservice/pages/users.py:263
 msgid ""
@@ -14252,15 +14325,20 @@ msgid ""
 "roles they hold, mapped in the bot's own configuration. This is that "
 "mapping, as the bot reads it."
 msgstr ""
+"Un visitante de Discord no es una cuenta aquí: sus permisos provienen de "
+"los roles que tiene en el gremio, asignados en la propia configuración "
+"del bot. Esta es esa asignación, tal como la lee el bot."
 
 #: services/webservice/pages/users.py:191
 msgid ""
 "A new local account. It can sign in as soon as it is saved — no restart."
 msgstr ""
+"Una cuenta local nueva. Puede iniciar sesión en cuanto se guarda, sin "
+"reinicio."
 
 #: services/webservice/pages/users.py:245:245
 msgid "A secret is stored. Paste a new one to replace it."
-msgstr ""
+msgstr "Hay un secreto guardado. Pega uno nuevo para reemplazarlo."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -14268,6 +14346,10 @@ msgid ""
 "of its servers, and its member count is those pilots only. Rating reads — "
 "where the community runs no competitive ladder."
 msgstr ""
+"Un escuadrón está en este sitio cuando al menos uno de sus pilotos ha "
+"volado en uno de sus servidores, y su número de miembros son solo esos "
+"pilotos. La valoración muestra — cuando la comunidad no lleva una liga "
+"competitiva."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -14275,42 +14357,49 @@ msgid ""
 "of its servers, and its member count is those pilots only. The rating is the "
 "squadron's combined TrueSkill figure."
 msgstr ""
+"Un escuadrón está en este sitio cuando al menos uno de sus pilotos ha "
+"volado en uno de sus servidores, y su número de miembros son solo esos "
+"pilotos. La valoración es la cifra TrueSkill combinada del escuadrón."
 
 #: services/webservice/pages/users.py:175:175
 msgid "Account"
-msgstr ""
+msgstr "Cuenta"
 
 #: services/webservice/pages/users.py:273:273
 msgid "Account %(name)s deleted — in effect now, no restart."
-msgstr ""
+msgstr "Cuenta %(name)s eliminada: ya está en vigor, sin reinicio."
 
 #: services/webservice/pages/users.py:272:272
 msgid "Account %(name)s saved — in effect now, no restart."
-msgstr ""
+msgstr "Cuenta %(name)s guardada: ya está en vigor, sin reinicio."
 
 #: services/webservice/pages/users.py:1164
 msgid ""
 "Account %(name)s was written, but this process could not rebuild its "
 "identity layer; the next start applies it."
 msgstr ""
+"La cuenta %(name)s se escribió, pero este proceso no pudo reconstruir su "
+"capa de identidad; se aplicará en el próximo arranque."
 
 #: services/webservice/pages/users.py:122:122
 msgid "Accounts"
-msgstr ""
+msgstr "Cuentas"
 
 #: services/webservice/pages/users.py:166:166
 msgid "Add account"
-msgstr ""
+msgstr "Añadir cuenta"
 
 #: services/webservice/pages/users.py:168
 msgid ""
 "An account holding a cluster role sees every server. An account with only a "
 "scoped role sees the servers it is scoped to."
 msgstr ""
+"Una cuenta con un rol de clúster ve todos los servidores. Una cuenta con "
+"solo un rol con ámbito ve los servidores a los que está limitada."
 
 #: services/webservice/pages/users.py:204:204
 msgid "At least %(minimum)s characters. Only the hash is stored."
-msgstr ""
+msgstr "Al menos %(minimum)s caracteres. Solo se guarda el hash."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -14318,68 +14407,80 @@ msgid ""
 "The bot never needs the current password to control the server: leave this "
 "blank and the password stays as it is."
 msgstr ""
+"Cambia la contraseña que usan los jugadores para entrar, aplicada tras "
+"cargar la misión. El bot nunca necesita la contraseña actual para "
+"controlar el servidor: déjalo vacío y la contraseña no cambia."
 
 #: services/webservice/pages/users.py:267:267
 msgid "Console role"
-msgstr ""
+msgstr "Rol de consola"
 
 #: services/webservice/pages/users.py:232:232
 msgid "Copy"
-msgstr ""
+msgstr "Copiar"
 
 #: services/webservice/pages/users.py:182:182
 msgid "Delete %(name)s"
-msgstr ""
+msgstr "Eliminar %(name)s"
 
 #: services/webservice/pages/users.py:219:219
 msgid "Delete this account"
-msgstr ""
+msgstr "Eliminar esta cuenta"
 
 #: services/webservice/pages/users.py:275
 msgid ""
 "Discord accepted these credentials — the application and its secret match."
 msgstr ""
+"Discord ha aceptado estas credenciales: la aplicación y su secreto "
+"coinciden."
 
 #: services/webservice/pages/users.py:164:164
 msgid "Discord application"
-msgstr ""
+msgstr "Aplicación de Discord"
 
 #: services/webservice/pages/users.py:229
 msgid ""
 "Discord is a second door into this console. The roles a visitor holds in the "
 "guild decide what they may do; the mapping below is where."
 msgstr ""
+"Discord es una segunda puerta a esta consola. Los roles que un visitante "
+"tiene en el gremio deciden lo que puede hacer; la asignación de abajo es "
+"donde se define."
 
 #: services/webservice/pages/users.py:123:123
 msgid "Discord sign-in"
-msgstr ""
+msgstr "Inicio de sesión con Discord"
 
 #: services/webservice/pages/users.py:274:274
 msgid "Discord sign-in saved — in effect now, no restart."
-msgstr ""
+msgstr "Inicio de sesión con Discord guardado: ya está en vigor, sin reinicio."
 
 #: services/webservice/pages/users.py:1240
 msgid ""
 "Discord sign-in was written, but this process could not rebuild its identity "
 "layer; the next start applies it."
 msgstr ""
+"El inicio de sesión con Discord se escribió, pero este proceso no pudo "
+"reconstruir su capa de identidad; se aplicará en el próximo arranque."
 
 #: services/webservice/pages/users.py:181:181
 msgid "Edit %(name)s"
-msgstr ""
+msgstr "Editar %(name)s"
 
 #: services/webservice/pages/users.py:268:268
 msgid "Granted by"
-msgstr ""
+msgstr "Concedido por"
 
 #: services/webservice/pages/users.py:202
 msgid ""
 "Leave both empty to keep the current password. Only the hash is stored."
 msgstr ""
+"Deja ambos vacíos para mantener la contraseña actual. Solo se guarda el "
+"hash."
 
 #: services/webservice/pages/users.py:163:163
 msgid "Local accounts"
-msgstr ""
+msgstr "Cuentas locales"
 
 #: services/webservice/pages/users.py:211
 msgid ""
@@ -14387,115 +14488,140 @@ msgid ""
 "and see nothing. An account that holds Admin or DCS Admin sees everything "
 "regardless."
 msgstr ""
+"Necesario para una cuenta sin rol de clúster: sin ámbito puede iniciar "
+"sesión y no ver nada. Una cuenta con Admin o DCS Admin lo ve todo "
+"igualmente."
 
 #: services/webservice/pages/users.py:188:188
 msgid "New account"
-msgstr ""
+msgstr "Cuenta nueva"
 
 #: services/webservice/pages/users.py:199:199
 msgid "New password"
-msgstr ""
+msgstr "Contraseña nueva"
 
 #: services/webservice/scheduler_plan.py:652
 msgid "New server password"
-msgstr ""
+msgstr "Nueva contraseña del servidor"
 
 #: services/webservice/pages/users.py:246:246
 msgid "No secret is stored yet."
-msgstr ""
+msgstr "Todavía no hay ningún secreto guardado."
 
 #: services/webservice/pages/users.py:216
 msgid ""
 "No server declares a managed_by value yet, so there is nothing to scope an "
 "account to."
 msgstr ""
+"Ningún servidor declara aún un valor managed_by, así que no hay nada a "
+"lo que limitar una cuenta."
 
 #: services/webservice/pages/users.py:226
 msgid ""
 "Nobody signs in with Discord yet. Connect the application and the sign-in "
 "page grows a second button beside the name-and-password form."
 msgstr ""
+"Nadie inicia sesión con Discord todavía. Conecta la aplicación y la "
+"página de inicio de sesión mostrará un segundo botón junto al formulario "
+"de nombre y contraseña."
 
 #: services/webservice/pages/users.py:298
 msgid ""
 "Nothing was saved: %(name)s holds no cluster role and no scope, so it could "
 "sign in and see nothing. Give it a scope, or a cluster role."
 msgstr ""
+"No se guardó nada: %(name)s no tiene rol de clúster ni ámbito, así que "
+"podría iniciar sesión y no ver nada. Asígnale un ámbito o un rol de "
+"clúster."
 
 #: services/webservice/pages/users.py:301
 msgid ""
 "Nothing was saved: %(name)s is the last account holding Admin, and the "
 "console would be left without one."
 msgstr ""
+"No se guardó nada: %(name)s es la última cuenta con Admin y la consola "
+"se quedaría sin ninguna."
 
 #: services/webservice/pages/users.py:294:294
 msgid "Nothing was saved: %(role)s is not a role this installation defines."
-msgstr ""
+msgstr "No se guardó nada: %(role)s no es un rol definido en esta instalación."
 
 #: services/webservice/pages/users.py:309
 msgid ""
 "Nothing was saved: Discord needs a client secret — paste it here once and it "
 "is kept in the secret store."
 msgstr ""
+"No se guardó nada: Discord necesita un secreto de cliente; pégalo aquí "
+"una vez y quedará en el almacén de secretos."
 
 #: services/webservice/pages/users.py:287:287
 msgid "Nothing was saved: a new account needs a password."
-msgstr ""
+msgstr "No se guardó nada: una cuenta nueva necesita una contraseña."
 
 #: services/webservice/pages/users.py:286:286
 msgid "Nothing was saved: an account named %(name)s already exists."
-msgstr ""
+msgstr "No se guardó nada: ya existe una cuenta llamada %(name)s."
 
 #: services/webservice/pages/users.py:285:285
 msgid "Nothing was saved: an account needs a name."
-msgstr ""
+msgstr "No se guardó nada: una cuenta necesita un nombre."
 
 #: services/webservice/pages/users.py:296:296
 msgid "Nothing was saved: no server declares %(value)s in its managed_by."
-msgstr ""
+msgstr "No se guardó nada: ningún servidor declara %(value)s en su managed_by."
 
 #: services/webservice/pages/users.py:305
 msgid ""
 "Nothing was saved: the client id must be the numeric id of the Discord "
 "application."
 msgstr ""
+"No se guardó nada: el id de cliente debe ser el id numérico de la "
+"aplicación de Discord."
 
 #: services/webservice/pages/users.py:290
 msgid ""
 "Nothing was saved: the password must be at least %(minimum)s characters."
 msgstr ""
+"No se guardó nada: la contraseña debe tener al menos %(minimum)s "
+"caracteres."
 
 #: services/webservice/pages/users.py:292
 msgid ""
 "Nothing was saved: the password must be at most %(maximum)s characters."
 msgstr ""
+"No se guardó nada: la contraseña debe tener como máximo %(maximum)s "
+"caracteres."
 
 #: services/webservice/pages/users.py:307
 msgid ""
 "Nothing was saved: the public base URL must be an absolute http:// or "
 "https:// address."
 msgstr ""
+"No se guardó nada: la URL base pública debe ser una dirección absoluta "
+"http:// o https://."
 
 #: services/webservice/pages/users.py:284:284
 msgid "Nothing was saved: the service configuration could not be read."
-msgstr ""
+msgstr "No se guardó nada: no se pudo leer la configuración del servicio."
 
 #: services/webservice/pages/users.py:288:288
 msgid "Nothing was saved: the two passwords are not the same."
-msgstr ""
+msgstr "No se guardó nada: las dos contraseñas no coinciden."
 
 #: services/webservice/pages/users.py:303:303
 msgid "Nothing was saved: there is no account named %(name)s."
-msgstr ""
+msgstr "No se guardó nada: no existe ninguna cuenta llamada %(name)s."
 
 #: services/webservice/pages/users.py:276:276
 msgid "Nothing was stored: Discord refused these credentials (%(reason)s)."
-msgstr ""
+msgstr "No se guardó nada: Discord rechazó estas credenciales (%(reason)s)."
 
 #: services/webservice/pages/users.py:278
 msgid ""
 "Nothing was tested: fill in the client id and the client secret first."
 msgstr ""
+"No se probó nada: rellena primero el id de cliente y el secreto de "
+"cliente."
 
 #: services/webservice/pages/users.py:254
 msgid ""
@@ -14503,6 +14629,10 @@ msgid ""
 "between. It only takes effect while Discord is the only door — as long as a "
 "local account exists, the sign-in page is where the visitor chooses."
 msgstr ""
+"Si está activado, una página rechazada envía al visitante a Discord sin "
+"página de inicio de sesión intermedia. Solo surte efecto mientras "
+"Discord sea la única puerta: si existe una cuenta local, el visitante "
+"elige en la página de inicio de sesión."
 
 #: services/webservice/pages/users.py:193
 msgid ""
@@ -14510,14 +14640,17 @@ msgid ""
 "no restart. A session that is already open stays signed in; its roles are "
 "read from the configuration again on its next request."
 msgstr ""
+"Una cuenta local. Al guardar, el cambio se aplica a la próxima petición "
+"de esta cuenta, sin reinicio. Una sesión ya abierta sigue iniciada; sus "
+"roles se vuelven a leer de la configuración en su próxima petición."
 
 #: services/webservice/pages/users.py:252:252
 msgid "Open Discord straight away"
-msgstr ""
+msgstr "Abrir Discord directamente"
 
 #: services/webservice/pages/dashboard.py:680
 msgid "Paged (MB)"
-msgstr ""
+msgstr "Paginado (MB)"
 
 #: services/webservice/pages/users.py:234
 msgid ""
@@ -14526,40 +14659,46 @@ msgid ""
 "code builds it the same way — from the configuration, never from the "
 "request."
 msgstr ""
+"Pega esto tal cual en las redirecciones OAuth2 de la aplicación de "
+"Discord. Aquí se construye a partir de la URL base pública de esta "
+"página, y el código la construye igual: desde la configuración, nunca "
+"desde la petición."
 
 #: services/webservice/pages/dashboard.py:678
 msgid "Ping (ms)"
-msgstr ""
+msgstr "Ping (ms)"
 
 #: services/webservice/pages/dashboard.py:679
 msgid "RAM (MB)"
-msgstr ""
+msgstr "RAM (MB)"
 
 #: services/webservice/pages/dashboard.py:681
 msgid "Read (KB/s)"
-msgstr ""
+msgstr "Lectura (KB/s)"
 
 #: services/webservice/pages/dashboard.py:684
 msgid "Recv (KB/s)"
-msgstr ""
+msgstr "Recibido (KB/s)"
 
 #: services/webservice/pages/users.py:200:200
 msgid "Repeat it"
-msgstr ""
+msgstr "Repítela"
 
 #: services/webservice/pages/users.py:176:176
 msgid "Roles"
-msgstr ""
+msgstr "Roles"
 
 #: services/webservice/pages/dashboard.py:683
 msgid "Sent (KB/s)"
-msgstr ""
+msgstr "Enviado (KB/s)"
 
 #: services/webservice/pages/users.py:238
 msgid ""
 "Set the public base URL and this address follows: the code builds it as that "
 "origin plus /auth/discord/callback."
 msgstr ""
+"Define la URL base pública y esta dirección se deriva: el código la "
+"construye como ese origen más /auth/discord/callback."
 
 #: services/webservice/readmodels/views.py:144
 msgid "Storage"
@@ -14570,6 +14709,9 @@ msgid ""
 "Stored in this installation's secret store, never written into the "
 "configuration file. Leave it empty to keep the secret that is stored."
 msgstr ""
+"Se guarda en el almacén de secretos de esta instalación, nunca en el "
+"archivo de configuración. Déjalo vacío para conservar el secreto "
+"guardado."
 
 #: services/webservice/pages/users.py:249
 msgid ""
@@ -14577,27 +14719,38 @@ msgid ""
 "compared against it, so a reverse proxy has to forward the same scheme and "
 "host."
 msgstr ""
+"La dirección que usa un navegador para llegar a esta consola. El URI de "
+"redirección se compara con ella, así que un proxy inverso debe reenviar "
+"el mismo esquema y host."
 
 #: services/webservice/pages/users.py:266
 msgid ""
 "The bot or its Discord guild cannot be read right now, so this mapping "
 "cannot be shown."
 msgstr ""
+"Ahora mismo no se puede leer el bot ni su gremio de Discord, así que no "
+"se puede mostrar esta asignación."
 
 #: services/webservice/pages/users.py:197:197
 msgid "The name typed in the sign-in form. Renaming keeps the password."
 msgstr ""
+"El nombre que se escribe en el formulario de inicio de sesión. Al "
+"cambiar el nombre se conserva la contraseña."
 
 #: services/webservice/pages/users.py:173
 msgid ""
 "The name-and-password door is switched off, so these accounts cannot sign "
 "in. Saving an account switches it on."
 msgstr ""
+"La puerta de nombre y contraseña está desactivada, así que estas cuentas "
+"no pueden iniciar sesión. Guardar una cuenta la activa."
 
 #: services/webservice/pages/users.py:221
 msgid ""
 "The password goes with it. Sessions it has open end on their next request."
 msgstr ""
+"La contraseña se elimina con ella. Las sesiones abiertas terminan en su "
+"próxima petición."
 
 #: services/webservice/pages/users.py
 msgid ""
@@ -14605,41 +14758,53 @@ msgid ""
 "server. The rating is not server-scoped: it is one figure per pilot and "
 "reads the same on every server."
 msgstr ""
+"El filtro de servidor reduce el número de miembros y los puntos de "
+"campaña a ese servidor. La valoración no depende del servidor: es una "
+"cifra por piloto y se lee igual en todos."
 
 #: services/webservice/pages/users.py
 msgid ""
 "The squadrons that fly here, ranked by the campaign points their pilots have "
 "earned. Open one to see its roster."
 msgstr ""
+"Los escuadrones que vuelan aquí, ordenados por los puntos de campaña que "
+"han ganado sus pilotos. Abre uno para ver su plantilla."
 
 #: services/webservice/pages/users.py:207
 msgid ""
 "These are the role names this installation defines. Admin and DCS Admin see "
 "every server; which page a role opens is the Access page's matrix."
 msgstr ""
+"Estos son los nombres de rol que define esta instalación. Admin y DCS "
+"Admin ven todos los servidores; qué página abre cada rol lo decide la "
+"matriz de la página Access."
 
 #: services/webservice/templates/server_detail.html:769
 msgid "This file is larger than the free space on this drive."
-msgstr ""
+msgstr "Este archivo es mayor que el espacio libre de esta unidad."
 
 #: services/webservice/pages/users.py:171
 msgid ""
 "This installation has no local account. Add one to sign in without Discord."
 msgstr ""
+"Esta instalación no tiene ninguna cuenta local. Añade una para iniciar "
+"sesión sin Discord."
 
 #: services/webservice/pages/users.py:184
 msgid ""
 "This page could not read the service configuration, so it cannot show the "
 "accounts. Nothing here is saved."
 msgstr ""
+"Esta página no pudo leer la configuración del servicio, así que no puede "
+"mostrar las cuentas. Aquí no se guarda nada."
 
 #: services/webservice/pages/users.py:259:259
 msgid "Turn off Discord sign-in"
-msgstr ""
+msgstr "Desactivar el inicio de sesión con Discord"
 
 #: services/webservice/pages/users.py:258:258
 msgid "Turn on Discord sign-in"
-msgstr ""
+msgstr "Activar el inicio de sesión con Discord"
 
 #: services/webservice/pages/users.py:112
 #: services/webservice/pages/users.py:113:112
@@ -14650,87 +14815,91 @@ msgstr "Gestión de usuarios"
 
 #: services/webservice/pages/users.py:260:260
 msgid "What a Discord member may do"
-msgstr ""
+msgstr "Lo que puede hacer un miembro de Discord"
 
 #: services/webservice/pages/users.py:114:114
 msgid "Who may sign in to this website, and what each account may do."
 msgstr ""
+"Quién puede iniciar sesión en este sitio web y qué puede hacer cada "
+"cuenta."
 
 #: services/webservice/pages/dashboard.py:682
 msgid "Write (KB/s)"
-msgstr ""
+msgstr "Escritura (KB/s)"
 
 #: services/webservice/pages/access.py:244
 msgid "add, change and delete a local account, and set up Discord sign-in"
 msgstr ""
+"añadir, cambiar y eliminar una cuenta local y configurar el inicio de "
+"sesión de Discord"
 
 #: services/webservice/pages/users.py:251:251
 msgid "auto start"
-msgstr ""
+msgstr "inicio automático"
 
 #: services/webservice/pages/users.py:240:240
 msgid "client id"
-msgstr ""
+msgstr "id de cliente"
 
 #: services/webservice/pages/users.py:186:186
 msgid "cluster"
-msgstr ""
+msgstr "clúster"
 
 #: services/webservice/pages/users.py:223:223
 msgid "configured"
-msgstr ""
+msgstr "configurado"
 
 #: services/webservice/pages/users.py:189:189
 msgid "local"
-msgstr ""
+msgstr "local"
 
 #: services/webservice/pages/users.py:213:213
 msgid "managed_by of %(count)s server(s)"
-msgstr ""
+msgstr "managed_by de %(count)s servidor(es)"
 
 #: services/webservice/pages/users.py:196:196
 msgid "name"
-msgstr ""
+msgstr "nombre"
 
 #: services/webservice/pages/users.py:269:269
 msgid "no Discord role grants it"
-msgstr ""
+msgstr "ningún rol de Discord lo concede"
 
 #: services/webservice/pages/users.py:214:214
 msgid "no server declares it right now"
-msgstr ""
+msgstr "ningún servidor lo declara ahora mismo"
 
 #: services/webservice/pages/users.py:224:224
 msgid "not configured"
-msgstr ""
+msgstr "sin configurar"
 
 #: services/webservice/pages/users.py:247:247
 msgid "public base url"
-msgstr ""
+msgstr "URL base pública"
 
 #: services/webservice/pages/users.py:231:231
 msgid "redirect uri"
-msgstr ""
+msgstr "URI de redirección"
 
 #: services/webservice/pages/users.py:205:205
 msgid "roles"
-msgstr ""
+msgstr "roles"
 
 #: services/webservice/pages/users.py:209:209
 msgid "scope"
-msgstr ""
+msgstr "ámbito"
 
 #: services/webservice/pages/access.py:243
 msgid "the local accounts and the Discord sign-in"
-msgstr ""
+msgstr "las cuentas locales y el inicio de sesión de Discord"
 
 #: services/webservice/pages/users.py:270:270
 msgid "this role does not exist in the guild"
-msgstr ""
+msgstr "este rol no existe en el gremio"
 
 #: services/webservice/pages/users.py:180:180
 msgid "—"
-msgstr ""
+msgstr "—"
 
 #: services/webservice/templates/site_replays_record.html:62
 msgid "Aircraft in this recording"
@@ -14833,130 +15002,134 @@ msgid "Back to the Tacview library"
 msgstr "Volver a la biblioteca de Tacview"
 
 msgid "%(count)s flying"
-msgstr ""
+msgstr "%(count)s en vuelo"
 
 msgid "AB"
-msgstr ""
+msgstr "AB"
 
 msgid "APP-6"
-msgstr ""
+msgstr "APP-6"
 
 msgid "Airbases"
-msgstr ""
+msgstr "Bases aéreas"
 
 msgid "BE"
-msgstr ""
+msgstr "BE"
 
 msgid "Bullseye"
-msgstr ""
+msgstr "Bullseye"
 
 msgid "CL"
-msgstr ""
+msgstr "CL"
 
 msgid "CONNECTING"
-msgstr ""
+msgstr "CONECTANDO"
 
 msgid "Chevron"
-msgstr ""
+msgstr "Galón"
 
 msgid "Coastlines &amp; labels"
-msgstr ""
+msgstr "Costas y etiquetas"
 
 msgid "Cursor"
-msgstr ""
+msgstr "Cursor"
 
 msgid "Declutter"
-msgstr ""
+msgstr "Despejar"
 
 msgid "Display"
-msgstr ""
+msgstr "Visualización"
 
 msgid "FRIEND"
-msgstr ""
+msgstr "PROPIO"
 
 msgid "Filter these flights"
-msgstr ""
+msgstr "Filtrar estos vuelos"
 
 msgid "Fog of war"
-msgstr ""
+msgstr "Niebla de guerra"
 
 msgid "Full"
-msgstr ""
+msgstr "Completo"
 
 msgid "HOSTILE"
-msgstr ""
+msgstr "HOSTIL"
 
 msgid "Labels"
-msgstr ""
+msgstr "Etiquetas"
 
 msgid "Layers"
-msgstr ""
+msgstr "Capas"
 
 msgid "Live map"
-msgstr ""
+msgstr "Mapa en vivo"
 
 msgid "Base map tiles are being built - they appear here once ready"
 msgstr ""
+"Las teselas del mapa base se están generando: aparecerán aquí en cuanto "
+"estén listas"
 
 msgid "No map assets for this theatre yet"
-msgstr ""
+msgstr "Aún no hay mapas para este escenario"
 
 msgid "The radar service is not running on this node, so no map tiles are being built"
 msgstr ""
+"El servicio de radar no está en marcha en este nodo, así que no se "
+"generan teselas"
 
 
 msgid "Mission time"
 msgstr "Hora de la misión"
 
 msgid "NEUTRAL"
-msgstr ""
+msgstr "NEUTRAL"
 
 msgid "No flight of this recording matches that name."
-msgstr ""
+msgstr "Ningún vuelo de esta grabación coincide con ese nombre."
 
 msgid "No server"
-msgstr ""
+msgstr "Sin servidor"
 
 msgid "Pan east"
-msgstr ""
+msgstr "Desplazar al este"
 
 msgid "Pan north"
-msgstr ""
+msgstr "Desplazar al norte"
 
 msgid "Pan south"
-msgstr ""
+msgstr "Desplazar al sur"
 
 msgid "Pan west"
-msgstr ""
+msgstr "Desplazar al oeste"
 
 msgid "Radar"
-msgstr ""
+msgstr "Radar"
 
 msgid "Radar is not running"
-msgstr ""
+msgstr "El radar no está en marcha"
 
 msgid "Recentre"
-msgstr ""
+msgstr "Recentrar"
 
 
 msgid "Show only this pilot"
-msgstr ""
+msgstr "Mostrar solo a este piloto"
 
 msgid "Symbols"
-msgstr ""
+msgstr "Símbolos"
 
 
 msgid "Zoom in"
-msgstr ""
+msgstr "Acercar"
 
 msgid "Zoom out"
-msgstr ""
+msgstr "Alejar"
 
 msgid "air"
-msgstr ""
+msgstr "Avión"
 
 msgid "rotary"
-msgstr ""
+msgstr "Helicóptero"
 
 msgid "Embedding"
 msgstr "Incrustar"
