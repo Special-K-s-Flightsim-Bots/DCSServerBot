@@ -48,6 +48,31 @@ def get_usage(cmd: discord.app_commands.Command | Command) -> str:
         # noinspection PyUnresolvedReferences
         return cmd.signature
 
+
+def plugin_name(cmd: discord.app_commands.Command | Command,
+                client: discord.Client) -> str:
+    """The plugin a command belongs to — its cog's name, else the plugin its module lives in.
+
+    A command declared as a METHOD of a plain ``app_commands.Group`` (``/webadmin`` and its nested
+    ``user`` group) binds to that GROUP, and ``__cog_name__`` exists only on a Cog, so reading it
+    raises and one such command kills a whole listing. The callback's module names the plugin
+    folder for both shapes; the client's cogs turn that folder into the name the console shows,
+    which is not always the folder capitalised (``plugins/greenieboard`` holds ``GreenieBoard``).
+    """
+    binding = getattr(cmd, 'binding', None)
+    name = getattr(binding, '__cog_name__', '') if binding else ''
+    if name:
+        return name
+    package = (getattr(cmd, 'module', '') or '').split('.')
+    if len(package) > 1 and package[0] == 'plugins':
+        folder = package[1].casefold()
+        for cog_name in getattr(client, 'cogs', None) or {}:
+            if cog_name.casefold() == folder:
+                return cog_name
+        return package[1]
+    return ''
+
+
 async def commands_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
     try:
         prefix = interaction.client.locals.get('command_prefix', '.')
@@ -102,21 +127,20 @@ class Help(Plugin[HelpListener]):
             help_embed.description = cmd.description
             usage = get_usage(cmd)
             help_embed.add_field(name=_('Usage'), value=f"{fqn} {usage}", inline=False)
-            help_embed.add_field(name=_('Plugin'), value=cmd.binding.__class__.__name__, inline=False)
+            help_embed.add_field(name=_('Plugin'), value=plugin_name(cmd, interaction.client), inline=False)
             if usage:
                 help_embed.set_footer(text=_('<> mandatory, [] non-mandatory'))
             return help_embed
 
         async def print_commands(self, interaction: discord.Interaction, *, plugin: str) -> discord.Embed:
             prefix = self.bot.locals.get('command_prefix', '.')
-            module = f'plugins.{plugin.lower()}.commands'
             title = _('{} Help').format(self.bot.user.display_name)
             help_embed = discord.Embed(title=title, color=discord.Color.blue())
             help_embed.description = f'**Plugin: {plugin}**\n'
             cmds = ""
             descriptions = ""
             for name, cmd in (await get_commands(interaction)).items():
-                if cmd.module != module:
+                if plugin_name(cmd, interaction.client) != plugin:
                     continue
                 # noinspection PyUnresolvedReferences
                 fqn = cmd.mention if isinstance(cmd, Command) else f"{prefix}{cmd.qualified_name}"
@@ -280,7 +304,7 @@ class Help(Plugin[HelpListener]):
                         restricted = True
                 except AttributeError as ex:
                     self.log.error("Name: {} has no attribute '{}'".format(cmd.name, ex.name))
-            plugin = cmd.binding.__cog_name__  if cmd.binding else ''
+            plugin = plugin_name(cmd, interaction.client)
             # noinspection PyUnresolvedReferences
             data_df = pd.DataFrame(
                 [(plugin, f"/{cmd.qualified_name}" if not use_mention else cmd.mention,
