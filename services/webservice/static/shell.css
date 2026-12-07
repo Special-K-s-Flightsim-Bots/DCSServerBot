@@ -1092,6 +1092,19 @@ html.dlg-gate .dlg-temp, html.dlg-gate .dlg-pick { display: none; }
   height: 30px; padding: 0; flex: 0 0 auto; cursor: pointer; color: var(--text-2);
   background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--radius-s); }
 .cfg-reveal[hidden] { display: none; }
+
+/* THE LAUNCH DIALOG'S SECRET ROW: the masked field and its eye share ONE line. `.cfg-input` is a
+ * block at `width: 100%` (the Configuration tab draws it in a grid column), so in the dialog's
+ * stacked field it would push the button onto a line of its own and the eye would read as a separate
+ * control. The pair is a flex row instead, the field taking what is left of it. */
+.dlg-secret .dlg-inline { display: flex; align-items: center; gap: 8px; }
+.dlg-secret .dlg-inline input { flex: 1 1 auto; width: auto; min-width: 0; }
+
+/* THE LAUNCH DIALOG'S MISSION BOX shares that row: the box takes the width, the clear chip sits
+ * beside it at the same 30px the eye wears — one control shape for both, on one dialog. */
+.dlg-combo .dlg-inline { display: flex; align-items: center; gap: 8px; }
+.dlg-combo .dlg-inline .lk-wrap { flex: 1 1 auto; min-width: 0; }
+.dlg-combo .dlg-clear[hidden] { display: none; }
 .cfg-reveal svg { width: 16px; height: 16px; display: block; }
 .cfg-reveal:hover { color: var(--text); border-color: var(--accent); }
 .cfg-reveal:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -123,7 +123,8 @@ EXPECTED_ROUTES: tuple[tuple[str, str, tuple[str, ...], bool], ...] = (
 )
 
 #: the write actions whose control posts to a DIALOG first (confirm and/or an option)
-SERVER_DIALOG_ACTIONS = ("/actions/server/startup", "/actions/server/restart",
+SERVER_DIALOG_ACTIONS = ("/actions/server/startup", "/actions/server/start",
+                         "/actions/server/restart",
                          "/actions/server/shutdown", "/actions/server/stop",
                          "/actions/server/chat", "/actions/server/popup")
 PLAYER_DIALOG_ACTIONS = ("/actions/player/kick", "/actions/player/ban",

@@ -87,7 +87,21 @@ node row's *Take servers offline* uses), default ON — that mirrors Discord's `
 flag defaults: Shutdown **sets** the maintenance flag, Startup **clears** it. Because the checkbox is a
 form field with nowhere else to live, both post to their `<path>/confirm` dialog, where the box is
 chosen; *Startup* is the non-destructive half, so its dialog is an **options** form and mints **no**
-one-shot token. *Start* and *Stop* carry **no** option: the process-level pair touches no flag.
+one-shot token. *Stop* carries **no** option: the process-level stop touches no flag.
+
+**Both launches carry the same two fields**: *Startup* and *Start* each draw the server's **mission
+box** (a text field with a `<datalist>` — focus shows the whole rotation with the current name marked,
+typing narrows it, and a chip beside it clears the box; the posted value is the mission's logical
+name, which the action resolves against a fresh list) and the
+**password row** (the Configuration tab's masked field and eye, holding the current DCS password).
+*Start* reaches its dialog for those fields alone — it is not a confirmation, and it has no
+maintenance box. Both fields are read by the route, not by the action: a picked mission travels as the
+action's own `mission` parameter (it moves the rotation pointer before the launch), while the password
+is written by the SAME `set_server_config` the Configuration tab calls, **before** the launch and only
+when the field differs from what the server holds. A refused password write stops the whole press:
+nothing launches. The password row is drawn only where that action exists
+(`config_write_available`); who may actually write it is the action's own decision, exactly as it is
+for the Configuration tab.
 
 The write roles are `Admin` and `DCS Admin`, and every **server** and **player** row capability above is
 declared `scope_grants` — with ONE exception, the creation pair (*Add server* / *Delete*), which carries

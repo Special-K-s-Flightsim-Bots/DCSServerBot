@@ -178,7 +178,10 @@ def harness_data(html: str, *, values: dict | None = None, unknown: dict | None 
         "failure": FAILURE_SENTENCE,
         #: THE MISSION PICK, when the dialog draws one: the weather read follows it, so the harness
         #: drives a CHANGE on it. The Load dialog draws none — its mission rides the line instead.
-        "mission_pick": bool(re.search(r'select[^>]*name="mission"', html)),
+        #: The control is the dialog's COMBO BOX (`input … data-combo`), with a select as the older
+        #: shape a dialog may still draw.
+        "mission_pick": bool(re.search(r'<input[^>]*name="mission"[^>]*data-combo', html)
+                             or re.search(r'select[^>]*name="mission"', html)),
         "mission_pick_value": "Training.miz",
         "mission_pick_change": "Rotated.miz",
         "has_use_orig": bool(box_tag),

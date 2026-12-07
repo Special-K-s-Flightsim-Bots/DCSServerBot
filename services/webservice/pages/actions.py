@@ -825,6 +825,12 @@ class WriteAction:
     #: its copy are declared here. The pick states a mission for THIS launch; the action moves the
     #: rotation pointer to it, which is how ``Server.startup`` selects what it loads.
     mission_select: SelectField | None = None
+    #: whether the DIALOG also draws the LAUNCH PASSWORD row — the DCS password an operator may change
+    #: as part of the same press (masked, with the Configuration tab's eye). The write is the SAME
+    #: ``set_server_config`` the Configuration tab uses, run BEFORE the launch and only when the field
+    #: differs from what the server holds, so a launch that changes nothing writes nothing. Both
+    #: launches declare it: a stopped server is exactly when a password CAN be changed.
+    launch_password: bool = False
     #: whether the DIALOG also draws the TEMPORARY PRESET's weather fields — the second shape of the
     #: same ``preset`` choice its ``select`` names (``TEMPORARY_KEYS``, read from the one field
     #: table). The two are posted under one field and the route refuses a launch that states both.
@@ -900,7 +906,8 @@ class WriteAction:
         dialog route's registration and the capability map (``capabilities``) are three readings of
         it, so a control cannot post directly while its option is rendered on a page nobody reaches.
         """
-        return bool(self.confirm or self.option is not None or self.options or self.form)
+        return bool(self.confirm or self.option is not None or self.options or self.form
+                    or self.mission_select is not None or self.launch_password)
 
 
 #: THE SERVER MESSAGE AUDIENCE — the recipients a server-wide message offers, declared ONCE and read
@@ -1161,6 +1168,9 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
                 # row that opened it.
                 mission_select=SelectField(field=MISSION_FIELD, label=MISSION_PICK_LABEL, options=(),
                                            help=MISSION_PICK_HELP),
+                # THE SAME PASSWORD ROW the process-level Start draws: a shutdown server is down, so
+                # the DCS password is writable, and a launch that also sets it is one press.
+                launch_password=True,
                 # THE SAME CHOICE'S SECOND SHAPE: the temporary preset's weather fields, drawn on
                 # this dialog's body from the one field table. Its document rides ``preset`` beside
                 # the select's name, and a launch stating both is refused.
@@ -1179,8 +1189,20 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
     WriteAction(key="start", capability="servers.start", qualname="start_server",
                 path="/actions/server/start", label=i18n._("Start"), statuses=("STOPPED",),
                 settled=("RUNNING", "PAUSED"),
+                # THE MISSION THIS START LOADS. A stopped server is a live DCS process, so its start is
+                # DCS's own ``net.start_server`` handed the settings file: the rotation pointer selects
+                # the mission exactly as it does for Startup (``plugins.mission.actions``).
+                mission_select=SelectField(field=MISSION_FIELD, label=MISSION_PICK_LABEL, options=(),
+                                           help=MISSION_PICK_HELP),
+                # THE PASSWORD THE SAME PRESS MAY CHANGE: a stopped server is exactly when the DCS
+                # password can be written at all, so the row belongs here beside the mission.
+                launch_password=True,
                 tip=i18n._("Start — start a STOPPED server"),
                 aria=i18n._("Start server {server}"),
+                detail=i18n._("The server is stopped. The mission picked here becomes its start "
+                              "mission, and this start loads it; the password row below writes the "
+                              "DCS password first, so the server comes up with the one you set."),
+                go=i18n._("Start server"),
                 hint=i18n._("start a STOPPED server — Startup is the usual one")),
     WriteAction(key="pause", capability=PAUSE_CAPABILITY, qualname="pause_mission",
                 path=PAUSE_PATH, label=i18n._("Pause"), statuses=("RUNNING",),
@@ -4835,7 +4857,8 @@ def confirm_context(request: Request, action: WriteAction, name: str, players: i
                     weather_note: dict | None = None,
                     with_select: bool = True,
                     mission_pick: dict | None = None,
-                    mission_note: dict | None = None) -> dict:
+                    mission_note: dict | None = None,
+                    password_field: dict | None = None) -> dict:
     """Everything the confirm dialog's page reads, in one value.
 
     ``origin`` is the page the row that opened this dialog was rendered on: it
@@ -4886,6 +4909,7 @@ def confirm_context(request: Request, action: WriteAction, name: str, players: i
         #: after the block it hides. Every one of them is form-associated to the footer's form
         #: (``form="dlg-form"``), so the submit is still the ONE button at the bottom.
         "body_fields": tuple(([mission_pick] if mission_pick else [])
+                             + ([password_field] if password_field else [])
                              + (list(weather_fields) if action.weather and with_select else [])),
         #: THE PICK AS A SENTENCE, for a rotation holding a single mission: a dropdown with one entry
         #: cannot choose, so the fact is stated (``mission_note``, ``None`` on every other dialog).
@@ -5400,11 +5424,68 @@ async def _startup_mission_pick(request: Request,
     chosen = names[active - 1] if 1 <= active <= len(names) else names[0]
     if len(names) == 1:
         return None, _sentence(MISSION_ONLY_SENTENCE, mission=names[0]), None, chosen
-    field = _dialog_field(MISSION_FIELD, MISSION_PICK_LABEL, kind="select",
+    field = _dialog_field(MISSION_FIELD, MISSION_PICK_LABEL, kind="combo", value=chosen,
                           options=tuple({"value": name, "label": name,
                                          "selected": name == chosen} for name in names),
                           help_text=MISSION_PICK_HELP)
     return field, None, None, chosen
+
+
+#: The launch dialog's password row: ONE name for the form field and the value, so a posted password
+#: can never be read as anything else. It is deliberately NOT the action's own parameter — the write
+#: is ``set_server_config``'s, run by the route BEFORE the launch.
+LAUNCH_PASSWORD_FIELD = "launch_password"
+LAUNCH_PASSWORD_LABEL = i18n._("Server password")
+LAUNCH_PASSWORD_HELP = i18n._("The password a client needs to join. It is written before the server "
+                              "starts. Leave it as it is to keep it, empty it to remove it.")
+
+
+async def _write_launch_password(request: Request, ctx: ActionContext, server: Any,
+                                 form: Any) -> str | None:
+    """Write the launch dialog's password row, and return the refusal text or ``None``.
+
+    THE SAME WRITE the Configuration tab performs — ``set_server_config`` with ONE key — so the DCS
+    password has one writer, one validation table and one audit trail whichever surface changed it.
+    The field carries the stored value (the tab's unprotected shape), so the diff is a string compare
+    against the SAME reader the row was drawn from: an untouched field posts what it showed and writes
+    nothing, and an emptied one posts ``""``, which the config action reads as the explicit clear.
+
+    A refusal is the ACTION's own sentence, returned to be shown as the console's notice: the launch
+    is not attempted, because the operator asked for a password the write would not take and starting
+    anyway would leave the server up with a password nobody chose.
+    """
+    if not _form_has(form, LAUNCH_PASSWORD_FIELD):
+        return None
+    settings = readmodels.safe(lambda: getattr(server, "settings", None), None)
+    current = readmodels.text(readmodels.safe(
+        lambda: server_config.current_setting(settings, "password"), "") or "")
+    posted = readmodels.text(form.get(LAUNCH_PASSWORD_FIELD))
+    if posted == current:
+        return None
+    result = await call_action("set_server_config", ctx, server_name=getattr(server, "name", ""),
+                               values={"password": posted})
+    if not bool(getattr(result, "success", False)):
+        message = readmodels.text(getattr(result, "message", "") or "")
+        return message or i18n.translate(request, REFUSAL_LAUNCH_PASSWORD_FAILED)
+    return None
+
+
+def launch_password_field(server: Any) -> dict:
+    """The DCS password row a launch dialog draws — the server's CURRENT value, masked.
+
+    Read through the Configuration tab's own reader (:func:`serverconfig.current_setting`), so the
+    dialog and the tab can never disagree about what the password is. The field is the
+    UNPROTECTED shape the tab uses for this key (the DCS password is readable by the operator), with
+    the tab's eye: a value nobody can check is a value nobody dares replace.
+
+    Empty against a server that has none is the `None` current setting rendered as an empty box, which
+    is also what a server with no password posts back — unchanged.
+    """
+    settings = readmodels.safe(lambda: getattr(server, "settings", None), None)
+    current = readmodels.text(readmodels.safe(
+        lambda: server_config.current_setting(settings, "password"), "") or "")
+    return _dialog_field(LAUNCH_PASSWORD_FIELD, LAUNCH_PASSWORD_LABEL, kind="password", value=current,
+                         maximum=80, help_text=LAUNCH_PASSWORD_HELP)
 
 
 async def _temporary_fieldset(action: WriteAction, server: Any = None, *,
@@ -5982,6 +6063,12 @@ REFUSAL_CONFIRM_REQUIRED = i18n._("Not authorized (this action must be confirmed
 #: nothing about the target (the dialog showed it), so it cannot become a second channel that discloses
 #: whether a name exists — and the action never ran.
 REFUSAL_NAME_MISMATCH = i18n._("Not done (the typed name does not match the target).")
+
+#: The refusal a LAUNCH whose password row could not be written owes. It names no cause, because the
+#: action's own sentence is what is shown whenever the action states one; this is the backstop for a
+#: failure that arrived without a message, and it must never read as a success.
+REFUSAL_LAUNCH_PASSWORD_FAILED = i18n._("Not done (the server password could not be written, so "
+                                        "nothing was started).")
 
 #: The refusal a crafted POST meets when it names a DGSA entry as its EDIT target. The console renders
 #: NO Edit control on such a row, and this is the door behind that omission: a DGSA ban is never
@@ -7543,7 +7630,10 @@ async def mission_confirm_context(request: Request, action: WriteAction, server:
         # form-associated to the footer's `dlg-form` (the template's `field_input(field, 'dlg-form')`),
         # so the footer carries exactly one cancel and one primary — the options are NOT posted ahead of
         # the primary button, which is what pushed the primary out of the footer row's line.
-        body_inputs.append({"type": "select", "name": MISSION_PATH_FIELD, "id": "path-dialog",
+        # The picker is the console's COMBO BOX, the same control the launch dialogs draw: a text field
+        # carrying the file list as its suggestions, so a server with hundreds of missions can be
+        # narrowed by typing instead of scrolled. It posts the same path a select posted.
+        body_inputs.append({"type": "combo", "name": MISSION_PATH_FIELD, "id": "path-dialog",
                             "label": i18n._("Mission file already on this server"), "options": picker,
                             "required": True, "max": 0, "checked": False, "value": "",
                             "help": i18n._("Only files NOT already in the rotation are offered.")})
@@ -7935,6 +8025,18 @@ def _handler(action: WriteAction):
             forget_awaiting_change("server", name)   # nothing will run: no expectation to keep
             _refusal_notice(request, action, refusal)
             raise HTTPException(status_code=400, detail=refusal)
+        # THE LAUNCH PASSWORD ROW'S WRITE. It comes AFTER every refusal that would stop the launch
+        # (a refused launch must not have changed the password) and BEFORE the launch itself, through
+        # the ONE action that writes the DCS config — the Configuration tab's own ``set_server_config``,
+        # so there is one writer and one trail for that file. A refusal here stops the WHOLE press:
+        # nothing launches, and the operator is told why. An unchanged field writes nothing, which is
+        # why the row can be drawn on every launch without turning a start into a config write.
+        if action.launch_password and resolution.is_found:
+            refusal = await _write_launch_password(request, ctx, resolution.server, form)
+            if refusal is not None:
+                forget_awaiting_change("server", name)
+                _refusal_notice(request, action, refusal)
+                raise HTTPException(status_code=400, detail=refusal)
         if resolution.is_found:
             # ``audit_result`` is the DECLARATION's own fact (``WriteAction.self_audited``): True for
             # the plugin's power/mission actions, which do not write a trail themselves and which
@@ -8023,9 +8125,17 @@ def _confirm_handler(action: WriteAction):
         weather_note = None
         mission = ""
         offers_weather = True
-        if action.key == "startup":
+        if action.key in ("startup", "start"):
             mission_pick, mission_note, weather_note, mission = await _startup_mission_pick(request, name)
             offers_weather = weather_note is None
+        # THE LAUNCH PASSWORD ROW. Drawn on the same rule the Configuration tab uses for its own
+        # Save: the action exists in this installation (``config_write_available``). Who may actually
+        # write is the ACTION's decision, and it answers with its own typed sentence — the console
+        # never invents a second authorization rule in front of it (a scoped manager is allowed on
+        # parts of the config, a DCS Admin is refused, and that belongs to ``_authorised``).
+        password_field = None
+        if action.launch_password and config_write_available():
+            password_field = launch_password_field(resolution.server)
         weather_fields = (await _weather_fields(request, resolution.server)
                           if action.key == "startup" and offers_weather else ())
         # the temporary preset's control choices come from the SAME node read the pick uses; the read's
@@ -8042,7 +8152,8 @@ def _confirm_handler(action: WriteAction):
         dialog = confirm_context(request, action, name, players_on(resolution.server), token, origin,
                                  tab, weather_fields, temporary, weather_note,
                                  with_select=offers_weather,
-                                 mission_pick=mission_pick, mission_note=mission_note)
+                                 mission_pick=mission_pick, mission_note=mission_note,
+                                 password_field=password_field)
         # no-store: the dialog is a console page too, and a browser must re-render it rather than
         # serve it from its cache (the console's pages set this for themselves; `live.py` does the
         # same for its poll).

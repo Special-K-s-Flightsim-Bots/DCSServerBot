@@ -15226,3 +15226,21 @@ msgstr "Auf diesem Server läuft keine Mission"
 
 msgid "The recording's file is no longer available on the node that holds it."
 msgstr "Die Datei dieser Aufzeichnung liegt nicht mehr auf dem Knoten, der sie hält."
+
+msgid "Not done (the server password could not be written, so nothing was started)."
+msgstr ""
+
+msgid "Server password"
+msgstr ""
+
+msgid "Start server"
+msgstr ""
+
+msgid "The password a client needs to join. It is written before the server starts. Leave it as it is to keep it, empty it to remove it."
+msgstr ""
+
+msgid "The server is stopped. The mission picked here becomes its start mission, and this start loads it; the password row below writes the DCS password first, so the server comes up with the one you set."
+msgstr ""
+
+msgid "Clear the mission"
+msgstr ""

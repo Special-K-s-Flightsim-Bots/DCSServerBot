@@ -191,8 +191,8 @@ async def test_the_web_shell_discovers_the_server_actions_in_its_own_process(con
     (Status.PAUSED, {UNPAUSE, RESTART + CONFIRM, SHUTDOWN + CONFIRM, STOP + CONFIRM,
                      CHAT + CONFIRM, POPUP + CONFIRM},
      {PAUSE, START, STARTUP + CONFIRM}),
-    (Status.STOPPED, {START}, {PAUSE, UNPAUSE, STARTUP + CONFIRM, RESTART, SHUTDOWN, STOP, CHAT,
-                              POPUP}),
+    (Status.STOPPED, {START + CONFIRM}, {PAUSE, UNPAUSE, STARTUP + CONFIRM, RESTART, SHUTDOWN, STOP,
+                                        CHAT, POPUP}),
     (Status.SHUTDOWN, {STARTUP + CONFIRM}, {PAUSE, UNPAUSE, START, STOP, RESTART, SHUTDOWN, CHAT,
                                             POPUP}),
     (Status.LOADING, {STARTUP + CONFIRM}, {PAUSE, UNPAUSE, START, STOP, RESTART, SHUTDOWN,
@@ -212,7 +212,9 @@ async def test_the_state_decides_the_controls_on_both_screens(config_dir, clean_
     (``build()`` loads the ``mission`` plugin only); the MAINTENANCE flag pair is not discovered and is
     correctly omitted -- its own state table is in ``tests/test_webui_server_maintenance.py``. STARTUP
     POSTS TO ITS DIALOG: the maintenance option rides on Shutdown/Startup, so the SHUTDOWN row's control
-    posts to ``/actions/server/startup/confirm``; both are ABSENT from every other status. THE SERVER
+    posts to ``/actions/server/startup/confirm``; both are ABSENT from every other status. START does the
+    same for its own reason — its dialog carries the mission choice and the password row, the two things
+    a stopped server may change on the way up. THE SERVER
     MESSAGE PAIR (Chat/Popup) joins the RUNNING and PAUSED rows alone: it acts on a server whose
     process can receive the message, and it confirms through its own dialog like the player pair.
     """
@@ -240,12 +242,17 @@ async def test_the_state_decides_the_controls_on_both_screens(config_dir, clean_
 
 @pytest.mark.asyncio
 async def test_a_row_with_one_control_keeps_its_glyph_and_no_trigger(config_dir, clean_registry):
-    """Folding one icon into a one-item menu would add a click for nothing."""
+    """Folding one icon into a one-item menu would add a click for nothing.
+
+    The one control is Start, and it opens its dialog (the mission choice and the password row), so
+    the assertion is on the DIALOG's path — the state table above pins that, and this pins that the
+    single control stays a glyph rather than moving behind the overflow.
+    """
     app = build(config_dir, fleet(Status.STOPPED))
     async with client(app) as http:
         await sign_in(http, "mod1")
         html = await open_page(http)
-    assert f'action="{START}"' in html
+    assert f'action="{START}{CONFIRM}"' in html
     assert "act-btn more" not in html, "a single-control row must not carry the overflow trigger"
 
 

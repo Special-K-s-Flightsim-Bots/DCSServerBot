@@ -248,11 +248,12 @@
     return url + (url.indexOf("?") === -1 ? "?" : "&") + query.join("&");
   }
 
-  //: THE LAUNCH'S MISSION PICK (`pages/actions.MISSION_FIELD`) — Startup draws it, and the weather
-  //: this block shows is the weather of the mission it names. A `<select>`, never the dialog's hidden
+  //: THE LAUNCH'S MISSION PICK (`pages/actions.MISSION_FIELD`) — Startup and Start draw it, and the
+  //: weather this block shows is the weather of the mission it names. It is the dialog's own COMBO BOX
+  //: (a text field with a datalist), or a `<select>` in a dialog that draws one, and never the hidden
   //: `name="mission"` field (the Load dialog carries the picked row's index there), so the two shapes
   //: cannot be confused.
-  var MISSION_PICK = 'select[name="mission"]';
+  var MISSION_PICK = 'select[name="mission"], input[name="mission"][data-combo]';
 
   //: the mission the read names: the pick's own entry when the dialog draws one, else the name the
   //: page rendered onto the line (the Load dialog, whose mission is the row that opened it).

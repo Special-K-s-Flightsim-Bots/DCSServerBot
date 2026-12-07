@@ -64,8 +64,17 @@ __all__ = ["MISSION_LIST_BUSY_REFUSAL", "MISSION_DELETE_LOADING_REFUSAL",
 # ── Server control ──────────────────────────────────────────────────────────
 
 @action
-async def start_server(ctx: Any, server_name: str) -> ServerControlResult:
-    """Start a server whose instance is STOPPED. A SHUTDOWN server needs startup_server."""
+async def start_server(ctx: Any, server_name: str,
+                       mission: int | str | None = None) -> ServerControlResult:
+    """Start a server whose instance is STOPPED. A SHUTDOWN server needs startup_server.
+
+    ``mission`` names what this start loads — the 1-based ``missionList`` index or the mission's
+    logical name (:func:`_resolve_mission_id`). It moves the rotation pointer with the bot's own
+    ``Server.setStartIndex`` BEFORE the start, because the start is DCS's ``net.start_server``
+    handed ``loadSettingsRaw``: the pointer is what selects the mission. A name that resolves to
+    nothing is REFUSED and nothing starts. Unstated leaves the pointer alone, which is what the
+    operator's rotation already said.
+    """
     server = ctx.resolve_server(server_name)
     if server is None:
         result = ServerControlResult(
@@ -87,6 +96,9 @@ async def start_server(ctx: Any, server_name: str) -> ServerControlResult:
             server_name=server_name,
         )
         return await _audited(ctx, result, server)
+    mission_name, moved, refusal = await _move_start_mission(server, server_name, mission)
+    if refusal is not None:
+        return await _audited(ctx, refusal, server)
     try:
         await server.start()
         result = ServerControlResult(
@@ -340,6 +352,72 @@ def states_unapplied_weather(modify_mission: bool | None, preset: Any) -> bool:
     return not modify_mission and bool(preset)
 
 
+async def _move_start_mission(server: Any, server_name: str,
+                              mission: int | str | None) -> tuple[str, bool, ServerControlResult | None]:
+    """Make *mission* the server's start mission, and say what was done.
+
+    Returns ``(mission_name, moved, refusal)``: the logical name of the mission chosen, whether the
+    rotation pointer actually moved, and a refusal result when the choice cannot be honoured.
+
+    THE POINTER IS THE ONLY WAY A LAUNCH SELECTS ITS MISSION: ``Server.startup`` and the
+    process-level ``start`` both load ``listStartIndex`` (DCS's ``net.start_server`` is handed
+    ``loadSettingsRaw``), so naming a mission for a launch means moving that pointer with the bot's
+    own ``Server.setStartIndex`` BEFORE it. This is the same pair ``/server startup mission:``
+    performs, shared here so the two transports — and now the two console launches — cannot drift.
+
+    Resolution happens against a FRESH list, so a name the page outlived is refused here rather than
+    starting whatever its index now means; a refused mission starts NOTHING, never a launch with the
+    wrong one. ``setStartIndex`` clamps an out-of-range index to 1, which is the other reason the
+    index is resolved here instead of trusted.
+
+    The pointer moves ONLY when the choice differs: both dialogs post the mission they show, whose
+    default is the one already configured, so a launch nobody changed writes nothing — "doing nothing
+    changes nothing" is literally true, not merely equivalent.
+    """
+    if mission is None or isinstance(mission, bool) or not str(mission).strip():
+        return "", False, None
+    try:
+        missions = await server.getMissionList()
+    except Exception as ex:
+        log.exception("the mission list could not be read")
+        return "", False, ServerControlResult(
+            success=False,
+            message=f"Failed to list missions: {ex}",
+            server_name=server_name,
+        )
+    index = _resolve_mission_id(missions, mission, await _server_missions_dir(server))
+    if index is None:
+        return "", False, ServerControlResult(
+            success=False,
+            message=f"Mission '{mission}' not found on server '{_server_label(server, server_name)}'.",
+            server_name=server_name,
+        )
+    mission_name = os.path.basename(_logical_mission(missions[index - 1]))
+    current_index = 0
+    try:
+        current_index = int(await server.getStartIndex() or 0)
+    except Exception:  # noqa: BLE001 - an unreadable pointer still launches the chosen mission
+        current_index = 0
+    if index == current_index:
+        return mission_name, False, None
+    try:
+        await server.setStartIndex(index)
+    except (TimeoutError, asyncio.TimeoutError):
+        return mission_name, False, ServerControlResult(
+            success=False,
+            message=f"Timeout while making mission '{mission_name}' the start mission.",
+            server_name=server_name,
+        )
+    except Exception as ex:
+        log.exception("the start mission could not be set")
+        return mission_name, False, ServerControlResult(
+            success=False,
+            message=f"Failed to make mission '{mission_name}' the start mission: {ex}",
+            server_name=server_name,
+        )
+    return mission_name, True, None
+
+
 @action
 async def startup_server(ctx: Any, server_name: str, modify_mission: bool = True,
                          use_orig: bool = True, maintenance: bool = True,
@@ -421,56 +499,12 @@ async def startup_server(ctx: Any, server_name: str, modify_mission: bool = True
             message=WEATHER_NEEDS_EXTENSIONS,
             server_name=server_name,
         )
-    # THE MISSION THIS LAUNCH LOADS. A stated one moves the rotation pointer FIRST, because
-    # ``Server.startup`` loads ``listStartIndex`` and there is no other way to name the mission: that
-    # is the pair ``/server startup mission:`` performs. Resolution happens against a FRESH list, so a
-    # name the page outlived is refused here rather than starting whatever its index now means — and a
-    # refused mission starts NOTHING, never a launch with the wrong one.
-    mission_name = ""
-    mission_moved = False
-    if mission is not None and not isinstance(mission, bool) and str(mission).strip():
-        try:
-            missions = await server.getMissionList()
-        except Exception as ex:
-            log.exception("startup_server failed")
-            return ServerControlResult(
-                success=False,
-                message=f"Failed to list missions: {ex}",
-                server_name=server_name,
-            )
-        index = _resolve_mission_id(missions, mission, await _server_missions_dir(server))
-        if index is None:
-            return ServerControlResult(
-                success=False,
-                message=f"Mission '{mission}' not found on server '{_server_label(server, server_name)}'.",
-                server_name=server_name,
-            )
-        mission_name = os.path.basename(_logical_mission(missions[index - 1]))
-        # THE POINTER MOVES ONLY WHEN THE CHOICE DIFFERS: the dialog always posts the mission it
-        # shows, whose default is the configured start one, so a launch nobody changed writes nothing
-        # — "doing nothing changes nothing" is literally true here, not merely equivalent.
-        current_index = 0
-        try:
-            current_index = int(await server.getStartIndex() or 0)
-        except Exception:  # noqa: BLE001 - an unreadable pointer still launches the chosen mission
-            current_index = 0
-        if index != current_index:
-            try:
-                await server.setStartIndex(index)
-            except (TimeoutError, asyncio.TimeoutError):
-                return ServerControlResult(
-                    success=False,
-                    message=f"Timeout while making mission '{mission_name}' the start mission.",
-                    server_name=server_name,
-                )
-            except Exception as ex:
-                log.exception("startup_server failed")
-                return ServerControlResult(
-                    success=False,
-                    message=f"Failed to make mission '{mission_name}' the start mission: {ex}",
-                    server_name=server_name,
-                )
-            mission_moved = True
+    # THE MISSION THIS LAUNCH LOADS: a stated one moves the rotation pointer FIRST, because the
+    # launch reads ``listStartIndex`` and there is no other way to name the mission (see
+    # :func:`_move_start_mission`). A refused mission starts NOTHING.
+    mission_name, mission_moved, refusal = await _move_start_mission(server, server_name, mission)
+    if refusal is not None:
+        return refusal
     # The pick travels ONLY into a launch that applies it: with the extensions off the node treats
     # ``preset`` as "already applied, record it", so a pick sent there would be recorded as weather
     # no extension produced. ``None`` is what such a launch states — it clears the record.

@@ -178,6 +178,34 @@ async def test_the_rendered_bar_button_carries_the_routes_reason(config_dir, cle
 # ------------------------------------------- 2. the add dialog's footer is one cancel + one primary
 
 @pytest.mark.asyncio
+async def test_the_add_dialog_picks_the_mission_file_with_the_searchable_box(config_dir,
+                                                                           clean_registry):
+    """The ADD picker is the console's combo box — the same control the launch dialogs draw.
+
+    A server with hundreds of missions cannot be picked from a scroll box, and the same box on the
+    Missions tab and in the launch dialogs is one control to learn. It posts the SAME ``path`` a
+    select posted, so the action and its refusal are untouched.
+    """
+    app = build(config_dir, three_missions(), plugins=("mission",))
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        page = await missions_page(http)
+        dialog = await http.post(ADD_DIALOG, data={"server": SERVER_A, "_csrf_token": token_of(page)})
+    assert dialog.status_code == 200, dialog.text
+    text = dialog.text
+
+    assert '<select id="path-dialog"' not in text, "the picker is still a scroll box"
+    assert 'id="path-dialog"' in text and 'data-combo="mission"' in text, "no searchable box"
+    assert 'list="path-dialog-list"' in text and 'id="path-dialog-list"' in text, "no suggestions"
+    #: the box carries what the select offered, as its suggestions — the fixture's three missions are
+    #: ALL configured, so the list is legitimately empty here; what must not happen is a select.
+    block = text[text.index('id="path-dialog"') - 400:text.index('id="path-dialog-list"') + 200]
+    assert 'name="path"' in block, block
+    assert re.search(r'<input[^>]*id="path-dialog"[^>]*required', text), \
+        "the box must state that the dialog needs a mission"
+
+
+@pytest.mark.asyncio
 async def test_the_add_dialog_options_live_in_the_body(config_dir, clean_registry):
     """The picker and the load pair sit in the dialog BODY (form-associated to ``dlg-form``), so the
     footer's action form carries no option field ahead of the primary button — the shape, not spacing,

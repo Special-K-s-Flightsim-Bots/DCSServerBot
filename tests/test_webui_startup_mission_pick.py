@@ -42,15 +42,23 @@ MISSION_FIELD = actions_page.MISSION_FIELD
 
 
 def pick_block(html: str) -> str:
-    """The rendered mission pick, as its own ``<p class="dlg-field">…</p>`` block."""
-    match = re.search(r'<p class="dlg-field">\s*<label for="mission-dialog">.*?</p>', html, re.S)
+    """The rendered mission pick, as its own ``<p class="dlg-field …">…</p>`` block.
+
+    The field carries a shape class besides ``dlg-field`` (``dlg-combo`` puts the box and its
+    clear chip on one row), so the pattern matches the class prefix.
+    """
+    match = re.search(r'<p class="dlg-field[^"]*">\s*<label for="mission-dialog">.*?</p>', html, re.S)
     assert match, "the dialog rendered no mission pick"
     return match.group(0)
 
 
-def pick_entries(block: str) -> list[tuple[str, bool]]:
-    """``(value, selected)`` for every option the pick draws, in the order it draws them."""
-    return [(value, " selected" in tag) for value, tag in re.findall(r'<option value="([^"]*)"([^>]*)>', block)]
+def pick_entries(block: str) -> list[str]:
+    """The value of every option the pick draws, in the order it draws them.
+
+    The control is a text box with a ``<datalist>``: its options carry the value and nothing else,
+    because a datalist has no notion of a selected entry (the box's own value says which).
+    """
+    return re.findall(r'<option value="([^"]*)"', block)
 
 
 def posted(http, page, **fields):
@@ -97,8 +105,14 @@ async def test_the_pick_lists_the_rotation_with_the_configured_start_mission_sel
         dialog = await open_dialog(http)
 
     block = pick_block(dialog.text)
-    assert pick_entries(block) == [("Training.miz", True), ("Rotated.miz", False)], block
-    assert f'name="{MISSION_FIELD}"' in block and 'form="dlg-form"' in block, \
+    # THE BOX HOLDS THE CONFIGURED START MISSION, and the list carries every name in the rotation. The
+    # control is a text box with a `<datalist>` (the operators asked to type-and-filter), so the
+    # "selected" option a select carried is now the box's own value.
+    assert f'value="Training.miz"' in block, block
+    assert pick_entries(block) == ["Training.miz", "Rotated.miz"], block
+    assert f'list="mission-dialog-list"' in block and 'id="mission-dialog-list"' in block, \
+        "the box must carry its own datalist"
+    assert f'name=\"{MISSION_FIELD}\"' in block and 'form="dlg-form"' in block, \
         "the pick must post with the dialog's own form"
     # …and it is drawn ABOVE the weather block it qualifies, in the dialog's body.
     body = dialog.text.index('class="bd"')

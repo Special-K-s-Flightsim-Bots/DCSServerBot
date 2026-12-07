@@ -1022,13 +1022,19 @@ class TacviewService(Service):
         return result
 
     def _progress(self, root: Root) -> Callable[[int, int], None]:
-        """A progress line every :data:`PROGRESS_EVERY` files.
+        """A progress line every :data:`PROGRESS_EVERY` files — INFO on the FIRST pass, DEBUG after.
 
-        The first pass over an export directory of gigabytes runs for minutes; without a line the
+        The first pass over an export directory of gigabytes runs for minutes, and without a line the
         difference between "working through 165 files" and "stuck" is invisible.
+
+        Every pass after it says what it did in ONE line (`_report`), so a per-file count there is not
+        a diagnostic but noise: the directory is re-scanned on every interval, the count climbs the
+        same way each time, and the operator reads it as a fault. It stays available at DEBUG.
         """
+        level = log.debug if root.path in self._first_seen else log.info
+
         def report(done: int, total: int) -> None:
-            log.info(f"Tacview index: {done}/{total} files processed from {root.path}.")
+            level(f"Tacview index: {done}/{total} files processed from {root.path}.")
         return report
 
     def _report(self, root: Root, result: SyncResult, empty: Sequence[str] = ()) -> None:

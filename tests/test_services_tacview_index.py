@@ -539,6 +539,27 @@ def test_a_recording_that_did_not_change_is_not_read_again(tmp_path):
     assert reader.paths == []
 
 
+def test_progress_is_info_on_the_first_pass_and_debug_on_every_later_one(caplog):
+    """The per-file count is a FIRST-pass diagnostic, never a line the operator reads every interval.
+
+    A directory of gigabytes needs it once, while it is being imported for the first time. The same
+    count on every later pass is noise: the directory is re-scanned on an interval and the number
+    climbs identically each time, so it reads as a fault instead of telling anyone anything.
+    """
+    service = object.__new__(tacview_service.TacviewService)
+    service._first_seen = set()
+    root = types.SimpleNamespace(path="C:/Users/frank/Documents/Tacview")
+
+    with caplog.at_level(logging.DEBUG, logger="services.tacview.service"):
+        service._progress(root)(25, 322)
+        service._first_seen.add(root.path)          #: what _report does once a first pass ends
+        service._progress(root)(25, 322)
+
+    line = "Tacview index: 25/322 files processed from C:/Users/frank/Documents/Tacview."
+    levels = [record.levelno for record in caplog.records if record.message == line]
+    assert levels == [logging.INFO, logging.DEBUG], levels
+
+
 def test_a_long_pass_reports_its_progress(tmp_path, monkeypatch):
     """A first pass over gigabytes of ACMI must not look like a fault: it ticks every 25 files."""
     monkeypatch.setattr(tacview_service, "PROGRESS_EVERY", 2)

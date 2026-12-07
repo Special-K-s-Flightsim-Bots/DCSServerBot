@@ -171,13 +171,12 @@ def test_the_dialog_routes_are_registered_and_capability_declared():
     Startup's dialog there — no new capability is introduced (the option rides the existing write).
     """
     caps = actions_page.capabilities()
-    for key in ("shutdown", "startup"):
+    for key in ("shutdown", "startup", "start"):
         action = BY_KEY[key]
         assert action.dialog is True, key
         assert action.path + CONFIRM in caps, key
         assert caps[action.path + CONFIRM] == action.capability, key
         assert caps[action.path] == action.capability, key
-    assert BY_KEY["start"].dialog is False, "Start posts directly"
     assert BY_KEY["stop"].dialog is True and BY_KEY["stop"].option is None, \
         "Stop confirms (dialog) but carries no option"
 
@@ -265,14 +264,20 @@ async def test_stop_carries_no_option_and_no_checkbox(config_dir, clean_registry
 
 
 @pytest.mark.asyncio
-async def test_start_has_no_dialog_at_all(config_dir, clean_registry):
-    """Start posts DIRECTLY (no option, no dialog): its row form is the action's own path."""
+async def test_start_reaches_its_own_dialog(config_dir, clean_registry):
+    """Start opens ITS dialog: the mission choice and the password row ride the same press.
+
+    A stopped server's mission and password are both changeable, and both are only writable DOWN, so
+    the two facts belong on the one press that brings it up. The row control posts to the dialog path,
+    and the action's own path stays reachable for a direct POST (the dialog is a screen, not the only
+    door).
+    """
     app = build(config_dir, fleet(status=Status.STOPPED))
     async with client(app) as http:
         await sign_in(http, "mod1")
         page = await open_page(http)
-    assert f'action="{START}"' in page
-    assert f'action="{START}{CONFIRM}"' not in page
+    assert f'action="{START}{CONFIRM}"' in page
+    assert f'action="{START}"' not in page, "the row must not post the action directly as well"
 
 
 # ----------------------------------------------------------------------- 3. the posts

@@ -135,6 +135,48 @@
   </select>
   {% if field.help %}<span class="hint" id="{{ field.id }}-help">{{ _(field.help) }}</span>{% endif %}
 </p>
+{% elif field.type == 'combo' %}
+{#- A TEXT BOX WITH THE OPTIONS BESIDE IT: the mission box. It is a real ``input`` carrying a
+    ``<datalist>``, so with JavaScript off the browser's own suggestion list narrows as the operator
+    types and the value posted is the mission's name — the same string the select posted before.
+    ``data-combo`` is the enhancement's hook (``/static/combo.js`` draws OUR list over the browser's,
+    using the ``lk-`` classes the UCID suggestions already wear); it does nothing to the markup, so
+    the plain field is the whole control when the script cannot run. -#}
+<p class="{{ field_class }} dlg-combo">
+  <label for="{{ field.id }}">{{ _(field.label) }}</label>
+  <span class="dlg-inline">
+    <span class="lk-wrap">
+      <input type="text" id="{{ field.id }}" name="{{ field.name }}" value="{{ field.value }}"
+             list="{{ field.id }}-list" autocomplete="off" data-combo="mission"{% if field.get('required') %} required{% endif %}{% if form_id %} form="{{ form_id }}"{% endif %}>
+    </span>
+    <button type="button" class="cfg-reveal dlg-clear" data-clear="{{ field.id }}"
+            aria-label="{% trans %}Clear the mission{% endtrans %}" title="{% trans %}Clear the mission{% endtrans %}" hidden>
+      {{ icons.act('close') }}
+    </button>
+  </span>
+  <datalist id="{{ field.id }}-list">
+    {% for option in field.options %}<option value="{{ option.value }}"></option>{% endfor %}
+  </datalist>
+  {% if field.help %}<span class="hint" id="{{ field.id }}-help">{{ _(field.help) }}</span>{% endif %}
+</p>
+{% elif field.type == 'password' %}
+{#- A PASSWORD THE LAUNCH CARRIES — the SAME pair the Configuration tab draws: a masked field holding
+    the stored value (the DCS password is unprotected, so the field may show it) and the ONE eye
+    ``/static/reveal.js`` reveals. Both ship in their JavaScript-off shape: the field posts what it
+    holds, the button stays ``hidden`` until the script can make it do what it says. -#}
+<p class="{{ field_class }} dlg-secret">
+  <label for="{{ field.id }}">{{ _(field.label) }}</label>
+  <span class="dlg-inline">
+    <input type="password" id="{{ field.id }}" name="{{ field.name }}" value="{{ field.value }}"
+           class="cfg-input" autocomplete="new-password"{% if form_id %} form="{{ form_id }}"{% endif %}>
+    <button type="button" class="cfg-reveal" data-reveal="{{ field.id }}" aria-pressed="false"
+            aria-label="{% trans %}Show password{% endtrans %}" title="{% trans %}Show password{% endtrans %}" hidden>
+      <span class="g-show">{{ icons.act('reveal') }}</span>
+      <span class="g-hide">{{ icons.act('conceal') }}</span>
+    </button>
+  </span>
+  {% if field.help %}<span class="hint" id="{{ field.id }}-help">{{ _(field.help) }}</span>{% endif %}
+</p>
 {% elif field.type == 'pick' %}
 <fieldset class="dlg-field dlg-pick" id="{{ field.id }}">
   <legend>{{ _(field.label) }}</legend>
@@ -512,6 +554,15 @@
     URL and the three sentences off the block's `[data-mission-line]` and does nothing on a dialog that
     draws no temporary block. -#}
 <script src="/static/dialog-mission-weather.js?v={{ asset_version }}" defer></script>
+{#- THE LAUNCH DIALOG'S MISSION BOX — the enhancement of any field carrying `data-combo`: OUR list
+    over the browser's own `<datalist>` popup, in the `lk-` styling the UCID suggestions already wear.
+    It reads the field's datalist and nothing else, so with JavaScript off the markup is the whole
+    control and the browser's list is what the operator gets. -#}
+<script src="/static/combo.js?v={{ asset_version }}" defer></script>
+{#- THE EYE on the launch dialog's password row — the SAME shipped asset the Configuration tab loads,
+    because the reveal is a CONTROL rather than a page's. It does nothing on a dialog whose fields
+    carry no `data-reveal`. -#}
+<script src="/static/reveal.js?v={{ asset_version }}" defer></script>
 <script>
 /* The dialog's keyboard contract — the ONE page-specific script left in the console (the read pages
    load none; base.html loads `submit.js` on every page and shell.js for a page that passes `live`).
