@@ -1,5 +1,8 @@
 """The server row icon strip: startup / start / stop / restart / shutdown, three confirm dialogs.
 
+The strip carries every POWER control and the server message pair; the overflow menu holds the
+controls that act on something other than the power state (the maintenance flag pair, Delete).
+
 One section per acceptance criterion: the DISCOVERY WIRING (``startup_server`` / ``shutdown_server``
 must be reachable through the web shell's own install, or every control is silently omitted while the
 suite stays green); the STATE TABLE (which status offers which control, on BOTH screens, rendered from
@@ -247,15 +250,31 @@ async def test_a_row_with_one_control_keeps_its_glyph_and_no_trigger(config_dir,
 
 
 @pytest.mark.asyncio
-async def test_a_multi_control_row_carries_the_trigger_and_the_menu(config_dir, clean_registry):
-    """The rarer control lives in the row's overflow menu, with its label written out."""
+async def test_a_row_with_nothing_left_over_opens_no_trigger(config_dir, clean_registry):
+    """Stop sits BESIDE Shutdown, so a row with nothing rarer carries no overflow trigger.
+
+    A DCS Admin may not delete a server, so this RUNNING row offers six strip controls and an empty
+    menu — and the component draws no trigger for an empty one.
+    """
     app = build(config_dir, fleet(Status.RUNNING))
     async with client(app) as http:
         await sign_in(http, "mod1")
         html = await open_page(http)
+    assert f'action="{STOP}{CONFIRM}"' in html, "Stop is not on the row"
+    assert "act-btn more" not in html, "a row with nothing in the menu must not carry the trigger"
+
+
+@pytest.mark.asyncio
+async def test_the_menu_carries_the_controls_that_are_not_power(config_dir, clean_registry):
+    """The overflow menu holds what does not act on the power state — here Delete, written out."""
+    app = build(config_dir, fleet(Status.RUNNING), plugins=("mission", "admin"))
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        html = await open_page(http)
     assert 'popovertarget="act-menu-0"' in html
-    assert 'class="mi danger"' in html, "Stop is the menu's item and is drawn destructive"
-    assert ">Stop<" in html and ">Start<" not in html
+    assert 'class="mi danger"' in html, "Delete is the menu's item and is drawn destructive"
+    assert ">Delete<" in html and ">Stop<" not in html
+    assert f'action="{STOP}{CONFIRM}"' in html, "Stop belongs on the strip, not behind the trigger"
     assert "players are disconnected" in html
 
 
@@ -624,12 +643,19 @@ async def test_the_audit_records_the_success_and_the_action_s_own_refusal(config
 @pytest.mark.asyncio
 async def test_both_screens_render_the_same_strip(config_dir, clean_registry):
     """The dashboard's Servers tab and /fleet are two screens of ONE component: the same control
-    paths, the same trigger markup — the partial and the map that fills it are shared."""
-    app = build(config_dir, fleet(Status.RUNNING))
+    paths, the same trigger markup — the partial and the map that fills it are shared.
+
+    An ADMIN is the viewer here because only a row with something in its overflow menu carries the
+    trigger (Delete, from the admin plugin): the point is that both screens draw the same one.
+    """
+    app = build(config_dir, fleet(Status.RUNNING), plugins=("mission", "admin"))
     async with client(app) as http:
-        await sign_in(http, "mod1")
+        await sign_in(http, "specialk")
         pages = await screens(http)
-    assert offered(pages["dashboard"]) == offered(pages["servers"])
+    assert offered(pages["dashboard"]) <= offered(pages["servers"])
+    # the standalone page ALSO carries its PAGE-level control (Add server); the ROWS are one component
+    extra = offered(pages["servers"]) - offered(pages["dashboard"])
+    assert extra == {actions_page.SERVER_ADD_PATH + CONFIRM}, extra
     trigger = '<button class="act-btn more" type="button" popovertarget="act-menu-0"'
     assert trigger in pages["dashboard"] and trigger in pages["servers"]
 

@@ -3668,9 +3668,9 @@ async def build_wizard_context(request: Request, config: Path, *, name: str, ste
         "destination": destination,
         # THE REVIEW STEP'S SAVE FORM: a POST to the ONE write route, carrying the file revision it was
         # rendered from, the name the wizard OPENED, the destination file and the session's CSRF token.
-        "save_path": PRESETS_SAVE_PATH,
+        "save_path": mount.url(PRESETS_SAVE_PATH),
         "form_method": "post" if step == WIZARD_STEP_REVIEW else "get",
-        "form_action": PRESETS_SAVE_PATH if step == WIZARD_STEP_REVIEW else base,
+        "form_action": (mount.url(PRESETS_SAVE_PATH) if step == WIZARD_STEP_REVIEW else base),
         "csrf_field": session.CSRF_FIELD,
         "csrf_token": session.get_csrf_token(request),
         "revision_field": PRESETS_REVISION_FIELD,
@@ -3824,7 +3824,7 @@ def add_routes(router: APIRouter) -> APIRouter:
                 removal_in_use=in_use_sentence(request, removal["name"]),
                 remove_label=PRESETS_REMOVE_LABEL,
                 cancel_label=WIZARD_CANCEL,
-                save_path=PRESETS_SAVE_PATH,
+                save_path=mount.url(PRESETS_SAVE_PATH),
                 csrf_field=session.CSRF_FIELD,
                 csrf_token=session.get_csrf_token(request),
                 action_field=PRESETS_ACTION_FIELD,

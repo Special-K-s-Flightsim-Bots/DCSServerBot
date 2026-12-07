@@ -663,12 +663,11 @@ msgstr ""
 
 #: services/webservice/pages/actions.py:457
 msgid ""
-"Start and Stop live only here: they act on fewer states than Startup and "
-"Shutdown, so they do not earn a place in the strip."
+"Maintenance and Delete live here: neither acts on the server's power "
+"state, so they do not earn a place in the strip."
 msgstr ""
-"Starten und Stoppen gibt es nur hier: sie wirken in weniger Zuständen als"
-" Hochfahren und Herunterfahren und verdienen deshalb keinen Platz im "
-"Streifen."
+"Wartung und Löschen gibt es nur hier: keines von beiden wirkt auf den "
+"Energiezustand des Servers und verdient deshalb keinen Platz im Streifen."
 
 #: services/webservice/pages/actions.py:465
 #, python-brace-format
@@ -897,13 +896,13 @@ msgstr "Server {server} hochfahren"
 
 #: services/webservice/pages/actions.py:894
 msgid ""
-"It comes back up and rejoins the rotation: with the first box ticked (the"
-" default) any maintenance is ended, so the scheduler may start it again. "
-"A server that was not in maintenance simply stays that way. The other two"
-" are /server startup's own choices — whether the extensions are applied "
-"to the mission, and whether they are applied to the uploaded file or to "
-"the one the server is on. This is the DCS-level bring-up, not the "
-"process-level Start in the row's menu."
+"It comes back up and rejoins the rotation: with the first box ticked (the "
+"default) any maintenance is ended, so the scheduler may start it again. A "
+"server that was not in maintenance simply stays that way. The other two "
+"are /server startup's own choices — whether the extensions are applied to "
+"the mission, and whether they are applied to the uploaded file or to the "
+"one the server is on. This is the DCS-level bring-up, not the "
+"process-level Start."
 msgstr ""
 "Er kommt zurück und nimmt wieder an der Rotation teil: mit dem ersten "
 "Kästchen angekreuzt (der Standard) wird eine eventuelle Wartung beendet, "
@@ -911,9 +910,8 @@ msgstr ""
 "Wartung war, bleibt einfach so. Die anderen beiden sind die eigenen "
 "Wahlmöglichkeiten von /server startup — ob die Erweiterungen auf die "
 "Mission angewendet werden und ob sie auf die hochgeladene Datei oder auf "
-"die Datei angewendet werden, auf der der Server gerade läuft. Das ist das"
-" Hochfahren auf DCS-Ebene, nicht das Starten auf Prozessebene im Menü der"
-" Zeile."
+"die Datei angewendet werden, auf der der Server gerade läuft. Das ist das "
+"Hochfahren auf DCS-Ebene, nicht das Starten auf Prozessebene."
 
 #: services/webservice/pages/actions.py:901
 msgid "Start up server"
@@ -1067,11 +1065,11 @@ msgstr ""
 #: services/webservice/pages/actions.py:955
 msgid ""
 "It stays SHUTDOWN on every page until a Startup brings it back — this is "
-"the graceful stop, not the process-level Stop in the row's menu."
+"the graceful stop, not the process-level Stop."
 msgstr ""
 "Er bleibt auf jeder Seite HERUNTERGEFAHREN, bis ein Hochfahren ihn "
 "zurückbringt — das ist der sanfte Stopp, nicht das Stoppen auf "
-"Prozessebene im Menü der Zeile."
+"Prozessebene."
 
 #: services/webservice/pages/actions.py:958
 #: services/webservice/pages/actions.py:1790

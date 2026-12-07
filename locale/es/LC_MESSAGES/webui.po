@@ -662,11 +662,11 @@ msgstr ""
 
 #: services/webservice/pages/actions.py:457
 msgid ""
-"Start and Stop live only here: they act on fewer states than Startup and "
-"Shutdown, so they do not earn a place in the strip."
+"Maintenance and Delete live here: neither acts on the server's power "
+"state, so they do not earn a place in the strip."
 msgstr ""
-"Detener e Iniciar solo aparecen aquí: actúan sobre menos estados que "
-"Arrancar y Apagar, así que no se ganan un sitio en la barra."
+"Mantenimiento y Eliminar solo aparecen aquí: ninguno actúa sobre el estado"
+" de encendido del servidor, así que no se ganan un sitio en la barra."
 
 #: services/webservice/pages/actions.py:465
 #, python-brace-format
@@ -897,22 +897,21 @@ msgstr "Arrancar el servidor {server}"
 
 #: services/webservice/pages/actions.py:894
 msgid ""
-"It comes back up and rejoins the rotation: with the first box ticked (the"
-" default) any maintenance is ended, so the scheduler may start it again. "
-"A server that was not in maintenance simply stays that way. The other two"
-" are /server startup's own choices — whether the extensions are applied "
-"to the mission, and whether they are applied to the uploaded file or to "
-"the one the server is on. This is the DCS-level bring-up, not the "
-"process-level Start in the row's menu."
+"It comes back up and rejoins the rotation: with the first box ticked (the "
+"default) any maintenance is ended, so the scheduler may start it again. A "
+"server that was not in maintenance simply stays that way. The other two "
+"are /server startup's own choices — whether the extensions are applied to "
+"the mission, and whether they are applied to the uploaded file or to the "
+"one the server is on. This is the DCS-level bring-up, not the "
+"process-level Start."
 msgstr ""
 "Vuelve a arrancar y se reincorpora a la rotación: con la primera casilla "
-"marcada (lo predeterminado) se finaliza cualquier mantenimiento, para que"
-" el programador pueda arrancarlo de nuevo. Un servidor que no estaba en "
+"marcada (lo predeterminado) se finaliza cualquier mantenimiento, para que "
+"el programador pueda arrancarlo de nuevo. Un servidor que no estaba en "
 "mantenimiento simplemente sigue igual. Las otras dos son las propias "
-"opciones de /server startup — si las extensiones se aplican a la misión, "
-"y si se aplican al archivo subido o al archivo en el que está el "
-"servidor. Esto es el arranque a nivel de DCS, no el Iniciar a nivel de "
-"proceso del menú de la fila."
+"opciones de /server startup — si las extensiones se aplican a la misión, y"
+" si se aplican al archivo subido o al archivo en el que está el servidor. "
+"Esto es el arranque a nivel de DCS, no el Iniciar a nivel de proceso."
 
 #: services/webservice/pages/actions.py:901
 msgid "Start up server"
@@ -1067,11 +1066,10 @@ msgstr ""
 #: services/webservice/pages/actions.py:955
 msgid ""
 "It stays SHUTDOWN on every page until a Startup brings it back — this is "
-"the graceful stop, not the process-level Stop in the row's menu."
+"the graceful stop, not the process-level Stop."
 msgstr ""
 "Permanece en APAGADO en todas las páginas hasta que un Arrancar lo "
-"recupere — este es el paro ordenado, no el Detener a nivel de proceso del"
-" menú de la fila."
+"recupere — este es el paro ordenado, no el Detener a nivel de proceso."
 
 #: services/webservice/pages/actions.py:958
 #: services/webservice/pages/actions.py:1790

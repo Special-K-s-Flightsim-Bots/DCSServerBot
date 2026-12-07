@@ -601,9 +601,10 @@ msgstr "之前的值太长，无法在这里提供一次性还原。请重新打
 
 #: services/webservice/pages/actions.py:457
 msgid ""
-"Start and Stop live only here: they act on fewer states than Startup and "
-"Shutdown, so they do not earn a place in the strip."
-msgstr "“开始”和“停止”仅在此处提供：它们作用的状态比“启动”和“关机”更少，因此不值得在工具栏中占一席之地。"
+"Maintenance and Delete live here: neither acts on the server's power "
+"state, so they do not earn a place in the strip."
+msgstr ""
+"“维护”和“删除”仅在此处提供：二者都不作用于服务器的电源状态，因此不值得在工具栏中占一席之地。"
 
 #, python-brace-format
 msgid "{label} — an action on {name} is running; this can take a moment"
@@ -801,17 +802,17 @@ msgstr "启动服务器 {server}"
 
 #: services/webservice/pages/actions.py:894
 msgid ""
-"It comes back up and rejoins the rotation: with the first box ticked (the"
-" default) any maintenance is ended, so the scheduler may start it again. "
-"A server that was not in maintenance simply stays that way. The other two"
-" are /server startup's own choices — whether the extensions are applied "
-"to the mission, and whether they are applied to the uploaded file or to "
-"the one the server is on. This is the DCS-level bring-up, not the "
-"process-level Start in the row's menu."
+"It comes back up and rejoins the rotation: with the first box ticked (the "
+"default) any maintenance is ended, so the scheduler may start it again. A "
+"server that was not in maintenance simply stays that way. The other two "
+"are /server startup's own choices — whether the extensions are applied to "
+"the mission, and whether they are applied to the uploaded file or to the "
+"one the server is on. This is the DCS-level bring-up, not the "
+"process-level Start."
 msgstr ""
 "它会重新启动并加入轮换：勾选第一个复选框（默认）会结束任何维护，从而让调度器可以再次启动它。本来就不在维护中的服务器则保持不变。另外两个是 "
 "/server startup 自己的选项 — 是否把扩展应用到任务上，以及应用到上传的文件还是服务器当前所在的文件。这是 DCS "
-"层面的启动，而不是该行菜单里进程层面的“开始”。"
+"层面的启动，而不是进程层面的“开始”。"
 
 #: services/webservice/pages/actions.py:901
 msgid "Start up server"
@@ -939,8 +940,9 @@ msgstr ""
 #: services/webservice/pages/actions.py:955
 msgid ""
 "It stays SHUTDOWN on every page until a Startup brings it back — this is "
-"the graceful stop, not the process-level Stop in the row's menu."
-msgstr "它会在所有页面上保持“已关闭”，直到有一次“启动”把它带回来 — 这是优雅停止，而不是该行菜单里进程层面的“停止”。"
+"the graceful stop, not the process-level Stop."
+msgstr ""
+"它会在所有页面上保持“已关闭”，直到有一次“启动”把它带回来 — 这是优雅停止，而不是进程层面的“停止”。"
 
 #: services/webservice/pages/actions.py:1790
 msgid "Shut down"

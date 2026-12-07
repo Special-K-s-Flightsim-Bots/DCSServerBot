@@ -261,8 +261,8 @@ def test_every_wrapped_string_is_in_the_shipped_catalogs(tmp_path):
                      "Download the bot log of node {node}",
                      "Download log — hand over {node}'s own bot log file as a download",
                      "{label} — an action on {name} is running; this can take a moment",
-                     "Start and Stop live only here: they act on fewer states than Startup and "
-                     "Shutdown, so they do not earn a place in the strip.",
+                     "Maintenance and Delete live here: neither acts on the server's power state, "
+                     "so they do not earn a place in the strip.",
                      "no update check yet",
                      "Live updates: {status}", "Live updates: unavailable",
                      "Every server on every node, in full. A row you may operate carries its "

@@ -524,7 +524,7 @@ def test_the_pair_is_a_direct_write_with_no_confirm_and_no_field():
     for key in ("maintenance", "end_maintenance"):
         action = by_key[key]
         assert action.confirm is False and action.danger is False, key
-        assert action.row == actions_page.ROW_STRIP, key
+        assert action.row == actions_page.ROW_MENU, key
         assert action.statuses == (), f"{key}: the flag applies in EVERY state"
     assert by_key["maintenance"].when_maintenance is False
     assert by_key["end_maintenance"].when_maintenance is True

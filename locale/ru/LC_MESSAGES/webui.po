@@ -657,11 +657,11 @@ msgstr ""
 
 #: services/webservice/pages/actions.py:457
 msgid ""
-"Start and Stop live only here: they act on fewer states than Startup and "
-"Shutdown, so they do not earn a place in the strip."
+"Maintenance and Delete live here: neither acts on the server's power "
+"state, so they do not earn a place in the strip."
 msgstr ""
-"Старт и Стоп есть только здесь: они действуют в меньшем числе состояний, "
-"чем Запуск и Выключение, поэтому не удостаиваются места в панели."
+"Обслуживание и Удаление есть только здесь: ни то, ни другое не влияет на "
+"состояние питания сервера, поэтому они не удостаиваются места в панели."
 
 #: services/webservice/pages/actions.py:465
 #, python-brace-format
@@ -890,21 +890,21 @@ msgstr "Запустить сервер {server}"
 
 #: services/webservice/pages/actions.py:894
 msgid ""
-"It comes back up and rejoins the rotation: with the first box ticked (the"
-" default) any maintenance is ended, so the scheduler may start it again. "
-"A server that was not in maintenance simply stays that way. The other two"
-" are /server startup's own choices — whether the extensions are applied "
-"to the mission, and whether they are applied to the uploaded file or to "
-"the one the server is on. This is the DCS-level bring-up, not the "
-"process-level Start in the row's menu."
+"It comes back up and rejoins the rotation: with the first box ticked (the "
+"default) any maintenance is ended, so the scheduler may start it again. A "
+"server that was not in maintenance simply stays that way. The other two "
+"are /server startup's own choices — whether the extensions are applied to "
+"the mission, and whether they are applied to the uploaded file or to the "
+"one the server is on. This is the DCS-level bring-up, not the "
+"process-level Start."
 msgstr ""
-"Он снова поднимается и возвращается в ротацию: если первый флажок отмечен"
-" (по умолчанию), обслуживание завершается, и планировщик может снова его "
-"запустить. Сервер, который не был на обслуживании, просто остаётся таким."
-" Два других — собственные варианты /server startup: применяются ли "
-"расширения к миссии и применяются ли они к загруженному файлу или к "
-"файлу, на котором сервер сейчас. Это подъём на уровне DCS, а не Старт на "
-"уровне процесса в меню строки."
+"Он снова поднимается и возвращается в ротацию: если первый флажок отмечен "
+"(по умолчанию), обслуживание завершается, и планировщик может снова его "
+"запустить. Сервер, который не был на обслуживании, просто остаётся таким. "
+"Два других — собственные варианты /server startup: применяются ли "
+"расширения к миссии и применяются ли они к загруженному файлу или к файлу,"
+" на котором сервер сейчас. Это подъём на уровне DCS, а не Старт на уровне "
+"процесса."
 
 #: services/webservice/pages/actions.py:901
 msgid "Start up server"
@@ -1056,10 +1056,10 @@ msgstr ""
 #: services/webservice/pages/actions.py:955
 msgid ""
 "It stays SHUTDOWN on every page until a Startup brings it back — this is "
-"the graceful stop, not the process-level Stop in the row's menu."
+"the graceful stop, not the process-level Stop."
 msgstr ""
 "Он остаётся ВЫКЛЮЧЕН на всех страницах, пока Запуск не вернёт его — это "
-"корректная остановка, а не Стоп на уровне процесса в меню строки."
+"корректная остановка, а не Стоп на уровне процесса."
 
 #: services/webservice/pages/actions.py:958
 #: services/webservice/pages/actions.py:1790

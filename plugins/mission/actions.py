@@ -1214,18 +1214,24 @@ async def screenshot_player(ctx: Any, server_name: str, ucid: str) -> PlayerScre
         wait = (SCREENSHOT_TIMEOUT_SLOW if server.node.locals.get('slow_system', False)
                 else SCREENSHOT_TIMEOUT)
         after: list[str] = []
+        fresh: list[str] = []
         for _ in range(wait):
             await asyncio.sleep(SCREENSHOT_POLL_SECONDS)
             after = await player.getScreenshots()
-            if len(after) > len(before):
+            # WHICH file is new comes from the LIST DIFFERENCE, never from a position: DCS decides
+            # the order of ``screens``, and a capture a previous (timed-out) request wrote late is
+            # still in it. Taking the last entry by position named that stale file, whose image the
+            # server then refused to serve ("taken, but could not be read back").
+            fresh = [screen for screen in after if screen not in before]
+            if fresh:
                 break
-        if len(after) <= len(before):
+        if not fresh:
             result = PlayerScreenshotResult(
                 success=False,
                 message=f"Timeout while waiting for the screenshot of {name} on server '{label}'.",
                 player_name=name, ucid=ucid)
         else:
-            key = after[-1]
+            key = fresh[-1]
             # DCS 2.9.11+ answers with the file's name only; older servers answer with a path.
             if 'screenshots' not in key:
                 key = '/screenshots/' + key
@@ -5067,4 +5073,230 @@ async def _write_mission_order(server: Any, server_name: str, current: list[str]
     return MissionListResult(
         success=True, message=message, server_name=server_name,
         missions=result_list, data={"missions": result_list, "order": reordered})
+
+
+# ── Utilities: the coordinate transform ─────────────────────────────────────
+#
+# One coordinate in every form the bot can produce. The input parsing is the legacy
+# ``/convertCoordinates`` parsing carried over unchanged — decimal degrees, DMS, DDM, MGRS, and the
+# DCS metres pair it also accepts — and the output keys are that answer's keys. The METRES are
+# measured by a running server's own DCS: a metre is a point in a THEATRE, so only a server that has
+# one loaded can answer it, and the answer names the server it used.
+
+
+@dataclass
+class CoordinateResult(ActionResult):
+    """A coordinate in every form the bot produces, plus the server whose DCS measured the metres.
+
+    The typed fields are the wire keys and ``data`` is built from the same mapping, so a caller that
+    holds the dataclass and one that reads the body see one answer.
+    """
+
+    latlon: str = ""
+    dms: str = ""
+    ddm: str = ""
+    mgrs: str = ""
+    meters: dict[str, Any] = field(default_factory=dict)
+    server: str = ""
+
+
+#: The input forms :func:`parse_coordinate` accepts, each with an example. This is the ONE list the
+#: refusals name, so a caller is told what to send instead of only that its value was wrong.
+COORDINATE_FORMS: tuple[str, ...] = (
+    "decimal degrees ('53.12345, 10.12345')",
+    "DMS ('N53°37'38\" E010°00'10\"')",
+    "DDM ('N53°37.633 E010°0.173')",
+    "MGRS ('33U VR 12345 67890', spaces optional)",
+    "DCS metres ('12345, 67890')",
+)
+
+#: The accepted forms as one sentence — every refusal ends with it.
+ACCEPTED_COORDINATE_FORMS = ("one of: " + ", ".join(COORDINATE_FORMS[:-1]) + " or " +
+                             COORDINATE_FORMS[-1])
+
+#: The refusal when no server is running and the caller named none: the metres have no theatre.
+NO_RUNNING_SERVER_REFUSAL = (
+    "This transform needs a running server: the metres come from a server's own DCS, and none is "
+    "running. Name one with 'server'."
+)
+
+
+@dataclass(frozen=True)
+class _Coordinate:
+    """A parsed input — either a lat/lon pair (decimal degrees) or a DCS metres pair, never both."""
+
+    lat: float | None = None
+    lon: float | None = None
+    x: int | None = None
+    y: int | None = None
+    #: the caller's own DDM spelling, echoed back untouched when the input was DDM
+    ddm: str = ""
+
+
+def parse_coordinate(text: str) -> _Coordinate | None:
+    """The coordinate *text* names, or ``None`` when it is not one of :data:`COORDINATE_FORMS`."""
+    coordinates = (text or "").strip()
+
+    # decimal degrees
+    if re.match(r'^-?\d{1,3}\.\d{3,},\s*-?\d{1,3}\.\d{3,}$', coordinates):
+        lat_str, lon_str = [part.strip() for part in coordinates.split(",")]
+        return _Coordinate(lat=float(lat_str), lon=float(lon_str))
+
+    # DMS (N53°37'38" E10°00'10")
+    dms_match = re.match(
+        r'^([NS])(\d{1,3})°(\d{1,2})\'(\d{1,2})"\s*([EW])(\d{1,3})°(\d{1,2})\'(\d{1,2})"$',
+        coordinates)
+    if dms_match:
+        lat_hem, lat_deg, lat_min, lat_sec, lon_hem, lon_deg, lon_min, lon_sec = dms_match.groups()
+        latitude = int(lat_deg) + int(lat_min) / 60 + float(lat_sec) / 3600
+        if lat_hem == 'S':
+            latitude = -latitude
+        longitude = int(lon_deg) + int(lon_min) / 60 + float(lon_sec) / 3600
+        if lon_hem == 'W':
+            longitude = -longitude
+        return _Coordinate(lat=latitude, lon=longitude)
+
+    # DDM (N53°37.633 E010°0.173)
+    ddm_match = re.match(
+        r'^([NS])(\d{1,3})°(\d{1,2}\.\d{1,5})\s*([EW])(\d{1,3})°(\d{1,2}\.\d{1,5})$', coordinates)
+    if ddm_match:
+        lat_hem, lat_deg, lat_min, lon_hem, lon_deg, lon_min = ddm_match.groups()
+        latitude = int(lat_deg) + float(lat_min) / 60
+        if lat_hem == 'S':
+            latitude = -latitude
+        longitude = int(lon_deg) + float(lon_min) / 60
+        if lon_hem == 'W':
+            longitude = -longitude
+        return _Coordinate(lat=latitude, lon=longitude, ddm=coordinates)
+
+    # MGRS (with or without spaces)
+    mgrs_clean = coordinates.replace(' ', '')
+    if re.match(r'^\d{1,2}[C-HJ-NP-X][A-Z]{2}\d{1,5}\d{1,5}$', mgrs_clean):
+        try:
+            latitude, longitude = utils.mgrs_to_dd(mgrs_clean)
+        except Exception:
+            return None
+        return _Coordinate(lat=latitude, lon=longitude)
+
+    # DCS metres (x, y)
+    if re.match(r'^-?\d+,\s*-?\d+$', coordinates):
+        x_str, y_str = [part.strip() for part in coordinates.split(",")]
+        return _Coordinate(x=int(x_str), y=int(y_str))
+
+    return None
+
+
+def format_coordinate(answer: _Coordinate, latitude: float, longitude: float) -> dict[str, Any]:
+    """Every output form of one lat/lon pair, keyed as the legacy answer keys it.
+
+    *answer* supplies the metres: the pair DCS measured for a lat/lon input, or the caller's own
+    pair when the input WAS metres. A DDM input is echoed back untouched, as the legacy answer does.
+    """
+    d, m, s, f = utils.dd_to_dms(latitude)
+    lat_dms = f"{'N' if d > 0 else 'S'} {int(abs(d)):02d}°{int(abs(m)):02d}'{int(abs(s)):02d}.{int(abs(f)):02d}\""
+    d, m, s, f = utils.dd_to_dms(longitude)
+    lon_dms = f"{'E' if d > 0 else 'W'} {int(abs(d)):03d}°{int(abs(m)):02d}'{int(abs(s)):02d}.{int(abs(f)):02d}\""
+
+    mgrs_raw = utils.dd_to_mgrs(latitude, longitude)
+
+    def format_mgrs(mgrs: str) -> str:
+        if len(mgrs) < 10:
+            return mgrs
+        return f"{mgrs[:2]}{mgrs[2]} {mgrs[3:5]} {mgrs[5:10]} {mgrs[10:]}"
+
+    def dd_to_dmm_5(lat: float, lon: float) -> str:
+        def dmm(val: float, hemi_pos: str, hemi_neg: str) -> str:
+            hemi = hemi_pos if val >= 0 else hemi_neg
+            deg = int(abs(val))
+            min_ = round((abs(val) - deg) * 60, 5)
+            return f"{hemi}{deg:02d}°{min_:0.5f}"
+        return f"{dmm(lat, 'N', 'S')} {dmm(lon, 'E', 'W')}"
+
+    return {
+        "latlon": f"{round(latitude, 5)}, {round(longitude, 5)}",
+        "dms": f"{lat_dms} {lon_dms}",
+        "ddm": answer.ddm or dd_to_dmm_5(latitude, longitude),
+        "mgrs": format_mgrs(mgrs_raw),
+        "meters": {"x": answer.x, "y": answer.y},
+    }
+
+
+def _coordinate_refusal(message: str) -> CoordinateResult:
+    """The typed refusal one coordinate call earns — a result, never an exception."""
+    return CoordinateResult(success=False, message=message)
+
+
+async def _first_running_server(ctx: Any) -> Any:
+    """The first RUNNING server in the caller's own view (by name), or ``None``.
+
+    The scope is applied by ``resolve_scoped_server`` for every candidate, so a caller that may not
+    see a server cannot get its metres just by leaving ``server`` empty.
+    """
+    for name in sorted(getattr(ctx, "servers", None) or {}):
+        resolution = await ctx.resolve_scoped_server(name)
+        if resolution.is_found and getattr(resolution.server, "status", None) is Status.RUNNING:
+            return resolution.server
+    return None
+
+
+@action(kind="read")
+async def convert_coordinates(ctx: Any, value: str = "", server: str = "") -> CoordinateResult:
+    """One coordinate in every form the bot produces, measured in a running server's own theatre.
+
+    Args:
+        value: the coordinate to convert: decimal degrees, DMS, DDM, MGRS or a DCS metres pair.
+        server: the server whose DCS measures the metres; empty uses the first server running.
+    """
+    coordinates = (value or "").strip()
+    if not coordinates:
+        return _coordinate_refusal("A coordinate is required. Send " + ACCEPTED_COORDINATE_FORMS + ".")
+    parsed = parse_coordinate(coordinates)
+    if parsed is None:
+        return _coordinate_refusal(
+            f"'{coordinates}' is not a coordinate this surface accepts. Send "
+            + ACCEPTED_COORDINATE_FORMS + ".")
+
+    if (server or "").strip():
+        requested = server.strip()
+        resolution = await ctx.resolve_scoped_server(requested)
+        if not resolution.is_found:
+            if resolution.status == resolution.NOT_PERMITTED:
+                return _coordinate_refusal(
+                    f"Not authorized: server '{requested}' is outside your scope.")
+            return _coordinate_refusal(resolution.message)
+        target = resolution.server
+    else:
+        target = await _first_running_server(ctx)
+        if target is None:
+            return _coordinate_refusal(NO_RUNNING_SERVER_REFUSAL)
+    label = _server_label(target, server)
+
+    try:
+        if parsed.x is not None:
+            metres = await target.send_to_dcs_sync(
+                {"command": "convertMetersToLatLon", "x": parsed.x, "y": parsed.y}, timeout=60)
+            latitude, longitude = float(metres["lat"]), float(metres["lon"])
+        else:
+            metres = await target.send_to_dcs_sync(
+                {"command": "convertLatLonToMeters", "lat": parsed.lat, "lon": parsed.lon},
+                timeout=60)
+            latitude, longitude = float(parsed.lat), float(parsed.lon)
+            parsed = _Coordinate(lat=parsed.lat, lon=parsed.lon, ddm=parsed.ddm,
+                                 x=metres["x"], y=metres["y"])
+    except (TimeoutError, asyncio.TimeoutError):
+        return _coordinate_refusal(
+            f"Server '{label}' did not answer the coordinate transform in time.")
+    except Exception as ex:
+        log.exception("convert_coordinates failed")
+        return _coordinate_refusal(
+            f"Server '{label}' could not transform the coordinate: {ex}")
+
+    answer = format_coordinate(parsed, latitude, longitude)
+    answer["server"] = label
+    return CoordinateResult(
+        success=True,
+        message=f"Coordinate on server '{label}': {answer['latlon']}",
+        data=answer,
+        **answer,
+    )
 

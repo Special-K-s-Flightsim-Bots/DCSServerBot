@@ -222,6 +222,32 @@ async def test_the_servers_page_renders_the_full_list_and_sorts_like_the_dashboa
         "a header on the standalone page links back to the dashboard"
 
 
+def row_for(html: str, name: str) -> str:
+    """The ``<tr>`` that belongs to *name* — ONE row, never a span from the header row down."""
+    for row in re.findall(r"<tr>.*?</tr>", html, re.S):
+        if name in row:
+            return row
+    raise AssertionError(f"no row for {name}")
+
+
+@pytest.mark.asyncio
+async def test_the_servers_status_cell_states_a_join_password(config_dir):
+    """A server that requires a password wears the lock chip in the Servers table's STATUS cell.
+
+    The same chip the overview card draws, on the row an operator scans the fleet on — and the
+    password VALUE never appears anywhere: the read model carries a boolean, not the string.
+    """
+    locked = server(name="SRS-LOCKED")
+    locked.settings["password"] = "hunter2"
+    provider = lambda: _source(servers=[locked, server(name="SRS-OPEN")],  # noqa: E731
+                               node_obj=node(instances={}))
+    app, _registrar = app_with(config_dir, ["DCS Admin"], provider=provider)
+    html = await get(app, servers_page.SERVERS_PATH)
+    assert "🔐" in row_for(html, "SRS-LOCKED"), "the locked server's row says nothing about the password"
+    assert "🔐" not in row_for(html, "SRS-OPEN"), "a server without a password wears the lock chip"
+    assert "hunter2" not in html, "the password VALUE reached the page"
+
+
 def test_the_four_pages_and_the_dashboard_render_one_table_component():
     """ONE table markup: ``_table.html`` is included by the dashboard's state panel and by the list
     template, and no other template owns a table body.

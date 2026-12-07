@@ -649,8 +649,8 @@ CONFIRM_MAX_PENDING = 8
 ROW_STRIP = "strip"
 ROW_MENU = "menu"
 
-MENU_NOTE = i18n._("Start and Stop live only here: they act on fewer states than Startup and "
-                   "Shutdown, so they do not earn a place in the strip.")
+MENU_NOTE = i18n._("Maintenance and Delete live here: neither acts on the server's power state, "
+                   "so they do not earn a place in the strip.")
 
 #: HOW MANY GLYPHS a player row's strip carries before the rest move behind its overflow trigger.
 #: SIX is the row's own set — kick, ban, chat, popup, mute and screenshot, which is exactly what the
@@ -1173,13 +1173,12 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
                               "The other two are /server startup's own choices — whether the "
                               "extensions are applied to the mission, and whether they are applied to "
                               "the uploaded file or to the one the server is on. This is the "
-                              "DCS-level bring-up, not the process-level Start in the row's menu."),
+                              "DCS-level bring-up, not the process-level Start."),
                 go=i18n._("Start up server"),
                 go_title=i18n._("Start up {server} — ends maintenance so the scheduler may start it")),
     WriteAction(key="start", capability="servers.start", qualname="start_server",
                 path="/actions/server/start", label=i18n._("Start"), statuses=("STOPPED",),
                 settled=("RUNNING", "PAUSED"),
-                row=ROW_MENU,
                 tip=i18n._("Start — start a STOPPED server"),
                 aria=i18n._("Start server {server}"),
                 hint=i18n._("start a STOPPED server — Startup is the usual one")),
@@ -1229,15 +1228,14 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
                                      "of service, so the scheduler does not bring it back up. Clear "
                                      "it only to shut the server down without keeping it down."),
                 detail=i18n._("It stays SHUTDOWN on every page until a Startup brings it back — "
-                              "this is the graceful stop, not the process-level Stop in the row's "
-                              "menu."),
+                              "this is the graceful stop, not the process-level Stop."),
                 go=i18n._("Shut down"),
                 go_title=i18n._("Shut down {server} — {players} player(s) lose their connection"),
                 go_title_empty=i18n._("Shut down {server}")),
     WriteAction(key="stop", capability="servers.stop", qualname="stop_server",
                 path="/actions/server/stop", label=i18n._("Stop"), statuses=("RUNNING", "PAUSED"),
                 settled=("SHUTDOWN", "STOPPED"),
-                row=ROW_MENU, danger=True, confirm=True,
+                danger=True, confirm=True,
                 tip=i18n._("Stop — stop the server process; players are disconnected"),
                 aria=i18n._("Stop server {server}"),
                 hint=i18n._("stop the server process — players are disconnected"),
@@ -1257,6 +1255,8 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
     # the flags' own state pair, gated by ``when_maintenance`` (the ``when_muted`` shape), and they
     # are offered in EVERY server state: a flag is not a power state, so neither the server's
     # ``status`` nor its process being up has anything to say about whether it may be flagged.
+    # They sit in the row's overflow MENU, not the strip: the strip is the power and message set,
+    # and a flag is neither.
     #
     # NO CONFIRMATION, and that is the mockup's own rule: neither
     # half kills a process, disconnects a player or loses state — the flag only decides whether the
@@ -1266,6 +1266,7 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
     WriteAction(key="maintenance", capability=SERVER_MAINTENANCE_CAPABILITY,
                 qualname="set_maintenance", path="/actions/server/maintenance",
                 label=i18n._("Maintenance"), statuses=(), when_maintenance=False,
+                row=ROW_MENU,
                 observable=AWAIT_OBSERVABLE_MAINTENANCE,
                 tip=i18n._("Maintenance — keep this server out of service; the scheduler will not start it"),
                 aria=i18n._("Put server {server} into maintenance"),
@@ -1273,6 +1274,7 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
     WriteAction(key="end_maintenance", capability=SERVER_CLEAR_MAINTENANCE_CAPABILITY,
                 qualname="clear_maintenance", path="/actions/server/end-maintenance",
                 label=i18n._("End maintenance"), statuses=(), when_maintenance=True,
+                row=ROW_MENU,
                 observable=AWAIT_OBSERVABLE_MAINTENANCE,
                 tip=i18n._("End maintenance — let the scheduler start this server again"),
                 aria=i18n._("Take server {server} out of maintenance"),
