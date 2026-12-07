@@ -18,6 +18,12 @@ DEFAULT:
     live: true            # Serve the live stream (default: true). Off = the page is not live.
     refresh_seconds: 2    # How often the fragments are re-rendered and pushed, in seconds (default: 2)
     stream_clients: 16    # Most concurrent live streams; past it a client gets its snapshot and the stream closes (default: 16)
+  # The Players page (services/webservice/pages/players.py): the player directory marks a player as
+  #   NEW — a chip on the row and its own "New" view — when the database first saw them inside this
+  #   window. Clamped to 1..365 when the page renders, so a typo cannot widen the view to the whole
+  #   database (default: 7).
+  players:
+    new_days: 7
   # The public site: one block per SITE, each a view of a subset of the cluster's servers.
   # Membership is NOT declared here — `servers.yaml`'s `managed_by` is the only authority:
   #   - a site with a `group_role` shows the servers whose managed_by names that token;

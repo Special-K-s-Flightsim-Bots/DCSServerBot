@@ -290,6 +290,17 @@ block that names two palettes, or a
 `group_role` no server names all raise at startup and stop the web UI from installing. The message
 names the offending key.
 
+!!! note "A long menu takes a second row"
+    The top bar holds the site's name, the menu, the pilot search and the visitor's own controls on
+    one line. A menu of **six entries or more** no longer fits beside them, so the menu moves to a
+    row of its own, at every window width, on its own band with the current page marked by a gold
+    tab. Nothing leaves the page and nothing is cut off; the bar is taller by that one row. A site
+    with four or five entries keeps the single line, with the same gold tab on the current page.
+
+    The **Pilots** page carries that same search box again under its title, submitting the same
+    address with the same suggestions: a visitor who came to that page to find a pilot does not have
+    to look back up at the bar.
+
 !!! note "`tiles` changes nothing yet"
     `tiles:` is parsed, validated against the five ids and carried on the site, but no page reads it
     in this build: the overview's readout strip is a fixed set of six figures. Setting `tiles:` is

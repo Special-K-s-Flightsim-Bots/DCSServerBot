@@ -797,12 +797,18 @@ def test_a_refused_legacy_request_never_reaches_the_handler():
 # --------------------------------------------------------------- the shape of the registry itself
 
 @_XFAIL_INLINE_LEGACY_GUARD
-def test_all_forty_nine_legacy_routes_are_guarded_by_the_one_verifier():
-    """Every route carries the same factory, so the answers exist once, not once per route."""
+def test_every_legacy_route_is_guarded_by_the_one_verifier():
+    """Every route carries the same factory, so the answers exist once, not once per route.
+
+    The route COUNT is deliberately not asserted: this surface is meant to grow, and a new endpoint
+    must be able to fail here for exactly one reason — it left the verifier off.
+    """
     api = legacy_plugin(plugin_config("none", True))
     routes = list(cast(Any, api.router).routes)
 
-    assert len(routes) == 49, f"{len(routes)} routes registered"
+    assert routes, "no legacy route registered at all"
+    unguarded = [route.path for route in routes if not route.dependant.dependencies]
+    assert not unguarded, f"legacy routes with no dependency: {unguarded}"
     guards = [route.dependant.dependencies[0].call for route in routes]
     assert {guard.__qualname__ for guard in guards} == \
         {"ApiVerifier.legacy_dependency.<locals>.auth"}
@@ -811,12 +817,20 @@ def test_all_forty_nine_legacy_routes_are_guarded_by_the_one_verifier():
 
 
 def test_a_disabled_endpoint_is_skipped_at_registration_time():
-    """``endpoints.<key>.enabled`` stays a registration decision, not an auth one."""
-    api = legacy_plugin(plugin_config("none", False))
-    routes = list(cast(Any, api.router).routes)
+    """``endpoints.<key>.enabled`` stays a registration decision, not an auth one.
 
-    assert len(routes) == 48, f"{len(routes)} routes registered"
-    assert PROBE_PATH not in {route.path for route in routes}
+    Compared against the ENABLED router rather than a literal total, so adding an endpoint never
+    needs this test edited: disabling one must remove exactly that path and nothing else.
+    """
+    enabled = [route.path for route in
+               cast(Any, legacy_plugin(plugin_config("none", True)).router).routes]
+    routes = list(cast(Any, legacy_plugin(plugin_config("none", False)).router).routes)
+    paths = [route.path for route in routes]
+
+    assert PROBE_PATH in enabled, "the probe endpoint is absent even when enabled"
+    assert PROBE_PATH not in paths
+    assert sorted(paths) == sorted(path for path in enabled if path != PROBE_PATH), \
+        "disabling one endpoint changed more than that endpoint"
 
 
 # -------------------------------------------------------------------- the cross-plugin consumer

@@ -2029,6 +2029,9 @@ _DIRECTORY_ORDER: dict[str, str] = {
     "ucid": "lower((g.ucids)[1])",
     "discord": "g.discord_id",
     "last_seen": "g.last_seen",
+    # the creation stamp, which the directory renders as no column: it is the NEW view's own
+    # default order (the newest player first), never a sort a reader can click.
+    "first_seen": "g.first_seen",
     "playtime": "g.playtime",
     "state": "lower(g.state)",
 }
@@ -2098,11 +2101,25 @@ SELECT g.player_key, g.names, g.ucids, g.discord_id, g.first_seen, g.last_seen,
 #: value is the predicate ADDED to the statement's WHERE, BEFORE the page is cut, so the rows,
 #: the total, the count sentence and the pager all describe the FILTERED set. ``all`` adds
 #: nothing, i.e. the whole directory; a key outside this allow-list never reaches the SQL.
+#:
+#: ``new`` is the one view with a VALUE of its own: the window is a BOUND parameter
+#: (``%(new_days)s``), so the number of days a player counts as new never becomes part of the
+#: statement text and the caller cannot shape the SQL with it.
 _DIRECTORY_STATES: dict[str, str] = {
     "all": "",
     "banned": "   AND g.banned\n",
     "watched": "   AND g.watched\n",
+    "new": "   AND g.first_seen >= (now() AT TIME ZONE 'utc') - make_interval(days => %(new_days)s::int)\n",
 }
+
+#: The view whose DEFAULT order is the newest player first — the only one, because a reader who asked
+#: for the new players wants the most recent of them at the top.
+_DIRECTORY_NEW_STATE = "new"
+
+#: The "new" window in days: the default, and the bounds a value arriving from the page is held to
+#: (the console's schema declares the same range).
+DIRECTORY_NEW_DAYS = 7
+DIRECTORY_NEW_DAYS_BOUNDS = (1, 365)
 
 #: The player's own row, by the ucid the page asked for.
 _PLAYER_SQL = """
@@ -2338,6 +2355,42 @@ def _directory_state(value: Any) -> str:
     return wanted if wanted in _DIRECTORY_STATES else "all"
 
 
+def _directory_sort(state: str, sort: Any, direction: Any) -> tuple[str, str]:
+    """The ORDER BY pair in force: a key of :data:`_DIRECTORY_ORDER` and ``asc``/``desc``.
+
+    An EMPTY *sort* is the caller stating no order at all, which the NEW view answers with
+    ``first_seen`` descending (the newest player first); every other view keeps the shared layer's
+    default, and a stated *sort* always wins. A stated *direction* wins the same way — the caller
+    sending an empty one is what lets the NEW view pick ``desc``, since the layer's own default is
+    ``asc``.
+
+    Neither argument is interpolated: the key resolves through the closed lookup and the direction is
+    one of the layer's two values.
+    """
+    from services.webservice.readmodels import views as view_layer
+
+    stated = str(sort or "").strip()
+    if state == _DIRECTORY_NEW_STATE and not stated:
+        wanted = str(direction or "").strip().lower()
+        return "first_seen", (wanted if wanted in ("asc", "desc") else "desc")
+    return view_layer.normalise_sort(_DIRECTORY_TABLE, sort), view_layer.normalise_direction(direction)
+
+
+def _directory_new_days(value: Any) -> int:
+    """The "new" window in days, clamped: the default for anything unreadable or out of range.
+
+    The value arrives from the page, which reads it from a hand-editable configuration file, so it is
+    held to :data:`DIRECTORY_NEW_DAYS_BOUNDS` before it is bound: a number outside them can neither
+    empty the view nor turn it into the whole database.
+    """
+    try:
+        days = int(value)
+    except (TypeError, ValueError):
+        return DIRECTORY_NEW_DAYS
+    floor, ceiling = DIRECTORY_NEW_DAYS_BOUNDS
+    return days if floor <= days <= ceiling else DIRECTORY_NEW_DAYS
+
+
 async def _fetch_all(conn: Any, statement: str, params: Any) -> list[dict]:
     """Every row of *statement* as a plain dict (the read models must not see driver row objects)."""
     from psycopg.rows import dict_row
@@ -2460,7 +2513,7 @@ def _period_filter(node: Any, period: str) -> Any:
 @action(kind="read")
 async def list_player_directory(ctx: Any, q: str = "", page: str | int | None = None,
                                 sort: str = "", direction: str = "",
-                                state: str = "all") -> ActionResult:
+                                state: str = "all", new_days: str | int | None = None) -> ActionResult:
     """One row per PLAYER of the caller's scope, one PAGE at a time — the directory's read.
 
     *q* is the ONE search box: it matches a DCS name or a UCID, trimmed and capped by the console's
@@ -2470,10 +2523,15 @@ async def list_player_directory(ctx: Any, q: str = "", page: str | int | None = 
 
     *sort*/*direction* are validated against the ``player_directory`` table's own column allow-list,
     and the ORDER BY is a closed lookup on that allow-list — the request never reaches the statement.
+    An omitted pair is the default order, except in the ``new`` view, which leads with the newest
+    player (``first_seen`` descending) unless the caller states an order.
 
-    *state* is the restriction view in force (``all``/``banned``/``watched``), a closed lookup of
-    predicates ADDED to the same statement, so a restricted page is cut from the restricted set:
+    *state* is the restriction view in force (``all``/``new``/``banned``/``watched``), a closed lookup
+    of predicates ADDED to the same statement, so a restricted page is cut from the restricted set:
     the rows, the total and the page count all describe what the view shows.
+
+    *new_days* is the ``new`` view's window in days, clamped to
+    :data:`DIRECTORY_NEW_DAYS_BOUNDS` and BOUND as a parameter — never part of the statement text.
 
     The answer carries the page's rows AND the total behind them (``total``, ``pages``,
     ``per_page``), so the page can state "50 of 1,284" without a second read, and every row carries
@@ -2487,8 +2545,6 @@ async def list_player_directory(ctx: Any, q: str = "", page: str | int | None = 
         log.exception("list_player_directory: the console's view layer could not be imported")
         return ActionResult(success=False, message=f"The player list could not be read: {ex}")
     query = view_layer.normalise_query(q)
-    key = view_layer.normalise_sort(_DIRECTORY_TABLE, sort)
-    wanted_direction = view_layer.normalise_direction(direction)
     requested = view_layer.normalise_page(page)
     pool = _player_pool(ctx)
     if pool is None:
@@ -2496,11 +2552,13 @@ async def list_player_directory(ctx: Any, q: str = "", page: str | int | None = 
 
     servers = _player_servers(ctx)
     wanted_state = _directory_state(state)
+    key, wanted_direction = _directory_sort(wanted_state, sort, direction)
     statement = _DIRECTORY_SQL.format(order=_directory_order(key, wanted_direction),
                                       state=_DIRECTORY_STATES[wanted_state])
     params = {"needle": query,
               "pattern": f"%{_like_escape(query)}%" if query else "%",
-              "servers": servers, "limit": PLAYER_DIRECTORY_PAGE_SIZE}
+              "servers": servers, "limit": PLAYER_DIRECTORY_PAGE_SIZE,
+              "new_days": _directory_new_days(new_days)}
     served = requested
     rows: list[dict] = []
     total = 0

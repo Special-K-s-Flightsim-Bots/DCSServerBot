@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from psycopg.types.json import Jsonb
+
 EVIDENCE_FIELDS = ("detector", "severity", "detail", "measured", "expected")
 
 
@@ -39,8 +41,9 @@ async def record_evidence(apool: Any, session_id: int, finding: Any, mission_tim
                                          detail, evidence_ref)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
-            """, (session_id, finding.detector, finding.severity, mission_time, finding.measured,
-                  finding.expected, finding.detail, evidence_ref))
+            """, (session_id, finding.detector, finding.severity, mission_time,
+                  Jsonb(finding.measured or {}), Jsonb(finding.expected or {}),
+                  finding.detail, evidence_ref))
             row = await cursor.fetchone()
             return row[0] if row else None
 
@@ -79,6 +82,25 @@ async def close_sessions(apool: Any, server_name: str) -> None:
                SET ended = (now() AT TIME ZONE 'utc')
              WHERE server_name = %s AND ended IS NULL
         """, (server_name,))
+
+
+async def record_incident(apool: Any, server_name: str, finding: Any, mission_time: float | None,
+                          payload: dict | None = None) -> int | None:
+    """One immutable row for an incident that names no player.
+
+    ``ac_sessions`` and ``ac_flags`` both require a ucid, so an unattributable incident gets its own
+    server-scoped row: the evidence is what appeared, never who is suspected.
+    """
+    async with apool.connection() as conn:
+        async with conn.cursor() as cursor:
+            await cursor.execute("""
+                INSERT INTO ac_incidents (server_name, detector, severity, mission_time, payload, detail)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id
+            """, (server_name, finding.detector, finding.severity, mission_time,
+                  Jsonb(payload or {}), finding.detail))
+            row = await cursor.fetchone()
+            return row[0] if row else None
 
 
 async def list_open_flags(apool: Any, server_name: str, limit: int = 20) -> list[dict]:

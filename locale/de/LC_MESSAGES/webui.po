@@ -9466,6 +9466,18 @@ msgid "No player matches this search."
 msgstr "Kein Spieler passt zu dieser Suche."
 
 #: services/webservice/pages/players.py
+msgid "No player was first seen inside this window."
+msgstr "Kein Spieler wurde in diesem Zeitraum zum ersten Mal gesehen."
+
+#: services/webservice/pages/players.py
+msgid ""
+"The players this installation first saw inside the configured window, newest "
+"player first."
+msgstr ""
+"Die Spieler, die diese Installation innerhalb des eingestellten Zeitraums "
+"zum ersten Mal gesehen hat, die neuesten zuerst."
+
+#: services/webservice/pages/players.py
 msgid "No player on this page matches this view."
 msgstr "Kein Spieler auf dieser Seite passt zu dieser Ansicht."
 
@@ -11823,8 +11835,8 @@ msgstr "Diese Seite ist leer — die Rangliste endet auf einer früheren Seite."
 msgid "This page is empty — the list ends on an earlier page."
 msgstr "Diese Seite ist leer — die Liste endet auf einer früheren Seite."
 
-msgid "Type the first letters of a name in the search box above. The search matches the beginning of a pilot's name, not any part of it."
-msgstr "Tippe die ersten Buchstaben eines Namens in das Suchfeld oben. Die Suche findet den Namensanfang, nicht eine beliebige Stelle."
+msgid "Type part of a pilot's name in either search box. The search matches anywhere in the name, not just the beginning."
+msgstr "Tippe einen Teil eines Pilotennamens in eines der Suchfelder ein. Die Suche findet jede Stelle im Namen, nicht nur den Anfang."
 
 msgid "Unknown"
 msgstr "Unbekannt"
@@ -15026,3 +15038,9 @@ msgstr "Luft"
 
 msgid "Rotary"
 msgstr "Drehflügler"
+
+msgid "No mission is running on this server"
+msgstr "Auf diesem Server läuft keine Mission"
+
+msgid "The recording's file is no longer available on the node that holds it."
+msgstr "Die Datei dieser Aufzeichnung liegt nicht mehr auf dem Knoten, der sie hält."

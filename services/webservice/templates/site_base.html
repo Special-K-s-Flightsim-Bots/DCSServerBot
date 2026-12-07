@@ -27,8 +27,14 @@
   instead of failing the whole document with an undefined name.
 -#}
 {%- set framed = embed is defined and embed -%}
+{#- THE BAR'S LAYOUT, stated once on the document: a menu of `bar_split`-many entries (six or more,
+    decided by the caller from the entries this render actually carries) cannot share the first row
+    with the brand, the search and the identity cluster, so the menu takes a row of its own at every
+    width. A framed document has no bar, so it never states it. A caller that predates the variable
+    renders the bar it always did, instead of failing the document. -#}
+{%- set split_bar = not framed and bar_split is defined and bar_split -%}
 <!DOCTYPE html>
-<html lang="{{ language|default(site.lang, true) }}" data-theme="{{ 'light' if site.theme.light else 'dark' }}">
+<html lang="{{ language|default(site.lang, true) }}" data-theme="{{ 'light' if site.theme.light else 'dark' }}"{% if split_bar %} class="split-menu"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

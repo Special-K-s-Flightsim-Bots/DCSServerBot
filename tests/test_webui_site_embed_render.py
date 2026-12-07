@@ -409,5 +409,7 @@ def test_the_shell_is_the_only_owner_of_the_chrome():
     text = SITE_BASE.read_text(encoding="utf-8")
     assert text.count('class="top"') == 1
     assert text.count('class="foot"') == 1
-    assert "{% if not embed %}" in text
+    assert "{%- set framed = embed is defined and embed -%}" in text, (
+        "the shell reads `embed` once, through the alias that tolerates a caller without it")
+    assert "{% if not framed %}" in text
     assert 'class="embed"' in text

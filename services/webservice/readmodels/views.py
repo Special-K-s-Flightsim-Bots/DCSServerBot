@@ -641,9 +641,10 @@ class TableView:
     label: str
     columns: tuple[ColumnView, ...]
     rows: tuple
-    sort: str
+    sort: str               # the active column key, or "" when no column is active
     direction: str
-    sorted_label: str       # "Sorted by Players, descending"
+    sorted_label: str       # "Sorted by Players, descending"; "" when no column is active
+    ordered: bool           # whether this layer ordered the rows, or they came as given
 
 
 @dataclass(frozen=True, slots=True)
@@ -678,17 +679,19 @@ def _preserved(params: ViewParams | None, carry: Mapping | None) -> dict[str, st
     return kept
 
 
-def column_link(path: str, table: str, key: str, *, sort: str = DEFAULT_SORT,
+def column_link(path: str, table: str, key: str, *, sort: str | None = DEFAULT_SORT,
                 direction: str = DEFAULT_DIRECTION, params: Mapping | None = None) -> str:
     """The href for a column header: *path* plus the validated view state a click should produce.
 
     The ACTIVE column asks for the opposite direction; a NEW column asks for its natural one
-    (numbers descending, text ascending). Every value in the URL is one this module validated, and
-    the whole query is built by :func:`urllib.parse.urlencode`, so the search text is percent-
-    encoded rather than concatenated — it cannot break out of the attribute or add a parameter.
+    (numbers descending, text ascending). ``sort=None`` states that no column is active — the rows
+    are ordered by something that is not a column — so every header asks for its natural direction.
+    Every value in the URL is one this module validated, and the whole query is built by
+    :func:`urllib.parse.urlencode`, so the search text is percent-encoded rather than concatenated —
+    it cannot break out of the attribute or add a parameter.
     """
     column = _column(table, normalise_sort(table, key))
-    current = normalise_sort(table, sort)
+    current = None if sort is None else normalise_sort(table, sort)
     direction = normalise_direction(direction)
     wanted = opposite_direction(direction) if column.key == current \
         else natural_direction(column.kind, column.natural)
@@ -701,9 +704,9 @@ def column_link(path: str, table: str, key: str, *, sort: str = DEFAULT_SORT,
     return f"{path}?{urlencode(query)}"
 
 
-def _column_view(path: str, table: str, column: Column, *, sort: str,
+def _column_view(path: str, table: str, column: Column, *, sort: str | None,
                  direction: str, params: Mapping | None) -> ColumnView:
-    active = column.key == sort
+    active = sort is not None and column.key == sort
     wanted = (opposite_direction(direction) if active
               else natural_direction(column.kind, column.natural))
     if active:
@@ -721,24 +724,34 @@ def _column_view(path: str, table: str, column: Column, *, sort: str,
                       active=active, direction=wanted, arrow=arrow, aria_sort=aria, title=title)
 
 
-def table_view(path: str, table: str, rows: Sequence, *, sort: str = DEFAULT_SORT,
+def table_view(path: str, table: str, rows: Sequence, *, sort: str | None = DEFAULT_SORT,
                direction: str = DEFAULT_DIRECTION, params: Mapping | None = None,
                label: str | None = None) -> TableView:
     """One table as the template reads it: sorted rows plus every header's link and state.
 
     *label* overrides the card heading — a PAGE-ONLY table (``bans``) names its own, since it is not
     in :data:`TABLE_LABELS` (which stays the four dashboard tabs).
+
+    ``sort=None`` states that the caller has already ordered *rows* by something that is not a
+    column (a read's own ``ORDER BY``): no header is active — every one draws ``↕`` and a "Sort by …"
+    title — the rows are rendered exactly as given, ``sorted_label`` is empty and ``ordered`` is
+    False. Every caller that passes a sort key states the order the table uses and is unchanged.
     """
-    key = normalise_sort(table, sort)
+    key = normalise_sort(table, sort) if sort is not None else None
     direction = normalise_direction(direction)
     columns = tuple(_column_view(path, table, column, sort=key, direction=direction, params=params)
                     for column in columns_for(table))
-    column_label = _column(table, key).label
+    if key is not None:
+        ordered_rows = tuple(sort_rows(table, rows, key, direction))
+        sorted_label = f"Sorted by {_column(table, key).label}, {_DIRECTION_WORDS[direction]}"
+        sort_key = key
+    else:
+        ordered_rows = tuple(rows)
+        sorted_label = ""
+        sort_key = ""
     return TableView(name=table, label=label or TABLE_LABELS.get(table) or PAGE_LABELS.get(table, table),
-                     columns=columns,
-                     rows=tuple(sort_rows(table, rows, key, direction)),
-                     sort=key, direction=direction,
-                     sorted_label=f"Sorted by {column_label}, {_DIRECTION_WORDS[direction]}")
+                     columns=columns, rows=ordered_rows, sort=sort_key, direction=direction,
+                     sorted_label=sorted_label, ordered=key is not None)
 
 
 def view_state(path: str, rows: Mapping | None = None, *, params: ViewParams | None = None,

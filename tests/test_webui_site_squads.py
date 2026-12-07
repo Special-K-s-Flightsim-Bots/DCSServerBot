@@ -384,9 +384,18 @@ def test_the_parser_reads_the_stored_layout_and_defaults_the_absent_one():
 
 # ------------------------------------------------------------------- the list's two controls
 
+def _page(text: str) -> str:
+    """The served document without its cache-busting ``?v=<digits>`` asset versions.
+
+    Every script and sheet address carries one, so a bare figure search (``"500" not in body``) can
+    match a version number instead of the page's own data.
+    """
+    return re.sub(r"\?v=\d+", "", text)
+
+
 def _body(text: str) -> str:
     """The page without its top bar, so a nav label cannot be read as a control."""
-    return text.split("</header>", 1)[-1]
+    return _page(text).split("</header>", 1)[-1]
 
 
 def _rank_row(text: str) -> list[str]:
@@ -444,7 +453,7 @@ async def test_the_server_control_narrows_the_figures_and_an_unknown_name_falls_
         elsewhere = await http.get(f"{site_pages.SQUADRON_PATH}?server=Group-1")
         unknown = await http.get(f"{site_pages.SQUADRON_PATH}?server=Not-Mine")
     # the whole site: 303rd has a 3-pilot roster and 500 points, Night Owls 3 and 100
-    assert ">3<" in _body(whole.text) and "500" in whole.text
+    assert ">3<" in _body(whole.text) and "500" in _page(whole.text)
     # Root-1 alone: 303rd keeps its 3-pilot roster and 300 points; the roster is not server-scoped
     narrowed_body = _body(narrowed.text)
     assert "300" in narrowed_body, "the narrowed campaign points are not the server's"
@@ -475,7 +484,7 @@ async def test_the_list_renders_both_control_rows_and_the_cards_layout_renders_n
     async with asgi_client(carded) as http:
         cards = await http.get(f"{site_pages.SQUADRON_PATH}?by=members&server=Root-1")
     assert "ctlrows" not in _body(cards.text), "the cards layout drew the list's control rows"
-    assert "500" in cards.text, "a URL narrowed the cards layout, which has one order"
+    assert "500" in _page(cards.text), "a URL narrowed the cards layout, which has one order"
 
 
 # ------------------------------------------------------- every squadron is listed

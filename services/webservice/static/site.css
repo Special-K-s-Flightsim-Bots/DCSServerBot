@@ -94,7 +94,7 @@
   --top-h: 64px;
   --top-h-sm: 56px;
   --top-gap: var(--sp-4);
-  --nav-gap: clamp(14px, 2vw, 30px);
+  --nav-gap: 14px;  /* the menu's own gap: at 30px a five-entry menu already overran the column */
   --mark-h: 32px;
   /* the product mark's height: the icon-only emblem beside the site title */
   --mark-h-brand: 34px;
@@ -300,7 +300,14 @@ p:last-child { margin-bottom: 0; }
   color: var(--fg-2); padding: var(--sp-2) 0; border-bottom: var(--rule-w) solid transparent;
 }
 .nav a:hover { color: var(--fg); }
-.nav a.on { color: var(--fg); border-bottom-color: var(--brass); }
+/* The ACTIVE entry is a gold-edged tab at every width and in BOTH bar layouts: a site with four
+ * entries gets the same active treatment as one with eight, only without the band below. An
+ * underline alone reads as a hyperlink, not as the place you are. */
+.top .nav a.on {
+  color: var(--fg); background: var(--panel-2);
+  border: var(--rule-w) solid var(--brass-dim); border-radius: var(--radius);
+  padding: var(--sp-1) var(--sp-3);
+}
 
 /* the bar's right end is one group: the viewer's identity, the console door and the language pill.
  * It carries its own tighter gap and never shrinks or wraps, so it stays off the nav at every width */
@@ -748,6 +755,13 @@ p:last-child { margin-bottom: 0; }
   margin-left: auto; font-family: var(--body); font-size: var(--t-xs);
   letter-spacing: 0; text-transform: none; color: var(--fg-3); text-align: right;
 }
+/* A PANEL'S OWN PILOT SEARCH, in its head: the chip-height field and a real button, the page idiom —
+ * the top bar's magnifier field is never reused for a form that carries a label. The field takes the
+ * free space after the title and the row range follows it, so the head reads title → field → range
+ * instead of splitting the free space in two. */
+.panel > .hd .pilotfind { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
+.panel > .hd .pilotfind + .meta { margin-left: var(--sp-3); }
+.pilotfind .field { width: min(20rem, 60vw); }
 .panel.fill { display: flex; flex-direction: column; }
 .panel.fill .gauge { margin: auto 0; }
 .panel.fill .fig-grid { margin: auto 0; }
@@ -1320,6 +1334,25 @@ body.embed .hero .in { min-height: auto; }
 
 /* ---------------------------------------------------------------- responsive */
 
+/* A LONG MENU TAKES ITS OWN ROW, AT EVERY WIDTH. The menu never shrinks, so a menu of six entries or
+ * more does not fit the first row beside the brand, the search and the identity cluster: eight
+ * entries wanted ~250px more than the page column has and pushed the cluster off the right edge.
+ * The document states the decision (`class="split-menu"`, from the menu's own length); here it costs
+ * a second row and nothing else — measured with eight entries, 107px tall, nothing clipped or
+ * outside the column, and no horizontal scroll at any width. */
+.split-menu { --top-h: var(--top-h-2); }
+.split-menu .top .in { flex-wrap: wrap; height: auto; row-gap: var(--sp-0q);
+                       padding-top: var(--sp-0q); padding-bottom: var(--sp-0q); }
+.split-menu .brand { margin-right: auto; }
+.split-menu .nav { order: 2; flex: 1 0 100%; margin-left: 0; overflow: visible; }
+/* THE MENU ROW IS A BAND. It runs from the column's left padding edge to its right and carries a
+ * hairline over its top, so a row of eight entries stopping at "Radar" has an end instead of a dead
+ * tail running to the window edge. The header's own bottom hairline closes the band underneath. */
+.split-menu .top .nav {
+  background: var(--band); border-top: var(--hair-w) solid var(--line);
+  margin-inline: calc(var(--pad) * -1); padding-inline: var(--pad);
+}
+
 /* Six nav entries plus the brand, the search and the cluster do not share one row on a laptop.
  * The bar wraps HERE, before the rest of the page does: the nav takes the second row, so every
  * entry stays on screen and the search keeps a field-shaped width. The breakpoint is the width
@@ -1368,7 +1401,8 @@ body.embed .hero .in { min-height: auto; }
   .brand { margin-right: auto; }
   .brand b { font-size: var(--t-sm); display: block; }
   .brand small { display: none; }
-  .nav { gap: var(--sp-3); overflow-x: auto; scrollbar-width: none; min-width: 0; }
+  .nav { gap: var(--sp-3); overflow-x: auto; scrollbar-width: none; min-width: 0;
+          flex-wrap: wrap; row-gap: var(--sp-0h); }
   .nav::-webkit-scrollbar { display: none; }
   .nav a { font-size: var(--t-xs); white-space: nowrap; }
   .top .nav { order: 2; flex: 1 0 100%; margin-left: 0; }
@@ -1397,6 +1431,9 @@ body.embed .hero .in { min-height: auto; }
    * one group. The field drops its button and its floor; the word would take a third of the field */
   :root { --t-xl: 22px; --t-2xl: 30px; --t-3xl: 40px;
           --who-w: var(--who-w-xs); --top-h: var(--top-h-3); --search-min: 110px; }
+  /* a split bar is three rows at this width — the first row, then the menu over two lines — so its
+   * height token has to follow it: the document class is more specific than `:root` alone */
+  :root.split-menu { --top-h: var(--top-h-3); }
   .top .search button { display: none; }
   .hero .in { min-height: min(calc(100svh - var(--top-h) - var(--hero-cut-sm)), var(--hero-cap-sm)); }
   .hero h1 { font-size: var(--t-display-sm); line-height: .92; }

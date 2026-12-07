@@ -3144,6 +3144,17 @@ msgstr "Nessun giocatore è ancora noto a questa installazione."
 msgid "No player matches this search."
 msgstr "Nessun giocatore corrisponde a questa ricerca."
 
+msgid "No player was first seen inside this window."
+msgstr "Nessun giocatore è stato visto per la prima volta in questo periodo."
+
+#: services/webservice/pages/players.py
+msgid ""
+"The players this installation first saw inside the configured window, newest "
+"player first."
+msgstr ""
+"I giocatori che questa installazione ha visto per la prima volta nel periodo "
+"configurato, i più recenti per primi."
+
 msgid "No player on this page matches this view."
 msgstr "Nessun giocatore in questa pagina corrisponde a questa vista."
 
@@ -6620,8 +6631,8 @@ msgstr "Sessioni per server"
 msgid "The three windows are the statistics engine's own month, quarter and year, offered as 30, 90 and 365 days."
 msgstr "Le tre finestre sono mese, trimestre e anno del motore statistiche, offerti come 30, 90 e 365 giorni."
 
-msgid "Type the first letters of a name in the search box above. The search matches the beginning of a pilot's name, not any part of it."
-msgstr "Digita le prime lettere di un nome nel campo qui sopra. La ricerca confronta l'inizio del nome, non una parte qualsiasi."
+msgid "Type part of a pilot's name in either search box. The search matches anywhere in the name, not just the beginning."
+msgstr "Digita una parte del nome di un pilota in uno dei campi di ricerca. La ricerca confronta qualsiasi parte del nome, non solo l'inizio."
 
 msgid "Unknown"
 msgstr "Sconosciuto"
@@ -10415,3 +10426,9 @@ msgstr "Aerei"
 
 msgid "Rotary"
 msgstr "Elicotteri"
+
+msgid "No mission is running on this server"
+msgstr "Nessuna missione è in esecuzione su questo server"
+
+msgid "The recording's file is no longer available on the node that holds it."
+msgstr "Il file di questa registrazione non è più disponibile sul nodo che lo custodisce."

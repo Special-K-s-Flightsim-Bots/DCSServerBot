@@ -9300,6 +9300,18 @@ msgid "No player matches this search."
 msgstr "Ни один игрок не соответствует этому поиску."
 
 #: services/webservice/pages/players.py
+msgid "No player was first seen inside this window."
+msgstr "Ни один игрок не был впервые замечен в этом периоде."
+
+#: services/webservice/pages/players.py
+msgid ""
+"The players this installation first saw inside the configured window, newest "
+"player first."
+msgstr ""
+"Игроки, которых эта установка впервые увидела в настроенном окне, — сначала "
+"самые новые."
+
+#: services/webservice/pages/players.py
 msgid "No player on this page matches this view."
 msgstr "Ни один игрок на этой странице не соответствует этому виду."
 
@@ -11613,8 +11625,8 @@ msgstr "Сессии по серверам"
 msgid "The three windows are the statistics engine's own month, quarter and year, offered as 30, 90 and 365 days."
 msgstr "Три окна — это месяц, квартал и год движка статистики, предложенные как 30, 90 и 365 дней."
 
-msgid "Type the first letters of a name in the search box above. The search matches the beginning of a pilot's name, not any part of it."
-msgstr "Введите первые буквы имени в поле выше. Поиск сравнивает начало имени, а не любую его часть."
+msgid "Type part of a pilot's name in either search box. The search matches anywhere in the name, not just the beginning."
+msgstr "Введите часть имени пилота в любое из полей поиска. Поиск сравнивает любую часть имени, а не только его начало."
 
 msgid "Unknown"
 msgstr "Неизвестно"
@@ -14867,3 +14879,9 @@ msgstr "Воздушные"
 
 msgid "Rotary"
 msgstr "Вертолёты"
+
+msgid "No mission is running on this server"
+msgstr "На этом сервере не выполняется ни одна миссия"
+
+msgid "The recording's file is no longer available on the node that holds it."
+msgstr "Файл этой записи больше недоступен на узле, который его хранит."

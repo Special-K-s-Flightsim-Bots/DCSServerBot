@@ -406,7 +406,10 @@ async def test_a_dcs_member_is_offered_no_control_and_cannot_post(config_dir, cl
         assert "act-strip" not in page.text and "act-btn" not in page.text
         reply = await http.post(STARTUP, data={"server": "SRS-1", "_csrf_token": "x" * 43})
         assert reply.status_code == 403, "the gate refuses before the handler"
-        assert "500" not in reply.text and "Internal Server Error" not in reply.text
+        # the asset version rides every script address as `?v=<digits>`: strip it before a bare
+        # figure search, or a version number reads as the status code the test is looking for
+        assert "500" not in re.sub(r"\?v=\d+", "", reply.text)
+        assert "Internal Server Error" not in reply.text
     assert server.calls == []
     assert recording_bot.calls == []
 

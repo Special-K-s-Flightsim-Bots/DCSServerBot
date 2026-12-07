@@ -454,7 +454,12 @@ def test_only_read_and_lifecycle_rows_are_mounted(rows):
     installed = api_v1.install(app, plugin=api, verifier=verifier, rows=rows)
 
     assert installed, "the discovery-built router was included"
-    assert len(v1_paths(app)) == 15
+    from core.action_surface import Risk
+
+    expected = {f"{api_v1.PREFIX}{row.path}" for row in rows
+                if Risk(row.risk) in api_v1.SLICE_RISKS}
+    assert set(v1_paths(app)) == expected, \
+        f"mounted paths differ from the eligible rows: {sorted(set(v1_paths(app)) ^ expected)}"
     for row in rows:
         if row.method != "GET":
             assert row.risk is api_v1.Risk.LIFECYCLE, row
@@ -471,8 +476,15 @@ def test_a_row_above_lifecycle_is_not_mounted(rows):
 
     api_v1.install(app, plugin=api, verifier=verifier, rows=(*rows, bans))
 
+    baseline = FastAPI()
+    baseline_api = plugin_for(baseline, config=OPEN_LOCAL, servers=[])
+    api_v1.install(baseline, plugin=baseline_api,
+                   verifier=ApiVerifier(ApiAuthPolicy.from_plugin_config(baseline_api.get_config())),
+                   rows=rows)
+
     assert v1_paths(app).count("/api/v1/bans") == 0
-    assert len(v1_paths(app)) == 15
+    assert sorted(v1_paths(app)) == sorted(v1_paths(baseline)), \
+        "the refused row also changed the routes that should have mounted"
 
 
 def test_the_floor_table_is_the_design_table():
@@ -502,7 +514,7 @@ def test_every_v1_route_carries_its_own_guard_so_the_app_level_gate_allows_it(ro
 
     v1_routes = [route for route in permissions._walk_routes(app)
                  if getattr(route, "path", "").startswith(api_v1.PREFIX)]
-    assert len(v1_routes) == 15
+    assert v1_routes, "no v1 route was walked at all"
     assert [route.path for route in v1_routes if not permissions.is_self_guarded(route, app)] == []
 
 

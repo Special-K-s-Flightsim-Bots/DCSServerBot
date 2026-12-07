@@ -91,6 +91,27 @@ mapping:
             range: {min: 1, max: 256}
             desc: Most concurrent live streams the console serves.
             example: "16"
+      # The Players page's own settings (services/webservice/pages/players.py). The directory marks
+      # a player as NEW — a row chip and its own "New" view — when the database first saw them
+      # inside the window below. The value is clamped to its range at render time, so a hand-edited
+      # file can neither widen the view to the whole database nor narrow it to nothing.
+      players:
+        type: map
+        nullable: false
+        desc: Settings of the console's Players page.
+        example: |
+          new_days: 7
+        mapping:
+          # How many days back a player still counts as new. The window is the marker's AND the
+          # view's single definition: a player whose first_seen is inside it wears the chip and
+          # appears in ?show=new, which lists them newest first.
+          new_days:
+            type: int
+            nullable: false
+            default: 7
+            range: {min: 1, max: 365}
+            desc: Days a newly seen player is marked and listed as new.
+            example: "7"
       # Session cookie of the admin web UI (services/webservice/session.py). Every value is
       # explicit configuration - nothing is derived from a request, so the cookie behaves the
       # same behind a reverse proxy as it does on localhost.

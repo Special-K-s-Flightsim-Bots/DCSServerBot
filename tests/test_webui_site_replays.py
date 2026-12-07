@@ -575,6 +575,54 @@ async def test_a_recordings_page_lists_its_aircraft_in_creation_order(bus, confi
 
 
 @pytest.mark.asyncio
+async def test_a_flight_states_its_instant_in_utc_beside_the_mission_time(bus, config_dir):
+    """The mission-time offset stays, and the same moment is printed in UTC under it.
+
+    The double's recording was written at 20:00:00, so its Viper joined 60 s later at 20:01:00 —
+    the figure a reporter's wall clock would show.
+    """
+    app, _ = build(config_dir)
+    page = await _page(app, f"{site_pages.REPLAYS_PATH}/2")
+    assert page.status_code == 200
+    assert "20:01:00 UTC" in page.text, "the flight's join carries no UTC clock"
+    assert "20:05:00 UTC" in page.text and "20:15:00 UTC" in page.text
+
+
+def test_a_flight_across_midnight_states_its_utc_day():
+    """A flight that lands on another UTC day than the recording prints the day too — a bare clock
+    would read as the wrong date."""
+    model = site_replays.record_view(
+        {"recording": {"id": 1, "recording_time": "2024-06-30T23:50:00"},
+         "aircraft": [{"object_id": 7, "created_offset": 900.0, "deleted_offset": 1800.0}]},
+        object())
+    track = model["aircraft"][0]
+    assert track["joined"] == "15:00"
+    assert track["joined_utc"] == "2024-07-01 00:05:00 UTC"
+    assert track["left_utc"] == "2024-07-01 00:20:00 UTC"
+
+
+def test_a_recording_with_no_wall_clock_states_no_utc():
+    """``ReferenceTime`` is the mission's own clock, so a file carrying only that gets no UTC line
+    rather than an hour the flight never flew at."""
+    model = site_replays.record_view(
+        {"recording": {"id": 1, "reference_time": "2023-07-26T06:29:30"},
+         "aircraft": [{"object_id": 7, "created_offset": 30.0, "deleted_offset": 120.0}]},
+        object())
+    track = model["aircraft"][0]
+    assert track["joined"] == "0:30" and track["joined_utc"] == ""
+    assert track["left_utc"] == ""
+
+
+def test_a_zone_aware_recording_time_is_read_as_utc():
+    """A stored stamp that arrives zone-aware is converted before the offsets are added."""
+    model = site_replays.record_view(
+        {"recording": {"id": 1, "recording_time": "2024-06-30T22:00:00+02:00"},
+         "aircraft": [{"object_id": 7, "created_offset": 60.0}]},
+        object())
+    assert model["aircraft"][0]["joined_utc"] == "20:01:00 UTC"
+
+
+@pytest.mark.asyncio
 async def test_a_long_mission_name_breaks_under_its_underscores(bus, config_dir, monkeypatch):
     """A mission name is one unbroken token, so the heading must offer a break at every underscore:
     otherwise it runs out of its column and prints underneath the date beside it."""
@@ -686,7 +734,30 @@ async def test_the_download_answers_the_files_bytes(bus, config_dir, tmp_path):
     assert response.content == payload
     assert response.headers["content-disposition"] == 'attachment; filename="rec-2.acmi"'
     assert response.headers["content-type"] == site_replays.DOWNLOAD_MEDIA_TYPE
-    assert len(fake.calls) == 3, f"the file was not read window by window: {fake.calls}"
+    # the first call is the 4-byte probe that decides whether the file is a live archive; the body
+    # then follows in bounded windows, in order, from offset 0
+    offsets = [offset for _path, offset in fake.calls]
+    assert offsets == [0, 0, site_replays.DOWNLOAD_CHUNK, site_replays.DOWNLOAD_CHUNK * 2], \
+        f"the file was not read window by window: {fake.calls}"
+
+
+@pytest.mark.asyncio
+async def test_a_recording_whose_file_is_gone_answers_not_found(bus, config_dir, tmp_path):
+    """A row can outlive its file: the index kept the recording, the exporter rotated it away.
+
+    The route's first window is its own proof that the file is there, so its absence must answer the
+    site's not-found document naming the file — not raise through the ASGI handler as a 500.
+    """
+    export = tmp_path / "export"
+    (export / "2024-06").mkdir(parents=True)
+    bus.apool.recordings = [dict(RECORDINGS[1], root=str(export),
+                                 path="2024-06/never-written.acmi")]
+    bus.node.all_nodes = {"NODE-1": FakeNode()}
+    app, _ = build(config_dir)
+    async with asgi_client(app) as http:
+        response = await http.get(f"{site_pages.REPLAYS_PATH}/2/download")
+    assert response.status_code == 404
+    assert site_replays.GONE in html.unescape(response.text)
 
 
 @pytest.mark.asyncio

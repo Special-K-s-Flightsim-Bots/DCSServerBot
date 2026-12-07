@@ -36,7 +36,7 @@ import queue
 import string
 import struct
 import threading
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, AsyncIterator
 from urllib.parse import urlencode
 
@@ -156,6 +156,7 @@ ZIP_CD_ENTRY_SIZE = 46
 EMPTY = i18n._("No replay has been indexed here yet.")
 NO_MATCH = i18n._("No recording matches that filter.")
 NOT_FOUND = i18n._("That recording is not on this site.")
+GONE = i18n._("The recording's file is no longer available on the node that holds it.")
 UNAVAILABLE = i18n._("The statistics database is not available yet, so this page shows no figures.")
 
 
@@ -228,6 +229,48 @@ def _offset_label(value: Any) -> str:
     hours, rest = divmod(max(seconds, 0), 3600)
     minutes, secs = divmod(rest, 60)
     return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+
+
+def _wall_clock(value: Any) -> datetime | None:
+    """A stored timestamp as a naive UTC datetime, or ``None`` when it carries no readable value.
+
+    The index stores ``RecordingTime`` without a zone — the ACMI's own stamps are UTC — so a value
+    that arrives zone-aware is converted to UTC first and then made naive, which keeps the two
+    spellings comparable.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(timezone.utc).replace(tzinfo=None)
+    return moment
+
+
+def _utc_label(start: Any, offset: Any) -> str:
+    """The UTC moment of an offset into a recording, or ``''`` when the file carries no wall clock.
+
+    *start* is the ACMI's ``RecordingTime``, the moment the file was written; the aircraft offsets
+    count seconds from that same file, so their sum is the real-world time of the join or the leave.
+    The date is printed only when it differs from the recording's own day — a flight across midnight
+    is the one case a bare clock would read wrong. A recording that carries no ``RecordingTime``
+    answers nothing: its ``ReferenceTime`` is a mission clock, and printing that as UTC would name an
+    hour the flight never flew at.
+    """
+    base = _wall_clock(start)
+    if base is None:
+        return ""
+    try:
+        seconds = float(offset)
+    except (TypeError, ValueError):
+        return ""
+    moment = base + timedelta(seconds=seconds)
+    if moment.date() != base.date():
+        return moment.strftime("%Y-%m-%d %H:%M:%S UTC")
+    return moment.strftime("%H:%M:%S UTC")
 
 
 def date_arg(value: Any) -> date | None:
@@ -391,6 +434,8 @@ def record_view(answer: dict | None, resolved: Any) -> dict:
             "group": track.get("group_name") or "",
             "joined": _offset_label(track.get("created_offset")),
             "left": _offset_label(track.get("deleted_offset")),
+            "joined_utc": _utc_label(entry.get("recording_time"), track.get("created_offset")),
+            "left_utc": _utc_label(entry.get("recording_time"), track.get("deleted_offset")),
             "download_href": f"{download}?{FLIGHT_PARAM}={object_id}" if download else "",
         })
     return {
@@ -438,11 +483,20 @@ def file_path(root: Any, path: Any) -> str | None:
 
 
 async def _windows(holder: Any, path: str):
-    """Yield the file's bytes one bounded window at a time, in order."""
+    """Yield the file's bytes one bounded window at a time, in order.
+
+    A file that disappears mid-stream ends the body there: the status line has already gone out, so
+    the only honest answers left are a short body and a warning — never an exception that aborts the
+    response with a traceback.
+    """
     offset = 0
     while True:
-        chunk, total, _identity = await holder.read_file_window(path, length=DOWNLOAD_CHUNK,
-                                                               offset=offset)
+        try:
+            chunk, total, _identity = await holder.read_file_window(path, length=DOWNLOAD_CHUNK,
+                                                                   offset=offset)
+        except OSError as exc:
+            log.warning("Replays: the recording stopped being readable mid-stream (%s).", exc)
+            return
         if not isinstance(chunk, (bytes, bytearray)):
             return
         payload = bytes(chunk)
@@ -909,8 +963,22 @@ def download_route(router: APIRouter, site: Any) -> str:
             return StreamingResponse(clip.pieces(), media_type=DOWNLOAD_MEDIA_TYPE,
                                      headers={"Content-Disposition":
                                               f'attachment; filename="{name}"'})
-        head, total, _identity = await holder.read_file_window(full, length=len(ZIP_MAGIC),
-                                                              offset=0)
+        # The first window is this route's own proof that the file is still there. A row can outlive
+        # its file — the exporter rotates the directory or somebody deletes the recording after the
+        # index wrote the row — and the node's read raises for it (FileNotFoundError,
+        # PermissionError, or a TimeoutError while the node is unreachable). Any of those is a report
+        # about the file, not a failure of this page, so the route answers the not-found document
+        # naming that reason instead of letting it reach the ASGI handler as a 500.
+        try:
+            head, total, _identity = await holder.read_file_window(full, length=len(ZIP_MAGIC),
+                                                                  offset=0)
+        except OSError as exc:
+            log.warning("Replays: recording %s names a file the node cannot hand over (%s).",
+                        recording_id, exc)
+            return render_site_page(request, site, RECORD_TEMPLATE, active=NAV_ID,
+                                    resolved=resolved,
+                                    model={**record_view(None, resolved), "sentence": GONE},
+                                    status_code=404)
         head = bytes(head or b"")
         opened = False
         try:

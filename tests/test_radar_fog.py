@@ -226,7 +226,6 @@ def test_the_table_covers_every_viewer_and_every_decision():
     assert len(DECISIONS) == 7
     assert set(VIEWERS) == {"anonymous", "signed_in", "slotted", "gci"}
     assert set(TABLE) == {(kind, decision) for kind in VIEWERS for decision in DECISIONS}
-    assert len(TABLE) == 28
     assert set(OPTIONS_VIEW.values()) <= set(DECISIONS)
 
 

@@ -397,7 +397,26 @@ def test_an_empty_export_directory_is_named_once(tmp_path, caplog):
     ]
 
 
-def test_a_pass_stops_at_its_budget_and_the_next_one_continues(tmp_path):
+class _SpentClock:
+    """A clock whose every ``monotonic()`` reading spends a second of the pass's budget.
+
+    ``time.monotonic()`` is not fine-grained everywhere — Windows answers it at ~15.6 ms — so a pin
+    that reads a budget in microseconds is deciding on the host's tick rather than on the pass: six
+    small files can be parsed inside one tick and the budget never appears spent.
+    """
+
+    def __init__(self) -> None:
+        self._now = 0.0
+
+    def time(self) -> float:
+        return 1796000000.0
+
+    def monotonic(self) -> float:
+        self._now += 1.0
+        return self._now
+
+
+def test_a_pass_stops_at_its_budget_and_the_next_one_continues(tmp_path, monkeypatch):
     """A first pass over gigabytes is sliced: it stops at the budget and the next pass picks up the
     rest without reading a row it already wrote."""
     root = tmp_path / "exports"
@@ -405,6 +424,7 @@ def test_a_pass_stops_at_its_budget_and_the_next_one_continues(tmp_path):
     for index in range(6):
         write_acmi(root / f"{index}.acmi")
     store = StubStore()
+    monkeypatch.setattr(tacview_service, "time", _SpentClock())
 
     first = asyncio.run(sync(store, str(root), node_name="n1", server_name="S", budget=1e-6))
     assert (first.scanned, first.written, first.pending) == (6, 1, 5)
@@ -447,8 +467,11 @@ def test_the_text_member_is_indexed_once_the_packed_recording_is_gone(tmp_path):
     (root / "sortie.zip.acmi").unlink()
     result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S"))
 
-    assert (result.written, result.removed) == (1, 1)
+    # the sortie's row MOVES onto the surviving member: it is written once more and never pruned,
+    # so the id a visitor holds keeps naming the recording
+    assert (result.written, result.removed) == (1, 0)
     assert store.writes == ["sortie.zip.acmi", "sortie.txt.acmi"]
+    assert store.paths(node="n1") == [(str(root), "sortie.txt.acmi")], "one row, under the member that survived"
 
 
 def test_a_text_member_of_another_directory_is_its_own_recording(tmp_path):
@@ -1345,8 +1368,23 @@ class StubStore:
                 if node == node_name and source == root}
 
     async def put(self, node_name: str, root: str, server_name: str | None,
-                  row: RecordingRow) -> None:
+                  row: RecordingRow, aliases: Sequence[str] = ()) -> None:
         key = (node_name, root, row.file.path)
+        if aliases:
+            # one sortie keeps ONE row: the oldest id of its members survives and moves onto
+            # ``row.file.path``, the newer members' rows are dropped (the real store's _rename_onto)
+            stored = [(self._ids[(node_name, root, path)], path)
+                      for path in (row.file.path, *aliases)
+                      if (node_name, root, path) in self._ids]
+            if stored:
+                keep_id = min(stored)[0]
+                for _id, path in stored:
+                    old = (node_name, root, path)
+                    self.recordings.pop(old, None)
+                    self.aircraft.pop(old, None)
+                    self.servers.pop(old, None)
+                    self._ids.pop(old, None)
+                self._ids[key] = keep_id
         self.recordings[key] = row
         self.aircraft[key] = list(row.aircraft)
         self.servers[key] = server_name
@@ -1354,6 +1392,12 @@ class StubStore:
             self._ids[key] = self._next_id
             self._next_id += 1
         self.writes.append(row.file.path)
+
+    async def attribute(self, node_name: str, root: str, server_name: str | None) -> None:
+        """Name every row of one export root after this pass (a shared root carries no server)."""
+        for key, current in list(self.servers.items()):
+            if key[0] == node_name and key[1] == root and current != server_name:
+                self.servers[key] = server_name
 
     async def forget(self, node_name: str, root: str, paths: Sequence[str]) -> None:
         for path in paths:
@@ -1431,6 +1475,18 @@ class StubInstance:
     name: str
     locals: dict
     server: object | None = None
+    #: the name a stopped instance reports: the DCS server it ran under. Defaults to the instance
+    #: key, which is how these fixtures name their server.
+    stored_name: str | None = None
+
+    def __post_init__(self):
+        if self.stored_name is None:
+            self.stored_name = self.name
+
+    @property
+    def server_name(self) -> str | None:
+        """The instance's DCS server name — from the running server, else what it last stored."""
+        return getattr(self.server, "name", None) if self.server else self.stored_name
 
 
 class StubNode:
@@ -1676,3 +1732,17 @@ def test_one_file_per_server_and_one_file_per_player_are_both_indexed(tmp_path):
         alone = store.aircraft_for(root, path)
         assert [aircraft.pilot for aircraft in alone] == [pilot], \
             "a per-player file carries that player alone"
+
+
+def test_the_store_double_covers_the_whole_product_protocol():
+    """Every call ``Store`` declares must exist on ``StubStore``; a new one reds here, by name.
+
+    The double is hand-written because it records calls, so the protocol is its contract. Without
+    this census a method added to the product surfaces as a wave of unrelated failures inside the
+    pass (an ``AttributeError`` from deep in the sync), not as "the double is one method behind".
+    """
+    from services.tacview.service import Store
+
+    missing = sorted(name for name in dir(Store)
+                     if not name.startswith("_") and not hasattr(StubStore, name))
+    assert not missing, f"StubStore is missing {missing} — the product's Store grew"

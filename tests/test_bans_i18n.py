@@ -19,12 +19,24 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-LANGUAGES = ("cn", "de", "es", "ru")
 CATALOGS = {
     "admin": ("Player {} unbanned on {}.", "Player {} was not banned on {}."),
     "mission": ("User {} unbanned on {}.", "User {} was not banned on {}."),
 }
-PARAMS = [(domain, language) for domain in sorted(CATALOGS) for language in LANGUAGES]
+
+
+def _shipped_languages(domain: str) -> tuple[str, ...]:
+    """Every locale that ships ``<domain>.po`` — a new language joins with no edit here.
+
+    The source half is the authority: a language that ships the ``.po`` but not its ``.mo`` then
+    fails the compiled half below, instead of quietly dropping out of both.
+    """
+    return tuple(sorted(path.parent.parent.name
+                        for path in (REPO / "locale").glob(f"*/LC_MESSAGES/{domain}.po")))
+
+
+PARAMS = [(domain, language) for domain in sorted(CATALOGS)
+          for language in _shipped_languages(domain)]
 
 
 @pytest.mark.parametrize("domain,language", PARAMS)

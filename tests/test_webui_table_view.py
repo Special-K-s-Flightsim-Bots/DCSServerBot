@@ -199,6 +199,38 @@ def test_the_sorted_state_is_stated_in_words():
     assert default.tables["servers"].sorted_label == "Sorted by Server, ascending"
 
 
+def test_a_table_ordered_by_something_that_is_not_a_column_keeps_its_rows_as_given():
+    """``sort=None``: the caller states the rows are already in the order it cut them, so no column
+    is named, nothing is re-sorted, and there is no order sentence to print."""
+    rows = [server_row("Zulu", players=1), server_row("Alpha", players=5),
+            server_row("Mike", players=3)]
+    table = views.table_view("/", "servers", rows, sort=None)
+
+    assert [row.name for row in table.rows] == ["Zulu", "Alpha", "Mike"], \
+        "a name sort would have reordered them — the rows are rendered as given"
+    assert [column.key for column in table.columns if column.active] == [], \
+        "no header claims to be the order in force"
+    for column in table.columns:
+        assert (column.arrow, column.aria_sort) == ("↕", "none"), column.key
+        assert column.title.startswith("Sort by "), column.key
+    assert table.sorted_label == "", "there is no column to name in a sorted-by sentence"
+    assert table.ordered is False
+    # a click on any header still asks for that column's natural direction: text ascending
+    assert pairs(table.columns[0].link)["dir"] == "asc"
+    assert pairs(table.columns[0].link)["sort"] == "name"
+
+
+def test_a_table_with_a_sort_key_is_unchanged_by_the_no_sort_state():
+    """The control: a real sort key still orders the rows and names its column."""
+    rows = [server_row("Zulu", players=1), server_row("Alpha", players=5)]
+    table = views.table_view("/", "servers", rows, sort="players", direction="desc")
+
+    assert table.ordered is True
+    assert table.sorted_label == "Sorted by Players, descending"
+    assert [column.key for column in table.columns if column.active] == ["players"]
+    assert [row.name for row in table.rows] == ["Alpha", "Zulu"], "5 players before 1, descending"
+
+
 def test_every_column_link_carries_the_validated_query_level_and_position():
     params = views.view_params({"sort": "name", "dir": "asc", "q": "viper", "log": "right"})
     state = views.view_state("/players", {"players": [player_row("Viper-1", "4b1f9c22")]},

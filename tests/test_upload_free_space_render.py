@@ -19,8 +19,9 @@ from pathlib import Path
 import pytest
 
 from core.services.registry import ServiceRegistry
+from core.utils.os import drive_label
 from services.webservice.pages import music as music_page
-from test_webui_missions_tab import SERVER_A, MissionNode
+from test_webui_missions_tab import BASE_DIR, SERVER_A, MissionNode
 from test_webui_missions_upload_busy import fleet
 from test_webui_music import PLAYLIST, FakeMusic
 from test_webui_write_pause import (  # noqa: F401 - fixtures imported on purpose
@@ -71,8 +72,10 @@ async def test_the_upload_card_states_the_destination_drives_free_space(config_d
 
     assert "120.0 GiB free of 500.0 GiB" in html, "the free and total figures are drawn"
     assert f"on node {NODE}" in html, "the sentence names the node that measured it"
-    # the drive chip stands beside the figure, and a drive with room wears no warn chip
-    assert 'class="tag mono">/' in html
+    # the drive chip stands beside the figure, and a drive with room wears no warn chip. The label is
+    # the node's own spelling of the drive, so it is derived the way the node derives it — a POSIX
+    # mount point on Linux, `C:` on Windows.
+    assert f'class="tag mono">{drive_label(BASE_DIR)}' in html
     assert 'class="tag a">120.0 GiB' not in html
 
 

@@ -75,7 +75,8 @@ def test_drive_label_reads_a_windows_drive_from_the_path_itself():
 
 def test_drive_label_reads_a_posix_mount_point(tmp_path):
     label = drive_label(str(tmp_path))
-    assert label == os.sep or os.path.ismount(label), label
+    # a mount point on POSIX, the drive root (`C:`) on Windows — never a sub-directory of either
+    assert label == os.sep or os.path.ismount(label) or (len(label) == 2 and label[1] == ":"), label
     assert os.path.abspath(str(tmp_path)).startswith(label)
 
 

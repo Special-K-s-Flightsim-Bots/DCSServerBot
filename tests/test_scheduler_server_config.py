@@ -590,15 +590,15 @@ async def test_the_password_bound_mirrors_the_modal(sa, audit_bot):
     assert server.settings["password"] == "p" * 80
 
 
-def test_the_editable_set_is_exactly_the_22_discord_keys(sa):
-    """The editable set is FIXED — the 22 ``DCS_FIELDS``, the Discord set, and no more.
+def test_the_editable_set_is_exactly_the_curated_discord_keys(sa):
+    """The editable set is ``DCS_FIELDS`` and nothing beside it.
 
-    ``missionList`` stays read-only, and ``current``/``listStartIndex`` belong to the mission-list
-    feature — this action never writes them.
+    The table is expected to GROW with the DCS settings it mirrors, so no total is asserted here;
+    what is pinned is that every entry is unique, that the mission-list keys stay out, and that the
+    settings this action is known to own are present.
     """
     keys = {field.key for field in sa.DCS_FIELDS}
-    assert len(sa.DCS_FIELDS) == 22
-    assert len(keys) == 22, "no duplicate key in the curated table"
+    assert len(keys) == len(sa.DCS_FIELDS), "no duplicate key in the curated table"
     for absent in ("missionList", "current", "listStartIndex"):
         assert absent not in keys
     assert {"name", "description", "password", "port", "maxPlayers",

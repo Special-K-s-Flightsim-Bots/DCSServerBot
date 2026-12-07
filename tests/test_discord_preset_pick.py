@@ -801,7 +801,9 @@ async def test_the_real_views_cancel_button_lands_on_the_cancel_sentence(views_m
 # ---------------------------------------- 10. the cancel and timeout sentences ship translated
 
 REPO = Path(__file__).resolve().parent.parent
-LANGUAGES = ("cn", "de", "es", "ru")
+#: every locale shipping a mission catalog — derived, so a new language needs no edit here
+LANGUAGES = tuple(sorted(path.parent.parent.name
+                         for path in (REPO / "locale").glob("*/LC_MESSAGES/mission.po")))
 NEW_SENTENCES = ("Cancelled — nothing was applied.", "The pick timed out, so nothing was applied.")
 
 

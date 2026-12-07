@@ -924,8 +924,10 @@ def test_the_compiled_catalog_serves_the_added_msgids():
 #: the six server state words of ``STATUS_CELLS``, named by their English msgid
 STATUS_MSGIDS = ("Running", "Loading", "Paused", "Stopped", "Shutdown", "Waiting")
 
-#: catalogs that carry all six status words; ``en`` is the msgid itself and has no catalog
-STATUS_LANGUAGES = ("de", "es", "fr", "it", "pl", "pt", "ru", "cn", "tr")
+#: catalogs that carry all six status words; ``en`` is the msgid itself and has no catalog.
+#: Derived from the tree, so adding a language does not need this test edited.
+STATUS_LANGUAGES = tuple(sorted(path.parent.parent.name
+                                for path in (REPO / "locale").glob("*/LC_MESSAGES/dashboard.po")))
 
 #: the status column is 11 cells wide and the cell is ``glyph + space + word``
 STATUS_WORD_BUDGET = 9

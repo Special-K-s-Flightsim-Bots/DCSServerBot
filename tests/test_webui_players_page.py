@@ -51,13 +51,13 @@ MOSQUITO = "7b2f08d4c6a19e35f0d7b2418c6e9a50"
 CLEAN = "0c7d54ab19e3f682bd04e17c9a2f5d63"
 
 
-def _entry(name, ucid, *, ucids=None, discord_id=-1, last_seen=None,
+def _entry(name, ucid, *, ucids=None, discord_id=-1, last_seen=None, first_seen=None,
            playtime=None, banned=False, watched=False, vip=False):
     """One row of the directory read's ``data["rows"]``, in the action's own shape."""
     keys = tuple(ucids or (ucid,))
     return {"player_key": str(discord_id) if discord_id >= 0 else ucid, "names": [name],
             "ucids": list(keys), "ucid": ucid, "discord_id": discord_id,
-            "first_seen": datetime.datetime(2024, 1, 1, 8, 0),
+            "first_seen": first_seen or datetime.datetime(2024, 1, 1, 8, 0),
             "last_seen": last_seen or datetime.datetime(2026, 10, 30, 11, 47),
             "playtime": playtime if playtime is not None else 657660,
             "banned": banned, "watched": watched, "vip": vip}
@@ -75,8 +75,19 @@ def directory_rows():
 
 
 #: The restriction views the read keeps rows by — the same closed vocabulary the page serves.
+#: ``new`` is answered from the row's ``first_seen`` against the window the read was handed.
 STATE_KEYS = {"banned": lambda row: bool(row["banned"]),
               "watched": lambda row: bool(row["watched"])}
+
+
+def _utc_naive():
+    """The database's own stamp form: naive UTC, which is what the read's rows carry."""
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
+def days_ago(days: float):
+    """A ``first_seen`` *days* before now, as the read would hand it over."""
+    return _utc_naive() - datetime.timedelta(days=days)
 
 
 class FakeRead:
@@ -93,12 +104,20 @@ class FakeRead:
         self.per_page = per_page
         self.calls: list[dict] = []
 
+    def keep(self, state, params):
+        """The predicate the state view applies, as the read applies it."""
+        if state == "new":
+            window = int(params.get("new_days") or 7)
+            cutoff = days_ago(window)
+            return lambda row: row["first_seen"] is not None and row["first_seen"] >= cutoff
+        return STATE_KEYS.get(state)
+
     async def __call__(self, qualname, ctx, /, **params):
         assert qualname == "list_player_directory", qualname
         self.calls.append(dict(params))
         query = str(params.get("q") or "")
         state = str(params.get("state") or "all")
-        keep = STATE_KEYS.get(state)
+        keep = self.keep(state, params)
         matched = [row for row in self.rows
                    if (keep is None or keep(row))
                    and (not query or query.casefold() in row["names"][0].casefold()
@@ -332,6 +351,199 @@ async def test_the_search_and_the_state_compose(monkeypatch, config_dir):
     assert "Player 000" not in html, "a banned player the search does not name is filtered out"
     assert "contains Player 11 · 1 players" in html, \
         "the count describes the searched AND filtered set, not the search alone"
+
+
+# ------------------------------------------- 3c. the NEW view and the row marker
+
+CHIP = '<span class="tag">New</span>'
+
+
+def new_players():
+    """Three players first seen inside a week — listed NEWEST FIRST, as the read serves them — and
+    one outside it. The names are deliberately NOT in that order, so the row order is provable."""
+    return [
+        _entry("Zulu", "1a" * 16, first_seen=days_ago(1)),
+        _entry("Alpha", "2b" * 16, first_seen=days_ago(3)),
+        _entry("Mike", "3c" * 16, first_seen=days_ago(5)),
+        _entry("Veteran", "4d" * 16, first_seen=days_ago(30)),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_show_new_lists_the_players_first_seen_inside_the_window(monkeypatch, config_dir):
+    """The view is the READ's: a player outside the window is not in it at all."""
+    install_read(monkeypatch, FakeRead(new_players()))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await open_page(http, "?show=new")
+
+    assert "Zulu" in html and "Alpha" in html and "Mike" in html
+    assert "Veteran" not in html, "a player first seen thirty days ago is not new"
+    assert "3 players known" in html, "the count sentence describes the New view's set"
+
+
+@pytest.mark.asyncio
+async def test_the_new_views_rows_are_newest_first(monkeypatch, config_dir):
+    """The default order is the newest player first — the read's order, not the name's."""
+    install_read(monkeypatch, FakeRead(new_players()))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await open_page(http, "?show=new")
+
+    order = sorted(("Zulu", "Alpha", "Mike"), key=lambda name: html.index(f">{name}</a>"))
+    assert order == ["Zulu", "Alpha", "Mike"], \
+        "one day before one, three days, five days — newest first"
+
+
+@pytest.mark.asyncio
+async def test_show_new_renders_the_chip_on_a_row_inside_the_window_only(monkeypatch, config_dir):
+    """The marker and the view answer the same question, so the view's rows all wear the chip."""
+    install_read(monkeypatch, FakeRead(new_players()))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await open_page(http, "?show=new")
+
+    assert CHIP in row_html(html, "Zulu")
+    assert CHIP in row_html(html, "Mike")
+
+
+@pytest.mark.asyncio
+async def test_the_directory_marks_a_new_player_and_leaves_an_old_one_unmarked(
+        monkeypatch, config_dir):
+    """The chip is on the ordinary directory too, and it is the only thing it adds."""
+    install_read(monkeypatch, FakeRead(new_players()))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await open_page(http, "?show=all")
+
+    assert "Veteran" in html, "the whole directory still lists everyone"
+    assert CHIP in row_html(html, "Zulu")
+    assert CHIP not in row_html(html, "Veteran")
+
+
+@pytest.mark.asyncio
+async def test_the_window_follows_the_configured_value(monkeypatch, config_dir):
+    """The SAME rows under two windows: the marker and the view move with the configuration."""
+    install_read(monkeypatch, FakeRead(new_players()))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        app.state.webui_config = {"players": {"new_days": 40}}
+        wide = await open_page(http, "?show=new")
+        wide_directory = await open_page(http, "?show=all")
+        app.state.webui_config = {"players": {"new_days": 2}}
+        narrow = await open_page(http, "?show=new")
+        narrow_directory = await open_page(http, "?show=all")
+
+    assert "Veteran" in wide, "a forty day window reaches a player seen thirty days ago"
+    assert CHIP in row_html(wide_directory, "Veteran")
+    assert "Veteran" not in narrow, "a two day window does not"
+    assert CHIP not in row_html(narrow_directory, "Veteran")
+    assert "Zulu" in narrow and CHIP in row_html(narrow_directory, "Zulu")
+    assert "Alpha" not in narrow, "three days ago is outside a two day window"
+
+
+@pytest.mark.asyncio
+async def test_the_page_hands_the_configured_window_to_every_read(monkeypatch, config_dir):
+    """Both reads carry it — the page number correction included — so the marker cannot disagree."""
+    fake = install_read(monkeypatch, FakeRead(many_rows(120, first_seen=days_ago(1))))
+    app = build(config_dir, message_fleet())
+    app.state.webui_config = {"players": {"new_days": 30}}
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        await open_page(http, "?show=new&page=999")
+
+    assert len(fake.calls) == 2, "a page past the end costs a second read"
+    assert [call["new_days"] for call in fake.calls] == [30, 30]
+
+
+@pytest.mark.asyncio
+async def test_an_empty_new_view_states_its_own_sentence(monkeypatch, config_dir):
+    """``No player was first seen inside this window.`` — never the generic view line."""
+    install_read(monkeypatch, FakeRead([_entry("Veteran", "4d" * 16, first_seen=days_ago(30))]))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await open_page(http, "?show=new")
+
+    assert players_page.PLAYERS_EMPTY_NEW in html
+    assert players_page.PLAYERS_EMPTY_VIEW not in html
+
+
+@pytest.mark.asyncio
+async def test_the_new_views_card_names_no_column_as_its_order(monkeypatch, config_dir):
+    """The New view is ordered by ``first_seen``, which is not a column: no header is active and the
+    card prints no "Sorted by …" chip, because the sentence would name an order it is not using."""
+    install_read(monkeypatch, FakeRead(new_players()))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await open_page(http, "?show=new")
+
+    assert "Sorted by" not in html, "the chip (and every active header's title) must be absent"
+    assert 'aria-sort="ascending"' not in html and 'aria-sort="descending"' not in html
+    assert 'aria-sort="none"' in html, "every header is a plain sort target"
+    assert players_page.PLAYERS_LEAD_NEW in html, "the page's own copy states the order in words"
+
+
+@pytest.mark.asyncio
+async def test_a_stated_sort_on_the_new_view_names_a_real_column(monkeypatch, config_dir):
+    """``?sort=name`` re-cuts the page at the read and the header names that column honestly."""
+    install_read(monkeypatch, FakeRead(new_players()))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await open_page(http, "?show=new&sort=name")
+
+    assert '<span class="tag">Sorted by Player, ascending</span>' in html
+    assert '>Player <span class="ar" aria-hidden="true">▲</span>' in html, \
+        "the Player header carries the active arrow"
+    order = sorted(("Alpha", "Mike", "Zulu"), key=lambda name: html.index(f">{name}</a>"))
+    assert order == ["Alpha", "Mike", "Zulu"], "the stated sort still orders the rows"
+    assert "Veteran" not in html, "the view is still the New window's set"
+
+
+@pytest.mark.asyncio
+async def test_the_directory_keeps_its_sorted_by_chip(app, read):
+    """The control: a table with a real active column still states it, chip included."""
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await open_page(http, "?show=all")
+
+    assert '<span class="tag">Sorted by Player, ascending</span>' in html
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_sort_or_show_value_still_renders_the_whole_directory(
+        monkeypatch, config_dir):
+    """The closed vocabularies are unchanged: junk is the directory, never an error or a filter."""
+    install_read(monkeypatch, FakeRead(new_players()))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        unknown_sort = await open_page(http, "?show=all&sort=first_seen&dir=sideways")
+        unknown_show = await open_page(http, "?show=sideways")
+
+    for html in (unknown_sort, unknown_show):
+        for name in ("Zulu", "Alpha", "Mike", "Veteran"):
+            assert name in html, f"{name} must still be listed"
+
+
+@pytest.mark.parametrize("configured,expected", [
+    (None, 7), ({}, 7), ({"players": {}}, 7), ({"players": {"new_days": 0}}, 7),
+    ({"players": {"new_days": -3}}, 7), ({"players": {"new_days": 9999}}, 7),
+    ({"players": {"new_days": "abc"}}, 7), ({"players": {"new_days": None}}, 7),
+    ({"players": {"new_days": 30}}, 30), ({"players": {"new_days": "30"}}, 30),
+    ({"players": {"new_days": 1}}, 1), ({"players": {"new_days": 365}}, 365),
+    ({"players": "nonsense"}, 7),
+])
+def test_the_window_resolver_clamps_every_unusable_value(configured, expected):
+    """A hand-edited file can neither widen the window to nonsense nor raise on the page."""
+    assert players_page.new_days(configured) == expected
 
 
 # --------------------------------------------------- 4. a page past the end lands on the last page
@@ -769,3 +981,92 @@ async def test_the_page_is_a_menu_entry_on_the_players_capability():
     assert item.url == players_page.PLAYERS_PATH
     assert item.label == players_page.PLAYERS_TITLE
     assert item.capability == players_page.PLAYERS_CAPABILITY
+
+
+def test_the_switch_offers_the_new_view_between_online_and_banned():
+    """The view order is part of the page: All, the roster, New, then the restrictions."""
+    assert players_page.SHOW_VIEWS == ("all", "online", "new", "banned", "watched")
+    assert players_page.SHOW_LABELS["new"] == "New", "the label is the one msgid the catalogs carry"
+
+
+# ------------------------- 12. a column-header click keeps the view in force
+
+def header_links(html: str) -> list[str]:
+    """Every column header's href, as the rendered table draws it."""
+    return re.findall(r'<a class="sort" href="([^"]+)"', html)
+
+
+def view_rows():
+    """One player every view holds: banned, watched and first seen inside the window."""
+    return [_entry("Dirk", DIRK, banned=True, watched=True, first_seen=days_ago(1))]
+
+
+@pytest.mark.parametrize("show", ["new", "banned", "watched", "online"])
+@pytest.mark.asyncio
+async def test_a_column_header_click_keeps_the_view_in_force(monkeypatch, config_dir, show):
+    """The sort links carry the view: sorting the list the reader is looking at must not hand him
+    the whole directory instead."""
+    install_read(monkeypatch, FakeRead(view_rows()))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await open_page(http, f"?show={show}")
+
+    links = header_links(html)
+    assert links, "the table must render its header links"
+    for link in links:
+        assert f"show={show}" in link, f"a header click must keep the view: {link}"
+    assert f'href="/players?show={show}" aria-current="true"' in html, \
+        "the switch's own link for the view in force is unchanged"
+
+
+@pytest.mark.asyncio
+async def test_the_whole_directory_never_states_a_show_of_all(app, read):
+    """``all`` is the absence of the parameter: a link for the whole directory stays bare."""
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        plain = await open_page(http, "?show=all")
+        sorted_ = await open_page(http, "?show=all&sort=name&dir=desc")
+
+    for html in (plain, sorted_):
+        assert "show=all" not in html
+        for link in header_links(html):
+            assert "show=" not in link, f"the directory's own link carries no view: {link}"
+
+
+@pytest.mark.asyncio
+async def test_a_stated_sort_inside_a_view_still_names_its_column_and_orders_the_rows(
+        monkeypatch, config_dir):
+    """The sort path inside a view is untouched: the chip names the column, the rows follow it and
+    the header links still carry the view."""
+    install_read(monkeypatch, FakeRead(directory_rows()))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await open_page(http, "?show=banned&sort=name&dir=desc")
+
+    assert '<span class="tag">Sorted by Player, descending</span>' in html
+    order = sorted(("Redeye", "Thunder_84"), key=lambda name: html.index(f">{name}</a>"))
+    assert order == ["Thunder_84", "Redeye"], "the stated direction still orders the rows"
+    assert "show=banned" in html
+    for link in header_links(html):
+        assert "show=banned" in link, f"the stated sort keeps the view too: {link}"
+
+
+@pytest.mark.asyncio
+async def test_the_new_views_default_state_is_unchanged(monkeypatch, config_dir):
+    """No stated sort: no active column, no chip, the read's own order — and the headers still
+    carry the view."""
+    install_read(monkeypatch, FakeRead(new_players()))
+    app = build(config_dir, message_fleet())
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await open_page(http, "?show=new")
+
+    assert "Sorted by" not in html, "no column is the order in force"
+    assert 'aria-sort="none"' in html
+    assert 'aria-sort="ascending"' not in html and 'aria-sort="descending"' not in html
+    order = sorted(("Zulu", "Alpha", "Mike"), key=lambda name: html.index(f">{name}</a>"))
+    assert order == ["Zulu", "Alpha", "Mike"], "the read's newest-player-first order stands"
+    for link in header_links(html):
+        assert "show=new" in link, f"the default state's headers carry the view: {link}"

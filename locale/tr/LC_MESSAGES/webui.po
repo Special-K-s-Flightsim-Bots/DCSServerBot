@@ -9535,6 +9535,18 @@ msgid "No player matches this search."
 msgstr "Bu aramayla eşleşen oyuncu yok."
 
 #: services/webservice/pages/players.py
+msgid "No player was first seen inside this window."
+msgstr "Hiçbir oyuncu bu aralıkta ilk kez görülmedi."
+
+#: services/webservice/pages/players.py
+msgid ""
+"The players this installation first saw inside the configured window, newest "
+"player first."
+msgstr ""
+"Bu kurulumun yapılandırılmış aralıkta ilk kez gördüğü oyuncular, önce en "
+"yeniler."
+
+#: services/webservice/pages/players.py
 msgid "No player on this page matches this view."
 msgstr "Bu sayfadaki hiçbir oyuncu bu görünümle eşleşmiyor."
 
@@ -12221,8 +12233,8 @@ msgstr "Sunucu başına oturum"
 msgid "The three windows are the statistics engine's own month, quarter and year, offered as 30, 90 and 365 days."
 msgstr "Üç dönem, istatistik motorunun kendi ay, çeyrek ve yılıdır; 30, 90 ve 365 gün olarak sunulur."
 
-msgid "Type the first letters of a name in the search box above. The search matches the beginning of a pilot's name, not any part of it."
-msgstr "Yukarıdaki arama kutusuna bir adın ilk harflerini yazın. Arama, adın herhangi bir yerini değil başlangıcını eşler."
+msgid "Type part of a pilot's name in either search box. The search matches anywhere in the name, not just the beginning."
+msgstr "Bir pilot adının bir bölümünü iki arama kutusundan birine yazın. Arama, adın yalnızca başlangıcını değil herhangi bir yerini eşler."
 
 msgid "Unknown"
 msgstr "Bilinmiyor"
@@ -15475,3 +15487,9 @@ msgstr "Hava"
 
 msgid "Rotary"
 msgstr "Döner kanat"
+
+msgid "No mission is running on this server"
+msgstr "Bu sunucuda çalışan bir görev yok"
+
+msgid "The recording's file is no longer available on the node that holds it."
+msgstr "Bu kaydın dosyası, onu barındıran düğümde artık kullanılamıyor."

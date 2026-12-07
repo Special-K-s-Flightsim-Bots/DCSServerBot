@@ -426,7 +426,10 @@ async def test_an_identity_without_the_capability_is_offered_no_control_and_refu
         reply = await http.post(actions_page.PAUSE_PATH,
                                 data={"server": "SRS-1", "_csrf_token": "x" * 43})
         assert reply.status_code == 403, "the gate refuses before the handler"
-        assert "500" not in reply.text and "Internal Server Error" not in reply.text
+        # the asset version rides every script address as `?v=<digits>`: strip it before a bare
+        # figure search, or a version number reads as the status code the test is looking for
+        assert "500" not in re.sub(r"\?v=\d+", "", reply.text)
+        assert "Internal Server Error" not in reply.text
 
     assert cluster.servers[0].current_mission.calls == []
     assert recording_bot.calls == []

@@ -7444,3 +7444,12 @@ msgstr ""
 #~ msgid "Which overview sections the site shows; an absent id is on."
 #~ msgstr "Welche Übersichtsabschnitte die Seite zeigt; eine fehlende Id ist an."
 
+#. webservice_schema:DEFAULT.players.new_days
+#: services/webservice/schemas/webservice_schema.yaml:113
+msgid "Days a newly seen player is marked and listed as new."
+msgstr "Tage, in denen ein neuer Spieler als neu markiert und gelistet wird."
+
+#. webservice_schema:DEFAULT.players
+#: services/webservice/schemas/webservice_schema.yaml:101
+msgid "Settings of the console's Players page."
+msgstr "Einstellungen der Spieler-Seite der Konsole."

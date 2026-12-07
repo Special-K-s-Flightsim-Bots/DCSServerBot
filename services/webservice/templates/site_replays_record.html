@@ -94,8 +94,8 @@
             <td class="mono">{{ track.type }}</td>
             <td class="hide-sm">{{ track.name }}</td>
             <td class="hide-sm">{{ track.group }}</td>
-            <td class="r">{{ track.joined }}</td>
-            <td class="r">{{ track.left or "—" }}</td>
+            <td class="r">{{ track.joined }}{% if track.joined_utc %}<span class="sub">{{ track.joined_utc }}</span>{% endif %}</td>
+            <td class="r">{% if track.left %}{{ track.left }}{% if track.left_utc %}<span class="sub">{{ track.left_utc }}</span>{% endif %}{% else %}—{% endif %}</td>
             <td class="r">{% if track.download_href %}<a class="st-btn sm" href="{{ track.download_href }}">{% trans %}Download this flight{% endtrans %}</a>{% else %}—{% endif %}</td>
           </tr>
           {% endfor %}

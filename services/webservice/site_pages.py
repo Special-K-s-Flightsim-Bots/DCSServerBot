@@ -50,6 +50,7 @@ __all__ = [
     "NAV_LABELS",
     "NAV_PATHS",
     "SERVED_NAV_IDS",
+    "MENU_SPLIT_AT",
     "PLUGIN_PAGES",
     "page_offered",
     "set_loaded_plugins",
@@ -188,6 +189,16 @@ NAV_LABELS: dict[str, str] = {
 #: site's ``nav:`` list says.
 SERVED_NAV_IDS: tuple[str, ...] = ("overview", "leaderboard", "carrier", "players", "squadrons",
                                    "servers", "replays", "radar")
+
+#: The number of menu entries from which the top bar takes a SECOND row, at every width.
+#:
+#: A one-row bar holds about five entries beside the brand, the pilot search and the identity cluster
+#: (the page column is 1264px wide; six entries and their gaps leave one pixel to spare, and a longer
+#: site name, callsign or translation takes even that). Six or more entries therefore move the menu
+#: onto its own row, which the shell states as the document class ``split-menu`` — measured there:
+#: nothing clipped and nothing outside the column, where eight entries used to push the cluster 234px
+#: past the page edge.
+MENU_SPLIT_AT: int = 6
 
 #: the path (inside the site) of the squadron list — the ``squadrons`` nav entry's own address, and
 #: the prefix the per-squadron page appends the ``squadrons.id`` primary key to.
@@ -1053,6 +1064,7 @@ def render_site_page(request: Request, site: Any, template: str, *, active: str 
     # asked for it. Every page model carries the answer, so the shell's `{% if not embed %}` reads
     # one boolean and no page module decides it again.
     embed = getattr(resolved, "embed", None) is not None and embed_requested(request)
+    menu = nav_items(resolved, active)
     values: dict[str, Any] = {
         "language": language,
         "embed": embed,
@@ -1070,7 +1082,11 @@ def render_site_page(request: Request, site: Any, template: str, *, active: str 
                              sites.DEFAULT_MARK_SIDE),
         "home_href": site_url(resolved),
         "logo_href": logo_url(resolved, config_dir),
-        "nav": nav_items(resolved, active),
+        "nav": menu,
+        # The bar's own layout decision, taken from the menu this render actually carries: a menu of
+        # :data:`MENU_SPLIT_AT` entries or more cannot share the first row with the brand, the search
+        # and the cluster, so the shell moves it to a row of its own.
+        "bar_split": len(menu) >= MENU_SPLIT_AT,
         "signed_in": who is not None,
         "chip": chip(request, resolved, who),
         # the anonymous visitor's own control: the door, carrying THIS page as its return target
