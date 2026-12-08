@@ -31,8 +31,8 @@ STATS_UNAVAILABLE = "The statistics are not available in this installation."
 
 
 def _pool(ctx: Any) -> Any:
-    """The pool these reads run on: this process node's ``apool``, or ``None``."""
-    return getattr(getattr(ctx, "node", None), "apool", None)
+    """The pool these reads run on: the caller's own read pool, or ``None``."""
+    return getattr(ctx, "read_pool", None)
 
 
 def _number(value: Any) -> int | float:

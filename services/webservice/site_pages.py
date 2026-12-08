@@ -23,10 +23,7 @@ module only builds addresses, declares what is offered, and renders the page a m
 """
 from __future__ import annotations
 
-import asyncio
 import base64
-import contextlib
-import contextvars
 import functools
 import json
 import logging
@@ -928,83 +925,20 @@ def resolve_site(request: Request, site: Any) -> Any:
     return _scheme_of(catalog.resolve(getattr(site, "slug", "")))
 
 
-#: How many of the shared pool's connections the PUBLIC SITE may hold at once. The site and the bot
-#: draw from the SAME pool (``ServiceBus.apool``), so without a share a burst of public page loads —
-#: the replay list's filtered count is the expensive one — can hold every connection and leave the
-#: bot's own database work waiting on the pool's timeout. A site read that has to wait here delays
-#: one page; it never starves the bot.
-SITE_POOL_SHARE = 8
-
-#: The ONE slot counter every site read takes. Created on first use, on the running loop.
-_site_slots: asyncio.Semaphore | None = None
-
-#: How many slots the CURRENT task already holds. A read that calls another read must not wait for a
-#: slot it is itself part of the reason for holding — that is a deadlock at SITE_POOL_SHARE, not a
-#: bounded share — so a nested acquire passes straight through.
-_held: contextvars.ContextVar[int] = contextvars.ContextVar("site_pool_slots", default=0)
-
-
-def _slots() -> asyncio.Semaphore:
-    """The site's slot semaphore, created on the loop that first needs it."""
-    global _site_slots
-    if _site_slots is None:
-        _site_slots = asyncio.Semaphore(SITE_POOL_SHARE)
-    return _site_slots
-
-
-@contextlib.asynccontextmanager
-async def _site_slot():
-    """Hold one of the site's SITE_POOL_SHARE slots for the block, re-entrant within a task."""
-    depth = _held.get()
-    if depth:
-        token = _held.set(depth + 1)
-        try:
-            yield
-        finally:
-            _held.reset(token)
-        return
-    async with _slots():
-        token = _held.set(1)
-        try:
-            yield
-        finally:
-            _held.reset(token)
-
-
-class _SharedPool:
-    """The process's pool as the SITE sees it: ``connection()`` takes a slot first, nothing else."""
-
-    __slots__ = ("_pool",)
-
-    def __init__(self, pool: Any):
-        self._pool = pool
-
-    @contextlib.asynccontextmanager
-    async def connection(self):
-        """A pooled connection, once this request holds one of the site's slots."""
-        async with _site_slot():
-            async with self._pool.connection() as conn:
-                yield conn
-
-    def __repr__(self) -> str:  # a nested read's error text stays readable
-        return f"<site pool share {SITE_POOL_SHARE} of {self._pool!r}>"
-
-
+#: The pool the PUBLIC SITE reads from: the webservice's OWN pool
+#: (:mod:`services.webservice.db_pool`), never the node's. The site and the bot therefore cannot
+#: take each other's connections, and the pool's own ``max_size`` is the only bound a page read
+#: meets — the same bound a spawned child task meets, because it is the pool that enforces it.
 def pool() -> Any:
-    """The database pool this process already holds, BOUNDED to the site's share, or ``None``.
+    """The webservice's database pool, or ``None`` when this process has none.
 
-    One pool serves the bot and the public site, so the site reads through a view that can hold at
-    most :data:`SITE_POOL_SHARE` connections at once (:class:`_SharedPool`). Returning the bare pool
-    here is what let a burst of public page loads take every connection.
+    ``None`` is the honest answer before the service started its pool and after it closed it: a
+    site read then renders its own empty state. It is NEVER the node's pool — a public page must not
+    be able to take a connection the bot's own work needs.
     """
-    try:
-        from core.services.registry import ServiceRegistry
-        from services.servicebus import ServiceBus
+    from services.webservice import db_pool
 
-        shared = getattr(ServiceRegistry.get(ServiceBus), "apool", None)
-        return _SharedPool(shared) if shared is not None else None
-    except Exception:  # noqa: BLE001 - a site without a bus renders its own empty state
-        return None
+    return db_pool.pool()
 
 
 def node(name: Any) -> Any:

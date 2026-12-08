@@ -96,8 +96,8 @@ def _reason(value: Any) -> str:
 
 
 def _pool(ctx: Any) -> Any:
-    """The database pool this process's node carries, or ``None``."""
-    return getattr(getattr(ctx, "node", None), "apool", None)
+    """The database pool this caller's reads run on, or ``None``."""
+    return getattr(ctx, "read_pool", None)
 
 
 def _publish() -> Any:

@@ -103,8 +103,8 @@ TARGET_NOT_FOUND = UNKNOWN_PLAYER
 
 
 def _pool(ctx: Any) -> Any:
-    """This process node's connection pool, or ``None``."""
-    return getattr(getattr(ctx, "node", None), "apool", None)
+    """This caller's read pool, or ``None``."""
+    return getattr(ctx, "read_pool", None)
 
 
 def _capability_refusal(ctx: Any) -> str | None:

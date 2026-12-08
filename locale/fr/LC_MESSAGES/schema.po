@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-04 17:44+0100\n"
+"POT-Creation-Date: 2026-12-08 20:04+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -88,12 +88,12 @@ msgid "AWS secret access key used for Amazon Polly."
 msgstr "Clé d'accès secrète AWS utilisée pour Amazon Polly."
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].username
-#: services/webservice/schemas/webservice_schema.yaml:619
+#: services/webservice/schemas/webservice_schema.yaml:671
 msgid "Account name of the local console user."
 msgstr "Nom du compte de l'utilisateur local de la console."
 
 #. webservice_schema:DEFAULT.auth.local.users
-#: services/webservice/schemas/webservice_schema.yaml:608
+#: services/webservice/schemas/webservice_schema.yaml:660
 msgid "Accounts that may sign in with a username and password."
 msgstr "Comptes autorisés à se connecter avec un nom d'utilisateur et un mot de passe."
 
@@ -836,7 +836,7 @@ msgid "Block slots until the player has SRS activated."
 msgstr "Bloque les slots jusqu'à ce que le joueur ait SRS activé."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).theme.expert
-#: services/webservice/schemas/webservice_schema.yaml:378
+#: services/webservice/schemas/webservice_schema.yaml:430
 msgid "Body of one :root rule of token declarations; at most 8 KB."
 msgstr "Corps d'une règle :root de déclarations de jetons ; au plus 8 Ko."
 
@@ -866,7 +866,7 @@ msgid "Bot directories that are zipped into the backup."
 msgstr "Dossiers du bot compressés dans la sauvegarde."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.title
-#: services/webservice/schemas/webservice_schema.yaml:274
+#: services/webservice/schemas/webservice_schema.yaml:326
 msgid "Brand title of the site."
 msgstr "Titre de marque du site."
 
@@ -878,7 +878,7 @@ msgid "Briefing key the METAR text is inserted into."
 msgstr "Clé de briefing dans laquelle le texte METAR est inséré."
 
 #. radar_schema:schema;element_schema.auto_bake
-#: services/radar/schemas/radar_schema.yaml:153
+#: services/radar/schemas/radar_schema.yaml:212
 msgid ""
 "Build the tiles of every terrain installed on this node when the service starts. The bake runs in"
 " a child process, so the bot keeps serving; a restart continues with the theatres still missing "
@@ -1103,7 +1103,7 @@ msgid "Clear any maintenance flag when the server starts."
 msgstr "Efface tout indicateur de maintenance au démarrage du serveur."
 
 #. webservice_schema:DEFAULT.auth.discord.client_id
-#: services/webservice/schemas/webservice_schema.yaml:679
+#: services/webservice/schemas/webservice_schema.yaml:731
 msgid "Client id of your Discord application."
 msgstr "ID client de votre application Discord."
 
@@ -1266,13 +1266,18 @@ msgstr ""
 "Mode de validation de la configuration. Utilisez strict pour échouer sur les erreurs de "
 "validation, lazy pour avertir, ou none pour désactiver la validation."
 
+#. webservice_schema:DEFAULT.db_pool_min
+#: services/webservice/schemas/webservice_schema.yaml:52
+msgid "Connections the web frontend's own pool keeps open."
+msgstr ""
+
 #. nodes_schema:regex;(.+).auto_affinity.steal_streak
 #: schemas/nodes_schema.yaml:202
 msgid "Consecutive high-load checks needed before stealing cores."
 msgstr "Vérifications consécutives de charge élevée nécessaires avant de voler des cœurs."
 
 #. webservice_schema:DEFAULT.session.same_site
-#: services/webservice/schemas/webservice_schema.yaml:150
+#: services/webservice/schemas/webservice_schema.yaml:202
 msgid "Cookie SameSite policy; keep 'lax' for OAuth logins."
 msgstr "Politique SameSite des cookies ; conservez 'lax' pour les connexions OAuth."
 
@@ -1472,6 +1477,14 @@ msgstr "Instances DCS exécutées sur ce nœud."
 msgid "DCS port of this instance."
 msgstr "Port DCS de cette instance."
 
+#. radar_schema:schema;element_schema.type_names
+#: services/radar/schemas/radar_schema.yaml:86
+msgid ""
+"DCS type name -> the display name the map prints under the symbol. Overrides and extends the "
+"built-in set (FA-18C_hornet -> F/A-18, A-10C_2 -> A-10C, CV_1143_5 -> Kuznetsov). A name with no "
+"alias falls back to the part before \"_\", else its first word."
+msgstr ""
+
 #. mcpservice_schema:DEFAULT.transport
 #: services/mcpservice/schemas/mcpservice_schema.yaml:111
 msgid "DNS-rebinding allow-lists of the MCP transport."
@@ -1497,6 +1510,11 @@ msgstr "Paramètres de connexion à la base de données pour ce nœud."
 msgid "Database user the backup connects as."
 msgstr "Utilisateur de la base de données utilisé par la sauvegarde."
 
+#. webservice_schema:DEFAULT.players.new_days
+#: services/webservice/schemas/webservice_schema.yaml:144
+msgid "Days a newly seen player is marked and listed as new."
+msgstr "Nombre de jours pendant lesquels un nouveau joueur est marqué et listé comme nouveau."
+
 #. tempban_schema:schema;tempban_schema.duration
 #: plugins/voting/schemas/tempban_schema.yaml:9
 msgid "Days a player is banned for by the vote."
@@ -1517,7 +1535,7 @@ msgid "Days after which this decay weight applies."
 msgstr "Nombre de jours après lequel ce poids de décroissance s'applique."
 
 #. webservice_schema:DEFAULT.access.regex;(.+).remove
-#: services/webservice/schemas/webservice_schema.yaml:184
+#: services/webservice/schemas/webservice_schema.yaml:236
 msgid "Declared roles that lose this capability on the website."
 msgstr "Rôles déclarés qui perdent cette capacité sur le site web."
 
@@ -1567,7 +1585,7 @@ msgid "Default language/culture for synthesized speech."
 msgstr "Langue/culture par défaut pour la parole synthétisée."
 
 #. webservice_schema:DEFAULT.log_level
-#: services/webservice/schemas/webservice_schema.yaml:53
+#: services/webservice/schemas/webservice_schema.yaml:84
 msgid "Default level filter of the console's log panel."
 msgstr "Filtre de niveau par défaut du panneau de journal de la console."
 
@@ -1640,17 +1658,17 @@ msgid "Deprecated CPU affinity for DCS_Server.exe; use auto_affinity."
 msgstr "Affinité CPU obsolète pour DCS_Server.exe ; utilisez auto_affinity."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).pages
-#: services/webservice/schemas/webservice_schema.yaml:476
+#: services/webservice/schemas/webservice_schema.yaml:528
 msgid "Deprecated and ignored — a page is served where the menu (nav) links to it."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.copyright
-#: services/webservice/schemas/webservice_schema.yaml:318
+#: services/webservice/schemas/webservice_schema.yaml:370
 msgid "Deprecated and ignored — the footer carries the fixed attribution."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.servers
-#: services/webservice/schemas/webservice_schema.yaml:467
+#: services/webservice/schemas/webservice_schema.yaml:519
 msgid "Deprecated and ignored — the server band left the overview; the line may be deleted."
 msgstr ""
 
@@ -1818,7 +1836,7 @@ msgid "Discard flights shorter than this many minutes."
 msgstr "Ignore les vols plus courts que ce nombre de minutes."
 
 #. webservice_schema:DEFAULT.auth.discord
-#: services/webservice/schemas/webservice_schema.yaml:664
+#: services/webservice/schemas/webservice_schema.yaml:716
 msgid "Discord OAuth login; the second door into the console."
 msgstr "Connexion OAuth Discord ; la seconde porte d'entrée dans la console."
 
@@ -2015,10 +2033,22 @@ msgstr "Nom du rôle Discord auquel ce solde initial s'applique."
 msgid "Discord role names exempt from AFK kicks."
 msgstr "Noms des rôles Discord exemptés des expulsions AFK."
 
+#. radar_schema:schema;element_schema.viewers.gci.blue.roles
+#: services/radar/schemas/radar_schema.yaml:159
+#, fuzzy
+msgid "Discord role names that carry the blue grant."
+msgstr "Nom du rôle Discord autorisé à exécuter la commande."
+
 #. radar_schema:schema;element_schema.viewers.gci.roles
-#: services/radar/schemas/radar_schema.yaml:115
+#: services/radar/schemas/radar_schema.yaml:131
 #, fuzzy
 msgid "Discord role names that carry the grant."
+msgstr "Nom du rôle Discord autorisé à exécuter la commande."
+
+#. radar_schema:schema;element_schema.viewers.gci.red.roles
+#: services/radar/schemas/radar_schema.yaml:180
+#, fuzzy
+msgid "Discord role names that carry the red grant."
 msgstr "Nom du rôle Discord autorisé à exécuter la commande."
 
 #. servers_schema:regex;(.+).usage_alarm.role
@@ -2157,7 +2187,7 @@ msgid "Display name of the badge."
 msgstr "Nom d'affichage du badge."
 
 #. anticheat_schema:schema;element_schema.weapons.gun_max_range_m
-#: plugins/anticheat/schemas/anticheat_schema.yaml:109
+#: plugins/anticheat/schemas/anticheat_schema.yaml:127
 msgid "Distance beyond which a gun hit is reported as a finding."
 msgstr ""
 
@@ -2206,7 +2236,7 @@ msgid "ElevenLabs text-to-speech provider settings."
 msgstr "Paramètres du fournisseur de synthèse vocale ElevenLabs."
 
 #. webservice_schema:DEFAULT.auth.breakglass
-#: services/webservice/schemas/webservice_schema.yaml:726
+#: services/webservice/schemas/webservice_schema.yaml:778
 msgid "Emergency Admin credential for a broken identity provider."
 msgstr "Identifiant d'administrateur de secours pour un fournisseur d'identité défaillant."
 
@@ -2251,7 +2281,7 @@ msgid "Enable DDoS detection (needs NPCAP on Windows)."
 msgstr "Activer la détection DDoS (nécessite NPCAP sous Windows)."
 
 #. webservice_schema:DEFAULT.auth.discord.enabled
-#: services/webservice/schemas/webservice_schema.yaml:674
+#: services/webservice/schemas/webservice_schema.yaml:726
 msgid "Enable Discord OAuth login."
 msgstr "Activer la connexion OAuth Discord."
 
@@ -2392,7 +2422,7 @@ msgid "Enable the competitive plugin for this server."
 msgstr "Activer le plugin competitive pour ce serveur."
 
 #. webservice_schema:DEFAULT.auth.breakglass.enabled
-#: services/webservice/schemas/webservice_schema.yaml:736
+#: services/webservice/schemas/webservice_schema.yaml:788
 msgid "Enable the emergency Admin credential."
 msgstr "Activer l'identifiant d'administrateur de secours."
 
@@ -2422,7 +2452,7 @@ msgid "Enable the tournament features on this server instance."
 msgstr "Activer les fonctionnalités de tournoi sur cette instance de serveur."
 
 #. webservice_schema:DEFAULT.auth.local.enabled
-#: services/webservice/schemas/webservice_schema.yaml:603
+#: services/webservice/schemas/webservice_schema.yaml:655
 msgid "Enable username/password login for the console."
 msgstr "Activer la connexion par nom d'utilisateur/mot de passe pour la console."
 
@@ -3065,12 +3095,12 @@ msgid "IPs always allowed through during firewall blocks."
 msgstr "IP toujours autorisées pendant les blocages du pare-feu."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).theme.preset
-#: services/webservice/schemas/webservice_schema.yaml:361
+#: services/webservice/schemas/webservice_schema.yaml:413
 msgid "Id of a shipped palette preset; at most one theme source may be set."
 msgstr "Id d'un préréglage de palette fourni ; au plus une source de thème peut être définie."
 
 #. webservice_schema:DEFAULT.auth
-#: services/webservice/schemas/webservice_schema.yaml:559
+#: services/webservice/schemas/webservice_schema.yaml:611
 msgid "Identity layer of the admin web UI; optional."
 msgstr "Couche d'identité de l'interface web d'administration ; facultative."
 
@@ -3095,7 +3125,7 @@ msgid "Inject real-world weather into the mission."
 msgstr "Injecter la météo réelle dans la mission."
 
 #. webservice_schema:DEFAULT.auth.discord.client_secret
-#: services/webservice/schemas/webservice_schema.yaml:687
+#: services/webservice/schemas/webservice_schema.yaml:739
 #, fuzzy
 msgid "Inline Discord client secret; moved to the secret store at startup."
 msgstr "Secret client Discord en ligne ; utilisé lorsqu'aucune clé n'est définie."
@@ -3189,7 +3219,7 @@ msgid "Keeps the number of blue and red players balanced."
 msgstr "Maintient l'équilibre du nombre de joueurs bleus et rouges."
 
 #. webservice_schema:DEFAULT.session.secret
-#: services/webservice/schemas/webservice_schema.yaml:115
+#: services/webservice/schemas/webservice_schema.yaml:167
 msgid "Key that signs the session cookie; unset picks a random one."
 msgstr "Clé qui signe le cookie de session ; si non définie, une clé aléatoire est choisie."
 
@@ -3235,12 +3265,12 @@ msgid "Label shown for this entry in the /download list."
 msgstr "Libellé affiché pour cette entrée dans la liste /download."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).lang
-#: services/webservice/schemas/webservice_schema.yaml:518
+#: services/webservice/schemas/webservice_schema.yaml:570
 msgid "Language the site renders in."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).metrics
-#: services/webservice/schemas/webservice_schema.yaml:506
+#: services/webservice/schemas/webservice_schema.yaml:558
 msgid ""
 "Leaderboard metric ids the site offers; the board opens on the character's first choice among "
 "them, else the first one listed."
@@ -3249,7 +3279,7 @@ msgstr ""
 "premier choix du type de communauté parmi elles, sinon sur la première listée."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).theme.sheet
-#: services/webservice/schemas/webservice_schema.yaml:370
+#: services/webservice/schemas/webservice_schema.yaml:422
 msgid "Leaf name of an uploaded palette sheet in the site's asset folder; served as written."
 msgstr ""
 "Nom de fichier (feuille) d'une feuille de palette téléversée dans le dossier de ressources du "
@@ -3308,7 +3338,7 @@ msgid "Limit how often a player may change slots."
 msgstr "Limiter la fréquence à laquelle un joueur peut changer de slot."
 
 #. webservice_schema:DEFAULT.dashboard
-#: services/webservice/schemas/webservice_schema.yaml:62
+#: services/webservice/schemas/webservice_schema.yaml:93
 msgid "Live update settings of the read-only dashboard."
 msgstr "Paramètres de mise à jour en direct du tableau de bord en lecture seule."
 
@@ -3738,6 +3768,11 @@ msgstr "Méthode utilisée pour apparier les escadrons lors de la génération d
 msgid "Microsoft Azure text-to-speech provider settings."
 msgstr "Paramètres du fournisseur de synthèse vocale Microsoft Azure."
 
+#. webservice_schema:DEFAULT.db_statement_timeout
+#: services/webservice/schemas/webservice_schema.yaml:73
+msgid "Milliseconds a single page query may run before PostgreSQL cancels it."
+msgstr ""
+
 #. cleanup_schema:schema;element_schema.regex;(.+).delete_after
 #: services/cleanup/schemas/cleanup_schema.yaml:41
 msgid "Minimum age in days before a file is deleted."
@@ -4020,9 +4055,16 @@ msgid "Moose AIRBOSS integration for trapsheets and grades."
 msgstr "Intégration Moose AIRBOSS pour les trapsheets et les notes."
 
 #. webservice_schema:DEFAULT.dashboard.stream_clients
-#: services/webservice/schemas/webservice_schema.yaml:92
+#: services/webservice/schemas/webservice_schema.yaml:123
 msgid "Most concurrent live streams the console serves."
 msgstr "Nombre maximal de flux en direct simultanés servis par la console."
+
+#. webservice_schema:DEFAULT.db_pool_max
+#: services/webservice/schemas/webservice_schema.yaml:61
+msgid ""
+"Most connections this pool may hold, on top of the node's own pools; a page never draws from the "
+"bot's pool."
+msgstr ""
 
 #. srs_schema:schema;element_schema.move_to_spec
 #: plugins/srs/schemas/srs_schema.yaml:30
@@ -4127,7 +4169,7 @@ msgid "Name of the server's first technical user."
 msgstr "Nom du premier utilisateur technique du serveur."
 
 #. webservice_schema:DEFAULT.session.cookie_name
-#: services/webservice/schemas/webservice_schema.yaml:121
+#: services/webservice/schemas/webservice_schema.yaml:173
 msgid "Name of the session cookie."
 msgstr "Nom du cookie de session."
 
@@ -4158,7 +4200,7 @@ msgid "Name shown for this instance's LotAtc entry in the status embed."
 msgstr "Nom affiché pour l'entrée LotAtc de cette instance dans l'embed de statut."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).nav
-#: services/webservice/schemas/webservice_schema.yaml:395
+#: services/webservice/schemas/webservice_schema.yaml:447
 msgid "Nav page ids the site offers, in order."
 msgstr ""
 
@@ -4329,7 +4371,7 @@ msgid "Offset applied to the mission time, e.g. 0h5m."
 msgstr "Décalage appliqué à l'heure de mission, par ex. 0h5m."
 
 #. webservice_schema:DEFAULT.sites
-#: services/webservice/schemas/webservice_schema.yaml:211
+#: services/webservice/schemas/webservice_schema.yaml:263
 msgid "One block per public site, keyed by the site's name."
 msgstr "Un bloc par site public, indexé par le nom du site."
 
@@ -4359,7 +4401,7 @@ msgid "One restriction entry."
 msgstr "Une entrée de restriction."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.welcome
-#: services/webservice/schemas/webservice_schema.yaml:294
+#: services/webservice/schemas/webservice_schema.yaml:346
 #, python-format
 msgid "One-line welcome text; %(community)s is filled with the community's name."
 msgstr "Texte d'accueil sur une ligne ; %(community)s est remplacé par le nom de la communauté."
@@ -4510,12 +4552,12 @@ msgid "Origin header values the surface accepts; empty accepts any origin."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).embed.origins
-#: services/webservice/schemas/webservice_schema.yaml:549
+#: services/webservice/schemas/webservice_schema.yaml:601
 msgid "Origins allowed to frame the site, as bare http(s) origins; at least one."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).embed
-#: services/webservice/schemas/webservice_schema.yaml:542
+#: services/webservice/schemas/webservice_schema.yaml:594
 msgid "Origins allowed to frame this site in an iframe; absent means only the site itself may."
 msgstr ""
 
@@ -4535,19 +4577,19 @@ msgid "Outbound network bandwidth limit per client in bytes/s."
 msgstr "Limite de bande passante réseau sortante par client en octets/s."
 
 #. radar_schema:schema;element_schema.port
-#: services/radar/schemas/radar_schema.yaml:142
+#: services/radar/schemas/radar_schema.yaml:201
 msgid ""
 "Overrides the instance's plugins.Tacview tacviewRealTimeTelemetryPort. null uses the instance's "
 "own port."
 msgstr ""
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].password_hash
-#: services/webservice/schemas/webservice_schema.yaml:626
+#: services/webservice/schemas/webservice_schema.yaml:678
 msgid "PBKDF2 hash of the account's password."
 msgstr "Hachage PBKDF2 du mot de passe du compte."
 
 #. webservice_schema:DEFAULT.auth.breakglass.password_hash
-#: services/webservice/schemas/webservice_schema.yaml:746
+#: services/webservice/schemas/webservice_schema.yaml:798
 msgid "PBKDF2 hash of the emergency password."
 msgstr "Hachage PBKDF2 du mot de passe d'urgence."
 
@@ -4557,12 +4599,12 @@ msgid "Package name, matching the OvGME folder or zip name."
 msgstr "Nom du paquet, correspondant au nom du dossier ou du zip OvGME."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).layout
-#: services/webservice/schemas/webservice_schema.yaml:487
+#: services/webservice/schemas/webservice_schema.yaml:539
 msgid "Page id -> layout, for the pages that render two ways. An absent leaf keeps the default."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).theme
-#: services/webservice/schemas/webservice_schema.yaml:349
+#: services/webservice/schemas/webservice_schema.yaml:401
 msgid "Palette overrides of the site."
 msgstr "Surcharges de la palette du site."
 
@@ -4694,7 +4736,7 @@ msgid "Path to the instance's Saved Games directory."
 msgstr "Chemin du dossier Saved Games de l'instance."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.logo
-#: services/webservice/schemas/webservice_schema.yaml:309
+#: services/webservice/schemas/webservice_schema.yaml:361
 msgid "Path to the site's logo image."
 msgstr ""
 
@@ -4756,7 +4798,7 @@ msgid "Penalty points that trigger this punishment."
 msgstr "Points de pénalité qui déclenchent cette sanction."
 
 #. webservice_schema:DEFAULT.access
-#: services/webservice/schemas/webservice_schema.yaml:161
+#: services/webservice/schemas/webservice_schema.yaml:213
 msgid "Per-capability role overrides of the console."
 msgstr "Surcharges de rôles par capacité de la console."
 
@@ -5174,7 +5216,7 @@ msgid "Public URL shown to players instead of the server IP."
 msgstr "Message de chat affiché aux joueurs rejoignant le serveur."
 
 #. webservice_schema:DEFAULT.auth.public_base_url
-#: services/webservice/schemas/webservice_schema.yaml:571
+#: services/webservice/schemas/webservice_schema.yaml:623
 msgid "Public origin the console is reachable at."
 msgstr "Origine publique à laquelle la console est accessible."
 
@@ -5189,7 +5231,7 @@ msgid "Publish weapons at all."
 msgstr ""
 
 #. webservice_schema:DEFAULT.dashboard.live
-#: services/webservice/schemas/webservice_schema.yaml:74
+#: services/webservice/schemas/webservice_schema.yaml:105
 msgid "Push live updates to the dashboard over SSE."
 msgstr "Envoyer les mises à jour en direct au tableau de bord via SSE."
 
@@ -5324,7 +5366,7 @@ msgid "Remaining battery percentage that triggers each action."
 msgstr "Pourcentage de batterie restant qui déclenche chaque action."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).theme.light
-#: services/webservice/schemas/webservice_schema.yaml:385
+#: services/webservice/schemas/webservice_schema.yaml:437
 msgid "Render the site in the light palette."
 msgstr ""
 
@@ -5479,7 +5521,7 @@ msgid "Role mentioned in the welcome message."
 msgstr "Rôle mentionné dans le message de bienvenue."
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].roles
-#: services/webservice/schemas/webservice_schema.yaml:633
+#: services/webservice/schemas/webservice_schema.yaml:685
 msgid "Role names granted to this account, validated at startup."
 msgstr "Noms de rôles accordés à ce compte, validés au démarrage."
 
@@ -5545,7 +5587,7 @@ msgid "Roles allowed to vote (all players by default)."
 msgstr "Rôles autorisés à voter (tous les joueurs par défaut)."
 
 #. webservice_schema:DEFAULT.access.regex;(.+).add
-#: services/webservice/schemas/webservice_schema.yaml:176
+#: services/webservice/schemas/webservice_schema.yaml:228
 msgid "Roles granted this capability in addition to the declared ones."
 msgstr "Rôles auxquels cette capacité est accordée en plus de celles déclarées."
 
@@ -5565,7 +5607,7 @@ msgid "Roles pinged on server crashes and low performance."
 msgstr "Rôles notifiés lors des plantages de serveur et des baisses de performance."
 
 #. radar_schema:schema;element_schema.theatre_assets
-#: services/radar/schemas/radar_schema.yaml:148
+#: services/radar/schemas/radar_schema.yaml:207
 #, fuzzy
 msgid "Root directory of the built map tiles."
 msgstr "Dossier contenant les fichiers de modèle Supertonic."
@@ -5666,12 +5708,12 @@ msgid "Seconds a PAUSE-on-start server runs before pausing again."
 msgstr "Secondes pendant lesquelles un serveur PAUSE-on-start s'exécute avant de se remettre en pause."
 
 #. anticheat_schema:schema;element_schema.weapons.window_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:103
+#: plugins/anticheat/schemas/anticheat_schema.yaml:121
 msgid "Seconds a launch stays correlated with the impact that follows it."
 msgstr ""
 
 #. webservice_schema:DEFAULT.auth.discord.member_ttl
-#: services/webservice/schemas/webservice_schema.yaml:708
+#: services/webservice/schemas/webservice_schema.yaml:760
 msgid "Seconds a member resolution is cached without the intent."
 msgstr "Secondes de mise en cache d'une résolution de membre sans l'intent."
 
@@ -5682,6 +5724,11 @@ msgid "Seconds a new mission file may keep growing before autoscan gives up on i
 msgstr ""
 "Secondes pendant lesquelles un nouveau fichier de mission peut encore grossir avant que "
 "l'autoscan l'abandonne."
+
+#. webservice_schema:DEFAULT.db_pool_timeout
+#: services/webservice/schemas/webservice_schema.yaml:67
+msgid "Seconds a page request waits for a free connection before it gives up."
+msgstr ""
 
 #. motd_schema:schema;message_list.[0].display_time
 #. motd_schema:schema;on_birth.display_time
@@ -5712,6 +5759,11 @@ msgstr "Secondes pendant lesquelles une victime peut pardonner la dernière acti
 #. radar_schema:schema;element_schema.weapons.ttl_seconds
 #: services/radar/schemas/radar_schema.yaml:75
 msgid "Seconds a weapon is kept after its last update."
+msgstr ""
+
+#. anticheat_schema:schema;element_schema.detectors.spawn_cooldown_s
+#: plugins/anticheat/schemas/anticheat_schema.yaml:109
+msgid "Seconds after an incident before another one can be raised on the same server."
 msgstr ""
 
 #. punishment_schema:schema;element_schema.reslot_window
@@ -5778,7 +5830,7 @@ msgstr ""
 "uniquement)."
 
 #. webservice_schema:DEFAULT.dashboard.refresh_seconds
-#: services/webservice/schemas/webservice_schema.yaml:83
+#: services/webservice/schemas/webservice_schema.yaml:114
 msgid "Seconds between re-rendering and pushing changes."
 msgstr "Secondes entre le re-rendu et la publication des modifications."
 
@@ -5875,6 +5927,11 @@ msgstr "Secondes d'attente avant l'exécution de la commande."
 msgid "Seconds to wait for repair after ejecting without being hit."
 msgstr "Secondes d'attente de réparation après une éjection sans avoir été touché."
 
+#. anticheat_schema:schema;element_schema.detectors.spawn_window_s
+#: plugins/anticheat/schemas/anticheat_schema.yaml:97
+msgid "Seconds within which un-attributed births have to land to count as one incident."
+msgstr ""
+
 #. nodes_schema:regex;(.+).cluster.heartbeat_timeout
 #: schemas/nodes_schema.yaml:108
 msgid "Seconds without a heartbeat before a node is considered dead."
@@ -5886,7 +5943,7 @@ msgid "Seconds without an opposing player that wins the match."
 msgstr "Secondes sans joueur adverse qui font gagner la partie."
 
 #. webservice_schema:DEFAULT.auth.discord.client_secret_key
-#: services/webservice/schemas/webservice_schema.yaml:697
+#: services/webservice/schemas/webservice_schema.yaml:749
 msgid "Secret store key holding the client secret; wins inline."
 msgstr "Clé du magasin de secrets contenant le client secret ; prioritaire sur la valeur inline."
 
@@ -5904,7 +5961,7 @@ msgid "Send anonymous usage statistics to the cloud service."
 msgstr "Envoie des statistiques d'usage anonymes au service cloud."
 
 #. webservice_schema:DEFAULT.auth.discord.auto_start
-#: services/webservice/schemas/webservice_schema.yaml:719
+#: services/webservice/schemas/webservice_schema.yaml:771
 msgid "Send anonymous visitors straight into Discord sign-in."
 msgstr ""
 
@@ -5954,17 +6011,17 @@ msgid "Server-specific channel for audit events."
 msgstr "Salon dédié par serveur pour les événements d'audit."
 
 #. webservice_schema:DEFAULT.session
-#: services/webservice/schemas/webservice_schema.yaml:100
+#: services/webservice/schemas/webservice_schema.yaml:152
 msgid "Session cookie settings of the admin web UI."
 msgstr "Paramètres du cookie de session de l'interface web d'administration."
 
 #. webservice_schema:DEFAULT.session.max_age
-#: services/webservice/schemas/webservice_schema.yaml:130
+#: services/webservice/schemas/webservice_schema.yaml:182
 msgid "Session lifetime in seconds."
 msgstr "Durée de vie de la session en secondes."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).avatar
-#: services/webservice/schemas/webservice_schema.yaml:259
+#: services/webservice/schemas/webservice_schema.yaml:311
 msgid "Set by the site's avatar upload; not meant to be edited by hand."
 msgstr "Défini par l'envoi d'avatar du site ; ne se modifie pas à la main."
 
@@ -5979,12 +6036,12 @@ msgid "Set on slower hosts to reduce CPU-heavy background work."
 msgstr "À définir sur les hôtes plus lents pour réduire les tâches de fond gourmandes en CPU."
 
 #. webservice_schema:DEFAULT.session.https_only
-#: services/webservice/schemas/webservice_schema.yaml:140
+#: services/webservice/schemas/webservice_schema.yaml:192
 msgid "Set the Secure flag on the session cookie."
 msgstr "Active l'indicateur Secure sur le cookie de session."
 
 #. radar_schema:schema;element_schema.host
-#: services/radar/schemas/radar_schema.yaml:135
+#: services/radar/schemas/radar_schema.yaml:194
 msgid ""
 "Set this to route telemetry to another host; the per-node reader then stands down for this "
 "instance. null leaves the reader on this node."
@@ -5994,6 +6051,11 @@ msgstr ""
 #: services/bot/schemas/bot_schema.yaml:116
 msgid "Settings for the reports the bot generates."
 msgstr "Paramètres des rapports générés par le bot."
+
+#. webservice_schema:DEFAULT.players
+#: services/webservice/schemas/webservice_schema.yaml:132
+msgid "Settings of the console's Players page."
+msgstr "Paramètres de la page des joueurs de la console."
 
 #. backup_schema:backups.bot.schedule.days
 #. backup_schema:backups.database.schedule.days
@@ -6146,7 +6208,7 @@ msgid "Shut the server down instead of a soft restart."
 msgstr "Arrête le serveur au lieu d'un redémarrage en douceur."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.mark_side
-#: services/webservice/schemas/webservice_schema.yaml:303
+#: services/webservice/schemas/webservice_schema.yaml:355
 msgid "Side of the hero's headline the mark is drawn on."
 msgstr ""
 
@@ -6161,7 +6223,7 @@ msgid "Side this restriction applies to, 0 both, 1 red, 2 blue."
 msgstr "Camp auquel cette restriction s'applique, 0 les deux, 1 rouge, 2 bleu."
 
 #. webservice_schema:DEFAULT.auth.login_page
-#: services/webservice/schemas/webservice_schema.yaml:584
+#: services/webservice/schemas/webservice_schema.yaml:636
 msgid "Sign-in page style; fancy (animated scene) or simple (plain)."
 msgstr ""
 
@@ -6426,7 +6488,7 @@ msgid "Text templates for credit-related in-game messages."
 msgstr "Modèles de texte pour les messages en jeu liés aux crédits."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).layout.squadrons
-#: services/webservice/schemas/webservice_schema.yaml:495
+#: services/webservice/schemas/webservice_schema.yaml:547
 msgid "The Squadrons page's presentation — a grid of cards, or one dense table."
 msgstr ""
 
@@ -6435,18 +6497,25 @@ msgstr ""
 msgid "The action to run and its parameters."
 msgstr "L'action à exécuter et ses paramètres."
 
+#. radar_schema:schema;element_schema.viewers.gci.blue
+#: services/radar/schemas/radar_schema.yaml:151
+msgid ""
+"The blue-side controller grant. A blue controller sees the whole picture but reads a callsign "
+"only on blue tracks; a red track is its type alone."
+msgstr ""
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.community
-#: services/webservice/schemas/webservice_schema.yaml:433
+#: services/webservice/schemas/webservice_schema.yaml:485
 msgid "The community readouts band of the overview."
 msgstr "La bande d'indicateurs de la communauté de la vue d'ensemble."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.community_name
-#: services/webservice/schemas/webservice_schema.yaml:284
+#: services/webservice/schemas/webservice_schema.yaml:336
 msgid "The community's name, as the hero's greeting uses it."
 msgstr ""
 
 #. radar_schema:schema;element_schema.viewers.gci
-#: services/radar/schemas/radar_schema.yaml:106
+#: services/radar/schemas/radar_schema.yaml:122
 msgid "The controller grant, a widening exception to the mission's own view."
 msgstr ""
 
@@ -6456,12 +6525,12 @@ msgid "The database, servers and bot backup jobs."
 msgstr "Les tâches de sauvegarde de la base de données, des serveurs et du bot."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.footer_links
-#: services/webservice/schemas/webservice_schema.yaml:326
+#: services/webservice/schemas/webservice_schema.yaml:378
 msgid "The footer's links, in declaration order."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.when_we_fly
-#: services/webservice/schemas/webservice_schema.yaml:453
+#: services/webservice/schemas/webservice_schema.yaml:505
 msgid "The hours-flown-by-hour-of-day panel; shares its row with the aircraft panel."
 msgstr "Le panneau des heures de vol par heure du jour ; partage sa ligne avec le panneau des appareils."
 
@@ -6471,14 +6540,14 @@ msgid "The install code from your server's page in DKS."
 msgstr "Le code d'installation de la page de votre serveur dans DKS."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).character
-#: services/webservice/schemas/webservice_schema.yaml:530
+#: services/webservice/schemas/webservice_schema.yaml:582
 msgid "The kind of community the site is; decides which figures lead and which metric the board opens on."
 msgstr ""
 "Le type de communauté du site ; décide quels chiffres viennent en tête et sur quelle métrique le "
 "classement s'ouvre."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.aircraft
-#: services/webservice/schemas/webservice_schema.yaml:448
+#: services/webservice/schemas/webservice_schema.yaml:500
 msgid "The most-flown aircraft panel."
 msgstr "Le panneau des appareils les plus pilotés."
 
@@ -6487,28 +6556,39 @@ msgstr "Le panneau des appareils les plus pilotés."
 msgid "The name shown for the extension."
 msgstr "Le nom affiché pour l'extension."
 
+#. radar_schema:schema;element_schema.type_names.regex;(.+)
+#: services/radar/schemas/radar_schema.yaml:97
+#, fuzzy
+msgid "The name the map prints for this DCS type."
+msgstr "Activer le plugin competitive pour ce serveur."
+
+#. radar_schema:schema;element_schema.viewers.gci.red
+#: services/radar/schemas/radar_schema.yaml:173
+msgid "The red-side controller grant, the mirror of ``blue``."
+msgstr ""
+
 #. radar_schema:schema;element_schema.viewers.f10_fallback
-#: services/radar/schemas/radar_schema.yaml:101
+#: services/radar/schemas/radar_schema.yaml:117
 msgid "The rule applied when the mission enforces no F10 view."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.season
-#: services/webservice/schemas/webservice_schema.yaml:438
+#: services/webservice/schemas/webservice_schema.yaml:490
 msgid "The season panel (hours and sorties per week)."
 msgstr "Le panneau de la saison (heures et sorties par semaine)."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.squadrons
-#: services/webservice/schemas/webservice_schema.yaml:458
+#: services/webservice/schemas/webservice_schema.yaml:510
 msgid "The squadrons section; needs the CreditSystem plugin."
 msgstr "La section des escadrons ; nécessite le plugin CreditSystem."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.standings
-#: services/webservice/schemas/webservice_schema.yaml:443
+#: services/webservice/schemas/webservice_schema.yaml:495
 msgid "The top-pilots standings table."
 msgstr "Le tableau de classement des meilleurs pilotes."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.footer_links.[0].label
-#: services/webservice/schemas/webservice_schema.yaml:336
+#: services/webservice/schemas/webservice_schema.yaml:388
 msgid "The words a visitor reads."
 msgstr ""
 
@@ -6523,7 +6603,7 @@ msgid "Ticket types squadrons receive, keyed by ticket name."
 msgstr "Types de tickets reçus par les escadrons, indexés par nom de ticket."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).tiles
-#: services/webservice/schemas/webservice_schema.yaml:409
+#: services/webservice/schemas/webservice_schema.yaml:461
 msgid "Tile ids the site's overview shows, in order."
 msgstr ""
 
@@ -6586,7 +6666,7 @@ msgid "Title used on the mission end embed."
 msgstr "Titre utilisé sur l'embed de fin de mission."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding
-#: services/webservice/schemas/webservice_schema.yaml:265
+#: services/webservice/schemas/webservice_schema.yaml:317
 msgid "Title, logo and footer of the site."
 msgstr ""
 
@@ -6632,10 +6712,22 @@ msgstr "UCIDs des joueurs auxquels le statut VIP est accordé."
 msgid "UCIDs that are exempt from punishments."
 msgstr "UCIDs exemptés de sanctions."
 
+#. radar_schema:schema;element_schema.viewers.gci.blue.ucids
+#: services/radar/schemas/radar_schema.yaml:166
+#, fuzzy
+msgid "UCIDs that carry the blue grant."
+msgstr "Nom du rôle Discord autorisé à exécuter la commande."
+
 #. radar_schema:schema;element_schema.viewers.gci.ucids
-#: services/radar/schemas/radar_schema.yaml:122
+#: services/radar/schemas/radar_schema.yaml:138
 msgid "UCIDs that carry the grant."
 msgstr ""
+
+#. radar_schema:schema;element_schema.viewers.gci.red.ucids
+#: services/radar/schemas/radar_schema.yaml:187
+#, fuzzy
+msgid "UCIDs that carry the red grant."
+msgstr "Nom du rôle Discord autorisé à exécuter la commande."
 
 #. servers_schema:schema;settings_schema.port
 #: schemas/servers_schema.yaml:50
@@ -6643,7 +6735,7 @@ msgid "UDP port the DCS server listens on."
 msgstr "Port UDP sur lequel le serveur DCS écoute."
 
 #. radar_schema:schema;element_schema.packs_url
-#: services/radar/schemas/radar_schema.yaml:169
+#: services/radar/schemas/radar_schema.yaml:228
 msgid ""
 "URL of a tile pack index. A pack is a theatre somebody already baked; when the index lists this "
 "map for the same version (same airfield fingerprint), it is downloaded instead of cut. A pack cut"
@@ -6694,8 +6786,13 @@ msgid "URL template of this map layer's tiles."
 msgstr "Modèle d'URL des tuiles de cette couche de carte."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).slug
-#: services/webservice/schemas/webservice_schema.yaml:232
+#: services/webservice/schemas/webservice_schema.yaml:284
 msgid "URL-safe path segment of the site; the root site's is empty."
+msgstr ""
+
+#. anticheat_schema:schema;element_schema.detectors.spawn_min_events
+#: plugins/anticheat/schemas/anticheat_schema.yaml:103
+msgid "Un-attributed births inside the window that raise a critical incident."
 msgstr ""
 
 #. olympus_schema:schema;instance_olympus_schema.backend.port
@@ -6857,7 +6954,7 @@ msgid "User to log in to the NUT server (optional)."
 msgstr "Utilisateur pour se connecter au serveur NUT (facultatif)."
 
 #. webservice_schema:DEFAULT.auth.local
-#: services/webservice/schemas/webservice_schema.yaml:589
+#: services/webservice/schemas/webservice_schema.yaml:641
 msgid "Username and password login for the console."
 msgstr "Identifiant et mot de passe de connexion pour la console."
 
@@ -6872,7 +6969,7 @@ msgid "Username for the proxy, if it needs authentication."
 msgstr "Nom d'utilisateur pour le proxy, s'il nécessite une authentification."
 
 #. webservice_schema:DEFAULT.auth.breakglass.username
-#: services/webservice/schemas/webservice_schema.yaml:741
+#: services/webservice/schemas/webservice_schema.yaml:793
 msgid "Username of the emergency Admin account."
 msgstr "Nom d'utilisateur du compte administrateur d'urgence."
 
@@ -7000,7 +7097,7 @@ msgid "Warning time in seconds before the restart."
 msgstr "Délai d'avertissement en secondes avant le redémarrage."
 
 #. anticheat_schema:schema;element_schema.weapons
-#: plugins/anticheat/schemas/anticheat_schema.yaml:97
+#: plugins/anticheat/schemas/anticheat_schema.yaml:115
 msgid "Weapon correlation overrides."
 msgstr ""
 
@@ -7057,7 +7154,7 @@ msgid "Welcome message sent to the new member."
 msgstr "Message de bienvenue envoyé au nouveau membre."
 
 #. radar_schema:schema;element_schema.viewers.anonymous
-#: services/radar/schemas/radar_schema.yaml:95
+#: services/radar/schemas/radar_schema.yaml:111
 msgid "What a visitor who is not signed in sees. It can never widen the mission's own view."
 msgstr ""
 
@@ -7067,7 +7164,7 @@ msgid "What should happen during the server runtime."
 msgstr "Ce qui doit se produire pendant l'exécution du serveur."
 
 #. radar_schema:schema;element_schema.viewers.gci.view
-#: services/radar/schemas/radar_schema.yaml:130
+#: services/radar/schemas/radar_schema.yaml:146
 msgid "What the grant widens to."
 msgstr ""
 
@@ -7097,13 +7194,17 @@ msgid "Where downloaded Tacview files are uploaded to."
 msgstr "Destination de téléversement des fichiers Tacview téléchargés."
 
 #. radar_schema:schema;element_schema.tiles_source
-#: services/radar/schemas/radar_schema.yaml:161
+#: services/radar/schemas/radar_schema.yaml:220
 msgid ""
 "Where the base map comes from. natural_earth downloads one 60 MB public-domain set once and gives"
 " every theatre a correct base in minutes; osm queries the public Overpass endpoints per map cell,"
 " which is detailed but takes hours per theatre (they answer 429/504 under load). A change of "
 "source rebuilds the tiles."
-msgstr "D'où vient la carte de base. natural_earth télécharge une fois un jeu de 60 Mo du domaine public et donne à chaque carte une base correcte en quelques minutes ; osm interroge les serveurs publics Overpass cellule par cellule, ce qui est détaillé mais prend des heures par carte (ils répondent 429/504 sous charge). Changer de source reconstruit les tuiles."
+msgstr ""
+"D'où vient la carte de base. natural_earth télécharge une fois un jeu de 60 Mo du domaine public "
+"et donne à chaque carte une base correcte en quelques minutes ; osm interroge les serveurs "
+"publics Overpass cellule par cellule, ce qui est détaillé mais prend des heures par carte (ils "
+"répondent 429/504 sous charge). Changer de source reconstruit les tuiles."
 
 #. admin_schema:schema;downloads.[0].target
 #: plugins/admin/schemas/admin_schema.yaml:29
@@ -7111,7 +7212,7 @@ msgid "Where the files are sent, such as a path or channel ID."
 msgstr "Destination des fichiers, comme un chemin ou un ID de salon."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.footer_links.[0].href
-#: services/webservice/schemas/webservice_schema.yaml:341
+#: services/webservice/schemas/webservice_schema.yaml:393
 msgid "Where the link leads."
 msgstr ""
 
@@ -7121,7 +7222,7 @@ msgid "Where the package is installed to on the server."
 msgstr "Emplacement d'installation du paquet sur le serveur."
 
 #. webservice_schema:DEFAULT.access.regex;(.+).manager
-#: services/webservice/schemas/webservice_schema.yaml:192
+#: services/webservice/schemas/webservice_schema.yaml:244
 msgid "Whether a managing scope (managed_by) satisfies this capability."
 msgstr "Indique si une portée de gestion (managed_by) satisfait cette capacité."
 
@@ -7206,7 +7307,7 @@ msgid "Whether the persistence extension is enabled."
 msgstr "Indique si l'extension de persistance est activée."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).enabled
-#: services/webservice/schemas/webservice_schema.yaml:250
+#: services/webservice/schemas/webservice_schema.yaml:302
 msgid "Whether the public site is served."
 msgstr "Indique si le site public est servi."
 
@@ -7237,7 +7338,7 @@ msgid "Whether this extension is enabled on this node."
 msgstr "Si cette extension est activée sur ce nœud."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections
-#: services/webservice/schemas/webservice_schema.yaml:425
+#: services/webservice/schemas/webservice_schema.yaml:477
 msgid ""
 "Which overview sections the site shows; an absent id is on. A section that is off is neither "
 "rendered nor read, except the server board — the live band above the sections prints its figures."
@@ -7253,7 +7354,7 @@ msgid "Whisper model used by the local recognizer."
 msgstr "Modèle Whisper utilisé par le reconnaisseur local."
 
 #. radar_schema:schema;element_schema.viewers
-#: services/radar/schemas/radar_schema.yaml:86
+#: services/radar/schemas/radar_schema.yaml:102
 msgid "Who may see what. Policy, not wire."
 msgstr ""
 
@@ -7368,12 +7469,12 @@ msgid "Z-score above which traffic counts as anomalous."
 msgstr "Z-score au-dessus duquel le trafic est considéré comme anormal."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).group_role
-#: services/webservice/schemas/webservice_schema.yaml:241
+#: services/webservice/schemas/webservice_schema.yaml:293
 msgid "managed_by token this site shows; absent only for the root site."
 msgstr ""
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].scope
-#: services/webservice/schemas/webservice_schema.yaml:649
+#: services/webservice/schemas/webservice_schema.yaml:701
 msgid "managed_by values this account may see and act on."
 msgstr "Valeurs managed_by que ce compte peut voir et sur lesquelles il peut agir."
 
@@ -7456,12 +7557,3 @@ msgstr ""
 #~ msgid "Which overview sections the site shows; an absent id is on."
 #~ msgstr "Quelles sections de la vue d'ensemble le site affiche ; un id absent est actif."
 
-#. webservice_schema:DEFAULT.players.new_days
-#: services/webservice/schemas/webservice_schema.yaml:113
-msgid "Days a newly seen player is marked and listed as new."
-msgstr "Nombre de jours pendant lesquels un nouveau joueur est marqué et listé comme nouveau."
-
-#. webservice_schema:DEFAULT.players
-#: services/webservice/schemas/webservice_schema.yaml:101
-msgid "Settings of the console's Players page."
-msgstr "Paramètres de la page des joueurs de la console."

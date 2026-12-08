@@ -315,9 +315,14 @@ def bus():
     previous = ServiceRegistry._singletons.get(ServiceBus)
     stub = StubBus()
     ServiceRegistry._singletons[ServiceBus] = stub
+    # the site reads the WEBSERVICE's pool, so this test serves it from the stub bus's own
+    from services.webservice import db_pool
+    previous_pool = db_pool._pool
+    db_pool._pool = types.SimpleNamespace(connection=lambda: stub.apool.connection())
     try:
         yield stub
     finally:
+        db_pool._pool = previous_pool
         if previous is None:
             ServiceRegistry._singletons.pop(ServiceBus, None)
         else:
@@ -489,6 +494,14 @@ async def test_the_list_is_newest_first_and_scoped_to_the_site(bus, config_dir):
     assert "Another community" not in page.text
 
 
+def _serve_pool(monkeypatch, stub):
+    """Point the webservice pool at *stub*'s own, which is the pool the site reads."""
+    from services.webservice import db_pool
+
+    monkeypatch.setattr(db_pool, "_pool",
+                        types.SimpleNamespace(connection=lambda: stub.apool.connection()))
+
+
 @pytest.mark.asyncio
 async def test_the_list_prints_and_sorts_by_the_moment_the_recording_was_made(monkeypatch,
                                                                              config_dir):
@@ -499,8 +512,9 @@ async def test_the_list_prints_and_sorts_by_the_moment_the_recording_was_made(mo
 
     recordings = [_rec(1, days_ago=1, reference_days_ago=1200, title="Yesterday, mission dated 2021"),
                   _rec(2, days_ago=30, title="A month ago")]
-    monkeypatch.setitem(ServiceRegistry._singletons, ServiceBus,
-                        StubBus(StubPool(recordings=recordings)))
+    stub = StubBus(StubPool(recordings=recordings))
+    monkeypatch.setitem(ServiceRegistry._singletons, ServiceBus, stub)
+    _serve_pool(monkeypatch, stub)
     app, _ = build(config_dir)
     page = await _page(app, site_pages.REPLAYS_PATH)
     assert [href.rsplit("/", 1)[-1] for href in _row_hrefs(page.text)] == ["1", "2"]
@@ -517,8 +531,9 @@ async def test_the_day_filter_narrows_on_the_day_the_page_prints(monkeypatch, co
 
     recordings = [_rec(1, days_ago=1, reference_days_ago=1200, title="Yesterday, mission dated 2021"),
                   _rec(2, days_ago=30, title="A month ago")]
-    monkeypatch.setitem(ServiceRegistry._singletons, ServiceBus,
-                        StubBus(StubPool(recordings=recordings)))
+    stub = StubBus(StubPool(recordings=recordings))
+    monkeypatch.setitem(ServiceRegistry._singletons, ServiceBus, stub)
+    _serve_pool(monkeypatch, stub)
     app, _ = build(config_dir)
     shown = (NOW - timedelta(days=1)).strftime("%Y-%m-%d")
     page = await _page(app, f"{site_pages.REPLAYS_PATH}?from={shown}&to={shown}")

@@ -672,6 +672,12 @@ class ActionContext:
     #: EMPTY value is a transport nothing named, so every such check must fail CLOSED on it.
     _transport: str = field(default="", repr=False)
 
+    #: the database pool this context's READS run on, when the transport owns one. The console sets
+    #: it to the webservice's own pool, so a page can never draw a connection the bot needs. Left
+    #: ``None`` by every other transport, which is what keeps :attr:`read_pool` answering the node's
+    #: pool for Discord, REST, MCP and a hand-built context.
+    _db_pool: Any = field(default=None, repr=False)
+
     @classmethod
     def from_interaction(cls, interaction) -> ActionContext:
         """Create context from a Discord interaction."""
@@ -769,6 +775,19 @@ class ActionContext:
         it.
         """
         return self._transport
+
+    @property
+    def read_pool(self) -> Any:
+        """The database pool this caller's READS run on.
+
+        The transport's OWN pool when it carries one (the console sets the webservice's pool), and
+        otherwise the process node's ``apool`` — the answer every Discord, REST, MCP and hand-built
+        context has always had. A read action resolves its pool HERE and nowhere else, so the bot's
+        own database work and a web page can never contend for the same connections.
+        """
+        if self._db_pool is not None:
+            return self._db_pool
+        return getattr(self.node, "apool", None)
 
     @property
     def manages_only(self) -> bool:

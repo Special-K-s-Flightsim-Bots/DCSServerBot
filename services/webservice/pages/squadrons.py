@@ -437,7 +437,7 @@ def _write_context(request: Request):
         raise HTTPException(status_code=403, detail=actions_page.REFUSAL_NO_IDENTITY)
     base = actions_page.context_for(request)
     ctx = ActionContext.from_web(identity, base.node, base.bus)
-    return replace(ctx, _scope=base._scope, _roles=base._roles)
+    return replace(ctx, _scope=base._scope, _roles=base._roles, _db_pool=base._db_pool)
 
 
 def _audit(result) -> str:

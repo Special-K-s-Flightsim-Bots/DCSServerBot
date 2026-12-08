@@ -10216,6 +10216,18 @@ def _identity(request: Request) -> Identity | None:
     return manager.authenticate(request)
 
 
+def web_pool() -> Any:
+    """The webservice's OWN database pool, or ``None`` before the service started one.
+
+    The ONE accessor every web context builder calls, so a console read resolves the same pool the
+    public site does and neither can reach the node's. ``None`` is the honest answer for a console
+    served without a pool: its reads then render their empty state.
+    """
+    from services.webservice import db_pool
+
+    return db_pool.pool()
+
+
 def context_for(request: Request) -> ActionContext:
     """The seam's context for a READ page: the request's own resolved roles and scope.
 
@@ -10224,12 +10236,16 @@ def context_for(request: Request) -> ActionContext:
     and the roles/scope resolvers are the very facts the gate and the sidebar read. No audit actor is
     set — a read writes no trail. A WRITE keeps using :func:`_context`, which requires a resolvable
     identity so its trail can name the actor.
+
+    The READ POOL is the webservice's own (:func:`web_pool`), never the node's: a page — however
+    slow, however many visitors — must not be able to take a connection the bot's own work needs.
     """
     source = dashboard_page.request_source(request)
     ctx = ActionContext(node=_node(), bus=_Cluster(source))
     ctx._scope = permissions.scope_for(request)
     ctx._roles = permissions.role_names_for(request)
     ctx._transport = TRANSPORT_WEB
+    ctx._db_pool = web_pool()
     return ctx
 
 

@@ -2451,8 +2451,8 @@ async def _fetch_one(conn: Any, statement: str, params: Any) -> dict:
 
 
 def _player_pool(ctx: Any) -> Any:
-    """The pool the player reads run on: this process node's ``apool``, or ``None``."""
-    return getattr(getattr(ctx, "node", None), "apool", None)
+    """The pool the player reads run on: the caller's own read pool, or ``None``."""
+    return getattr(ctx, "read_pool", None)
 
 
 async def _member_names(ctx: Any, discord_ids: Iterable[Any], fetch: bool = False) -> dict[int, str]:

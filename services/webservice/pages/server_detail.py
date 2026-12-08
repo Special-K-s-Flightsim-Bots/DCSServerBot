@@ -2273,16 +2273,15 @@ async def launched_preset_record(server) -> tuple[str, bool]:
     carries nothing about it. The database is the ONE home, so this is a query, never a read off
     ``server``. The fact is keyed by the NAMED server (``servers.server_name``), never by the instance
     slot, so a slot rebound to another server cannot hand this one the previous server's record. The
-    pool is the in-process service bus's own (the console runs inside the bot), so no second connection
-    is opened. Any failure — no bus yet, an early boot, an unreachable database, no row for this
-    server — yields ``("", False)``: the page renders NO label rather than a guess, the same outcome as
-    a load that applied no preset.
+    pool is the WEBSERVICE's own (:mod:`services.webservice.db_pool`), never the node's, so this read
+    cannot take a connection the bot's own work needs. Any failure — no webservice pool yet, an early
+    boot, an unreachable database, no row for this server — yields ``("", False)``: the page renders
+    NO label rather than a guess, the same outcome as a load that applied no preset.
     """
     try:
-        from core import ServiceRegistry
-        from services.servicebus import ServiceBus
-        bus = ServiceRegistry.get(ServiceBus)
-        pool = getattr(bus, "apool", None)
+        from services.webservice import db_pool
+
+        pool = db_pool.pool()
         server_name = readmodels.text(attr(server, "name", None))
         if pool is None or not server_name:
             return "", False

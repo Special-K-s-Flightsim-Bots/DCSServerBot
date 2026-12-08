@@ -41,6 +41,37 @@ mapping:
         default: false
         desc: Install the admin web console; false serves the API only.
         example: "false"
+      # The web frontend's OWN database pool (services/webservice/db_pool.py). Every site page and
+      # every console read draws from this pool and never from the node's, so a page cannot take a
+      # connection the bot's own work needs. Every key is optional and the code carries the same
+      # default, so an installation that writes none of them gets exactly the numbers below.
+      db_pool_min:
+        type: int
+        nullable: false
+        default: 2
+        desc: Connections the web frontend's own pool keeps open.
+        example: "2"
+      # The pool's ceiling, ON TOP OF the node's own pools (main.yaml `database.pool_max`): size it
+      # against the database's connection limit, not against the node's pool. A page never draws a
+      # connection from the bot's pool, so this is the whole extra cost the web frontend can add.
+      db_pool_max:
+        type: int
+        nullable: false
+        default: 8
+        desc: Most connections this pool may hold, on top of the node's own pools; a page never draws from the bot's pool.
+        example: "8"
+      db_pool_timeout:
+        type: float
+        nullable: false
+        default: 10.0
+        desc: Seconds a page request waits for a free connection before it gives up.
+        example: "10.0"
+      db_statement_timeout:
+        type: int
+        nullable: false
+        default: 15000
+        desc: Milliseconds a single page query may run before PostgreSQL cancels it.
+        example: "15000"
       # The log panel's default level filter — the SAME vocabulary the page offers in its URL
       # (`?level=`). "info" is INFO and up (DEBUG hidden), "warning" is WARNING and up, "all" shows
       # everything. An unknown value is refused here by the schema and again in the read model, so

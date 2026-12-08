@@ -11,6 +11,7 @@ from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 from fastapi.openapi.utils import get_openapi
 from services.servicebus import ServiceBus
 from services.radar.service import RadarService
+from services.webservice import db_pool
 from services.webservice.auth.discord_oauth import secure_client_secret
 from services.webservice.shell import create_app, frontend_enabled, install_shell
 from starlette.requests import Request
@@ -220,6 +221,11 @@ class WebService(Service):
         if not self.app:
             self.app = self._create_app()
             self.config.app = self.app
+
+        # THE WEB POOL, before a single page can be served: every site and console read draws from
+        # this one, so it exists before the listener does. Idempotent, so a restart after a
+        # master/agent switch reuses the pool it already has.
+        await db_pool.start(self.node, self.get_config())
 
         # run server in the background but guard against SystemExit
         async def run_server():
@@ -478,6 +484,9 @@ class WebService(Service):
                 self.task = None
                 self.app = None
                 self.ui = None
+        # THE WEB POOL, after the listener is gone: no page can be served between the two, so a
+        # connection is never handed to a request whose pool is being closed.
+        await db_pool.close()
         await super().stop()
 
     @override

@@ -62,8 +62,8 @@ NODE_UNAVAILABLE = "The node holding the recording cannot be reached."
 
 
 def _pool(ctx: Any) -> Any:
-    """This process node's connection pool, or ``None``."""
-    return getattr(getattr(ctx, "node", None), "apool", None)
+    """This caller's read pool, or ``None``."""
+    return getattr(ctx, "read_pool", None)
 
 
 def _text(value: Any) -> str:

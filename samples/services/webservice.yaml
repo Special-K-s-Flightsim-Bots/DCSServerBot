@@ -3,6 +3,21 @@ DEFAULT:
   debug: true       # Optional: enable /docs, /redoc and /openapi.json endpoints (see warning in README!)
   listen: 0.0.0.0   # The listner address (default: 0.0.0.0)
   port: 9876        # The webservice port (default: 9876)
+  # The web frontend's OWN database pool (services/webservice/db_pool.py). Every public site page
+  # and every console read draws from this pool and never from the node's, so a page — however slow,
+  # however many visitors — cannot take a connection the bot's own work needs. It costs at most
+  # `db_pool_max` connections ON TOP OF the node's own pools (main.yaml `database.pool_max`), so
+  # size it against the database's connection limit, not against the node's pool.
+  #   Every key is optional and the default needs no entry: an installation that writes none of
+  #   them gets exactly the numbers below.
+  # db_pool_min: 2            # Connections kept open (default: 2)
+  # db_pool_max: 8            # Connections the pool may ever open — the ONLY bound a page read
+  #                           #   meets, and the one a spawned child task meets too (default: 8)
+  # db_pool_timeout: 10       # Seconds a page request waits for a free connection before it gives
+  #                           #   up (default: 10)
+  # db_statement_timeout: 15000   # Milliseconds a single page query may run before PostgreSQL
+  #                           #   cancels it, so a runaway read cannot pin a connection for ever
+  #                           #   (default: 15000)
   # The log panel's default level filter: info (INFO and up, DEBUG hidden; the default) | warning |
   #   all. The panel offers the same choice in the URL (?level=all) so a refresh keeps it.
   log_level: info
