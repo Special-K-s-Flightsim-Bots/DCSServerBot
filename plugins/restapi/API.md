@@ -5,12 +5,13 @@ This documentation is automatically generated from the mounted route table (`plu
 > [!WARNING]
 > The legacy surface (`/instance/...`, `/airbase`, `/stats`, ...) is **deprecated**. It is kept because clients exist that call it, and it will shrink rather than grow; new work belongs on `/api/v1`.
 
-111 routes: 62 on `/api/v1`, 49 legacy.
+115 routes: 66 on `/api/v1`, 49 legacy.
 
 ## Table of Contents
 
 - [Info](#info)
 - [Servers](#servers)
+- [Nodes](#nodes)
 - [Mission](#mission)
 - [Airbase](#airbase)
 - [Statistics](#statistics)
@@ -29,7 +30,7 @@ This documentation is automatically generated from the mounted route table (`plu
 
 A row declares no parameters: `{name}` segments of the path are path parameters, every other parameter of a `GET` is a query parameter, and every other parameter of a write is a JSON body field. An answer is the envelope `{"status", "message", "code", **data}`: `status` is `ok` or `error`, `code` is present only when the action seam itself refused or failed, and the action's own fields ride beside them.
 
-62 routes: 59 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry (a file, an image, a multipart body). Both kinds are marked `v1` in the Surface column; the groups that hold only legacy rows follow them.
+66 routes: 63 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry (a file, an image, a multipart body). Both kinds are marked `v1` in the Surface column; the groups that hold only legacy rows follow them.
 
 Who may call a route is `max(the risk class's floor, the configured policy)`: a `read` row needs nothing on a network the operator left open, every other mounted class needs an API key on every network, and a configured policy can raise a floor but never lower one.
 
@@ -48,6 +49,10 @@ Who may call a route is `max(the risk class's floor, the configured policy)`: a 
 | /api/v1/leaderboard | GET | v1 | [metric: string], [period: string], [sort: string], [direction: string], [server_name: string], [offset: int], [limit: int] | The fleet's rankings: one metric per board, one bounded page at a time. |
 | /api/v1/nodes/{node_name}/logs | GET | v1 | node_name: string | The bot log files of one node, newest first. |
 | /api/v1/nodes/{node_name}/logs/{file} | GET | v1 | node_name: string, file: string, [contains: list[string] \| None], [level: string \| None], [since: string \| None], [until: string \| None], [lines: int], [tail: bool], [cursor: string \| None] | The entries of one bot log file of a node, filtered, bounded and resumable. |
+| /api/v1/nodes/{node_name}/offline | POST | v1 | node_name: string, [maintenance: bool] | Stop every in-service server of one node through the popup chain and mark them maintenance. |
+| /api/v1/nodes/{node_name}/online | POST | v1 | node_name: string, [clear_all: bool] | Revert exactly the maintenance an offline set and leave the starts to the scheduler. |
+| /api/v1/nodes/{node_name}/restart | POST | v1 | node_name: string, [force: bool] | Restart the bot process on one node; its DCS servers are separate processes and keep running through it. |
+| /api/v1/nodes/{node_name}/shutdown | POST | v1 | node_name: string, [force: bool] | Shut the bot process on one node down; nothing in this API can bring the node back. |
 | /api/v1/players | GET | v1 | [nick: string], [ucid: string], [discord_id: string], [at: string], [limit: int], [offset: int] | Find players by name, UCID or Discord link — one selector is required. |
 | /api/v1/players/{ucid} | GET | v1 | ucid: string | One player's profile and per-server break-down. |
 | /api/v1/players/{ucid}/credits | GET | v1 | ucid: string, [campaign: string] | One player's credits in a campaign, with the squadrons' split of it. |
@@ -670,6 +675,84 @@ Who may call a route is `max(the risk class's floor, the configured policy)`: a 
 | `server_name` | `string` | path | **Yes** | - | Server Name |
 
 **Response:** `ServerControlResultEnvelope`
+
+---
+
+## Nodes
+
+### `POST` `/api/v1/nodes/{node_name}/offline`
+
+**Surface:** v1
+
+**Summary:** Stop every in-service server of one node through the popup chain and mark them maintenance.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `node_name` | `string` | path | **Yes** | - | Node Name |
+| `maintenance` | `bool` | body | No | `True` | Maintenance |
+
+**Request Body Content-Type:** `application/json`
+
+**Response:** `NodeControlResultEnvelope`
+
+---
+
+### `POST` `/api/v1/nodes/{node_name}/online`
+
+**Surface:** v1
+
+**Summary:** Revert exactly the maintenance an offline set and leave the starts to the scheduler.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `node_name` | `string` | path | **Yes** | - | Node Name |
+| `clear_all` | `bool` | body | No | `False` | Clear All |
+
+**Request Body Content-Type:** `application/json`
+
+**Response:** `NodeControlResultEnvelope`
+
+---
+
+### `POST` `/api/v1/nodes/{node_name}/restart`
+
+**Surface:** v1
+
+**Summary:** Restart the bot process on one node; its DCS servers are separate processes and keep running through it.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `node_name` | `string` | path | **Yes** | - | Node Name |
+| `force` | `bool` | body | No | `False` | Force |
+
+**Request Body Content-Type:** `application/json`
+
+**Response:** `NodeControlResultEnvelope`
+
+---
+
+### `POST` `/api/v1/nodes/{node_name}/shutdown`
+
+**Surface:** v1
+
+**Summary:** Shut the bot process on one node down; nothing in this API can bring the node back.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `node_name` | `string` | path | **Yes** | - | Node Name |
+| `force` | `bool` | body | No | `False` | Force |
+
+**Request Body Content-Type:** `application/json`
+
+**Response:** `NodeControlResultEnvelope`
 
 ---
 

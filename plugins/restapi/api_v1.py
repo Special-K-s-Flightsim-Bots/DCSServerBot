@@ -33,7 +33,7 @@ explicitly UNRESTRICTED scope. This is not decoration: ``ActionContext._scope_al
 name and v1 would answer 404 for the whole fleet. v1 authorises by KEY LEVEL, not by a per-server
 view; a machine key has no fleet view to build.
 
-**What a row may be** is :data:`SLICE_RISKS`. A MODERATION, CONFIG, NODE or SECRET row is not
+**What a row may be** is :data:`SLICE_RISKS`. A MODERATION, CONFIG or SECRET row is not
 mounted even when a plugin declares it: the row stays registered for the surface that will own it,
 and this mount names it in the log instead of exposing it silently. Rows handed to :func:`install`
 directly are validated there (:func:`core.action_surface.check_endpoints`), so a caller cannot mount
@@ -111,11 +111,12 @@ FLOORS: Mapping[Risk, Level] = {
     Risk.PERSONAL: Level.API_KEY,
 }
 
-#: The risk classes this mount serves: reads, rows carrying a person out, and actions that stop or
-#: start a SERVER and its mission inside this process. Everything above LIFECYCLE — a person's
-#: record, a file that outlives the process, a whole machine, a credential — needs its own contract
-#: before it is reachable.
-SLICE_RISKS = frozenset({Risk.READ, Risk.PERSONAL, Risk.LIFECYCLE})
+#: The risk classes this mount serves: reads, rows carrying a person out, actions that stop or
+#: start a SERVER and its mission inside this process, and the node controls that act on a whole
+#: machine (restart / shutdown of its bot process, and the offline/online pair that stops or
+#: releases its servers). Everything above NODE — a file that outlives the process, a credential —
+#: needs its own contract before it is reachable.
+SLICE_RISKS = frozenset({Risk.READ, Risk.PERSONAL, Risk.LIFECYCLE, Risk.NODE})
 
 #: The two refusal sentences of this surface. There is one wording for each so a client can match
 #: on the status and a human on the sentence, and no route invents a third.

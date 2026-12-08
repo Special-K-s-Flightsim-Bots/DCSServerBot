@@ -238,19 +238,21 @@ class ServerListResult(ActionResult):
 
 
 def _server_row(server: Any) -> dict[str, Any]:
-    """One server as the fleet reads expose it: name, status, running mission, its map, players.
+    """One server as the fleet reads expose it: name, node, status, running mission, its map, players.
 
     ONE row shape for both reads, so ``list_servers`` and ``get_server_status`` can never describe
     the same server differently. Both names are read through the label helpers, which is the only
     place an ESCAPED name may be touched — the row carries the plain one. The status is read as its
     enum VALUE (a plain string double answers as it is), and a server without a running mission
     answers ``None`` for both mission and map rather than an empty string, which would be
-    indistinguishable from a mission named "".
+    indistinguishable from a mission named "". ``node`` is the node the server lives on, so the node
+    set is derivable from ``/servers``; a server without a node answers ``""`` rather than raising.
     """
     status = getattr(server, "status", "")
     mission = getattr(server, "current_mission", None)
     return {
         "name": _server_label(server, ""),
+        "node": getattr(getattr(server, "node", None), "name", ""),
         "status": getattr(status, "value", str(status or "")),
         "mission": _mission_label(mission, "") if mission else None,
         "map": getattr(mission, "map", None) if mission else None,

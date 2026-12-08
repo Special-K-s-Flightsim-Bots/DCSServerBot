@@ -60,6 +60,7 @@ DOCS_PLUGINS = ("admin", "mission", "tacview", "userstats")
 GROUP_ORDER = (
     "Info",
     "Servers",
+    "Nodes",
     "Mission",
     "Airbase",
     "Statistics",

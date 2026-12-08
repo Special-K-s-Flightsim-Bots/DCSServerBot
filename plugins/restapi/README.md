@@ -200,7 +200,7 @@ The following commands are available through the API. For detailed parameter def
 
 ## RestAPI v1
 
-`/api/v1` serves 62 routes — 59 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry. The parameters, the response envelope, the credential floors and the schema of every answer are documented in [API.md](API.md#machine-api-v1).
+`/api/v1` serves 66 routes — 63 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry. The parameters, the response envelope, the credential floors and the schema of every answer are documented in [API.md](API.md#machine-api-v1).
 
 | Group | Method | Path | Parameters | Description |
 |-------|--------|------|------------|-------------|
@@ -211,6 +211,10 @@ The following commands are available through the API. For detailed parameter def
 | Servers | POST | /api/v1/servers/{server_name}/start | server_name: string, [mission: int \| string \| None] | Start a STOPPED server. A RUNNING or PAUSED one takes restart_server; a SHUTDOWN one takes startup_server. |
 | Servers | POST | /api/v1/servers/{server_name}/startup | server_name: string, [modify_mission: bool], [use_orig: bool], [maintenance: bool], [preset: string \| object \| list[any] \| None], [preset_name: string \| None], [announce: bool], [mission: int \| string \| None] | Boot a SHUTDOWN server (the DCS-level Startup). A STOPPED one takes start_server. |
 | Servers | POST | /api/v1/servers/{server_name}/stop | server_name: string | Stop a RUNNING or PAUSED server, ending its process. A DCS-level shutdown that keeps it registered is shutdown_server. |
+| Nodes | POST | /api/v1/nodes/{node_name}/offline | node_name: string, [maintenance: bool] | Stop every in-service server of one node through the popup chain and mark them maintenance. |
+| Nodes | POST | /api/v1/nodes/{node_name}/online | node_name: string, [clear_all: bool] | Revert exactly the maintenance an offline set and leave the starts to the scheduler. |
+| Nodes | POST | /api/v1/nodes/{node_name}/restart | node_name: string, [force: bool] | Restart the bot process on one node; its DCS servers are separate processes and keep running through it. |
+| Nodes | POST | /api/v1/nodes/{node_name}/shutdown | node_name: string, [force: bool] | Shut the bot process on one node down; nothing in this API can bring the node back. |
 | Mission | GET | /api/v1/servers/{server_name}/mission | server_name: string | The mission currently running on a server. |
 | Mission | GET | /api/v1/servers/{server_name}/mission/bullseyes | server_name: string | Both coalitions' bullseyes of the mission a server is running. |
 | Mission | GET | /api/v1/servers/{server_name}/mission/drawings | server_name: string | The mission's drawing objects, grouped by drawing layer. |

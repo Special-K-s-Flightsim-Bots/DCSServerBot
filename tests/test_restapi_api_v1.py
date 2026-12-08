@@ -509,7 +509,7 @@ def test_the_personal_class_is_in_the_served_slice():
     """Without it in the slice no PERSONAL row could mount at all."""
     from core.action_surface import Risk
 
-    assert api_v1.SLICE_RISKS == frozenset({Risk.READ, Risk.PERSONAL, Risk.LIFECYCLE})
+    assert api_v1.SLICE_RISKS == frozenset({Risk.READ, Risk.PERSONAL, Risk.LIFECYCLE, Risk.NODE})
 
 
 # ------------------------------------------------- 11. the two gates a v1 route must pass to exist

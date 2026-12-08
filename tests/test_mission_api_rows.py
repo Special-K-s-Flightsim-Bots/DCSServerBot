@@ -373,9 +373,9 @@ async def test_list_servers_answers_from_the_bus(mission_surface):
     assert result.success is True
     assert result.message == "2 servers."
     assert result.data["servers"] == [
-        {"name": "SRS-1", "status": Status.RUNNING.value,
+        {"name": "SRS-1", "node": "", "status": Status.RUNNING.value,
          "mission": "Caucasus Dawn", "map": "Caucasus", "players_online": 2},
-        {"name": "TRAIN-1", "status": Status.STOPPED.value,
+        {"name": "TRAIN-1", "node": "", "status": Status.STOPPED.value,
          "mission": None, "map": None, "players_online": 0},
     ]
     assert getattr(result, "servers", None) == result.data["servers"]
@@ -396,7 +396,7 @@ async def test_get_server_status_answers_from_the_bus(mission_surface):
     assert isinstance(result, ServerInfoResult)
     assert result.success is True
     assert result.data["server"] == {
-        "name": "SRS-1", "status": Status.PAUSED.value,
+        "name": "SRS-1", "node": "", "status": Status.PAUSED.value,
         "mission": "Caucasus Dawn", "map": "Caucasus", "players_online": 3}
     assert (result.server_name, result.status, result.mission_name, result.players_online) \
         == ("SRS-1", Status.PAUSED.value, "Caucasus Dawn", 3)

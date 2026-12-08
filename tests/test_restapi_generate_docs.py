@@ -24,7 +24,8 @@ from plugins.restapi.generate_docs import RouteDoc
 PLUGIN_DIR = Path(__file__).resolve().parent.parent / "plugins" / "restapi"
 
 #: The tag vocabulary the two surfaces share — the closed set a v1 row may state.
-V1_GROUPS = ("Info", "Servers", "Mission", "Airbase", "Statistics", "Replays", "Logs", "Utilities")
+V1_GROUPS = ("Info", "Servers", "Nodes", "Mission", "Airbase", "Statistics", "Replays", "Logs",
+            "Utilities")
 
 #: The groups only the deprecated surface uses, in the order the document prints them.
 LEGACY_ONLY_GROUPS = ("Credits", "Instance Control", "Node Control", "Mission Control")
