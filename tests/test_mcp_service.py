@@ -7,7 +7,7 @@ would prove none of the three things this card is about:
 
 * the mount answers on ``/mcp`` and not ``/mcp/mcp`` (§6.1), and an unauthenticated POST is refused
   there BEFORE the MCP application runs;
-* a key's level decides its tool LIST (4 reads for ``read``, 9 for ``control``);
+* a key's level decides its tool LIST (14 reads for ``read``, 26 for ``control``);
 * the principal reaches the tool through the transport, so the audit entry of a ``start_server`` call
   carries ``[mcp:key/<label>]`` (§6.4) — the ``ContextVar`` propagation, proven where it has to work.
 """
@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import importlib
+import re
 import sys
 import types
 from contextlib import AsyncExitStack
@@ -61,9 +62,16 @@ CONTROL_SECRET = "control-token"
 
 #: The two tool lists, by design (§6.3). Spelled out rather than counted, so a tool that silently
 #: joins or leaves a level fails here.
-READ_TOOLS = {"list_servers", "get_server_status", "get_mission_info", "get_mission_list"}
-CONTROL_TOOLS = READ_TOOLS | {"start_server", "startup_server", "stop_server", "shutdown_server",
-                              "restart_server"}
+READ_TOOLS = {"list_servers", "get_server_status", "get_mission_info", "get_mission_list",
+              "list_mission_bullseyes", "get_mission_drawings", "list_mission_groups",
+              "get_mission_group", "list_mission_group_waypoints", "list_airbases", "get_airbase",
+              "get_airbase_atis", "get_airbase_warehouse", "convert_coordinates"}
+#: The five fleet-control verbs: the tools an agent picks between by the server's own STATE.
+SERVER_CONTROL_TOOLS = {"start_server", "startup_server", "stop_server", "shutdown_server",
+                        "restart_server"}
+CONTROL_TOOLS = READ_TOOLS | SERVER_CONTROL_TOOLS | {
+    "pause_mission", "unpause_mission", "restart_mission", "rotate_mission", "load_mission",
+    "set_airbase_warehouse_item", "capture_airbase"}
 
 
 # ── doubles ───────────────────────────────────────────────────────────────
@@ -111,29 +119,15 @@ class CountingApp:
 
 # ── fixtures ──────────────────────────────────────────────────────────────
 
-# A strict pin on a defect in the PRODUCT, not a weaker assertion: the statements below are the
-# ones the design calls for, so each is expected to fail until the product implements them, and
-# each fails the suite again (XPASS) the moment the product does.
-_XFAIL_MCP_TOOL_SET = pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "the MCP tool set disagrees with the row declarations: `plugins/mission/api.py` marks "
-        "`start_server`/`stop_server` as `mcp=False` (so the control level offers neither and 4 of these "
-        "tests get ) while it offers the five mission-lifecycle rows the level\'s list does not carry, "
-        "which makes the control level 12 tools instead of 9"
-    ),
-)
-
-
 @pytest.fixture
 def rows():
-    """The mission plugin's 15 rows, discovered and validated in THIS process.
+    """The mission plugin's rows, discovered and validated in THIS process.
 
     The action registry is per-process and the suite clears it around every test, so the rows are
     re-registered here: an already-imported ``api``/``actions`` module does not re-run its
     decorators, which is why both are dropped from the module cache first.
     """
-    from core.action_surface import discover_endpoints
+    from core.action_surface import discover_endpoints, endpoint_rows
     from core.actions import action_registry, discover_actions, kind_of
 
     reset_endpoints()
@@ -141,7 +135,8 @@ def rows():
     sys.modules.pop("plugins.mission.actions", None)
     discover_actions(["mission"])
     discovered = discover_endpoints(["mission"], registry=action_registry(), kind_of=kind_of)
-    assert len(discovered) == 15, f"the mission rows did not all validate: {discovered}"
+    assert len(discovered) == len(endpoint_rows()), \
+        f"the mission rows did not all validate: {discovered}"
     return discovered
 
 
@@ -253,24 +248,25 @@ async def test_a_wrong_token_is_401(rows, seam):
 # ── 2. the tool LISTS, per level ──────────────────────────────────────────
 
 @pytest.mark.asyncio
-@_XFAIL_MCP_TOOL_SET
-async def test_read_key_lists_the_four_reads_and_no_write(rows, seam):
+async def test_read_key_lists_the_reads_and_no_write(rows, seam):
     async with surface(rows, keys=_keys()) as (_app, transport, _entered, counts):
-        assert counts == {mcp_server.LEVEL_READ: 4, mcp_server.LEVEL_CONTROL: 9}
+        assert counts == {mcp_server.LEVEL_READ: 14, mcp_server.LEVEL_CONTROL: 26}
         async with _client(transport, READ_SECRET) as client:
             listed = {tool.name for tool in (await client.list_tools()).tools}
         assert listed == READ_TOOLS
-        assert not listed & {"start_server", "startup_server", "stop_server", "shutdown_server",
-                             "restart_server"}
+        assert not listed & SERVER_CONTROL_TOOLS
 
 
 @pytest.mark.asyncio
-@_XFAIL_MCP_TOOL_SET
-async def test_control_key_lists_nine_tools(rows, seam):
+async def test_control_key_lists_every_tool(rows, seam):
+    """The control list carries every verb, the two process-level ones an agent reaches for included."""
     async with surface(rows, keys=_keys()) as (_app, transport, _entered, _counts):
         async with _client(transport, CONTROL_SECRET) as client:
             listed = {tool.name for tool in (await client.list_tools()).tools}
-        assert listed == CONTROL_TOOLS
+    assert listed == CONTROL_TOOLS
+    assert {"start_server", "stop_server"} <= listed
+    assert SERVER_CONTROL_TOOLS <= listed
+    assert len(listed) == 26
 
 
 @pytest.mark.asyncio
@@ -289,24 +285,89 @@ async def test_the_dcs_level_pair_is_offered_at_control_only(rows, seam):
     assert not {"startup_server", "shutdown_server"} & read
 
 
+#: The description of each of the five fleet-control verbs, exactly as the transport shows it.
+SERVER_CONTROL_DESCRIPTIONS = {
+    "start_server": "Start a STOPPED server. A RUNNING or PAUSED one takes restart_server; a SHUTDOWN one takes startup_server.",
+    "restart_server": "Restart a RUNNING, PAUSED or STOPPED server. A SHUTDOWN one takes startup_server.",
+    "stop_server": "Stop a RUNNING or PAUSED server, ending its process. A DCS-level shutdown that keeps it registered is shutdown_server.",
+    "startup_server": "Boot a SHUTDOWN server (the DCS-level Startup). A STOPPED one takes start_server.",
+    "shutdown_server": "Shut a RUNNING or PAUSED server down to SHUTDOWN. Ending its process instead is stop_server.",
+}
+
+#: The status values ``list_servers`` can answer with, in the order a decision table reads them.
+SERVER_STATES = ("RUNNING", "PAUSED", "STOPPED", "SHUTDOWN")
+
+
 @pytest.mark.asyncio
-@_XFAIL_MCP_TOOL_SET
 async def test_the_start_tool_descriptions_carry_their_precondition(rows, seam):
     """The tool LIST is what an agent plans on: the description says which state, and which sibling."""
-    expected = {
-        "start_server": "Start a server whose instance is STOPPED. A SHUTDOWN server needs startup_server.",
-        "startup_server": "Boot a SHUTDOWN server (the DCS-level Startup). For a STOPPED server use start_server.",
-        "shutdown_server": "Shut a running or paused server down to SHUTDOWN. stop_server ends the process instead.",
-        "restart_server": "Restart a running, paused or stopped server. A SHUTDOWN server needs startup_server.",
-    }
     async with surface(rows, keys=_keys()) as (_app, transport, _entered, _counts):
         async with _client(transport, CONTROL_SECRET) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-    assert {name: tools[name].description for name in expected} == expected
+    assert {name: tools[name].description for name in SERVER_CONTROL_DESCRIPTIONS} \
+        == SERVER_CONTROL_DESCRIPTIONS
+
+
+def _accepted_states(description: str) -> set[str]:
+    """The states the verb at the head of *description* admits — its own ordinary cases."""
+    match = re.match(r"(?:Start|Restart|Stop|Boot|Shut) a ([A-Z]+(?:(?:,| or) [A-Z]+)*)", description)
+    assert match is not None, f"the first line does not name the states it takes: {description!r}"
+    return set(re.findall(r"[A-Z]+", match.group(1)))
+
+
+def _recovery_verb(description: str) -> tuple[str, ...]:
+    """The sibling each state named in *description* is handed to (``A <STATE> one takes <tool>``)."""
+    found: list[str] = []
+    for match in re.finditer(r"((?:[A-Z]+)(?:(?:,| or) [A-Z]+)*) (?:one|server) takes ([a-z_]+)",
+                             description):
+        states, verb = match.group(1), match.group(2)
+        found.extend(f"{state}->{verb}" for state in re.findall(r"[A-Z]+", states))
+    return tuple(found)
+
+
+def test_the_five_descriptions_are_one_decision_table_by_state():
+    """Every status ``list_servers`` answers is a state exactly ONE verb owns as the ordinary case.
+
+    The table is parsed out of the pinned descriptions rather than restated, so a future edit that
+    makes two verbs claim one state — the confusion this pin exists to remove — fails HERE.
+    """
+    accepted = {name: _accepted_states(text) for name, text in SERVER_CONTROL_DESCRIPTIONS.items()}
+    assert accepted == {
+        "start_server": {"STOPPED"},
+        "restart_server": {"RUNNING", "PAUSED", "STOPPED"},
+        "stop_server": {"RUNNING", "PAUSED"},
+        "startup_server": {"SHUTDOWN"},
+        "shutdown_server": {"RUNNING", "PAUSED"},
+    }
+    for state in SERVER_STATES:
+        assert any(state in states for states in accepted.values()), \
+            f"no verb accepts a {state} server - an agent has nothing to call for that status"
+
+    # The recovery each verb names: a state it does not take is handed to exactly ONE sibling, and
+    # never back to itself.
+    recoveries: dict[str, set[str]] = {}
+    for name, text in SERVER_CONTROL_DESCRIPTIONS.items():
+        for pair in _recovery_verb(text):
+            state, verb = pair.split("->")
+            assert verb != name, f"{name} hands {state} to itself"
+            recoveries.setdefault(state, set()).add(verb)
+    assert recoveries == {
+        "RUNNING": {"restart_server"},
+        "PAUSED": {"restart_server"},
+        "STOPPED": {"start_server"},
+        "SHUTDOWN": {"startup_server"},
+    }
+    for state, verbs in recoveries.items():
+        assert len(verbs) == 1, f"{state} is handed to {sorted(verbs)} - exactly one verb may own it"
+
+    # The two states a mistake is actually made on: one owner each, named as the verdict says.
+    assert recoveries["STOPPED"] == {"start_server"}
+    assert recoveries["SHUTDOWN"] == {"startup_server"}
+    assert accepted["start_server"] == {"STOPPED"}, "start_server claims a state another verb owns"
+    assert accepted["startup_server"] == {"SHUTDOWN"}, "startup_server claims a state another verb owns"
 
 
 @pytest.mark.asyncio
-@_XFAIL_MCP_TOOL_SET
 async def test_a_shutdown_server_refuses_start_and_names_startup_over_the_wire(rows, seam):
     """The wrong tool answers with the right one's NAME — the sentence an agent gets back."""
     seam.servers["SRS-1"].status = Status.SHUTDOWN
@@ -320,22 +381,22 @@ async def test_a_shutdown_server_refuses_start_and_names_startup_over_the_wire(r
 
 
 @pytest.mark.asyncio
-@_XFAIL_MCP_TOOL_SET
 async def test_a_tool_schema_is_explicit_and_never_a_kwargs_catch_all(rows, seam):
-    """The ``__signature__`` derivation: ``start_server`` takes one typed, required string."""
+    """The ``__signature__`` derivation: ``start_server`` takes the two typed parameters it declares."""
     async with surface(rows, keys=_keys()) as (_app, transport, _entered, _counts):
         async with _client(transport, CONTROL_SECRET) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         schema = tools["start_server"].input_schema
         assert schema["properties"]["server_name"]["type"] == "string"
         assert schema["required"] == ["server_name"]
-        assert schema["properties"].keys() == {"server_name"}
+        assert set(schema["properties"]) == {"server_name", "mission"}
+        assert [part["type"] for part in schema["properties"]["mission"]["anyOf"]] \
+            == ["integer", "string", "null"]
 
 
 # ── 3. identity through the transport ─────────────────────────────────────
 
 @pytest.mark.asyncio
-@_XFAIL_MCP_TOOL_SET
 async def test_start_server_over_post_mcp_writes_one_audit_entry_with_the_key_actor(rows, seam):
     """The actor reaches the trail through the transport — ``ContextVar``, not a tool argument."""
     async with surface(rows, keys=_keys()) as (_app, transport, _entered, _counts):
@@ -351,7 +412,6 @@ async def test_start_server_over_post_mcp_writes_one_audit_entry_with_the_key_ac
 
 
 @pytest.mark.asyncio
-@_XFAIL_MCP_TOOL_SET
 async def test_a_refused_action_is_one_audited_entry_too(rows, seam):
     """A domain refusal (the server is already running) is audited once and answered ``isError``."""
     seam.servers["SRS-1"].status = Status.RUNNING
@@ -400,6 +460,60 @@ async def test_the_wrapper_itself_refuses_a_lifecycle_row_for_a_read_principal(r
         mcp_server._CURRENT_PRINCIPAL.reset(token)
     assert seam.servers["SRS-1"].status == Status.STOPPED
     assert seam.recorder.entries == []
+
+
+@pytest.mark.asyncio
+async def test_the_seam_is_the_actions_kind_not_the_rows_risk_claim(rows, seam, monkeypatch):
+    """A row's class says what a leak costs; the seam follows the ACTION's kind, both ways.
+
+    Validation drops a row whose class disagrees with its action's kind, but ``register_tools`` is
+    a public entry point and ``_wrap`` is one call away: a READ claim over a write action must
+    still take the guard and the audit, and a write class over a read action must not demand them.
+    """
+    import dataclasses
+
+    from core.action_results import ActionResult
+    from core.action_surface import Risk, tool_spec_for
+    from core.actions import action_registry
+    from services.mcpservice import tools as tools_module
+
+    calls: list[str] = []
+
+    async def fake_call(name, ctx, **params):
+        calls.append(f"call:{name}")
+        return ActionResult(success=True, message="ok")
+
+    async def fake_read(name, ctx, **params):
+        calls.append(f"read:{name}")
+        return ActionResult(success=True, message="ok")
+
+    monkeypatch.setattr(tools_module, "call_action", fake_call)
+    monkeypatch.setattr(tools_module, "read_action", fake_read)
+
+    registry = action_registry()
+    token = mcp_server._CURRENT_PRINCIPAL.set(
+        mcp_server.McpPrincipal(scheme="key", label=CONTROL_KEY,
+                                level=mcp_server.LEVEL_CONTROL))
+    try:
+        # a WRITE action whose row claims READ -> the write seam
+        write_row = next(row for row in rows if row.action == "start_server")
+        write_spec = dataclasses.replace(tool_spec_for(write_row, registry["start_server"]),
+                                         risk=Risk.READ)
+        handler = tools_module._wrap(write_spec, registry["start_server"],
+                                     service=types.SimpleNamespace(node=None))
+        await handler(server_name="SRS-1")
+
+        # a READ action whose row claims a write class -> the read seam
+        read_row = next(row for row in rows if row.action == "list_servers")
+        read_spec = dataclasses.replace(tool_spec_for(read_row, registry["list_servers"]),
+                                        risk=Risk.LIFECYCLE)
+        handler = tools_module._wrap(read_spec, registry["list_servers"],
+                                     service=types.SimpleNamespace(node=None))
+        await handler()
+    finally:
+        mcp_server._CURRENT_PRINCIPAL.reset(token)
+
+    assert calls == ["call:start_server", "read:list_servers"], calls
 
 
 def test_a_missing_principal_runs_nothing(rows):
@@ -490,9 +604,8 @@ def service_config(tmp_path):
 
 
 @pytest.mark.asyncio
-@_XFAIL_MCP_TOOL_SET
-async def test_the_service_mounts_the_nine_tools_and_unmounts_on_stop(rows, seam, service_config,
-                                                                     monkeypatch):
+async def test_the_service_mounts_every_tool_and_unmounts_on_stop(rows, seam, service_config,
+                                                                  monkeypatch):
     """The wiring, end to end: the config file decides the keys, one server per level, one mount."""
     from core.services.registry import ServiceRegistry
     from services.mcpservice.service import MCPService
@@ -513,7 +626,7 @@ async def test_the_service_mounts_the_nine_tools_and_unmounts_on_stop(rows, seam
     service._in_registry_cascade = True          # no dependency cascade in a test
     await service.start()
     try:
-        assert service.tool_counts == {mcp_server.LEVEL_READ: 4, mcp_server.LEVEL_CONTROL: 9}
+        assert service.tool_counts == {mcp_server.LEVEL_READ: 14, mcp_server.LEVEL_CONTROL: 26}
         assert service.mounted_on(app)
         assert mcp_server.find_mount(app, "/mcp") is not None
 

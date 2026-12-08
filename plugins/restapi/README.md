@@ -74,15 +74,27 @@ A JWT with such a key reaches only the servers its owner manages as a DCS Admin 
 `mission/drawings`, `mission/unit`. Other endpoints answer 403, other servers 404. Changes to `auth.jwt` that
 you make by hand take effect when the RestAPI plugin reloads.
 
-### Machine API v1 (`/api/v1`)
+### The two surfaces, and their switches
 
-A second, versioned surface serves the action rows on a fixed `/api/v1` prefix. It reads two keys:
+The plugin serves two surfaces from the same `DEFAULT` block and the same auth rules:
+
+- the **legacy surface** — the paths in the table below (`/servers`, `/airbase`, ...), mounted on the
+  optional `prefix`;
+- the **machine API v1** — a fixed `/api/v1` prefix, built from the action rows the plugins declare.
+
+Both still work. The legacy surface is not removed: it keeps every route and every
+`endpoints.<path>` key exactly as before. New clients should be written against `/api/v1`.
+
+Each surface has its own block, so "I only want the new API" is one line and not ~50:
 
 ```yaml
 # config/plugins/restapi.yaml
 DEFAULT:
-  api_v1:
-    enabled: true             # false mounts no /api/v1 route at all (default: true)
+  legacy:
+    enabled: true             # false registers no legacy route at all (default: true)
+  versioned:
+    enabled: true             # false mounts no versioned route at all (default: true)
+    versions: [v1]            # which versions mount; absent means [v1]
   endpoints:
     v1/servers:               # the row's key is 'v1/' + its path without the leading slash
       enabled: true           # false leaves that one route unregistered
@@ -94,6 +106,23 @@ DEFAULT:
       security:
         remote: jwt
 ```
+
+`legacy.enabled: false` is read once per registration, so a `/reload` of the plugin re-reads it, and it
+is logged once at INFO rather than once per route. It is decided before the per-endpoint check: with
+the legacy surface off, no `endpoints.<path>` key can bring a single legacy route back.
+
+The two switches are independent. `legacy.enabled: false` on its own leaves the versioned surface
+exactly as it was; `versioned.enabled: false` on its own leaves every legacy route answering. Set
+**both** to `false` and the app carries no route under `/api` at all — that needs no third key, it is
+just the two.
+
+`versioned.versions` names what is mounted: absent means `[v1]`, `[]` mounts nothing under the
+versioned prefix (and says so at INFO), and a version this plugin does not know is logged at ERROR and
+skipped while the known ones still mount.
+
+What this does not do: a client pointed at a legacy path with the surface switched off gets a plain
+`404`, exactly as it already does for a single route today's `endpoints.<path>.enabled: false` removes.
+The switch removes routes; it does not answer with a redirect, a 410 or a hint that `/api/v1` exists.
 
 > [!IMPORTANT]
 > `security.default.local: none` does **not** open a v1 write. The effective requirement is
@@ -122,11 +151,11 @@ The following commands are available through the API. For detailed parameter def
 | /airbase/warehouse/item | POST | server_name: string, airbase_name: string, item: string, value: int | Set warehouse item quantity for an airbase on a given server. |
 | /airbases | GET | server_name: string | Get a listing of all airbases on a given server. |
 | /convertCoordinates | GET | server_name: string, coordinates: string | Convert provided coordinate string into other formats. |
-| /credits | POST | nick: string, [date: string | None], [campaign: string | None] | Get campaign credits for players |
-| /current_server | GET | nick: string, [date: string | None] | Server name a player is flying on |
-| /events | GET | ucid: string, start_time: datetime, end_time: datetime, [event: string | None], [init_type: string | None], [offset: int | None], [limit: int | None] | Get mission events for players |
+| /credits | POST | nick: string, [date: string \| None], [campaign: string \| None] | Get campaign credits for players |
+| /current_server | GET | nick: string, [date: string \| None] | Server name a player is flying on |
+| /events | GET | ucid: string, start_time: datetime, end_time: datetime, [event: string \| None], [init_type: string \| None], [offset: int \| None], [limit: int \| None] | Get mission events for players |
 | /getuser | POST | [nick: string], [discord_id: string] | Get users by name |
-| /greenieboard | POST | [date: string | None], [server_name: string | None] | Get a greenieboard |
+| /greenieboard | POST | [date: string \| None], [server_name: string \| None] | Get a greenieboard |
 | /highscore | GET | [server_name: string], [period: string], [limit: int] | Get highscore statistics for players |
 | /instance/mission/load | POST | server_name: string, mission_name: string | Load a mission on a given server. |
 | /instance/mission/pause | POST | server_name: string | Pause the mission on a given server. |
@@ -137,37 +166,106 @@ The following commands are available through the API. For detailed parameter def
 | /instance/shutdown | POST | server_name: string, [force: bool], [maintenance: bool], [when_empty: bool] | Shut a server down (terminates the DCS process). |
 | /instance/start | POST | server_name: string | Start a server. |
 | /instance/stop | POST | server_name: string | Stop a server. |
-| /leaderboard | GET | what: string, [order: string], [query: string | None], [limit: int | None], [offset: int | None], [server_name: string | None] | Get leaderbord information |
+| /leaderboard | GET | what: string, [order: string], [query: string \| None], [limit: int \| None], [offset: int \| None], [server_name: string \| None] | Get leaderbord information |
 | /linkme | POST | discord_id: string, [force: bool] | Link your Discord account to your DCS account |
 | /mission/bullseyes | GET | server_name: string | Get the bullseye coordinates for blue and red coalitions in the current mission. |
 | /mission/drawings | GET | server_name: string | Get mission drawing objects grouped by drawing layer. |
-| /mission/group | GET | server_name: string, coalition: string, group_name: string, [group_type: string | None] | Get details for a single group in the current mission. |
+| /mission/group | GET | server_name: string, coalition: string, group_name: string, [group_type: string \| None] | Get details for a single group in the current mission. |
 | /mission/group/waypoints | GET | server_name: string, group_name: string, group_type: string | Get the lat/lon waypoints for a named group in the current mission. |
-| /mission/groups | GET | server_name: string, coalition: string, [group_type: string | None] | Get all groups in the currently running mission for a coalition. |
+| /mission/groups | GET | server_name: string, coalition: string, [group_type: string \| None] | Get all groups in the currently running mission for a coalition. |
 | /mission/unit | GET | server_name: string, unit_name: string | Get mission unit data including current position, loadout, navaids, and waypoints. |
 | /mission/upload | POST | server_name: string, file: string, filename: string, load_after: bool | Upload a .miz mission file to the server. |
-| /modulestats | POST | nick: string, [date: string | None], [server_name: string | None] | Get module statistics |
-| /node/restart | POST | [node_name: string | None], [force: bool] | Restart a node, or all nodes. The bot reloads its configuration. |
-| /player_info | POST | nick: string, [date: string | None], [server_name: string | None] | Get player information |
-| /player_squadrons | POST | nick: string, [date: string | None] | List of player squadrons |
-| /refuelings | GET | ucid: string, [module: string | None], [tanker: string | None], [start_time: datetime | None], [end_time: datetime | None] | Get refueling stats for players |
+| /modulestats | POST | nick: string, [date: string \| None], [server_name: string \| None] | Get module statistics |
+| /node/restart | POST | [node_name: string \| None], [force: bool] | Restart a node, or all nodes. The bot reloads its configuration. |
+| /player_info | POST | nick: string, [date: string \| None], [server_name: string \| None] | Get player information |
+| /player_squadrons | POST | nick: string, [date: string \| None] | List of player squadrons |
+| /refuelings | GET | ucid: string, [module: string \| None], [tanker: string \| None], [start_time: datetime \| None], [end_time: datetime \| None] | Get refueling stats for players |
 | /server_attendance | GET | [server_name: string] | Get detailed server attendance statistics |
-| /servers | GET | [server_name: string | None] | List all servers, the active mission (if any) and the active extensions |
+| /servers | GET | [server_name: string \| None] | List all servers, the active mission (if any) and the active extensions |
 | /serverstats | GET | [server_name: string] | List the statistics of a whole group |
 | /squadron_credits | POST | name: string, [campaign: string] | Squadron campaign credits |
 | /squadron_members | POST | name: string | List squadron members |
 | /squadrons | GET | [limit: int], [offset: int] | List all squadrons and their roles |
-| /stats | POST | nick: string, [date: string | None], [server_name: string | None], [last_session: bool | None] | Get player statistics |
+| /stats | POST | nick: string, [date: string \| None], [server_name: string \| None], [last_session: bool \| None] | Get player statistics |
 | /topkdr | GET | [limit: int], [offset: int], [server_name: string] | Get top KDR statistics for players |
 | /topkills | GET | [limit: int], [offset: int], [server_name: string] | Get top kills statistics for players |
-| /traps | POST | nick: string, [date: string | None], [limit: int | None], [offset: int | None], [server_name: string | None] | Get traps for players |
+| /traps | POST | nick: string, [date: string \| None], [limit: int \| None], [offset: int \| None], [server_name: string \| None] | Get traps for players |
 | /traps/img | GET | trap_id: int | Get trap image for a player |
 | /trueskill | GET | [limit: int], [offset: int], [server_name: string] | Get TrueSkill:tm: statistics for players |
-| /weaponpk | POST | nick: string, [date: string | None], [server_name: string | None] | Get PK statistics for all weapons of a specific players |
+| /weaponpk | POST | nick: string, [date: string \| None], [server_name: string \| None] | Get PK statistics for all weapons of a specific players |
 
 > [!NOTE]
 > To get more detailled API documentation with test options, please enable debug in your WebService config and 
 > access https://localhost:9876/docs.
+
+## RestAPI v1
+
+`/api/v1` serves 62 routes — 59 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry. The parameters, the response envelope, the credential floors and the schema of every answer are documented in [API.md](API.md#machine-api-v1).
+
+| Group | Method | Path | Parameters | Description |
+|-------|--------|------|------------|-------------|
+| Info | GET | /api/v1/servers |  | List every DCS server with its status and running mission. |
+| Info | GET | /api/v1/servers/{server_name} | server_name: string | One server's status, mission, map and player count. |
+| Servers | POST | /api/v1/servers/{server_name}/restart | server_name: string | Restart a RUNNING, PAUSED or STOPPED server. A SHUTDOWN one takes startup_server. |
+| Servers | POST | /api/v1/servers/{server_name}/shutdown | server_name: string, [force: bool], [maintenance: bool] | Shut a RUNNING or PAUSED server down to SHUTDOWN. Ending its process instead is stop_server. |
+| Servers | POST | /api/v1/servers/{server_name}/start | server_name: string, [mission: int \| string \| None] | Start a STOPPED server. A RUNNING or PAUSED one takes restart_server; a SHUTDOWN one takes startup_server. |
+| Servers | POST | /api/v1/servers/{server_name}/startup | server_name: string, [modify_mission: bool], [use_orig: bool], [maintenance: bool], [preset: string \| object \| list[any] \| None], [preset_name: string \| None], [announce: bool], [mission: int \| string \| None] | Boot a SHUTDOWN server (the DCS-level Startup). A STOPPED one takes start_server. |
+| Servers | POST | /api/v1/servers/{server_name}/stop | server_name: string | Stop a RUNNING or PAUSED server, ending its process. A DCS-level shutdown that keeps it registered is shutdown_server. |
+| Mission | GET | /api/v1/servers/{server_name}/mission | server_name: string | The mission currently running on a server. |
+| Mission | GET | /api/v1/servers/{server_name}/mission/bullseyes | server_name: string | Both coalitions' bullseyes of the mission a server is running. |
+| Mission | GET | /api/v1/servers/{server_name}/mission/drawings | server_name: string | The mission's drawing objects, grouped by drawing layer. |
+| Mission | GET | /api/v1/servers/{server_name}/mission/groups | server_name: string, [coalition: string], [group_type: string] | Every group of one coalition in the running mission. |
+| Mission | GET | /api/v1/servers/{server_name}/mission/groups/{group} | server_name: string, group: string, [coalition: string], [group_type: string] | One group of one coalition, with its units, its waypoints and its raw mission definition. |
+| Mission | GET | /api/v1/servers/{server_name}/mission/groups/{group}/waypoints | server_name: string, group: string, [group_type: string] | The lat/lon waypoints of one group, ordered by the mission's own index. |
+| Mission | POST | /api/v1/servers/{server_name}/mission/load | server_name: string, mission: string \| int, [modify_mission: bool], [use_orig: bool], [expected_name: string], [preset: string \| object \| list[any] \| None], [preset_name: string \| None], [announce: bool] | Load a specific mission on a server. |
+| Mission | POST | /api/v1/servers/{server_name}/mission/pause | server_name: string | Pause the running mission on a server. |
+| Mission | POST | /api/v1/servers/{server_name}/mission/restart | server_name: string, [modify_mission: bool], [use_orig: bool] | Restart the current mission on a server. |
+| Mission | POST | /api/v1/servers/{server_name}/mission/rotate | server_name: string, [modify_mission: bool], [use_orig: bool] | Rotate to the next mission in the server's rotation. |
+| Mission | GET | /api/v1/servers/{server_name}/mission/units/{unit} | server_name: string, unit: string | One unit's state: position, loadout, navaids, waypoints and the pilot flying it. |
+| Mission | POST | /api/v1/servers/{server_name}/mission/unpause | server_name: string | Unpause the paused mission on a server. |
+| Mission | GET | /api/v1/servers/{server_name}/mission/weather | server_name: string, [mission: int \| string], [original: bool] | A mission's own weather as a MizEdit preset document. |
+| Mission | GET | /api/v1/servers/{server_name}/missions | server_name: string | A server's configured missions, its rotation state and the 1-based active index. |
+| Mission | POST | /api/v1/servers/{server_name}/missions | server_name: string, [file: string \| None], [filename: string \| None], [load_after: bool \| None] | Upload a .miz mission to a server, replacing one of the same name. |
+| Airbase | GET | /api/v1/servers/{server_name}/airbases | server_name: string | Every airbase of the mission a server is running. |
+| Airbase | GET | /api/v1/servers/{server_name}/airbases/{airbase_name} | server_name: string, airbase_name: string | One airbase's information, with its MGRS grid and magnetic variation. |
+| Airbase | GET | /api/v1/servers/{server_name}/airbases/{airbase_name}/atis | server_name: string, airbase_name: string | An airbase's ATIS: wind, pressure, clouds, visibility and the active runways. |
+| Airbase | POST | /api/v1/servers/{server_name}/airbases/{airbase_name}/capture | server_name: string, airbase_name: string, coalition: int | Capture an airbase for a coalition. |
+| Airbase | GET | /api/v1/servers/{server_name}/airbases/{airbase_name}/warehouse | server_name: string, airbase_name: string | An airbase's warehouse stock, with its unlimited flags. |
+| Airbase | PUT | /api/v1/servers/{server_name}/airbases/{airbase_name}/warehouse/{item} | server_name: string, airbase_name: string, item: string, value: int | Set one warehouse item's count on an airbase. |
+| Statistics | GET | /api/v1/leaderboard | [metric: string], [period: string], [sort: string], [direction: string], [server_name: string], [offset: int], [limit: int] | The fleet's rankings: one metric per board, one bounded page at a time. |
+| Statistics | GET | /api/v1/players | [nick: string], [ucid: string], [discord_id: string], [at: string], [limit: int], [offset: int] | Find players by name, UCID or Discord link — one selector is required. |
+| Statistics | GET | /api/v1/players/{ucid} | ucid: string | One player's profile and per-server break-down. |
+| Statistics | GET | /api/v1/players/{ucid}/credits | ucid: string, [campaign: string] | One player's credits in a campaign, with the squadrons' split of it. |
+| Statistics | GET | /api/v1/players/{ucid}/events | ucid: string, [start_time: string], [end_time: string], [event: string], [type: string], [limit: int], [offset: int] | One player's rows of the combat log, in a time window. |
+| Statistics | GET | /api/v1/players/{ucid}/modules | ucid: string, [period: string] | One player's rows per airframe over a period. |
+| Statistics | GET | /api/v1/players/{ucid}/progress | ucid: string, [period: string] | One player's flights over time, with the return rate and K/D — over the fleet, not one server. |
+| Statistics | GET | /api/v1/players/{ucid}/refuelings | ucid: string, [module: string], [tanker: string] | One player's air-to-air refuellings per airframe and tanker. |
+| Statistics | GET | /api/v1/players/{ucid}/server | ucid: string | The server one player is flying on right now. |
+| Statistics | GET | /api/v1/players/{ucid}/squadrons | ucid: string | The squadrons one player is on. |
+| Statistics | GET | /api/v1/players/{ucid}/standing | ucid: string, [period: string] | Where one player stands in the fleet's K/D cohort, with the band cuts — over the fleet, not one server. |
+| Statistics | GET | /api/v1/players/{ucid}/stats | ucid: string, [period: string], [server_name: string] | One player's statistics over a period, over the fleet or one server. |
+| Statistics | GET | /api/v1/players/{ucid}/traps | ucid: string, [limit: int], [offset: int] | One player's carrier passes, newest first, one page at a time. |
+| Statistics | GET | /api/v1/players/{ucid}/traps/{trap_id}/image | ucid: string, trap_id: int | The recorded image of one player's carrier pass. |
+| Statistics | GET | /api/v1/players/{ucid}/weapons | ucid: string, [period: string] | One player's weapon employment and PK over a period. |
+| Statistics | GET | /api/v1/squadrons |  | Every squadron with its figures, its command posts and its roster size. |
+| Statistics | GET | /api/v1/squadrons/{squadron_id} | squadron_id: string | One squadron: its standing and its roster. |
+| Statistics | GET | /api/v1/squadrons/{squadron_id}/credits | squadron_id: string, [campaign: string] | One squadron's credit split in a campaign. |
+| Statistics | GET | /api/v1/squadrons/{squadron_id}/members | squadron_id: any | One squadron's roster. |
+| Statistics | GET | /api/v1/stats | [server_name: string] | The community's headline figures over the fleet or one server. |
+| Statistics | GET | /api/v1/stats/activity | [server_name: string], [window: string] | Playtime, pilots and sorties per ISO week over the fleet or one server. |
+| Statistics | GET | /api/v1/stats/aircraft | [server_name: string], [limit: int] | The most-flown airframes of the fleet or one server, by playtime. |
+| Statistics | GET | /api/v1/stats/carriers | [server_name: string], [airframe: string] | The carrier board: every pilot's record and one column per pass. |
+| Statistics | GET | /api/v1/stats/carriers/{ucid} | ucid: string, [server_name: string], [offset: int] | One pilot's carrier record, one page of passes at a time. |
+| Statistics | GET | /api/v1/stats/hours | [server_name: string] | Flight time by UTC hour of day and by ISO weekday. |
+| Replays | GET | /api/v1/replays | [pilot: string], [server_name: string], [date_from: string], [date_to: string], [offset: int], [limit: int] | One page of the replay index, newest first. |
+| Replays | GET | /api/v1/replays/pilots | [query: string], [limit: int] | Pilot names the recordings carry, for the index's filter. |
+| Replays | GET | /api/v1/replays/{recording_id} | recording_id: string | One recording and the aircraft it carries. |
+| Replays | GET | /api/v1/replays/{recording_id}/download | recording_id: string, [flight: string] | One recording's file, or one flight trimmed out of it. |
+| Logs | GET | /api/v1/nodes/{node_name}/logs | node_name: string | The bot log files of one node, newest first. |
+| Logs | GET | /api/v1/nodes/{node_name}/logs/{file} | node_name: string, file: string, [contains: list[string] \| None], [level: string \| None], [since: string \| None], [until: string \| None], [lines: int], [tail: bool], [cursor: string \| None] | The entries of one bot log file of a node, filtered, bounded and resumable. |
+| Logs | GET | /api/v1/servers/{server_name}/logs | server_name: string | The DCS log files of one server, newest first. |
+| Logs | GET | /api/v1/servers/{server_name}/logs/{file} | server_name: string, file: string, [contains: list[string] \| None], [level: string \| None], [since: string \| None], [until: string \| None], [lines: int], [tail: bool], [cursor: string \| None] | The entries of one DCS log file of a server, filtered, bounded and resumable. |
+| Utilities | GET | /api/v1/utilities/coordinates | [value: string], [server: string] | One coordinate in every form the bot produces, measured in a running server's own DCS. |
 
 ## New Features
 

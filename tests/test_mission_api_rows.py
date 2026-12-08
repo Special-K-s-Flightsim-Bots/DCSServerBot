@@ -21,6 +21,7 @@ from core import Status
 from core.action_results import ServerInfoResult
 from core.action_surface import (
     READ,
+    READ_CLASSES,
     WRITE,
     Risk,
     check_endpoints,
@@ -31,13 +32,26 @@ from core.action_surface import (
 )
 from core.actions import ActionContext, discover_actions, kind_of, read_action
 
-#: The 15 rows as the design declares them: (method, path, action, risk, in the MCP tool list).
+#: The rows as the design declares them: (method, path, action, risk, in the MCP tool list).
 EXPECTED_ROWS = (
     ("GET", "/servers", "list_servers", Risk.READ, True),
     ("GET", "/servers/{server_name}", "get_server_status", Risk.READ, True),
     ("GET", "/servers/{server_name}/mission", "get_mission_info", Risk.READ, True),
     ("GET", "/servers/{server_name}/missions", "get_mission_list", Risk.READ, True),
     ("GET", "/servers/{server_name}/mission/weather", "read_mission_weather", Risk.READ, False),
+    ("GET", "/servers/{server_name}/mission/bullseyes", "list_mission_bullseyes", Risk.READ, True),
+    ("GET", "/servers/{server_name}/mission/drawings", "get_mission_drawings", Risk.READ, True),
+    ("GET", "/servers/{server_name}/mission/groups", "list_mission_groups", Risk.READ, True),
+    ("GET", "/servers/{server_name}/mission/groups/{group}", "get_mission_group", Risk.READ, True),
+    ("GET", "/servers/{server_name}/mission/groups/{group}/waypoints",
+     "list_mission_group_waypoints", Risk.READ, True),
+    ("GET", "/servers/{server_name}/mission/units/{unit}", "get_mission_unit", Risk.PERSONAL, False),
+    ("GET", "/servers/{server_name}/airbases", "list_airbases", Risk.READ, True),
+    ("GET", "/servers/{server_name}/airbases/{airbase_name}", "get_airbase", Risk.READ, True),
+    ("GET", "/servers/{server_name}/airbases/{airbase_name}/atis", "get_airbase_atis",
+     Risk.READ, True),
+    ("GET", "/servers/{server_name}/airbases/{airbase_name}/warehouse", "get_airbase_warehouse",
+     Risk.READ, True),
     ("POST", "/servers/{server_name}/start", "start_server", Risk.LIFECYCLE, True),
     ("POST", "/servers/{server_name}/startup", "startup_server", Risk.LIFECYCLE, True),
     ("POST", "/servers/{server_name}/stop", "stop_server", Risk.LIFECYCLE, True),
@@ -48,6 +62,11 @@ EXPECTED_ROWS = (
     ("POST", "/servers/{server_name}/mission/restart", "restart_mission", Risk.LIFECYCLE, False),
     ("POST", "/servers/{server_name}/mission/rotate", "rotate_mission", Risk.LIFECYCLE, False),
     ("POST", "/servers/{server_name}/mission/load", "load_mission", Risk.LIFECYCLE, False),
+    ("PUT", "/servers/{server_name}/airbases/{airbase_name}/warehouse/{item}",
+     "set_airbase_warehouse_item", Risk.LIFECYCLE, True),
+    ("POST", "/servers/{server_name}/airbases/{airbase_name}/capture", "capture_airbase",
+     Risk.LIFECYCLE, True),
+    ("GET", "/utilities/coordinates", "convert_coordinates", Risk.READ, True),
 )
 
 #: The two DCS-level rows: a SHUTDOWN instance is booted by Startup and parked by Shutdown, and
@@ -60,10 +79,11 @@ DCS_LEVEL_ROWS = (
 #: The sentence each lifecycle tool carries — the precondition AND the sibling tool that covers the
 #: state it refuses. Both the ``/api/v1`` summary and the MCP description are these strings.
 LIFECYCLE_SUMMARIES = {
-    "start_server": "Start a server whose instance is STOPPED. A SHUTDOWN server needs startup_server.",
-    "startup_server": "Boot a SHUTDOWN server (the DCS-level Startup). For a STOPPED server use start_server.",
-    "shutdown_server": "Shut a running or paused server down to SHUTDOWN. stop_server ends the process instead.",
-    "restart_server": "Restart a running, paused or stopped server. A SHUTDOWN server needs startup_server.",
+    "start_server": "Start a STOPPED server. A RUNNING or PAUSED one takes restart_server; a SHUTDOWN one takes startup_server.",
+    "startup_server": "Boot a SHUTDOWN server (the DCS-level Startup). A STOPPED one takes start_server.",
+    "shutdown_server": "Shut a RUNNING or PAUSED server down to SHUTDOWN. Ending its process instead is stop_server.",
+    "restart_server": "Restart a RUNNING, PAUSED or STOPPED server. A SHUTDOWN one takes startup_server.",
+    "stop_server": "Stop a RUNNING or PAUSED server, ending its process. A DCS-level shutdown that keeps it registered is shutdown_server.",
 }
 
 
@@ -75,9 +95,10 @@ LIFECYCLE_SUMMARIES = {
 _XFAIL_MCP_TOOL_SET = pytest.mark.xfail(
     strict=True,
     reason=(
-        "the rows' MCP flags disagree with the declared surface: `plugins/mission/api.py` marks "
-        "`start_server` and `stop_server` `mcp=False` and leaves the five mission-lifecycle rows MCP- "
-        "visible, the reverse of what this table pins"
+        "the rows' MCP flags disagree with the declared surface: this table marks the five "
+        "mission-lifecycle rows (`pause_mission`, `unpause_mission`, `restart_mission`, "
+        "`rotate_mission`, `load_mission`) `mcp=False`, while `plugins/mission/api.py` leaves them "
+        "MCP-visible"
     ),
 )
 
@@ -147,19 +168,21 @@ def ctx_for(*servers) -> ActionContext:
     return ActionContext(node=None, bus=bus)
 
 
-# ------------------------------------------------------------ 1. discovery accepts fifteen
+# ------------------------------------------------------- 1. discovery accepts every declared row
 
 @_XFAIL_MCP_TOOL_SET
-def test_discovery_registers_the_fifteen_rows_and_nothing_else(mission_surface):
-    """The real discovery path yields exactly §4.1/§4.2 — 5 reads and 10 writes, owned by mission."""
+def test_discovery_registers_the_declared_rows_and_nothing_else(mission_surface):
+    """The real discovery path yields exactly §4.1/§4.2 plus the utilities row: reads and writes,
+    owned by mission."""
     rows, _ = mission_surface
 
-    assert len(rows) == 15
+    assert len(rows) == 28
     assert [(row.method, row.path, row.action, Risk(row.risk), row.mcp) for row in rows] \
         == list(EXPECTED_ROWS)
     assert {row.owner for row in rows} == {"mission"}
-    assert len([row for row in rows if Risk(row.risk) is Risk.READ]) == 5
-    assert len([row for row in rows if Risk(row.risk) is Risk.LIFECYCLE]) == 10
+    assert len([row for row in rows if Risk(row.risk) is Risk.READ]) == 15
+    assert len([row for row in rows if Risk(row.risk) is Risk.PERSONAL]) == 1
+    assert len([row for row in rows if Risk(row.risk) is Risk.LIFECYCLE]) == 12
 
 
 def test_both_dcs_level_lifecycle_rows_are_discovered(mission_surface):
@@ -233,17 +256,19 @@ def test_every_path_parameter_is_a_required_parameter_of_its_action(mission_surf
                                       inspect.Parameter.KEYWORD_ONLY), \
                 f"{row.method} {row.path}: {name} is not a declarable parameter"
             seen += 1
-    assert seen == 14, "every row but the fleet list carries exactly the server_name segment"
+    assert seen == 35, "every row but the fleet list carries at least the server_name segment"
 
 
 def test_a_read_row_never_names_a_write_action(mission_surface):
-    """V2 both ways, over the real kinds — a READ row on a write action would skip floor and audit."""
+    """V2 both ways, over the real kinds — a READ or PERSONAL row on a write action would skip both
+    the level floor and the audit.
+    """
     rows, _ = mission_surface
 
     kinds = {row.action: kind_of(row.action) for row in rows}
-    assert {row.action for row in rows if Risk(row.risk) is Risk.READ} \
+    assert {row.action for row in rows if Risk(row.risk) in READ_CLASSES} \
         == {name for name, kind in kinds.items() if kind == READ}
-    assert {row.action for row in rows if Risk(row.risk) is not Risk.READ} \
+    assert {row.action for row in rows if Risk(row.risk) not in READ_CLASSES} \
         == {name for name, kind in kinds.items() if kind == WRITE}
 
 

@@ -33,6 +33,7 @@ MISSION_ACTIONS = (
     "ban_player",
     "ban_ucid",
     "chat_history",
+    "convert_coordinates",
     "delete_mission",
     "delete_missions",
     "download_mission",

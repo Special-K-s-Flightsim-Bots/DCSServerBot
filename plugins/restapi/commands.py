@@ -26,6 +26,7 @@ from psycopg.rows import dict_row
 from services.bot import DCSServerBot
 from services.servicebus import ServiceBus
 from services.webservice import WebService
+from services.webservice.api_auth import ApiAuthPolicy, ApiVerifier
 from services.webservice.registry import exclude_router, include_router_counted
 
 from core.utils.yaml_helper import new_yaml
@@ -33,6 +34,7 @@ from core.utils.yaml_helper import new_yaml
 if TYPE_CHECKING:
     from plugins.srs.commands import SRS
 
+from . import api_v1
 from .links import enforce_reach, link_reach, match_key, parse_links
 from .models import (
     TopKill,
@@ -86,6 +88,10 @@ from .models import (
 
 app: FastAPI | None = None
 
+#: The versioned surfaces this plugin can mount: version string -> the module that serves it.
+#: The only place a version string meets a module; a new version is one entry here plus its module.
+API_VERSIONS = {"v1": api_v1}
+
 # Bit field constants
 BIT_USER_LINKED = 1
 BIT_LINK_IN_PROGRESS = 2
@@ -104,6 +110,8 @@ class RestAPI(Plugin):
         self.router: APIRouter | None = None
         #: what this instance's include appended to the app — the only thing an unload can remove
         self._included: list[Any] = []
+        #: the same, for the ``/api/v1`` include
+        self._included_v1: list[Any] = []
 
     async def cog_load(self) -> None:
         await super().cog_load()
@@ -115,6 +123,9 @@ class RestAPI(Plugin):
         if self.app and self._included:
             exclude_router(self.app, self._included)
             self._included = []
+        if self.app and self._included_v1:
+            exclude_router(self.app, self._included_v1)
+            self._included_v1 = []
         await super().cog_unload()
 
     async def migrate(self, new_version: str, conn: psycopg.AsyncConnection | None = None) -> None:
@@ -159,6 +170,8 @@ class RestAPI(Plugin):
             prefix = '/' + prefix
 
         default_config = self.locals.get(DEFAULT_TAG, {})
+        legacy_enabled = self._legacy_surface_enabled(default_config)
+        versions = self._requested_versions(default_config)
         auth_config = default_config.get('auth', {})
         api_key = auth_config.get("api_key")
         jwt_info = auth_config.get("jwt")
@@ -321,6 +334,9 @@ class RestAPI(Plugin):
         if not self.router:
             return
 
+        # one log line for the whole surface, not one per route
+        legacy_off_logged = False
+
         def add_secured_api_route(
                 path: str,
                 endpoint: Callable[..., Any],
@@ -331,6 +347,15 @@ class RestAPI(Plugin):
                 summary: str = "",
                 tags: list[str] | None = None
         ):
+            # the global legacy switch is decided once for the whole surface, before any per-route
+            # check: it is not a route, so it is logged a single time per registration
+            nonlocal legacy_off_logged
+            if not legacy_enabled:
+                if not legacy_off_logged:
+                    self.log.info("RestAPI: 'legacy.enabled' is false - the legacy surface "
+                                  "registers no route.")
+                    legacy_off_logged = True
+                return
             endpoint_config_key = path.lstrip("/")
             # only register enabled endpoints
             if self.get_config().get('endpoints', {}).get(endpoint_config_key, {}).get('enabled', True):
@@ -754,12 +779,75 @@ class RestAPI(Plugin):
             tags=["Mission"]
         )
 
-        if self._included:
+        if self.app and self._included:
             exclude_router(self.app, self._included)
         self._included = include_router_counted(self.app, self.router)
 
+        # the versioned surface: built from the rows the plugins declare, authorised by the same
+        # DEFAULT block the legacy closure above reads
+        verifier = ApiVerifier(ApiAuthPolicy.from_plugin_config(default_config), log=self.log)
+        if self.app and self._included_v1:
+            exclude_router(self.app, self._included_v1)
+        self._included_v1 = []
+        for version in versions:
+            self._included_v1.extend(
+                API_VERSIONS[version].install(self.app, plugin=self, verifier=verifier))
+
     def get_endpoint_config(self, endpoint: str):
         return self.get_config().get('endpoints', {}).get(endpoint, {})
+
+    @staticmethod
+    def _legacy_surface_enabled(default_config: dict) -> bool:
+        """Whether ``legacy.enabled`` lets the legacy surface register its routes at all.
+
+        Absent key or absent block means enabled: a config that never mentions the switch keeps
+        every legacy route it has today.
+        """
+        block = default_config.get('legacy')
+        if not isinstance(block, dict):
+            return True
+        return bool(block.get('enabled', True))
+
+    def _requested_versions(self, default_config: dict) -> list[str]:
+        """The versions ``versioned`` asks this registration to mount; every answer is logged.
+
+        ``versioned`` or ``enabled`` absent means on, and ``versions`` absent means
+        :data:`plugins.restapi.api_v1.DEFAULT_VERSIONS`. An empty list mounts nothing and is logged
+        as empty — it is never read back as the default. An unknown version costs that version and
+        nothing else. A leftover ``api_v1`` block mounts NOTHING: the old key most likely said
+        ``enabled: false``, so reading it as absent would turn the surface on against the operator.
+        """
+        if 'api_v1' in default_config:
+            self.log.error("RestAPI: 'api_v1' is renamed to 'versioned' - nothing is mounted under "
+                           "the versioned prefix. Move the block to 'versioned' "
+                           "(enabled/versions).")
+            return []
+        block = default_config.get('versioned')
+        if isinstance(block, dict):
+            if not bool(block.get('enabled', True)):
+                self.log.info("RestAPI: 'versioned.enabled' is false - the versioned surface "
+                              "registers no route.")
+                return []
+            versions = block.get('versions', api_v1.DEFAULT_VERSIONS)
+        else:
+            versions = api_v1.DEFAULT_VERSIONS
+        if not isinstance(versions, (list, tuple)):
+            self.log.error("RestAPI: 'versioned.versions' must be a list of version strings - "
+                           "nothing is mounted under the versioned prefix.")
+            return []
+        if not versions:
+            self.log.info("RestAPI: 'versioned.versions' is empty - the versioned surface "
+                          "registers no route.")
+            return []
+        requested: list[str] = []
+        for version in dict.fromkeys(versions):
+            if version in API_VERSIONS:
+                requested.append(version)
+                continue
+            self.log.error("RestAPI: 'versioned.versions' names the unknown version '%s' - it is "
+                           "not mounted. Known versions: %s.", version,
+                           ", ".join(sorted(API_VERSIONS)))
+        return requested
 
     # Start a server based on the provided name.
     # Endpoint:   /instance/start

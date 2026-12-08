@@ -742,6 +742,28 @@ async def test_the_download_answers_the_files_bytes(bus, config_dir, tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("stored", ['rec"x.acmi', "rec\nx.acmi", "Übung-1.acmi"],
+                         ids=["quote", "newline", "non-ascii"])
+async def test_a_hostile_stored_name_still_answers_a_legal_header(bus, config_dir, tmp_path, stored):
+    """The recording's stored name is not header material: the header stays legal and readable."""
+    export = tmp_path / "export"
+    (export / "2024-06").mkdir(parents=True)
+    (export / "2024-06" / stored).write_bytes(b"FileType=text/acmi/tacview\n")
+    bus.apool.recordings = [dict(RECORDINGS[1], root=str(export), path=f"2024-06/{stored}")]
+    bus.node.all_nodes = {"NODE-1": FakeNode()}
+    app, _ = build(config_dir)
+
+    async with asgi_client(app) as http:
+        response = await http.get(f"{site_pages.REPLAYS_PATH}/2/download")
+
+    assert response.status_code == 200
+    header = response.headers["content-disposition"]
+    assert "\r" not in header and "\n" not in header, repr(header)
+    assert header.count('"') == 2, f"a bare quote reached the header: {header!r}"
+    assert "filename*=UTF-8''" in header, header
+
+
+@pytest.mark.asyncio
 async def test_a_recording_whose_file_is_gone_answers_not_found(bus, config_dir, tmp_path):
     """A row can outlive its file: the index kept the recording, the exporter rotated it away.
 

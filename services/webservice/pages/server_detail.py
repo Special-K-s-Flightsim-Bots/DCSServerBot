@@ -50,6 +50,7 @@ from urllib.parse import quote, urlencode
 
 # THE CACHED-RPC decorator the bot itself uses for the same two reads (``status.get_visibility``):
 # an Overview card's optional data is reused for a window instead of asked for on every render.
+from core.http_names import content_disposition
 from core.utils import cache_with_expiration
 
 from fastapi import APIRouter, HTTPException, Request
@@ -506,10 +507,6 @@ MISSIONS_DOWNLOAD_MAX_BYTES = 100 * 1024 * 1024
 
 #: the content type of a served mission — a ``.miz`` is a binary archive.
 MISSIONS_DOWNLOAD_MEDIA_TYPE = "application/octet-stream"
-
-#: anything that is not a safe filename character, for the Content-Disposition header (config data
-#: must not shape a header, even a name the action already validated).
-_UNSAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 #: the shape of a file-identity token this route could itself have emitted (:func:`identity_token`):
 #: a decimal integer or float, of ANY length — a POSIX inode above 2**53 is accepted and compared as
@@ -1033,9 +1030,10 @@ def add_mission_download_route(router: APIRouter) -> APIRouter:
             return _refuse(413, f"Mission '{filename}' is {len(payload)} bytes, above the "
                                 f"{MISSIONS_DOWNLOAD_MAX_BYTES}-byte limit this console hands over "
                                 f"in one download.")
-        filename = _safe_filename(getattr(result, "filename", "") or "mission.miz")
+        filename = getattr(result, "filename", "") or "mission.miz"
         return Response(content=payload, media_type=MISSIONS_DOWNLOAD_MEDIA_TYPE,
-                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+                        headers={"Content-Disposition":
+                                 content_disposition(filename, "mission.miz")})
 
     return router
 
@@ -1051,12 +1049,6 @@ def _refuse(status_code: int, sentence: str) -> PlainTextResponse:
     """
     log.info("Mission download answered %d: %s", status_code, sentence)
     return PlainTextResponse(sentence + "\n", status_code=status_code)
-
-
-def _safe_filename(name: str) -> str:
-    """A logical ``.miz`` name as a SAFE download filename: config data must not shape a header."""
-    cleaned = _UNSAFE_FILENAME.sub("_", readmodels.text(name)).strip("._")
-    return cleaned or "mission.miz"
 
 
 # ---------------------------------------------------------------------------------- the Log tab
@@ -1987,7 +1979,7 @@ def add_log_download_route(router: APIRouter) -> APIRouter:
                                     f"one download. Fetch it from the host: {path}")
         return Response(content=payload, media_type=dcs_log.artifact_media_type(wanted),
                         headers={"Content-Disposition":
-                                 f'attachment; filename="{_safe_filename(wanted)}"'})
+                                 content_disposition(wanted, "log.txt")})
 
     return router
 

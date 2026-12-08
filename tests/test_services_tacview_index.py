@@ -576,6 +576,43 @@ def test_a_long_pass_reports_its_progress(tmp_path, monkeypatch):
     assert calls == [(2, 4), (4, 4)]
 
 
+def test_a_pass_with_nothing_to_read_says_nothing(tmp_path, monkeypatch):
+    """A restart re-scans every file; the ones already indexed are not work, so no count is printed.
+
+    ``progress`` counts the files the pass WALKS, so an unchanged directory produced the whole
+    25/322…300/322 wall on every restart while no file was parsed at all.
+    """
+    monkeypatch.setattr(tacview_service, "PROGRESS_EVERY", 2)
+    root = tmp_path / "exports"
+    root.mkdir()
+    for index in range(4):
+        write_acmi(root / f"{index}.acmi")
+    store = StubStore()
+    asyncio.run(sync(store, str(root), node_name="n1", server_name="S"))
+
+    calls: list[tuple[int, int]] = []
+    second = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
+                              progress=lambda done, total: calls.append((done, total))))
+
+    assert (second.scanned, second.written) == (4, 0)
+    assert calls == []
+
+
+def test_a_pass_with_a_small_backlog_stays_quiet(tmp_path):
+    """Three new recordings finish in a blink: the per-file count is a long-import heartbeat only."""
+    root = tmp_path / "exports"
+    root.mkdir()
+    for index in range(3):
+        write_acmi(root / f"{index}.acmi")
+
+    calls: list[tuple[int, int]] = []
+    result = asyncio.run(sync(StubStore(), str(root), node_name="n1", server_name="S",
+                              progress=lambda done, total: calls.append((done, total))))
+
+    assert (result.scanned, result.written) == (3, 3)
+    assert calls == []
+
+
 def test_rows_are_committed_as_the_pass_reads_them(tmp_path, monkeypatch):
     """A pass that is cancelled must not lose what it already read: rows go in, and are committed, in
     chunks of FLUSH_EVERY rather than only at the end."""

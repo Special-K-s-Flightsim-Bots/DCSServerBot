@@ -713,7 +713,9 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
 
     ``progress`` is called with ``(done, total)`` as the pass walks the files: an export directory of
     a few hundred recordings is gigabytes of ACMI and the first pass over it is long enough that
-    silence looks like a fault.
+    silence looks like a fault. It is only called when the pass has at least :data:`PROGRESS_EVERY`
+    files of backlog to parse — a re-scan that finds everything already indexed reads nothing and
+    must not report files it merely walked past.
     """
     directory = Path(os.path.abspath(os.fspath(root)))
     if not directory.is_dir():
@@ -735,13 +737,15 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
     reads = 0
     written = 0
     has_ucids = await store.ucids_available()
+    #: the files this pass intends to parse; the rest are already indexed and are skipped below
+    needs_read = [info.path for info in present
+                  if known.get(info.path) != (info.size, info.mtime)
+                  or _stale_siblings(known, info)]
+    backlog = len(needs_read)
     if has_ucids:
         # a file this pass parses again gets its UCIDs from its own contents, so the backfill skips
         # exactly those and leaves the rest of the directory alone
-        rewritten = [info.path for info in present
-                     if known.get(info.path) != (info.size, info.mtime)
-                     or _stale_siblings(known, info)]
-        await backfill(store, node_name, root, rewritten)
+        await backfill(store, node_name, root, needs_read)
     else:
         _warn_missing_ucids()
 
@@ -770,7 +774,10 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
         return count
     started = time.monotonic()
     for index, info in enumerate(present, start=1):
-        if progress and index % PROGRESS_EVERY == 0:
+        # only a pass with a real backlog of files to parse is long enough to need a heartbeat: a
+        # re-scan that finds everything indexed reads nothing and returns in a second, so a line
+        # counting the files it walked past would report work that never happened.
+        if progress and backlog >= PROGRESS_EVERY and index % PROGRESS_EVERY == 0:
             progress(index, total)
         if known.get(info.path) == (info.size, info.mtime) and not _stale_siblings(known, info):
             continue
@@ -1030,6 +1037,10 @@ class TacviewService(Service):
         Every pass after it says what it did in ONE line (`_report`), so a per-file count there is not
         a diagnostic but noise: the directory is re-scanned on every interval, the count climbs the
         same way each time, and the operator reads it as a fault. It stays available at DEBUG.
+
+        The callback is only reached while a pass has a backlog to parse, so a restart over an
+        already-indexed directory prints nothing here — that is the case an operator restarts into
+        several times an evening.
         """
         level = log.debug if root.path in self._first_seen else log.info
 

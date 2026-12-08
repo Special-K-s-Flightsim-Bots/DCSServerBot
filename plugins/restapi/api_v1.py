@@ -51,12 +51,18 @@ sanitised through ``core.actions._audit_token``. The legacy surface keeps ``"API
 (``enabled``, ``security``). The legacy surface keeps its own spelling, so one key never governs
 both; a legacy key that happens to spell a v1 row path is reported as a WARNING at mount time.
 
+**A plugin's hand-written routes** are mounted through the ``v1_routers(guard, prefix)`` hook its
+``api.py`` may declare: the factory takes the SAME guard object and the SAME prefix and returns the
+routers it owns, so a bytes route (an image, a file) is authorised, gated by config and removed on
+reload exactly as a row is. The route itself stays in the plugin; this module only calls the hook.
+
 Outcome → status is ``core.action_surface.status_for`` (200/400 from ``success``, else from the
 machine-readable ``code``), and the body is ``body_of`` — the envelope, plus ``code`` when the result
 carries one.
 """
 from __future__ import annotations
 
+import importlib
 import inspect
 import logging
 from contextvars import ContextVar
@@ -67,19 +73,30 @@ from fastapi import APIRouter, HTTPException
 from starlette.requests import Request
 
 from core.action_surface import (ACTION_UNAVAILABLE, READ, Endpoint, Risk, RouteGuard, build_route,
-                                 check_endpoints, discover_endpoints)
+                                 _module_is_absent, check_endpoints, discover_endpoints)
 from core.actions import (TRANSPORT_PLUGIN, ActionContext, _audit_token, action_registry,
                           call_action, discover_actions, kind_of, read_action)
 from services.webservice.api_auth import ApiVerifier, Level, Principal
 from services.webservice.registry import include_router_counted
 
-__all__ = ["PREFIX", "FLOORS", "SLICE_RISKS", "MachineScope", "TransportGuard", "config_key",
-           "audit_actor", "discovered_rows", "install"]
+__all__ = ["PREFIX", "VERSION", "DEFAULT_VERSIONS", "V1_ROUTERS_HOOK", "FLOORS", "SLICE_RISKS",
+           "MachineScope", "TransportGuard", "config_key", "audit_actor", "discovered_rows",
+           "install"]
 
 log = logging.getLogger(__name__)
 
 #: The v1 prefix. Fixed by design: rows are relative to it and the legacy ``prefix:`` never moves it.
 PREFIX = "/api/v1"
+
+#: This module's version, read off :data:`PREFIX` — the surface logs it, so v2 logs as v2.
+VERSION = PREFIX.rsplit("/", 1)[-1]
+
+#: The versions ``versioned.versions`` absent mounts.
+DEFAULT_VERSIONS = ("v1",)
+
+#: The one hook name a plugin's ``api.py`` may define to mount its own v1 routers. It is optional: a
+#: module without it serves its rows and nothing else.
+V1_ROUTERS_HOOK = "v1_routers"
 
 #: The minimum credential each risk class needs on EVERY network (design §7.2). The effective
 #: requirement is ``max(this, the config's requirement for the network)``; a class floor can be
@@ -91,12 +108,14 @@ FLOORS: Mapping[Risk, Level] = {
     Risk.CONFIG: Level.API_KEY,
     Risk.NODE: Level.JWT,
     Risk.SECRET: Level.JWT,
+    Risk.PERSONAL: Level.API_KEY,
 }
 
-#: The risk classes this mount serves: reads, and actions that stop or start a SERVER and its
-#: mission inside this process. Everything above LIFECYCLE — a person's record, a file that outlives
-#: the process, a whole machine, a credential — needs its own contract before it is reachable.
-SLICE_RISKS = frozenset({Risk.READ, Risk.LIFECYCLE})
+#: The risk classes this mount serves: reads, rows carrying a person out, and actions that stop or
+#: start a SERVER and its mission inside this process. Everything above LIFECYCLE — a person's
+#: record, a file that outlives the process, a whole machine, a credential — needs its own contract
+#: before it is reachable.
+SLICE_RISKS = frozenset({Risk.READ, Risk.PERSONAL, Risk.LIFECYCLE})
 
 #: The two refusal sentences of this surface. There is one wording for each so a client can match
 #: on the status and a human on the sentence, and no route invents a third.
@@ -187,17 +206,42 @@ class TransportGuard(RouteGuard):
     # ---------------------------------------------------------------- 1-3: the decision order
 
     def required_level(self, row: Endpoint, network: str) -> Level:
-        """The credential *row* needs on *network*: the class floor, or the config's own demand.
+        """The credential *row* needs on *network*: the class floor, the config, and the row's own.
+
+        Three statements are combined with ``max``:
+
+        * the class floor (:data:`FLOORS`), which configuration cannot lower;
+        * the row's ``min_auth``, which configuration cannot lower either — a ported surface that
+          carries a person's record must not become anonymous by an operator's ``local: none``;
+        * the config's requirement for the network: the row's own ``endpoints.<key>.security``
+          entry when it states one (it outranks the network default for that key), else
+          ``security.default[<network>]``.
 
         ``max`` and not the configured value: ``security.default`` describes the legacy surface's
         convenience (a loopback request may present nothing at all), and reading it as a CEILING
         would let that convenience authorise a write on v1, which is the one thing the floors exist
-        to prevent.
+        to prevent. ``disabled`` short-circuits — it is not a level to compare, it is "not there".
         """
         configured = self.verifier.level_for(path=config_key(row.path), network=network)
         if configured is Level.DISABLED:
             return Level.DISABLED
-        return max(FLOORS[Risk(row.risk)], configured)
+        return max(FLOORS[Risk(row.risk)], configured, self._row_floor(row))
+
+    def _row_floor(self, row: Endpoint) -> Level:
+        """The level *row*'s own ``min_auth`` states, or ``NONE`` when it states none.
+
+        ``check_endpoints`` refuses a word that is not a level, so an unreadable one here means the
+        row reached the mount without validation: it is answered as ``jwt`` (fail closed) and
+        logged, never silently ignored.
+        """
+        if not row.min_auth:
+            return Level.NONE
+        level = Level.from_config(row.min_auth)
+        if level is None or level is Level.DISABLED:
+            self.log.warning("API v1: row %s %s states min_auth %r, which is not a credential "
+                             "level - requiring 'jwt'.", row.method, row.path, row.min_auth)
+            return Level.JWT
+        return level
 
     async def _authorise(self, row: Endpoint, request: Request) -> Principal:
         """Authenticate the request and authorise *row*'s class, or raise the refusal."""
@@ -378,12 +422,126 @@ def _warn_shared_config_keys(verifier: ApiVerifier, rows: Sequence[Endpoint]) ->
                         config_key("/" + relative))
 
 
+def _surface_enabled(plugin: Any) -> bool:
+    """Whether THIS module's version is mounted: ``versioned.enabled`` on and :data:`VERSION` listed.
+
+    The switch is read from the plugin's own ``DEFAULT`` config block, the one the verifier was
+    built from. A module whose version is absent from ``versioned.versions`` answers no even when
+    :func:`install` is called directly, so a caller that skips the registry's loop cannot mount a
+    version the operator did not ask for. A leftover ``api_v1`` block also answers no: the resolver
+    refuses the whole versioned surface for it, and this must not disagree.
+    """
+    getter = getattr(plugin, "get_config", None)
+    config = getter() if callable(getter) else None
+    if not isinstance(config, Mapping):
+        return True
+    if "api_v1" in config:
+        return False
+    block = config.get("versioned")
+    if not isinstance(block, Mapping):
+        return VERSION in DEFAULT_VERSIONS
+    if not bool(block.get("enabled", True)):
+        return False
+    versions = block.get("versions", DEFAULT_VERSIONS)
+    if not isinstance(versions, (list, tuple)):
+        return False
+    return VERSION in versions
+
+
+def _plugin_names(plugin: Any) -> list[str]:
+    """The plugin names this mount asks for a hook — the same list discovery reads rows from."""
+    from core.plugin_manager import PluginManager
+
+    try:
+        return list(PluginManager(plugin.node).plugins)
+    except Exception:  # a plugin double without a node: no hooks, rows only
+        return []
+
+
+def _as_routers(value: Any) -> tuple[Any, ...]:
+    """Normalise a hook's answer: one router, or an iterable of routers."""
+    if value is None:
+        return ()
+    if isinstance(value, (list, tuple)):
+        return tuple(value)
+    return (value,)
+
+
+def _drop_disabled_routes(router: Any, verifier: ApiVerifier) -> Any:
+    """Remove the router's own routes that ``endpoints.v1/<path>`` disables, as the row loop does.
+
+    *router*'s paths carry :data:`PREFIX` already (the hook applied it), so the config key is read
+    off the path with the prefix stripped — the spelling a row's own key uses.
+    """
+    kept: list[Any] = []
+    for route in getattr(router, "routes", ()):
+        path = getattr(route, "path", "")
+        relative = path[len(PREFIX):] if path.startswith(PREFIX) else path
+        if not verifier.policy.endpoint_enabled(config_key(relative)):
+            log.info("API v1: route %s %s is disabled in config ('endpoints.%s') - not mounted.",
+                     "/".join(getattr(route, "methods", ()) or ()), path, config_key(relative))
+            continue
+        kept.append(route)
+    router.routes[:] = kept
+    return router
+
+
+def _mount_plugin_routers(app: Any, plugin: Any, guard: "TransportGuard",
+                          verifier: ApiVerifier) -> list[Any]:
+    """Include every router a plugin module's :data:`V1_ROUTERS_HOOK` returns.
+
+    One module per plugin — ``plugins.<name>.api``, the module discovery reads rows out of. Two
+    cases are ordinary and quiet: a module that is absent (the plugin declares no rows), and a module
+    that declares no hook (it serves its rows and nothing else).
+
+    A module that exists but cannot be imported, or whose hook raises, is a WARNING naming the
+    module — the hand-written routes it owns then answer 404, and the rest of the mount is
+    unaffected. The mount never fails because a plugin's own factory did.
+    """
+    included: list[Any] = []
+    for name in _plugin_names(plugin):
+        module_name = f"plugins.{name}.api"
+        try:
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError as ex:
+            if _module_is_absent(ex, module_name):
+                continue
+            log.warning("API v1: the api module of plugin '%s' (%s) exists but could not be "
+                        "imported - its hand-written v1 routes are NOT mounted and answer 404 "
+                        "under %s.", name, module_name, PREFIX, exc_info=True)
+            continue
+        except Exception:
+            log.warning("API v1: the api module of plugin '%s' (%s) raised while being imported - "
+                        "its hand-written v1 routes are NOT mounted and answer 404 under %s.",
+                        name, module_name, PREFIX, exc_info=True)
+            continue
+        hook = getattr(module, V1_ROUTERS_HOOK, None)
+        if not callable(hook):
+            continue
+        try:
+            routers = _as_routers(hook(guard, prefix=PREFIX))
+        except Exception:
+            log.warning("API v1: '%s' of plugin '%s' (%s) raised - its hand-written v1 routes are "
+                        "NOT mounted and answer 404 under %s.", V1_ROUTERS_HOOK, name, module_name,
+                        PREFIX, exc_info=True)
+            continue
+        for router in routers:
+            router = _drop_disabled_routes(router, verifier)
+            if getattr(router, "routes", None):
+                included.extend(include_router_counted(app, router))
+    return included
+
+
 def install(app: Any, *, plugin: Any, verifier: ApiVerifier,
             rows: Sequence[Endpoint] | None = None) -> list[Any]:
     """Build the v1 router and append it to *app*; return what the include appended.
 
     *rows* defaults to :func:`discovered_rows`; a caller that already holds validated rows (a test,
     a re-mount) passes them to skip a second discovery.
+
+    ``versioned.enabled: false`` is answered with an empty include: the surface is off, and nothing
+    is registered for a reload to remove. A version that ``versioned.versions`` does not list is
+    answered the same way (see :func:`_surface_enabled`).
 
     The rows are validated here whether they were discovered or handed in
     (:func:`_surviving_rows`), and four filters run per row, none of them silent:
@@ -396,9 +554,17 @@ def install(app: Any, *, plugin: Any, verifier: ApiVerifier,
     * the action must be in this process's registry — otherwise the row is still routed, and the
       seam answers ``action_unavailable`` (501) for it.
 
-    An empty router is not included at all: an install with no rows has nothing to serve, and an
+    After the row loop, each plugin module's :data:`V1_ROUTERS_HOOK` is called
+    (:func:`_mount_plugin_routers`) and its routers are included with the SAME guard and prefix; the
+    routes they add land in the returned list, so a reload removes them with the rows.
+
+    An empty mount is not included at all: an install with no route has nothing to serve, and an
     include would only add a wrapper to the route table for a reload to clean up.
     """
+    if not _surface_enabled(plugin):
+        log.info("API %s: not mounted - 'versioned.enabled' is false or this version is not listed "
+                 "in 'versioned.versions' - %s answers nothing.", VERSION, PREFIX)
+        return []
     wanted = tuple(rows) if rows is not None else discovered_rows(plugin)
     guard = TransportGuard(verifier, plugin)
     registry = action_registry()
@@ -419,8 +585,13 @@ def install(app: Any, *, plugin: Any, verifier: ApiVerifier,
         fn = registry.get(row.action)
         build_route(router, row, fn=fn if fn is not None else _placeholder(row),
                     guard=guard, prefix=PREFIX)
-    if not router.routes:
-        log.warning("API v1: no row to mount - %s answers nothing.", PREFIX)
-        return []
-    log.info("API v1: mounted %d row(s) under %s.", len(router.routes), PREFIX)
-    return include_router_counted(app, router)
+    included: list[Any] = []
+    if router.routes:
+        log.info("API v1: mounted %d row(s) under %s.", len(router.routes), PREFIX)
+        included.extend(include_router_counted(app, router))
+    else:
+        log.warning("API v1: no row to mount - %s serves no row.", PREFIX)
+    included.extend(_mount_plugin_routers(app, plugin, guard, verifier))
+    if not included:
+        log.warning("API v1: nothing to mount - %s answers nothing.", PREFIX)
+    return included

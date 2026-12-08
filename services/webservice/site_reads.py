@@ -156,6 +156,7 @@ __all__ = [
     "hours_of_day",
     "leaderboard",
     "pilot_profile",
+    "pilot_statistics",
     "pilot_search",
     "squadrons",
     "squadron_detail",
@@ -1625,6 +1626,157 @@ async def pilot_profile(site: Any, pool: Any, ucid: str) -> dict:
                  + [{"ucid": item.get("ucid"), "name": item.get("name") or ""} for item in linked
                     if str(item.get("ucid")) != wanted],
         **detail,
+    }
+
+
+# --------------------------------------------------------------------------- one pilot, one period
+
+#: The counters :func:`pilot_statistics` answers, in the order its statement selects them.
+_PILOT_STAT_KEYS: tuple[str, ...] = (
+    "playtime", "sessions", "missions",
+    "kills", "kills_pvp", "kills_planes", "kills_helicopters", "kills_ships", "kills_sams",
+    "kills_ground", "deaths", "deaths_pvp", "deaths_planes", "deaths_helicopters",
+    "deaths_ships", "deaths_sams", "deaths_ground", "takeoffs", "landings", "ejections",
+    "crashes", "teamkills",
+)
+
+#: ONE pilot's totals for ONE period: the legacy ``/stats`` reader's column set, expressed through
+#: this module's own definitions — ``playtime`` is :data:`_RAW_PLAY` (a session still open counts up
+#: to now) and ``sessions`` is one ``statistics`` row, the seat a pilot took. ``missions`` is the
+#: distinct missions those sessions were flown in. The UCID is an equality term, so
+#: ``idx_statistics_player_ucid`` answers the statement; the server list is the site's.
+_PILOT_STAT_TOTALS_SQL = f"""
+SELECT COALESCE(SUM({_RAW_PLAY}), 0)::bigint AS playtime,
+       COUNT(*) AS sessions,
+       COUNT(DISTINCT s.mission_id) AS missions,
+       COALESCE(SUM(s.kills), 0) AS kills,
+       COALESCE(SUM(s.pvp), 0) AS kills_pvp,
+       COALESCE(SUM(s.kills_planes), 0) AS kills_planes,
+       COALESCE(SUM(s.kills_helicopters), 0) AS kills_helicopters,
+       COALESCE(SUM(s.kills_ships), 0) AS kills_ships,
+       COALESCE(SUM(s.kills_sams), 0) AS kills_sams,
+       COALESCE(SUM(s.kills_ground), 0) AS kills_ground,
+       COALESCE(SUM(s.deaths), 0) AS deaths,
+       COALESCE(SUM(s.deaths_pvp), 0) AS deaths_pvp,
+       COALESCE(SUM(s.deaths_planes), 0) AS deaths_planes,
+       COALESCE(SUM(s.deaths_helicopters), 0) AS deaths_helicopters,
+       COALESCE(SUM(s.deaths_ships), 0) AS deaths_ships,
+       COALESCE(SUM(s.deaths_sams), 0) AS deaths_sams,
+       COALESCE(SUM(s.deaths_ground), 0) AS deaths_ground,
+       COALESCE(SUM(s.takeoffs), 0) AS takeoffs,
+       COALESCE(SUM(s.landings), 0) AS landings,
+       COALESCE(SUM(s.ejections), 0) AS ejections,
+       COALESCE(SUM(s.crashes), 0) AS crashes,
+       COALESCE(SUM(s.teamkills), 0) AS teamkills
+  FROM statistics s
+  JOIN missions m ON m.id = s.mission_id
+ WHERE s.player_ucid = %(ucid)s
+   AND m.{SERVER_FILTER}
+   AND {{period}}
+"""
+
+#: Whether the pilot has ANY session in the period on the site's servers — the flag that tells an
+#: empty answer from a figure of zero.
+_PILOT_STAT_PRESENT_SQL = f"""
+SELECT EXISTS (
+    SELECT 1
+      FROM statistics s
+      JOIN missions m ON m.id = s.mission_id
+     WHERE s.player_ucid = %(ucid)s
+       AND m.{SERVER_FILTER}
+       AND {{period}}
+) AS present
+"""
+
+#: The pilot's rows per AIRFRAME: playtime and session count as the profile page states them, plus
+#: the kills and deaths the airframe was flown for. Ranked on playtime, ties broken by the slot.
+_PILOT_STAT_AIRCRAFT_SQL = f"""
+SELECT s.slot AS aircraft,
+       COALESCE(SUM({_RAW_PLAY}), 0)::bigint AS playtime,
+       COUNT(*) AS sessions,
+       COALESCE(SUM(s.kills), 0) AS kills,
+       COALESCE(SUM(s.deaths), 0) AS deaths
+  FROM statistics s
+  JOIN missions m ON m.id = s.mission_id
+ WHERE s.player_ucid = %(ucid)s
+   AND m.{SERVER_FILTER}
+   AND {{period}}
+ GROUP BY 1
+ ORDER BY 2 DESC NULLS LAST, 1
+"""
+
+#: The pilot's rows per SERVER, same shape, ranked on playtime.
+_PILOT_STAT_SERVER_SQL = f"""
+SELECT m.server_name AS server_name,
+       COALESCE(SUM({_RAW_PLAY}), 0)::bigint AS playtime,
+       COUNT(*) AS sessions,
+       COALESCE(SUM(s.kills), 0) AS kills,
+       COALESCE(SUM(s.deaths), 0) AS deaths
+  FROM statistics s
+  JOIN missions m ON m.id = s.mission_id
+ WHERE s.player_ucid = %(ucid)s
+   AND m.{SERVER_FILTER}
+   AND {{period}}
+ GROUP BY 1
+ ORDER BY 2 DESC NULLS LAST, 1
+"""
+
+
+async def pilot_statistics(site: Any, pool: Any, ucid: Any = "", period: Any = "all") -> dict:
+    """ONE pilot's numbers for ONE period over the site's servers: totals, per airframe, per server.
+
+    This is the LEGACY ``/stats`` reading, scoped and periodised the way the site's other reads are:
+    one UCID (never the other UCIDs of the same Discord link — a link is a search key, not a
+    quantity), the site's servers, and the bot's own period vocabulary
+    (:func:`_period_clause`), so ``period`` means here what it means everywhere else. ``found`` is
+    False when the pilot has no session in the period on the site's servers, and the totals are
+    then zeros rather than absent keys.
+
+    ``totals`` carries ``playtime`` (seconds), ``sessions`` (one ``statistics`` row each),
+    ``missions`` (distinct missions flown), every kill counter of the legacy read with its
+    ``kills_pvp`` figure and the ``kills_pve`` split derived from them, every death counter,
+    ``takeoffs``, ``landings``, ``ejections``, ``crashes`` and ``teamkills``. ``kd_ratio`` and
+    ``pvp_kd_ratio`` are :func:`_kd` — the site's one K/D rule, which answers ``None`` for a pilot
+    with neither a kill nor a death rather than a zero nobody measured. ``per_aircraft`` and
+    ``per_server`` carry playtime, sessions, kills and deaths, and their own K/D by the same rule.
+
+    An EMPTY ``ucid`` answers the zeroed shape with ``found`` False and runs the statements anyway:
+    the read has one code path, and a caller that names nobody is answered by it rather than by a
+    branch beside it.
+    """
+    wanted = str(ucid or "").strip()
+    clause, resolved = _period_clause(period)
+    params = _params(site, ucid=wanted)
+    async with pool.connection() as conn:
+        present = await _fetch_one(conn, _PILOT_STAT_PRESENT_SQL.format(period=clause), params)
+        totals = await _fetch_one(conn, _PILOT_STAT_TOTALS_SQL.format(period=clause), params)
+        aircraft = await _fetch_all(conn, _PILOT_STAT_AIRCRAFT_SQL.format(period=clause), params)
+        servers = await _fetch_all(conn, _PILOT_STAT_SERVER_SQL.format(period=clause), params)
+    figures: dict[str, Any] = {key: _number(totals.get(key)) for key in _PILOT_STAT_KEYS}
+    # the PvE split is the ONE figure the legacy reader states as a total only: its kills are
+    # everything the pilot scored, its ``kills_pvp`` the player kills among them.
+    figures["kills_pve"] = figures["kills"] - figures["kills_pvp"]
+    figures["kd_ratio"] = _kd(figures["kills"], figures["deaths"])
+    figures["pvp_kd_ratio"] = _kd(figures["kills_pvp"], figures["deaths_pvp"])
+    return {
+        "ucid": wanted,
+        "period": resolved,
+        "found": bool(present.get("present")),
+        "totals": figures,
+        "per_aircraft": [
+            {"aircraft": row.get("aircraft") or "",
+             "playtime": _number(row.get("playtime")),
+             "sessions": _number(row.get("sessions")),
+             "kills": _number(row.get("kills")),
+             "deaths": _number(row.get("deaths")),
+             "kd_ratio": _kd(row.get("kills"), row.get("deaths"))} for row in aircraft],
+        "per_server": [
+            {"server_name": row.get("server_name") or "",
+             "playtime": _number(row.get("playtime")),
+             "sessions": _number(row.get("sessions")),
+             "kills": _number(row.get("kills")),
+             "deaths": _number(row.get("deaths")),
+             "kd_ratio": _kd(row.get("kills"), row.get("deaths"))} for row in servers],
     }
 
 

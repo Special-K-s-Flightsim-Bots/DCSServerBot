@@ -21,6 +21,7 @@ from core.action_results import ActionResult, MissionControlResult, ServerContro
 from core.action_surface import (
     ACTION_FAILED,
     ACTION_UNAVAILABLE,
+    NOT_FOUND,
     READ,
     TARGET_BUSY,
     WRITE,
@@ -182,10 +183,36 @@ def test_v7_an_unknown_risk_class_is_refused():
 
 
 def test_v7_a_secret_row_never_reaches_an_agent():
-    secret = Endpoint("POST", "/servers/{server_name}/secret", "start_server", Risk.SECRET,
+    """The class supplies ``mcp=False``; a row that claims otherwise is refused."""
+    silent = Endpoint("POST", "/servers/{server_name}/secret", "start_server", Risk.SECRET,
                       owner="mission")
-    assert codes([secret]) == ["V7"]
-    assert secret not in validate([GOOD_WRITE, secret])
+    assert silent.mcp is False, "the SECRET class answers mcp=False for a row that states nothing"
+    assert codes([silent]) == []
+
+    agentic = Endpoint("POST", "/servers/{server_name}/secret", "start_server", Risk.SECRET,
+                       mcp=True, owner="mission")
+    assert codes([agentic]) == ["V7"]
+    assert agentic not in validate([GOOD_WRITE, agentic])
+
+
+def test_v7_a_personal_row_never_reaches_an_agent():
+    """Handing names and UCIDs to an agent is a policy nobody has taken; the class states it once."""
+    silent = Endpoint("GET", "/stats", "list_servers", Risk.PERSONAL, owner="userstats")
+    assert silent.mcp is False, "the PERSONAL class answers mcp=False for a row that states nothing"
+    assert codes([silent]) == []
+
+    agentic = Endpoint("GET", "/stats", "list_servers", Risk.PERSONAL, mcp=True, owner="userstats")
+    problems = check_endpoints([agentic], registry=REGISTRY, kind_of=kind_of)
+    assert [problem.code for problem in problems] == ["V7"]
+    assert "PERSONAL" in problems[0].message
+    assert "mcp=False" in problems[0].message
+    assert validate([agentic]) == ()
+
+
+def test_the_risk_classes_count_seven():
+    assert Risk.PERSONAL.value == "personal"
+    assert [member.value for member in Risk] == [
+        "read", "lifecycle", "moderation", "config", "node", "secret", "personal"]
 
 
 def test_v2_a_read_row_never_names_a_write_action():
@@ -193,6 +220,24 @@ def test_v2_a_read_row_never_names_a_write_action():
                            owner="mission")
     assert codes([GOOD_READ, mislabelled]) == ["V2"]
     assert validate([GOOD_READ, mislabelled]) == (GOOD_READ,)
+
+
+def test_v2_a_personal_row_never_names_a_write_action():
+    """Both directions, each with its own sentence: a PERSONAL row carries a person OUT."""
+    mislabelled = Endpoint("POST", "/stats/ghost", "start_server", Risk.PERSONAL,
+                           owner="userstats")
+    problems = check_endpoints([GOOD_WRITE, mislabelled], registry=REGISTRY, kind_of=kind_of)
+    assert [problem.code for problem in problems] == ["V2"]
+    assert "PERSONAL" in problems[0].message
+    assert "'start_server'" in problems[0].message
+    assert validate([GOOD_WRITE, mislabelled]) == (GOOD_WRITE,)
+
+
+def test_v2_a_personal_row_over_a_read_action_survives():
+    """The read side accepts READ and PERSONAL alike: that is the whole point of the class."""
+    personal = Endpoint("GET", "/stats", "list_servers", Risk.PERSONAL, owner="userstats")
+    assert codes([personal]) == []
+    assert validate([personal]) == (personal,)
 
 
 def test_v2_a_write_row_never_names_a_read_action():
@@ -268,6 +313,39 @@ def test_v11_a_response_class_must_be_an_action_result():
     assert "V11" in codes([wrong_declared])
 
 
+def test_v12_a_min_auth_must_name_a_credential_level():
+    """A stated floor is one of the three credential words, or the row is refused."""
+    accepted = Endpoint("GET", "/servers", "list_servers", Risk.READ, min_auth="api_key",
+                        owner="mission")
+    assert codes([accepted]) == []
+
+    for word in ("api-key", "key", "disabled", "API_KEY", "None"):
+        refused = Endpoint("GET", "/servers", "list_servers", Risk.READ, min_auth=word,
+                           owner="mission")
+        assert codes([refused]) == ["V12"], word
+
+
+def test_v12_a_row_that_states_no_min_auth_carries_no_floor():
+    assert Endpoint("GET", "/servers", "list_servers", Risk.READ).min_auth == ""
+    assert codes([GOOD_LIST]) == []
+    assert validate([GOOD_LIST]) == (GOOD_LIST,)
+
+
+def test_v12_validation_drops_the_row_that_states_an_unknown_floor():
+    import dataclasses
+
+    broken = dataclasses.replace(GOOD_READ, min_auth="api_key ")
+    assert validate([broken, GOOD_LIST]) == (GOOD_LIST,)
+
+
+def test_the_min_auth_vocabulary_is_the_three_credential_levels():
+    """``disabled`` is absent on purpose: it hides a row instead of naming a credential."""
+    from core.action_surface import AUTH_LEVELS
+    from services.webservice.api_auth import Level
+
+    assert AUTH_LEVELS == tuple(level.wire for level in Level if level is not Level.DISABLED)
+
+
 def test_v9_a_row_must_not_decorate_an_action():
     async def stub() -> None:
         """A declaration stub carrying a real action's name."""
@@ -306,6 +384,26 @@ def test_the_decorator_appends_one_row_and_returns_the_stub():
                                Risk.LIFECYCLE, summary="Start a stopped DCS server.",
                                tags=("lifecycle",), owner="")
     assert callable(_start), "the stub is returned unchanged, never replaced by the row"
+
+
+def test_the_decorator_carries_a_declared_min_auth_into_the_row():
+    """``min_auth=`` on the decorator states the same floor the explicit ``Endpoint(...)`` states."""
+    @api_v1.get("/servers", action="list_servers", risk=Risk.READ, min_auth="api_key")
+    async def _list() -> None:
+        """List the servers of the fleet."""
+
+    rows = endpoint_rows()
+    assert len(rows) == 1
+    assert rows[0].min_auth == "api_key"
+    assert rows[0].mcp is True, "every other default is untouched"
+
+
+def test_the_decorator_without_a_min_auth_states_no_floor():
+    @api_v1.get("/servers", action="list_servers", risk=Risk.READ)
+    async def _list() -> None:
+        """List the servers of the fleet."""
+
+    assert endpoint_rows()[0].min_auth == ""
 
 
 def test_the_four_verbs_bind_the_method():
@@ -530,8 +628,70 @@ def test_an_unknown_target_is_a_404_before_the_action_runs():
     client = TestClient(_app([GOOD_WRITE], guard))
     response = client.post("/api/v1/servers/ghost/start")
     assert response.status_code == 404
-    assert response.json() == {"status": "error", "message": "Server 'ghost' not found."}
+    assert response.json() == {"status": "error", "message": "Server 'ghost' not found.",
+                               "code": "not_found"}
     assert guard.calls == [], "no action runs against a name nothing answers to"
+
+
+def test_an_absent_server_name_filter_lets_a_fleet_read_run():
+    """A query ``server_name`` default of ``""`` means "no narrowing", never a target to resolve.
+
+    FastAPI passes every declared parameter, so a fleet-scope GET row receives ``server_name=""``
+    on every request. Resolving that empty value would answer NOT_FOUND and swallow the row before
+    its action runs.
+    """
+    from fastapi import APIRouter, FastAPI
+    from fastapi.testclient import TestClient
+
+    async def fleet_read(server_name: str = "") -> ActionResult:
+        """Read the whole fleet.
+
+        Args:
+            server_name: narrow the read to one server.
+        """
+        return ActionResult(success=True, message="", data={"server_name": server_name})
+
+    row = Endpoint("GET", "/stats", "fleet_read", Risk.READ, owner="userstats")
+    ctx = FakeContext(found=False)
+    guard = FakeGuard(ctx, ActionResult(success=True, message="", data={"server_name": ""}))
+    router = APIRouter()
+    build_route(router, row, fn=fleet_read, guard=guard, prefix="/api/v1")
+    app = FastAPI()
+    app.include_router(router)
+
+    response = TestClient(app).get("/api/v1/stats")
+    assert response.status_code == 200, response.text
+    assert guard.calls == [{"server_name": ""}], "the action runs over the whole fleet"
+    assert ctx.looked_up == [], "an empty filter is not a target to resolve"
+
+
+def test_a_non_empty_server_name_filter_still_404s_before_the_action_runs():
+    """A named target keeps the pre-resolution: unknown is a 404 and no action runs."""
+    from fastapi import APIRouter, FastAPI
+    from fastapi.testclient import TestClient
+
+    async def fleet_read(server_name: str = "") -> ActionResult:
+        """Read the whole fleet.
+
+        Args:
+            server_name: narrow the read to one server.
+        """
+        return ActionResult(success=True, message="", data={"server_name": server_name})
+
+    row = Endpoint("GET", "/stats", "fleet_read", Risk.READ, owner="userstats")
+    ctx = FakeContext(found=False)
+    guard = FakeGuard(ctx, ActionResult(success=True))
+    router = APIRouter()
+    build_route(router, row, fn=fleet_read, guard=guard, prefix="/api/v1")
+    app = FastAPI()
+    app.include_router(router)
+
+    response = TestClient(app).get("/api/v1/stats?server_name=ghost")
+    assert response.status_code == 404
+    assert response.json() == {"status": "error", "message": "Server 'ghost' not found.",
+                               "code": "not_found"}
+    assert guard.calls == [], "no action runs against a name nothing answers to"
+    assert ctx.looked_up == ["ghost"]
 
 
 # ── the rendered body: one envelope, `code` only when the result carries one ──
@@ -574,6 +734,14 @@ def test_action_failed_is_a_500_carrying_the_code():
                                "code": ACTION_FAILED}
 
 
+def test_not_found_is_a_404_carrying_the_code():
+    response = _post(ActionResult(success=False, message="No such log file.", code=NOT_FOUND))
+    assert response.status_code == 404
+    assert response.json() == {"status": "error", "message": "No such log file.",
+                               "code": NOT_FOUND}
+    assert "Retry-After" not in response.headers
+
+
 def test_a_domain_refusal_is_a_400_without_a_code_key():
     response = _post(ServerControlResult(success=False, message="Not stopped."))
     assert response.status_code == 400
@@ -587,7 +755,8 @@ def test_every_status_class_speaks_the_same_envelope_shape():
                              (ServerControlResult(success=False, message="no"), 400),
                              (ActionResult(success=False, code=TARGET_BUSY), 409),
                              (ActionResult(success=False, code=ACTION_UNAVAILABLE), 501),
-                             (ActionResult(success=False, code=ACTION_FAILED), 500)):
+                             (ActionResult(success=False, code=ACTION_FAILED), 500),
+                             (ActionResult(success=False, code=NOT_FOUND), 404)):
         response = _post(result)
         body = response.json()
         assert response.status_code == expected
@@ -612,6 +781,7 @@ def test_status_for_reads_the_code_and_not_the_sentence():
                                                                        {"Retry-After": "2"})
     assert status_for(ActionResult(success=False, code=ACTION_UNAVAILABLE)) == (501, {})
     assert status_for(ActionResult(success=False, code=ACTION_FAILED)) == (500, {})
+    assert status_for(ActionResult(success=False, code=NOT_FOUND)) == (404, {})
 
 
 def test_the_outcome_codes_are_the_ones_action_results_declares():
@@ -622,9 +792,11 @@ def test_the_outcome_codes_are_the_ones_action_results_declares():
     assert action_surface.ACTION_UNAVAILABLE == action_results.ACTION_UNAVAILABLE
     assert action_surface.TARGET_BUSY == action_results.TARGET_BUSY
     assert action_surface.ACTION_FAILED == action_results.ACTION_FAILED
+    assert action_surface.NOT_FOUND == action_results.NOT_FOUND
     assert action_results.ACTION_UNAVAILABLE == "action_unavailable"
     assert action_results.TARGET_BUSY == "target_busy"
     assert action_results.ACTION_FAILED == "action_failed"
+    assert action_results.NOT_FOUND == "not_found"
 
 
 def test_the_route_name_and_the_tag_are_pinned():

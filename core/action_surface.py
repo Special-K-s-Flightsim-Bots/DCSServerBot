@@ -7,7 +7,7 @@ never describe one action differently.
 
 What lives here, in order:
 
-* :class:`Risk` — the six classes, each answering "what does a mistake cost";
+* :class:`Risk` — the seven classes, each answering "what does a mistake cost";
 * :class:`Endpoint` — the row;
 * the registry and its two spellings (:func:`register_endpoint` for a tuple of rows,
   :func:`endpoint` / ``@api_v1.get`` for the decorator form);
@@ -46,6 +46,12 @@ METHODS = ("GET", "POST", "PUT", "DELETE")
 #: The parameter name every action takes as its context. It is never part of a wire shape.
 CTX = "ctx"
 
+#: The credential words an ``Endpoint.min_auth`` may name. ``disabled`` is NOT one: it hides a row
+#: (``enabled: false``) instead of naming a credential, so a row that states it as a minimum states
+#: a contradiction. The vocabulary is spelled here because this module must import without the web
+#: stack — ``services.webservice.api_auth.Level`` is the same three words plus ``disabled``.
+AUTH_LEVELS = ("none", "api_key", "jwt")
+
 #: What follows a path segment in a row's ``path``, e.g. ``/servers/{server_name}``.
 OPEN_BRACE, CLOSE_BRACE = "{", "}"
 
@@ -59,6 +65,7 @@ class Risk(str, Enum):
     CONFIG     writes a file that outlives the process.
     NODE       takes a whole machine, and every server on it, out of service.
     SECRET     carries or writes a credential; a leak cannot be rolled back.
+    PERSONAL   carries a person's identity or contact detail; a leak cannot be recalled.
     """
 
     READ = "read"
@@ -67,6 +74,29 @@ class Risk(str, Enum):
     CONFIG = "config"
     NODE = "node"
     SECRET = "secret"
+    PERSONAL = "personal"
+
+
+#: The classes that name a READ action. PERSONAL carries a person OUT of the process and so can
+#: only ever sit on a read: a write that acts on a person is MODERATION.
+READ_CLASSES = (Risk.READ, Risk.PERSONAL)
+
+#: The classes whose payload must never reach an agent — one carries a credential, the other a
+#: person. A row of either class states no ``mcp``: the class answers, and a row that claims
+#: otherwise is refused (V7).
+AGENT_EXCLUDED = (Risk.SECRET, Risk.PERSONAL)
+
+
+def _default_mcp(risk: Any) -> bool:
+    """Whether a row of *risk* reaches an agent when the row itself states no ``mcp``.
+
+    An unreadable class answers ``True``: V7 reports it, and this default must not decide a question
+    the class cannot answer.
+    """
+    try:
+        return Risk(risk) not in AGENT_EXCLUDED
+    except (TypeError, ValueError):
+        return True
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +112,13 @@ class Endpoint:
     checkable rather than conventional.
 
     ``response`` is the row's own envelope class; ``None`` means the action's return annotation.
+
+    ``mcp`` states whether the row becomes an agent tool. ``None`` means the row states nothing and
+    the CLASS decides (:data:`AGENT_EXCLUDED` answers ``False``); the attribute is a plain ``bool``
+    after construction, so a consumer never re-derives the rule.
+
+    ``min_auth`` is the minimum credential this row needs on every network — a floor configuration
+    cannot lower. It is empty for a row that states none, and otherwise one of ``AUTH_LEVELS``.
     """
 
     method: str
@@ -90,14 +127,17 @@ class Endpoint:
     risk: Risk
     summary: str = ""
     tags: tuple[str, ...] = ()
-    mcp: bool = True
+    mcp: bool | None = None
     response: Any = None
+    min_auth: str = ""
     owner: str = field(default="", compare=False)
 
     def __post_init__(self) -> None:
         if self.method not in METHODS:
             raise ValueError(
                 f"endpoint {self.path!r}: method must be one of {METHODS}, not {self.method!r}")
+        if self.mcp is None:
+            object.__setattr__(self, "mcp", _default_mcp(self.risk))
 
     def __str__(self) -> str:
         return f"{self.method} {self.path} -> {self.action} [{self.risk}]"
@@ -107,7 +147,7 @@ class Endpoint:
 class Problem:
     """One refusal of one row: the invariant code, the row's position, and the sentence.
 
-    ``V1``-``V11`` are the statically provable invariants; ``index`` is the row's position in the
+    ``V1``-``V12`` are the statically provable invariants; ``index`` is the row's position in the
     list that was checked, which is what :func:`validate_endpoints` drops on.
     """
 
@@ -158,8 +198,8 @@ F = TypeVar("F", bound=Callable[..., Any])
 
 
 def endpoint(method: str, path: str, *, action: str, risk: Risk, summary: str = "",
-             tags: Sequence[str] = (), mcp: bool = True,
-             response: Any = None) -> Callable[[F], F]:
+             tags: Sequence[str] = (), mcp: bool | None = None,
+             response: Any = None, min_auth: str = "") -> Callable[[F], F]:
     """The decorator form of a row — sugar over :func:`register_endpoint`.
 
         @endpoint("POST", "/servers/{server_name}/stop", action="stop_server", risk=Risk.LIFECYCLE)
@@ -169,12 +209,15 @@ def endpoint(method: str, path: str, *, action: str, risk: Risk, summary: str = 
     The decorated callable is a DECLARATION STUB and is returned unchanged: it is never called, and
     giving it the name of a registered action is refused by the validator (V9). ``summary`` defaults
     to the stub's docstring first line — the sentence the route and the tool both show.
+    ``min_auth`` is the row's credential floor, carried into the row exactly as the explicit
+    ``Endpoint(...)`` form carries it, and ``mcp`` is left unstated unless the caller states it, so
+    the CLASS decides whether the row becomes an agent tool.
     """
     def decorate(fn: F) -> F:
         register_endpoint(
             Endpoint(method, path, action, risk,
                      summary=summary or _first_line(inspect.getdoc(fn)),
-                     tags=tuple(tags), mcp=mcp, response=response),
+                     tags=tuple(tags), mcp=mcp, response=response, min_auth=min_auth),
             stub=getattr(fn, "__qualname__", ""),
         )
         return fn
@@ -343,7 +386,7 @@ def _row_problems(row: Endpoint, index: int, registry: Mapping[str, Callable],
     if not row.owner:
         problems.append(problem("V10", "the row has no owner; rows are stamped by discovery"))
 
-    # V7 — a risk class is present and valid, and SECRET never reaches an agent.
+    # V7 — a risk class is present and valid, and SECRET and PERSONAL never reach an agent.
     risk: Risk | None
     try:
         risk = Risk(row.risk)
@@ -351,14 +394,19 @@ def _row_problems(row: Endpoint, index: int, registry: Mapping[str, Callable],
         risk = None
         problems.append(problem("V7", f"the risk class {row.risk!r} is not one of "
                                       f"{[member.value for member in Risk]}"))
-    if risk is not None and risk is Risk.SECRET and row.mcp:
-        problems.append(problem("V7", "a SECRET row must declare mcp=False"))
+    if risk is not None and risk in AGENT_EXCLUDED and row.mcp:
+        problems.append(problem("V7", f"a {risk.value.upper()} row must declare mcp=False"))
 
     # V11 — the response model is an ActionResult subclass.
     response = row.response if row.response is not None else None
     if response is not None and not _is_action_result(response):
         problems.append(problem("V11", f"the declared response {response!r} is not an "
                                        "ActionResult subclass"))
+
+    # V12 — a stated minimum credential is one a caller can present.
+    if row.min_auth and row.min_auth not in AUTH_LEVELS:
+        problems.append(problem("V12", f"min_auth {row.min_auth!r} is not one of "
+                                       f"{list(AUTH_LEVELS)}; leave it empty to state no floor"))
 
     fn = registry.get(row.action)
     if fn is None:
@@ -374,11 +422,14 @@ def _row_problems(row: Endpoint, index: int, registry: Mapping[str, Callable],
         problems.append(problem("V9", f"the declaration stub {stub!r} is a registered action; "
                                       "a row must not decorate an action"))
 
-    # V2 — the row's class agrees with the action's own kind, in BOTH directions.
+    # V2 — the row's class agrees with the action's own kind, in BOTH directions. READ and PERSONAL
+    # both name a read action (a PERSONAL row carries a person out, so it can never be a write), and
+    # every other class names a write.
     kind = kind_of(row.action)
-    if risk is Risk.READ and kind != READ:
-        problems.append(problem("V2", f"a READ row names the {kind} action '{row.action}'"))
-    elif risk is not None and risk is not Risk.READ and kind == READ:
+    if risk is not None and risk in READ_CLASSES and kind != READ:
+        problems.append(problem("V2", f"a {risk.value.upper()} row names the {kind} action "
+                                      f"'{row.action}'"))
+    elif risk is not None and risk not in READ_CLASSES and kind == READ:
         problems.append(problem("V2", f"a {risk.value} row names the {kind} action '{row.action}'"))
 
     signature = _signature_of(fn)
@@ -423,7 +474,7 @@ def check_endpoints(rows: Sequence[Endpoint], *, registry: Mapping[str, Callable
                     kind_of: Callable[[str], str] | None = None) -> list[Problem]:
     """Every invariant violation in *rows*, as a list of :class:`Problem`. Pure: no framework import.
 
-    The per-row proofs are V1-V4 and V7-V11; the two cross-row proofs are V5 (no two rows share
+    The per-row proofs are V1-V4 and V7-V12; the two cross-row proofs are V5 (no two rows share
     ``(method, path)``, whoever owns them) and V6 (no two rows share a TOOL name, since MCP has one
     namespace). For both, the row that keeps the key is the FIRST one in the list and the later row
     is the offending one — the order in which FastAPI matches, so the verdict and the behaviour
@@ -578,12 +629,14 @@ def _outcome_code(name: str, fallback: str) -> str:
 ACTION_UNAVAILABLE = _outcome_code("ACTION_UNAVAILABLE", "action_unavailable")
 TARGET_BUSY = _outcome_code("TARGET_BUSY", "target_busy")
 ACTION_FAILED = _outcome_code("ACTION_FAILED", "action_failed")
+NOT_FOUND = _outcome_code("NOT_FOUND", "not_found")
 
 #: The status a result's outcome maps to, and the headers that go with it.
 _STATUS_FOR_CODE: dict[str, tuple[int, dict[str, str]]] = {
     ACTION_UNAVAILABLE: (501, {}),
     TARGET_BUSY: (409, {"Retry-After": "2"}),
     ACTION_FAILED: (500, {}),
+    NOT_FOUND: (404, {}),
 }
 
 
@@ -592,7 +645,7 @@ def status_for(result: ActionResult) -> tuple[int, dict[str, str]]:
 
     The mapping keys on the MACHINE-readable ``code`` and never on the message: a domain refusal is
     a 400, an absent action a 501, an in-flight target a 409 (with the retry hint the guard's own
-    sentence gives), and a raised action a 500.
+    sentence gives), the thing the action names absent a 404, and a raised action a 500.
     """
     code = getattr(result, "code", "") or ""
     if code in _STATUS_FOR_CODE:
@@ -713,9 +766,10 @@ def build_route(router: Any, row: Endpoint, *, fn: Callable, guard: RouteGuard,
     body field, by name and type — and never a catch-all. Its stable name (``v1_<action>``) pins the
     generated body-model name and the OpenAPI operation id.
 
-    Per request, in this order: build the context, resolve a ``server_name`` path segment BEFORE
-    dispatch (an unknown target is a 404 with the resolver's own sentence, so no action runs against
-    a name nothing answers to), dispatch, then map the result to a status and render
+    Per request, in this order: build the context, resolve a non-empty ``server_name`` target BEFORE
+    dispatch (an absent or empty value means "no narrowing"; an unknown named target is a 404 carrying
+    ``code=not_found`` and the resolver's own sentence, so no action runs against a name nothing
+    answers to), dispatch, then map the result to a status and render
     :func:`body_of` — the envelope plus ``code`` when the result carries one. The handler answers a
     ``JSONResponse`` for every outcome, so the declared envelope model documents the schema and the
     keys on the wire come from :func:`body_of` alone.
@@ -725,11 +779,11 @@ def build_route(router: Any, row: Endpoint, *, fn: Callable, guard: RouteGuard,
 
     async def handler(**kwargs: Any) -> Any:
         ctx = guard.context(row, kwargs)
-        if "server_name" in kwargs:
+        if kwargs.get("server_name"):
             resolution = await ctx.resolve_scoped_server(kwargs["server_name"])
             if not resolution.is_found:
-                return JSONResponse(status_code=404,
-                                    content={"status": "error", "message": resolution.message})
+                return JSONResponse(status_code=404, content={
+                    "status": "error", "message": resolution.message, "code": NOT_FOUND})
         result = await guard.dispatch(row, ctx, dict(kwargs))
         status, headers = status_for(result)
         return JSONResponse(status_code=status, content=body_of(result), headers=headers or None)

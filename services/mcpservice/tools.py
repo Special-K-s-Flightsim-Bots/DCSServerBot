@@ -23,8 +23,8 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from core.action_results import ActionResult
-from core.action_surface import Risk, ToolSpec, tool_spec_for
-from core.actions import ActionContext, call_action, read_action
+from core.action_surface import READ, ToolSpec, tool_spec_for
+from core.actions import ActionContext, call_action, kind_of, read_action
 
 from .server import McpPrincipal, current_principal
 
@@ -69,11 +69,13 @@ def _wrap(spec: ToolSpec, fn: Callable, *, service: Any) -> Callable:
     """One tool handler for *spec*, dispatching to *fn* through the action seam.
 
     Reads go through ``read_action`` (no in-flight guard, no audit burden) and everything else
-    through ``call_action`` (guard, typed refusals, the missing-audit warning). A refusal becomes an
+    through ``call_action`` (guard, typed refusals, the missing-audit warning). The seam is chosen
+    by the ACTION's own kind (``kind_of``), never by the row's risk claim — the row's class says
+    what a leak costs, the action's kind says what the call does. A refusal becomes an
     ``isError`` tool answer carrying the action's own sentence — the model reads one sentence on both
     transports.
     """
-    is_read = spec.risk is Risk.READ
+    is_read = kind_of(spec.name) == READ
     dispatch = read_action if is_read else call_action
 
     async def call(**params: Any) -> dict[str, Any]:

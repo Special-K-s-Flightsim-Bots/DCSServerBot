@@ -364,6 +364,27 @@ async def test_the_download_returns_the_bytes_under_the_logical_filename(config_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("stored", ['Odd"Name.miz', "Odd\nName.miz", "Übung.miz"],
+                         ids=["quote", "newline", "non-ascii"])
+async def test_a_hostile_mission_name_still_answers_a_legal_header(config_dir, clean_registry,
+                                                                  stored):
+    """A mission file's own name is not header material: the header stays legal and readable."""
+    path = os.path.join(BASE_DIR, stored)
+    server = MissionServer(SERVER_A, ["Host A"], files=[(path, path)])
+    cluster = Cluster([server], nodes={}, instances=[instance("Host-A-Instance", server)])
+    app = build(config_dir, cluster, plugins=("mission",))
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        reply = await http.get(f"/fleet/{SERVER_A}/missions/download", params={"mission": 1})
+
+    assert reply.status_code == 200, reply.text
+    header = reply.headers["content-disposition"]
+    assert "\r" not in header and "\n" not in header, repr(header)
+    assert header.count('"') == 2, f"a bare quote reached the header: {header!r}"
+    assert "filename*=UTF-8''" in header, header
+
+
+@pytest.mark.asyncio
 async def test_the_download_accepts_an_index_or_a_name(config_dir, clean_registry):
     """Both an index and the logical name resolve to the same mission — a NAME is fine, a PATH is not."""
     app = build(config_dir, fleet(), plugins=("mission",))

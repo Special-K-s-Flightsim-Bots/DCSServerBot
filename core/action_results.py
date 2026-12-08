@@ -14,7 +14,7 @@ Transports wrap these into their response format:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypedDict
 
 
 @dataclass
@@ -49,6 +49,8 @@ ACTION_UNAVAILABLE = "action_unavailable"
 TARGET_BUSY = "target_busy"
 #: the action raised — a bug, not a refusal
 ACTION_FAILED = "action_failed"
+#: the thing the action names does not exist — a file, a player, a recording
+NOT_FOUND = "not_found"
 
 
 @dataclass
@@ -70,11 +72,34 @@ class MissionLoadResult(ActionResult):
     mission_name: str = ""
 
 
+class MissionEntry(TypedDict, total=False):
+    """One entry of :attr:`MissionListResult.missions` — the keys the actions write, and only those.
+
+    Every key is optional because the list carries three shapes: a scanned file
+    (``name``/``path``/``installed``), a configured rotation row
+    (``index``/``name``/``path``/``copy``/``current``/``active``/``resolved``) and the add picker's
+    file (``name``/``path``). Declaring them is what keeps a future field — a player-carrying one in
+    particular — from being added to a READ payload without stating it here.
+    """
+    index: int
+    name: str
+    path: str
+    installed: bool
+    copy: str
+    current: bool
+    active: bool
+    resolved: bool
+
+
 @dataclass
 class MissionListResult(ActionResult):
-    """Result for mission list queries."""
+    """Result for mission list queries.
+
+    ``missions`` is a typed entry list; the configured-mission reads that answer the server's own
+    ``missionList`` also put a plain path string per entry, which is why a ``str`` is admitted.
+    """
     server_name: str = ""
-    missions: list[dict[str, Any]] = field(default_factory=list)
+    missions: list[MissionEntry | str] = field(default_factory=list)
 
 
 @dataclass
