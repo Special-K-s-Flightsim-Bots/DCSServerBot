@@ -76,7 +76,7 @@ from core.action_surface import (ACTION_UNAVAILABLE, READ, Endpoint, Risk, Route
                                  _module_is_absent, check_endpoints, discover_endpoints)
 from core.actions import (TRANSPORT_PLUGIN, ActionContext, _audit_token, action_registry,
                           call_action, discover_actions, kind_of, read_action)
-from services.webservice.api_auth import ApiVerifier, Level, Principal
+from services.webservice.api_auth import SECURITY_SCHEMES, ApiVerifier, Level, Principal
 from services.webservice.registry import include_router_counted
 
 __all__ = ["PREFIX", "VERSION", "DEFAULT_VERSIONS", "V1_ROUTERS_HOOK", "FLOORS", "SLICE_RISKS",
@@ -585,7 +585,7 @@ def install(app: Any, *, plugin: Any, verifier: ApiVerifier,
             continue
         fn = registry.get(row.action)
         build_route(router, row, fn=fn if fn is not None else _placeholder(row),
-                    guard=guard, prefix=PREFIX)
+                    guard=guard, prefix=PREFIX, dependencies=SECURITY_SCHEMES)
     included: list[Any] = []
     if router.routes:
         log.info("API v1: mounted %d row(s) under %s.", len(router.routes), PREFIX)

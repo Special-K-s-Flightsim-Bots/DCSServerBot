@@ -1,5 +1,4 @@
 import asyncio
-import hmac
 import ipaddress
 import jwt
 import os
@@ -13,7 +12,7 @@ from core.actions import ActionContext, call_action
 from datetime import datetime, timedelta, timezone
 from fastapi import (FastAPI, APIRouter, Form, Query, HTTPException, Depends, File, UploadFile, Response,
                      BackgroundTasks)
-from fastapi.security import APIKeyHeader, HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials
 from pathlib import Path
 from starlette.requests import Request
 from typing import Any, Literal, cast, TYPE_CHECKING, Callable
@@ -26,7 +25,8 @@ from psycopg.rows import dict_row
 from services.bot import DCSServerBot
 from services.servicebus import ServiceBus
 from services.webservice import WebService
-from services.webservice.api_auth import ApiAuthPolicy, ApiVerifier
+from services.webservice.api_auth import (API_KEY_EXTRACTOR, BEARER_EXTRACTOR, ApiAuthPolicy,
+                                          ApiVerifier, presents_api_key)
 from services.webservice.registry import exclude_router, include_router_counted
 
 from core.utils.yaml_helper import new_yaml
@@ -194,8 +194,10 @@ class RestAPI(Plugin):
             ])
         ]
 
-        api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
-        bearer_scheme = HTTPBearer(auto_error=False)
+        # the shared extractors: they carry the scheme names the OpenAPI document uses, so the
+        # legacy surface documents the same two credentials the versioned one does
+        api_key_header = API_KEY_EXTRACTOR
+        bearer_scheme = BEARER_EXTRACTOR
 
         auth_rank = {
             "none": 0,
@@ -265,17 +267,27 @@ class RestAPI(Plugin):
                 credentials: HTTPAuthorizationCredentials | None,
                 provided_api_key: str | None,
         ) -> str | None:
-            if jwt_links and credentials and credentials.scheme == "Bearer":
-                payload = await verify_token(credentials.credentials)
+            # the scheme word is case-insensitive (RFC 7235); FastAPI hands it through untouched
+            bearer = (credentials.credentials
+                      if credentials is not None and credentials.scheme.lower() == "bearer" else None)
+            # a bearer string that IS the configured key presents that key: it never reaches the
+            # token verification, so the key is not reported as a malformed credential
+            if jwt_links and bearer is not None and not presents_api_key(api_key, bearer):
+                payload = await verify_token(bearer)
 
                 if payload:
                     request.state.auth_scheme = "jwt"
-                    request.state.jwt_token = credentials.credentials
+                    request.state.jwt_token = bearer
                     request.state.server_reach = payload.pop('_reach')
                     request.state.jwt_payload = payload
                     return "jwt"
 
-            if api_key and provided_api_key and hmac.compare_digest(provided_api_key, str(api_key)):
+            # the header wins over a bearer; either one compares against the config literal
+            if provided_api_key:
+                key_matches = presents_api_key(api_key, provided_api_key)
+            else:
+                key_matches = presents_api_key(api_key, bearer)
+            if key_matches:
                 request.state.auth_scheme = "api_key"
                 return "api_key"
 

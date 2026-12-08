@@ -44,7 +44,8 @@ from starlette.requests import Request
 
 from core import DEFAULT_TAG
 from plugins.restapi.commands import RestAPI
-from services.webservice.api_auth import ApiAuthPolicy, ApiVerifier, Level
+from services.webservice.api_auth import (API_KEY_SCHEME_NAME, BEARER_SCHEME_NAME, SECURITY_SCHEMES,
+                                          ApiAuthPolicy, ApiVerifier, Level, presents_api_key)
 from services.webservice.registry import include_router_counted
 
 # ------------------------------------------------------------------------------- the credential set
@@ -206,8 +207,12 @@ def plugin_config(level: str, enabled: bool) -> dict:
     return config
 
 
-def legacy_plugin(config: dict) -> RestAPI:
-    """The legacy plugin instance for one config, with ``register_routes`` already run."""
+def legacy_plugin(config: dict, plugins: tuple[str, ...] = ()) -> RestAPI:
+    """The legacy plugin instance for one config, with ``register_routes`` already run.
+
+    *plugins* is the node's plugin list, which decides which plugin modules ``/api/v1`` discovers
+    rows and hand-written routers from; the default mounts no v1 row at all.
+    """
     app = FastAPI()
     api = object.__new__(RestAPI)
     api.locals = {DEFAULT_TAG: config}
@@ -225,7 +230,7 @@ def legacy_plugin(config: dict) -> RestAPI:
     api.bus = cast(Any, types.SimpleNamespace(node=types.SimpleNamespace(instances={})))
     # a node that loads no plugin: /api/v1 mounts from discovery, and this file characterises the
     # LEGACY surface, so v1 contributes no route here
-    api.node = cast(Any, types.SimpleNamespace(plugins=[]))
+    api.node = cast(Any, types.SimpleNamespace(plugins=list(plugins)))
     api.register_routes()
     return api
 
@@ -991,4 +996,425 @@ def test_a_config_that_states_api_key_on_loopback_demands_it():
         "an anonymous loopback caller must be refused when the config demands a key"
     assert matches("allowed", _run(ask_legacy(app, "local", "api_key")), LEGACY_ANSWER), \
         "the key must still open the endpoint"
+
+
+# ======================================= the static key presented as a bearer token
+#
+# The key is one credential on two wires: `X-API-Key: <key>` and `Authorization: Bearer <key>`.
+# The header wins when a request carries both, a JWT is always verified as a token, and a bearer
+# string that is neither the key nor a valid JWT is still a refusal.
+
+KEY_HEADER = {"X-API-Key": API_KEY}
+KEY_BEARER = {"Authorization": f"Bearer {API_KEY}"}
+KEY_BOTH = {**KEY_HEADER, **KEY_BEARER}
+KEY_SCHEMES = {"header": KEY_HEADER, "bearer": KEY_BEARER, "both": KEY_BOTH}
+
+#: the policy's own logger, and the one ``build_verifier`` hands its verifier
+AUTH_LOGGER = "services.webservice.api_auth"
+VERIFIER_LOGGER = "tests.api_auth"
+
+
+async def ask_legacy_headers(app: FastAPI, network: str,
+                             headers: dict[str, str]) -> tuple[int, str]:
+    async with client_for(app, network) as client:
+        response = await client.get(PROBE_PATH, params={"server_name": "no-such-server"},
+                                    headers=headers)
+    return response.status_code, response.json().get("detail", "")
+
+
+async def ask_verifier_headers(app: FastAPI, network: str,
+                               headers: dict[str, str]) -> tuple[int, str]:
+    async with client_for(app, network) as client:
+        response = await client.get("/probe", headers=headers)
+    body = response.json()
+    return response.status_code, body.get("detail", "") if isinstance(body, dict) else body
+
+
+@pytest.mark.parametrize("scheme", sorted(KEY_SCHEMES))
+@pytest.mark.parametrize("network", NETWORKS)
+def test_the_static_key_is_the_same_credential_on_either_scheme(scheme, network):
+    """``Bearer <key>`` and ``X-API-Key: <key>`` answer one way on both surfaces."""
+    headers = KEY_SCHEMES[scheme]
+    legacy_answer = _run(ask_legacy_headers(legacy_app(plugin_config("api_key", True)),
+                                            network, headers))
+    assert matches("allowed", legacy_answer, LEGACY_ANSWER), f"legacy {scheme}: {legacy_answer}"
+
+    _, _, app = build_verifier(plugin_config("api_key", True))
+    verifier_answer = _run(ask_verifier_headers(app, network, headers))
+    assert matches("allowed", verifier_answer, VERIFIER_ANSWER), f"verifier {scheme}: {verifier_answer}"
+
+
+def test_a_bearer_presented_key_is_the_api_key_and_logs_nothing(caplog):
+    """A key on the bearer scheme authenticates at ``Level.API_KEY`` and is not a malformed token."""
+    caplog.set_level(logging.DEBUG, logger=AUTH_LOGGER)
+    caplog.set_level(logging.DEBUG, logger=VERIFIER_LOGGER)
+    _, verifier, _ = build_verifier(plugin_config("jwt", True))
+    request = _bare_request(headers=[(b"authorization", f"Bearer {API_KEY}".encode())],
+                            client=PROBE_PEER)
+
+    principal = _run(verifier.authenticate(request))
+
+    assert principal is not None, "a bearer-presented key must authenticate"
+    assert principal.level is Level.API_KEY, principal
+    assert principal.scheme == "api_key", principal
+    assert _stamps(request) == {"auth_scheme": "api_key"}, _stamps(request)
+
+    records = [record for record in caplog.records
+               if record.name in (AUTH_LOGGER, VERIFIER_LOGGER)]
+    assert records == [], f"a bearer-presented key logged {[r.getMessage() for r in records]}"
+
+
+def test_a_bearer_that_is_neither_the_key_nor_a_jwt_is_still_refused_and_warned(caplog):
+    """The same wire, a different string: refused at 401 by the guard, one WARNING by the verifier."""
+    caplog.set_level(logging.DEBUG, logger=AUTH_LOGGER)
+    policy = ApiAuthPolicy.from_plugin_config(plugin_config("jwt", True))
+    verifier = ApiVerifier(policy, logging.getLogger(AUTH_LOGGER))
+    app = FastAPI()
+
+    async def probe():
+        return "probe"
+
+    app.add_api_route("/probe", probe, methods=["GET"],
+                      dependencies=[Depends(verifier.v1_dependency(floor=Level.API_KEY))])
+
+    answer = _run(ask_verifier_headers(app, "local", JUNK_BEARER))
+
+    assert answer[0] == 401, answer
+    warnings = [record.getMessage() for record in caplog.records
+                if record.name == AUTH_LOGGER and record.levelno == logging.WARNING]
+    assert len(warnings) == 1, f"expected one malformed-credential warning, got {warnings}"
+    assert "malformed" in warnings[0]
+
+
+def test_the_header_wins_over_a_bearer_carrying_a_different_string():
+    """Both schemes at once are not an error, and a wrong header is not rescued by the bearer."""
+    _, verifier, _ = build_verifier(plugin_config("api_key", True))
+
+    both_same = _bare_request(headers=[(b"x-api-key", API_KEY.encode()),
+                                       (b"authorization", f"Bearer {API_KEY}".encode())])
+    principal = _run(verifier.authenticate(both_same))
+    assert principal is not None and principal.level is Level.API_KEY
+
+    wrong_header = _bare_request(headers=[(b"x-api-key", b"not-the-key"),
+                                          (b"authorization", f"Bearer {API_KEY}".encode())])
+    assert _run(verifier.authenticate(wrong_header)) is None, \
+        "a presented header is authoritative, so the key in the bearer does not rescue it"
+
+
+# ------------------------------------- the scheme word is case-insensitive (RFC 7235)
+#
+# ``HTTPBearer.__call__`` splits the header and builds ``HTTPAuthorizationCredentials`` with the RAW
+# scheme, so ``bearer`` reaches the verifier verbatim; the compare is ours, and it is
+# case-insensitive on both surfaces.
+
+
+@pytest.mark.parametrize("scheme_word", ["bearer", "Bearer", "BEARER"])
+def test_the_bearer_scheme_word_authenticates_in_any_case(scheme_word):
+    """``bearer``, ``Bearer`` and ``BEARER`` are one scheme: the key authenticates on all three."""
+    headers = {"Authorization": f"{scheme_word} {API_KEY}"}
+
+    legacy_answer = _run(ask_legacy_headers(legacy_app(plugin_config("api_key", True)),
+                                            "local", headers))
+    assert matches("allowed", legacy_answer, LEGACY_ANSWER), f"legacy {scheme_word}: {legacy_answer}"
+
+    _, _, app = build_verifier(plugin_config("api_key", True))
+    assert _run(ask_verifier_headers(app, "local", headers)) == (200, "probe"), scheme_word
+
+
+def test_the_bearer_parser_strips_the_credential_so_a_trailing_space_still_authenticates():
+    """FastAPI's ``get_authorization_scheme_param`` strips the credential — the parser, not us.
+
+    ``presents_api_key`` compares the string exactly, so a trailing space is only accepted because
+    the extractor removed it before the comparison. Do not "fix" this in the comparison.
+    """
+    assert presents_api_key(API_KEY, f"{API_KEY} ") is False, "the comparison itself is exact"
+
+    _, verifier, _ = build_verifier(plugin_config("api_key", True))
+    request = _bare_request(headers=[(b"authorization", f"Bearer {API_KEY} ".encode())])
+
+    principal = _run(verifier.authenticate(request))
+
+    assert principal is not None, "the parser strips the credential, so this must authenticate"
+    assert principal.level is Level.API_KEY, principal
+
+
+def test_a_valid_key_header_beside_a_junk_bearer_answers_api_key_with_one_warning(caplog):
+    """The JWT branch is tried first: one malformed-credential WARNING, and the key still answers.
+
+    Accepted behaviour, not a defect: JWT → key header → bearer-as-key. The warning describes the
+    junk bearer, and the response is unaffected by it.
+    """
+    caplog.set_level(logging.DEBUG, logger=VERIFIER_LOGGER)
+    _, verifier, _ = build_verifier(plugin_config("jwt", True))
+    request = _bare_request(headers=[(b"x-api-key", API_KEY.encode()),
+                                     (b"authorization", f"Bearer {JUNK_TOKEN}".encode())],
+                            client=PROBE_PEER)
+
+    principal = _run(verifier.authenticate(request))
+
+    assert principal is not None, "a valid key header must authenticate beside a junk bearer"
+    assert principal.level is Level.API_KEY, principal
+    assert principal.scheme == "api_key", principal
+
+    lines = [(record.levelname, record.getMessage()) for record in _log_records(caplog)]
+    assert len(lines) == 1, f"expected exactly one log line, got {lines}"
+    assert lines[0][0] == "WARNING" and "malformed" in lines[0][1], lines
+
+
+def test_a_wrong_key_header_beside_a_valid_jwt_answers_as_jwt():
+    """The JWT branch runs before the header: a wrong header does not veto a valid token."""
+    _, verifier, _ = build_verifier(plugin_config("api_key", True))
+    request = _bare_request(headers=[(b"x-api-key", b"not-the-key"),
+                                     (b"authorization", f"Bearer {_token()}".encode())])
+
+    principal = _run(verifier.authenticate(request))
+
+    assert principal is not None, "a valid JWT must authenticate beside a wrong key header"
+    assert principal.level is Level.JWT, principal
+    assert _stamps(request)["auth_scheme"] == "jwt", _stamps(request)
+
+
+#: credentials a comparison against the configured literal must never accept on the header wire
+UNUSABLE_KEY_CREDENTIALS: dict[str, bytes] = {
+    "nul_suffixed": API_KEY.encode() + b"\x00",
+    "non_ascii": "thé-api-key".encode(),
+    "empty": b"",
+    "whitespace_padded": f" {API_KEY} ".encode(),
+}
+
+#: the same, on the bearer wire: the parser strips surrounding whitespace, so padding is not here
+#: (that one is pinned separately as the parser's own behaviour)
+UNUSABLE_BEARER_CREDENTIALS: dict[str, bytes] = {
+    "nul_suffixed": API_KEY.encode() + b"\x00",
+    "non_ascii": "thé-api-key".encode(),
+    "empty": b"",
+}
+
+
+@pytest.mark.parametrize("credential", sorted(UNUSABLE_KEY_CREDENTIALS))
+def test_a_credential_that_is_not_exactly_the_key_never_authenticates(credential):
+    """A NUL-suffixed, non-ASCII, empty or padded ``X-API-Key`` is not the key: nothing verifies."""
+    request = _bare_request(headers=[(b"x-api-key", UNUSABLE_KEY_CREDENTIALS[credential])])
+
+    assert _run(verifier_for_key_only().authenticate(request)) is None
+    assert _stamps(request) == {}, f"{credential} stamped {_stamps(request)}"
+
+
+@pytest.mark.parametrize("credential", sorted(UNUSABLE_BEARER_CREDENTIALS))
+def test_a_bearer_string_that_is_not_exactly_the_key_never_authenticates(credential):
+    """The same values on the bearer wire are refused too, so the JWT branch cannot rescue them."""
+    raw = b"Bearer " + UNUSABLE_BEARER_CREDENTIALS[credential]
+    request = _bare_request(headers=[(b"authorization", raw)])
+
+    assert _run(verifier_for_key_only().authenticate(request)) is None
+    assert _stamps(request) == {}, f"{credential} stamped {_stamps(request)}"
+
+
+def verifier_for_key_only() -> ApiVerifier:
+    """A verifier whose policy states the key and no JWT, so only the key comparison decides."""
+    policy = ApiAuthPolicy.from_plugin_config({"auth": {"api_key": API_KEY}})
+    return ApiVerifier(policy, logging.getLogger(VERIFIER_LOGGER))
+
+
+# ------------------------------------------- both schemes in the generated OpenAPI document
+
+#: every v1 row and every hand-written v1 route below comes from these plugin modules
+V1_PLUGINS = ("mission", "userstats", "tacview")
+
+
+def v1_schema(config: dict) -> dict[str, Any]:
+    """The generated OpenAPI document of an app whose ``/api/v1`` surface is the real mount."""
+    return cast(FastAPI, legacy_plugin(config, V1_PLUGINS).app).openapi()
+
+
+def test_the_schema_offers_both_credential_schemes():
+    schemes = v1_schema(plugin_config("api_key", True))["components"]["securitySchemes"]
+
+    assert set(schemes) == {API_KEY_SCHEME_NAME, BEARER_SCHEME_NAME}, schemes
+    assert schemes[API_KEY_SCHEME_NAME] == {"type": "apiKey", "in": "header", "name": "X-API-Key"}, \
+        schemes
+    bearer = schemes[BEARER_SCHEME_NAME]
+    assert (bearer["type"], bearer["scheme"], bearer["bearerFormat"]) == ("http", "bearer", "JWT"), bearer
+
+
+def test_every_v1_route_lists_both_schemes_as_an_or():
+    spec = v1_schema(plugin_config("api_key", True))
+    operations = {(path, method): operation
+                  for path, item in spec["paths"].items() if path.startswith("/api/v1")
+                  for method, operation in item.items() if method != "parameters"}
+
+    assert operations, "the schema documents no /api/v1 operation"
+    for (path, method), operation in operations.items():
+        alternatives = [frozenset(requirement) for requirement in operation.get("security", [])]
+        assert (frozenset({API_KEY_SCHEME_NAME}) in alternatives
+                and frozenset({BEARER_SCHEME_NAME}) in alternatives), \
+            f"{method.upper()} {path} declares {operation.get('security')}"
+
+
+def test_neither_scheme_is_enforced_by_a_declaration():
+    """The schemes are declarations: one credential of either kind reaches the guard."""
+    policy = ApiAuthPolicy.from_plugin_config(plugin_config("api_key", True))
+    verifier = ApiVerifier(policy, logging.getLogger(AUTH_LOGGER))
+    reached: list[str] = []
+
+    async def probe(request: Request):
+        reached.append(request.url.path)
+        return "probe"
+
+    app = FastAPI()
+    app.add_api_route("/probe", probe, methods=["GET"],
+                      dependencies=[Depends(verifier.v1_dependency(floor=Level.API_KEY)),
+                                    *SECURITY_SCHEMES])
+
+    assert _run(ask_verifier_headers(app, "local", KEY_HEADER)) == (200, "probe"), \
+        "an X-API-Key-only request must reach the guard"
+    assert _run(ask_verifier_headers(app, "local",
+                                     {"Authorization": f"Bearer {_token()}"})) == (200, "probe"), \
+        "a Bearer-only request must reach the guard"
+    assert reached == ["/probe", "/probe"], reached
+
+    refused = _run(ask_verifier_headers(app, "local", {}))
+    assert refused == (401, "Not authenticated"), \
+        f"the refusal must be the guard's own, got {refused}"
+
+
+class _ReachedGuard:
+    """A ``RouteGuard`` that runs the real verifier and records that the guard was reached."""
+
+    def __init__(self, verifier: ApiVerifier, reached: list[str]):
+        self.verifier = verifier
+        self.reached = reached
+
+    def dependency(self, row):
+        authorise = self.verifier.v1_dependency(floor=Level.API_KEY)
+
+        async def guard(request: Request) -> None:
+            await authorise(request)
+            self.reached.append(row.path)
+
+        return guard
+
+    def context(self, row, params):
+        return types.SimpleNamespace()
+
+    async def dispatch(self, row, ctx, params):
+        from core.action_results import ActionResult
+        return ActionResult(success=True, message="probe")
+
+
+def test_a_mounted_row_route_accepts_either_scheme():
+    """``build_route`` carries the declarations too: one credential of either kind reaches dispatch."""
+    from core.action_surface import Endpoint, Risk, build_route
+
+    policy = ApiAuthPolicy.from_plugin_config(plugin_config("api_key", True))
+    verifier = ApiVerifier(policy, logging.getLogger(AUTH_LOGGER))
+    reached: list[str] = []
+    router = APIRouter()
+
+    async def row_action() -> None:
+        """A row's action, reached only through the transport."""
+
+    build_route(router, Endpoint("GET", "/probe", "probe", Risk.READ), fn=row_action,
+                guard=cast(Any, _ReachedGuard(verifier, reached)), prefix="/api/v1",
+                dependencies=SECURITY_SCHEMES)
+    app = FastAPI()
+    app.include_router(router)
+
+    async def ask(headers: dict[str, str]) -> int:
+        async with client_for(app, "local") as client:
+            response = await client.get("/api/v1/probe", headers=headers)
+        return response.status_code
+
+    assert _run(ask(KEY_HEADER)) == 200, "an X-API-Key-only request must reach the row's dispatch"
+    assert _run(ask({"Authorization": f"Bearer {_token()}"})) == 200, \
+        "a Bearer-only request must reach the row's dispatch"
+
+    assert reached == ["/probe", "/probe"], reached
+
+
+# ------------------------------------- a partial `security.default` block names what it forgot
+
+#: a `security.default` block that names one of the three scopes
+PARTIAL_DEFAULT = {"auth": {"api_key": API_KEY, "jwt": {"key": SHARED_KEY, "jwks_url": JWKS_URL}},
+                   "security": {"trusted": ["10.0.0.0/8"], "default": {"trusted": "api_key"}}}
+
+
+def _policy_lines(caplog) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.name == AUTH_LOGGER]
+
+
+def test_a_partial_default_block_names_every_omitted_scope_in_one_line(caplog):
+    caplog.set_level(logging.DEBUG, logger=AUTH_LOGGER)
+
+    policy = ApiAuthPolicy.from_plugin_config(PARTIAL_DEFAULT)
+
+    lines = _policy_lines(caplog)
+    assert len(lines) == 1, f"expected exactly one line, got {lines}"
+    message = lines[0]
+    assert "security.default" in message and "names only 'trusted'" in message, message
+    assert "scope 'local' falls back to 'jwt' (built-in 'none')" in message, message
+    assert "scope 'remote' falls back to 'jwt' (built-in 'jwt')" in message, message
+    assert message.endswith("List all three scopes to silence this."), message
+
+    # the strict resolution is unchanged: an omitted scope requires jwt, never the built-in level
+    assert dict(policy.default_security) == {"trusted": "api_key"}
+    verifier = ApiVerifier(policy, logging.getLogger(AUTH_LOGGER))
+    assert verifier.level_for(path=ENDPOINT_KEY, network="local") is Level.JWT
+    assert verifier.level_for(path=ENDPOINT_KEY, network="trusted") is Level.API_KEY
+    assert verifier.level_for(path=ENDPOINT_KEY, network="remote") is Level.JWT
+
+
+def test_a_complete_default_block_is_silent(caplog):
+    caplog.set_level(logging.DEBUG, logger=AUTH_LOGGER)
+
+    policy = ApiAuthPolicy.from_plugin_config(plugin_config("api_key", True))
+
+    assert _policy_lines(caplog) == [], f"a complete block logged {_policy_lines(caplog)}"
+    # the built-in map is not needed here, but the resolved levels must equal the stated ones
+    verifier = ApiVerifier(policy, logging.getLogger(AUTH_LOGGER))
+    for network in NETWORKS:
+        assert verifier.level_for(path=ENDPOINT_KEY, network=network) is Level.API_KEY
+
+
+def test_a_config_that_states_no_default_block_is_silent(caplog):
+    """The built-in fallback is not a partial block: nothing is hidden, so nothing is logged."""
+    caplog.set_level(logging.DEBUG, logger=AUTH_LOGGER)
+
+    policy = ApiAuthPolicy.from_plugin_config(
+        {"auth": {"api_key": API_KEY}, "security": {"trusted": ["10.0.0.0/8"]}})
+
+    assert _policy_lines(caplog) == []
+    assert dict(policy.default_security) == {"local": "none", "trusted": "api_key",
+                                             "remote": "jwt"}
+
+
+# ------------------------------------------ a key no comparison can accept says so, once, at load
+
+def test_a_non_ascii_configured_key_warns_once_and_never_echoes_the_key(caplog):
+    """``hmac.compare_digest`` refuses non-ASCII strings, so such a key can never match."""
+    caplog.set_level(logging.DEBUG, logger=AUTH_LOGGER)
+    configured = "këy-not-ascii"
+
+    policy = ApiAuthPolicy.from_plugin_config({"auth": {"api_key": configured}})
+
+    lines = _policy_lines(caplog)
+    assert len(lines) == 1, f"expected exactly one line, got {lines}"
+    assert "not ASCII" in lines[0] and "key authentication stays closed" in lines[0], lines[0]
+    assert configured not in caplog.text, "the key reached the log"
+    assert configured[:3] not in lines[0], "a slice of the key reached the log"
+
+    # the key is kept as configured, and every comparison against it still fails closed
+    assert policy.api_key == configured
+    verifier = ApiVerifier(policy, logging.getLogger(AUTH_LOGGER))
+    assert _run(verifier.authenticate(
+        _bare_request(headers=[(b"x-api-key", configured.encode())]))) is None
+
+
+def test_an_ascii_configured_key_is_silent(caplog):
+    """The warning names an unusable key only: a usable one loads without a line."""
+    caplog.set_level(logging.DEBUG, logger=AUTH_LOGGER)
+
+    ApiAuthPolicy.from_plugin_config({"auth": {"api_key": API_KEY}})
+
+    assert _policy_lines(caplog) == [], f"an ASCII key logged {_policy_lines(caplog)}"
 

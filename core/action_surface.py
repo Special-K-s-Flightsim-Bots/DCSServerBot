@@ -758,8 +758,11 @@ class RouteGuard:
 
 
 def build_route(router: Any, row: Endpoint, *, fn: Callable, guard: RouteGuard,
-                prefix: str = "") -> None:
+                prefix: str = "", dependencies: Sequence[Any] = ()) -> None:
     """Append ONE route for *row* to *router*.
+
+    *dependencies* is the transport's extra declarations, added after the guard: a transport
+    spreads its credential schemes in there so the generated document lists them on every row.
 
     The route handler is generic and its SIGNATURE IS SYNTHETIC (``__signature__`` from
     :func:`_http_parameters`), so FastAPI generates an explicit schema — path segment, query value or
@@ -802,7 +805,7 @@ def build_route(router: Any, row: Endpoint, *, fn: Callable, guard: RouteGuard,
         response_model=model, responses=responses or None,
         summary=row.summary or None, description=handler.__doc__,
         tags=list(row.tags or (row.owner.replace("_", " ").title(),)),
-        dependencies=[Depends(guard.dependency(row))],
+        dependencies=[Depends(guard.dependency(row)), *dependencies],
     )
 
 

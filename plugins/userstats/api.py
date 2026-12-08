@@ -141,6 +141,7 @@ def trap_image_router(guard: Any, prefix: str = "") -> Any:
     from fastapi.responses import JSONResponse, Response
 
     from core.action_surface import body_of, status_for
+    from services.webservice.api_auth import SECURITY_SCHEMES
 
     async def handler(ucid: str, trap_id: int) -> Any:
         """The recorded image of one carrier pass of one player."""
@@ -161,7 +162,8 @@ def trap_image_router(guard: Any, prefix: str = "") -> Any:
     router.add_api_route(f"{prefix}{TRAP_IMAGE_PATH}", handler, methods=["GET"],
                          name="v1_get_player_trap_image", summary=TRAP_IMAGE_ROW.summary,
                          description=TRAP_IMAGE_ROW.summary, tags=list(TRAP_IMAGE_ROW.tags),
-                         dependencies=[Depends(guard.dependency(TRAP_IMAGE_ROW))])
+                         dependencies=[Depends(guard.dependency(TRAP_IMAGE_ROW)),
+                                       *SECURITY_SCHEMES])
     return router
 
 

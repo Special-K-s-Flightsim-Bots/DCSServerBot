@@ -24,6 +24,13 @@ requirement            answer
 ``jwt``                allowed for a JWT only
 =====================  ===========================================================
 
+The static API key may arrive as ``X-API-Key`` or as ``Authorization: Bearer <key>``; the scheme
+word is case-insensitive (RFC 7235). Verification runs in one order, per request: a bearer string is
+first tried as a JWT, then the ``X-API-Key`` header is compared, then the bearer string is compared
+as the static key. The header is authoritative only against that last comparison — a key header wins
+over a bearer that also carries the key, but a valid JWT authenticates beside a wrong key header. A
+bearer string that is neither the key nor a valid JWT is a refusal.
+
 ``endpoints.<key>.enabled`` is a different axis: it is decided once, at registration time. The
 legacy closure only runs for a route that was registered, so :meth:`legacy_dependency` does not
 re-check it; a transport that registers routes asks :meth:`ApiAuthPolicy.endpoint_enabled` and
@@ -45,6 +52,7 @@ outcome. Those belong to the transports; this module only answers who the caller
 from __future__ import annotations
 
 import asyncio
+import hmac
 import ipaddress
 import logging
 from dataclasses import dataclass, field
@@ -52,12 +60,16 @@ from enum import IntEnum
 from typing import Any, Callable, Mapping
 
 import jwt
-from fastapi import HTTPException
+from fastapi import HTTPException, Security
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from starlette.requests import Request
 
 __all__ = ["Level", "Principal", "ApiAuthPolicy", "ApiVerifier",
-           "NETWORKS", "DEFAULT_SECURITY", "DEFAULT_TRUSTED"]
+           "NETWORKS", "DEFAULT_SECURITY", "DEFAULT_TRUSTED", "presents_api_key",
+           "SECURITY_SCHEMES", "API_KEY_SCHEME_NAME", "BEARER_SCHEME_NAME",
+           "API_KEY_EXTRACTOR", "BEARER_EXTRACTOR"]
+
+log = logging.getLogger(__name__)
 
 #: the three network scopes, in the config's own words
 NETWORKS = ("local", "trusted", "remote")
@@ -67,6 +79,78 @@ DEFAULT_SECURITY = {"local": "none", "trusted": "api_key", "remote": "jwt"}
 
 #: ``security.trusted`` when the config states none — the historical fallback
 DEFAULT_TRUSTED = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+
+#: the sentinel that tells "the config states no ``default`` block" from a block that is empty
+_UNSET = object()
+
+#: The scheme names the OpenAPI document uses for the two credentials a caller may present.
+API_KEY_SCHEME_NAME = "ApiKeyHeader"
+BEARER_SCHEME_NAME = "Bearer"
+
+#: The two credential extractors, one instance each: the verifier reads them, the legacy closure
+#: depends on them, and the scheme names above are what both surfaces document.
+API_KEY_EXTRACTOR = APIKeyHeader(name="X-API-Key", auto_error=False,
+                                 scheme_name=API_KEY_SCHEME_NAME)
+BEARER_EXTRACTOR = HTTPBearer(auto_error=False, scheme_name=BEARER_SCHEME_NAME, bearerFormat="JWT",
+                              description="A JWT issued by the authentication service, or the "
+                                          "static API key.")
+
+#: ``security`` entries to spread into a guarded route's ``dependencies``: the two schemes as OR
+#: alternatives. Both are ``auto_error=False``, so they DECLARE a credential in the schema and refuse
+#: nothing — :class:`ApiVerifier` stays the only authority, and a caller presenting one scheme is
+#: never turned away for not presenting the other.
+SECURITY_SCHEMES = (Security(API_KEY_EXTRACTOR), Security(BEARER_EXTRACTOR))
+
+
+def presents_api_key(configured: Any, value: str | None) -> bool:
+    """Whether *value* is the configured static API key — the ONE comparison both surfaces share.
+
+    Constant-time, and it never raises on a value the configured literal cannot equal:
+    ``hmac.compare_digest`` refuses non-ASCII strings.
+    """
+    if not configured or value is None:
+        return False
+    try:
+        return hmac.compare_digest(str(value), str(configured))
+    except TypeError:
+        return False
+
+
+def _warn_unusable_key(configured: Any) -> None:
+    """Say once that a non-ASCII ``auth.api_key`` can never match a presented credential.
+
+    ``presents_api_key`` compares with ``hmac.compare_digest``, which refuses ``str`` arguments that
+    are not ASCII-only, so every comparison fails closed and key auth stays shut. One line per load;
+    the key itself, and any slice of it, is never printed.
+    """
+    if not isinstance(configured, str) or not configured:
+        return
+    try:
+        configured.encode("ascii")
+    except UnicodeEncodeError:
+        log.warning("RestAPI: `auth.api_key` is not ASCII, so no presented credential can ever "
+                    "match it and key authentication stays closed. Configure an ASCII-only key.")
+
+
+def _warn_partial_default(declared: Any) -> None:
+    """Name every scope a partial ``security.default`` block omits, beside its built-in level.
+
+    The block replaces the built-in map wholesale, so an omitted scope falls to ``jwt`` rather than
+    to the built-in level it hides. One line per load; a complete block, or a config that states no
+    block at all, says nothing.
+    """
+    if declared is _UNSET or not isinstance(declared, Mapping):
+        return
+    omitted = [scope for scope in NETWORKS if scope not in declared]
+    if not omitted:
+        return
+    named = [f"'{scope}'" for scope in NETWORKS if scope in declared]
+    names = f"names only {', '.join(named)}" if named else "names no scope"
+    fallbacks = ", ".join(
+        f"scope '{scope}' falls back to 'jwt' (built-in '{DEFAULT_SECURITY[scope]}')"
+        for scope in omitted)
+    log.warning(f"RestAPI: `security.default` {names}; {fallbacks}. "
+                f"List all three scopes to silence this.")
 
 
 class Level(IntEnum):
@@ -147,14 +231,19 @@ class ApiAuthPolicy:
         auth = config.get("auth") or {}
         jwt_info = auth.get("jwt") or None
         security = config.get("security") or {}
+        declared_default = security.get("default", _UNSET)
+        # presence-preserving: a `default` block that is present but empty names no level for
+        # any network, so every lookup in `configured_level` falls to `jwt`. Only a MISSING
+        # key means the built-in default — a falsy block must not widen the surface.
+        _warn_partial_default(declared_default)
+        api_key = auth.get("api_key")
+        _warn_unusable_key(api_key)
         return cls(
-            api_key=auth.get("api_key"),
+            api_key=api_key,
             jwt_key=jwt_info.get("key") if jwt_info else None,
             jwks_client=jwt.PyJWKClient(jwt_info["jwks_url"]) if jwt_info else None,
-            # presence-preserving: a `default` block that is present but empty names no level for
-            # any network, so every lookup in `configured_level` falls to `jwt`. Only a MISSING
-            # key means the built-in default — a falsy block must not widen the surface.
-            default_security=security.get("default", DEFAULT_SECURITY),
+            default_security=(DEFAULT_SECURITY if declared_default is _UNSET
+                              else declared_default),
             trusted=tuple(ipaddress.ip_network(network)
                           for network in security.get("trusted", DEFAULT_TRUSTED)),
             endpoints=config.get("endpoints") or {},
@@ -205,10 +294,11 @@ class ApiVerifier:
     def __init__(self, policy: ApiAuthPolicy, log: logging.Logger | None = None):
         self.policy = policy
         self.log = log or logging.getLogger(__name__)
-        # the same extractors the legacy closure used through Depends, so header parsing —
-        # including its exact-case "Bearer" scheme check — is not re-derived here
-        self._bearer = HTTPBearer(auto_error=False)
-        self._api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+        # the same extractors the legacy closure used through Depends — one instance each, shared
+        # with the routes' security declarations — so header parsing (including its credential
+        # strip) is not re-derived here
+        self._bearer = BEARER_EXTRACTOR
+        self._api_key_header = API_KEY_EXTRACTOR
 
     # ------------------------------------------------------------------ the requirement
 
@@ -238,26 +328,34 @@ class ApiVerifier:
         credentials: HTTPAuthorizationCredentials | None = await self._bearer(request)
         provided_api_key: str | None = await self._api_key_header(request)
         network = self.policy.network_for(request.client.host if request.client else None)
+        # the scheme word is case-insensitive (RFC 7235); FastAPI hands it through untouched
+        bearer = (credentials.credentials
+                  if credentials is not None and credentials.scheme.lower() == "bearer" else None)
+        # a bearer string that IS the configured key presents that key: it never reaches the JWT
+        # path, so it cannot be reported as a malformed token
+        bearer_is_key = presents_api_key(self.policy.api_key, bearer)
 
-        if self.policy.jwt_key and credentials and credentials.scheme == "Bearer":
+        if self.policy.jwt_key and bearer is not None and not bearer_is_key:
             try:
-                payload = await self._verify_token(credentials.credentials)
+                payload = await self._verify_token(bearer)
             except jwt.InvalidTokenError as ex:
                 # one line, no traceback, never the credential itself or a slice of it
                 self.log.warning(
-                    f"RestAPI: refused a malformed {credentials.scheme} credential from "
+                    f"RestAPI: refused a malformed Bearer credential from "
                     f"{_peer(request)} on {request.url.path} ({type(ex).__name__}).")
                 payload = None
             if payload:
                 request.state.auth_scheme = "jwt"
-                request.state.jwt_token = credentials.credentials
+                request.state.jwt_token = bearer
                 request.state.jwt_payload = payload
                 subject = str(payload.get("sub", ""))
                 return Principal(level=Level.JWT, network=network, scheme="jwt",
                                  subject=subject, label=subject, payload=payload)
 
-        # plain equality: the legacy key is a config literal, compared as the legacy surface does
-        if self.policy.api_key and provided_api_key == str(self.policy.api_key):
+        # the header wins over a bearer; either one compares against the config literal
+        key_matches = (presents_api_key(self.policy.api_key, provided_api_key)
+                       if provided_api_key is not None else bearer_is_key)
+        if key_matches:
             request.state.auth_scheme = "api_key"
             return Principal(level=Level.API_KEY, network=network, scheme="api_key",
                              subject="", label="api_key")

@@ -75,6 +75,7 @@ def download_router(guard: Any, prefix: str = "") -> Any:
     from fastapi.responses import JSONResponse, StreamingResponse
 
     from core.action_surface import body_of, status_for
+    from services.webservice.api_auth import SECURITY_SCHEMES
 
     async def handler(recording_id: str, flight: str = "") -> Any:
         """One recording's file, or one aircraft's window trimmed out of it."""
@@ -98,7 +99,8 @@ def download_router(guard: Any, prefix: str = "") -> Any:
     router.add_api_route(f"{prefix}{DOWNLOAD_PATH}", handler, methods=["GET"],
                          name="v1_get_replay_download", summary=DOWNLOAD_ROW.summary,
                          description=DOWNLOAD_ROW.summary, tags=list(DOWNLOAD_ROW.tags),
-                         dependencies=[Depends(guard.dependency(DOWNLOAD_ROW))])
+                         dependencies=[Depends(guard.dependency(DOWNLOAD_ROW)),
+                                       *SECURITY_SCHEMES])
     return router
 
 

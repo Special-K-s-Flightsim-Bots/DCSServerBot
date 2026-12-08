@@ -295,6 +295,7 @@ def upload_router(guard: Any, prefix: str = "") -> Any:
 
     from core.action_results import NOT_FOUND
     from core.action_surface import body_of, status_for
+    from services.webservice.api_auth import SECURITY_SCHEMES
 
     cap = upload_cap()
 
@@ -361,7 +362,8 @@ def upload_router(guard: Any, prefix: str = "") -> Any:
     router.add_api_route(f"{prefix}{UPLOAD_PATH}", handler, methods=["POST"],
                          name="v1_upload_mission", summary=UPLOAD_ROW.summary,
                          description=UPLOAD_ROW.summary, tags=["Mission"],
-                         dependencies=[Depends(guard.dependency(UPLOAD_ROW))])
+                         dependencies=[Depends(guard.dependency(UPLOAD_ROW)),
+                                       *SECURITY_SCHEMES])
     return router
 
 
