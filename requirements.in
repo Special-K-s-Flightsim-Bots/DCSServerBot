@@ -27,10 +27,10 @@ cryptography==50.0.2
 discord.py==2.7.1
 
 # eyeD3: Python module and program for processing ID3 tags (metadata) in MP3 files
-eyeD3==0.9.9
+eyeD3==0.9.10
 
 # FastAPI: A modern, fast (high-performance), web framework for building APIs with Python 3.6+ based on standard Python type hints
-fastapi==0.165.0
+fastapi==0.165.2
 
 # FuzzyWuzzy: Python library that uses Levenshtein Distance to calculate the differences between strings
 fuzzywuzzy==0.18.0
@@ -139,7 +139,7 @@ upnpy==1.1.8 ; python_version >= "3.14"
 miniupnpc==2.3.3 ; python_version < "3.14"
 
 # Uvicorn: ASGI server implemented using asyncio and uvloop
-uvicorn==0.55.0
+uvicorn==0.56.0
 
 # Watchdog: API library and shell utilities to monitor file system events
 watchdog==7.1.1

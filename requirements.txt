@@ -25,8 +25,8 @@ deprecation==2.1.0
 discord-py==2.7.1
 docopt==0.6.2
 et-xmlfile==2.0.0
-eyed3==0.9.9
-fastapi==0.165.0
+eyed3==0.9.10
+fastapi==0.165.2
 filetype==1.2.0
 fonttools==4.69.1
 frozenlist==1.8.0
@@ -34,9 +34,9 @@ fuzzywuzzy==0.18.0
 gitdb==4.0.12
 gitpython==3.2.1
 h11==0.16.0
-httpcore2==2.17.0 ; sys_platform != 'emscripten'
-httpx2==2.17.0
-idna==3.20
+httpcore2==2.18.1 ; sys_platform != 'emscripten'
+httpx2==2.18.1
+idna==3.21
 itsdangerous==2.2.0
 jinja2==3.1.6
 jinxed==2.1.1 ; sys_platform == 'win32'
@@ -57,7 +57,7 @@ miniupnpc==2.3.3 ; python_full_version < '3.14'
 multidict==7.2.1
 numpy==2.3.5
 openpyxl==3.1.5
-opentelemetry-api==1.45.2
+opentelemetry-api==1.46.1
 packaging==26.4
 pandas==3.1.2
 pid==3.0.4
@@ -79,7 +79,7 @@ python-levenshtein==0.27.5
 python-multipart==0.0.33
 pywin32==312 ; sys_platform == 'win32'
 pywinauto==0.6.9 ; sys_platform == 'win32'
-rapidfuzz==3.14.6
+rapidfuzz==3.14.7
 referencing==0.37.0
 requests==2.34.2
 rich==15.0.0
@@ -102,7 +102,7 @@ tzdata==2026.6
 tzfpy==2.1.2
 upnpy==1.1.8 ; python_version >= "3.14"
 urllib3==2.8.0
-uvicorn==0.55.0
+uvicorn==0.56.0
 watchdog==7.1.1
-wcwidth==0.9.5
+wcwidth==0.9.6
 yarl==1.25.1
