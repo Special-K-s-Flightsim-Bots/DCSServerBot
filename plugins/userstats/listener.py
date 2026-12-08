@@ -1,7 +1,7 @@
 import asyncio
 
 from core import EventListener, Status, Server, Side, Player, event
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, LiteralString
 
 if TYPE_CHECKING:
     from .commands import UserStatistics
@@ -32,11 +32,16 @@ class UserStatisticsEventListener(EventListener["UserStatistics"]):
         'deaths_ground': 'UPDATE statistics SET deaths_ground = deaths_ground + 1 WHERE mission_id = %s AND player_ucid = %s AND hop_off IS NULL'
     }
 
-    SQL_MISSION_HANDLING = {
+    SQL_MISSION_HANDLING: dict[str, LiteralString] = {
         'start_mission': 'INSERT INTO missions (server_name, mission_name, mission_theatre) VALUES (%s, %s, %s) RETURNING id',
         'current_mission_id': 'SELECT id, mission_name FROM missions WHERE server_name = %s AND mission_end IS NULL',
         'close_statistics': "UPDATE statistics SET hop_off = GREATEST((hop_on + INTERVAL '1 second'), (now() AT TIME ZONE 'utc')) WHERE mission_id = %s AND hop_off IS NULL",
         'close_mission': "UPDATE missions SET mission_end = (now() AT TIME ZONE 'utc') WHERE id = %s",
+        'upsert_player': """
+            INSERT INTO players (ucid, discord_id, name, last_seen)
+            VALUES (%s, -1, %s, (now() AT TIME ZONE 'utc'))
+            ON CONFLICT (ucid) DO UPDATE SET name=excluded.name, last_seen=excluded.last_seen
+        """,
         'check_player': 'SELECT slot FROM statistics WHERE mission_id = %s AND player_ucid = %s AND hop_off IS NULL',
         'start_player': 'INSERT INTO statistics (mission_id, player_ucid, slot, tail_no, side) VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING',
         'stop_player': "UPDATE statistics SET hop_off = GREATEST((hop_on + INTERVAL '1 second'), (now() AT TIME ZONE 'utc')) WHERE mission_id = %s AND player_ucid = %s AND hop_off IS NULL",
@@ -135,6 +140,10 @@ class UserStatisticsEventListener(EventListener["UserStatistics"]):
                 ucids = []
                 for player in players:
                     ucids.append(player.ucid)
+                    # statistics.player_ucid is a foreign key to players: this loop creates the players row
+                    # itself, it cannot assume another listener for the same event has committed first
+                    await cursor.execute(self.SQL_MISSION_HANDLING['upsert_player'],
+                                         (player.ucid, player.name or ''))
                     # make sure we get slot changes that might have occurred in the meantime
                     await cursor.execute(self.SQL_MISSION_HANDLING['check_player'], (mission_id, player.ucid))
                     player_started = False
@@ -200,6 +209,9 @@ class UserStatisticsEventListener(EventListener["UserStatistics"]):
 
     @event(name="onPlayerChangeSlot")
     async def onPlayerChangeSlot(self, server: Server, data: dict) -> None:
+        # we cannot write statistics for this session
+        if server.mission_id == -1:
+            return
         if 'side' not in data or data['id'] == 1:
             return
         player = server.get_player(id=data['id'])
@@ -207,6 +219,9 @@ class UserStatisticsEventListener(EventListener["UserStatistics"]):
             return
         ucid = player.ucid
         async with self.apool.connection() as conn:
+            # statistics.player_ucid is a foreign key to players: the roster player can outlive their row
+            # (/delete-player removes it), so the row is created here before anything references it
+            await conn.execute(self.SQL_MISSION_HANDLING['upsert_player'], (ucid, player.name or ''))
             await conn.execute(self.SQL_MISSION_HANDLING['stop_player'], (server.mission_id, ucid))
             if Side(data['side']) != Side.NEUTRAL:
                 await conn.execute(
