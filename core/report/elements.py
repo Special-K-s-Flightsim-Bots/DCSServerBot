@@ -8,11 +8,15 @@ import os
 import pandas as pd
 import re
 import sys
+import threading
+import time
 import traceback
 import uuid
 import warnings
+import weakref
 
 from abc import ABC, abstractmethod
+from concurrent.futures import ThreadPoolExecutor
 from core import utils
 from datetime import timedelta, datetime
 from discord import ButtonStyle, Interaction
@@ -64,6 +68,53 @@ __all__ = [
 ]
 
 _languages = None
+
+
+#: The one thread a figure is saved on. A plot costs ~0.6 s of GIL-bound CPU, so it never runs on
+#: the loop's default executor (DNS, every other ``to_thread``) and never beside another plot.
+PLOT_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix='report_plot')
+
+#: Held by the plot thread for the whole of one figure's canvas draw and save: matplotlib's renderer
+#: and its rcParams are process-global, so two figures must never be inside that window at once.
+_PLOT_LOCK = threading.Lock()
+
+#: The lock a report's figure window runs under, per event loop: an ``asyncio.Lock`` binds to the
+#: loop that first awaits it, and a process has one loop in production but several under test. The
+#: save itself is serialised process-wide by ``PLOT_EXECUTOR`` and ``_PLOT_LOCK``.
+_RENDER_LOCKS: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def render_lock() -> asyncio.Lock:
+    """The plot lock of the running loop, held by every ``Graph.render``."""
+    loop = asyncio.get_running_loop()
+    lock = _RENDER_LOCKS.get(loop)
+    if lock is None:
+        lock = _RENDER_LOCKS[loop] = asyncio.Lock()
+    return lock
+
+
+def report_phase(env: ReportEnv) -> str:
+    """What the render of *env* was doing when it was last observed."""
+    return getattr(env, 'phase', 'data')
+
+
+def set_report_phase(env: ReportEnv, phase: str) -> None:
+    setattr(env, 'phase', phase)
+
+
+def report_plot_ms(env: ReportEnv) -> float:
+    """Wall time the render of *env* has spent inside figures, in milliseconds."""
+    return getattr(env, 'plot_ms', 0.0) or 0.0
+
+
+def add_report_plot_ms(env: ReportEnv, milliseconds: float) -> None:
+    setattr(env, 'plot_ms', report_plot_ms(env) + milliseconds)
+
+
+def reset_report_timing(env: ReportEnv) -> None:
+    """Forget the phase and the plot time of an earlier render of *env*."""
+    set_report_phase(env, 'data')
+    setattr(env, 'plot_ms', 0.0)
 
 
 def get_supported_fonts() -> set[str]:
@@ -306,37 +357,41 @@ class Graph(ReportElement):
         self.hspace = hspace
         self.dpi = dpi
         self.facecolor = facecolor
-        self.plot_lock = asyncio.Lock()
 
     def _plot(self):
-        plt.subplots_adjust(wspace=self.wspace, hspace=self.hspace)
+        with _PLOT_LOCK:
+            plt.subplots_adjust(wspace=self.wspace, hspace=self.hspace)
 
-        # Ensure table/text layout is finalized before calculating the tight bounding box.
-        self.env.figure.canvas.draw()
+            # Ensure table/text layout is finalized before calculating the tight bounding box.
+            self.env.figure.canvas.draw()
 
-        # ask the renderer for the tight bounding box
-        with warnings.catch_warnings():
-            warnings.filterwarnings('ignore', message='.*glyph.*missing from font.*')
-            renderer = self.env.figure.canvas.get_renderer()
-            tight_bbox = self.env.figure.get_tightbbox(renderer)
+            # ask the renderer for the tight bounding box
+            with warnings.catch_warnings():
+                warnings.filterwarnings('ignore', message='.*glyph.*missing from font.*')
+                renderer = self.env.figure.canvas.get_renderer()
+                tight_bbox = self.env.figure.get_tightbbox(renderer)
 
-        # resize the figure to the tight content area
-        fig_w, fig_h = tight_bbox.width, tight_bbox.height
-        self.env.figure.set_size_inches(fig_w, fig_h, forward=True)
+            # resize the figure to the tight content area
+            fig_w, fig_h = tight_bbox.width, tight_bbox.height
+            self.env.figure.set_size_inches(fig_w, fig_h, forward=True)
 
-        # Save with adjusted dimensions while maintaining aspect ratio
-        self.env.filename = f'{uuid.uuid4()}.png'
-        self.env.buffer = BytesIO()
-        self.env.figure.savefig(
-            self.env.buffer,
-            format='png',
-            bbox_inches='tight',
-            facecolor=self.facecolor,
-            dpi=self.dpi
-        )
-        self.env.buffer.seek(0)
+            # Save with adjusted dimensions while maintaining aspect ratio
+            self.env.filename = f'{uuid.uuid4()}.png'
+            self.env.buffer = BytesIO()
+            self.env.figure.savefig(
+                self.env.buffer,
+                format='png',
+                bbox_inches='tight',
+                facecolor=self.facecolor,
+                dpi=self.dpi
+            )
+            self.env.buffer.seek(0)
 
     async def render(self, **kwargs):
+        async with render_lock():
+            await self._render(**kwargs)
+
+    async def _render(self, **kwargs):
         plt.style.use('dark_background')
         plt.rcParams['axes.facecolor'] = self.facecolor
         plt.rcParams['figure.facecolor'] = self.facecolor
@@ -404,8 +459,10 @@ class Graph(ReportElement):
 
             # only render the graph if we don't have a rendered graph already attached as a file (image)
             if not self.env.filename:
-                async with self.plot_lock:
-                    await asyncio.to_thread(self._plot)
+                set_report_phase(self.env, f'plot {self.env.report}')
+                started = time.perf_counter()
+                await asyncio.get_running_loop().run_in_executor(PLOT_EXECUTOR, self._plot)
+                add_report_plot_ms(self.env, (time.perf_counter() - started) * 1000)
             self.env.embed.set_image(url='attachment://' + os.path.basename(self.env.filename))
             footer = self.env.embed.footer.text
             if footer is None:

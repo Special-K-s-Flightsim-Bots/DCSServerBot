@@ -8,6 +8,7 @@ import logging
 import os
 import psycopg
 import sys
+import time
 
 from abc import ABC, abstractmethod
 from contextlib import suppress
@@ -17,7 +18,8 @@ from discord.ui import View, Button, Select, Item
 from discord.utils import MISSING
 from typing import TYPE_CHECKING, Any, cast
 
-from .elements import ReportElement
+from .elements import (ReportElement, add_report_plot_ms, report_phase, report_plot_ms,
+                       reset_report_timing, set_report_phase)
 from .env import ReportEnv
 from .errors import UnknownReportElement, ClassNotFound
 from .__utils import parse_input, parse_params
@@ -30,8 +32,20 @@ __all__ = [
     "Report",
     "Pagination",
     "PaginationReport",
-    "PersistentReport"
+    "PersistentReport",
+    "ReportTimeout"
 ]
+
+#: A report render that has not answered within this many seconds is rejected. The work behind it is
+#: left running: a figure inside matplotlib cannot be interrupted safely.
+REPORT_TIMEOUT: float = 120.0
+
+#: Renders that outlived REPORT_TIMEOUT, referenced until they end so their tasks are not collected.
+_ORPHANS: set[asyncio.Task] = set()
+
+
+class ReportTimeout(TimeoutError):
+    """The report did not answer within ``REPORT_TIMEOUT``."""
 
 
 class Report:
@@ -67,10 +81,48 @@ class Report:
         return filename, report_def
 
     async def render(self, *args, **kwargs) -> ReportEnv:
+        """Render the report, bounded by ``REPORT_TIMEOUT``."""
+        task = asyncio.create_task(self._render(*args, **kwargs))
+        try:
+            done, _ = await asyncio.wait({task}, timeout=REPORT_TIMEOUT)
+        except asyncio.CancelledError:
+            task.cancel()
+            raise
+        if not done:
+            _ORPHANS.add(task)
+            task.add_done_callback(self._drop_orphan)
+            message = f"The report did not finish within {REPORT_TIMEOUT:g}s."
+            self.log.error(f"{self.filename}: {message} The render was still in phase "
+                           f"'{report_phase(self.env)}' and is left to finish on its own.")
+            raise ReportTimeout(message)
+        return task.result()
+
+    def _drop_orphan(self, task: asyncio.Task) -> None:
+        """Close what an outlived render produced once it ends."""
+        _ORPHANS.discard(task)
+        if task.cancelled() or task.exception() is not None:
+            return
+        env = task.result()
+        if env.buffer:
+            env.buffer.close()
+            env.filename = None
+        self.log.info(f"{self.filename}: the late render finished after the bound.")
+
+    async def _render(self, *args, **kwargs) -> ReportEnv:
+        started = time.perf_counter()
         # Cache the `report_def` locally for faster lookups and readability
         report_def = self.report_def
         env = self.env
+        reset_report_timing(env)
+        try:
+            return await self._render_report(report_def, env, kwargs)
+        finally:
+            # data/query is everything outside the plot, including a wait for another report's figure
+            total_ms = (time.perf_counter() - started) * 1000
+            self.log.info(f"{self.filename}: data/query {total_ms - report_plot_ms(env):.0f} ms, "
+                          f"plot {report_plot_ms(env):.0f} ms, total {total_ms:.0f} ms")
 
+    async def _render_report(self, report_def: dict, env: ReportEnv, kwargs: dict) -> ReportEnv:
         # Parse input parameters or copy kwargs
         if 'input' in report_def:
             env.params = await parse_input(self, kwargs, report_def['input'])
@@ -149,6 +201,7 @@ class Report:
         render_args = self._filter_args(element_args, instance.render)
 
         # Render the element and handle exceptions
+        set_report_phase(self.env, f'element {type(instance).__name__}')
         try:
             await instance.render(**render_args)
         except (TimeoutError, asyncio.TimeoutError):
@@ -388,13 +441,19 @@ class PaginationReport(Report):
         func = super().render
 
         message = None
-        if len(values) > 1:
-            view = self.PaginationReportView(name, values, start_index, func, self.keep_image, *args, **kwargs)
-            env = await view.render(values[start_index])
-        else:
-            view = None
-            kwargs[name] = values[0]
-            env = await func(*args, **kwargs)
+        try:
+            if len(values) > 1:
+                view = self.PaginationReportView(name, values, start_index, func, self.keep_image, *args,
+                                                 **kwargs)
+                env = await view.render(values[start_index])
+            else:
+                view = None
+                kwargs[name] = values[0]
+                env = await func(*args, **kwargs)
+        except ReportTimeout as ex:
+            # a bounded render answers a plain sentence instead of an unfinished embed
+            await self.interaction.followup.send(str(ex))
+            return self.env
         try:
             try:
                 message = await self.interaction.followup.send(

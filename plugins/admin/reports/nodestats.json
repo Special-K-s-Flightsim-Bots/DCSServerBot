@@ -22,8 +22,8 @@
       "type": "Graph",
       "params":
       {
-        "width": 30,
-        "height": 30,
+        "width": 20,
+        "height": 20,
         "cols": 1,
         "rows": 5,
         "elements":

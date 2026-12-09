@@ -9,6 +9,7 @@ import psycopg
 import psycopg_pool
 import shutil
 import sys
+import time
 
 if sys.platform == 'win32':
     import win32api
@@ -20,6 +21,7 @@ if sys.platform == 'win32':
 from core import Status, Server, ServerImpl, Autoexec, utils, InstanceImpl, ServerMaintenanceManager
 from core.services.base import Service
 from core.services.registry import ServiceRegistry
+from collections import Counter
 from datetime import datetime, timezone
 from discord.ext import tasks
 from typing import cast
@@ -31,9 +33,37 @@ __all__ = [
     "MonitoringService"
 ]
 
+#: Live task count at or above which the census names the coroutines behind it.
+#: A healthy bot runs tens to a few hundred tasks.
+TASK_CENSUS_FLOOR = 500
+#: Minimum seconds between two census lines while the count stays above the floor.
+TASK_CENSUS_EVERY = 60.0
+#: Coroutine groups named in one census line.
+TASK_CENSUS_TOP = 10
+#: Name used for a task whose coroutine exposes no ``__qualname__``.
+TASK_CENSUS_UNKNOWN = '<unknown>'
+
+
+def coroutine_counts(tasks) -> Counter:
+    """Count the tasks per coroutine ``__qualname__``.
+
+    A coroutine without ``__qualname__`` counts as ``TASK_CENSUS_UNKNOWN`` instead of raising.
+    """
+    counts = Counter()
+    for task in tasks:
+        name = getattr(task.get_coro(), '__qualname__', None) or TASK_CENSUS_UNKNOWN
+        counts[name] += 1
+    return counts
+
 
 @ServiceRegistry.register(depends_on=[ServiceBus])
 class MonitoringService(Service):
+
+    #: Census state. Declared on the class so a service built without __init__ (tests) starts clean.
+    _census_last_logged: float | None = None
+    _census_last_count: int = 0
+    _census_high: int = 0
+    _census_above: bool = False
 
     def __init__(self, node):
         super().__init__(node, name="Monitoring")
@@ -43,6 +73,10 @@ class MonitoringService(Service):
         self.space_warning_sent: dict[str, bool] = {}
         self.space_alert_sent: dict[str, bool] = {}
         self._bot = None
+        self._census_last_logged = None
+        self._census_last_count = 0
+        self._census_high = 0
+        self._census_above = False
 
     @property
     def bot(self) -> BotService:
@@ -297,6 +331,51 @@ class MonitoringService(Service):
         except psycopg_pool.PoolClosed:
             pass
 
+    def task_census(self, tasks=None, now: float | None = None) -> str | None:
+        """Name the coroutines behind an abnormal live-task count.
+
+        Above ``TASK_CENSUS_FLOOR`` a WARNING carries the total, the delta since the last
+        census, the high-water mark and the ``TASK_CENSUS_TOP`` largest groups. Lines are
+        rate limited to one per ``TASK_CENSUS_EVERY``, except that a new high-water mark is
+        always logged. Dropping back under the floor logs one INFO line.
+
+        Returns the line that was logged, or None when nothing was.
+        """
+        if tasks is None:
+            tasks = asyncio.all_tasks()
+        try:
+            current = asyncio.current_task()
+        except RuntimeError:
+            current = None
+        tasks = [task for task in tasks if task is not current]
+        count = len(tasks)
+        is_new_high = count > self._census_high
+        self._census_high = max(self._census_high, count)
+        if now is None:
+            now = time.monotonic()
+        if count < TASK_CENSUS_FLOOR:
+            self._census_last_count = count
+            if not self._census_above:
+                return None
+            self._census_above = False
+            self._census_last_logged = now
+            line = (f"Task census: back to {count} live tasks (high {self._census_high}), below the "
+                    f"{TASK_CENSUS_FLOOR} floor")
+            self.log.info(line)
+            return line
+        if not (is_new_high or self._census_last_logged is None
+                or now - self._census_last_logged >= TASK_CENSUS_EVERY):
+            return None
+        top = ', '.join(f"{name}={hits}" for name, hits in
+                        coroutine_counts(tasks).most_common(TASK_CENSUS_TOP))
+        line = (f"Task census: {count} live tasks "
+                f"({count - self._census_last_count:+d} since last, high {self._census_high}) — {top}")
+        self.log.warning(line)
+        self._census_above = True
+        self._census_last_count = count
+        self._census_last_logged = now
+        return line
+
     def _pull_load_params(self, server: Server) -> dict:
         process = cast(ServerImpl, server).process
         pid = process.pid
@@ -456,6 +535,7 @@ class MonitoringService(Service):
 
             # Run all tasks concurrently
             await asyncio.gather(*tasks)
+            self.task_census()
         except Exception as ex:
             self.log.exception(ex)
 

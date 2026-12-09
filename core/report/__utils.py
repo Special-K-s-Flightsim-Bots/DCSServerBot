@@ -1,7 +1,9 @@
 import asyncio
+import functools
 import importlib
 import inspect
 
+from concurrent.futures import ThreadPoolExecutor
 from core import utils, Status
 from core.report.errors import ValueNotInRange
 from psycopg.rows import dict_row
@@ -9,8 +11,12 @@ from typing import Any, Mapping, Callable
 
 __all__ = [
     "parse_params",
-    "parse_input"
+    "parse_input",
+    "DATA_EXECUTOR"
 ]
+
+#: A report's synchronous data helper runs here, never on the loop's default executor.
+DATA_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix='report_data')
 
 
 def _load_call(call_path: str) -> Callable[..., Any]:
@@ -123,7 +129,8 @@ async def parse_input(self, kwargs: dict, params: list[Any]):
                     if inspect.iscoroutinefunction(func):
                         new_args[param['name']] = await func(**filtered_kwargs)
                     else:
-                        new_args[param['name']] = await asyncio.to_thread(func, **filtered_kwargs)
+                        new_args[param['name']] = await asyncio.get_running_loop().run_in_executor(
+                            DATA_EXECUTOR, functools.partial(func, **filtered_kwargs))
                 except Exception:
                     new_args[param['name']] = None
         elif 'sql' in param:
