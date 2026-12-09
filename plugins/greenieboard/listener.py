@@ -5,6 +5,7 @@ import psycopg
 import re
 import string
 import sys
+import time
 
 from contextlib import suppress
 from core import EventListener, Server, Player, Channel, Side, PersistentReport, event, get_translation, utils
@@ -13,12 +14,28 @@ from pathlib import Path
 from plugins.creditsystem.player import CreditPlayer
 from plugins.greenieboard import get_element, GRADES
 from psycopg.types.json import Jsonb
-from typing import cast, TYPE_CHECKING
+from typing import Awaitable, Callable, cast, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .commands import GreenieBoard
 
 _ = get_translation(__name__.split('.')[1])
+
+#: shortest time between two render passes of the SAME board
+MIN_PASS_INTERVAL = 5.0
+#: pass key of the board that spans every server; a server board is keyed by its server name
+GLOBAL_BOARD = "\x00global"
+
+
+class _PassSlot:
+    """Coalescing state of one board: its in-flight pass, its "again" flag, its last pass end."""
+
+    __slots__ = ('task', 'again', 'last_end')
+
+    def __init__(self):
+        self.task: asyncio.Task | None = None
+        self.again = False
+        self.last_end: float | None = None
 
 
 class GreenieBoardEventListener(EventListener["GreenieBoard"]):
@@ -38,6 +55,11 @@ class GreenieBoardEventListener(EventListener["GreenieBoard"]):
 
     def __init__(self, plugin: "GreenieBoard"):
         super().__init__(plugin)
+        #: coalescing state per board, keyed by server name or GLOBAL_BOARD
+        self._passes: dict[str, _PassSlot] = {}
+        #: clock and sleep seam of the pass scheduler
+        self._now: Callable[[], float] = time.monotonic
+        self._sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
         config = self.get_config()
         if 'FunkMan' in config:
             path = config['FunkMan']['install']
@@ -50,6 +72,48 @@ class GreenieBoardEventListener(EventListener["GreenieBoard"]):
             self.funkplot = FunkPlot(ImagePath=config['FunkMan']['IMAGEPATH'])
         else:
             self.funkplot = None
+
+    def schedule_render(self, server: Server) -> None:
+        """Draw the boards a landing invalidates, coalescing with a pass already in flight.
+
+        A landing draws the server's own board and the global one; both are scheduled here so a
+        burst of landings collapses into one pass per board instead of one per landing.
+        """
+        if self.plugin.get_config(server).get('persistent_board', False):
+            self._trigger_pass(server.name)
+        config = self.get_config()
+        if 'persistent_channel' in config and config.get('persistent_board', False):
+            self._trigger_pass(GLOBAL_BOARD)
+
+    def _trigger_pass(self, key: str) -> None:
+        slot = self._passes.get(key)
+        if slot is None:
+            slot = self._passes[key] = _PassSlot()
+        slot.again = True
+        if slot.task is None or slot.task.done():
+            slot.task = asyncio.create_task(self._run_passes(key, slot))
+
+    async def _run_passes(self, key: str, slot: _PassSlot) -> None:
+        """Run one pass of a board now, then exactly one more for whatever arrived meanwhile."""
+        try:
+            while True:
+                if slot.last_end is not None:
+                    wait = MIN_PASS_INTERVAL - (self._now() - slot.last_end)
+                    if wait > 0:
+                        await self._sleep(wait)
+                slot.again = False
+                try:
+                    if key == GLOBAL_BOARD:
+                        await self.update_global_board()
+                    else:
+                        await self.update_greenieboard(self.bot.servers[key])
+                except Exception as ex:
+                    self.log.exception(ex)
+                slot.last_end = self._now()
+                if not slot.again:
+                    break
+        finally:
+            slot.task = None
 
     async def update_greenieboard(self, server: Server):
         try:
@@ -77,6 +141,13 @@ class GreenieBoardEventListener(EventListener["GreenieBoard"]):
                                                   channel_id=squadron.get('channel', channel_id))
                         await report.render(server_name=server.name, num_rows=num_rows, num_landings=num_landings,
                                             theme=theme, landings_rtl=landings_rtl, squadron=row)
+        except FileNotFoundError as ex:
+            self.log.error(f'  => File not found: {ex}')
+        except Exception as ex:
+            self.log.exception(ex)
+
+    async def update_global_board(self):
+        try:
             # update the global board
             config = self.get_config()
             if 'persistent_channel' in config and config.get('persistent_board', False):
@@ -130,7 +201,7 @@ class GreenieBoardEventListener(EventListener["GreenieBoard"]):
         for squadron in config.get('squadrons', []):
             if 'channel' in squadron:
                 self.bot.check_channel(int(squadron['channel']))
-        asyncio.create_task(self.update_greenieboard(server))
+        self.schedule_render(server)
 
     @event(name="onMissionLoadEnd")
     async def onMissionLoadEnd(self, server: Server, _: dict) -> None:
@@ -282,7 +353,7 @@ class GreenieBoardEventListener(EventListener["GreenieBoard"]):
                 update = True
             if update:
                 asyncio.create_task(self.send_chat_message(player, data))
-                asyncio.create_task(self.update_greenieboard(server))
+                self.schedule_render(server)
 
     @event(name="moose_lso_grade")
     async def moose_lso_grade(self, server: Server, data: dict) -> None:
@@ -294,4 +365,4 @@ class GreenieBoardEventListener(EventListener["GreenieBoard"]):
                 return
             await self.process_funkman_event(config, server, player, data)
             asyncio.create_task(self.send_chat_message(player, data))
-            asyncio.create_task(self.update_greenieboard(server))
+            self.schedule_render(server)
