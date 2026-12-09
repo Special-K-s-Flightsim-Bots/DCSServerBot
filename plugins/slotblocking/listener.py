@@ -46,7 +46,10 @@ class SlotBlockingListener(EventListener["SlotBlocking"]):
                 """)
                 batch = []
                 rows = await cursor.fetchall()
-                members = await self.bot.get_members(r[1] for r in rows if r[1] != '-1')
+                linked = [r[1] for r in rows if r[1] != '-1']
+                # every linked player must be seen here: this sync feeds the mission's VIP list,
+                # so it asks for the whole set instead of the default fetch window
+                members = await self.bot.get_members(linked, budget=len(linked))
                 for row in rows:
                     member = members.get(row[1])
                     if not member:
