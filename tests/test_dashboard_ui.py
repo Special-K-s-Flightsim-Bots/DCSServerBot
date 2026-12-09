@@ -1163,7 +1163,7 @@ def test_invalidating_the_cache_renders_once_more(tmp_path):
 
 
 def test_the_header_clock_reads_the_time_on_every_render(tmp_path, monkeypatch):
-    """At ANY configured rate the clock ticks per render — a slower frame jumps, it never freezes."""
+    """At ANY configured rate the clock ticks per render — it jumps a minute, it never freezes."""
     import datetime as datetime_module
 
     widget = HeaderWidget(_servers_service(tmp_path))
@@ -1173,15 +1173,15 @@ def test_the_header_clock_reads_the_time_on_every_render(tmp_path, monkeypatch):
         @staticmethod
         def now():
             calls["count"] += 1
-            return datetime_module.datetime(2026, 12, 9, 0, 0, calls["count"] * 3)
+            return datetime_module.datetime(2026, 12, 9, 0, calls["count"] - 1, 30)
 
     monkeypatch.setattr(dashboard_module, "datetime", _Clock)
 
     first = "".join(segment.text for segment in _console().render(widget))
     second = "".join(segment.text for segment in _console().render(widget))
 
-    assert "00:00:03" in first, f"the first frame shows no clock: {first!r}"
-    assert "00:00:06" in second, "a 3 s refresh must jump the seconds by the interval"
+    assert "00:00" in first, f"the first frame shows no clock: {first!r}"
+    assert "00:01" in second, "a 30 s step must move the clock to the next minute"
 
 
 def test_the_schema_documents_the_refresh_key():

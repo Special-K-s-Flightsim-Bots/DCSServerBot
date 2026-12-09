@@ -282,6 +282,17 @@ class HeaderWidget:
             base = f"http://localhost:{cfg.get('port', 9876)}"
         return base.rstrip('/')
 
+    def data_signature(self) -> tuple:
+        """Everything the header paints: role, versions, console address and the clock's minute.
+
+        The minute, not the second: the header is the only region whose text moves on its own, so
+        the resolution of this signature decides how often an otherwise unchanged screen repaints.
+        """
+        now = datetime.now()
+        return (self.service.is_multinode(), self.node.master, self.node.bot_version,
+                self.node.sub_version, self.node.dcs_version, self.web_url,
+                now.strftime('%d.%m.%Y'), now.strftime('%H:%M'))
+
     def __rich__(self) -> Panel:
         config = self.service.get_config().get('header', {})
         grid = Table.grid(expand=True)
@@ -305,7 +316,7 @@ class HeaderWidget:
         centre = Text("  │  ", style="grey50").join(parts)
 
         now = datetime.now()
-        right = Text(f"{now.strftime('%d.%m.%Y')} {now.strftime('%H:%M:%S')}", style="white")
+        right = Text(f"{now.strftime('%d.%m.%Y')} {now.strftime('%H:%M')}", style="white")
 
         grid.add_row(left, centre, right)
         return Panel(
@@ -821,24 +832,59 @@ class Dashboard(Service):
         console = getattr(self, 'console', None)
         return console.size if console is not None else None
 
+    def _frame_signature(self) -> tuple:
+        """A cheap fingerprint of everything the current frame paints.
+
+        The header's own signature, every cached region's, the server count, the console size and
+        the layout's identity. It is read AFTER a repaint, never before: a widget may consume what
+        it draws (the log region drains its queue), so a signature taken before the render would
+        describe a frame that no longer exists and repaint the next tick for nothing.
+        """
+        header = getattr(self, 'header_widget', None)
+        header_signature = header.data_signature() if header is not None else None
+        regions = []
+        for cache in getattr(self, 'render_caches', ()):
+            signature = getattr(getattr(cache, 'widget', None), 'data_signature', None)
+            regions.append(signature() if signature is not None else None)
+        bus = getattr(self, 'bus', None)
+        return (header_signature, tuple(regions),
+                len(bus.servers) if bus is not None else 0,
+                self._console_size(), id(self.layout))
+
     async def update(self):
         try:
             interval = self.refresh_interval()
             previous_server_count = len(self.bus.servers)
             previous_size = self._console_size()
-            with Live(self.layout, refresh_per_second=1 / interval, screen=True) as live:
+            # ``auto_refresh=False``: no background repaint. Every region except the header is
+            # cached, so a repaint that changes nothing writes the same bytes to the same screen;
+            # the loop below decides when one is worth doing. ``update(refresh=True)`` is what
+            # draws in that mode — a plain ``update`` only swaps the renderable.
+            with Live(self.layout, refresh_per_second=1 / interval, screen=True,
+                      auto_refresh=False) as live:
+                # entering the context draws the first frame, so its signature is the baseline
+                previous_frame = self._frame_signature()
                 while not self.stop_event.is_set():
                     current_size = self._console_size()
                     current_server_count = len(self.bus.servers)
+                    repainted = True
                     if self._layout_dirty or current_server_count != previous_server_count:
                         self.layout = self.create_layout()
-                        live.update(self.layout)
+                        live.update(self.layout, refresh=True)
                         self._layout_dirty = False
                         previous_server_count = current_server_count
                     elif current_size != previous_size:
                         # every widget renders differently at another size: a resize re-renders all
                         self._invalidate_renders()
+                        live.update(self.layout, refresh=True)
+                    elif self._frame_signature() != previous_frame:
+                        live.update(self.layout, refresh=True)
+                    else:
+                        repainted = False
                     previous_size = current_size
+                    if repainted:
+                        # the signature is taken from the state the repaint just left behind
+                        previous_frame = self._frame_signature()
                     # A status change is the only thing that can move the SRS port, so the RPC is
                     # scheduled off the render loop and only when one is seen; a lookup that failed
                     # is re-asked when its retry delay has run out.

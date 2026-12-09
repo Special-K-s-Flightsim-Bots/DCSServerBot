@@ -91,7 +91,7 @@ class _FakeLive:
     def __exit__(self, *exc_info):
         return False
 
-    def update(self, layout):
+    def update(self, layout, *, refresh: bool = False):
         self.updates.append(layout)
 
 
