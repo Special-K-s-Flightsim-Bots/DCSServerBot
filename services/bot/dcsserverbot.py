@@ -1,11 +1,15 @@
 import asyncio
 import logging
+import os
+import time
+import weakref
 import discord
 import sys
 
+from collections import OrderedDict
 from aiohttp import ClientError
 from core import Channel, utils, Status, PluginError, Group, Node, DEFAULT_CHANNEL_PERMISSIONS, \
-    SEND_ONLY_CHANNEL_PERMISSIONS, SEND_ONLY_WITH_EMBEDS_PERMISSIONS, Command, cache_with_expiration
+    SEND_ONLY_CHANNEL_PERMISSIONS, SEND_ONLY_WITH_EMBEDS_PERMISSIONS, Command
 from core.data.node import FatalException
 from core.listener import EventListener
 from core.services.registry import ServiceRegistry
@@ -20,6 +24,56 @@ if TYPE_CHECKING:
     from core import Server, NodeImpl
 
 __all__ = ["DCSServerBot", "IgnoreUnknownInteraction"]
+
+#: How many ids ONE get_members call may resolve from the REST API; the rest stay unresolved.
+MEMBER_FETCH_BUDGET = 50
+#: Member fetches allowed to run at once, process-wide, shared by every get_member/get_members.
+MEMBER_FETCH_CEILING = 5
+#: How long a single REST fetch may take before that id is treated as unresolved.
+MEMBER_FETCH_TIMEOUT = 5.0
+#: How long a resolved member is reused without asking the REST API again.
+MEMBER_CACHE_TTL = 300.0
+#: How long a failed lookup is remembered, so a left user costs one REST call per window.
+MEMBER_MISS_TTL = 300.0
+#: Upper bound of the member cache; the oldest entry is evicted first.
+MEMBER_CACHE_MAX = 2048
+#: Minimum spacing of the truncation and timeout warnings.
+MEMBER_FETCH_WARN_EVERY = 60.0
+
+#: One fetch ceiling per running event loop: a semaphore may not be shared across loops.
+_FETCH_SEMAPHORES: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = \
+    weakref.WeakKeyDictionary()
+#: Monotonic timestamp of the last warning, per kind.
+_LAST_WARNING: dict[str, float] = {}
+
+
+def _fetch_semaphore() -> asyncio.Semaphore:
+    """The process-wide fetch ceiling of the running loop, created on first use."""
+    loop = asyncio.get_running_loop()
+    semaphore = _FETCH_SEMAPHORES.get(loop)
+    if semaphore is None:
+        semaphore = _FETCH_SEMAPHORES[loop] = asyncio.Semaphore(MEMBER_FETCH_CEILING)
+    return semaphore
+
+
+def _warn_throttled(log: logging.Logger, kind: str, message: str) -> None:
+    """Log *message* at most once per MEMBER_FETCH_WARN_EVERY for *kind*."""
+    now = time.monotonic()
+    if now - _LAST_WARNING.get(kind, 0.0) < MEMBER_FETCH_WARN_EVERY:
+        return
+    _LAST_WARNING[kind] = now
+    log.warning(message)
+
+
+def _caller_location() -> str:
+    """``file:line`` of the first awaiting frame outside this module and the event loop."""
+    frame = sys._getframe(1)
+    while frame is not None:
+        module = frame.f_globals.get('__name__', '')
+        if module != __name__ and not module.startswith(('asyncio', 'concurrent')):
+            return f"{os.path.basename(frame.f_code.co_filename)}:{frame.f_lineno}"
+        frame = frame.f_back
+    return 'unknown'
 
 
 class IgnoreUnknownInteraction(logging.Filter):
@@ -58,6 +112,7 @@ class DCSServerBot(commands.Bot):
         self._roles = None
         self._audit_cursor = None
         self._member_snapshots = {}
+        self._member_cache: OrderedDict[int, tuple[discord.Member | None, float]] = OrderedDict()
 
     async def connect(self, *, reconnect: bool = True) -> None:
         try:
@@ -596,8 +651,8 @@ If you have more than 10.000 player, you have to set `privileged_intents: false`
                 return None
         return self.get_channel(admin_channel)
 
-    @cache_with_expiration(60)
     async def _fetch_member(self, user_id: int) -> discord.Member | None:
+        """One REST fetch of a guild member; ``None`` when Discord answers 404."""
         try:
             return await self.guilds[0].fetch_member(user_id)
         except discord.NotFound:
@@ -606,6 +661,47 @@ If you have more than 10.000 player, you have to set `privileged_intents: false`
             self.log.warning(f"Could not fetch member {user_id}: {ex}")
             raise
 
+    def _member_cache_lookup(self, user_id: int) -> tuple[bool, discord.Member | None]:
+        """The cached answer for *user_id*, and whether it is still valid."""
+        cache = getattr(self, '_member_cache', None)
+        if cache is None:
+            cache = self._member_cache = OrderedDict()
+        entry = cache.get(user_id)
+        if entry is None:
+            return False, None
+        member, deadline = entry
+        if deadline <= time.monotonic():
+            cache.pop(user_id, None)
+            return False, None
+        cache.move_to_end(user_id)
+        return True, member
+
+    def _member_cache_store(self, user_id: int, member: discord.Member | None) -> None:
+        """Cache one answer, evicting the oldest entry above MEMBER_CACHE_MAX."""
+        cache = getattr(self, '_member_cache', None)
+        if cache is None:
+            cache = self._member_cache = OrderedDict()
+        ttl = MEMBER_CACHE_TTL if member else MEMBER_MISS_TTL
+        cache[user_id] = (member, time.monotonic() + ttl)
+        cache.move_to_end(user_id)
+        while len(cache) > MEMBER_CACHE_MAX:
+            cache.popitem(last=False)
+
+    async def _fetch_member_bounded(self, user_id: int) -> tuple[int, discord.Member | None]:
+        """One fetch behind the process-wide ceiling, bounded by MEMBER_FETCH_TIMEOUT."""
+        async with _fetch_semaphore():
+            try:
+                async with asyncio.timeout(MEMBER_FETCH_TIMEOUT):
+                    return user_id, await self._fetch_member(user_id)
+            except TimeoutError:
+                _warn_throttled(
+                    self.log, 'timeout',
+                    f"Member fetch timed out after {MEMBER_FETCH_TIMEOUT}s for {user_id}; "
+                    f"the caller falls back to the stored name ({_caller_location()})")
+                return user_id, None
+            except (discord.HTTPException, ClientError):
+                return user_id, None
+
     def _track(self, member: discord.Member | None) -> discord.Member | None:
         """Remember the member's state so the audit poller has a 'before'."""
         if member:
@@ -613,39 +709,69 @@ If you have more than 10.000 player, you have to set `privileged_intents: false`
         return member
 
     async def get_member(self, user_id: int, fetch: bool = True) -> discord.Member | None:
+        """Resolve one member: guild cache, then the member cache, then one bounded REST fetch."""
         if user_id in (-1, None):
             return None
-        member = self.guilds[0].get_member(int(user_id))
+        user_id = int(user_id)
+        member = self.guilds[0].get_member(user_id)
         if member or not fetch:
             return self._track(member)
-        try:
-            return self._track(await self._fetch_member(int(user_id)))
-        except (discord.HTTPException, ClientError):
-            return None
+        cached, member = self._member_cache_lookup(user_id)
+        if cached:
+            return self._track(member)
+        _, member = await self._fetch_member_bounded(user_id)
+        self._member_cache_store(user_id, member)
+        return self._track(member)
 
     async def get_members(self, user_ids: Iterable[int], fetch: bool = True,
                           concurrency: int = 5, budget: int | None = None) -> dict[int, discord.Member]:
-        """Resolve several members at once: cache first, then a bounded number of REST calls."""
+        """Resolve several members at once: caches first, then a bounded number of REST calls.
+
+        Of the ids neither cache answers, at most ``budget`` (default ``MEMBER_FETCH_BUDGET``) are
+        fetched on a fixed worker pool; the rest stay out of the result and the caller falls back
+        to the stored name. ``concurrency`` sizes that pool and is capped by the process-wide
+        ceiling, so it can lower the parallelism of this call and never raise it.
+        """
         guild = self.guilds[0]
         ids = {i for i in (int(x) if x is not None else 0 for x in user_ids) if i > 0}
-        members = {i: m for i in ids if (m := guild.get_member(i))}
-        missing = sorted(ids - members.keys())
-        if not fetch or not missing:
-            return members
-        if budget is not None:
-            missing = missing[:budget]
-        sem = asyncio.Semaphore(concurrency)
-
-        async def _get(user_id: int) -> tuple[int, discord.Member | None]:
-            async with sem:
-                try:
-                    return user_id, await self._fetch_member(user_id)
-                except (discord.HTTPException, ClientError):
-                    return user_id, None
-
-        for user_id, member in await asyncio.gather(*[_get(i) for i in missing]):
+        members: dict[int, discord.Member] = {}
+        missing: list[int] = []
+        for user_id in sorted(ids):
+            member = guild.get_member(user_id)
+            if member is None:
+                cached, member = self._member_cache_lookup(user_id)
+                if not cached:
+                    missing.append(user_id)
             if member:
                 members[user_id] = member
+        if not fetch or not missing:
+            return members
+        limit = MEMBER_FETCH_BUDGET if budget is None else max(0, budget)
+        accepted = missing[:limit]
+        if len(accepted) < len(missing):
+            _warn_throttled(
+                self.log, 'truncated',
+                f"get_members truncated a request: requested {len(missing)}, accepted {len(accepted)} "
+                f"(MEMBER_FETCH_BUDGET={MEMBER_FETCH_BUDGET}) from {_caller_location()}")
+        if not accepted:
+            return members
+        queue: asyncio.Queue[int] = asyncio.Queue()
+        for user_id in accepted:
+            queue.put_nowait(user_id)
+        slots = max(1, min(int(concurrency or 1), MEMBER_FETCH_CEILING))
+
+        async def _worker() -> None:
+            while True:
+                try:
+                    user_id = queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    return
+                _, member = await self._fetch_member_bounded(user_id)
+                self._member_cache_store(user_id, member)
+                if member:
+                    members[user_id] = member
+
+        await asyncio.gather(*[_worker() for _ in range(slots)])
         return members
 
     async def get_member_or_name_by_ucid(self, ucid: str, verified: bool = False) -> discord.Member | str | None:
