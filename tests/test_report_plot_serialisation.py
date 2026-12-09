@@ -175,7 +175,7 @@ async def test_the_timing_line_names_data_plot_and_total(monkeypatch, caplog):
                                'params': {'width': 2, 'height': 2, 'cols': 1, 'rows': 1,
                                           'elements': []}}]}
     report = _report(monkeypatch, report_def)
-    with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
+    with caplog.at_level(logging.DEBUG, logger=LOGGER_NAME):
         env = await report.render()
 
     assert env.filename, "the figure was not rendered"
@@ -184,4 +184,9 @@ async def test_the_timing_line_names_data_plot_and_total(monkeypatch, caplog):
     phases = re.findall(r'(data/query|plot|total) (\d+) ms', line)
     assert [phase for phase, _ in phases] == ['data/query', 'plot', 'total'], line
     assert int(dict(phases)['plot']) > 0, f"the plot phase measured nothing: {line}"
+    # the timing line is instrumentation for a slow report: DEBUG only, never INFO
+    levels = [record.levelno for record in caplog.records
+              if record.name == LOGGER_NAME and 'data/query' in record.getMessage()]
+    assert levels and all(level == logging.DEBUG for level in levels), \
+        f"the timing line must sit at DEBUG only: {[logging.getLevelName(l) for l in levels]}"
     env.buffer.close()

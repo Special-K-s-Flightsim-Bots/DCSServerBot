@@ -123,8 +123,8 @@ class Report:
             total_ms = (time.perf_counter() - started) * 1000
             data_ms = total_ms - report_plot_ms(env)
             members_ms = min(report_members_ms(env), data_ms)
-            self.log.info(f"{self.filename}: data/query {data_ms:.0f} ms (members {members_ms:.0f} ms), "
-                          f"plot {report_plot_ms(env):.0f} ms, total {total_ms:.0f} ms")
+            self.log.debug(f"{self.filename}: data/query {data_ms:.0f} ms (members {members_ms:.0f} ms), "
+                           f"plot {report_plot_ms(env):.0f} ms, total {total_ms:.0f} ms")
 
     async def _render_report(self, report_def: dict, env: ReportEnv, kwargs: dict) -> ReportEnv:
         # Parse input parameters or copy kwargs

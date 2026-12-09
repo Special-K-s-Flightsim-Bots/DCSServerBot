@@ -968,7 +968,7 @@ def test_the_member_counter_is_reset_with_the_other_timing():
 async def test_the_timing_line_carries_the_member_figure_beside_the_existing_fields(caplog):
     """The line gains one figure and keeps ``data/query``, ``plot`` and ``total`` where they were."""
     report = TimedReport(member_sleep=0.02, data_sleep=0.04, plot_ms=15.0)
-    with caplog.at_level(logging.INFO, logger='test.report.timing'):
+    with caplog.at_level(logging.DEBUG, logger='test.report.timing'):
         await report._render()
     _, fields = timing_fields(caplog)
     assert fields['filename'] == 'timing.json'
@@ -984,7 +984,7 @@ async def test_the_timing_line_carries_the_member_figure_beside_the_existing_fie
 async def test_a_render_that_resolves_no_members_logs_members_zero(caplog):
     """The first pin: no member lookup, ``members 0 ms``. The field stays, the figure is zero."""
     report = TimedReport(member_sleep=0.0, data_sleep=0.01, plot_ms=0.0)
-    with caplog.at_level(logging.INFO, logger='test.report.timing'):
+    with caplog.at_level(logging.DEBUG, logger='test.report.timing'):
         await report._render()
     _, fields = timing_fields(caplog)
     assert fields['members'] == '0'
@@ -995,7 +995,7 @@ async def test_a_render_that_resolves_no_members_logs_members_zero(caplog):
 async def test_the_member_figure_never_outgrows_the_data_total(caplog):
     """The second pin: a charged figure past the whole render is clamped to data/query."""
     report = TimedReport(member_sleep=0.0, data_sleep=0.01, plot_ms=0.0, member_overcharge_ms=10_000.0)
-    with caplog.at_level(logging.INFO, logger='test.report.timing'):
+    with caplog.at_level(logging.DEBUG, logger='test.report.timing'):
         await report._render()
     _, fields = timing_fields(caplog)
     assert fields['members'] == fields['data'], fields
