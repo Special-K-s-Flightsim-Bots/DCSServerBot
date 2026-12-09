@@ -16,11 +16,12 @@ WHAT THIS SUITE PINS
   the primary series' fill instead of vanishing inside it;
 * a run of minutes the node did not write is one run of NaN inside the plotted y-data, sitting
   strictly between the writes that bracket the hole;
-* that run is one shaded band per panel with exactly one "no data" label;
+* that run is one shaded band per panel, spanning from the write before the hole to the write after
+  it, and no panel carries any text about the gap;
 * the unit labels say what was converted: KB per minute for the summed disk read, KB per second
   for the divided network figure, MB for memory, ms for ping;
 * an FPS floor above every sample of the window still lies inside the axes, and a server view
-  draws it while a node view says there is no reference to draw;
+  draws it while a node view draws no floor and says nothing about a missing reference;
 * the corner note's r is ``np.corrcoef`` over the finite pairs, and the scatter's note is the
   least-squares fit of those pairs;
 * the report survives the driver's own types: a read whose numeric columns are ``Decimal`` (as
@@ -230,6 +231,11 @@ def frame_of(rows: list[dict]):
 
 def texts_of(ax) -> list[str]:
     return [text.get_text() for text in ax.texts]
+
+
+def gap_words_of(ax) -> list[str]:
+    """Every text on *ax* that says in words what the band already shows."""
+    return [text for text in texts_of(ax) if 'no data' in text.lower()]
 
 
 def twin_of(figure_axes: list, panels: list, ax, ylabel: str):
@@ -472,18 +478,38 @@ async def test_the_fps_floor_is_a_reference_inside_the_axes(server_load):
 
 
 @pytest.mark.asyncio
-async def test_a_node_view_draws_no_fps_floor_and_says_so(server_load):
-    """A node covers several servers: there is no single FPS config, so no invented line."""
+async def test_a_node_view_draws_no_fps_floor_and_says_nothing_about_one(server_load):
+    """A node covers several servers: there is no single FPS config, so no invented line and no
+    note beside it. The panel is silent about the reference it does not have."""
     ServerLoad, answers = server_load
     answers['rows'] = samples()
     await graph_for(env(server_name=None)).render()
 
     right = twin_of(ServerLoad.figure_axes, ServerLoad.axes_drawn, ServerLoad.axes_drawn[1], 'FPS')
+    # the only line on the second axis is the FPS series itself: no floor at any value is drawn
+    assert len(right.lines) == 1, f"a node view drew {len(right.lines) - 1} reference line(s)"
+    for axis in (ServerLoad.axes_drawn[1], right):
+        texts = texts_of(axis)
+        assert not [text for text in texts
+                    if 'min fps' in text.lower() or 'node view' in text.lower()], texts
+
+
+@pytest.mark.asyncio
+async def test_a_server_view_draws_the_floor_at_its_configured_value(server_load):
+    """The floor is the plugin's configured threshold, not a baked-in constant."""
+    ServerLoad, answers = server_load
+    answers['rows'] = samples(fps=12.0)
+    configured = 45.0
+    await graph_for(env(monitoring=Monitoring(
+        {'thresholds': {'FPS': {'min': configured}}}))).render()
+
+    right = twin_of(ServerLoad.figure_axes, ServerLoad.axes_drawn, ServerLoad.axes_drawn[1], 'FPS')
     floors = [line for line in right.lines
-              if np.allclose(np.asarray(line.get_ydata(), dtype=float), MIN_FPS)]
-    assert not floors, "a node view drew a measured FPS reference"
-    panel_texts = texts_of(ServerLoad.axes_drawn[1])
-    assert any('node view' in text for text in panel_texts), panel_texts
+              if np.allclose(np.asarray(line.get_ydata(), dtype=float), configured)]
+    assert len(floors) == 1, f"the configured floor {configured} is not drawn"
+    assert floors[0].get_linestyle() == '--', floors[0].get_linestyle()
+    notes = [text for text in texts_of(right) if text.startswith('min FPS')]
+    assert notes == [f'min FPS {configured:.0f}'], notes
 
 
 @pytest.mark.asyncio
@@ -668,19 +694,28 @@ async def test_a_missing_minute_is_a_nan_inside_the_plotted_line(server_load):
 
 
 @pytest.mark.asyncio
-async def test_a_run_of_missing_minutes_is_one_band_with_one_label(server_load):
-    """On a flat panel a break is invisible: the band is what shows the node went silent."""
+async def test_a_run_of_missing_minutes_is_one_band_and_no_gap_words(server_load):
+    """On a flat panel a break is invisible: the band is what shows the node went silent.
+
+    The shading is the whole statement, so no panel may carry a word about the gap — this pin
+    turns red the moment one is printed again, on any panel or either twin axis.
+    """
     ServerLoad, answers = server_load
     answers['rows'] = samples()
     await graph_for(env()).render()
 
+    start = mdates.date2num(LAST_WRITE)
+    end = mdates.date2num(NEXT_WRITE)
     for index, ax in enumerate(ServerLoad.axes_drawn[:6]):
         bands = [patch for patch in ax.patches if isinstance(patch, Rectangle)]
         assert len(bands) == 1, f"panel {index} bands {len(bands)} runs"
+        # the band reaches the writes on both sides, so its span is the six minutes of silence
+        assert bands[0].get_x() == pytest.approx(start), index
+        assert bands[0].get_width() == pytest.approx(end - start), index
         assert bands[0].get_alpha() == pytest.approx(0.10), index
         assert bands[0].get_facecolor() == pytest.approx(to_rgba(DARK['muted'], 0.10)), index
-        labels = [text for text in texts_of(ax) if text == 'no data']
-        assert len(labels) == 1, f"panel {index} says {texts_of(ax)}"
+    for index, ax in enumerate(ServerLoad.figure_axes):
+        assert not gap_words_of(ax), f"axis {index} labels the gap: {texts_of(ax)}"
 
 
 # ═══════════════════════════════════════════════════ 5. the driver's types

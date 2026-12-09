@@ -490,7 +490,7 @@ class ServerLoad(report.PaintedPanels):
         """The FPS floor the Monitoring plugin configured for *server_name*, or ``None``.
 
         A node view covers several servers, so there is no single configuration to read a
-        reference from; the panel says so instead of drawing a guessed line.
+        reference from; the panel then draws no floor at all.
         """
         if not server_name:
             return None
@@ -532,8 +532,7 @@ class ServerLoad(report.PaintedPanels):
             other_label='FPS', note=f"avg {self.mean(values['FPS']):.1f} fps"
             f"  ·  avg players {self.mean(values['Players']):.1f}"
             f"  ·  r = {self.correlation(values['Players'], values['FPS']):.2f}",
-            floor=self.min_fps,
-            no_floor_note='no min FPS reference in the node view')
+            floor=self.min_fps)
         self.panel_memory(self.axes[2], moments, primary[2], values['Paged'],
                           column=columns[2], title=titles[2])
         self.panel_flow(
@@ -552,9 +551,12 @@ class ServerLoad(report.PaintedPanels):
 
     def panel_correlation(self, ax, moments, players, other, *, column: str, title: str,
                           player_colour: str, other_colour: str, other_label: str, note: str,
-                          floor: float | None = None,
-                          no_floor_note: str | None = None) -> None:
-        """Players on the left axis, the second series on a twin axis, one corner note."""
+                          floor: float | None = None) -> None:
+        """Players on the left axis, the second series on a twin axis, one corner note.
+
+        *floor* is drawn as the reference line of the second axis when it is known; a node view
+        passes ``None``, so no line and no note about it are drawn.
+        """
         palette = self.palette
         self.dress(ax, title, other_colour)
         self.line(ax, moments, players, player_colour)
@@ -579,8 +581,6 @@ class ServerLoad(report.PaintedPanels):
                            xycoords=('axes fraction', 'data'), xytext=(0, 4),
                            textcoords='offset points', ha='left', va='bottom',
                            fontsize=self.NOTE_SIZE, color=palette['muted'], zorder=4)
-        elif no_floor_note:
-            self.note(ax, no_floor_note, row=0.83)
         self.fit_time_span(ax, moments)
         self.fit_time_span(right, moments)
 

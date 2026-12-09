@@ -205,19 +205,18 @@ class PaintedPanels(MultiGraphElement):
         """The value *column* is read against and its note, or ``None`` where it has none."""
 
     def bands(self, ax, values, moments) -> None:
-        """A shaded band over each run of missing samples, labelled once over the first one."""
+        """A shaded band over each run of missing samples.
+
+        The shading is the whole statement: the gap is drawn, never labelled.
+        """
         palette = self.palette
-        for position, (first, last) in enumerate(self.gaps(values)):
+        for first, last in self.gaps(values):
             # the band reaches the samples on both sides of the hole, so its width is the time the
             # producer was silent, not the span between the first and the last missing sample
             start = moments[first - 1] if first > 0 else moments[first]
             end = moments[last + 1] if last + 1 < len(moments) else moments[last]
             ax.axvspan(start, end, color=palette['muted'], alpha=self.BAND_ALPHA, linewidth=0,
                        zorder=1)
-            if position == 0:
-                centre = start + (end - start) / 2
-                ax.text(centre, 0.95, 'no data', transform=ax.get_xaxis_transform(), ha='center',
-                        va='top', fontsize=self.TICK_SIZE, color=palette['muted'], zorder=4)
 
     @staticmethod
     def gaps(values) -> list[tuple[int, int]]:

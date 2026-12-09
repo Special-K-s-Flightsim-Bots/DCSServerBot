@@ -17,7 +17,8 @@ WHAT THIS SUITE PINS
 * a minute the node did not write is a NaN inside the plotted y-data, so the line breaks over the
   gap instead of being drawn straight across it — and the NaN sits between the neighbouring
   samples, never at either end;
-* the 36-minute hole is banded: one shaded patch over it per panel, and one "no data" label;
+* the 36-minute hole is banded: one shaded patch over it per panel, spanning from the write before
+  the hole to the write after it, and no panel carries any text about the gap;
 * the panel titles say what is drawn: no panel claims a ``pool_size`` series (the table has no such
   column) and the asyncio panel names live tasks rather than a queue;
 * with no rows at all, every one of the five axes carries the "No data available." text;
@@ -172,6 +173,11 @@ def quiet_rows() -> list[dict]:
 
 def texts_of(ax) -> list[str]:
     return [text.get_text() for text in ax.texts]
+
+
+def gap_words_of(ax) -> list[str]:
+    """Every text on *ax* that says in words what the band already shows."""
+    return [text for text in texts_of(ax) if 'no data' in text.lower()]
 
 
 def corner_pixel(data: bytes) -> tuple[int, int, int]:
@@ -449,8 +455,12 @@ async def test_the_thresholds_are_drawn_as_a_dashed_muted_line(node_stats):
 
 
 @pytest.mark.asyncio
-async def test_a_run_of_missing_minutes_is_a_band_with_one_label(node_stats):
-    """On a flat panel a break is invisible: the band is what shows the node went silent."""
+async def test_a_run_of_missing_minutes_is_a_band_and_no_gap_words(node_stats):
+    """On a flat panel a break is invisible: the band is what shows the node went silent.
+
+    The shading is the whole statement, so no axis may carry a word about the gap — this pin turns
+    red the moment one is printed again, on any panel.
+    """
     NodeStats, answers = node_stats
     answers['rows'] = gapped_rows()
     await graph_for(env()).render()
@@ -465,8 +475,7 @@ async def test_a_run_of_missing_minutes_is_a_band_with_one_label(node_stats):
         assert band.get_width() == pytest.approx(expected_width), index
         assert band.get_alpha() == pytest.approx(0.10), index
         assert band.get_facecolor() == pytest.approx(to_rgba(DARK['muted'], 0.10)), index
-        labels = [text for text in texts_of(ax) if text == 'no data']
-        assert len(labels) == 1, f"panel {index} says {texts_of(ax)}"
+        assert not gap_words_of(ax), f"panel {index} labels the gap: {texts_of(ax)}"
 
 
 def test_the_gap_finder_returns_whole_runs():
