@@ -102,6 +102,7 @@ are declared in :data:`EXEMPT_STATEMENTS` so the ratchet test can name them inst
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import math
 import re
@@ -163,7 +164,10 @@ __all__ = [
     "server_board",
     "my_statistics",
     "PROGRESS_BUCKETS",
+    "PROGRESS_CACHE_TTL",
+    "PROGRESS_CACHE_SIZE",
     "pilot_progress",
+    "forget_progress_reads",
     "pilot_standing",
     "my_ucids",
     "STANDING_FLOOR",
@@ -3026,6 +3030,70 @@ def _rate(value: Any, total: Any) -> float | None:
     return round(float(value or 0) / whole, 2)
 
 
+#: How long one pilot's progress answer stands, in seconds. The read rebuilds the flights from the
+#: event stream — two statements over the pilot's whole history plus the sortie reconstruction —
+#: so a page view pays for it at most once per window.
+PROGRESS_CACHE_TTL = 300.0
+
+#: The most progress answers kept at once. A public site has many pilots and each key is one
+#: pilot on one period of one site, so an unbounded cache would grow with the roster.
+PROGRESS_CACHE_SIZE = 256
+
+#: one cached progress answer per key: ``(monotonic stamp of the read's START, payload)``. The
+#: payload is ``None`` for a database without the ``missionstats`` table — that is an answer, not a
+#: failure: the probe is cached with it.
+_progress_cache: dict[tuple[str, str, str, tuple[str, ...]], tuple[float, dict | None]] = {}
+#: the build in flight per key, so views arriving together share one read instead of one each.
+_progress_building: dict[tuple[str, str, str, tuple[str, ...]], Any] = {}
+
+
+def _progress_key(site: Any, ucid: str, period: str) -> tuple[str, str, str, tuple[str, ...]]:
+    """The cache key of one progress answer: the site, the pilot, the resolved period, the servers.
+
+    Everything the answer depends on is in it. The server set is in it because the statements bind
+    the site's own server names: the same pilot read on two sites is two different answers.
+    """
+    return (str(getattr(site, "key", "") or getattr(site, "name", "") or ""),
+            ucid, period, tuple(_server_list(site)))
+
+
+def _copy_progress(payload: dict | None) -> dict | None:
+    """A caller's own copy of a cached answer: mutating it never changes a later answer."""
+    return None if payload is None else copy.deepcopy(payload)
+
+
+def _remember_progress(key: tuple[str, str, str, tuple[str, ...]], started: float,
+                       payload: dict | None) -> None:
+    """File *payload* as *key*'s answer, dropping the oldest entry once the cache is over its cap."""
+    _progress_cache[key] = (started, payload)
+    while len(_progress_cache) > PROGRESS_CACHE_SIZE:
+        oldest = min(_progress_cache, key=lambda entry: _progress_cache[entry][0])
+        _progress_cache.pop(oldest, None)
+
+
+async def _build_progress(site: Any, pool: Any, ucid: str, period: str,
+                          key: tuple[str, str, str, tuple[str, ...]]) -> dict | None:
+    """Run one progress read for *key* and cache what it answered.
+
+    The stamp is taken when the read STARTS, so a slow rebuild keeps its whole window after it
+    lands instead of answering stale the moment it does. A read that raises caches nothing and
+    leaves the key empty, so the next view retries it.
+    """
+    started = time.monotonic()
+    try:
+        answer = await _read_progress(site, pool, ucid, period)
+    finally:
+        _progress_building.pop(key, None)
+    _remember_progress(key, started, answer)
+    return answer
+
+
+def forget_progress_reads() -> None:
+    """Empty the progress cache (the suite's own entry point; a live process never needs it)."""
+    _progress_cache.clear()
+    _progress_building.clear()
+
+
 async def pilot_progress(site: Any, pool: Any, ucid: Any, period: str = "quarter") -> dict | None:
     """One pilot's flights over time, reconstructed from the events of the site's servers.
 
@@ -3046,15 +3114,42 @@ async def pilot_progress(site: Any, pool: Any, ucid: Any, period: str = "quarter
     ``kd`` is kills per LOST sortie and is ``None`` when nothing was lost; ``return_rate`` is
     returned per sortie and ``None`` when no sortie was flown. Both are rates on purpose: a total
     only ever grows, so it says nothing about progress.
-    """
-    from plugins.missionstats import aar
 
+    THE ANSWER IS CACHED for :data:`PROGRESS_CACHE_TTL` seconds per (site, pilot, period, server
+    set): the reconstruction walks the pilot's whole event stream, so a page view pays for it at
+    most once per window. Views arriving together share the build already in flight rather than
+    each firing the two statements, and every caller receives its own copy. An answer with no
+    panel in it (the ``missionstats`` table is absent) is cached like any other; a read that RAISES
+    is not cached, so the next view retries it.
+
+    A blank ``ucid`` answers ``None`` and touches no statement.
+    """
     wanted = str(ucid or "").strip()
     if not wanted:
         return None
+    _, resolved = _mission_period_clause(period)
+    key = _progress_key(site, wanted, resolved)
+    entry = _progress_cache.get(key)
+    if entry is not None and time.monotonic() - entry[0] < PROGRESS_CACHE_TTL:
+        return _copy_progress(entry[1])
+    build = _progress_building.get(key)
+    if build is None or build.done():
+        build = asyncio.ensure_future(_build_progress(site, pool, wanted, resolved, key))
+        _progress_building[key] = build
+    # shielded: a view that goes away does not cancel the build the others are waiting on
+    return _copy_progress(await asyncio.shield(build))
+
+
+async def _read_progress(site: Any, pool: Any, ucid: str, period: str) -> dict | None:
+    """The progress read itself: the two statements and the sortie reconstruction.
+
+    *period* arrives already resolved; resolving a known period again answers the same pair.
+    """
+    from plugins.missionstats import aar
+
     clause, resolved = _mission_period_clause(period)
     monthly = resolved in PROGRESS_MONTHLY_PERIODS
-    params = _params(site, ucid=wanted, events=list(aar.SORTIE_EVENTS))
+    params = _params(site, ucid=ucid, events=list(aar.SORTIE_EVENTS))
     async with pool.connection() as conn:
         if not await _table_exists(conn, "missionstats"):
             return None

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import math
 import os
 import re
 
@@ -73,6 +74,11 @@ SRS_RETRY_SECONDS = 10
 #: consecutive retries after a failed lookup, then the server is left alone until its status
 #: changes again, so a server that has no SRS extension is not polled for the whole session
 SRS_RETRY_ATTEMPTS = 5
+
+#: seconds between two frames: default, and the range the ``refresh`` config key is clamped to
+REFRESH_DEFAULT = 1.0
+REFRESH_MIN = 0.5
+REFRESH_MAX = 10.0
 
 
 def _srs_failed(service: "Dashboard", server, reason: str) -> None:
@@ -161,25 +167,87 @@ def _max_players(server) -> int:
     return player_slots(int(server.settings.get('maxPlayers', 60)))
 
 
-def _mission_cell(server, filter_pattern: str) -> Text:
-    """The running mission in bold white, otherwise the last configured one in grey50."""
+def _mission_value(server, filter_pattern: str) -> tuple[str, bool]:
+    """The mission cell as ``(name, running)``.
+
+    ``running`` says the name is the mission in flight (bold white); otherwise it is the last
+    configured one (grey50). Also the whole mission part of a row's signature.
+    """
     if server.status in ACTIVE_STATES and server.current_mission:
-        name = re.sub(filter_pattern, '', server.current_mission.name).strip()
-        return Text(name, style="bold white")
+        return re.sub(filter_pattern, '', server.current_mission.name).strip(), True
     selected = server.settings.get('lastSelectedMission') or (
         server.settings.get('missionList', [''])[0] if server.settings.get('missionList') else ''
     )
-    name = os.path.splitext(os.path.basename(selected))[0] if selected else '—'
-    return Text(name, style="grey50")
+    return (os.path.splitext(os.path.basename(selected))[0] if selected else '—'), False
 
 
-def _player_cell(server) -> Text:
-    """``<n> / <max>`` for an active server, an em dash otherwise."""
+def _mission_cell(mission: tuple[str, bool]) -> Text:
+    """The running mission in bold white, otherwise the last configured one in grey50."""
+    name, running = mission
+    return Text(name, style="bold white" if running else "grey50")
+
+
+def _player_value(server) -> tuple[int, int] | None:
+    """``(shown, maximum)`` for an active server, ``None`` when there is no count to show."""
     if server.status not in ACTIVE_STATES:
-        return Text("—", style="grey50")
+        return None
     count = server.num_players if server.num_players is not None else len(server.get_active_players())
     maximum = _max_players(server)
-    return Text(f"{min(int(count), maximum):2d} / {maximum}", style="white")
+    return min(int(count), maximum), maximum
+
+
+def _player_cell(players: tuple[int, int] | None) -> Text:
+    """``<n> / <max>`` for an active server, an em dash otherwise."""
+    if players is None:
+        return Text("—", style="grey50")
+    count, maximum = players
+    return Text(f"{count:2d} / {maximum}", style="white")
+
+
+def _dcs_port(server) -> str | int:
+    """The DCS port the server runs on, or the plain dash when no instance reported one."""
+    return getattr(getattr(server.instance, 'dcs_port', None), 'port', None) \
+        or server.instance.locals.get('dcs_port', '-')
+
+
+class CachedRenderable:
+    """Replays a widget's rendered segments until its data signature or its region size changes.
+
+    A frame renders every region of the layout, and only the header's clock really moves: a
+    ``Table`` rebuilt for an unchanged server list costs milliseconds per second of uptime. The
+    widget declares what it draws in ``data_signature()``; while that and ``(max_width,
+    max_height)`` are unchanged, ``Console.render``'s segments are replayed as they are, so Rich
+    still crops them to the region but never rebuilds the Table.
+
+    The signature is read from the very data the widget paints (see ``ServersWidget.rows``), so a
+    signature and the frame it caches can never disagree.
+    """
+
+    def __init__(self, widget):
+        self.widget = widget
+        #: signature plus region size of the segments currently held, ``None`` when cold
+        self.key: tuple | None = None
+        self.segments: list | None = None
+        #: how often the widget itself was rendered; a spy point for the frame-cost pins
+        self.renders = 0
+
+    def invalidate(self) -> None:
+        """Drop the cached segments: the next frame renders the widget again."""
+        self.key = None
+        self.segments = None
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        size = (options.max_width, options.max_height)
+        if self.segments is not None and self.key == (self.widget.data_signature(), *size):
+            yield from self.segments
+            return
+        segments = list(console.render(self.widget, options))
+        self.renders += 1
+        # the signature is read AGAIN after the render: a widget may consume what it renders (the
+        # log panel drains its queue), and the segments belong to the state it left behind
+        self.key = (self.widget.data_signature(), *size)
+        self.segments = segments
+        yield from segments
 
 
 class HeaderWidget:
@@ -257,9 +325,50 @@ class ServersWidget:
         self.node = service.node
         self.bus = service.bus
 
+    def _visible(self, config) -> list:
+        """The servers this node shows, in bus order."""
+        visible = []
+        for server in self.bus.servers.values():
+            # do not show remote servers on agents or if hide_remote_servers is set
+            if (not self.node.master or config.get('hide_remote_servers', False)) \
+                    and server.is_remote:
+                continue
+            visible.append(server)
+        return visible
+
+    def rows(self, config, show_node: bool) -> tuple[tuple, ...]:
+        """Every visible row as plain values, in render order.
+
+        ``(name, status, mission, players, dcs_port, srs_port, node_name)`` — one read of the bus
+        serves both ``__rich__`` and ``data_signature``.
+        """
+        rows = []
+        for server in self._visible(config):
+            rows.append((
+                re.sub(self.bus.filter['server_name'], '', server.name).strip(),
+                server.status,
+                _mission_value(server, self.bus.filter['mission_name']),
+                _player_value(server),
+                _dcs_port(server),
+                self.service.srs_ports.get(server.name, PORT_PLACEHOLDER),
+                server.node.name if show_node else '',
+            ))
+        return tuple(rows)
+
+    def _show_node(self) -> bool:
+        return bool(self.node.master and self.service.is_multinode())
+
+    def data_signature(self) -> tuple:
+        """Everything the panel paints: the visible rows plus the two style keys."""
+        config = self.service.get_config().get("servers", {})
+        show_node = self._show_node()
+        return show_node, config.get("background"), config.get("border"), \
+            self.rows(config, show_node)
+
     def __rich__(self) -> Panel:
         config = self.service.get_config().get("servers", {})
-        show_node = bool(self.node.master and self.service.is_multinode())
+        show_node = self._show_node()
+        rows = self.rows(config, show_node)
         table = Table(
             expand=True,
             show_edge=False,
@@ -278,32 +387,21 @@ class ServersWidget:
         if show_node:
             table.add_column(_("Node"), justify="center", width=8, no_wrap=True)
 
-        configured = running = offline = 0
-        for server in self.bus.servers.values():
-            # do not show remote servers on agents or if hide_remote_servers is set
-            if (not self.node.master or config.get('hide_remote_servers', False)) and server.is_remote:
-                continue
-            configured += 1
-            if server.status == Status.RUNNING:
-                running += 1
-            if server.status not in ACTIVE_STATES:
-                offline += 1
-
-            name = re.sub(self.bus.filter['server_name'], '', server.name).strip()
-            dcs_port = getattr(getattr(server.instance, 'dcs_port', None), 'port', None) \
-                or server.instance.locals.get('dcs_port', '-')
-            srs_port = self.service.srs_ports.get(server.name, PORT_PLACEHOLDER)
+        for name, status, mission, players, dcs_port, srs_port, node_name in rows:
             cells = [
-                _status_cell(server.status),
-                Text(name, style="bold white" if server.status == Status.RUNNING else "white"),
-                _mission_cell(server, self.bus.filter['mission_name']),
-                _player_cell(server),
+                _status_cell(status),
+                Text(name, style="bold white" if status == Status.RUNNING else "white"),
+                _mission_cell(mission),
+                _player_cell(players),
                 Text(f"{dcs_port:>5} │ {srs_port}", style="white"),
             ]
             if show_node:
-                cells.append(Text(server.node.name, style="white"))
+                cells.append(Text(node_name, style="white"))
             table.add_row(*cells)
 
+        configured = len(rows)
+        running = sum(1 for row in rows if row[1] == Status.RUNNING)
+        offline = sum(1 for row in rows if row[1] not in ACTIVE_STATES)
         subtitle = Text(f"{configured} {_('configured')}   {running} {_('running')}   "
                         f"{offline} {_('offline')}", style="grey50")
         return Panel(
@@ -327,12 +425,10 @@ class NodeWidget:
         self.pool = service.pool
         self.log = service.log
 
-    def __rich__(self) -> Panel:
-        config = self.service.get_config().get("nodes", {})
-        table = Table(expand=True, show_edge=False, pad_edge=False, box=box.SIMPLE_HEAD,
-                      header_style="bold white")
-        table.add_column(_("Node ([green]Master[/])"), justify="left")
-        table.add_column(_("Servers"), justify="center")
+    def rows(self) -> tuple[tuple, ...]:
+        """Every node row as ``(name, master, instances, servers)``; ``master`` is ``None`` when the
+        node is listed but inactive. One read serves ``__rich__`` and ``data_signature``.
+        """
         nodes: dict[str, Node | None] = {name: None for name in self.node.all_nodes.keys()}
         servers: dict[str, int] = dict()
         for server in self.bus.servers.values():
@@ -341,15 +437,31 @@ class NodeWidget:
                 servers[server.node.name] = 0
             if server.status not in [Status.SHUTDOWN, Status.UNREGISTERED]:
                 servers[server.node.name] += 1
-        for name, node in nodes.items():  # type: Node
-            if not node:
+        return tuple(
+            (name, node.master, len(node.instances), servers.get(name, 0)) if node
+            else (name, None, 0, servers.get(name, 0))
+            for name, node in nodes.items()
+        )
+
+    def data_signature(self) -> tuple:
+        config = self.service.get_config().get("nodes", {})
+        return config.get("background"), config.get("border"), self.rows()
+
+    def __rich__(self) -> Panel:
+        config = self.service.get_config().get("nodes", {})
+        table = Table(expand=True, show_edge=False, pad_edge=False, box=box.SIMPLE_HEAD,
+                      header_style="bold white")
+        table.add_column(_("Node ([green]Master[/])"), justify="left")
+        table.add_column(_("Servers"), justify="center")
+        for name, master, instances, running in self.rows():
+            if master is None:
                 table.add_row(Text(f"○ {name}", style="grey50"), Text(_("inactive"), style="grey50"))
-            elif node.master:
-                table.add_row(Text(f"● {node.name}", style="green3"),
-                              Text(f"{servers.get(node.name, 0)}/{len(node.instances)}", style="white"))
+            elif master:
+                table.add_row(Text(f"● {name}", style="green3"),
+                              Text(f"{running}/{instances}", style="white"))
             else:
-                table.add_row(Text(f"● {node.name}", style="white"),
-                              Text(f"{servers.get(node.name, 0)}/{len(node.instances)}", style="white"))
+                table.add_row(Text(f"● {name}", style="white"),
+                              Text(f"{running}/{instances}", style="white"))
         return Panel(
             table,
             padding=(0, 1),
@@ -385,6 +497,18 @@ class LogWidget:
         self.panel = self._build_panel("")
         self.previous_size = self.service.console.size
         self.cwd = os.getcwd()
+        #: records pulled off the queue so far: the panel changes exactly when this moves
+        self.drained = 0
+        #: the level the panel is fed at, so a level change is a panel change
+        self.level = getattr(getattr(service, 'log_handler', None), 'level', logging.NOTSET)
+
+    def data_signature(self) -> tuple:
+        """What the panel shows: the records waiting plus the ones already on it, and its gate.
+
+        The window (the height the rows are trimmed to) is part of the cached key in
+        ``CachedRenderable``, so a resize invalidates here too.
+        """
+        return self.queue.qsize(), self.drained, self.level
 
     def _build_panel(self, content: ConsoleRenderable) -> Panel:
         config = self.service.get_config()
@@ -501,6 +625,7 @@ class LogWidget:
 
                 while not self.queue.empty():
                     record: logging.LogRecord = self.queue.get_nowait()
+                    self.drained += 1
                     try:
                         log_renderable = self._emit(record)
                         renderable_lines = self._measure_renderable_lines(log_renderable, options.max_width)
@@ -559,9 +684,25 @@ class Dashboard(Service):
         self.srs_refresh_task: asyncio.Task | None = None
         #: set when the ROLE changed; the update loop rebuilds the layout on its next tick
         self._layout_dirty = False
+        #: one ``CachedRenderable`` per rendered region, rebuilt with the layout
+        self.render_caches: list[CachedRenderable] = []
 
     def is_multinode(self):
         return len(self.node.all_nodes) > 1
+
+    def refresh_interval(self) -> float:
+        """Seconds between two frames: the ``refresh`` key, clamped to ``REFRESH_MIN..REFRESH_MAX``.
+
+        A missing, unparsable or non-finite value falls back to ``REFRESH_DEFAULT``; a value outside
+        the range is clamped rather than refused, so a typo cannot stop the dashboard.
+        """
+        try:
+            value = float(self.get_config().get('refresh', REFRESH_DEFAULT))
+        except (AttributeError, TypeError, ValueError):
+            return REFRESH_DEFAULT
+        if not math.isfinite(value):
+            return REFRESH_DEFAULT
+        return min(REFRESH_MAX, max(REFRESH_MIN, value))
 
     def create_widgets(self):
         self.header_widget = HeaderWidget(self)
@@ -569,19 +710,31 @@ class Dashboard(Service):
         self.log_widget = LogWidget(self)
 
     def create_layout(self):
+        #: one cache per rendered region: the header is deliberately NOT cached, its clock is what
+        #: ticks. A rebuilt layout gets fresh caches, so a role or server-count change renders once.
+        servers_cache = CachedRenderable(self.servers_widget)
+        log_cache = CachedRenderable(self.log_widget)
+        self.render_caches = [servers_cache, log_cache]
         layout = Layout()
         layout.split(
             Layout(self.header_widget, name="header", size=3),
-            Layout(self.servers_widget, name="servers", ratio=1,
+            Layout(servers_cache, name="servers", ratio=1,
                    minimum_size=len(self.bus.servers) + 4),
-            Layout(self.log_widget, name="log", ratio=2, minimum_size=8)
+            Layout(log_cache, name="log", ratio=2, minimum_size=8)
         )
         if self.node.master and self.is_multinode():
+            nodes_cache = CachedRenderable(NodeWidget(self))
+            self.render_caches.append(nodes_cache)
             layout['servers'].split_row(
-                Layout(self.servers_widget, name="servers_list", ratio=2),
-                Layout(NodeWidget(self), name="nodes", size=34, ratio=0)
+                Layout(servers_cache, name="servers_list", ratio=2),
+                Layout(nodes_cache, name="nodes", size=34, ratio=0)
             )
         return layout
+
+    def _invalidate_renders(self) -> None:
+        """Drop every cached frame: the console size decides what any widget renders."""
+        for cache in getattr(self, 'render_caches', ()):
+            cache.invalidate()
 
     def hook_logging(self):
         self.queue = Queue()
@@ -663,24 +816,36 @@ class Dashboard(Service):
         except Exception:
             self.log.exception("SRS port refresh failed")
 
+    def _console_size(self):
+        """The console size, or ``None`` on a double that has no console."""
+        console = getattr(self, 'console', None)
+        return console.size if console is not None else None
+
     async def update(self):
         try:
+            interval = self.refresh_interval()
             previous_server_count = len(self.bus.servers)
-            with Live(self.layout, refresh_per_second=1, screen=True) as live:
+            previous_size = self._console_size()
+            with Live(self.layout, refresh_per_second=1 / interval, screen=True) as live:
                 while not self.stop_event.is_set():
+                    current_size = self._console_size()
                     current_server_count = len(self.bus.servers)
                     if self._layout_dirty or current_server_count != previous_server_count:
                         self.layout = self.create_layout()
                         live.update(self.layout)
                         self._layout_dirty = False
                         previous_server_count = current_server_count
+                    elif current_size != previous_size:
+                        # every widget renders differently at another size: a resize re-renders all
+                        self._invalidate_renders()
+                    previous_size = current_size
                     # A status change is the only thing that can move the SRS port, so the RPC is
                     # scheduled off the render loop and only when one is seen; a lookup that failed
                     # is re-asked when its retry delay has run out.
                     if not getattr(self, 'srs_refreshing', False) and \
                             (self._srs_status_changed() or self._srs_retry_due()):
                         self.srs_refresh_task = asyncio.create_task(self._run_srs_refresh())
-                    await asyncio.sleep(0.5)
+                    await asyncio.sleep(interval)
         except Exception:
             self.log.exception("Dashboard update loop crashed")
             self.stop_event.set()

@@ -602,6 +602,26 @@ def clean_mission_list_cache():
 
 
 @pytest.fixture(autouse=True)
+def clean_progress_cache():
+    """``site_reads.pilot_progress`` caches its answer per (site, pilot, period, server set).
+
+    The entry lives for ``PROGRESS_CACHE_TTL`` seconds, which is process state with a window like
+    the mission list above: two tests rendering the same pilot share one entry, so the second would
+    assert against the first test's rows (and a test that stubs the events table away would be
+    served the previous test's payload). Cleared around every test; the module may not be imported.
+    """
+    module = sys.modules.get("services.webservice.site_reads")
+    if module is not None:
+        module.forget_progress_reads()
+    try:
+        yield
+    finally:
+        module = sys.modules.get("services.webservice.site_reads")
+        if module is not None:
+            module.forget_progress_reads()
+
+
+@pytest.fixture(autouse=True)
 def isolated_saved_games(tmp_path, monkeypatch, request):
     """The setup commit CREATES and seeds each new instance's ``Saved Games`` folder.
 

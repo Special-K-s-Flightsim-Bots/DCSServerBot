@@ -202,6 +202,10 @@ async def test_every_public_function_binds_the_site_servers_into_its_statement(s
             _IDENTITY: [{"ucid": "U1", "name": "Pilot", "discord_id": 123}],
             _LINKED_BY_UCID: [{"ucid": "U2", "name": "Alt"}],
             _LINKED_BY_DISCORD: [{"ucid": "U1", "name": "Pilot"}]})
+        # a fresh entry can come from a SIBLING function in this loop (my_statistics reads the
+        # same pilot's progress), and this ratchet inspects the statements each function itself
+        # runs — so the progress cache is emptied before each call
+        site_reads.forget_progress_reads()
         await function(*_arguments(name, site, pool))
         assert pool.calls, f"{name} ran no statement at all"
         exempt = site_reads.EXEMPT_STATEMENTS.get(name, ())
@@ -230,6 +234,7 @@ async def test_every_public_function_binds_the_site_servers_into_its_statement(s
 async def test_no_public_read_writes(site):
     for name, function in _public_async_functions():
         pool = _pool()
+        site_reads.forget_progress_reads()
         await function(*_arguments(name, site, pool))
         for statement, _ in pool.calls:
             head = statement.strip().split(maxsplit=1)[0].upper()

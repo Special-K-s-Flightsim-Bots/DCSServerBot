@@ -4,10 +4,11 @@ servers, the number of people flying, other nodes, if you're part of a cluster a
 dcssb-_node_.log file.
 
 ## Configuration
-You can configure the colors of the dashboard in the respective config/services/dashboard.yaml like so:
+You can configure the refresh rate and the colors of the dashboard in the respective config/services/dashboard.yaml like so:
 ```yaml
 # config/services/dashboard.yaml
 DEFAULT:
+  refresh: 1.0                        # seconds between two frames, 0.5 - 10 (default: 1.0)
   header:
     background: white on navy_blue
     border: white

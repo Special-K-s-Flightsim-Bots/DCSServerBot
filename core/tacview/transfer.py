@@ -15,12 +15,13 @@ the bot's actions, so it must import without the web stack.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import logging
 import os
-import queue
 import string
 import struct
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, AsyncIterator
 
@@ -36,6 +37,12 @@ __all__ = [
     "ZIP_CD",
     "ZIP_CD_ENTRY_SIZE",
     "FLIGHT_MARGIN",
+    "ACMI_WORKERS",
+    "ACMI_POOL",
+    "CLIP_LIMIT",
+    "NODE_READ_TIMEOUT",
+    "NODE_READ_GRACE",
+    "clip_slots",
     "FlightUnavailable",
     "TransferUnavailable",
     "Transfer",
@@ -74,6 +81,50 @@ ZIP_EOCD = b"PK\x05\x06"
 ZIP_EOCD_SIZE = 22
 ZIP_CD = b"PK\x01\x02"
 ZIP_CD_ENTRY_SIZE = 46
+
+#: the threads that trim ACMI text. Trimming is CPU work with node reads interleaved, and it used to
+#: run on the loop's default executor — the same threads aiohttp resolves DNS on — so a handful of
+#: open clips starved every outbound connection of the process.
+ACMI_WORKERS = 2
+
+#: the pool that owns those threads: ``loop.run_in_executor(ACMI_POOL, ...)``, never
+#: ``asyncio.to_thread``.
+ACMI_POOL = ThreadPoolExecutor(max_workers=ACMI_WORKERS, thread_name_prefix="acmi")
+
+#: how many clips may trim at once. A visitor without a slot waits for one instead of starting a
+#: trim, so twenty simultaneous downloads pay for two trims, not twenty.
+CLIP_LIMIT = 2
+
+#: the slots of the loop that last drove this module: a semaphore belongs to the loop that first
+#: awaits it, and a test harness runs each case on its own.
+_slots: asyncio.Semaphore | None = None
+_slots_loop: Any = None
+
+#: how long ONE node window read may take. A window read on an agent is a round trip through the
+#: ``files`` drop-box, so the bound is generous on purpose: it caps the WAIT for the node's answer,
+#: never the trim's own CPU time, and a slow-but-answering node stays inside it.
+NODE_READ_TIMEOUT = 30.0
+
+#: the extra a worker thread allows over :data:`NODE_READ_TIMEOUT` on the future it blocks on, so a
+#: loop that stopped turning is caught as well even though the read's own ``wait_for`` cannot fire.
+NODE_READ_GRACE = 5.0
+
+
+def clip_slots() -> asyncio.Semaphore:
+    """The clip slots of the running loop, built once per loop."""
+    global _slots, _slots_loop
+    loop = asyncio.get_running_loop()
+    if _slots is None or _slots_loop is not loop:
+        _slots, _slots_loop = asyncio.Semaphore(CLIP_LIMIT), loop
+    return _slots
+
+
+def close_pool() -> None:
+    """Stop accepting trims; one already running ends at its next hand-off."""
+    ACMI_POOL.shutdown(wait=False, cancel_futures=True)
+
+
+atexit.register(close_pool)
 
 
 class FlightUnavailable(Exception):
@@ -158,6 +209,27 @@ def is_open_archive(head: Any, eocd: Any, entry: Any, total: Any) -> bool:
 
 # --------------------------------------------------------------------------------- the windows
 
+async def _node_read(holder: Any, path: str, *, length: int,
+                     offset: int | None = None) -> tuple[Any, Any, Any]:
+    """One node window read, bounded by :data:`NODE_READ_TIMEOUT`.
+
+    A node that stops answering — a stopped agent, a ``files`` row the master never serves — is a
+    FAILED READ, never an endless wait: the caller hears :class:`TransferUnavailable` naming the
+    read, so the stream ends with its "stopped before its end" warning instead of holding a thread.
+    A ``TimeoutError`` the READ ITSELF raised is the node's own report and travels on unchanged.
+    """
+    deadline = asyncio.timeout(NODE_READ_TIMEOUT)
+    try:
+        async with deadline:
+            return await holder.read_file_window(path, length=length, offset=offset)
+    except TimeoutError as exc:
+        if not deadline.expired():      # the node's own timeout, not our bound
+            raise
+        raise TransferUnavailable(
+            f"the node did not answer the file read at offset {offset} "
+            f"within {NODE_READ_TIMEOUT:g}s") from exc
+
+
 async def windows(holder: Any, path: str,
                   chunk: int = DOWNLOAD_CHUNK) -> AsyncIterator[bytes]:
     """Yield the file's bytes one bounded window at a time, in order.
@@ -170,9 +242,11 @@ async def windows(holder: Any, path: str,
     offset = 0
     while True:
         try:
-            piece, total, _identity = await holder.read_file_window(path, length=chunk,
-                                                                   offset=offset)
+            piece, total, _identity = await _node_read(holder, path, length=chunk, offset=offset)
         except OSError as exc:
+            log.warning("Replays: the recording stopped being readable mid-stream (%s).", exc)
+            return
+        except TransferUnavailable as exc:
             log.warning("Replays: the recording stopped being readable mid-stream (%s).", exc)
             return
         if not isinstance(piece, (bytes, bytearray)):
@@ -196,21 +270,21 @@ async def archive_slices(holder: Any, path: str, head: bytes,
     """
     if not (isinstance(total, int) and total >= ZIP_EOCD_SIZE and head.startswith(ZIP_MAGIC)):
         return b"", None
-    eocd, _total, _identity = await holder.read_file_window(path, length=ZIP_EOCD_SIZE,
-                                                           offset=total - ZIP_EOCD_SIZE)
+    eocd, _total, _identity = await _node_read(holder, path, length=ZIP_EOCD_SIZE,
+                                              offset=total - ZIP_EOCD_SIZE)
     eocd = bytes(eocd) if isinstance(eocd, (bytes, bytearray)) else b""
     if len(eocd) != ZIP_EOCD_SIZE or not eocd.startswith(ZIP_EOCD):
         return eocd, None
     offset = struct.unpack("<I", eocd[16:20])[0]
-    entry, _total, _identity = await holder.read_file_window(path, length=ZIP_CD_ENTRY_SIZE,
-                                                            offset=offset)
+    entry, _total, _identity = await _node_read(holder, path, length=ZIP_CD_ENTRY_SIZE,
+                                               offset=offset)
     return eocd, bytes(entry) if isinstance(entry, (bytes, bytearray)) else None
 
 
 async def _read_window(holder: Any, path: str, offset: int,
                        chunk: int = DOWNLOAD_CHUNK) -> tuple[bytes, bool]:
     """One node window from *offset*, with whether it already reaches the end of the file."""
-    piece, total, _identity = await holder.read_file_window(path, length=chunk, offset=offset)
+    piece, total, _identity = await _node_read(holder, path, length=chunk, offset=offset)
     payload = bytes(piece) if isinstance(piece, (bytes, bytearray)) else b""
     if not payload:
         return b"", True
@@ -221,28 +295,41 @@ class _NodeChunks:
     """A sync iterator over a node's file windows, for the thread that trims them.
 
     ``read_file_window`` is a coroutine, so each window is scheduled on the request's own loop and
-    awaited here; the trim that consumes these windows is plain CPU work and runs beside it.
+    awaited here; the trim that consumes these windows is plain CPU work and runs beside it. A
+    ``stopped`` predicate ends the iteration, so a response that went away stops the reads instead
+    of walking the rest of a file nobody is listening for.
     """
 
-    __slots__ = ("_holder", "_path", "_loop", "_chunk", "_offset", "_done")
+    __slots__ = ("_holder", "_path", "_loop", "_chunk", "_offset", "_done", "_stopped")
 
-    def __init__(self, holder: Any, path: str, loop: Any, chunk: int = DOWNLOAD_CHUNK):
+    def __init__(self, holder: Any, path: str, loop: Any, chunk: int = DOWNLOAD_CHUNK,
+                 stopped: Any = None):
         self._holder = holder
         self._path = path
         self._loop = loop
         self._chunk = chunk
         self._offset = 0
         self._done = False
+        self._stopped = stopped
 
     def __iter__(self) -> "_NodeChunks":
         return self
 
     def __next__(self) -> bytes:
-        if self._done:
+        if self._done or (self._stopped is not None and self._stopped()):
+            self._done = True
             raise StopIteration
         pending = asyncio.run_coroutine_threadsafe(
             _read_window(self._holder, self._path, self._offset, self._chunk), self._loop)
-        payload, complete = pending.result()
+        try:
+            payload, complete = pending.result(timeout=NODE_READ_TIMEOUT + NODE_READ_GRACE)
+        except TimeoutError:
+            if pending.done():        # the read's OWN timeout: the node's report, not our wait
+                raise
+            pending.cancel()
+            raise TransferUnavailable(
+                f"the node did not answer the file read at offset {self._offset} "
+                f"within {NODE_READ_TIMEOUT + NODE_READ_GRACE:g}s") from None
         if not payload:
             self._done = True
             raise StopIteration
@@ -256,20 +343,30 @@ class _NodeChunks:
 class _Streamed:
     """A worker thread's byte pieces, drained by the response that streams them.
 
-    The worker hands its pieces back through a two-slot queue, so a slow reader slows the node reads
-    instead of growing a buffer; a closed response sets the stop event and the worker unwinds at its
-    next put. :meth:`open` waits for the first piece, so a producer that ends without one
+    The worker hands one piece to the loop with ``call_soon_threadsafe`` and waits for the response
+    to take it, so a slow reader slows the node reads instead of growing a buffer, and neither side
+    polls: the loop is woken by the hand-off, the worker by the drain. A closed response sets the
+    stop event and wakes the worker, which unwinds at its next hand-off.
+
+    The worker runs on :data:`ACMI_POOL` behind one of :func:`clip_slots`, never on the loop's
+    default executor. :meth:`open` waits for the first piece, so a producer that ends without one
     (:class:`FlightUnavailable`) is known before a status line is sent; :meth:`start` is for a
     producer whose first piece may legitimately arrive mid-body.
     """
 
-    __slots__ = ("_pieces", "_stop", "_done", "_first", "_failure", "_task")
+    __slots__ = ("_loop", "_pieces", "_room", "_stop", "_done", "_first", "_failure", "_task")
 
     #: what the warning calls this stream when it stops before its end
     failure_note = "a stream"
 
-    def __init__(self) -> None:
-        self._pieces: queue.Queue = queue.Queue(maxsize=2)
+    #: how many pieces may sit between the worker and the response; the hand-off keeps one in flight
+    buffered = 2
+
+    def __init__(self, loop: Any = None) -> None:
+        self._loop = loop if loop is not None else asyncio.get_running_loop()
+        self._pieces: asyncio.Queue = asyncio.Queue(maxsize=self.buffered)
+        self._room = threading.Event()
+        self._room.set()
         self._stop = threading.Event()
         self._done = object()
         self._first: bytes | None = None
@@ -280,13 +377,45 @@ class _Streamed:
         """Feed the worker's pieces to :meth:`offer`, returning when the source ends."""
         raise NotImplementedError
 
-    def offer(self, piece: Any) -> bool:
-        while not self._stop.is_set():
+    def stopped(self) -> bool:
+        """Whether the response has gone away: the worker stops reading at its next check."""
+        return self._stop.is_set()
+
+    def _hand(self, piece: Any) -> bool:
+        """Queue one piece on the loop; False when the loop is gone or the stream stopped."""
+        loop = self._loop
+        if self._stop.is_set() or loop.is_closed():
+            self._stop.set()
+            return False
+        try:
+            loop.call_soon_threadsafe(self._deliver, piece)
+        except RuntimeError:      # the loop closed between the check and the call
+            self._stop.set()
+            return False
+        return True
+
+    def _deliver(self, piece: Any) -> None:
+        """Queue a handed-over piece; a stopped stream drops it and wakes the worker to unwind."""
+        if not self._stop.is_set():
             try:
-                self._pieces.put(piece, timeout=0.5)
-                return True
-            except queue.Full:
-                continue
+                self._pieces.put_nowait(piece)
+                return
+            except asyncio.QueueFull:     # a response that neither drains nor closed
+                self._stop.set()
+        self._room.set()
+
+    def offer(self, piece: Any) -> bool:
+        """Hand one piece to the loop and wait for it to be taken; False when the stream stops.
+
+        The wait is unbounded: a response that leaves its socket open without reading holds this
+        worker (and one clip slot) until the response is cancelled, which is when ``close`` wakes it.
+        """
+        while not self._stop.is_set():
+            self._room.clear()
+            if not self._hand(piece):
+                return False
+            self._room.wait()     # the response's next take, or a close, wakes the worker
+            return not self._stop.is_set()
         return False
 
     def _work(self) -> None:
@@ -297,18 +426,43 @@ class _Streamed:
         finally:
             self.offer(self._done)
 
+    async def _next(self) -> Any:
+        """The worker's next hand-off, waking it once the piece is taken."""
+        piece = await self._pieces.get()
+        self._room.set()
+        return piece
+
+    async def _run(self) -> None:
+        """Hold one clip slot while the worker trims, then hand the slot back."""
+        try:
+            async with clip_slots():
+                try:
+                    await self._loop.run_in_executor(ACMI_POOL, self._work)
+                except asyncio.CancelledError:
+                    self._stop.set()
+                    self._room.set()
+                    raise
+        except Exception as exc:      # the pool refused the work: there is no piece to wait for
+            if self._failure is None:
+                self._failure = exc
+            self._stop.set()
+            self._room.set()
+            try:
+                self._pieces.put_nowait(self._done)
+            except asyncio.QueueFull:
+                pass
+
+    def _begin(self) -> None:
+        """Schedule the worker on the ACMI pool, behind the clip slots."""
+        self._task = asyncio.create_task(self._run())
+
     async def open(self) -> None:
         """Start the worker and wait for its first piece; a stream that ends first is refused."""
-        self._task = asyncio.create_task(asyncio.to_thread(self._work))
-        while True:
-            try:
-                piece = await asyncio.to_thread(self._pieces.get, timeout=0.5)
-            except queue.Empty:
-                continue
-            if piece is not self._done:
-                self._first = piece
-                return
-            break
+        self._begin()
+        piece = await self._next()
+        if piece is not self._done:
+            self._first = piece
+            return
         failure, self._failure = self._failure, None
         await self.close()
         raise FlightUnavailable(str(failure) if failure else "the stream ended before its first piece")
@@ -320,12 +474,7 @@ class _Streamed:
                 yield self._first
                 self._first = None
             while True:
-                try:
-                    piece = await asyncio.to_thread(self._pieces.get, timeout=0.5)
-                except queue.Empty:
-                    if self._stop.is_set():
-                        return
-                    continue
+                piece = await self._next()
                 if piece is self._done:
                     return
                 yield piece
@@ -337,24 +486,27 @@ class _Streamed:
 
     async def start(self) -> "_Streamed":
         """Start the worker without waiting for a piece: the status line is already the answer."""
-        self._task = asyncio.create_task(asyncio.to_thread(self._work))
+        self._begin()
         return self
 
     async def close(self) -> None:
-        """Stop the worker at its next put and wait for it to unwind."""
+        """Stop the worker at its next hand-off and wait for it to unwind."""
         self._stop.set()
-        if self._task is not None:
-            await self._task
+        self._room.set()
+        task, self._task = self._task, None
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
 
     def __del__(self) -> None:
-        # a response whose body never started: the worker still stops at its next put
+        # a response whose body never started: the worker still stops at its next hand-off
         self._stop.set()
+        self._room.set()
 
 
 class _Clip(_Streamed):
     """One aircraft's trim in progress: the node's windows cut to the flight's own window."""
 
-    __slots__ = ("_holder", "_path", "_loop", "_chunk", "_start", "_end")
+    __slots__ = ("_holder", "_path", "_chunk", "_start", "_end")
 
     failure_note = "a flight clip"
 
@@ -363,13 +515,12 @@ class _Clip(_Streamed):
         super().__init__()
         self._holder = holder
         self._path = path
-        self._loop = asyncio.get_running_loop()
         self._chunk = chunk
         self._start = start
         self._end = end
 
     def produce(self) -> None:
-        trim_stream(_NodeChunks(self._holder, self._path, self._loop, self._chunk),
+        trim_stream(_NodeChunks(self._holder, self._path, self._loop, self._chunk, self.stopped),
                     lambda text: self.offer(text.encode("utf-8")), self._start, self._end)
 
 
@@ -381,7 +532,7 @@ class _LiveRecording(_Streamed):
     never the unfinished zip.
     """
 
-    __slots__ = ("_holder", "_path", "_loop", "_chunk")
+    __slots__ = ("_holder", "_path", "_chunk")
 
     failure_note = "a live recording"
 
@@ -389,12 +540,11 @@ class _LiveRecording(_Streamed):
         super().__init__()
         self._holder = holder
         self._path = path
-        self._loop = asyncio.get_running_loop()
         self._chunk = chunk
 
     def produce(self) -> None:
         for text in open_acmi_stream(_NodeChunks(self._holder, self._path, self._loop,
-                                                 self._chunk)):
+                                                 self._chunk, self.stopped)):
             piece = text.encode("utf-8") if isinstance(text, str) else bytes(text)
             if piece and not self.offer(piece):
                 return
@@ -437,8 +587,7 @@ async def prepare(holder: Any, path: str, *, flight: Any = None,
     # — and the node's read raises for it (FileNotFoundError, PermissionError, or a TimeoutError
     # while the node is unreachable). Any of those is a report about the file.
     try:
-        head, total, _identity = await holder.read_file_window(path, length=len(ZIP_MAGIC),
-                                                               offset=0)
+        head, total, _identity = await _node_read(holder, path, length=len(ZIP_MAGIC), offset=0)
     except OSError as exc:
         raise TransferUnavailable(str(exc)) from exc
     head = bytes(head or b"")

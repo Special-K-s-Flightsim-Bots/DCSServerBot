@@ -21,7 +21,8 @@ from rich.console import Console
 from core import Port, PortType, Status
 from core.utils.helper import ThreadSafeDict
 from services.dashboard import service as dashboard_module
-from services.dashboard.service import Dashboard, HeaderWidget, LogWidget, NodeWidget, ServersWidget
+from services.dashboard.service import (CachedRenderable, Dashboard, HeaderWidget, LogWidget,
+                                        NodeWidget, ServersWidget)
 
 REPO = Path(__file__).resolve().parent.parent
 SERVICE_PY = REPO / "services" / "dashboard" / "service.py"
@@ -989,3 +990,212 @@ def test_the_status_cell_fits_the_eleven_cell_column(tmp_path, status):
     row = rows[0]
     assert "\u2026" not in row, f"the {status.name} row is truncated: {row!r}"
     assert cell in row, f"the {status.name} cell {cell!r} is not rendered whole: {row!r}"
+
+
+# --------------------------------------------------------------------------- frame cache
+
+
+def _frame_dashboard(tmp_path: Path, records: int = 0) -> "_Dashboard":
+    """A real ``create_layout()`` over three running servers and ``records`` queued log records."""
+    node = _Node(tmp_path, master=True, multinode=True)
+    master = _ServerNode("master", master=True)
+    servers = {}
+    for index in (1, 2, 3):
+        server = _Server(f"SRS-{index}", Status.RUNNING, mission=f"Mission_{index}.miz",
+                         players=index)
+        server.node = master              # one master node, as a real fleet has
+        servers[server.name] = server
+    dashboard = _Dashboard(node, servers)
+    for index in range(records):
+        dashboard.queue.put_nowait(_record(f"record {index}"))
+    dashboard.layout = dashboard.create_layout()
+    return dashboard
+
+
+def _frame(width: int = 132, height: int = 40) -> Console:
+    return Console(record=True, file=io.StringIO(), width=width, height=height)
+
+
+def _print_frames(dashboard: "_Dashboard", console: Console, frames: int) -> str:
+    """Print ``frames`` frames of the dashboard's layout and return their characters."""
+    for _ in range(frames):
+        console.print(dashboard.layout)
+    return "".join(segment.text for segment in console._record_buffer)
+
+
+def _renders(dashboard: "_Dashboard") -> dict[str, int]:
+    """How often each wrapped widget rendered, by widget class name."""
+    counts: dict[str, int] = {}
+    for cache in dashboard.render_caches:
+        name = type(cache.widget).__name__
+        counts[name] = counts.get(name, 0) + cache.renders
+    return counts
+
+
+def test_an_unchanged_frame_renders_each_widget_once(tmp_path):
+    """The steady state: the frame runs N times, every widget in it renders once.
+
+    Costs 4.8 ms (servers) + 11 ms (log) + 0.9 ms (nodes) per frame when every frame rebuilds the
+    Tables — for a screen that is byte-identical, because only the header's clock moves.
+    """
+    dashboard = _frame_dashboard(tmp_path, records=5)
+    console = _frame()
+
+    text = _print_frames(dashboard, console, 6)
+
+    assert text.count("DCSServerBot") == 6, "the frame did not run six times"
+    assert _renders(dashboard) == {"ServersWidget": 1, "LogWidget": 1, "NodeWidget": 1}, \
+        f"a widget re-rendered without new data: {_renders(dashboard)}"
+
+
+def test_the_replayed_frame_is_the_rendered_frame(tmp_path):
+    """What the cache replays must be exactly what the widget renders — the frame does not change."""
+    node = _Node(tmp_path, master=True, multinode=True)
+    service = _Service(node, {"SRS-1": _Server("SRS-1", Status.RUNNING,
+                                              mission="Nellis_v2.miz", players=7)},
+                       records=[_record()])
+    console = _frame()
+    options = console.options.update(width=132, height=37)
+    for widget in (ServersWidget(service), NodeWidget(service), LogWidget(service)):
+        cache = CachedRenderable(widget)
+        first = [segment.text for segment in console.render(cache, options)]
+        replayed = [segment.text for segment in console.render(cache, options)]
+        direct = [segment.text for segment in console.render(widget, options)]
+        name = type(widget).__name__
+        assert cache.renders == 1, f"{name} rendered again for unchanged data"
+        assert replayed == first, f"{name} replayed something other than the frame it cached"
+        assert replayed == direct, f"{name}'s cached frame differs from its rendered frame"
+
+
+def test_the_header_is_never_cached(tmp_path):
+    """The clock is the whole point of a repaint: the header must render on every frame."""
+    dashboard = _frame_dashboard(tmp_path)
+    assert all(type(cache.widget).__name__ != "HeaderWidget"
+               for cache in dashboard.render_caches), "the header was wrapped in a cache"
+    console = _frame()
+    _print_frames(dashboard, console, 2)
+    stamps = [segment.text for segment in console._record_buffer
+              if re.search(r"\d{2}\.\d{2}\.\d{4}", segment.text)]
+    assert len(stamps) == 2, f"the clock did not tick on both frames: {stamps!r}"
+
+
+def test_a_changed_player_count_renders_the_servers_again(tmp_path):
+    dashboard = _frame_dashboard(tmp_path)
+    console = _frame()
+    _print_frames(dashboard, console, 3)
+    assert _renders(dashboard)["ServersWidget"] == 1
+
+    next(iter(dashboard.bus.servers.values())).num_players += 1
+    _print_frames(dashboard, console, 1)
+
+    assert _renders(dashboard)["ServersWidget"] == 2, \
+        "a changed player count did not reach the servers panel"
+
+
+def test_a_changed_node_renders_the_nodes_again(tmp_path):
+    dashboard = _frame_dashboard(tmp_path)
+    console = _frame()
+    _print_frames(dashboard, console, 3)
+    assert _renders(dashboard)["NodeWidget"] == 1
+
+    server = next(iter(dashboard.bus.servers.values()))
+    server.node.instances["SRS-9"] = object()      # one more instance on the master
+    _print_frames(dashboard, console, 1)
+
+    assert _renders(dashboard)["NodeWidget"] == 2, \
+        "a changed instance count did not reach the node panel"
+
+
+def test_a_new_log_record_renders_the_log_again(tmp_path):
+    dashboard = _frame_dashboard(tmp_path)
+    console = _frame()
+    _print_frames(dashboard, console, 3)
+    assert _renders(dashboard)["LogWidget"] == 1
+
+    dashboard.queue.put_nowait(_record("late arrival"))
+    text = _print_frames(dashboard, console, 1)
+
+    assert _renders(dashboard)["LogWidget"] == 2, "a new record did not reach the log panel"
+    assert "late arrival" in text, "the new record is not on the next frame"
+
+
+def test_a_resize_renders_every_widget_again(tmp_path):
+    """A narrower console draws different tiles: the cached segments cannot be reused."""
+    dashboard = _frame_dashboard(tmp_path)
+    _print_frames(dashboard, _frame(132, 40), 3)
+    before = _renders(dashboard)
+
+    _print_frames(dashboard, _frame(100, 40), 1)
+    after = _renders(dashboard)
+
+    assert after["ServersWidget"] == before["ServersWidget"] + 1, \
+        "the servers panel kept a frame rendered for the old width"
+    assert after["LogWidget"] == before["LogWidget"] + 1, \
+        "the log panel kept a frame rendered for the old width"
+
+
+def test_a_new_srs_port_renders_the_servers_again(tmp_path):
+    """The SRS port arrives after the frame was cached: it must reach the row, not wait for a tick."""
+    dashboard = _frame_dashboard(tmp_path)
+    console = _frame()
+    _print_frames(dashboard, console, 2)
+    assert _renders(dashboard)["ServersWidget"] == 1
+
+    dashboard.srs_ports["SRS-1"] = "5002"
+    text = _print_frames(dashboard, console, 1)
+
+    assert _renders(dashboard)["ServersWidget"] == 2, "a new SRS port did not reach the row"
+    assert "5002" in text
+
+
+def test_invalidating_the_cache_renders_once_more(tmp_path):
+    """The update loop's resize path: drop the frames, the next frame renders them again."""
+    dashboard = _frame_dashboard(tmp_path)
+    _print_frames(dashboard, _frame(), 2)
+    before = _renders(dashboard)
+
+    dashboard._invalidate_renders()
+    assert all(cache.key is None for cache in dashboard.render_caches), \
+        "an invalidated cache still claims a frame"
+    _print_frames(dashboard, _frame(), 1)
+
+    assert _renders(dashboard) == {name: count + 1 for name, count in before.items()}
+
+
+def test_the_header_clock_reads_the_time_on_every_render(tmp_path, monkeypatch):
+    """At ANY configured rate the clock ticks per render — a slower frame jumps, it never freezes."""
+    import datetime as datetime_module
+
+    widget = HeaderWidget(_servers_service(tmp_path))
+    calls = {"count": 0}
+
+    class _Clock:
+        @staticmethod
+        def now():
+            calls["count"] += 1
+            return datetime_module.datetime(2026, 12, 9, 0, 0, calls["count"] * 3)
+
+    monkeypatch.setattr(dashboard_module, "datetime", _Clock)
+
+    first = "".join(segment.text for segment in _console().render(widget))
+    second = "".join(segment.text for segment in _console().render(widget))
+
+    assert "00:00:03" in first, f"the first frame shows no clock: {first!r}"
+    assert "00:00:06" in second, "a 3 s refresh must jump the seconds by the interval"
+
+
+def test_the_schema_documents_the_refresh_key():
+    """The shipped schema is where an operator finds the key: type, range and prose must agree."""
+    from core.utils.yaml_helper import new_yaml
+
+    schema = new_yaml().load((REPO / "services" / "dashboard" / "schemas"
+                              / "dashboard_schema.yaml").read_text(encoding="utf-8"))
+    refresh = schema["mapping"]["DEFAULT"]["mapping"]["refresh"]
+    assert refresh["type"] == "float"
+    assert refresh["range"] == {"min": dashboard_module.REFRESH_MIN,
+                                "max": dashboard_module.REFRESH_MAX}, \
+        "the documented range drifted from the clamp the service applies"
+    assert refresh["desc"].strip(), "the key has no description for the console's editor"
+    assert refresh["example"] == "1.0", "the example is not the default interval"
+
+

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-08 20:04+0100\n"
+"POT-Creation-Date: 2026-12-09 00:48+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: pt\n"
@@ -721,12 +721,12 @@ msgid "Azure region that hosts the Speech service."
 msgstr "Região do Azure que hospeda o serviço Speech."
 
 #. dashboard_schema:DEFAULT.regex;(header|nodes|log).background
-#: services/dashboard/schemas/dashboard_schema.yaml:48
+#: services/dashboard/schemas/dashboard_schema.yaml:55
 msgid "Background style of the header, nodes or log panel."
 msgstr "Estilo de fundo do cabeçalho, dos nós ou do painel de registro."
 
 #. dashboard_schema:DEFAULT.servers.background
-#: services/dashboard/schemas/dashboard_schema.yaml:32
+#: services/dashboard/schemas/dashboard_schema.yaml:39
 msgid "Background style of the servers panel."
 msgstr "Estilo de fundo do painel de servidores."
 
@@ -849,12 +849,12 @@ msgid "Body text of the update announcement embed."
 msgstr "Texto do corpo do embed de anúncio de atualização."
 
 #. dashboard_schema:DEFAULT.regex;(header|nodes|log).border
-#: services/dashboard/schemas/dashboard_schema.yaml:54
+#: services/dashboard/schemas/dashboard_schema.yaml:61
 msgid "Border color of the header, nodes or log panel."
 msgstr "Cor da borda do cabeçalho, dos nós ou do painel de registro."
 
 #. dashboard_schema:DEFAULT.servers.border
-#: services/dashboard/schemas/dashboard_schema.yaml:38
+#: services/dashboard/schemas/dashboard_schema.yaml:45
 msgid "Border color of the servers panel."
 msgstr "Cor da borda do painel de servidores."
 
@@ -1198,7 +1198,7 @@ msgid "Color theme used to render the board image."
 msgstr "Tema de cores usado para renderizar a imagem do painel."
 
 #. dashboard_schema:DEFAULT.servers
-#: services/dashboard/schemas/dashboard_schema.yaml:17
+#: services/dashboard/schemas/dashboard_schema.yaml:24
 msgid "Colors and options of the servers panel."
 msgstr "Cores e opções do painel de servidores."
 
@@ -5835,6 +5835,13 @@ msgstr "Segundos entre repetições desta mensagem de lembrete."
 msgid "Seconds between starting each DCS instance."
 msgstr "Segundos entre a inicialização de cada instância DCS."
 
+#. dashboard_schema:DEFAULT.refresh
+#: services/dashboard/schemas/dashboard_schema.yaml:18
+msgid ""
+"Seconds between two frames of the console dashboard. 0.5 is the fastest, 10 the slowest; anything"
+" outside that range is clamped to it."
+msgstr ""
+
 #. bot_schema:audit_log.poll_interval
 #: services/bot/schemas/bot_schema.yaml:36
 msgid "Seconds between two reads of the Discord audit log."
@@ -6114,7 +6121,7 @@ msgid "Show campaign totals in the bot status."
 msgstr "Exibe os totais da campanha no status do bot."
 
 #. dashboard_schema:DEFAULT.servers.hide_remote_servers
-#: services/dashboard/schemas/dashboard_schema.yaml:26
+#: services/dashboard/schemas/dashboard_schema.yaml:33
 msgid "Show only local servers on the master node."
 msgstr "Exibe apenas servidores locais no nó mestre."
 

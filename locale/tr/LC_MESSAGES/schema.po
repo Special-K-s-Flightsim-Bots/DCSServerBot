@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-08 20:04+0100\n"
+"POT-Creation-Date: 2026-12-09 00:48+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: tr\n"
@@ -720,12 +720,12 @@ msgid "Azure region that hosts the Speech service."
 msgstr "Speech hizmetini barındıran Azure bölgesi."
 
 #. dashboard_schema:DEFAULT.regex;(header|nodes|log).background
-#: services/dashboard/schemas/dashboard_schema.yaml:48
+#: services/dashboard/schemas/dashboard_schema.yaml:55
 msgid "Background style of the header, nodes or log panel."
 msgstr "Üstbilgi, oturumlar veya günlük (log) panelinin arka plan stili."
 
 #. dashboard_schema:DEFAULT.servers.background
-#: services/dashboard/schemas/dashboard_schema.yaml:32
+#: services/dashboard/schemas/dashboard_schema.yaml:39
 msgid "Background style of the servers panel."
 msgstr "Sunucular panelinin arka plan stili."
 
@@ -848,12 +848,12 @@ msgid "Body text of the update announcement embed."
 msgstr "Güncelleme duyurusu gömülü mesajının (embed) gövde metni."
 
 #. dashboard_schema:DEFAULT.regex;(header|nodes|log).border
-#: services/dashboard/schemas/dashboard_schema.yaml:54
+#: services/dashboard/schemas/dashboard_schema.yaml:61
 msgid "Border color of the header, nodes or log panel."
 msgstr "Üstbilgi, oturumlar veya günlük (log) panelinin kenarlık rengi."
 
 #. dashboard_schema:DEFAULT.servers.border
-#: services/dashboard/schemas/dashboard_schema.yaml:38
+#: services/dashboard/schemas/dashboard_schema.yaml:45
 msgid "Border color of the servers panel."
 msgstr "Sunucular panelinin kenarlık rengi."
 
@@ -1197,7 +1197,7 @@ msgid "Color theme used to render the board image."
 msgstr "Pano görselini oluşturmak için kullanılan renk teması."
 
 #. dashboard_schema:DEFAULT.servers
-#: services/dashboard/schemas/dashboard_schema.yaml:17
+#: services/dashboard/schemas/dashboard_schema.yaml:24
 msgid "Colors and options of the servers panel."
 msgstr "Sunucular panelinin renkleri ve seçenekleri."
 
@@ -5841,6 +5841,13 @@ msgstr "Bu hatırlatma mesajının tekrarları arasındaki saniye süresi."
 msgid "Seconds between starting each DCS instance."
 msgstr "Her bir DCS örneğini başlatma arasındaki saniye süresi."
 
+#. dashboard_schema:DEFAULT.refresh
+#: services/dashboard/schemas/dashboard_schema.yaml:18
+msgid ""
+"Seconds between two frames of the console dashboard. 0.5 is the fastest, 10 the slowest; anything"
+" outside that range is clamped to it."
+msgstr ""
+
 #. bot_schema:audit_log.poll_interval
 #: services/bot/schemas/bot_schema.yaml:36
 msgid "Seconds between two reads of the Discord audit log."
@@ -6122,7 +6129,7 @@ msgid "Show campaign totals in the bot status."
 msgstr "Bot durumunda sefer (campaign) toplamlarını göster."
 
 #. dashboard_schema:DEFAULT.servers.hide_remote_servers
-#: services/dashboard/schemas/dashboard_schema.yaml:26
+#: services/dashboard/schemas/dashboard_schema.yaml:33
 msgid "Show only local servers on the master node."
 msgstr "Ana oturumda (master node) yalnızca yerel sunucuları göster."
 

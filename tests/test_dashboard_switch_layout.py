@@ -149,3 +149,138 @@ def test_the_update_loop_leaves_the_layout_alone_without_a_role_change(monkeypat
     live = _run_update(dashboard, monkeypatch, iterations=2)
 
     assert live.updates == []
+
+
+# --------------------------------------------------------------------------- refresh rate
+
+
+def _configured(config: dict) -> Dashboard:
+    """A Dashboard double that answers ``get_config`` with ``config``."""
+    dashboard = _dashboard()
+    dashboard.get_config = lambda *args, **kwargs: config   # type: ignore[method-assign]
+    return dashboard
+
+
+def test_the_refresh_key_defaults_to_one_second():
+    assert dashboard_module.REFRESH_DEFAULT == 1.0
+    assert _configured({}).refresh_interval() == 1.0, "a missing key is not the 1 s default"
+    # a Dashboard without a config reader at all (the service was never started) is the same
+    assert _dashboard().refresh_interval() == 1.0
+    assert _configured({"refresh": None}).refresh_interval() == 1.0, "None is not the default"
+    assert _configured({"refresh": "slower"}).refresh_interval() == 1.0, "a typo stopped the clock"
+
+
+@pytest.mark.parametrize("configured_value, expected", [
+    (0.5, 0.5),
+    (2.5, 2.5),
+    ("3", 3.0),
+    (0.1, dashboard_module.REFRESH_MIN),          # below the floor
+    (0, dashboard_module.REFRESH_MIN),
+    (-5, dashboard_module.REFRESH_MIN),
+    (60, dashboard_module.REFRESH_MAX),           # above the ceiling
+    (float("inf"), dashboard_module.REFRESH_DEFAULT),
+    (float("nan"), dashboard_module.REFRESH_DEFAULT),
+])
+def test_a_refresh_outside_half_a_second_to_ten_is_clamped(configured_value, expected):
+    assert dashboard_module.REFRESH_MIN == 0.5 and dashboard_module.REFRESH_MAX == 10.0
+    assert _configured({"refresh": configured_value}).refresh_interval() == expected
+
+
+def test_the_configured_refresh_drives_live_and_the_sleep(monkeypatch):
+    """``refresh`` decides BOTH: ``Live``'s repaint rate and the interval between two frames."""
+    dashboard = _configured({"refresh": 4.0})
+    dashboard.bus = type("Bus", (), {"servers": {}})()
+    created: list = []
+    delays: list[float] = []
+
+    class RecordingLive(_FakeLive):
+        def __init__(self, layout, **kwargs):
+            super().__init__(layout, **kwargs)
+            self.kwargs = kwargs
+            created.append(self)
+
+    async def recording_sleep(delay):
+        delays.append(delay)
+
+    monkeypatch.setattr(dashboard_module, "Live", RecordingLive)
+    monkeypatch.setattr(dashboard_module.asyncio, "sleep", recording_sleep)
+    dashboard.stop_event = _StopAfter(iterations=3)  # type: ignore[assignment]
+
+    asyncio.run(dashboard.update())
+
+    assert created[0].kwargs["refresh_per_second"] == pytest.approx(0.25), \
+        f"Live repaints at {created[0].kwargs.get('refresh_per_second')} Hz, not 1/4 s"
+    assert created[0].kwargs["screen"] is True
+    assert delays == [4.0, 4.0, 4.0], f"the loop slept {delays}, not the configured 4 s"
+    assert len(delays) <= 3
+
+
+def test_the_default_refresh_repaints_once_a_second(monkeypatch):
+    dashboard = _configured({})
+    dashboard.bus = type("Bus", (), {"servers": {}})()
+    created: list = []
+    delays: list[float] = []
+
+    class RecordingLive(_FakeLive):
+        def __init__(self, layout, **kwargs):
+            super().__init__(layout, **kwargs)
+            self.kwargs = kwargs
+            created.append(self)
+
+    async def recording_sleep(delay):
+        delays.append(delay)
+
+    monkeypatch.setattr(dashboard_module, "Live", RecordingLive)
+    monkeypatch.setattr(dashboard_module.asyncio, "sleep", recording_sleep)
+    dashboard.stop_event = _StopAfter(iterations=2)  # type: ignore[assignment]
+
+    asyncio.run(dashboard.update())
+
+    assert created[0].kwargs["refresh_per_second"] == pytest.approx(1.0)
+    assert delays == [1.0, 1.0]
+
+
+# --------------------------------------------------------------------------- resize
+
+
+class _SizedConsole:
+    """A console double whose ``size`` walks a fixed sequence, then repeats its last entry."""
+
+    def __init__(self, *sizes: tuple[int, int]):
+        self.sizes = list(sizes)
+
+    @property
+    def size(self) -> tuple[int, int]:
+        return self.sizes.pop(0) if len(self.sizes) > 1 else self.sizes[0]
+
+
+class _Signalled:
+    """A widget with a constant signature: only the region size can change its frame."""
+
+    def data_signature(self) -> tuple:
+        return ()
+
+
+def test_a_console_resize_invalidates_the_frame_cache(monkeypatch):
+    """A resize re-renders every widget: the console size decides what any widget renders."""
+    dashboard = _dashboard()
+    dashboard.bus = type("Bus", (), {"servers": {}})()
+    cache = dashboard_module.CachedRenderable(_Signalled())
+    dashboard.render_caches = [cache]
+    dashboard.console = _SizedConsole((132, 40))                    # type: ignore[assignment]
+    monkeypatch.setattr(dashboard_module, "Live", _FakeLive)
+    monkeypatch.setattr(dashboard_module.asyncio, "sleep", _no_sleep)
+
+    cache.key = ((), 132, 37)                                       # a frame is held
+    dashboard.stop_event = _StopAfter(iterations=2)                 # type: ignore[assignment]
+    asyncio.run(dashboard.update())
+    assert cache.key == ((), 132, 37), "an unchanged console size dropped the frame"
+
+    console = _SizedConsole((132, 40), (132, 40), (100, 40))
+    dashboard.console = console                                     # type: ignore[assignment]
+    dashboard.stop_event = _StopAfter(iterations=2)                 # type: ignore[assignment]
+    asyncio.run(dashboard.update())
+
+    assert cache.key is None, "a resized console kept frames rendered for the old size"
+
+
