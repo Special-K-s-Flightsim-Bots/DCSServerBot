@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import discord
 import inspect
+import logging
+import matplotlib
 import numpy as np
 import os
 import pandas as pd
@@ -34,6 +36,8 @@ from .__utils import parse_params
 
 if TYPE_CHECKING:
     from services.bot import DCSServerBot
+
+logger = logging.getLogger(__name__)
 
 # ignore glyph warnings on MatPlotLib
 warnings.filterwarnings('ignore', category=UserWarning, module='matplotlib')
@@ -157,6 +161,56 @@ def reset_report_timing(env: ReportEnv) -> None:
     set_report_phase(env, 'data')
     setattr(env, 'plot_ms', 0.0)
     setattr(env, 'members_spans', [])
+
+
+def matplotlib_cache_dir() -> str:
+    """The directory matplotlib writes its font and renderer caches to."""
+    try:
+        return matplotlib.get_cachedir()
+    except Exception:                                    # pragma: no cover - platform dependent
+        return 'unknown'
+
+
+def warm_plot_path() -> float:
+    """Render and discard one small figure; returns the wall time it took, in milliseconds.
+
+    Does what a real figure does on the smallest scale that still pays it: the agg backend, the
+    dark style and the report font stack, a 1 x 1 inch canvas with a label at the body size and one
+    at the title size (a font match is cached per size as well as per family), a tight PNG save into
+    memory, then a close. The first figure of a process pays the font-manager scan, the first font
+    matches and the first renderer set-up; this pays it once, off the loop, so a later report does
+    not. A failure is logged and never raised: a warm-up may not break the bot.
+    """
+    started = time.perf_counter()
+    figure = None
+    try:
+        with _PLOT_LOCK:
+            plt.switch_backend('agg')
+            plt.style.use('dark_background')
+            plt.rcParams['axes.facecolor'] = '#2C2F33'
+            plt.rcParams['figure.facecolor'] = '#2C2F33'
+            plt.rcParams['savefig.facecolor'] = '#2C2F33'
+            fonts = get_supported_fonts()
+            font_list = [f"Noto Sans {x}" for x in fonts] + ['Arial', 'sans-serif']
+            plt.rcParams['font.family'] = font_list
+            figure = plt.figure(figsize=(1, 1), dpi=100)
+            figure.text(0.5, 0.6, 'warm', ha='center', va='center')
+            figure.text(0.5, 0.4, 'warm', ha='center', va='center', fontsize=16)
+            buffer = BytesIO()
+            try:
+                figure.savefig(buffer, format='png', bbox_inches='tight', dpi=100)
+            finally:
+                buffer.close()
+    except Exception:
+        logger.warning('The plot path warm-up failed; the first report pays the one-off cost.',
+                       exc_info=True)
+    finally:
+        if figure is not None:
+            try:
+                plt.close(figure)
+            except Exception:                            # pragma: no cover - close of a bad figure
+                logger.warning('The plot path warm-up could not close its figure.', exc_info=True)
+    return (time.perf_counter() - started) * 1000
 
 
 def get_supported_fonts() -> set[str]:

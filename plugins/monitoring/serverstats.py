@@ -468,10 +468,23 @@ class ServerLoad(report.PaintedPanels):
         if frame is None:
             self.paint_empty()
             return
+        self.numeric(frame)
         # the read averages bytes per second; the panel states kilobytes per second
         frame[self.COLUMNS['sent']] = frame[self.COLUMNS['sent']] / 1024.0
         frame[self.COLUMNS['recv']] = frame[self.COLUMNS['recv']] / 1024.0
         self.paint_frame(frame)
+
+    def numeric(self, frame: pd.DataFrame) -> pd.DataFrame:
+        """Every read column as a float, before any arithmetic is done on it.
+
+        The driver hands PostgreSQL ``numeric`` back as ``Decimal``, which a division by a float
+        refuses, and a missing average back as ``None``, which must stay a missing sample so its
+        line breaks and its band shows. Both are stated here, once, for every column the panels
+        divide or combine.
+        """
+        for name in self.COLUMNS.values():
+            frame[name] = pd.to_numeric(frame[name], errors='coerce')
+        return frame
 
     def minimum_fps(self, server_name: str | None) -> float | None:
         """The FPS floor the Monitoring plugin configured for *server_name*, or ``None``.

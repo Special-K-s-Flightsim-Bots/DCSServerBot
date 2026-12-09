@@ -12,6 +12,7 @@ from core import Channel, utils, Status, PluginError, Group, Node, DEFAULT_CHANN
     SEND_ONLY_CHANNEL_PERMISSIONS, SEND_ONLY_WITH_EMBEDS_PERMISSIONS, Command
 from core.data.node import FatalException
 from core.listener import EventListener
+from core.report.elements import PLOT_EXECUTOR, matplotlib_cache_dir, warm_plot_path
 from core.services.registry import ServiceRegistry
 from core.utils.audit import record_audit
 from datetime import datetime, timezone
@@ -107,6 +108,7 @@ class DCSServerBot(commands.Bot):
         self.audit_channel = None
         self.member: discord.Member | None = None
         self.synced: bool = False
+        self._plot_warm_up: asyncio.Task | None = None
         self.tree.on_error = self.on_app_command_error
         self._locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._roles = None
@@ -401,6 +403,23 @@ If you have more than 10.000 player, you have to set `privileged_intents: false`
             if channel_id != -1:
                 self.check_channel(channel_id, perms)
 
+    async def _warm_plot_path(self) -> None:
+        """Render one throwaway figure off the loop so the first report does not pay the one-off."""
+        milliseconds = await asyncio.get_running_loop().run_in_executor(PLOT_EXECUTOR, warm_plot_path)
+        self.log.info(f'- Plot path warm in {milliseconds:.0f} ms, '
+                      f'matplotlib cache: {matplotlib_cache_dir()}')
+
+    def schedule_plot_warm_up(self) -> asyncio.Task | None:
+        """Schedule the plot warm-up of this process in the background, at most once.
+
+        Returns the task it created, or ``None`` when one already exists. The caller never awaits it:
+        a warm-up is a background cost, not part of anything that gates the login.
+        """
+        if self._plot_warm_up is not None:
+            return None
+        self._plot_warm_up = asyncio.create_task(self._warm_plot_path())
+        return self._plot_warm_up
+
     async def on_ready(self):
         async def register_guild_name():
             async with self.node.cpool.connection() as conn:
@@ -412,6 +431,9 @@ If you have more than 10.000 player, you have to set `privileged_intents: false`
                 self.log.error("You need to invite your bot to a Discord server!")
                 raise FatalException()
             asyncio.create_task(register_guild_name())
+            # the plot path costs ~13 s on its first figure per process: pay it here, in the
+            # background, instead of on the first report
+            self.schedule_plot_warm_up()
             if not self.synced:
                 self.log.info(f'- Preparing Discord Bot "{self.user.name}" ...')
                 member_count = self.guilds[0].member_count or 1

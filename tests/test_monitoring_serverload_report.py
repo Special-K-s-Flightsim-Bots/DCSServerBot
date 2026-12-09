@@ -23,6 +23,9 @@ WHAT THIS SUITE PINS
   draws it while a node view says there is no reference to draw;
 * the corner note's r is ``np.corrcoef`` over the finite pairs, and the scatter's note is the
   least-squares fit of those pairs;
+* the report survives the driver's own types: a read whose numeric columns are ``Decimal`` (as
+  psycopg returns PostgreSQL ``numeric``) renders, the network figure is divided into KB/s, and a
+  ``None`` among them is a break in the line exactly as an unwritten minute is;
 * the saved figure is the theme's background edge to edge;
 * an empty read puts the "No data available." sentence on every panel, both twin axes included;
 * the render survives an empty read, an all-NaN window, a single sample and an all-zero window.
@@ -38,6 +41,7 @@ import logging
 import struct
 import types
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
@@ -184,6 +188,37 @@ def samples(count: int = 60, *, skip_hole: bool = True, **overrides) -> list[dic
         row = sample(minute)
         row.update(overrides)
         out.append(row)
+    return out
+
+
+#: The read columns that carry a number, as the frame names them.
+NUMERIC = ('users', 'cpu', 'fps', 'mem_ram', 'mem_paged', 'read', 'write', 'sent', 'recv', 'ping')
+
+
+def decimal_sample(minute: int, *, missing: tuple[str, ...] = ()) -> dict:
+    """One minute as psycopg hands it back: every numeric column a ``Decimal``.
+
+    A PostgreSQL ``numeric`` column arrives as ``Decimal``; a column with no value arrives as
+    ``None``. Both types are the driver's, never a float the fake promoted.
+    """
+    row = sample(minute)
+    for key in NUMERIC:
+        value = row[key]
+        row[key] = None if value is None or key in missing else Decimal(repr(value))
+    return row
+
+
+def decimal_samples(count: int = 60, *, skip_hole: bool = True,
+                    missing: dict[int, tuple[str, ...]] | None = None) -> list[dict]:
+    """``samples()`` with every numeric column a ``Decimal``.
+
+    *missing* maps a minute to the read columns the driver returned as ``None``.
+    """
+    out = []
+    for minute in range(count):
+        if skip_hole and 20 <= minute <= 25:
+            continue
+        out.append(decimal_sample(minute, missing=(missing or {}).get(minute, ())))
     return out
 
 
@@ -648,7 +683,82 @@ async def test_a_run_of_missing_minutes_is_one_band_with_one_label(server_load):
         assert len(labels) == 1, f"panel {index} says {texts_of(ax)}"
 
 
-# ═══════════════════════════════════════════════════ 5. the empty state and the theme
+# ═══════════════════════════════════════════════════ 5. the driver's types
+
+
+@pytest.mark.asyncio
+async def test_a_decimal_read_plots_the_network_divided_by_1024(server_load, caplog):
+    """``numeric`` arrives as ``Decimal``: the division into KB/s must survive the real type.
+
+    The pin reads the artist's y data, so a figure that was saved with the division skipped —
+    or one whose render was swallowed into seven blank axes — cannot pass it.
+    """
+    ServerLoad, answers = server_load
+    rows = decimal_samples()
+    answers['rows'] = rows
+    assert all(isinstance(row['sent'], Decimal) for row in rows), rows[0]['sent']
+
+    with caplog.at_level(logging.ERROR, logger=LOGGER_NAME):
+        await graph_for(env()).render()
+
+    assert 'Error in Graph' not in caplog.text, caplog.text
+    ax = ServerLoad.axes_drawn[4]
+    plotted = np.asarray(ax.lines[0].get_ydata(), dtype=float)
+    present = np.isfinite(plotted)
+    written = [float(row['sent']) / 1024.0 for row in rows]
+    assert present.sum() == len(rows), (int(present.sum()), len(rows))
+    assert np.allclose(plotted[present], written), (plotted[present][:3], written[:3])
+    assert ax.get_ylabel() == 'KB/s', ax.get_ylabel()
+    recv = np.asarray(ax.lines[1].get_ydata(), dtype=float)
+    assert np.allclose(recv[present], [float(row['recv']) / 1024.0 for row in rows])
+
+
+@pytest.mark.asyncio
+async def test_a_none_among_the_decimals_breaks_the_line_and_bands_it(server_load, caplog):
+    """A ``None`` beside the Decimals is a missing sample: a NaN, a break and a band."""
+    ServerLoad, answers = server_load
+    rows = decimal_samples(missing={30: ('sent',)})
+    answers['rows'] = rows
+    assert any(row['sent'] is None for row in rows)
+
+    with caplog.at_level(logging.ERROR, logger=LOGGER_NAME):
+        await graph_for(env()).render()
+
+    assert 'Error in Graph' not in caplog.text, caplog.text
+    ax = ServerLoad.axes_drawn[4]
+    plotted = np.asarray(ax.lines[0].get_ydata(), dtype=float)
+    missing = np.flatnonzero(np.isnan(plotted))
+    # the six unwritten minutes, plus the minute whose average the driver returned as None
+    assert np.array_equal(missing, np.array(list(range(20, 26)) + [30])), missing
+    bands = [patch for patch in ax.patches if isinstance(patch, Rectangle)]
+    assert len(bands) == 2, f"the None is not banded: {len(bands)} bands"
+
+
+@pytest.mark.asyncio
+async def test_a_decimal_read_of_every_numeric_column_renders_the_element(server_load, caplog):
+    """The whole element, not only the two divided columns: every numeric column is converted."""
+    ServerLoad, answers = server_load
+    rows = decimal_samples(skip_hole=False)
+    answers['rows'] = rows
+    for key in NUMERIC:
+        assert isinstance(rows[0][key], Decimal), (key, rows[0][key])
+
+    with caplog.at_level(logging.ERROR, logger=LOGGER_NAME):
+        await graph_for(env()).render()
+
+    assert 'Error in Graph' not in caplog.text, caplog.text
+    declared = [title for _, title in ServerLoad.PANELS]
+    titles = [ax.get_title(loc='left') for ax in ServerLoad.axes_drawn]
+    assert titles == declared, (titles, declared)
+    for index, ax in enumerate(ServerLoad.axes_drawn[:6]):
+        plotted = np.asarray(ax.lines[0].get_ydata(), dtype=float)
+        assert np.all(np.isfinite(plotted)), f"panel {index} ({titles[index]}) has a gap"
+        assert np.any(plotted != 0.0), f"panel {index} ({titles[index]}) plots nothing"
+    dots = np.asarray(ServerLoad.axes_drawn[6].collections[0].get_offsets(), dtype=float)
+    assert dots.shape == (len(rows), 2), dots.shape
+
+
+# ═══════════════════════════════════════════════════ 6. the empty state and the theme
 
 
 @pytest.mark.asyncio
