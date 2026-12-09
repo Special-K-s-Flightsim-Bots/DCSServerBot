@@ -16,6 +16,15 @@ WHAT THIS SUITE PINS
   the primary series' fill instead of vanishing inside it;
 * a run of minutes the node did not write is one run of NaN inside the plotted y-data, sitting
   strictly between the writes that bracket the hole;
+* the grid is chosen from the span of the read, not from a constant: a one-hour read keeps every
+  minute, a day lands on 5, a week on 30, a month on 2 h — and a day holding four hours of data is
+  gridded as those four hours;
+* a coarse bucket is the MEAN of the samples in it, computed here from the rows, and a bucket
+  nobody wrote stays NaN so a hole is still a break and one band;
+* a coarse grid states its resolution in the time panels' titles, and the one-minute grid — the
+  control — states nothing;
+* every one of the six time panels carries the same ``%H:%M`` ticks, 4 to 6 of them, no rotation,
+  and the scatter — whose x axis is players — carries none;
 * that run is one shaded band per panel, spanning from the write before the hole to the write after
   it, and no panel carries any text about the gap;
 * the unit labels say what was converted: KB per minute for the summed disk read, KB per second
@@ -39,6 +48,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
 import struct
 import types
 from datetime import datetime, timedelta
@@ -149,6 +159,8 @@ def server_load(monkeypatch):
 
         axes_drawn: list = []
         figure_axes: list = []
+        figure = None
+        grid: int = 0
 
         async def render(self, node: str, period, server_name: str | None = None):
             await super().render(node=node, period=period, server_name=server_name)
@@ -156,6 +168,8 @@ def server_load(monkeypatch):
             assert figure is not None, "the figure was closed before it could be inspected"
             type(self).axes_drawn = list(self.axes)
             type(self).figure_axes = list(figure.axes)
+            type(self).figure = figure
+            type(self).grid = self.resolution
 
     monkeypatch.setattr(module, 'ServerLoad', Recorded)
     monkeypatch.setattr(module.stats_read, 'server_load', fake)
@@ -227,6 +241,16 @@ def frame_of(rows: list[dict]):
     import plugins.monitoring.serverstats as module
 
     return module.ServerLoad.series(rows)
+
+
+def long_samples(minutes: int, *, hole: tuple[int, int] | None = None) -> list[dict]:
+    """A read of *minutes* rows, one a minute, without the minutes *hole* names."""
+    out = []
+    for minute in range(minutes):
+        if hole is not None and hole[0] <= minute <= hole[1]:
+            continue
+        out.append(sample(minute))
+    return out
 
 
 def texts_of(ax) -> list[str]:
@@ -539,24 +563,35 @@ async def test_the_scatter_fit_is_the_least_squares_line(server_load):
 
 
 @pytest.mark.asyncio
-async def test_only_the_ping_panel_carries_the_clock(server_load):
-    """The panels above share one x axis: the clock is read once, on the ping panel."""
+async def test_every_time_panel_carries_the_same_clock(server_load):
+    """The clock is read on all six time panels, at the same instants: a minute follows down."""
     ServerLoad, answers = server_load
     answers['rows'] = samples()
-    await graph_for(env()).render()
+    report_env = env()
+    await graph_for(report_env).render()
+    ServerLoad.figure.canvas.draw()
 
-    for index, ax in enumerate(ServerLoad.axes_drawn[:5]):
-        assert len(ax.get_xticks()) == 0, f"panel {index} carries x tick labels"
-    ping = ServerLoad.axes_drawn[5]
-    assert len(ping.get_xticks()) > 0, "the ping panel carries no clock"
-    formatter = ping.xaxis.get_major_formatter()
-    assert isinstance(formatter, mdates.DateFormatter), formatter
-    assert formatter.fmt == '%H:%M', formatter.fmt
-    assert isinstance(ping.xaxis.get_major_locator(), mdates.HourLocator), (
-        ping.xaxis.get_major_locator())
+    positions = None
+    for position in sorted(ServerLoad.CLOCK_PANELS):
+        ax = ServerLoad.axes_drawn[position]
+        ticks = np.asarray(ax.get_xticks(), dtype=float)
+        assert 2 <= ticks.size, f"panel {position} carries {ticks.size} clock ticks"
+        assert ticks.size <= 6, f"panel {position} carries {ticks.size} clock ticks"
+        labels = [text.get_text() for text in ax.get_xticklabels() if text.get_text()]
+        assert labels, f"panel {position} carries no clock label"
+        assert all(re.fullmatch(r'\d{2}:\d{2}', label) for label in labels), labels
+        assert all(text.get_rotation() == 0 for text in ax.get_xticklabels() if text.get_text())
+        if positions is None:
+            positions = ticks
+        assert np.array_equal(ticks, positions), f"panel {position} ticks elsewhere: {ticks}"
+    assert positions is not None and positions.size >= 2
+
     scatter = ServerLoad.axes_drawn[6]
     assert isinstance(scatter.xaxis.get_major_locator(), MaxNLocator), (
         scatter.xaxis.get_major_locator())
+    scatter_labels = [text.get_text() for text in scatter.get_xticklabels() if text.get_text()]
+    assert not [label for label in scatter_labels
+                if re.fullmatch(r'\d{2}:\d{2}', label)], scatter_labels
 
 
 @pytest.mark.asyncio
@@ -850,3 +885,149 @@ async def test_the_render_survives_a_degenerate_window(server_load, rows):
     assert report_env.buffer is not None
     assert report_env.buffer.getvalue()[:8] == b'\x89PNG\r\n\x1a\n'
     report_env.buffer.close()
+
+
+# ═══════════════════════════════════════════════════ 7. the sampling grid of the span
+
+
+def test_the_grid_grows_with_the_span_of_the_read():
+    """The step is the smallest of the ladder leaving at most 360 points: hour, day, week, month.
+
+    The ladder is asserted, not a pixel: 1 min stays 1 min, a day lands on 5, a week on 30 and a
+    month on 2 h.
+    """
+    import plugins.monitoring.serverstats as module
+
+    projected = module.ServerLoad.sampling_step
+    assert projected(long_samples(60)) == 1, "a one-hour read left the minute grid"
+    assert projected(long_samples(1440)) == 5, "a day read did not land on 5 min"
+    assert projected(long_samples(10080)) == 30, "a week read did not land on 30 min"
+    assert projected(long_samples(43200)) == 120, "a month read did not land on 2 h"
+
+
+def test_the_ladder_is_the_declared_one():
+    """The ladder is fixed and ascending: no step is chosen from a constant or from the period."""
+    import plugins.monitoring.serverstats as module
+
+    assert module.ServerLoad.SAMPLE_LADDER == (1, 2, 5, 10, 15, 30, 60, 120, 360, 720)
+    assert module.ServerLoad.TARGET_POINTS == 360
+
+
+@pytest.mark.asyncio
+async def test_a_one_hour_read_keeps_every_minute(server_load):
+    """The control: an hour of minutes is drawn on the minute grid, sample for sample."""
+    ServerLoad, answers = server_load
+    rows = long_samples(60)
+    answers['rows'] = rows
+    await graph_for(env()).render()
+
+    assert ServerLoad.grid == 1, ServerLoad.grid
+    for index, ax in enumerate(ServerLoad.axes_drawn[:6]):
+        plotted = np.asarray(ax.lines[0].get_ydata(), dtype=float)
+        assert plotted.size == len(rows), (index, plotted.size, len(rows))
+    players = np.asarray(ServerLoad.axes_drawn[0].lines[0].get_ydata(), dtype=float)
+    assert np.allclose(players, [row['users'] for row in rows])
+
+
+@pytest.mark.asyncio
+async def test_a_day_read_is_drawn_on_the_five_minute_mean(server_load):
+    """A day is 288 points, each the MEAN of its five minutes — computed here from the rows."""
+    ServerLoad, answers = server_load
+    rows = long_samples(1440)
+    answers['rows'] = rows
+    await graph_for(env()).render()
+
+    assert ServerLoad.grid == 5, ServerLoad.grid
+    ax = ServerLoad.axes_drawn[0]
+    plotted = np.asarray(ax.lines[0].get_ydata(), dtype=float)
+    assert plotted.size == 288, plotted.size
+    expected = [np.mean([row['users'] for row in rows[start:start + 5]])
+                for start in range(0, len(rows), 5)]
+    assert len(expected) == plotted.size, (len(expected), plotted.size)
+    assert np.allclose(plotted, expected), (plotted[:3], expected[:3])
+    summed = [np.sum([row['users'] for row in rows[start:start + 5]])
+              for start in range(0, len(rows), 5)]
+    assert not np.allclose(plotted, summed), "the bucket was summed, not averaged"
+
+    # the network figure is a per-second rate: it is divided, then averaged, never summed
+    sent = np.asarray(ServerLoad.axes_drawn[4].lines[0].get_ydata(), dtype=float)
+    written = [np.mean([row['sent'] / 1024.0 for row in rows[start:start + 5]])
+               for start in range(0, len(rows), 5)]
+    assert np.allclose(sent, written), (sent[:3], written[:3])
+    assert ServerLoad.axes_drawn[4].get_ylabel() == 'KB/s'
+
+
+@pytest.mark.asyncio
+async def test_the_span_of_the_read_decides_the_grid_not_the_period_label(server_load):
+    """A day that holds four hours is gridded as four hours, though the period says day."""
+    ServerLoad, answers = server_load
+    rows = long_samples(240)
+    answers['rows'] = rows
+    report_env = env()
+    report_env.params['period'] = Period('day')
+    await graph_for(report_env).render()
+
+    assert ServerLoad.grid == 1, ServerLoad.grid
+    plotted = np.asarray(ServerLoad.axes_drawn[0].lines[0].get_ydata(), dtype=float)
+    assert plotted.size == len(rows), (plotted.size, len(rows))
+
+
+@pytest.mark.asyncio
+async def test_a_coarse_grid_states_its_resolution_in_the_time_panel_titles(server_load):
+    """A mean over a coarser grid is stated; the one-minute control is left plain."""
+    ServerLoad, answers = server_load
+    answers['rows'] = long_samples(1440)
+    await graph_for(env()).render()
+
+    declared = [title for _, title in ServerLoad.PANELS]
+    titles = [ax.get_title(loc='left') for ax in ServerLoad.axes_drawn]
+    assert titles[:6] == [f'{title} (5 min mean)' for title in declared[:6]], titles
+    assert titles[6] == declared[6], titles
+
+    answers['rows'] = long_samples(60)
+    await graph_for(env()).render()
+    titles = [ax.get_title(loc='left') for ax in ServerLoad.axes_drawn]
+    assert titles == declared, titles
+
+
+@pytest.mark.asyncio
+async def test_a_day_with_an_hour_of_silence_keeps_it_a_nan_and_one_band(server_load):
+    """The bucketing must not fill a hole: the buckets inside it stay NaN, one band covers it."""
+    ServerLoad, answers = server_load
+    rows = long_samples(1440, hole=(600, 659))
+    answers['rows'] = rows
+    await graph_for(env()).render()
+
+    assert ServerLoad.grid == 5, ServerLoad.grid
+    for index in range(6):
+        ax = ServerLoad.axes_drawn[index]
+        plotted = np.asarray(ax.lines[0].get_ydata(), dtype=float)
+        missing = np.flatnonzero(np.isnan(plotted))
+        # sixty silent minutes are twelve whole buckets, and no bucket beside them is lost
+        assert missing.size == 12, (index, missing.size)
+        assert np.array_equal(missing, np.arange(missing[0], missing[-1] + 1)), (index, missing)
+        bands = [patch for patch in ax.patches if isinstance(patch, Rectangle)]
+        assert len(bands) == 1, f"panel {index} bands {len(bands)} runs"
+        start = mdates.date2num(START + timedelta(minutes=595))
+        end = mdates.date2num(START + timedelta(minutes=660))
+        assert bands[0].get_x() == pytest.approx(start), index
+        assert bands[0].get_width() == pytest.approx(end - start), index
+
+
+@pytest.mark.asyncio
+async def test_the_day_render_saves_a_png_for_the_eye(server_load, tmp_path):
+    """The 24 h render at the new grid, saved whole so the panel can be looked at."""
+    ServerLoad, answers = server_load
+    answers['rows'] = long_samples(1440)
+    report_env = env()
+    await graph_for(report_env).render()
+    data = report_env.buffer.getvalue()
+    assert data[:8] == b'\x89PNG\r\n\x1a\n'
+    width, height = struct.unpack('>II', data[16:24])
+    assert width > 1000 and height > 1000, (width, height)
+    assert corner_pixel(data) == ImageColor.getrgb(DARK['fig'])
+    saved = tmp_path / 'serverload-day.png'
+    saved.write_bytes(data)
+    print(f"serverload-day.png {width}x{height} px {len(data)} bytes {saved}")
+    report_env.buffer.close()
+

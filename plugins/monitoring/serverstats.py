@@ -4,7 +4,7 @@ import pandas as pd
 import seaborn as sns
 import warnings
 
-from matplotlib.ticker import MaxNLocator
+from matplotlib.ticker import FixedLocator, MaxNLocator
 
 from core import const, report, EmbedElement, utils
 from plugins.userstats.filter import StatisticsFilter
@@ -386,13 +386,35 @@ class ServerLoad(report.PaintedPanels):
 
     The read is reindexed onto the minute the ``serverstats`` table is written on, so a minute the
     node did not write is a NaN: every line breaks there and the run is banded behind the break.
-    The read states disk in KB per minute (``SUM(read_bytes)/1024``) and network in bytes per
-    second (``AVG(bytes_sent)``); the element converts the network figure and labels each in the
-    unit it was converted to.
+    A read spanning more than ``TARGET_POINTS`` minutes is then coarsened onto the smallest grid of
+    ``SAMPLE_LADDER`` that fits, each bucket the MEAN of the samples in it — a bucket nobody wrote
+    stays NaN, so a hole is still a break and a band. The read states disk in KB per minute
+    (``SUM(read_bytes)/1024``) and network in bytes per second (``AVG(bytes_sent)``); the element
+    converts the network figure and labels each in the unit it was converted to.
+
+    Every time panel carries the same clock ticks, so a minute can be followed down the column.
     """
 
     #: The grid the ``serverstats`` table is written on: one row per minute.
     SAMPLE_FREQUENCY = '1min'
+
+    #: The sampling grids the panels may coarsen to, in minutes, smallest first.
+    SAMPLE_LADDER: tuple[int, ...] = (1, 2, 5, 10, 15, 30, 60, 120, 360, 720)
+
+    #: The most points one panel is drawn from over the span of the read.
+    TARGET_POINTS = 360
+
+    #: The panels that carry the shared clock and its ``%H:%M`` ticks, by position. The seventh
+    #: panel, players vs CPU, has players on its x axis and carries no time labels.
+    CLOCK_PANELS: frozenset[int] = frozenset({0, 1, 2, 3, 4, 5})
+
+    #: The tick intervals of the shared clock, in minutes, smallest first.
+    CLOCK_LADDER: tuple[int, ...] = (1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720,
+                                     1440, 2880, 4320, 10080)
+
+    #: The fewest and most clock ticks one time panel carries.
+    MIN_TICKS = 4
+    MAX_TICKS = 6
 
     #: ``(primary read column, panel title)`` per panel, in the order of the report's rows. This is
     #: the only place a panel's title is stated: ``paint_frame()`` reads both halves from here.
@@ -455,6 +477,8 @@ class ServerLoad(report.PaintedPanels):
         super().__init__(env, rows, cols, params, theme=theme, wspace=wspace, hspace=hspace)
         #: The FPS floor of the report's server, ``None`` in a node view (no single server config).
         self.min_fps: float | None = None
+        #: The sampling step of the current read, in minutes.
+        self.resolution: int = self.SAMPLE_LADDER[0]
         self.env.embed.title = 'Server Load'
 
     async def render(self, node: str, period: StatisticsFilter, server_name: str | None = None):
@@ -463,6 +487,7 @@ class ServerLoad(report.PaintedPanels):
         rows = await stats_read.server_load(
             self.apool, node=node, period_clause=period.filter(self.env.bot),
             server_name=server_name)
+        self.resolution = self.sampling_step(rows)
         self.paint_figure()
         frame = self.series(rows)
         if frame is None:
@@ -472,7 +497,43 @@ class ServerLoad(report.PaintedPanels):
         # the read averages bytes per second; the panel states kilobytes per second
         frame[self.COLUMNS['sent']] = frame[self.COLUMNS['sent']] / 1024.0
         frame[self.COLUMNS['recv']] = frame[self.COLUMNS['recv']] / 1024.0
-        self.paint_frame(frame)
+        self.paint_frame(self.bucketed(frame))
+
+    @classmethod
+    def sampling_step(cls, rows: list[dict]) -> int:
+        """The grid step in minutes for the span of *rows*, the smallest the ladder leaves.
+
+        The span is the first to the last sample the read returned, never the requested period: a
+        day holding four hours of data is gridded as those four hours.
+        """
+        if len(rows) < 2:
+            return cls.SAMPLE_LADDER[0]
+        moments = pd.to_datetime([row['time'] for row in rows])
+        span = float((max(moments) - min(moments)) / pd.Timedelta(minutes=1))
+        for step in cls.SAMPLE_LADDER:
+            if span / step <= cls.TARGET_POINTS:
+                return step
+        return cls.SAMPLE_LADDER[-1]
+
+    def bucketed(self, frame: pd.DataFrame) -> pd.DataFrame:
+        """*frame* on the read's grid: the MEAN of each bucket, an empty bucket a NaN.
+
+        Every column is a per-minute level or rate, so a mean keeps its unit; a bucket nobody
+        wrote stays missing, so its line breaks and its band shows.
+        """
+        if self.resolution <= 1:
+            return frame
+        return frame.resample(f'{self.resolution}min', label='left', closed='left').mean(
+            numeric_only=True)
+
+    @property
+    def resolution_label(self) -> str:
+        """The grid as a panel title states it, empty on the one-minute grid."""
+        if self.resolution <= 1:
+            return ''
+        if self.resolution % 60 == 0:
+            return f'{self.resolution // 60} h mean'
+        return f'{self.resolution} min mean'
 
     def numeric(self, frame: pd.DataFrame) -> pd.DataFrame:
         """Every read column as a float, before any arithmetic is done on it.
@@ -512,11 +573,14 @@ class ServerLoad(report.PaintedPanels):
         """Paint the seven panels from the reindexed frame.
 
         Each panel's title and its primary series are the ones ``PANELS`` declares, read by
-        position; the partner a correlation or flow panel compares against is stated here.
+        position; the partner a correlation or flow panel compares against is stated here. A
+        coarser grid than the minute states its resolution in the time panels' titles.
         """
         moments = frame.index
         values = {name: frame[name].to_numpy(dtype=float) for name in frame.columns}
-        titles = [title for _, title in self.PANELS]
+        titles = [title if position not in self.CLOCK_PANELS or not self.resolution_label
+                  else f'{title} ({self.resolution_label})'
+                  for position, (_, title) in enumerate(self.PANELS)]
         columns = [column for column, _ in self.PANELS]
         primary = [values[self.COLUMNS[column]] for column in columns]
 
@@ -548,6 +612,42 @@ class ServerLoad(report.PaintedPanels):
         self.panel_ping(self.axes[5], moments, primary[5], column=columns[5], title=titles[5])
         self.panel_scatter(self.axes[6], primary[1], primary[6], column=columns[6],
                            title=titles[6])
+        self.paint_clock(moments)
+
+    def paint_clock(self, moments) -> None:
+        """One clock on every time panel: the same instants, ``%H:%M``, no rotation.
+
+        The seven panels are painted independently, so the ticks are computed once from the sampled
+        span and stated on each time panel: a minute can be followed down the column.
+        """
+        palette = self.palette
+        ticks = mdates.date2num(self.clock_ticks(moments))
+        for position in sorted(self.CLOCK_PANELS):
+            ax = self.axes[position]
+            ax.xaxis.set_major_locator(FixedLocator(ticks))
+            ax.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M'))
+            ax.tick_params(axis='x', colors=palette['muted'], labelsize=self.TICK_SIZE,
+                           rotation=0)
+
+    @classmethod
+    def clock_ticks(cls, moments) -> list:
+        """The instants the time panels tick at: one shared set, ``MIN_TICKS``..``MAX_TICKS``.
+
+        The interval is the smallest of ``CLOCK_LADDER`` leaving at most ``MAX_TICKS`` ticks, so a
+        window is read at a scale its own length suggests.
+        """
+        first, last = pd.Timestamp(moments[0]), pd.Timestamp(moments[-1])
+        if first >= last:
+            return [first]
+        span = float((last - first) / pd.Timedelta(minutes=1))
+        for step in cls.CLOCK_LADDER:
+            count = int(span // step) + 1
+            if count > cls.MAX_TICKS:
+                continue
+            if count >= cls.MIN_TICKS:
+                return list(pd.date_range(first, last, freq=f'{step}min'))
+            break
+        return list(pd.date_range(first, last, periods=cls.MIN_TICKS + 1))
 
     def panel_correlation(self, ax, moments, players, other, *, column: str, title: str,
                           player_colour: str, other_colour: str, other_label: str, note: str,
@@ -637,7 +737,7 @@ class ServerLoad(report.PaintedPanels):
         self.fit_time_span(ax, moments)
 
     def panel_ping(self, ax, moments, ping, *, column: str, title: str) -> None:
-        """The only panel with the shared clock; its own peak and mean beside the line."""
+        """Its own peak and mean beside the line; the clock is the shared one of every time panel."""
         palette = self.palette
         self.dress(ax, title, self.COLOURS[column])
         self.line(ax, moments, ping, self.COLOURS[column])
@@ -646,9 +746,6 @@ class ServerLoad(report.PaintedPanels):
         ax.set_ylabel('ms', color=palette['muted'])
         self.reference(ax, column, moments, ping)
         self.note(ax, f'avg {self.mean(ping):.1f} ms', row=0.83)
-        ax.xaxis.set_major_locator(mdates.HourLocator())
-        ax.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M'))
-        ax.tick_params(axis='x', colors=palette['muted'], rotation=0)
         self.fit_time_span(ax, moments)
 
     def panel_scatter(self, ax, players, cpu, *, column: str, title: str) -> None:
