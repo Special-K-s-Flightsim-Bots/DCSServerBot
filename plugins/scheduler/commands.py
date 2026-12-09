@@ -9,7 +9,7 @@ from contextlib import suppress
 from core import (Plugin, PluginRequiredError, utils, Status, Server, Coalition, Channel, Group, Node, Instance,
                   DEFAULT_TAG, get_translation, TRAFFIC_LIGHTS)
 from core.actions import ActionContext, call_action
-from core.data.impl.serverimpl import RenameError
+from core.data.impl.serverimpl import RenameError, ResourceInUseError
 from datetime import datetime, timedelta, timezone
 from discord import app_commands, TextStyle
 from discord.ext import tasks
@@ -266,6 +266,23 @@ class Scheduler(Plugin[SchedulerListener]):
         if preset_name:
             preset_kwargs['preset_name'] = preset_name
         self.log.info(f'  => DCS server "{server.name}" starting up ...')
+
+        async def restore_shutdown_after_failure():
+            # A launch that failed with no process behind it must not stay LOADING: the state loop skips
+            # LOADING servers and in_service() counts them as up. A live process keeps whatever it has.
+            try:
+                running = await server.is_running()
+            except Exception:
+                # The process state cannot be read (a remote node's RPC failed). "Cannot tell" is
+                # treated as NOT running: a live process corrects itself from its own status updates,
+                # while a phantom LOADING is counted as up and blocks a federated update.
+                self.log.warning(f'  => DCS server "{server.name}": the process state could not be read, '
+                                 f'assuming it is not running.')
+                server.status = Status.SHUTDOWN
+                return
+            if not running:
+                server.status = Status.SHUTDOWN
+
         try:
             await server.startup(modify_mission=modify_mission, use_orig=use_orig, **preset_kwargs)
             if not member:
@@ -281,15 +298,27 @@ class Scheduler(Plugin[SchedulerListener]):
                 self.log.warning(f'  => DCS server "{server.name}" was closed / crashed while launching!')
             else:
                 self.log.warning(f'  => DCS server "{server.name}" timeout while launching.')
+            await restore_shutdown_after_failure()
+            if not ignore_exception:
+                raise
+        except ResourceInUseError as ex:
+            # A refusal, not a failure: the installation is held by another cluster's federation update,
+            # so this server starts once that window has closed. Reporting it as an error would be wrong.
+            self.log.warning(f'  => DCS server "{server.name}" not started: the installation is held by a '
+                             f'federation update, this server starts after the window. {ex}')
+            with suppress(Exception):
+                await self.bot.audit(f"failed to start DCS server: {ex}", server=server)
+            await restore_shutdown_after_failure()
             if not ignore_exception:
                 raise
         except Exception as ex:
             # The state loop fires this as a task and drops the reference, so a launch that fails
-            # for any other reason - a port already in use, a refusal from startup() - used to
-            # vanish without a line anywhere. Report it here, where the reason is still known.
+            # for any other reason - a port already in use among them - used to vanish without a
+            # line anywhere. Report it here, where the reason is still known.
             self.log.error(f'  => DCS server "{server.name}" could not be started: {ex}')
             with suppress(Exception):
                 await self.bot.audit(f"failed to start DCS server: {ex}", server=server)
+            await restore_shutdown_after_failure()
             if not ignore_exception:
                 raise
 

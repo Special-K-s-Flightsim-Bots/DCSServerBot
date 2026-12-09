@@ -307,6 +307,25 @@ class ServerMaintenanceManager:
         return PowerOffOutcome(handled=handled, stopped=stopped, flagged=flagged,
                                already_flagged=already, failed=failed)
 
+    async def flag_only(self, servers) -> list[Server]:
+        """Set ``maintenance`` on the servers of *servers* that do not already carry it.
+
+        The flag-only half of a power operation, for a caller that must keep a server out of
+        service without stopping it — the same ownership rule as :meth:`power_off`: a server that
+        already carries the flag is left untouched and is NOT returned, because its flag is not
+        this call's to clear. Returns the servers it set, so the caller can clear exactly those.
+
+        Never raises for one server: a flag write that fails is reported by
+        :func:`_try_set_maintenance` and that server is simply left out of the result.
+        """
+        flagged: list[Server] = []
+        for server in servers:
+            if not server or getattr(server, "maintenance", False):
+                continue
+            if _try_set_maintenance(server, True):
+                flagged.append(server)
+        return flagged
+
     async def power_on(self, servers, *, clear=(), start=(), skip_running: bool = False,
                        skip_flagged: bool = True, stagger: float | None = None) -> PowerOnOutcome:
         """Bring *servers* back into service: clear the flags THIS operation set, start what it stopped.
