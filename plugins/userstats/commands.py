@@ -13,7 +13,7 @@ from discord.utils import MISSING
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from services.bot import DCSServerBot
-from typing import cast
+from typing import LiteralString, cast
 
 from .filter import StatisticsFilter, PeriodFilter, CampaignFilter, MissionFilter, PeriodTransformer, SquadronFilter, \
     TheatreFilter
@@ -30,9 +30,8 @@ _ = get_translation(__name__.split('.')[1])
 _refresh_fallback_warned = False
 
 #: Every view the hourly refresh covers, in refresh order — the names the start-of-refresh log line
-#: reports. ``mv_statistics`` comes first because ``mv_serverstats`` is built from it. The statements
-#: are literal per view in ``refresh_views``; the log test compares the two, so a view added to one
-#: and not the other fails.
+#: reports, and the source of both the refresh statements and the ``ANALYZE`` pass that follows them.
+#: ``mv_statistics`` comes first because ``mv_serverstats`` is built from it.
 _REFRESH_VIEWS: tuple[str, ...] = (
     "mv_statistics",
     "mv_serverstats",
@@ -45,6 +44,14 @@ _REFRESH_VIEWS: tuple[str, ...] = (
     "mv_site_hours",
 )
 
+#: The base tables the reports aggregate. They are append-only, so a plain autovacuum reaches its
+#: own threshold only after a large share of each table changed; an ``ANALYZE`` right after the
+#: refresh keeps the reports' plans in step with the data.
+_ANALYZE_TABLES: tuple[str, ...] = (
+    "statistics",
+    "players",
+    "missions",
+)
 
 def parse_params(self, ctx, member: discord.Member | str | None, *params) \
         -> tuple[discord.Member | str, str]:
@@ -69,6 +76,9 @@ def parse_params(self, ctx, member: discord.Member | str | None, *params) \
 
 
 class UserStatistics(Plugin[UserStatisticsEventListener]):
+
+    #: The tables ``prune()`` deletes from: the once-per-run ``ANALYZE`` pass names exactly these.
+    PRUNE_RELATIONS = ("statistics",)
 
     async def cog_load(self) -> None:
         await super().cog_load()
@@ -131,6 +141,7 @@ class UserStatistics(Plugin[UserStatisticsEventListener]):
         await conn.execute("""
             DELETE FROM statistics WHERE hop_off < (DATE(now() AT TIME ZONE 'utc') - %s::interval)
         """, (f'{days} days',))
+        await self.analyze_relations(conn, *self.PRUNE_RELATIONS)
         self.log.debug('Userstats pruned.')
 
     @command(description='Deletes the statistics of a server')
@@ -839,17 +850,11 @@ class UserStatistics(Plugin[UserStatisticsEventListener]):
             async with self.apool.connection() as conn:
                 await conn.set_autocommit(True)
                 try:
-                    await conn.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_statistics;")
-                    await conn.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_serverstats;")
-                    await conn.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_site_activity;")
-                    await conn.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_site_pilots;")
-                    await conn.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_site_pilot_totals;")
-                    await conn.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_site_pilot_aircraft;")
-                    await conn.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_site_missions;")
-                    await conn.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_site_aircraft;")
-                    await conn.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_site_hours;")
+                    for view in _REFRESH_VIEWS:
+                        await conn.execute(cast(LiteralString, f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view};"))
                 finally:
                     await conn.set_autocommit(False)
+                await self.analyze_relations(conn, *_REFRESH_VIEWS, *_ANALYZE_TABLES)
         except psycopg.errors.FeatureNotSupported:
             if not _refresh_fallback_warned:
                 _refresh_fallback_warned = True
@@ -860,15 +865,9 @@ class UserStatistics(Plugin[UserStatisticsEventListener]):
                 )
             self.log.debug("Refreshing materialized views (%s): %s", "locking", views)
             async with self.apool.connection() as conn:
-                await conn.execute("REFRESH MATERIALIZED VIEW mv_statistics;")
-                await conn.execute("REFRESH MATERIALIZED VIEW mv_serverstats;")
-                await conn.execute("REFRESH MATERIALIZED VIEW mv_site_activity;")
-                await conn.execute("REFRESH MATERIALIZED VIEW mv_site_pilots;")
-                await conn.execute("REFRESH MATERIALIZED VIEW mv_site_pilot_totals;")
-                await conn.execute("REFRESH MATERIALIZED VIEW mv_site_pilot_aircraft;")
-                await conn.execute("REFRESH MATERIALIZED VIEW mv_site_missions;")
-                await conn.execute("REFRESH MATERIALIZED VIEW mv_site_aircraft;")
-                await conn.execute("REFRESH MATERIALIZED VIEW mv_site_hours;")
+                for view in _REFRESH_VIEWS:
+                    await conn.execute(cast(LiteralString, f"REFRESH MATERIALIZED VIEW {view};"))
+                await self.analyze_relations(conn, *_REFRESH_VIEWS, *_ANALYZE_TABLES)
 
     @refresh_views.before_loop
     async def before_refresh_views(self):

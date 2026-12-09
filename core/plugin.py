@@ -11,6 +11,7 @@ import psycopg
 import shutil
 import sqlparse
 import sys
+import time
 
 from abc import ABC, ABCMeta
 from copy import deepcopy
@@ -23,7 +24,7 @@ from discord.ext import commands
 from discord.utils import MISSING, _shorten
 from packaging.version import parse
 from pathlib import Path
-from typing import Type, TYPE_CHECKING, Any, Callable, Generic
+from typing import Type, TYPE_CHECKING, Any, Callable, Generic, LiteralString, cast
 
 from .const import DEFAULT_TAG
 from .listener import TEventListener
@@ -346,6 +347,41 @@ class Plugin(commands.Cog, Generic[TEventListener], metaclass=PluginMeta):
 
     async def prune(self, conn: psycopg.AsyncConnection, days: int) -> None:
         pass
+
+    #: Tables this plugin's prune() deletes rows from; analyze_relations() runs over them.
+    PRUNE_RELATIONS: tuple[str, ...] = ()
+
+    #: Relations whose ANALYZE already failed, so each warns once per plugin instance.
+    _analyzed_warned: set[str]
+
+    async def analyze_relations(self, conn: psycopg.AsyncConnection, *relations: str) -> None:
+        """``ANALYZE`` each relation, one statement per relation in its own savepoint.
+
+        A relation that raises is warned once per relation per plugin instance and skipped: the
+        remaining relations are still analysed and the connection stays usable for the next
+        statement. One DEBUG line per non-empty pass names each analysed relation and its
+        milliseconds. An empty *relations* issues no statement and logs nothing.
+        """
+        warned = getattr(self, '_analyzed_warned', None)
+        if warned is None:
+            warned = self._analyzed_warned = set()
+        analysed: list[str] = []
+        for relation in relations:
+            started = time.monotonic()
+            try:
+                async with conn.transaction():
+                    await conn.execute(cast(LiteralString, f"ANALYZE {relation};"))
+            except psycopg.Error as ex:
+                if relation not in warned:
+                    warned.add(relation)
+                    self.log.warning(
+                        "ANALYZE failed on %s (%s). The statement was rolled back to its savepoint, "
+                        "the remaining relations are still analysed and the connection stays usable. "
+                        "This warning is logged once per relation per plugin instance.", relation, ex)
+                continue
+            analysed.append(f"{relation} {round((time.monotonic() - started) * 1000)} ms")
+        if analysed:
+            self.log.debug("Analysed %d relations (%s)", len(analysed), ", ".join(analysed))
 
     async def _init_db(self) -> bool:
         async with self.apool.connection() as conn:

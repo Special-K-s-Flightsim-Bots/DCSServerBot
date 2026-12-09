@@ -4,6 +4,8 @@ import pandas as pd
 import seaborn as sns
 import warnings
 
+from matplotlib.ticker import MaxNLocator
+
 from core import const, report, EmbedElement, utils
 from plugins.userstats.filter import StatisticsFilter
 
@@ -378,136 +380,330 @@ class ServerLoadHeader(EmbedElement):
             f"Node: {node}" if not server_name else f"Server: {utils.escape_string(server_name)}"
 
 
-class ServerLoad(report.MultiGraphElement):
+class ServerLoad(report.PaintedPanels):
+    """The load of one node as seven panels: two correlation pairs, memory, disk, network, ping,
+    and the players/CPU scatter.
+
+    The read is reindexed onto the minute the ``serverstats`` table is written on, so a minute the
+    node did not write is a NaN: every line breaks there and the run is banded behind the break.
+    The read states disk in KB per minute (``SUM(read_bytes)/1024``) and network in bytes per
+    second (``AVG(bytes_sent)``); the element converts the network figure and labels each in the
+    unit it was converted to.
+    """
+
+    #: The grid the ``serverstats`` table is written on: one row per minute.
+    SAMPLE_FREQUENCY = '1min'
+
+    #: ``(primary read column, panel title)`` per panel, in the order of the report's rows. This is
+    #: the only place a panel's title is stated: ``paint_frame()`` reads both halves from here.
+    PANELS: tuple[tuple[str, str], ...] = (
+        ('users', 'CPU & Players'),
+        ('users', 'FPS & Players'),
+        ('mem_ram', 'Memory'),
+        ('read', 'Disk'),
+        ('sent', 'Network'),
+        ('ping', 'Ping'),
+        ('cpu', 'Players vs CPU'),
+    )
+
+    #: The column names of the read, in the frame's own vocabulary.
+    COLUMNS: dict[str, str] = {
+        'users': 'Players',
+        'cpu': 'CPU',
+        'mem_paged': 'Paged',
+        'mem_ram': 'RAM',
+        'read': 'Read',
+        'write': 'Write',
+        'sent': 'Sent',
+        'recv': 'Recv',
+        'fps': 'FPS',
+        'ping': 'Latency',
+    }
+
+    #: One line colour per series, read column by read column.
+    COLOURS: dict[str, str] = {
+        'users': '#5aa2e0',
+        'cpu': '#e5b567',
+        'fps': '#4cc38a',
+        'mem_ram': '#5aa2e0',
+        'mem_paged': '#b07be0',
+        'read': '#e08a5b',
+        'write': '#e5b567',
+        'sent': '#4cc38a',
+        'recv': '#5aa2e0',
+        'ping': '#e08a5b',
+    }
+
+    #: Panels whose values are whole counts: their y axis ticks are integers. The CPU axis is a
+    #: percentage and is fitted by ``panel_correlation()`` itself, so it is not one of these.
+    COUNT_PANELS: frozenset[str] = frozenset({'users'})
+
+    #: The y axis unit of a single-axis panel, keyed by read column.
+    YLABELS: dict[str, str] = {'mem_ram': 'MB', 'read': 'KB/min', 'sent': 'KB/s', 'ping': 'ms'}
+
+    #: The panels that carry a second y axis, by panel position.
+    TWIN_PANELS: frozenset[int] = frozenset({0, 1})
+
+    #: The FPS floor a server view is read against when its config names none.
+    DEFAULT_MIN_FPS = 30
+
+    #: The fill alpha of the memory stack, lighter than the single-series fill.
+    STACK_ALPHA = 0.50
+
+    def __init__(self, env, rows: int, cols: int, params: list[dict], theme: str = 'dark',
+                 wspace: float = 0.5, hspace: float = 0.5):
+        super().__init__(env, rows, cols, params, theme=theme, wspace=wspace, hspace=hspace)
+        #: The FPS floor of the report's server, ``None`` in a node view (no single server config).
+        self.min_fps: float | None = None
+        self.env.embed.title = 'Server Load'
 
     async def render(self, node: str, period: StatisticsFilter, server_name: str | None = None):
-
-        self.env.embed.title = f"Server Load ({period.period.title()})"
+        self.env.embed.title = f"Server Load ({(period.period or 'all').title()})"
+        self.min_fps = self.minimum_fps(server_name)
         rows = await stats_read.server_load(
             self.apool, node=node, period_clause=period.filter(self.env.bot),
             server_name=server_name)
-        if not rows:
-            for i in range(0, 4):
-                self.axes[i].bar([], [])
-                self.axes[i].set_xticks([])
-                self.axes[i].set_yticks([])
-                self.axes[i].text(0, 0, 'No data available.', ha='center', va='center', size=20)
+        self.paint_figure()
+        frame = self.series(rows)
+        if frame is None:
+            self.paint_empty()
             return
-        series = pd.DataFrame(rows)
+        # the read averages bytes per second; the panel states kilobytes per second
+        frame[self.COLUMNS['sent']] = frame[self.COLUMNS['sent']] / 1024.0
+        frame[self.COLUMNS['recv']] = frame[self.COLUMNS['recv']] / 1024.0
+        self.paint_frame(frame)
 
-        series.columns = ['time', 'Users', 'CPU', 'Memory (paged)', 'Memory (RAM)', 'Read', 'Write', 'Sent',
-                          'Recv', 'FPS', 'Ping']
-        for column in [
-            'CPU', 'FPS', 'Ping', 'Read', 'Recv', 'Sent', 'Users', 'Write', 'Memory (RAM)', 'Memory (paged)'
-        ]:
-            series[column] = series[column].astype(float)
+    def minimum_fps(self, server_name: str | None) -> float | None:
+        """The FPS floor the Monitoring plugin configured for *server_name*, or ``None``.
 
-        # plot CPU and Users
-        series.plot(ax=self.axes[0], x='time', y=['Users'], title='CPU / User', xticks=[], xlabel='', color='blue')
-        ax2 = self.axes[0].twinx()
-        series.plot(ax=ax2, x='time', y=['CPU'], xticks=[], xlabel='', color='yellow')
+        A node view covers several servers, so there is no single configuration to read a
+        reference from; the panel says so instead of drawing a guessed line.
+        """
+        if not server_name:
+            return None
+        cogs = getattr(self.env.bot, 'cogs', None) or {}
+        plugin = cogs.get('Monitoring')
+        if plugin is None:
+            return float(self.DEFAULT_MIN_FPS)
+        servers = getattr(self.env.bot, 'servers', None) or {}
+        config = plugin.get_config(servers.get(server_name)).get('thresholds', {}).get('FPS', {})
+        return float(config.get('min', self.DEFAULT_MIN_FPS))
 
-        # plot FPS and Users
-        series.plot(ax=self.axes[1], x='time', y=['Users'], title='FPS / User', xticks=[], xlabel='', color='blue')
-        ax3 = self.axes[1].twinx()
-        series.plot(ax=ax3, x='time', y=['FPS'], xticks=[], xlabel='', color='lightgreen')
+    def threshold(self, column: str) -> tuple[float, str] | None:
+        """No single-axis panel is read against a configured threshold."""
+        return None
 
-        users_avg = series['Users'].mean()
-        cpu_avg = series['CPU'].mean()
-        fps_avg = series['FPS'].mean()
+    # ── the frame ──────────────────────────────────────────────────────────
 
-        labels_ax0 = ['Users']
-        values_ax0 = [users_avg]
+    def paint_frame(self, frame: pd.DataFrame) -> None:
+        """Paint the seven panels from the reindexed frame.
 
-        labels_ax2 = ['CPU']
-        values_ax2 = [cpu_avg]
+        Each panel's title and its primary series are the ones ``PANELS`` declares, read by
+        position; the partner a correlation or flow panel compares against is stated here.
+        """
+        moments = frame.index
+        values = {name: frame[name].to_numpy(dtype=float) for name in frame.columns}
+        titles = [title for _, title in self.PANELS]
+        columns = [column for column, _ in self.PANELS]
+        primary = [values[self.COLUMNS[column]] for column in columns]
 
-        labels_ax3 = ['FPS']
-        values_ax3 = [fps_avg]
+        self.panel_correlation(
+            self.axes[0], moments, primary[0], values['CPU'], column=columns[0], title=titles[0],
+            player_colour=self.COLOURS['users'], other_colour=self.COLOURS['cpu'],
+            other_label='CPU %', note=f"avg {self.mean(values['CPU']):.1f}%"
+            f"  ·  avg players {self.mean(values['Players']):.1f}"
+            f"  ·  r = {self.correlation(values['Players'], values['CPU']):.2f}")
+        self.panel_correlation(
+            self.axes[1], moments, primary[1], values['FPS'], column=columns[1], title=titles[1],
+            player_colour=self.COLOURS['users'], other_colour=self.COLOURS['fps'],
+            other_label='FPS', note=f"avg {self.mean(values['FPS']):.1f} fps"
+            f"  ·  avg players {self.mean(values['Players']):.1f}"
+            f"  ·  r = {self.correlation(values['Players'], values['FPS']):.2f}",
+            floor=self.min_fps,
+            no_floor_note='no min FPS reference in the node view')
+        self.panel_memory(self.axes[2], moments, primary[2], values['Paged'],
+                          column=columns[2], title=titles[2])
+        self.panel_flow(
+            self.axes[3], moments, column=columns[3], title=titles[3], unit='KB/min',
+            primary=primary[3], primary_colour=self.COLOURS['read'], primary_name='Read',
+            secondary=values['Write'], secondary_colour=self.COLOURS['write'],
+            secondary_name='Write')
+        self.panel_flow(
+            self.axes[4], moments, column=columns[4], title=titles[4], unit='KB/s',
+            primary=primary[4], primary_colour=self.COLOURS['sent'], primary_name='Sent',
+            secondary=values['Recv'], secondary_colour=self.COLOURS['recv'],
+            secondary_name='Recv')
+        self.panel_ping(self.axes[5], moments, primary[5], column=columns[5], title=titles[5])
+        self.panel_scatter(self.axes[6], primary[1], primary[6], column=columns[6],
+                           title=titles[6])
 
-        leg = self.axes[0].legend(labels_ax0, loc='upper left')
-        for line, text in zip(leg.get_lines(), leg.get_texts()):
-            text.set_color("white")
-            label = text.get_text()
-            avg = values_ax0[labels_ax0.index(label)]
-            text.set_text(f'{label}\n(Avg: {avg:.2f})')
+    def panel_correlation(self, ax, moments, players, other, *, column: str, title: str,
+                          player_colour: str, other_colour: str, other_label: str, note: str,
+                          floor: float | None = None,
+                          no_floor_note: str | None = None) -> None:
+        """Players on the left axis, the second series on a twin axis, one corner note."""
+        palette = self.palette
+        self.dress(ax, title, other_colour)
+        self.line(ax, moments, players, player_colour)
+        self.scale(ax, column, players)
+        ax.set_ylabel('players', color=player_colour)
+        ax.tick_params(colors=player_colour)
 
-        leg_ax2 = ax2.legend(labels_ax2, loc='upper right')
-        for line, text in zip(leg_ax2.get_lines(), leg_ax2.get_texts()):
-            text.set_color("white")
-            label = text.get_text()
-            avg = values_ax2[labels_ax2.index(label)]
-            text.set_text(f'{label}\n(Avg: {avg:.2f}%)')
+        right = self.twin(ax, other_colour)
+        self.line(right, moments, other, other_colour, fill=False)
+        # a reference above every sample must still lie inside the axes, so the floor is part of
+        # the range the axis is fitted to
+        top = max(self.peak(other), floor or 0.0) * 1.12
+        right.set_ylim(0, top if top > 0 else 1.0)
+        right.set_ylabel(other_label, color=other_colour)
 
-        leg_ax1 = self.axes[1].legend(labels_ax0, loc='upper left')
-        for line, text in zip(leg_ax1.get_lines(), leg_ax1.get_texts()):
-            text.set_color("white")
-            label = text.get_text()
-            avg = values_ax0[labels_ax0.index(label)]
-            text.set_text(f'{label}\n(Avg: {avg:.2f})')
+        self.bands(ax, other, moments)
+        self.note(ax, note)
+        if floor is not None:
+            right.axhline(floor, color=palette['muted'], linestyle='--',
+                          lw=self.REFERENCE_WIDTH, zorder=1)
+            right.annotate(f'min FPS {floor:.0f}', (0.006, floor),
+                           xycoords=('axes fraction', 'data'), xytext=(0, 4),
+                           textcoords='offset points', ha='left', va='bottom',
+                           fontsize=self.NOTE_SIZE, color=palette['muted'], zorder=4)
+        elif no_floor_note:
+            self.note(ax, no_floor_note, row=0.83)
+        self.fit_time_span(ax, moments)
+        self.fit_time_span(right, moments)
 
-        leg_ax3 = ax3.legend(labels_ax3, loc='upper right')
-        for line, text in zip(leg_ax3.get_lines(), leg_ax3.get_texts()):
-            text.set_color("white")
-            label = text.get_text()
-            avg = values_ax3[labels_ax3.index(label)]
-            text.set_text(f'{label}\n(Avg: {avg:.2f})')
+    @staticmethod
+    def fit_time_span(ax, moments) -> None:
+        """Hold the x axis on the sampled span.
 
-        series.plot(ax=self.axes[2], x='time', y=['Memory (RAM)', 'Memory (paged)'], title='Memory',
-                    xticks=[], xlabel="", ylabel='Memory (MB)', kind='area', stacked=True)
-        self.axes[2].legend(loc='upper left')
-        series.plot(ax=self.axes[3], x='time', y=['Read', 'Write'], title='Disk', logy=True, xticks=[],
-                    xlabel='', ylabel='KB', grid=True)
-        self.axes[3].legend(loc='upper left')
-        series.plot(ax=self.axes[4], x='time', y=['Sent', 'Recv'], title='Network', logy=True, xlabel='',
-                    ylabel='KB/s', grid=True)
-        self.axes[4].legend(['Sent', 'Recv'], loc='upper left')
-        ax4 = self.axes[4].twinx()
-        series.plot(ax=ax4, x='time', y=['Ping'], xlabel='', ylabel='ms', color='red')
-        ax4.legend(['Ping'], loc='upper right')
+        An axis whose values are all missing has no x extent to autoscale from, and an axis with a
+        single sample autoscales to centuries of empty time — both leave the date locator walking a
+        range nobody plotted. The span is the one the samples state, with the 5% margin autoscale
+        would add.
+        """
+        first, last = moments[0], moments[-1]
+        pad = pd.Timedelta(minutes=1) if first == last else (last - first) * 0.05
+        ax.set_xlim(first - pad, last + pad)
 
-        # find the right time span the data covers
-        series['time'] = pd.to_datetime(series['time'])
-        time_start = series['time'].min()
-        time_end = series['time'].max()
-        time_span = time_end - time_start
+    def panel_memory(self, ax, moments, ram, paged, *, column: str, title: str) -> None:
+        """RAM and paged as one stack, with both top edges drawn."""
+        palette = self.palette
+        self.dress(ax, title, self.COLOURS[column])
+        ax.stackplot(moments, ram, paged,
+                     colors=[self.COLOURS['mem_ram'], self.COLOURS['mem_paged']],
+                     alpha=self.STACK_ALPHA, zorder=2)
+        ram_line, = ax.plot(moments, ram, color=self.COLOURS['mem_ram'], lw=self.LINE_WIDTH,
+                            zorder=3)
+        paged_line, = ax.plot(moments, ram + paged, color=self.COLOURS['mem_paged'],
+                              lw=self.LINE_WIDTH, zorder=3)
+        self.bands(ax, ram, moments)
+        ax.set_ylim(0, self.ceiling(ram + paged, 1.12))
+        ax.set_ylabel('MB', color=palette['muted'])
+        ax.legend([ram_line, paged_line],
+                  [f'RAM (max {self.peak(ram):.0f} MB)', f'Paged (max {self.peak(paged):.0f} MB)'],
+                  loc='lower right', facecolor=palette['ax'], edgecolor=palette['grid'],
+                  fontsize=12, labelcolor=palette['text'], framealpha=0.85)
+        self.fit_time_span(ax, moments)
 
+    def panel_flow(self, ax, moments, *, column: str, title: str, unit: str, primary,
+                   primary_colour: str, primary_name: str, secondary, secondary_colour: str,
+                   secondary_name: str) -> None:
+        """A solid, filled primary series and a dashed, unfilled secondary one."""
+        palette = self.palette
+        self.dress(ax, title, primary_colour)
+        self.line(ax, moments, primary, primary_colour)
+        self.line(ax, moments, secondary, secondary_colour, fill=False, dashed=True)
+        self.bands(ax, primary, moments)
+        ax.set_ylim(0, self.ceiling(np.concatenate([primary, secondary]), 1.12))
+        ax.set_ylabel(unit, color=palette['muted'])
+        ax.legend([ax.lines[0], ax.lines[1]],
+                  [f'{primary_name} (avg {self.mean(primary):.0f})',
+                   f'{secondary_name} (avg {self.mean(secondary):.0f})'],
+                  loc='upper right', facecolor=palette['ax'], edgecolor=palette['grid'],
+                  fontsize=12, labelcolor=palette['text'], framealpha=0.85)
+        self.reference(ax, column, moments, primary)
+        self.fit_time_span(ax, moments)
 
-        if time_span <= pd.Timedelta(hours=1):
-            _period = "Hour"
-        elif time_span <= pd.Timedelta(days=1):
-            _period = "Day"
-        elif time_span <= pd.Timedelta(weeks=1):
-            _period = "Week"
-        elif time_span <= pd.Timedelta(days=31):
-            _period = "Month"
-        else:
-            _period = "Month"
+    def panel_ping(self, ax, moments, ping, *, column: str, title: str) -> None:
+        """The only panel with the shared clock; its own peak and mean beside the line."""
+        palette = self.palette
+        self.dress(ax, title, self.COLOURS[column])
+        self.line(ax, moments, ping, self.COLOURS[column])
+        self.bands(ax, ping, moments)
+        self.scale(ax, column, ping)
+        ax.set_ylabel('ms', color=palette['muted'])
+        self.reference(ax, column, moments, ping)
+        self.note(ax, f'avg {self.mean(ping):.1f} ms', row=0.83)
+        ax.xaxis.set_major_locator(mdates.HourLocator())
+        ax.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M'))
+        ax.tick_params(axis='x', colors=palette['muted'], rotation=0)
+        self.fit_time_span(ax, moments)
 
-        settings = {
-            "Hour": {
-                "major_locator": mdates.MinuteLocator(),
-                "formatter": mdates.DateFormatter('%H:%M')
-            },
-            "Day": {
-                "major_locator": mdates.HourLocator(),
-                "minor_locator": mdates.MinuteLocator(byminute=range(0,60,15)),
-                "formatter": mdates.DateFormatter('%H:%M')
-            },
-            "Week": {
-                "major_locator": mdates.DayLocator(),
-                "minor_locator": mdates.HourLocator(byhour=range(0,24,4)),
-                "formatter": mdates.DateFormatter('%Y-%m-%d')
-            },
-            "Month": {
-                "major_locator": mdates.DayLocator(),
-                "formatter": mdates.DateFormatter('%Y-%m-%d')
-            }
-        }
-        for ax in [self.axes[x] for x in range(0, 4)] + [ax2, ax3, ax4]:
-            ax.xaxis.set_major_locator(settings[_period]['major_locator'])
-            if 'minor_locator' in settings[_period]:
-                ax.xaxis.set_minor_locator(settings[_period]['minor_locator'])
-                ax.tick_params(axis='x', which='minor', length=6)
-            ax.xaxis.set_major_formatter(settings[_period]['formatter'])
-            ax.tick_params(axis='x', which='major', rotation=30)
+    def panel_scatter(self, ax, players, cpu, *, column: str, title: str) -> None:
+        """One dot per minute, a dashed least-squares line and the fit in the corner note."""
+        palette = self.palette
+        self.dress(ax, title, self.COLOURS[column], bottom=True)
+        pair = np.isfinite(players) & np.isfinite(cpu)
+        x, y = players[pair], cpu[pair]
+        ax.scatter(x, y, s=42, color=self.COLOURS['cpu'], alpha=0.85,
+                   edgecolor=palette['fig'], linewidth=0.7, zorder=3)
+        slope, intercept = self.fit(x, y)
+        if x.size >= 2 and np.ptp(x) > 0:
+            line_x = np.linspace(float(x.min()), float(x.max()), 50)
+            ax.plot(line_x, slope * line_x + intercept, color=palette['muted'],
+                    linestyle='--', lw=self.REFERENCE_WIDTH, zorder=2)
+        ax.set_xlabel('players', color=self.COLOURS['users'], fontsize=13)
+        ax.set_ylabel('CPU %', color=self.COLOURS['cpu'], fontsize=13)
+        ax.set_ylim(0, self.ceiling(y, 1.12))
+        ax.set_xlim(0, self.ceiling(x, 1.06))
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+        self.note(ax, f'y = {slope:.2f} x + {intercept:.1f}  ·  r = '
+                      f'{self.correlation(players, cpu):.2f}', row=0.06)
+
+    # ── the empty state ────────────────────────────────────────────────────
+
+    def paint_empty(self) -> None:
+        """Every panel, twin axes included, says there is nothing to draw."""
+        for position, ax in enumerate(self.axes):
+            self.empty(ax)
+            if position in self.TWIN_PANELS:
+                self.empty(self.twin(ax, self.COLOURS['cpu' if position == 0 else 'fps']))
+
+    # ── the numbers ────────────────────────────────────────────────────────
+
+    @staticmethod
+    def mean(values) -> float:
+        """The mean of the finite samples, 0 for a series without one."""
+        present = values[np.isfinite(values)]
+        return float(present.mean()) if present.size else 0.0
+
+    @staticmethod
+    def peak(values) -> float:
+        """The largest finite sample, 0 for a series without one."""
+        present = values[np.isfinite(values)]
+        return float(present.max()) if present.size else 0.0
+
+    @classmethod
+    def ceiling(cls, values, margin: float) -> float:
+        """A 0-floored y range top holding the peak with *margin*, 1.0 for an all-zero series."""
+        top = cls.peak(values) * margin
+        return top if top > 0 else 1.0
+
+    @staticmethod
+    def correlation(left, right) -> float:
+        """The Pearson coefficient of the finite pairs, 0 where it cannot be taken."""
+        pair = np.isfinite(left) & np.isfinite(right)
+        if pair.sum() < 2:
+            return 0.0
+        a, b = left[pair], right[pair]
+        if np.ptp(a) == 0 or np.ptp(b) == 0:
+            return 0.0
+        return float(np.corrcoef(a, b)[0, 1])
+
+    @staticmethod
+    def fit(x, y) -> tuple[float, float]:
+        """The least-squares slope and intercept, a flat line for a series that cannot be fitted."""
+        if x.size < 2 or np.ptp(x) == 0:
+            return 0.0, float(y.mean()) if y.size else 0.0
+        slope, intercept = np.polyfit(x, y, 1)
+        return float(slope), float(intercept)
+

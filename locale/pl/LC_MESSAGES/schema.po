@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 00:48+0100\n"
+"POT-Creation-Date: 2026-12-09 10:42+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: pl\n"
@@ -122,6 +122,15 @@ msgstr "Działanie uruchamiane natychmiast dla tego zdarzenia (opcjonalne)."
 #: plugins/punishment/schemas/punishment_schema.yaml:123
 msgid "Actions triggered when a player reaches a point level."
 msgstr "Działania wyzwalane, gdy gracz osiągnie poziom punktów."
+
+#. firewall_schema:schema;element_schema.ddos_detection.bandwidth_interfaces
+#: services/firewall/schemas/firewall_schema.yaml:97
+msgid ""
+"Adapters the node-wide bandwidth signal reads. Empty or absent resolves the adapter that carries "
+"the egress route. A name this node does not have disables the signal."
+msgstr ""
+"Karty sieciowe, które odczytuje sygnał przepustowości węzła. Puste lub brakujące rozwiązuje kartę"
+" przenoszącą trasę wyjścia. Nazwa, której nie ma ten węzeł, wyłącza sygnał."
 
 #. discord_schema:schema;element_schema.reaction.bot_trap
 #: plugins/discord/schemas/discord_schema.yaml:122
@@ -374,15 +383,15 @@ msgid "Announcement title; {} is replaced by the version."
 msgstr "Tytuł ogłoszenia; {} jest zastępowane wersją."
 
 #. firewall_schema:schema;element_schema.ddos_detection.consecutive_ticks
-#: services/firewall/schemas/firewall_schema.yaml:63
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).consecutive_ticks
+#: services/firewall/schemas/firewall_schema.yaml:63 services/firewall/schemas/firewall_schema.yaml:182
 msgid "Anomalous ticks in a row needed to confirm DDoS start."
 msgstr "Liczba nietypowych taktów z rzędu potrzebna do potwierdzenia początku DDoS."
 
 #. radar_schema:schema;element_schema
 #: services/radar/schemas/radar_schema.yaml:14
-#, fuzzy
 msgid "Applies to every instance of this node."
-msgstr "Dotyczy każdej instancji."
+msgstr "Dotyczy każdej instancji tego węzła."
 
 #. admin_schema:schema;element_schema
 #. anticheat_schema:schema;element_schema
@@ -574,7 +583,9 @@ msgid "Auto-assign pilots to their squadron when they join a server."
 msgstr "Automatycznie przypisuje pilotów do ich eskadry przy dołączaniu do serwera."
 
 #. firewall_schema:schema;element_schema.ddos_detection.max_conns_per_ip
-#: services/firewall/schemas/firewall_schema.yaml:112
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).max_conns_per_ip
+#: services/firewall/schemas/firewall_schema.yaml:126
+#: services/firewall/schemas/firewall_schema.yaml:206
 msgid "Auto-block an IP with more TCP connections; 0 disables it."
 msgstr "Automatycznie blokuje IP z większą liczbą połączeń TCP; 0 wyłącza tę funkcję."
 
@@ -750,9 +761,8 @@ msgstr "Kopia zapasowa własnej konfiguracji i raportów bota."
 #. punishment_schema:schema;element_schema.punishments.[0].days
 #: plugins/punishment/schemas/punishment_schema.yaml:101
 #: plugins/punishment/schemas/punishment_schema.yaml:151
-#, fuzzy
 msgid "Ban duration in days when the action is ban — one number, or a ladder for repeat offenders."
-msgstr "Czas bana w dniach, gdy działaniem jest ban."
+msgstr "Czas trwania bana w dniach, gdy akcja to ban — jedna liczba lub drabinka dla recydywistów."
 
 #. cloud_schema:DEFAULT.dcs-ban
 #: plugins/cloud/schemas/cloud_schema.yaml:24
@@ -790,7 +800,8 @@ msgid "Base altitude of the cloud layer in metres."
 msgstr "Dolna wysokość warstwy chmur w metrach."
 
 #. firewall_schema:schema;element_schema.ddos_detection.min_samples
-#: services/firewall/schemas/firewall_schema.yaml:51
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_samples
+#: services/firewall/schemas/firewall_schema.yaml:51 services/firewall/schemas/firewall_schema.yaml:170
 msgid "Baseline samples to collect before detection begins."
 msgstr "Próbki bazowe zbierane przed rozpoczęciem wykrywania."
 
@@ -818,11 +829,6 @@ msgstr "Adres nasłuchu usługi backendu Olympus."
 #: schemas/nodes_schema.yaml:73
 msgid "Block commands that can affect server integrity."
 msgstr "Blokuje komendy, które mogą wpłynąć na integralność serwera."
-
-#. firewall_schema:schema;element_schema.ddos_detection.node_block
-#: services/firewall/schemas/firewall_schema.yaml:106
-msgid "Block every running server on a node-wide bandwidth attack."
-msgstr "Blokuje każdy działający serwer przy ataku na przepustowość całego węzła."
 
 #. servers_schema:regex;(.+).no_join_with_cursename
 #: schemas/servers_schema.yaml:321
@@ -1242,9 +1248,8 @@ msgstr "Kompresuje zrotowane pliki dziennika."
 
 #. radar_schema:schema;element_schema.stream_clients
 #: services/radar/schemas/radar_schema.yaml:56
-#, fuzzy
 msgid "Concurrent map streams the page accepts."
-msgstr "Maksymalna liczba równoczesnych transmisji na żywo serwowanych przez konsolę."
+msgstr "Równoczesne strumienie mapy, które przyjmuje strona."
 
 #. competitive_schema:schema;element_schema.win_on
 #: plugins/competitive/schemas/competitive_schema.yaml:36
@@ -1294,9 +1299,8 @@ msgstr "Powinowactwo rdzeni przypisane do procesu SkyEye."
 #. sneaker_schema:schema;instance_sneaker_schema.auto_affinity
 #. sneaker_schema:schema;node_sneaker_schema.auto_affinity
 #: extensions/sneaker/schemas/sneaker_schema.yaml:44 extensions/sneaker/schemas/sneaker_schema.yaml:103
-#, fuzzy
 msgid "Core affinity assigned to the Sneaker process."
-msgstr "Powinowactwo rdzeni przypisane do procesu SRS."
+msgstr "Przypisanie do rdzeni dla procesu Sneaker."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.quality
 #: schemas/nodes_schema.yaml:507
@@ -1324,9 +1328,8 @@ msgstr "Preferowana jakość rdzeni (0=niskie, 1=normalne)."
 #. sneaker_schema:schema;instance_sneaker_schema.auto_affinity.quality
 #. sneaker_schema:schema;node_sneaker_schema.auto_affinity.quality
 #: extensions/sneaker/schemas/sneaker_schema.yaml:66 extensions/sneaker/schemas/sneaker_schema.yaml:125
-#, fuzzy
 msgid "Core quality to prefer (0=low, 1=normal, 2=high)."
-msgstr "Preferowana jakość rdzeni (0=E, 1=normalne, 2=wysokie)."
+msgstr "Preferowana jakość rdzeni (0=niskie, 1=normalne, 2=wysokie)."
 
 #. lardoon_schema:schema;instance_lardoon_schema.auto_affinity.quality
 #. lardoon_schema:schema;node_lardoon_schema.auto_affinity.quality
@@ -2034,21 +2037,18 @@ msgstr "Nazwy ról Discord zwolnionych z wyrzuceń za AFK."
 
 #. radar_schema:schema;element_schema.viewers.gci.blue.roles
 #: services/radar/schemas/radar_schema.yaml:159
-#, fuzzy
 msgid "Discord role names that carry the blue grant."
-msgstr "Nazwa roli Discord uprawnionej do uruchomienia polecenia."
+msgstr "Nazwy ról Discord niosących niebieskie uprawnienie."
 
 #. radar_schema:schema;element_schema.viewers.gci.roles
 #: services/radar/schemas/radar_schema.yaml:131
-#, fuzzy
 msgid "Discord role names that carry the grant."
-msgstr "Nazwa roli Discord uprawnionej do uruchomienia polecenia."
+msgstr "Nazwy ról Discord niosących uprawnienie."
 
 #. radar_schema:schema;element_schema.viewers.gci.red.roles
 #: services/radar/schemas/radar_schema.yaml:180
-#, fuzzy
 msgid "Discord role names that carry the red grant."
-msgstr "Nazwa roli Discord uprawnionej do uruchomienia polecenia."
+msgstr "Nazwy ról Discord niosących czerwone uprawnienie."
 
 #. servers_schema:regex;(.+).usage_alarm.role
 #: schemas/servers_schema.yaml:455
@@ -2393,9 +2393,8 @@ msgstr "Włącz rozszerzenie SkyEye dla tej instancji."
 
 #. sneaker_schema:schema;instance_sneaker_schema.enabled
 #: extensions/sneaker/schemas/sneaker_schema.yaml:76
-#, fuzzy
 msgid "Enable the Sneaker extension for this instance."
-msgstr "Włącz rozszerzenie SRS dla tej instancji."
+msgstr "Włącz rozszerzenie Sneaker dla tej instancji."
 
 #. tacview_schema:schema;instance_tacview_schema.enabled
 #: extensions/tacview/schemas/tacview_schema.yaml:126
@@ -3087,7 +3086,7 @@ msgid "IP and port this instance listens to; needed if not single process."
 msgstr "Adres IP i port, na których nasłuchuje ta instancja; wymagane, jeśli nie w trybie jednego procesu."
 
 #. firewall_schema:schema;element_schema.ddos_detection.whitelist
-#: services/firewall/schemas/firewall_schema.yaml:97
+#: services/firewall/schemas/firewall_schema.yaml:108
 msgid "IPs always allowed through during firewall blocks."
 msgstr "Adresy IP zawsze przepuszczane podczas blokad zapory."
 
@@ -3123,9 +3122,8 @@ msgstr "Wstrzyknij rzeczywistą pogodę do misji."
 
 #. webservice_schema:DEFAULT.auth.discord.client_secret
 #: services/webservice/schemas/webservice_schema.yaml:739
-#, fuzzy
 msgid "Inline Discord client secret; moved to the secret store at startup."
-msgstr "Wbudowany sekret klienta Discord; używany, gdy nie ustawiono klucza."
+msgstr "Wbudowany sekret klienta Discord; przy starcie przenoszony do magazynu sekretów."
 
 #. srs_schema:schema;instance_srs_schema.autoconnect
 #. srs_schema:schema;node_srs_schema.autoconnect
@@ -3802,6 +3800,13 @@ msgstr "Minimalna liczba rdzeni zarezerwowanych dla samego bota."
 msgid "Minimum database connections kept in the pool."
 msgstr "Minimalna liczba połączeń z bazą danych utrzymywanych w puli."
 
+#. firewall_schema:schema;element_schema.ddos_detection.min_excess_conns
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_excess_conns
+#: services/firewall/schemas/firewall_schema.yaml:132
+#: services/firewall/schemas/firewall_schema.yaml:194
+msgid "Minimum excess TCP connections before an attack is considered."
+msgstr "Minimalna liczba nadmiarowych połączeń TCP, zanim atak zostanie rozważony."
+
 #. greenieboard_schema:schema;default_schema.min_flight_time
 #: plugins/greenieboard/schemas/greenieboard_schema.yaml:46
 msgid "Minimum flight time in seconds for a valid landing."
@@ -3822,6 +3827,20 @@ msgstr "Minimalna prędkość porywów w metrach na sekundę."
 msgid "Minimum inbound MB/s before a node attack is considered."
 msgstr "Minimalny ruch przychodzący w MB/s, przed którym rozważany jest atak na węzeł."
 
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_abs_bytes_per_sec
+#: services/firewall/schemas/firewall_schema.yaml:212
+msgid "Minimum inbound byte rate before a byte-rate attack is considered."
+msgstr "Minimalny przychodzący ruch w bajtach, zanim atak na przepustowość zostanie rozważony."
+
+#. firewall_schema:schema;element_schema.ddos_detection.min_abs_bytes_per_sec
+#: services/firewall/schemas/firewall_schema.yaml:144
+msgid ""
+"Minimum inbound byte rate on a port before a byte-rate attack is considered. The default differs "
+"per port kind."
+msgstr ""
+"Minimalny przychodzący ruch w bajtach na porcie, zanim rozważy się atak na przepustowość. Wartość"
+" domyślna różni się w zależności od rodzaju portu."
+
 #. main_schema:logging.loglevel
 #: schemas/main_schema.yaml:130
 msgid "Minimum log level written by the bot."
@@ -3836,6 +3855,13 @@ msgstr "Minimalna liczba minut między powtarzanymi alertami o atakach."
 #: plugins/voting/schemas/voting_schema.yaml:64
 msgid "Minimum mission runtime in minutes before a voting."
 msgstr "Minimalny czas działania misji w minutach przed głosowaniem."
+
+#. firewall_schema:schema;element_schema.ddos_detection.min_non_player_ips
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_non_player_ips
+#: services/firewall/schemas/firewall_schema.yaml:138
+#: services/firewall/schemas/firewall_schema.yaml:200
+msgid "Minimum non-player UDP source IPs before an attack is considered."
+msgstr "Minimalna liczba niegraczowych adresów IP źródła UDP, zanim atak zostanie rozważony."
 
 #. skyeye_schema:schema;node_skyeye_schema.auto_affinity.min_cores
 #. sneaker_schema:schema;instance_sneaker_schema.auto_affinity.min_cores
@@ -3907,9 +3933,8 @@ msgstr "Liczba minut między sprawdzeniami nowych darowizn."
 
 #. tacview_schema:schema;element_schema.index.minutes
 #: services/tacview/schemas/tacview_schema.yaml:28
-#, fuzzy
 msgid "Minutes between two scans of the export directory."
-msgstr "Liczba minut między aktualizacjami bazy danych Lardoon."
+msgstr "Minuty między dwoma skanowaniami katalogu eksportu."
 
 #. lardoon_schema:schema;node_lardoon_schema.minutes
 #: extensions/lardoon/schemas/lardoon_schema.yaml:37
@@ -4137,9 +4162,8 @@ msgstr "Nazwa rozszerzenia SkyEye w embedach statusu."
 #. sneaker_schema:schema;instance_sneaker_schema.name
 #. sneaker_schema:schema;node_sneaker_schema.name
 #: extensions/sneaker/schemas/sneaker_schema.yaml:14 extensions/sneaker/schemas/sneaker_schema.yaml:82
-#, fuzzy
 msgid "Name of the Sneaker extension in status embeds."
-msgstr "Nazwa rozszerzenia SRS w embedach statusu."
+msgstr "Nazwa rozszerzenia Sneaker w osadzeniach statusu."
 
 #. houndtts_schema:schema;houndtts_schema.provider.Supertonic.voice_style
 #: extensions/houndtts/schemas/houndtts_schema.yaml:252
@@ -4208,8 +4232,9 @@ msgstr "Nowe klucze i wartości do dodania do dopasowanego elementu."
 msgid "New mission password to set, usually with cron."
 msgstr "Nowe hasło misji do ustawienia, zwykle przy pomocy cron."
 
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).recovery_ticks
 #. firewall_schema:schema;element_schema.ddos_detection.recovery_ticks
-#: services/firewall/schemas/firewall_schema.yaml:69
+#: services/firewall/schemas/firewall_schema.yaml:69 services/firewall/schemas/firewall_schema.yaml:188
 msgid "Normal ticks in a row needed to confirm DDoS end."
 msgstr "Liczba kolejnych normalnych taktów potrzebnych do potwierdzenia końca DDoS."
 
@@ -4715,9 +4740,8 @@ msgstr "Ścieżka do pliku server.cfg SRS używanego przez tę instancję."
 
 #. sneaker_schema:schema;node_sneaker_schema.cmd
 #: extensions/sneaker/schemas/sneaker_schema.yaml:22
-#, fuzzy
 msgid "Path to the Sneaker executable."
-msgstr "Ścieżka do pliku wykonywalnego Lardoon."
+msgstr "Ścieżka do pliku wykonywalnego Sneaker."
 
 #. presets_schema:schema;modify_map.for-each
 #: schemas/presets_schema.yaml:74
@@ -4816,6 +4840,15 @@ msgstr "Komunikaty czatu i dźwięki według zdarzeń wysyłane podczas meczu."
 msgid "Per-instance CPU affinity overrides."
 msgstr "Nadpisania powinowactwa CPU według instancji."
 
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides
+#: services/firewall/schemas/firewall_schema.yaml:151
+msgid ""
+"Per-port overrides of the port thresholds, keyed by port number. Each key overrides the global "
+"setting and the per-kind default."
+msgstr ""
+"Nadpisania progów portu dla poszczególnych portów, kluczowane numerem portu. Każdy klucz "
+"nadpisuje ustawienie globalne i domyślne dla rodzaju."
+
 #. houndtts_schema:schema;houndtts_schema.provider
 #: extensions/houndtts/schemas/houndtts_schema.yaml:43
 msgid "Per-provider engine settings and credentials."
@@ -4875,9 +4908,8 @@ msgstr "Przypisane rdzenie CPU dla SkyEye (przestarzałe)."
 
 #. sneaker_schema:schema;instance_sneaker_schema.affinity
 #: extensions/sneaker/schemas/sneaker_schema.yaml:98
-#, fuzzy
 msgid "Pinned CPU cores for Sneaker (deprecated)."
-msgstr "Przypisane rdzenie CPU dla SkyEye (przestarzałe)."
+msgstr "Przypięte rdzenie CPU dla Sneaker (przestarzałe)."
 
 #. houndtts_schema:schema;houndtts_schema.provider.Piper
 #: extensions/houndtts/schemas/houndtts_schema.yaml:54
@@ -5203,9 +5235,8 @@ msgstr "Publiczny URL frontendu Olympus, jeśli taki posiadasz."
 #. sneaker_schema:schema;instance_sneaker_schema.url
 #. sneaker_schema:schema;node_sneaker_schema.url
 #: extensions/sneaker/schemas/sneaker_schema.yaml:34 extensions/sneaker/schemas/sneaker_schema.yaml:92
-#, fuzzy
 msgid "Public URL shown to players instead of the server IP."
-msgstr "Wiadomość czatu wyświetlana graczom dołączającym do serwera."
+msgstr "Publiczny URL pokazywany graczom zamiast adresu IP serwera."
 
 #. webservice_schema:DEFAULT.auth.public_base_url
 #: services/webservice/schemas/webservice_schema.yaml:623
@@ -5462,6 +5493,17 @@ msgstr "Ogranicza regułę do konkretnej nazwy grupy."
 msgid "Restrict the rule to a specific unit name."
 msgstr "Ogranicza regułę do konkretnej nazwy jednostki."
 
+#. firewall_schema:schema;element_schema.ddos_detection.node_block
+#: services/firewall/schemas/firewall_schema.yaml:117
+msgid ""
+"Retired and ignored. The node-wide bandwidth signal only notifies; it never blocks a server. A "
+"file that still carries the key keeps loading, the log names it once, and the next save leaves it"
+" out."
+msgstr ""
+"Wycofane i ignorowane. Sygnał przepustowości węzła tylko powiadamia; nigdy nie blokuje serwera. "
+"Plik, który nadal zawiera ten klucz, ładuje się dalej, log wymienia go raz, a następny zapis go "
+"pomija."
+
 #. nodes_schema:regex;(.+).database.max_reties
 #: schemas/nodes_schema.yaml:238
 msgid "Retries to connect to the database on startup."
@@ -5600,9 +5642,8 @@ msgstr "Role wywoływane przy awariach serwera i niskiej wydajności."
 
 #. radar_schema:schema;element_schema.theatre_assets
 #: services/radar/schemas/radar_schema.yaml:207
-#, fuzzy
 msgid "Root directory of the built map tiles."
-msgstr "Katalog przechowujący pliki modeli Supertonic."
+msgstr "Katalog główny zbudowanych kafelków mapy."
 
 #. cloud_schema:DEFAULT.use_proxy
 #: plugins/cloud/schemas/cloud_schema.yaml:57
@@ -5846,9 +5887,8 @@ msgstr "Sekundy między dwoma odczytami dziennika audytu Discord."
 
 #. radar_schema:schema;element_schema.trail_seconds
 #: services/radar/schemas/radar_schema.yaml:50
-#, fuzzy
 msgid "Seconds between two trail dots of one track."
-msgstr "Sekundy między dwoma odczytami dziennika audytu Discord."
+msgstr "Sekundy między dwoma punktami śladu jednego toru."
 
 #. pretense_schema:schema;element_schema.update_interval
 #: plugins/pretense/schemas/pretense_schema.yaml:20
@@ -6151,9 +6191,8 @@ msgstr "Pokazuje hasła Olympus w embedzie statusu serwera."
 #. sneaker_schema:schema;instance_sneaker_schema.debug
 #. sneaker_schema:schema;node_sneaker_schema.debug
 #: extensions/sneaker/schemas/sneaker_schema.yaml:39 extensions/sneaker/schemas/sneaker_schema.yaml:87
-#, fuzzy
 msgid "Show the Sneaker console output in the bot log."
-msgstr "Pokazuje wyjście konsoli Olympus w konsoli bota."
+msgstr "Pokaż wyjście konsoli Sneaker w logu bota."
 
 #. tacview_schema:schema;instance_tacview_schema.show_passwords
 #. tacview_schema:schema;node_tacview_schema.show_passwords
@@ -6551,9 +6590,8 @@ msgstr "Nazwa wyświetlana dla rozszerzenia."
 
 #. radar_schema:schema;element_schema.type_names.regex;(.+)
 #: services/radar/schemas/radar_schema.yaml:97
-#, fuzzy
 msgid "The name the map prints for this DCS type."
-msgstr "Włącz plugin competitive dla tego serwera."
+msgstr "Nazwa, którą mapa wyświetla dla tego typu DCS."
 
 #. radar_schema:schema;element_schema.viewers.gci.red
 #: services/radar/schemas/radar_schema.yaml:173
@@ -6584,6 +6622,11 @@ msgstr "Tabela klasyfikacji najlepszych pilotów."
 #: services/webservice/schemas/webservice_schema.yaml:388
 msgid "The words a visitor reads."
 msgstr ""
+
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+)
+#: services/firewall/schemas/firewall_schema.yaml:162
+msgid "Threshold overrides for one port."
+msgstr "Nadpisania progów dla jednego portu."
 
 #. tournament_schema:schema;element_schema.presets.regex;(.+).ticket
 #: plugins/tournament/schemas/tournament_schema.yaml:198
@@ -6707,9 +6750,8 @@ msgstr "UCID zwolnione z kar."
 
 #. radar_schema:schema;element_schema.viewers.gci.blue.ucids
 #: services/radar/schemas/radar_schema.yaml:166
-#, fuzzy
 msgid "UCIDs that carry the blue grant."
-msgstr "Nazwa roli Discord uprawnionej do uruchomienia polecenia."
+msgstr "UCID niosące niebieskie uprawnienie."
 
 #. radar_schema:schema;element_schema.viewers.gci.ucids
 #: services/radar/schemas/radar_schema.yaml:138
@@ -6718,9 +6760,8 @@ msgstr ""
 
 #. radar_schema:schema;element_schema.viewers.gci.red.ucids
 #: services/radar/schemas/radar_schema.yaml:187
-#, fuzzy
 msgid "UCIDs that carry the red grant."
-msgstr "Nazwa roli Discord uprawnionej do uruchomienia polecenia."
+msgstr "UCID niosące czerwone uprawnienie."
 
 #. servers_schema:schema;settings_schema.port
 #: schemas/servers_schema.yaml:50
@@ -7454,8 +7495,9 @@ msgstr "Zapisuje wyjście Real Weather do dziennika bota."
 msgid "Your custom Discord commands, keyed by command name."
 msgstr "Niestandardowe komendy Discord, kluczowane nazwą komendy."
 
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).threshold_sigma
 #. firewall_schema:schema;element_schema.ddos_detection.threshold_sigma
-#: services/firewall/schemas/firewall_schema.yaml:45
+#: services/firewall/schemas/firewall_schema.yaml:45 services/firewall/schemas/firewall_schema.yaml:176
 msgid "Z-score above which traffic counts as anomalous."
 msgstr "Z-score, powyżej którego ruch jest uznawany za anomalny."
 
@@ -7473,6 +7515,9 @@ msgstr "Wartości managed_by, które to konto może widzieć i na których może
 #: plugins/anticheat/schemas/anticheat_schema.yaml:25
 msgid "standard collects evidence; tournament additionally expects a client agent (reserved)."
 msgstr ""
+
+#~ msgid "Block every running server on a node-wide bandwidth attack."
+#~ msgstr "Blokuje każdy działający serwer przy ataku na przepustowość całego węzła."
 
 #~ msgid "Core affinity assigned to the Sneaker process."
 #~ msgstr "Powinowactwo rdzeni przypisane do procesu SRS."

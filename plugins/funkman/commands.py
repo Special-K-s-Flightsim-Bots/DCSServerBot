@@ -21,6 +21,9 @@ _ = get_translation(__name__.split('.')[1])
 
 class FunkMan(Plugin[FunkManEventListener]):
 
+    #: The tables ``prune()`` deletes from: the once-per-run ``ANALYZE`` pass names exactly these.
+    PRUNE_RELATIONS = ("bomb_runs", "strafe_runs")
+
     def read_locals(self) -> dict:
         config = super().read_locals()
         if not config:
@@ -88,6 +91,7 @@ class FunkMan(Plugin[FunkManEventListener]):
         await conn.execute("""
             DELETE FROM strafe_runs WHERE time < (DATE(now() AT TIME ZONE 'utc') - %s::interval)
         """, (f'{days} days', ))
+        await self.analyze_relations(conn, *self.PRUNE_RELATIONS)
         self.log.debug('FunkMan pruned.')
 
     async def _wipe(self, interaction: discord.Interaction, what: Literal['bomb', 'strafe'],

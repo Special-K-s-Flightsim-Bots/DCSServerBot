@@ -6,6 +6,10 @@
     {
       "name": "ruler_length",
       "value": 27
+    },
+    {
+      "name": "theme",
+      "value": "dark"
     }
   ],
   "pagination":

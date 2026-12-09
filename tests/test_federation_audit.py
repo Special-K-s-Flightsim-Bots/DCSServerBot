@@ -118,12 +118,17 @@ class _Protocol:
     sequence: list = []
     granted = True
     residue = 0
+    #: whether the node owned the resource at each step it drove — the taker's own follower cycle stays out of it
+    owned: list[bool] = []
 
     def __init__(self, node, **_kwargs):
         self.node = node
         self.log = node.log
         self.windows = types.SimpleNamespace(take=self._take, release=self._release)
         self.registry = types.SimpleNamespace(members=self._members)
+
+    def _note(self, resource_id):
+        _Protocol.owned.append(resource_id in getattr(self.node, '_window_owned', ()))
 
     async def _take(self, resource_id, action, scope):
         return _Protocol.granted
@@ -136,13 +141,16 @@ class _Protocol:
 
     async def step_down(self, resource_id, scope='server', warn_times=None):
         _Protocol.sequence.append('step_down')
+        self._note(resource_id)
 
     async def wait_for_clear(self, resource_id, timeout):
         _Protocol.sequence.append('wait_for_clear')
+        self._note(resource_id)
         return _Protocol.residue
 
     async def restore(self, resource_id):
         _Protocol.sequence.append('restore')
+        self._note(resource_id)
 
 
 class _WindowRegistry:
@@ -235,6 +243,7 @@ def bus(monkeypatch) -> _Bus:
 @pytest.fixture
 def taker(monkeypatch):
     _Protocol.sequence = []
+    _Protocol.owned = []
     _Protocol.granted = True
     _Protocol.residue = 0
     monkeypatch.setattr(nodeimpl, 'ResourceWindowProtocol', _Protocol)
@@ -281,6 +290,30 @@ async def test_the_federated_start_row_is_written_once_the_installation_is_clear
         "started an update to version 2.9.9@openbeta of all DCS servers on node node-1.",
         "DCS World updated to version 2.9.9 on node node-1."
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_taker_owns_the_resource_until_its_own_restore_is_done(bus, taker):
+    """The taker's follower cycle must stay out for the WHOLE span — the window row is gone before the restore runs,
+    so a guard released with the window would let its own poll restore a second time."""
+    subject = _Node(resources={RESOURCE: 'server'})
+
+    assert await NodeImpl.dcs_update(subject, branch='openbeta', version='2.9.9') == 0
+
+    assert taker.owned == [True, True, True], 'step_down, wait_for_clear and restore all ran inside the ownership'
+    assert getattr(subject, '_window_owned', set()) == set(), 'and the resource is followed again afterwards'
+
+
+@pytest.mark.asyncio
+async def test_a_refused_take_leaves_the_resource_followed(bus, taker):
+    """CONTROL: a node that did not get the window owns nothing and keeps following its resource."""
+    taker.granted = False
+    subject = _Node(resources={RESOURCE: 'server'})
+
+    assert await NodeImpl.dcs_update(subject, branch='openbeta', version='2.9.9') == UPDATE_STOOD_BY
+
+    assert taker.owned == []
+    assert getattr(subject, '_window_owned', set()) == set()
 
 
 @pytest.mark.asyncio

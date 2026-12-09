@@ -77,3 +77,25 @@ async def test_a_node_without_resources_follows_nothing(follower):
     subject = node({})
     assert await NodeImpl.follow_resources(subject) == {}
     assert follower.calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_resource_this_node_is_updating_is_not_followed(follower):
+    """An update drives its own step-down and restore; a poll beside it repeated both and audited them twice."""
+    subject = node({RESOURCE_A: 'server', RESOURCE_B: 'server'})
+    subject._window_owned = {RESOURCE_A}
+
+    actions = await NodeImpl.follow_resources(subject)
+
+    assert follower.calls == [(RESOURCE_B, 'server')]
+    assert actions == {RESOURCE_A: 'held', RESOURCE_B: 'idle'}
+
+
+@pytest.mark.asyncio
+async def test_the_resource_is_followed_again_once_its_window_is_released(follower):
+    """CONTROL: ownership is per update, not a permanent exclusion."""
+    subject = node({RESOURCE_A: 'server'})
+    subject._window_owned = set()
+
+    assert await NodeImpl.follow_resources(subject) == {RESOURCE_A: 'idle'}
+    assert follower.calls == [(RESOURCE_A, 'server')]

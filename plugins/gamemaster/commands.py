@@ -88,6 +88,9 @@ async def campaign_servers_autocomplete(interaction: discord.Interaction, _curre
 
 class GameMaster(Plugin[GameMasterEventListener]):
 
+    #: The tables ``prune()`` deletes from: the once-per-run ``ANALYZE`` pass names exactly these.
+    PRUNE_RELATIONS = ("campaigns",)
+
     async def install(self) -> bool:
         init = await super().install()
         for server in self.bot.servers.values():
@@ -103,6 +106,7 @@ class GameMaster(Plugin[GameMasterEventListener]):
         self.log.debug('Pruning Gamemaster ...')
         await conn.execute("DELETE FROM campaigns WHERE stop < (DATE(now() AT TIME ZONE 'utc') - %s::interval)",
                            (f'{days} days', ))
+        await self.analyze_relations(conn, *self.PRUNE_RELATIONS)
         self.log.debug('Gamemaster pruned.')
 
     @command(description=_('Send a chat message to DCS'))

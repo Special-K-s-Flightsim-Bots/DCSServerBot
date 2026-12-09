@@ -303,13 +303,20 @@ def test_the_mission_view_counts_only_missions_that_were_flown():
 
 def test_the_userstats_plugin_refreshes_every_view_in_one_place():
     """One hourly task keeps the server board and the three readout aggregates current."""
+    from plugins.userstats import commands as userstats_commands
+
+    for view in VIEWS:
+        assert view in userstats_commands._REFRESH_VIEWS, view
     source = (REPO / "plugins" / "userstats" / "commands.py").read_text(encoding="utf-8")
     start = source.index("async def refresh_views")
     end = source.index("async def before_refresh_views", start)
     body = source[start:end]
-    for view in VIEWS:
-        assert f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view};" in body, view
-        assert f"REFRESH MATERIALIZED VIEW {view};" in body, view
+    # the body carries no view names of its own: both statement forms are rendered from the list
+    assert "for view in _REFRESH_VIEWS:" in body, \
+        "the refresh statements must come from _REFRESH_VIEWS, not from a second list"
+    for template in ('f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view};"',
+                     'f"REFRESH MATERIALIZED VIEW {view};"'):
+        assert template in body, f"the refresh body no longer renders {template}"
     restapi = (REPO / "plugins" / "restapi" / "commands.py").read_text(encoding="utf-8")
     assert "REFRESH MATERIALIZED VIEW" not in restapi, \
         "the restapi plugin must not refresh any of the views it no longer owns"

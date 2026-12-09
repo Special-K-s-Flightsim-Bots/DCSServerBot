@@ -1,18 +1,13 @@
-import pandas as pd
-
-from typing import cast
-
 from core import report
 
 from ..monitoring import stats_read
 
 
-class NodeStats(report.MultiGraphElement):
-    """One panel per measured series.
+class NodeStats(report.PaintedPanels):
+    """One panel per measured series of a node, each in its own colour on the report's theme.
 
-    No panel carries a second axis, so no panel mixes two units. The frame is reindexed onto the
-    sampling grid, so a minute the node did not write is a NaN and the line breaks there instead of
-    being drawn straight across the gap.
+    The read is reindexed onto the grid the ``nodestats`` table is written on, so a minute the node
+    did not write is a NaN: the line breaks there and the run is banded behind the break.
     """
 
     #: The grid the ``nodestats`` table is written on: one row per minute.
@@ -36,43 +31,29 @@ class NodeStats(report.MultiGraphElement):
         'asyncio_queue': 'asyncio-Queue',
     }
 
+    #: One line colour per panel, read column by read column. Same in both themes.
+    COLOURS: dict[str, str] = {
+        'pool_available': '#4cc38a',
+        'requests_queued': '#e5b567',
+        'requests_wait_ms': '#e08a5b',
+        'dcs_queue': '#5aa2e0',
+        'asyncio_queue': '#b07be0',
+    }
+
+    #: Panels whose values are whole counts: their y axis ticks are integers, never fractions.
+    COUNT_PANELS: frozenset[str] = frozenset({'requests_queued', 'dcs_queue', 'asyncio_queue'})
+
+    #: The queue length is a thread count, so that panel names its unit.
+    YLABELS: dict[str, str] = {'dcs_queue': 'threads'}
+
     async def render(self, node: str, period: str):
         rows = await stats_read.node_stats(self.apool, node=node, period=period)
-        series = self.series(rows)
-        panels = list(zip(self.axes, self.PANELS))
-        for position, (ax, (column, title)) in enumerate(panels):
-            if series is None:
-                self.empty(ax)
-                continue
-            label = self.COLUMNS[column]
-            if position == len(panels) - 1:
-                series.plot(ax=ax, y=[label], title=title, grid=True, legend=False)
-            else:
-                series.plot(ax=ax, y=[label], title=title, grid=True, legend=False, xticks=[],
-                            xlabel='')
-            if column == 'dcs_queue':
-                ax.set_ylabel('threads')
-        if series is not None:
-            # the pool panel keeps the configured maximum as its ceiling, so the headroom is readable
-            self.axes[0].set_ylim(0, self.apool.max_size)
+        self.paint(self.series(rows))
 
-    @classmethod
-    def series(cls, rows: list[dict]) -> pd.DataFrame | None:
-        """The read's rows on the sampling grid; a minute with no row is a NaN, never an average."""
-        if not rows:
-            return None
-        frame: pd.DataFrame = pd.DataFrame(rows).rename(columns=cls.COLUMNS)
-        frame['time'] = pd.to_datetime(frame['time'])
-        indexed = frame.set_index('time').sort_index()
-        # a duplicate minute would make the reindex ambiguous; the newest write is the sample
-        samples = cast(pd.DataFrame, indexed.loc[~indexed.index.duplicated(keep='last')])
-        grid = pd.date_range(samples.index.min(), samples.index.max(), freq=cls.SAMPLE_FREQUENCY)
-        return samples.reindex(grid)
-
-    @staticmethod
-    def empty(ax) -> None:
-        """A panel with nothing to draw says so."""
-        ax.bar([], [])
-        ax.set_xticks([])
-        ax.set_yticks([])
-        ax.text(0, 0, 'No data available.', ha='center', va='center', size=20)
+    def threshold(self, column: str) -> tuple[float, str] | None:
+        """The value a panel is read against and its note, or ``None`` where no threshold exists."""
+        if column == 'pool_available':
+            return self.apool.max_size, f'max {self.apool.max_size}'
+        if column == 'requests_wait_ms':
+            return 500, '>500 ms hurts'
+        return None

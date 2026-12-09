@@ -71,6 +71,9 @@ async def player_modules_autocomplete(interaction: discord.Interaction, current:
 
 class MissionStatistics(Plugin[MissionStatisticsEventListener]):
 
+    #: The tables ``prune()`` deletes from: the once-per-run ``ANALYZE`` pass names exactly these.
+    PRUNE_RELATIONS = ("missionstats",)
+
     async def cog_load(self) -> None:
         await super().cog_load()
         utils.safe_start(self.refresh_air_starts)
@@ -252,6 +255,7 @@ class MissionStatistics(Plugin[MissionStatisticsEventListener]):
         self.log.debug('Pruning Missionstats ...')
         await conn.execute("DELETE FROM missionstats WHERE time < (DATE(NOW()) - %s::interval)",
                            (f'{days} days', ))
+        await self.analyze_relations(conn, *self.PRUNE_RELATIONS)
         self.log.debug('Missionstats pruned.')
 
 #    @command(description=_('Fix stale SHOT events'))

@@ -405,6 +405,9 @@ def restore_rule(rule_name: str, base_rule: str = None) -> tuple:
     1. Remove the deny-all rule
     2. Remove the single per-port allow rule (all player IPs)
     3. Re-enable the base allow-all rule
+
+    Answers (False, msg) naming every step that failed: a caller that treats a
+    partial restore as done leaves the port blocked with nothing tracking it.
     """
     if not _COM_AVAILABLE:
         return False, "comtypes not available"
@@ -424,19 +427,26 @@ def restore_rule(rule_name: str, base_rule: str = None) -> tuple:
         return True, f"Rule '{rule_name}' does not exist"
 
     results = []
+    failures = []
 
     # Step 1: Remove deny-all rule
     if _fw_rule_exists(rule_name):
         ok, msg = _fw_delete_rule(rule_name)
-        results.append(f"Deny-all '{rule_name}' removed")
+        if ok:
+            results.append(f"Deny-all '{rule_name}' removed")
+        else:
+            failures.append(f"Deny-all '{rule_name}' was not removed: {msg}")
     else:
         results.append(f"Deny-all '{rule_name}' did not exist")
 
     # Step 2: Remove the single per-port allow rule
     allow_name = f"DCS-allow-{protocol}-{port}-players"
     if _fw_rule_exists(allow_name):
-        _fw_delete_rule(allow_name)
-        results.append(f"Allow rule '{allow_name}' removed")
+        ok, msg = _fw_delete_rule(allow_name)
+        if ok:
+            results.append(f"Allow rule '{allow_name}' removed")
+        else:
+            failures.append(f"Allow rule '{allow_name}' was not removed: {msg}")
     else:
         results.append(f"Allow rule '{allow_name}' did not exist")
 
@@ -444,8 +454,11 @@ def restore_rule(rule_name: str, base_rule: str = None) -> tuple:
     if base_rule is None:
         base_rule = f"DCS-base-{protocol}-{port}"
     if _fw_rule_exists(base_rule):
-        _set_rule_enabled(base_rule, True)
-        results.append(f"Base rule '{base_rule}' re-enabled")
+        ok, msg = _set_rule_enabled(base_rule, True)
+        if ok:
+            results.append(f"Base rule '{base_rule}' re-enabled")
+        else:
+            failures.append(f"Base rule '{base_rule}' was not re-enabled: {msg}")
     else:
         results.append(f"Base rule '{base_rule}' did not exist")
 
@@ -455,6 +468,9 @@ def restore_rule(rule_name: str, base_rule: str = None) -> tuple:
     if restored:
         results.append(f"Restored {len(restored)} manual rules")
 
+    if failures:
+        _logger.error("restore_rule: %s", "; ".join(failures))
+        return False, "; ".join(failures)
     _logger.info("restore_rule: %s", "; ".join(results))
     return True, "; ".join(results)
 
@@ -462,81 +478,227 @@ def restore_rule(rule_name: str, base_rule: str = None) -> tuple:
 BLOCKED_RULE_NAME = 'DCS-blocked'
 
 
-def _get_blocked_ips() -> list:
-    """Read the current list of blocked IPs from the DCS-blocked firewall rule."""
+class BlockedRuleUnreadable(RuntimeError):
+    """The persistent block rule could not be read, so its addresses cannot be preserved."""
+
+
+def _split_addresses(remote_addresses) -> list:
+    """The addresses of a rule's RemoteAddresses string, order kept, blanks dropped."""
+    if not remote_addresses:
+        return []
+    return [ip.strip() for ip in str(remote_addresses).split(',') if ip.strip()]
+
+
+def find_blocked_rule(rules):
+    """
+    The persistent block rule among `rules`, or None.
+
+    Enabled is not consulted: a disabled rule still holds its addresses, and
+    reading only an enabled one would make the next write rebuild the rule from
+    a single address.
+    """
+    for rule in rules:
+        if rule.Name == BLOCKED_RULE_NAME:
+            return rule
+    return None
+
+
+def read_blocked_state(rules) -> tuple | None:
+    """(addresses, enabled) of the persistent block rule in `rules`, None when absent."""
+    rule = find_blocked_rule(rules)
+    if rule is None:
+        return None
+    return _split_addresses(rule.RemoteAddresses), bool(rule.Enabled)
+
+
+def _read_blocked_state() -> tuple[list, bool]:
+    """
+    The persistent block rule as (addresses, enabled), ([], True) when absent.
+
+    Raises BlockedRuleUnreadable when the firewall could not be read, so a
+    caller never mistakes an unreadable rule for an empty one and rebuilds it
+    over the addresses it still holds.
+    """
     if not _COM_AVAILABLE:
-        return []
+        raise BlockedRuleUnreadable("comtypes not available")
     try:
-        policy = _get_fw_policy()
-        for rule in policy.Rules:
-            if rule.Name == BLOCKED_RULE_NAME and rule.Enabled and rule.RemoteAddresses:
-                return [ip.strip() for ip in rule.RemoteAddresses.split(',')]
-        return []
+        state = read_blocked_state(_get_fw_policy().Rules)
     except Exception as ex:
         _logger.error("Error reading blocked IPs: %s", ex)
+        raise BlockedRuleUnreadable(str(ex)) from ex
+    return ([], True) if state is None else state
+
+
+def _get_blocked_ips() -> list:
+    """Read every address of the DCS-blocked rule, enabled or not."""
+    try:
+        return _read_blocked_state()[0]
+    except BlockedRuleUnreadable:
         return []
 
 
-def _set_blocked_ips(ips: list) -> tuple:
-    """Create or update the DCS-blocked rule with the given IP list."""
+def _remove_blocked_rule() -> tuple:
+    """Delete the persistent block rule; True when it is gone either way."""
+    if not _fw_rule_exists(BLOCKED_RULE_NAME):
+        return True, f"Rule '{BLOCKED_RULE_NAME}' did not exist"
+    return _fw_delete_rule(BLOCKED_RULE_NAME)
+
+
+def _set_blocked_ips(ips: list, enabled: bool = True) -> tuple:
+    """
+    Write the persistent block rule with exactly `ips`, or delete it when empty.
+
+    An existing rule keeps the Enabled state it was found in and only its
+    address list is replaced. `enabled` is used for the rule this call creates.
+    """
     if not _COM_AVAILABLE:
         return False, "comtypes not available"
-    # Remove existing rule
-    if _fw_rule_exists(BLOCKED_RULE_NAME):
-        _fw_delete_rule(BLOCKED_RULE_NAME)
-
     if not ips:
-        return True, "Rule removed (no IPs to block)"
+        return _remove_blocked_rule()
 
     ip_list = ','.join(ips)
+    try:
+        rule = find_blocked_rule(_get_fw_policy().Rules)
+    except Exception as ex:
+        return False, f"Failed to read rule '{BLOCKED_RULE_NAME}': {ex}"
+    if rule is not None:
+        try:
+            rule.RemoteAddresses = ip_list
+            return True, f"Rule '{BLOCKED_RULE_NAME}' updated: blocking {ip_list}"
+        except Exception as ex:
+            return False, f"Failed to update rule '{BLOCKED_RULE_NAME}': {ex}"
+
     ok, msg = _fw_create_rule(
         BLOCKED_RULE_NAME, NET_FW_RULE_DIR_IN, NET_FW_ACTION_BLOCK,
-        NET_FW_IP_PROTOCOL_ANY, remote_ips=ip_list, enabled=True,
+        NET_FW_IP_PROTOCOL_ANY, remote_ips=ip_list, enabled=enabled,
         description="DCSServerBot permanently blocked IPs",
     )
     if ok:
-        return True, f"Rule '{BLOCKED_RULE_NAME}' updated: blocking {ip_list}"
+        return True, f"Rule '{BLOCKED_RULE_NAME}' created: blocking {ip_list}"
     return False, msg
 
 
+def missing_after_write(expected: list, held: list) -> list:
+    """The addresses of `expected` that `held` does not contain, in the order of `expected`."""
+    present = set(held)
+    return [ip for ip in expected if ip not in present]
+
+
+def _report_lost_update(command: str, expected: list) -> list:
+    """
+    Re-read the rule after a write and warn once about every address now gone.
+
+    A second writer can rewrite the shared rule between this call's read and its
+    write. The other writer's list is kept — nothing is re-applied — and the
+    addresses this call meant to hold are named instead of vanishing silently.
+    """
+    try:
+        held = _read_blocked_state()[0]
+    except BlockedRuleUnreadable:
+        held = []
+    missing = missing_after_write(expected, held)
+    if missing:
+        _logger.warning(
+            "%s: rule '%s' no longer holds %d address(es) after the write: %s. Another "
+            "writer rewrote the rule between the read and the write; its list is kept.",
+            command, BLOCKED_RULE_NAME, len(missing), ', '.join(missing))
+    return missing
+
+
 def block_ip(ip: str) -> tuple:
-    """Add an IP to the permanent block list."""
+    """
+    Add an IP to the permanent block list, keeping every address already in the rule.
+
+    An address the rule already holds answers the ALREADY_BLOCKED marker, so the
+    caller can tell a block it applied from one the rule carried before.
+    """
     if not _COM_AVAILABLE:
         return False, "comtypes not available"
     _logger.info("block_ip: %s", ip)
-    ips = _get_blocked_ips()
+    try:
+        ips, enabled = _read_blocked_state()
+    except BlockedRuleUnreadable as ex:
+        _logger.error("block_ip: rule '%s' could not be read, refusing to rewrite it (%s)",
+                      BLOCKED_RULE_NAME, ex)
+        return False, (f"rule '{BLOCKED_RULE_NAME}' could not be read; refusing to rewrite it "
+                       f"and drop the addresses it holds")
     if ip in ips:
         _logger.info("block_ip: %s already blocked", ip)
-        return True, f"IP {ip} is already in the block list"
+        return True, f"ALREADY_BLOCKED IP {ip} is already in the block list"
     ips.append(ip)
-    ok, msg = _set_blocked_ips(ips)
+    ok, msg = _set_blocked_ips(ips, enabled=enabled)
     if ok:
+        _report_lost_update('block_ip', ips)
         _logger.info("block_ip: %s", msg)
     else:
         _logger.error("block_ip: %s", msg)
     return ok, msg
 
 
+def _addresses_after_delete() -> list:
+    """
+    Re-read the block rule after a delete: the addresses it holds now.
+
+    A second writer can create the rule again between the delete and this read;
+    its addresses are named rather than dropped by a second delete.
+    """
+    try:
+        return _read_blocked_state()[0]
+    except BlockedRuleUnreadable:
+        return []
+
+
 def unblock_ip(ip: str) -> tuple:
-    """Remove an IP from the permanent block list."""
+    """Remove an IP from the permanent block list, keeping every other address."""
     if not _COM_AVAILABLE:
         return False, "comtypes not available"
     _logger.info("unblock_ip: %s", ip)
-    ips = _get_blocked_ips()
+    try:
+        ips, enabled = _read_blocked_state()
+    except BlockedRuleUnreadable as ex:
+        _logger.error("unblock_ip: rule '%s' could not be read, refusing to rewrite it (%s)",
+                      BLOCKED_RULE_NAME, ex)
+        return False, (f"rule '{BLOCKED_RULE_NAME}' could not be read; refusing to rewrite it "
+                       f"and drop the addresses it holds")
     if ip not in ips:
         _logger.info("unblock_ip: %s not in block list", ip)
         return True, f"IP {ip} is not in the block list"
     ips.remove(ip)
     if ips:
-        ok, msg = _set_blocked_ips(ips)
+        ok, msg = _set_blocked_ips(ips, enabled=enabled)
+        if ok:
+            _report_lost_update('unblock_ip', ips)
     else:
-        # No IPs left — remove the rule entirely
-        if _fw_rule_exists(BLOCKED_RULE_NAME):
-            ok, msg = _fw_delete_rule(BLOCKED_RULE_NAME)
+        # The rule is about to go: an address a second writer added meanwhile
+        # keeps its entry, and the rule is deleted only when nothing else is left.
+        try:
+            reread = _read_blocked_state()[0]
+        except BlockedRuleUnreadable:
+            reread = []
+        remaining = [addr for addr in reread if addr != ip]
+        if remaining:
+            ok, msg = _set_blocked_ips(remaining, enabled=enabled)
             if ok:
-                msg = f"IP {ip} removed, rule deleted (no more blocked IPs)"
+                _report_lost_update('unblock_ip', remaining)
+                msg = (f"IP {ip} removed, rule kept for {', '.join(remaining)} "
+                       f"added by another writer")
         else:
-            ok, msg = True, f"IP {ip} removed, no rule to delete"
+            ok, msg = _remove_blocked_rule()
+            if ok:
+                held = _addresses_after_delete()
+                if ip in held:
+                    ok = False
+                    msg = (f"IP {ip} is still in rule '{BLOCKED_RULE_NAME}' after the "
+                           f"delete: the rule was not removed")
+                elif held:
+                    _logger.warning(
+                        "unblock_ip: rule '%s' exists again after the delete, holding %s "
+                        "written by another writer; it is kept",
+                        BLOCKED_RULE_NAME, ', '.join(held))
+                    msg = (f"IP {ip} removed, rule re-created after the delete for "
+                           f"{', '.join(held)} added by another writer")
+                else:
+                    msg = f"IP {ip} removed, rule deleted (no more blocked IPs)"
     if ok:
         _logger.info("unblock_ip: %s", msg)
     else:
@@ -729,6 +891,11 @@ def handle_command(line: str) -> str:
     if cmd == 'list_blocked' and len(parts) == 1:
         ok, msg = list_blocked_ips()
         return f'{"OK" if ok else "ERROR"} {msg}'
+
+    if cmd == 'rule_exists' and len(parts) == 2:
+        if not _COM_AVAILABLE:
+            return 'ERROR Cannot check rules: comtypes not available'
+        return 'OK' if rule_exists(parts[1]) else 'ERROR Rule does not exist'
 
     if cmd == 'init':
         ok, msg = init_server()

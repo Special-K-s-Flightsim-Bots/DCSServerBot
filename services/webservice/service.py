@@ -4,7 +4,7 @@ import logging
 import os
 import uvicorn
 
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from core import Service, ServiceRegistry, NodeImpl, DEFAULT_TAG, Port, PortType
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
@@ -24,6 +24,25 @@ from core.utils.yaml_helper import new_yaml
 #: auto-created for the REST API plugin is written with.
 DEFAULT_LISTEN = '0.0.0.0'
 DEFAULT_PORT = 9876
+
+
+class SignalFreeServer(uvicorn.Server):
+    """A uvicorn server that serves without touching the process signal handlers.
+
+    The bot owns Ctrl+C: the interrupt has to reach ``asyncio_run`` as a ``KeyboardInterrupt``, so
+    this server installs no SIGINT/SIGTERM handler of its own and stops only through
+    :meth:`WebService.stop`, which sets ``should_exit``/``force_exit`` and closes the open streams.
+    """
+
+    @contextmanager
+    def capture_signals(self):
+        """A null ``capture_signals``: no handler is registered and none is restored.
+
+        uvicorn's ``serve()`` wraps ``_serve()`` in this context manager; overriding it to yield
+        leaves the process handlers alone. If a future uvicorn stops calling it, nothing replaces
+        the default ``KeyboardInterrupt`` handler anyway, so the override is merely inert.
+        """
+        yield
 
 
 class DropCancellationRecords(logging.Filter):
@@ -111,7 +130,7 @@ class WebService(Service):
                 lifespan="off"
             )
             self.config.extra_kwargs = {"backlog": 2048}
-            self.server = uvicorn.Server(config=self.config)
+            self.server = SignalFreeServer(config=self.config)
         else:
             self.app = None
 
@@ -461,6 +480,9 @@ class WebService(Service):
             task.cancel()
         self.dcs_tasks.clear()
         if self.task:
+            # the one line an operator sees when Ctrl+C reaches the bot: the web server stops
+            # through this path, because it registered no handler that would swallow the keystroke
+            self.log.info(f"{self.name}: stopping the web server.")
             self.server.should_exit = True
             # Explicitly trigger the shutdown of the uvicorn server
             if hasattr(self.server, 'force_exit'):
@@ -480,7 +502,7 @@ class WebService(Service):
                 if self.server.started:
                     for server in self.server.servers:
                         server.close()
-                self.server = uvicorn.Server(config=self.config)
+                self.server = SignalFreeServer(config=self.config)
                 self.task = None
                 self.app = None
                 self.ui = None

@@ -1,9 +1,14 @@
 {
   "color": "blue",
+  "title": "Server Load ({period})",
   "input": [
     {
       "name": "ruler_length",
       "value": 27
+    },
+    {
+      "name": "theme",
+      "value": "dark"
     }
   ],
   "pagination":
@@ -23,10 +28,11 @@
       "type": "Graph",
       "params":
       {
-        "width": 30,
+        "width": 20,
         "height": 30,
         "cols": 1,
-        "rows": 5,
+        "rows": 7,
+        "hspace": 0.62,
         "elements":
          [
             {
@@ -36,7 +42,9 @@
                 { "row": 1, "col": 0 },
                 { "row": 2, "col": 0 },
                 { "row": 3, "col": 0 },
-                { "row": 4, "col": 0 }
+                { "row": 4, "col": 0 },
+                { "row": 5, "col": 0 },
+                { "row": 6, "col": 0 }
               ]
             }
          ]

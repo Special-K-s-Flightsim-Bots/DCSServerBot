@@ -25,6 +25,7 @@ CREATE INDEX IF NOT EXISTS idx_missionstats_target_id ON missionstats(target_id)
 CREATE INDEX IF NOT EXISTS idx_missionstats_event_init_id on missionstats (event, init_id);
 CREATE INDEX IF NOT EXISTS idx_missionstats_init_id_time on missionstats (init_id, time);
 CREATE INDEX IF NOT EXISTS idx_missionstats_target_id_time on missionstats (target_id, time);
+ALTER TABLE missionstats SET (autovacuum_analyze_scale_factor = 0.02);
 CREATE TABLE IF NOT EXISTS refuelingstats (
     id SERIAL PRIMARY KEY,
     mission_id INTEGER NOT NULL,

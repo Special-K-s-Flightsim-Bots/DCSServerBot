@@ -59,6 +59,9 @@ async def trap_users_autocomplete(interaction: discord.Interaction, current: str
 
 class GreenieBoard(Plugin[GreenieBoardEventListener]):
 
+    #: The tables ``prune()`` deletes from: the once-per-run ``ANALYZE`` pass names exactly these.
+    PRUNE_RELATIONS = ("traps",)
+
     def read_locals(self) -> dict:
         config = super().read_locals()
         if not config:
@@ -165,6 +168,7 @@ class GreenieBoard(Plugin[GreenieBoardEventListener]):
             DELETE FROM traps 
             WHERE time < (DATE(NOW() AT TIME ZONE 'UTC') - %s::interval)
         """,(f'{days} days', ))
+        await self.analyze_relations(conn, *self.PRUNE_RELATIONS)
         self.log.debug('Greenieboard pruned.')
 
     # New command group "/traps"

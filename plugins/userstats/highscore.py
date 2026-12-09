@@ -1,9 +1,26 @@
+"""The per-server highscore report: one chart per panel, ranked by the database.
+
+Every panel of one render ranks the same set of pilots, computed once by :func:`fetch_panel_rows`;
+the playtime panel reads its bars out of that result and issues no statement of its own.
+
+A pilot is one account, except where the database links several accounts to one Discord id: those
+merge into that id. An unlinked account (``players.discord_id = '-1'``) is therefore never merged
+with another account, even one carrying the same stored name. Both sources apply that rule, so
+every panel ranks the same thing.
+
+The aggregate reads one of two relations. A filter that narrows nothing reads
+``mv_site_pilot_totals``, one row per (server, pilot); a filter that narrows by time, mission,
+theatre, campaign or squadron reads the raw ``statistics``/``missions`` rows, because the per-pilot
+view has aggregated those columns away. ``EFFICIENCY_MIN_SECONDS`` therefore bounds a PILOT's total
+playtime against the view, but one airframe group's playtime against the raw sessions.
+"""
 import asyncio
 import discord
 import math
 import numpy as np
 
 from core import report, utils
+from core.report.elements import report_member_lookup
 from decimal import Decimal
 from matplotlib import colormaps
 from psycopg.rows import dict_row
@@ -31,14 +48,29 @@ def _escape_matplotlib_label(value: str) -> str:
 #: The predicate a filter returns when it narrows nothing.
 UNFILTERED = '1 = 1'
 
-#: Flight seconds a session (raw) or an aggregate row (view) must reach to count towards the
-#: efficiency panels.
+#: Flight seconds a pilot (view) or one airframe group (raw sessions) must reach to count towards
+#: the efficiency panels.
 EFFICIENCY_MIN_SECONDS = 3600
+
+#: The memory the panel statement sorts with, set for that statement alone.
+PANEL_WORK_MEM = '32MB'
+
+
+def _work_mem_statement() -> str:
+    """The ``SET LOCAL`` that sizes the panel statement's sort.
+
+    Every branch ranks the pilot rows by ``value, name``, which is an external merge at the
+    server's default of 4 MB once the window holds enough pilots; 32 MB is where the measurement
+    flattened out and is what one panel statement runs at. The same setting covers the linked
+    half's ``GROUP BY``.
+    """
+    return f"SET LOCAL work_mem = '{PANEL_WORK_MEM}'"
+
 
 #: Seconds of one raw session, counting an open session up to now.
 _HOP_SECONDS = "EXTRACT(EPOCH FROM (COALESCE(s.hop_off, NOW() AT TIME ZONE 'UTC') - s.hop_on))"
 
-#: Kill columns shared by every panel, independent of where the sessions were aggregated.
+#: The kill columns shared by every source, as the sum over the rows one pilot contributed.
 _AGGREGATE_HEAD = """
                SUM(s.kills_planes + s.kills_helicopters) AS kills_air,
                SUM(s.kills_ships) AS kills_ships,
@@ -51,12 +83,26 @@ _AGGREGATE_HEAD = """
                    s.deaths_ground) AS deaths_total,
                SUM(s.deaths_pvp) AS deaths_pvp"""
 
+#: The same kill columns for a relation that already holds one row per pilot: no aggregate, so the
+#: half that reads it cannot fold two accounts into one.
+_ROW_HEAD = """
+               (s.kills_planes + s.kills_helicopters) AS kills_air,
+               s.kills_ships AS kills_ships,
+               s.kills_sams AS kills_sams,
+               s.kills_ground AS kills_ground,
+               s.kills AS kills,
+               s.pvp AS pvp,
+               s.crashes AS crashes,
+               (s.deaths_planes + s.deaths_helicopters + s.deaths_ships + s.deaths_sams +
+                   s.deaths_ground) AS deaths_total,
+               s.deaths_pvp AS deaths_pvp"""
+
 
 def narrows_nothing(predicate: str) -> bool:
     """True when a filter predicate keeps every row.
 
-    ``mv_statistics`` aggregates away ``hop_on``/``hop_off``, the mission and the theatre, so a
-    predicate that narrows by time or by mission cannot be expressed against it: only a filter
+    ``mv_site_pilot_totals`` aggregates away ``hop_on``/``hop_off``, the mission and the theatre, so
+    a predicate that narrows by time or by mission cannot be expressed against it: only a filter
     that keeps everything may read the view.
     """
     return ' '.join(predicate.split()) == UNFILTERED
@@ -94,10 +140,27 @@ def _panel_columns(uses_view: bool, gate: bool) -> str:
     return _AGGREGATE_HEAD + tail
 
 
+def _row_columns() -> str:
+    """The same columns for one account's own row of the per-pilot view: no aggregate.
+
+    The view holds one row per (server, account), so every column is the row's own value. Only a
+    filter that narrows nothing reads the view, and such a filter always applies the efficiency
+    gate, so the over-an-hour columns are NULL below it exactly as the ``FILTER`` leaves them on
+    the summed half.
+    """
+    playtime = 's.playtime'
+    condition = f'{playtime} >= {EFFICIENCY_MIN_SECONDS}'
+    return _ROW_HEAD + f""",
+               {playtime} AS playtime,
+               CASE WHEN {condition} THEN s.kills END AS kills_over_hour,
+               CASE WHEN {condition} THEN s.crashes END AS crashes_over_hour,
+               CASE WHEN {condition} THEN {playtime} END AS playtime_over_hour"""
+
+
 def _source(predicate: str, server_name: str) -> tuple[str, list[str]]:
     """The FROM clause and the WHERE conditions for one period."""
     if narrows_nothing(predicate):
-        source = 'mv_statistics s JOIN players p ON p.ucid = s.player_ucid'
+        source = 'mv_site_pilot_totals s JOIN players p ON p.ucid = s.player_ucid'
         where = []
         server_column = 's.server_name'
     else:
@@ -110,112 +173,170 @@ def _source(predicate: str, server_name: str) -> tuple[str, list[str]]:
     return source, where
 
 
-async def fetch_panel_rows(pool, bot, server_name: str, flt: StatisticsFilter) -> list[dict]:
-    """One statement for all eight panels: the per-player aggregates they each rank.
+#: Every panel, in the order the one statement returns its branches.
+PANELS = ('Air Targets', 'Ships', 'Air Defence', 'Ground Targets', 'KD-Ratio',
+          'PvP-KD-Ratio', 'Most Efficient Killers', 'Most Wasteful Pilots', 'Playtime')
 
-    The rows are not limited here; every panel ranks and truncates the same result.
+#: The aggregate each panel ranks by, computed against the ``pilots`` CTE.
+_PANEL_VALUE = {
+    'Air Targets': 'kills_air',
+    'Ships': 'kills_ships',
+    'Air Defence': 'kills_sams',
+    'Ground Targets': 'kills_ground',
+    'KD-Ratio': 'CASE WHEN COALESCE(deaths_total, 0) = 0 THEN kills '
+                'ELSE kills::numeric / deaths_total END',
+    'PvP-KD-Ratio': 'CASE WHEN COALESCE(deaths_pvp, 0) = 0 THEN pvp '
+                    'ELSE pvp::numeric / deaths_pvp END',
+    'Most Efficient Killers': 'kills_over_hour::numeric / (playtime_over_hour::numeric / 3600)',
+    'Most Wasteful Pilots': 'crashes_over_hour::numeric / (playtime_over_hour::numeric / 3600)',
+    'Playtime': 'playtime',
+}
+
+#: The rows a panel may rank: a zero metric leaves the player out of that panel.
+_PANEL_GATE = {
+    'Air Targets': 'kills_air > 0',
+    'Ships': 'kills_ships > 0',
+    'Air Defence': 'kills_sams > 0',
+    'Ground Targets': 'kills_ground > 0',
+    'KD-Ratio': 'kills > 0',
+    'PvP-KD-Ratio': 'pvp > 0',
+    'Most Efficient Killers': 'kills_over_hour > 0 AND playtime_over_hour > 0',
+    'Most Wasteful Pilots': 'crashes_over_hour > 0 AND playtime_over_hour > 0',
+    'Playtime': 'playtime > 0',
+}
+
+
+def _panel_branches() -> str:
+    """One ``(SELECT … ORDER BY value DESC, name LIMIT %(limit)s)`` per panel, unioned.
+
+    Each branch is parenthesised because a UNION ALL input may not carry its own ORDER BY/LIMIT
+    otherwise, and each one truncates to the limit, so the statement returns at most
+    ``len(PANELS) * limit`` rows.
+    """
+    return '\n        UNION ALL\n'.join(
+        f"""(SELECT '{panel}' AS panel, discord_id, name, {_PANEL_VALUE[panel]} AS value
+            FROM pilots
+            WHERE {_PANEL_GATE[panel]}
+            ORDER BY value DESC, name LIMIT %(limit)s)"""
+        for panel in PANELS
+    )
+
+
+def _pilot_rows(predicate: str, server_name: str, flt: StatisticsFilter) -> str:
+    """The body of the ``pilots`` CTE: one row per pilot, from either source.
+
+    Against the per-pilot view the statement splits on the link: the unlinked half reads the view
+    row for row, so two accounts of the same stored name stay two rows, and only the linked half
+    aggregates, into one ``discord_id``. Against the raw sessions the group key is the pair's
+    identity expression, so one account is one group whether or not it is linked.
+    """
+    source, where = _source(predicate, server_name)
+    gate = _efficiency_gate(flt)
+    if not narrows_nothing(predicate):
+        return f"""
+            SELECT max(p.discord_id) AS discord_id, max(COALESCE(p.name, 'Unknown')) AS name,
+                   {_panel_columns(False, gate)}
+            FROM {source}
+            WHERE {' AND '.join(where)}
+            GROUP BY CASE WHEN p.discord_id = '-1' THEN s.player_ucid
+                          ELSE p.discord_id::text END
+        """
+    view_where = ' AND '.join(where)
+    return f"""
+            SELECT p.discord_id, COALESCE(p.name, 'Unknown') AS name, {_row_columns()}
+            FROM {source}
+            WHERE {view_where} AND p.discord_id = '-1'
+            UNION ALL
+            SELECT p.discord_id, max(COALESCE(p.name, 'Unknown')) AS name,
+                   {_panel_columns(True, gate)}
+            FROM {source}
+            WHERE {view_where} AND p.discord_id <> '-1'
+            GROUP BY p.discord_id
+        """
+
+
+async def fetch_panel_rows(pool, bot, server_name: str, flt: StatisticsFilter,
+                           limit: int) -> list[dict]:
+    """One statement for all nine panels, ranked and truncated by the database.
+
+    The aggregate is computed once into a MATERIALIZED CTE and every panel ranks that CTE, so the
+    rows returned are at most ``len(PANELS) * limit``, already in each panel's order. It runs in a
+    transaction of its own that first sets the sort's memory, so ``SET LOCAL`` reverts when that
+    transaction ends and never reaches the pooled connection or another statement on it.
     """
     predicate = flt.filter(bot)
-    source, where = _source(predicate, server_name)
-    columns = _panel_columns(narrows_nothing(predicate), _efficiency_gate(flt))
     sql = f"""
-        SELECT p.discord_id, COALESCE(p.name, 'Unknown') AS name, {columns}
-        FROM {source}
-        WHERE {' AND '.join(where)}
-        GROUP BY 1, 2
+        WITH pilots AS MATERIALIZED ({_pilot_rows(predicate, server_name, flt)})
+        {_panel_branches()}
     """
     async with pool.connection() as conn:
-        async with conn.cursor(row_factory=dict_row) as cursor:
-            await cursor.execute(sql, {'server_name': server_name})
-            return await cursor.fetchall()
+        async with conn.transaction():
+            await conn.execute(_work_mem_statement())
+            async with conn.cursor(row_factory=dict_row) as cursor:
+                await cursor.execute(sql, {'server_name': server_name, 'limit': limit})
+                return await cursor.fetchall()
 
 
-def panel_value(kill_type: str, row: dict):
-    """The panel's metric for one player, or None when the panel cannot rank him.
-
-    The arithmetic is the one the per-panel statements used to run in SQL; ``None`` marks a
-    metric that has no value (no flight time to divide by).
-    """
-    if kill_type == 'Air Targets':
-        return row['kills_air']
-    elif kill_type == 'Ships':
-        return row['kills_ships']
-    elif kill_type == 'Air Defence':
-        return row['kills_sams']
-    elif kill_type == 'Ground Targets':
-        return row['kills_ground']
-    elif kill_type == 'KD-Ratio':
-        deaths = row['deaths_total'] or 0
-        if deaths == 0:
-            return row['kills']
-        return Decimal(row['kills']) / Decimal(deaths)
-    elif kill_type == 'PvP-KD-Ratio':
-        deaths = row['deaths_pvp'] or 0
-        if deaths == 0:
-            return row['pvp']
-        return Decimal(row['pvp']) / Decimal(deaths)
-    elif kill_type == 'Most Efficient Killers':
-        seconds = row['playtime_over_hour'] or 0
-        if not seconds:
-            return None
-        return Decimal(row['kills_over_hour'] or 0) / (Decimal(seconds) / 3600)
-    elif kill_type == 'Most Wasteful Pilots':
-        seconds = row['playtime_over_hour'] or 0
-        if not seconds:
-            return None
-        return Decimal(row['crashes_over_hour'] or 0) / (Decimal(seconds) / 3600)
-    raise KeyError(kill_type)
+def panel_rows(rows: list[dict], kill_type: str) -> list[dict]:
+    """One panel's rows as the statement returned them: no filtering and no re-ordering."""
+    return [{'discord_id': row['discord_id'], 'name': row['name'], 'value': row['value']}
+            for row in rows if row['panel'] == kill_type]
 
 
-def rank(rows: list[dict], kill_type: str, limit: int) -> list[dict]:
-    """One panel's ranking: metrics above zero, highest first, at most *limit* players."""
-    ranked = []
-    for row in rows:
-        value = panel_value(kill_type, row)
-        if value is None or value <= 0:
-            continue
-        ranked.append({'discord_id': row['discord_id'], 'name': row['name'], 'value': value})
-    # equal metrics rank by name so that the panel does not reshuffle between two renders
-    ranked.sort(key=lambda r: r['name'])
-    ranked.sort(key=lambda r: r['value'], reverse=True)
-    return ranked[:limit]
+class HighscorePanelBase(report.GraphElement):
+    """An element that ranks one panel of the single statement a render issues."""
+
+    async def panel_rows(self, server_name: str, limit: int, flt: StatisticsFilter) -> list[dict]:
+        """The ranked rows every panel of one render shares.
+
+        The graph renders its elements concurrently, so the first panel to arrive creates the
+        fetch and the others await that same task; a render issues one statement for all of them.
+        The share is scoped to the figure, which is created per render and closed at its end, so a
+        later render of the same report fetches again.
+        """
+        cache = getattr(self.env, 'highscore_panels', None)
+        if cache is None or cache[0] is not self.env.figure:
+            cache = (self.env.figure, {})
+            setattr(self.env, 'highscore_panels', cache)
+        tasks = cache[1]
+        key = (server_name, flt.period, str(limit))
+        task = tasks.get(key)
+        if task is None:
+            task = asyncio.create_task(fetch_panel_rows(self.apool, self.bot, server_name, flt, limit))
+            tasks[key] = task
+        return await task
+
+    async def resolve_members(self, rows: list[dict]) -> dict[int, discord.Member]:
+        """The members behind the rows' ids, timed into the report's member figure.
+
+        The caches only: an id neither cache holds is left out of the result, never fetched over
+        REST, and the caller then labels that row with its stored name. The lookup is charged to
+        the report in ``finally``, so a failed one is still counted. A row without an id
+        (``'-1'``) is never looked up.
+        """
+        with report_member_lookup(self.env):
+            return await self.bot.get_members(
+                (r['discord_id'] for r in rows if r['discord_id'] != '-1'), fetch=False)
 
 
-class HighscorePlaytime(report.GraphElement):
+class HighscorePlaytime(HighscorePanelBase):
 
     async def render(self, interaction: discord.Interaction, server_name: str, limit: int,
                      flt: StatisticsFilter, bar_labels: bool | None = True):
-        predicate = flt.filter(self.env.bot)
-        if narrows_nothing(predicate):
-            # the view carries the aggregated playtime per player, slot, side and tail number
-            source = 'mv_statistics s JOIN players p ON p.ucid = s.player_ucid'
-            playtime = 'SUM(s.playtime)'
-        else:
-            source = 'players p, statistics s, missions m'
-            playtime = f'ROUND(SUM({_HOP_SECONDS}))'
-        _, where = _source(predicate, server_name)
-        sql = f"""
-            SELECT p.discord_id, COALESCE(p.name, 'Unknown') AS name, {playtime} AS playtime
-            FROM {source}
-            WHERE {' AND '.join(where)}
-            GROUP BY 1, 2 ORDER BY 3 DESC LIMIT {limit}
-        """
+        # the playtime aggregate is the ninth branch of the panel statement, in hours of the player
+        rows = panel_rows(await self.panel_rows(server_name, limit, flt), 'Playtime')
         if server_name:
             self.env.embed.description = utils.escape_string(server_name)
         self.env.embed.title = flt.format(self.env.bot) + self.env.embed.title
 
-        async with self.apool.connection() as conn:
-            async with conn.cursor(row_factory=dict_row) as cursor:
-                labels = []
-                values = []
-                await cursor.execute(sql, {"server_name": server_name})
-                rows = await cursor.fetchall()
-                members = await self.bot.get_members(r['discord_id'] for r in rows if r['discord_id'] != '-1')
-                for row in rows:
-                    member = members.get(int(row['discord_id']))
-                    name = member.display_name if member else row['name']
-                    labels.insert(0, _escape_matplotlib_label(name))
-                    values.insert(0, row['playtime'] / 3600)
+        labels = []
+        values = []
+        members = await self.resolve_members(rows)
+        for row in rows:
+            member = members.get(int(row['discord_id']))
+            name = member.display_name if member else row['name']
+            labels.insert(0, _escape_matplotlib_label(name))
+            values.insert(0, row['value'] / 3600)
 
         num_bars = len(labels)
         self.axes.set_title('Longest Playtimes', color='white', fontsize=16)
@@ -250,27 +371,7 @@ class HighscorePlaytime(report.GraphElement):
             )
 
 
-class HighscoreElement(report.GraphElement):
-
-    async def panel_rows(self, server_name: str, limit: int, flt: StatisticsFilter) -> list[dict]:
-        """The aggregates every panel of one render shares.
-
-        The graph renders its elements concurrently, so the first panel to arrive creates the
-        fetch and the others await that same task; a render issues one statement for all of them.
-        The share is scoped to the figure, which is created per render and closed at its end, so a
-        later render of the same report fetches again.
-        """
-        cache = getattr(self.env, 'highscore_panels', None)
-        if cache is None or cache[0] is not self.env.figure:
-            cache = (self.env.figure, {})
-            setattr(self.env, 'highscore_panels', cache)
-        tasks = cache[1]
-        key = (server_name, flt.period, str(limit))
-        task = tasks.get(key)
-        if task is None:
-            task = asyncio.create_task(fetch_panel_rows(self.apool, self.bot, server_name, flt))
-            tasks[key] = task
-        return await task
+class HighscoreElement(HighscorePanelBase):
 
     async def render(self, interaction: discord.Interaction, server_name: str, limit: int, kill_type: str,
                      flt: StatisticsFilter, bar_labels: bool | None = True):
@@ -288,11 +389,11 @@ class HighscoreElement(report.GraphElement):
             'Most Efficient Killers': 'kills / h',
             'Most Wasteful Pilots': 'airframes wasted / h'
         }
-        rows = rank(await self.panel_rows(server_name, limit, flt), kill_type, limit)
+        rows = panel_rows(await self.panel_rows(server_name, limit, flt), kill_type)
 
         labels = []
         values = []
-        members = await self.bot.get_members(r['discord_id'] for r in rows if r['discord_id'] != '-1')
+        members = await self.resolve_members(rows)
         for row in rows:
             member = members.get(int(row['discord_id']))
             name = member.display_name if member else row['name']

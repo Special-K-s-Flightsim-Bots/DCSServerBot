@@ -17,6 +17,7 @@ import weakref
 
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from core import utils
 from datetime import timedelta, datetime
 from discord import ButtonStyle, Interaction
@@ -24,7 +25,7 @@ from io import BytesIO
 from matplotlib.axes import Axes
 from matplotlib import pyplot as plt
 from psycopg.rows import dict_row
-from typing import Any, TYPE_CHECKING, cast
+from typing import Any, Iterator, TYPE_CHECKING, cast
 
 from .env import ReportEnv
 from .errors import UnknownGraphElement, ClassNotFound, TooManyElements, UnknownValue, NothingToPlot
@@ -111,10 +112,51 @@ def add_report_plot_ms(env: ReportEnv, milliseconds: float) -> None:
     setattr(env, 'plot_ms', report_plot_ms(env) + milliseconds)
 
 
+def report_members_ms(env: ReportEnv) -> float:
+    """Wall time the render of *env* has spent inside Discord member lookups, in milliseconds.
+
+    The graph renders its elements concurrently, so the lookups overlap: the figure is the union
+    of the windows the render was inside a lookup, never the sum of their durations. It is a part
+    of the data/query phase, never an addition to it.
+    """
+    spans = sorted(getattr(env, 'members_spans', None) or ())
+    total = 0.0
+    start = end = None
+    for begin, finish in spans:
+        if end is None or begin > end:
+            if end is not None:
+                total += end - start
+            start, end = begin, finish
+        else:
+            end = max(end, finish)
+    if end is not None:
+        total += end - start
+    return total * 1000
+
+
+def _member_spans(env: ReportEnv) -> list[tuple[float, float]]:
+    spans = getattr(env, 'members_spans', None)
+    if spans is None:
+        spans = []
+        setattr(env, 'members_spans', spans)
+    return spans
+
+
+@contextmanager
+def report_member_lookup(env: ReportEnv) -> Iterator[None]:
+    """Charge the wall time of one Discord member lookup to *env*, even when it raises."""
+    started = time.perf_counter()
+    try:
+        yield
+    finally:
+        _member_spans(env).append((started, time.perf_counter()))
+
+
 def reset_report_timing(env: ReportEnv) -> None:
-    """Forget the phase and the plot time of an earlier render of *env*."""
+    """Forget the phase, the plot time and the member windows of an earlier render of *env*."""
     set_report_phase(env, 'data')
     setattr(env, 'plot_ms', 0.0)
+    setattr(env, 'members_spans', [])
 
 
 def get_supported_fonts() -> set[str]:
@@ -378,11 +420,13 @@ class Graph(ReportElement):
             # Save with adjusted dimensions while maintaining aspect ratio
             self.env.filename = f'{uuid.uuid4()}.png'
             self.env.buffer = BytesIO()
+            # the figure's own facecolor, not the configured one: an element may repaint the figure
+            # after construction (a themed report), and the saved pad must match what it painted
             self.env.figure.savefig(
                 self.env.buffer,
                 format='png',
                 bbox_inches='tight',
-                facecolor=self.facecolor,
+                facecolor=self.env.figure.get_facecolor(),
                 dpi=self.dpi
             )
             self.env.buffer.seek(0)

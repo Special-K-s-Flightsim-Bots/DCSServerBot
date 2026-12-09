@@ -230,6 +230,15 @@ def fog_preset_options(presets: dict) -> list[discord.SelectOption]:
 
 class Mission(Plugin[MissionEventListener]):
 
+    #: The tables ``prune()`` deletes from: the missions themselves, plus the two tables whose
+    #: ``mission_id`` foreign key is ``ON DELETE CASCADE`` (``userstats.statistics`` and
+    #: ``missionstats.missionstats``). That one ``DELETE`` can therefore empty a multi-gigabyte table.
+    PRUNE_RELATIONS = (
+        "missions",
+        "statistics",
+        "missionstats",
+    )
+
     def __init__(self, bot: DCSServerBot, listener: Type[MissionEventListener] = None):
         super().__init__(bot, listener)
         self.lock = asyncio.Lock()
@@ -279,6 +288,7 @@ class Mission(Plugin[MissionEventListener]):
         await conn.execute(f"""
             DELETE FROM missions WHERE mission_end < (DATE(now() AT TIME ZONE 'utc') - %s::interval)
         """, (f'{days} days', ))
+        await self.analyze_relations(conn, *self.PRUNE_RELATIONS)
         self.log.debug('Mission pruned.')
 
     async def update_ucid(self, conn: psycopg.AsyncConnection, old_ucid: str, new_ucid: str) -> None:

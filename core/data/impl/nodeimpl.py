@@ -2442,6 +2442,13 @@ class NodeImpl(Node):
         if not await protocol.windows.take(resource_id, 'update', scope):
             self.log.info(f"- Another cluster is updating {resource_id} right now, standing by.")
             return UPDATE_STOOD_BY
+        # From here to the end, this process owns the resource's transition. Its own follower cycle must stay out of
+        # it: the window is live and unacknowledged while this node steps down, and its ack is still in place while it
+        # restores, so a poll running beside this method would step down and restore a second time — and audit it.
+        owned = getattr(self, '_window_owned', None)
+        if owned is None:
+            owned = self._window_owned = set()
+        owned.add(resource_id)
         try:
             await protocol.step_down(resource_id, scope, warn_times or [300, 120, 60])
             residue = await protocol.wait_for_clear(resource_id, WINDOW_WAIT)
@@ -2469,6 +2476,7 @@ class NodeImpl(Node):
                 await protocol.restore(resource_id)
             except Exception as ex:
                 self.log.warning(f"- Could not restore the servers on {resource_id} after the window: {ex}")
+            owned.discard(resource_id)
 
     @override
     async def dcs_update(self, *, branch: str | None = None, version: str | None = None,
@@ -2572,7 +2580,13 @@ class NodeImpl(Node):
         the others, and a node that shares two installations has to keep both straight.
         """
         actions: dict[str, str] = {}
+        # A resource this process is itself taking through a window is skipped: ``federated_update`` drives that
+        # step-down and restore, and a follow cycle running beside it would perform both a second time.
+        owned = getattr(self, '_window_owned', ())
         for resource_id, scope in self.resources.items():
+            if resource_id in owned:
+                actions[resource_id] = 'held'
+                continue
             try:
                 actions[resource_id] = await ResourceWindowProtocol(self).follow(resource_id, scope)
             except Exception as ex:

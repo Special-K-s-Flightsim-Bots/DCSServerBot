@@ -18,8 +18,8 @@ from discord.ui import View, Button, Select, Item
 from discord.utils import MISSING
 from typing import TYPE_CHECKING, Any, cast
 
-from .elements import (ReportElement, add_report_plot_ms, report_phase, report_plot_ms,
-                       reset_report_timing, set_report_phase)
+from .elements import (ReportElement, add_report_plot_ms, report_members_ms, report_phase,
+                       report_plot_ms, reset_report_timing, set_report_phase)
 from .env import ReportEnv
 from .errors import UnknownReportElement, ClassNotFound
 from .__utils import parse_input, parse_params
@@ -117,9 +117,13 @@ class Report:
         try:
             return await self._render_report(report_def, env, kwargs)
         finally:
-            # data/query is everything outside the plot, including a wait for another report's figure
+            # data/query is everything outside the plot, including a wait for another report's
+            # figure and every Discord member lookup an element performs. The member figure is a
+            # part of that total; the clamp only guards the rounding of the two printed values.
             total_ms = (time.perf_counter() - started) * 1000
-            self.log.info(f"{self.filename}: data/query {total_ms - report_plot_ms(env):.0f} ms, "
+            data_ms = total_ms - report_plot_ms(env)
+            members_ms = min(report_members_ms(env), data_ms)
+            self.log.info(f"{self.filename}: data/query {data_ms:.0f} ms (members {members_ms:.0f} ms), "
                           f"plot {report_plot_ms(env):.0f} ms, total {total_ms:.0f} ms")
 
     async def _render_report(self, report_def: dict, env: ReportEnv, kwargs: dict) -> ReportEnv:

@@ -12,6 +12,7 @@ from plugins.userstats.filter import StatisticsFilter, PeriodTransformer, Period
 
 from services.bot import DCSServerBot
 from services.firewall import FirewallService
+from services.firewall.service import AUTO_BLOCK_TTL_HOURS
 
 from core.utils.yaml_helper import new_yaml
 
@@ -401,6 +402,135 @@ class Firewall(Plugin):
 
         result = await self.service.resume_detection(scope.value)
         await interaction.followup.send(f"▶️ {result}", ephemeral=True)
+
+    # Baseline subgroup
+    ddos_baseline_group = Group(
+        name='baseline',
+        description='Manage learned DDoS baselines',
+        parent=ddos_group,
+    )
+
+    @ddos_group.command(name='blocked', description='List the automatic per-IP blocks, or lift one')
+    @utils.app_has_role('Admin')
+    @app_commands.describe(ip='IP to lift (omit to list the automatic blocks)')
+    async def ddos_blocked(
+            self,
+            interaction: discord.Interaction,
+            ip: str | None = None
+    ):
+        """List every IP the per-IP flood check blocked, with the age of the block."""
+        await interaction.response.defer(ephemeral=True)
+
+        if ip is None:
+            lines = await self._auto_blocked_report()
+            await interaction.followup.send("🔒 " + lines, ephemeral=True)
+            return
+
+        if not await utils.yn_question(interaction, f"Lift the automatic block on **{ip}**?"):
+            return
+
+        results = []
+        for node_name, node in self.bot.node.all_nodes.items():
+            if node is None:
+                continue
+            try:
+                result = await self.service.lift_auto_block(node, ip)
+                results.append(f"**{node_name}**: {result}")
+            except Exception as ex:
+                results.append(f"**{node_name}**: ❌ {ex}")
+        await interaction.followup.send("🔓 " + "\n".join(results), ephemeral=True)
+
+    async def _auto_blocked_report(self) -> str:
+        """
+        One line per node: the block register with the age of each block, then the
+        addresses the persistent rule holds without a register row.
+        """
+        sections: list[str] = []
+        for node_name, node in self.bot.node.all_nodes.items():
+            if node is None:
+                continue
+            try:
+                report = await self.service.auto_blocked(node)
+            except Exception as ex:
+                sections.append(f"**{node_name}**: ❌ {ex}")
+                continue
+            entries = report.get('rows') or []
+            unrecorded = report.get('unrecorded') or []
+            if not entries and not unrecorded and not report.get('error'):
+                continue
+            lines: list[str] = []
+            if report.get('error'):
+                lines.append(f"⚠️ {report['error']}")
+            lines.extend(
+                f"- `{blocked}` — auto-blocked {self._age_text(age)} ago, "
+                f"lifts after {AUTO_BLOCK_TTL_HOURS} h" for blocked, age in entries)
+            if unrecorded:
+                lines.append(
+                    f"- {len(unrecorded)} block(s) in the persistent rule have no register row "
+                    f"(manual or legacy) and never expire: {', '.join(f'`{ip}`' for ip in unrecorded)} "
+                    f"— lift with `/ddos blacklist remove`")
+            sections.append(f"**{node_name}**:\n" + '\n'.join(lines))
+        if not sections:
+            return (f"No IP is auto-blocked and no unrecorded block sits in the persistent rule. "
+                    f"An automatic block lifts itself after {AUTO_BLOCK_TTL_HOURS} h.")
+        return '\n'.join(sections)
+
+    @staticmethod
+    def _age_text(seconds: float) -> str:
+        """An age in the largest two units that keep it readable."""
+        minutes = int(seconds // 60)
+        if minutes < 60:
+            return f"{minutes} m"
+        hours, minutes = divmod(minutes, 60)
+        if hours < 24:
+            return f"{hours} h {minutes} m"
+        days, hours = divmod(hours, 24)
+        return f"{days} d {hours} h"
+
+    @ddos_baseline_group.command(name='reset', description='Clear a learned DDoS baseline')
+    @utils.app_has_role('DCS Admin')
+    @app_commands.describe(
+        scope='Which baseline to clear',
+        server='Server whose baselines to clear (scope: server)',
+    )
+    @app_commands.choices(scope=[
+        app_commands.Choice(name='Everything (all port series + node bandwidth)', value='all'),
+        app_commands.Choice(name='One server (its port series)', value='server'),
+        app_commands.Choice(name='Node-wide bandwidth', value='node'),
+    ])
+    async def ddos_baseline_reset(
+            self,
+            interaction: discord.Interaction,
+            scope: app_commands.Choice[str],
+            server: app_commands.Transform[Server, utils.ServerTransformer] | None = None
+    ):
+        """Clear a learned baseline so its level is learned from live traffic again."""
+        server_name = server.name if server else None
+        if scope.value == 'server' and server_name is None:
+            await interaction.response.send_message(
+                'The `server` scope needs a server to clear.', ephemeral=True)
+            return
+
+        if scope.value == 'server':
+            target = f"the baselines of **{server_name}** (all its port series)"
+        elif scope.value == 'node':
+            target = f"the node-wide bandwidth baseline of **{self.node.name}**"
+        else:
+            target = "every DDoS baseline on this node (all port series + node bandwidth)"
+        if not await utils.yn_question(interaction, f"Clear {target}?"):
+            return
+
+        results = []
+        for node_name, node in self.bot.node.all_nodes.items():
+            if node is None:
+                continue
+            try:
+                result = await self.service.reset_baseline(node, scope.value, server_name)
+                results.append(f"**{node_name}**: {result}")
+            except Exception as ex:
+                results.append(f"**{node_name}**: ❌ {ex}")
+
+        await interaction.followup.send("♻️ " + "\n".join(results), ephemeral=True)
 
     @tasks.loop(hours=12.0)
     async def cleanup(self):
