@@ -2285,6 +2285,8 @@ class RestAPI(Plugin):
         def filter_servers(servers: list[Server]):
             config = self.get_endpoint_config('servers')
             for s in servers:
+                if getattr(s, 'hidden', False):
+                    continue
                 dirty = False
                 for f in config.get('filter', []):
                     if re.match(f, s.name):

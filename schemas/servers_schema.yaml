@@ -337,6 +337,13 @@ mapping:
         desc: Show the server password on the public site. Applies to the public site only; the
           Discord status embed keeps its own setting (show_passwords).
         example: "false"
+      hidden:
+        type: bool
+        nullable: false
+        desc: Keep this server out of every public listing — the public site (fleet, leaderboard,
+          players, radar, replays), the REST /servers list and the DCS / SRS update announcements.
+          The console and the Discord commands still manage it.
+        example: "false"
       show_atis:
         type: bool
         nullable: false

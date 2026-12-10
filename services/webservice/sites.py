@@ -176,6 +176,7 @@ __all__ = [
     "asset_path",
     "avatar_path",
     "first_segment",
+    "hidden_of",
     "install_sites",
     "known_managed_by",
     "live_catalog",
@@ -522,16 +523,27 @@ class Site:
         """The URL prefix the site is served under: ``""`` for the root site, ``"/<slug>"`` else."""
         return f"/{self.slug}" if self.slug else ""
 
-    def members(self, servers) -> frozenset[str]:
+    def members(self, servers, *, include_hidden: bool = False) -> frozenset[str]:
         """The names of *servers* that belong to this site.
 
         *servers* is a server registry (``ServiceBus.servers``) or any mapping/sequence of server
         objects. The root site takes every server that declares no ``managed_by``; a group site
         takes every server that names its token — so a server naming two tokens is in both of those
         sites and in no other.
+
+        A hidden server (``hidden: true``) is a member of NO site. That is the ONE place the public
+        scope drops it: every site-scoped read resolves its server set here, so the fleet list, the
+        per-server page, the overview, leaderboard, players, radar and replays all follow.
+
+        ``include_hidden=True`` answers the ``managed_by`` rule alone: the server set the CONSOLE
+        manages, which still carries a hidden server because the flag hides it from the public
+        listings only. The default is the public scope; a page that renders for visitors never
+        passes it.
         """
         names: set[str] = set()
         for name, server in _registry_pairs(servers):
+            if not include_hidden and hidden_of(server):
+                continue
             tokens = managed_by_of(server)
             if self.group_role is None:
                 if tokens:
@@ -645,6 +657,19 @@ def managed_by_of(server) -> tuple[str, ...]:
     if locals_ is None or not callable(getattr(locals_, "get", None)):
         return ()
     return managed_by_values(locals_.get("managed_by"))
+
+
+def hidden_of(server) -> bool:
+    """Whether a server declares ``hidden: true``, read tolerantly and coerced.
+
+    Duck-typed on purpose, like :func:`managed_by_of`: a live ``ServerImpl``, a test double and a bare
+    name (the registry is sometimes handed over as a plain sequence) all answer, and a server that
+    declares nothing is not hidden.
+    """
+    locals_ = getattr(server, "locals", None)
+    if locals_ is None or not callable(getattr(locals_, "get", None)):
+        return False
+    return bool(locals_.get("hidden", False))
 
 
 def _registry_pairs(servers) -> list[tuple[str, Any]]:

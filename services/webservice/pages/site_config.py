@@ -953,12 +953,13 @@ def _site_server_pairs(request: Request, site: "sites.Site") -> list[tuple[str, 
     """The ``(name, server)`` pairs of THIS site's servers, resolved the way the site resolves them.
 
     ``site.members`` is the ONE membership rule (``managed_by``; the root site takes the untagged
-    servers), so the block draws exactly the servers the public pages draw. The registry is the
-    request's SCOPED source — the same one every page reads — so a row can never name a server the
-    viewer cannot see.
+    servers), read here with ``include_hidden=True``: this is the CONSOLE's card, so a hidden server
+    keeps its row — the flag hides it from the public listings, not from the operator who manages
+    it. The registry is the request's SCOPED source — the same one every page reads — so a row can
+    never name a server the viewer cannot see.
     """
     registry = getattr(dashboard_page.request_source(request), "servers", ()) or ()
-    names = site.members(registry)
+    names = site.members(registry, include_hidden=True)
     return [(name, server) for name, server in sites._registry_pairs(registry)
             if name in names]
 
@@ -980,7 +981,8 @@ def _password_rows(request: Request, site: "sites.Site", catalog: "sites.SiteCat
         locals_ = locals_ if isinstance(locals_, dict) else {}
         state = readmodels.status_view(getattr(server, "status", None))
         other = next((candidate for candidate in catalog.sites
-                      if candidate.key != site.key and name in candidate.members(registry)), None)
+                      if candidate.key != site.key
+                      and name in candidate.members(registry, include_hidden=True)), None)
         rows.append({
             "name": name,
             "status": state.word,

@@ -222,6 +222,15 @@ class Server(DataObject, ABC):
     def coalitions(self) -> bool:
         return self.locals.get('coalitions') is not None
 
+    @property
+    def hidden(self) -> bool:
+        """Whether this server stays out of every PUBLIC listing (``hidden: true``, default ``false``).
+
+        Management is unaffected: the console, the Discord commands and the server's own embeds read
+        the server regardless. Set in the merged ``servers.yaml`` block, so ``DEFAULT`` inherits it.
+        """
+        return bool(self.locals.get('hidden', False))
+
     @abstractmethod
     async def get_missions_dir(self) -> str:
         raise NotImplementedError()

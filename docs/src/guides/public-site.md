@@ -342,6 +342,30 @@ Two consequences worth knowing before a report looks like a defect:
 - A `managed_by` written as a scalar (`managed_by: 5th Guards`) is read as a one-element list, with
   one warning naming the server. Write it as a list.
 
+### A hidden server
+
+`servers.yaml` also decides which servers the public listings leave out. A server block may carry
+`hidden: true`:
+
+```yaml
+# config/servers.yaml
+Secret Ops:
+  port: 10308
+  hidden: true
+```
+
+A hidden server belongs to no site, so it is absent from every page a site serves — the fleet list
+and the one-server page, the overview, the leaderboard, the players page, the radar map and the
+replays library. Two listings outside the site follow the same rule: the REST API's `GET /servers`
+and the DCS and DCS-SRS update announcements name visible servers only.
+
+Management is unaffected. The console (the fleet, the dashboard, the server page and the Site
+settings card) and the Discord commands and their server pickers still read the server, and its own
+status embed is unchanged.
+
+The key is inherited from `DEFAULT` and defaults to `false`, so an installation that never sets it
+lists every server as before.
+
 ### A site with no servers
 
 A site whose server set is empty is **not** refused. It is served normally: the membership is read

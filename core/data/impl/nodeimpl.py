@@ -2521,7 +2521,8 @@ class NodeImpl(Node):
                                             "icons_4.png.f3290f2c17710d5ab3d0ec5f1bf99064.png")
                     embed.add_field(name=_('Server'),
                                     value='\n'.join([
-                                        f'- {x.display_name}' for x in bus.servers.values() if not x.is_remote
+                                        f'- {x.display_name}' for x in bus.servers.values()
+                                        if not x.is_remote and not x.hidden
                                     ]), inline=False)
                     embed.set_footer(
                         text=config.get('footer', 'Please make sure you update your DCS client to join!'))
