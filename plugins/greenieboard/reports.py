@@ -158,7 +158,8 @@ class HighscoreTraps(report.GraphElement):
                 values = []
                 await cursor.execute(sql, {"server_name": server_name})
                 rows = await cursor.fetchall()
-                members = await self.bot.get_members(r['discord_id'] for r in rows if r['discord_id'] != '-1')
+                members = await self.bot.get_members(
+                    (r['discord_id'] for r in rows if r['discord_id'] != '-1'), fetch=False)
                 for row in rows:
                     member = members.get(int(row['discord_id']))
                     name = member.display_name if member else row['name']
@@ -192,26 +193,62 @@ class GreenieBoard(GraphElement):
         super().__init__(env, rows, cols, row, col, colspan, rowspan)
         self.plugin: Plugin = cast(Plugin, env.bot.cogs.get('GreenieBoard'))
 
-    def add_legend(self, config: dict, start_y, card_size=0.4, font_size=14, num_landings=30, text_color='white'):
+    def add_legend(self, config: dict, start_y, card_size=0.4, font_size=14, num_landings=30,
+                   text_color='white'):
+        """Draw the grade legend under the board, in column blocks of ``num_columns`` entries.
+
+        A column advances by the width of the widest text it holds, measured on the drawn artists,
+        plus the card and the padding the text sits behind. Text is set in points while positions
+        are data units, so the advance is scaled by the axes' own data-per-inch measure. A legend
+        wider than the axes widens the figure: its columns always fit inside the axes limits.
+        """
         grades = GRADES | config.get('grades', {})
         num_columns = 5 if num_landings < 20 else 3
         padding = 0.2
         x_start = 0
-        y_position = start_y
-        max_text_length = 0
-        offset = 0
-        keys = list(grades.keys())
+        entries = []
+        for key in grades:
+            if key == '_n':
+                entries.append((key, grades[key]['legend']))
+            else:
+                entries.append((key, f"{grades[key]['legend']} ({grades[key]['rating']:.1f}) - "
+                                     f"{grades[key]['grade']}"))
+        blocks = (len(entries) + num_columns - 1) // num_columns
 
-        for i, key in enumerate(keys):
-            row = i % num_columns
-            col = i // num_columns
+        figure = self.axes.figure
+        renderer = figure.canvas.get_renderer()
+        dpi = figure.dpi
 
-            if row == 0:
-                offset += max_text_length
-                max_text_length = 0
+        # the texts are drawn first: the width a column has to clear is the width of its glyphs
+        texts = []
+        for i, (key, text) in enumerate(entries):
+            texts.append(self.axes.text(x_start, start_y - (i % num_columns) * (card_size + padding),
+                                        text, va='center', ha='left', fontsize=font_size,
+                                        color=text_color))
+        block_width = [0.0] * blocks
+        for i, artist in enumerate(texts):
+            block = i // num_columns
+            block_width[block] = max(block_width[block],
+                                     artist.get_window_extent(renderer).width / dpi)
+        block_width = [width + card_size + padding for width in block_width]
 
-            x_pos = x_start + col * (card_size + padding) + offset
-            y_pos = y_position - row * (card_size + padding)
+        width_inches, height_inches = figure.get_size_inches()
+        if width_inches < sum(block_width) + 1.0:
+            width_inches = sum(block_width) + 1.0
+            figure.set_size_inches(width_inches, height_inches)
+
+        x_limits = self.axes.get_xlim()
+        scale = (x_limits[1] - x_limits[0]) / (self.axes.get_position().width * width_inches)
+        offsets = []
+        offset = x_start
+        for block in range(blocks):
+            offsets.append(offset)
+            offset += block_width[block] * scale
+
+        for i, (key, text) in enumerate(entries):
+            x_pos = offsets[i // num_columns]
+            y_pos = start_y - (i % num_columns) * (card_size + padding)
+            texts[i].set_position((x_pos + card_size + padding, y_pos))
 
             # Draw the unicorn image if needed
             if key == '_n':
@@ -229,20 +266,6 @@ class GreenieBoard(GraphElement):
                                       lw=0, zorder=5)
                 self.axes.add_patch(rect)
 
-            # Calculate the required space for the text
-            if key == '_n':
-                text = f"{grades[key]['legend']}"
-            else:
-                text = f"{grades[key]['legend']} ({grades[key]['rating']:.1f}) - {grades[key]['grade']}"
-
-            text_length = len(text) * (font_size * 0.01)
-
-            if text_length > max_text_length:
-                max_text_length = text_length
-
-            # Add text for legend dynamically adjusted
-            self.axes.text(x_pos + card_size + padding, y_pos, text, va='center', ha='left', fontsize=font_size,
-                           color=text_color)
 
     async def render(self, server_name: str, num_rows: int, num_landings: int, squadron: dict | None = None,
                      theme: str = 'dark', landings_rtl=True):
@@ -379,6 +402,10 @@ class GreenieBoard(GraphElement):
             fig_width += 14
 
         self.env.figure.set_size_inches(fig_width, fig_height)
+        # The axes spans the figure width: the report crops the canvas to the axes box, so a figure
+        # narrower than its axes would be rescaled on save and the drawn text widths would no
+        # longer be the widths of the image.
+        self.axes.figure.subplots_adjust(left=0, right=1, bottom=0, top=1)
 
         rounding_radius = 0.1  # Radius for rounded corners
 
@@ -471,9 +498,44 @@ class GreenieBoard(GraphElement):
                     self.axes.plot([x_right, x_right - rounding_radius], [y_bottom + rounding_radius, y_bottom],
                                    color='grey', lw=1.5)
 
-                legend_start_y = -row_height * num_rows - 1.5
-                self.add_legend(config=config, start_y=legend_start_y, num_landings=num_landings, text_color=text_color)
-                self.axes.set_xlim(-0.5, fig_width - 0.5)
-                self.axes.set_ylim(-fig_height + 1, 0.5)
-                self.axes.axis('off')
-                self.env.figure.patch.set_facecolor(bg_color)
+        legend_start_y = -row_height * num_rows - 1.5
+        # the legend is laid out in data units against the x span the board occupies
+        self._bound_x()
+        self.add_legend(config=config, start_y=legend_start_y, num_landings=num_landings,
+                        text_color=text_color)
+        self.axes.axis('off')
+        self._bound_axes()
+        self.env.figure.patch.set_facecolor(bg_color)
+
+    def _bound_x(self, margin: float = 0.25) -> None:
+        """Set the x limits to the drawn region, with a margin.
+
+        The horizontal extremes of the board are its rectangles and lines, so one measurement
+        gives the span the full bounding loop would settle on.
+        """
+        x0, _, x1, _ = self._drawn_extent()
+        self.axes.set_xlim(x0 - margin, x1 + margin)
+
+    def _drawn_extent(self) -> tuple[float, float, float, float]:
+        """The data region every artist of the axes occupies."""
+        renderer = self.env.figure.canvas.get_renderer()
+        to_data = self.axes.transData.inverted()
+        boxes = [bbox for bbox in (artist.get_window_extent(renderer) for artist in
+                                   [*self.axes.texts, *self.axes.patches, *self.axes.lines,
+                                    *self.axes.artists])
+                 if bbox.width or bbox.height]
+        (x0, y0), (x1, y1) = to_data.transform([[min(b.x0 for b in boxes), min(b.y0 for b in boxes)],
+                                                [max(b.x1 for b in boxes), max(b.y1 for b in boxes)]])
+        return x0, y0, x1, y1
+
+    def _bound_axes(self, margin: float = 0.25) -> None:
+        """Set the axes limits to the drawn region, with a margin.
+
+        Text and images keep their point size, so they cover more data units once the limits
+        widen: the extent is measured again until the limits stop moving.
+        """
+        for _ in range(6):
+            x0, y0, x1, y1 = self._drawn_extent()
+            limits = (x0 - margin, y0 - margin, x1 + margin, y1 + margin)
+            self.axes.set_xlim(limits[0], limits[2])
+            self.axes.set_ylim(limits[1], limits[3])
