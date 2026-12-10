@@ -127,9 +127,14 @@ handled by itself.
 
    ```
    bot.example.com {
+       encode gzip
        reverse_proxy 127.0.0.1:9876
    }
    ```
+
+   Caddy does not compress responses by default — `encode gzip` above switches it on (the bot itself
+   sends them uncompressed). Static assets carry a version in their URL (`?v=…`), so Caddy can cache
+   them safely.
 
 4. **Point the bot at the proxy.** Three values change in `config/services/webservice.yaml`:
 

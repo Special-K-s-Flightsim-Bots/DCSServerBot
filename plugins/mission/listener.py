@@ -941,10 +941,12 @@ class MissionEventListener(EventListener["Mission"]):
         player.active = False
         server.afk.pop(player.ucid, None)
         self.log.debug(f"AFK: Player {player.name} stopped, timer cleared.")
-        await server.send_to_dcs({
-            "command": "deleteMenu",
-            "groupID": player.group_id
-        })
+        # group_id is "" after a coalition change and may be None for a spectator slot
+        if isinstance(player.group_id, int) and player.group_id > 0:
+            await server.send_to_dcs({
+                "command": "deleteMenu",
+                "groupID": player.group_id
+            })
         # if the last player left, the server is considered idle
         if not server.is_populated():
             server.idle_since = datetime.now(tz=timezone.utc)

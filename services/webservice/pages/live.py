@@ -27,6 +27,18 @@ response, which closes the generator) leaves nothing behind. Past the configured
 still receives its snapshot and the stream then closes cleanly, rather than queueing behind a slot
 it will never get.
 
+ONE RENDER PASS PER TICK, NOT PER CLIENT. A connection re-renders every ``refresh_seconds``, and
+the markup of a tick is the same for every connection rendering the same view — so the pass itself
+is shared (:class:`SharedFragments`, keyed by :func:`render_key`) and the number of passes follows
+the number of TICKS and distinct views, never the number of connections. The hash comparison below
+still runs per connection: it decides the wire, and it is over markup that is already rendered.
+
+THE ONE PER-SESSION BYTE of the markup is the CSRF token in a row control's hidden field. A shared
+pass carries the token of the connection that triggered it and every other connection substitutes
+its own (:func:`shared_render_for`), so the HTML a connection receives is byte for byte the HTML a
+pass of its own would have produced. The one-shot notice of a write is per session for the same
+reason and is likewise rendered per connection, only when there is one to show.
+
 The paths are CONSTANTS under ``/api/…`` on purpose: the whole ``/api`` area is what the
 one-status-two-faces predicate treats as machine-facing, so an EventSource is answered with a
 status and a JSON body and NEVER with a redirect to the login page — which an EventSource cannot
@@ -48,7 +60,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from .. import mount, i18n, permissions, readmodels
+from .. import mount, i18n, permissions, readmodels, session
 from . import dashboard as dashboard_page
 
 __all__ = [
@@ -57,8 +69,10 @@ __all__ = [
     "LOG_TEMPLATE", "STATE_TEMPLATE", "PILLS_TEMPLATE", "NOTICE_TEMPLATE", "LOAD_TEMPLATE",
     "SNAPSHOT_EVENT", "LOG_EVENT", "STATE_EVENT", "HEARTBEAT_FRAME",
     "DEFAULT_REFRESH_SECONDS", "DEFAULT_STREAM_CLIENTS", "HEARTBEAT_SECONDS",
-    "LiveConfig", "LiveRegistry", "live_config", "dashboard_config", "get_registry",
-    "page_context", "render_for", "fragments", "stream_frames", "event_stream",
+    "LiveConfig", "LiveRegistry", "SharedFragments", "live_config", "dashboard_config",
+    "get_registry", "get_shared",
+    "page_context", "render_for", "shared_render_for", "render_key", "fragments",
+    "stream_frames", "event_stream",
     "log_allowed", "refuse_log_request", "write_notice",
     "capabilities", "add_routes",
 ]
@@ -219,6 +233,103 @@ def get_registry(app, config: LiveConfig) -> LiveRegistry:
         registry = LiveRegistry(config.stream_clients)
         app.state.webui_live_registry = registry
     return registry
+
+
+# --------------------------------------------------------------------- the shared render passes
+
+#: how many distinct views' passes one process holds at most: a burst of distinct views inside one
+#: interval cannot grow the footprint past this, whatever the query strings were
+MAX_SHARED_PASSES = 256
+
+
+@dataclass(frozen=True, slots=True)
+class _Pass:
+    """One tick's fragments for one view, and the CSRF token they were rendered with."""
+    frames: dict[str, str]
+    token: str
+    at: float
+
+
+class SharedFragments:
+    """The fragments of ONE view, rendered at most once per refresh interval and shared.
+
+    A view is everything the markup is shaped by and NOT the connection: :func:`render_key`. A
+    connection asks for its view's pass every tick; while the pass a previous connection produced is
+    younger than the refresh interval it is handed back as is, so N connections of one view cost ONE
+    Jinja pass per tick instead of N. The interval IS the tick — a client polls at exactly this
+    distance — so a connection never sees a pass older than one tick, and the number of passes
+    follows time, not load.
+
+    THE IN-FLIGHT RACE: two connections asking at the same moment for a stale view must render once,
+    so the render runs under a per-view lock with the pass re-checked inside it. The cached pass is
+    what makes the second waiter cheap, never a queue.
+
+    ``seconds`` is the window (the configured refresh interval) and ``monotonic`` is injectable, so a
+    test drives ticks without a wall clock.
+    """
+
+    def __init__(self, seconds: float, *, monotonic=time.monotonic):
+        self.seconds = max(0.0, float(seconds))
+        self._monotonic = monotonic
+        self._passes: dict[object, _Pass] = {}
+        self._locks: dict[object, asyncio.Lock] = {}
+
+    @property
+    def views(self) -> int:
+        """How many views' passes are held right now — the cache's own footprint."""
+        return len(self._passes)
+
+    async def frames(self, key, render) -> tuple[dict[str, str], str]:
+        """``(fragments, csrf token)`` for view *key*, rendering through *render* only when stale.
+
+        ``render`` answers ``(frames, token)`` — sync (a harness) or async (a real read-bearing
+        render); it is the ONE pass for this tick, whoever runs it.
+
+        The mapping handed back is the SAME object every caller of this view gets: a caller that
+        must change a target copies it first (``dict(frames)``) and never writes into it.
+        """
+        current = self._passes.get(key)
+        if current is not None and self._monotonic() - current.at < self.seconds:
+            return current.frames, current.token
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            current = self._passes.get(key)
+            if current is not None and self._monotonic() - current.at < self.seconds:
+                return current.frames, current.token
+            frames, token = await _render_once(render)
+            now = self._monotonic()
+            self._passes[key] = _Pass(frames, token, now)
+            self._prune(now)
+            return frames, token
+
+    def _prune(self, now: float) -> None:
+        """Drop the passes a later tick would re-render anyway, then the oldest past the ceiling.
+
+        A pass older than the window is never served again — whoever asks for it renders — so
+        keeping it only grows the footprint. The count ceiling bounds a burst of distinct views
+        inside one window; the oldest go first.
+
+        Evicting a view's lock is harmless: a waiter still inside the evicted lock keeps running,
+        so a third connection can ``setdefault`` a fresh lock for the same view and render beside
+        it — two passes where one was needed, the last writer winning, and the next tick replaces
+        both.
+        """
+        for key in [key for key, current in self._passes.items()
+                    if now - current.at >= self.seconds]:
+            self._passes.pop(key, None)
+            self._locks.pop(key, None)
+        for key in list(self._passes)[:-MAX_SHARED_PASSES]:
+            self._passes.pop(key, None)
+            self._locks.pop(key, None)
+
+
+def get_shared(app, config: LiveConfig) -> SharedFragments:
+    """The application's shared passes, created on first use with its configured refresh interval."""
+    shared = getattr(getattr(app, "state", None), "webui_live_shared", None)
+    if shared is None:
+        shared = SharedFragments(config.refresh_seconds)
+        app.state.webui_live_shared = shared
+    return shared
 
 
 # ------------------------------------------------------------------------------- the fragments
@@ -442,24 +553,118 @@ def render_for(request: Request) -> Callable:
 
     THE ONE-SHOT NOTICE of a write is popped per tick as well (:func:`write_notice`), so a write whose
     outcome is stored after the connection opened is still delivered — by the polling fallback on the
-    next poll, and on the snapshot for any outcome already stored when the connection opened (card
-    A strip control hands the page over to a fresh render, so its outcome is written a moment
-    after the page the person is looking at has already rendered).
+    next poll, and on the snapshot for any outcome already stored when the connection opened (a strip
+    control hands the page over to a fresh render, so its outcome is written a moment after the page
+    the person is looking at has already rendered).
+
+    THIS renders on every call, which is what a caller driving ticks itself wants; the stream takes
+    :func:`shared_render_for` instead, so the pass is shared between the connections of one view.
     """
     environment = _environment(request)
 
     async def render() -> dict[str, str]:
-        state, allowed = _viewer(request)
-        view = dashboard_page.view_state_for(request, state)
-        console = dashboard_page.console_context(state, request, view, log_allowed=allowed)
-        # the load chart is read ONLY while its tab is in force, and the read itself is cached for
-        # a minute — so an idle frame renders the identical fragment and the hash comparison sends
-        # nothing. That is where the 60 s tick lives for the streamed page.
-        load = (await dashboard_page.load_context(request, state)
-                if console["tab"] == dashboard_page.LOAD_TAB else None)
-        return fragments(environment, state, view, console,
-                         row_controls=dashboard_page.row_controls_for(request, console["tab"]),
-                         include_log=allowed, notice=write_notice(request), load=load)
+        targets = await _tick_fragments(request, environment)
+        notice = write_notice(request)
+        if notice:
+            targets[NOTICE_TARGET] = environment.get_template(NOTICE_TEMPLATE).render(notice=notice)
+        return targets
+
+    return render
+
+
+async def _tick_fragments(request: Request, environment) -> dict[str, str]:
+    """ONE pass of this connection's view: state, pills, log, load and the row controls.
+
+    The ONE render path of a live tick, shared by :func:`render_for` and :func:`shared_render_for`,
+    so the two cannot drift. The ONE-SHOT NOTICE is NOT part of it: it is per session, so the
+    caller appends it (:func:`write_notice`) — which also keeps the pass shareable across sessions.
+
+    The load chart is read ONLY while its tab is in force, and the read itself is cached for a
+    minute — so an idle frame renders the identical fragment and the hash comparison sends nothing.
+    That is where the 60 s tick lives for the streamed page.
+    """
+    state, allowed = _viewer(request)
+    view = dashboard_page.view_state_for(request, state)
+    console = dashboard_page.console_context(state, request, view, log_allowed=allowed)
+    load = (await dashboard_page.load_context(request, state)
+            if console["tab"] == dashboard_page.LOAD_TAB else None)
+    return fragments(environment, state, view, console,
+                     row_controls=dashboard_page.row_controls_for(request, console["tab"]),
+                     include_log=allowed, notice=None, load=load)
+
+
+def render_key(request: Request) -> tuple:
+    """The identity of ONE rendered view — the connections that may share a pass share this.
+
+    Everything :func:`fragments` is shaped by, and NOTHING about the connection: the identity facts
+    that decide the scope, the admit set, the tabs, the row controls and whether the log is on the
+    wire (roles, manager, the resolved scope), the language the partials render in, the level in
+    force and the request's own query (``tab``/``sort``/``dir``/``q``/``log`` and the Load tab's
+    scale/scope/graph, all validated where they are used).
+
+    The session's CSRF token is deliberately ABSENT: it is the one per-session byte of the markup,
+    and a pass is personalised with the connection's own token on the way out
+    (:func:`shared_render_for`). Two sessions with the same roles and URL therefore share one pass,
+    and each still receives its own token.
+
+    The query rides whole rather than as its resolved pairs, so a parameter this module does not
+    interpret today cannot silently join a pass it was never rendered for: a connection whose query
+    differs gets a pass of its own.
+    """
+    roles = permissions.role_names_for(request)
+    scope = permissions.scope_for(request)
+    return (
+        tuple(sorted(str(name) for name in roles)),
+        bool(permissions.manages_console(request)),
+        bool(scope.resolved), bool(scope.unrestricted), bool(scope.declared),
+        bool(scope.cluster_default), tuple(sorted(str(token) for token in scope.tokens)),
+        i18n.resolve_language(request),
+        dashboard_page.log_level(request),
+        request.url.query,
+    )
+
+
+def shared_render_for(request: Request) -> Callable:
+    """The fragment renderer for ONE connection, drawing on the tick's SHARED pass.
+
+    The same contract as :func:`render_for` — an async callable answering the fragments of this
+    connection's view — but the pass comes from the application's :class:`SharedFragments`, so the
+    connections of one view share ONE Jinja render per tick instead of each producing its own. That
+    is the whole point: the markup of a tick does not depend on how many browsers are watching.
+
+    THE PASS IS PERSONALISED ON THE WAY OUT, in the two places the markup can differ per session:
+
+    * the CSRF token a row control carries. The pass was rendered with the token of whichever
+      connection triggered it; this connection replaces it with its own, in the state panel — the
+      only target a control is rendered into. The result is byte for byte the HTML a pass of its
+      own would have produced, and the token that reaches a session is always that session's. A
+      pass that carries NO token (the stored value was not one) is handed back unsubstituted: a
+      substitution on an empty needle would splice the token into every gap of the fragment.
+    * the ONE-SHOT NOTICE of a write, rendered here and only when there is one to show — a pending
+      write is the caller's own, and a shared pass must never carry another session's outcome.
+
+    Both are cheap next to the pass they save: a string replace over one fragment, and a render of
+    one partial that is almost never there.
+    """
+    environment = _environment(request)
+    shared = get_shared(request.app, dashboard_config(request.app))
+
+    async def build() -> tuple[dict[str, str], str]:
+        return await _tick_fragments(request, environment), session.get_csrf_token(request)
+
+    async def render() -> dict[str, str]:
+        # the key is resolved on EVERY tick, not once per connection: the roles and the scope are
+        # what it is made of, and a revoked identity must stop sharing a pass with the identity it
+        # lost the right to be (its own render would be the denied one).
+        frames, rendered_token = await shared.frames(render_key(request), build)
+        targets = dict(frames)
+        own_token = session.get_csrf_token(request)
+        if rendered_token and own_token != rendered_token and STATE_TARGET in targets:
+            targets[STATE_TARGET] = targets[STATE_TARGET].replace(rendered_token, own_token)
+        notice = write_notice(request)
+        if notice:
+            targets[NOTICE_TARGET] = environment.get_template(NOTICE_TEMPLATE).render(notice=notice)
+        return targets
 
     return render
 
@@ -474,19 +679,22 @@ def event_stream(request: Request):
     A LONG-LIVED STREAM OUTLIVES THE SESSION COOKIE, on purpose and acceptably (review finding, kept
     as documented behaviour, not a bug to rediscover): the session is decoded ONCE, when the request
     starts, so the cookie's ``max_age`` is never re-checked while this generator ticks. What IS
-    re-resolved on every tick is the identity's ROLES (``render_for`` → ``_viewer``), so a session
-    whose roles are revoked loses its data at the next tick — the revocation that matters is not
-    delayed. What is delayed is only the cookie's own expiry, and it is bounded from the other side:
-    the stream caps (``dashboard_config``), the heartbeat and the disconnect handling below close the
-    connection, and the client reconnects through the normal gate, which refuses the expired cookie.
-    Re-validating the cookie per tick would need the raw request cookie and a second session decode
-    per tick — cost for a window the caps already bound.
+    re-resolved on every tick is the identity's ROLES (``shared_render_for`` → ``_viewer``), so a
+    session whose roles are revoked loses its data at the next tick — the revocation that matters is
+    not delayed. What is delayed is only the cookie's own expiry, and it is bounded from the other
+    side: the stream caps (``dashboard_config``), the heartbeat and the disconnect handling below
+    close the connection, and the client reconnects through the normal gate, which refuses the
+    expired cookie. Re-validating the cookie per tick would need the raw request cookie and a second
+    session decode per tick — cost for a window the caps already bound.
+
+    The renderer is :func:`shared_render_for`, not :func:`render_for`: a tick's markup is the same
+    for every connection of a view, so one pass per tick serves them all.
     """
     refuse_log_request(request)
     config = dashboard_config(request.app)
     registry = get_registry(request.app, config)
     return stream_frames(
-        render=render_for(request),
+        render=shared_render_for(request),
         config=config, registry=registry)
 
 

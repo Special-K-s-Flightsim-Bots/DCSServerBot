@@ -239,7 +239,15 @@ def markup(config_dir, bus, path: str = "/", **root) -> str:
 
 
 def fresh(bus) -> None:
-    """Forget the statements of the previous render: a test may render the page several times."""
+    """Forget the statements of the previous render: a test may render the page several times.
+
+    The reads answer from :data:`services.webservice.site_reads.OVERVIEW_TTLS`' caches, so the
+    cached answers are dropped with the recorded statements: what is asserted next is the reads
+    THIS render runs, not the ones an earlier render already paid for.
+    """
+    from services.webservice import site_reads
+
+    site_reads.forget_overview_reads()
     bus.apool.calls.clear()
 
 

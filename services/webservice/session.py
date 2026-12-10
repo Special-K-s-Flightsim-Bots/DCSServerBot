@@ -288,11 +288,16 @@ def get_csrf_token(request: Request) -> str:
     with the reason its predecessor is invalidated.
     """
     tokens = request.session.get(_SESSION_KEY)
-    if not isinstance(tokens, list) or not tokens:
+    usable = ([token for token in tokens if isinstance(token, str) and token]
+              if isinstance(tokens, list) else [])
+    if not usable:
+        # a stored list with no usable entry (empty, an empty string, a non-str) holds no token,
+        # so it is treated as absent and minted over: an empty string would be rendered into every
+        # control, and a non-str would reach the string comparison of the guard below
         tokens = [secrets.token_urlsafe(32)]
         request.session[_SESSION_KEY] = tokens
         return tokens[0]
-    return tokens[-1]
+    return usable[-1]
 
 
 def _session_tokens(request: Request) -> list[str]:

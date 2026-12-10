@@ -622,6 +622,25 @@ def clean_progress_cache():
 
 
 @pytest.fixture(autouse=True)
+def clean_overview_cache():
+    """``site_reads``' overview reads cache their answers for ``OVERVIEW_TTLS``' windows.
+
+    The entries are process state with a window like the caches above: two tests rendering the same
+    site on differently-seeded pools would otherwise be at the mercy of when a pool's ``id`` is
+    handed out again. Cleared around every test; the module may not be imported.
+    """
+    module = sys.modules.get("services.webservice.site_reads")
+    if module is not None:
+        module.forget_overview_reads()
+    try:
+        yield
+    finally:
+        module = sys.modules.get("services.webservice.site_reads")
+        if module is not None:
+            module.forget_overview_reads()
+
+
+@pytest.fixture(autouse=True)
 def isolated_saved_games(tmp_path, monkeypatch, request):
     """The setup commit CREATES and seeds each new instance's ``Saved Games`` folder.
 

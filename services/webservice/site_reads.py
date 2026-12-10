@@ -170,6 +170,9 @@ __all__ = [
     "AIRCRAFT_ROWS",
     "community_totals",
     "activity_over_time",
+    "OVERVIEW_CACHE_SIZE",
+    "OVERVIEW_TTLS",
+    "forget_overview_reads",
     "top_aircraft",
     "hours_of_day",
     "leaderboard",
@@ -186,6 +189,9 @@ __all__ = [
     "pilot_progress",
     "forget_progress_reads",
     "pilot_standing",
+    "STANDING_CACHE_TTL",
+    "STANDING_CACHE_SIZE",
+    "forget_standing_reads",
     "my_ucids",
     "STANDING_FLOOR",
     "STANDING_BANDS",
@@ -508,6 +514,138 @@ async def _fetch_one(conn: Any, statement: str, params: Any) -> dict:
     return rows[0] if rows else {}
 
 
+# --------------------------------------------------------------------------- overview cache
+
+#: The most overview answers kept at once. One key is one read over one site's server set, so the
+#: cap covers a site with a picker on every server plus a fleet of sites; it does not grow with the
+#: roster the way a per-pilot cache would.
+OVERVIEW_CACHE_SIZE = 128
+
+#: How long one overview answer stands, in seconds, PER READ — the window that read's figure can be
+#: stale by. Every one of them is summed from an hourly aggregate the plugins refresh (or from the
+#: event stream), so the window is chosen from how live the FIGURE on the page is, not from how
+#: often the source moves:
+#:
+#: * ``sortie_air_starts`` — 60 s. It feeds the hero's sorties figure and the weekly bars, and it is
+#:   the series a just-landed flight lands in; a minute bounds how long that flight is missing.
+#: * ``community_totals`` — 60 s. The live band states its ``active_this_week`` and the hero its
+#:   hours; the same window as the air-start series keeps the hero's sorties count and the weekly
+#:   bars from disagreeing at a window boundary.
+#: * ``activity_over_time`` — 60 s, for the same reason: it is the other side of that pair.
+#: * ``board_figures`` — 60 s. The historical half of the fleet board (all-time playtime and
+#:   sessions, ``mv_serverstats``); the LIVE half (state, players in slots, mission, clocks) is read
+#:   per call from the process registry and is never cached, so ``servers_up``/``pilots_flying``
+#:   cannot lie.
+#: * ``leaderboard`` — 120 s. An all-time ranking off ``mv_site_pilot_totals``; it states a top-N and
+#:   no live figure, so two minutes costs a visitor nothing.
+#: * ``squadrons`` — 120 s. Campaign points move at mission end and a squadron's roster moves when an
+#:   operator edits it, neither of which is a per-second figure.
+#: * ``top_aircraft`` — 300 s. An all-time ranking on the hourly ``mv_site_aircraft``.
+#: * ``hours_of_day`` — 300 s. The hourly histogram; five minutes cannot state an hour the aggregate
+#:   does not hold yet.
+OVERVIEW_TTLS: dict[str, float] = {
+    "sortie_air_starts": 60.0,
+    "community_totals": 60.0,
+    "activity_over_time": 60.0,
+    "board_figures": 60.0,
+    "leaderboard": 120.0,
+    "squadrons": 120.0,
+    "top_aircraft": 300.0,
+    "hours_of_day": 300.0,
+}
+
+#: one cached overview answer per key: ``(monotonic stamp of the read's START, the TTL it was stored
+#: under, the pool the answer came from, payload)``. The entry holds its pool, so the pool's ``id``
+#: in the key cannot be handed to another pool while the entry stands.
+_overview_cache: dict[tuple[Any, ...], tuple[float, float, Any, Any]] = {}
+#: the build in flight per key, so views arriving together share one read instead of one each.
+_overview_building: dict[tuple[Any, ...], Any] = {}
+
+
+def _overview_clock() -> float:
+    """The clock the overview cache measures its windows against (the suite's own seam)."""
+    return time.monotonic()
+
+
+def _overview_key(name: str, site: Any, pool: Any, extra: tuple[Any, ...] = ()) -> tuple[Any, ...]:
+    """The cache key of one overview answer: the read, the database, the site, its servers, *extra*.
+
+    Everything an answer depends on is in it. The DATABASE is in it because a site's figures are a
+    database's own: two installations can name the same site and servers and must never share an
+    entry. It is the pool's ``id`` rather than the pool itself, because a pool need not be
+    hashable; the entry keeps the pool alive, so that id cannot be reused while it stands. The
+    server set is in it because every statement binds those names, and *extra* carries the
+    arguments that select a different answer from the same servers (a window, a metric, a page, the
+    air-start series handed in).
+    """
+    return (name,
+            str(getattr(site, "key", "") or getattr(site, "name", "") or ""),
+            tuple(_server_list(site)),
+            tuple(extra),
+            id(pool))
+
+
+def _starts_fingerprint(air_starts: dict[str, int] | None) -> tuple[Any, ...]:
+    """The cache-key part of an air-start series handed to a read: ``None`` or the series itself."""
+    return ("none",) if air_starts is None else tuple(sorted(air_starts.items()))
+
+
+def _copy_overview(payload: Any) -> Any:
+    """A caller's own copy of a cached answer: mutating it never changes a later answer."""
+    return copy.deepcopy(payload)
+
+
+def _remember_overview(key: tuple[Any, ...], started: float, ttl: float, pool: Any,
+                       payload: Any) -> None:
+    """File *payload* as *key*'s answer, dropping the oldest entry once the cache is over its cap."""
+    _overview_cache[key] = (started, ttl, pool, payload)
+    while len(_overview_cache) > OVERVIEW_CACHE_SIZE:
+        oldest = min(_overview_cache, key=lambda entry: _overview_cache[entry][0])
+        _overview_cache.pop(oldest, None)
+
+
+async def _build_overview(key: tuple[Any, ...], pool: Any, ttl: float, factory: Any) -> Any:
+    """Run one overview read for *key* and cache what it answered.
+
+    The stamp is taken when the read STARTS, so a slow read keeps its whole window after it lands
+    instead of answering stale the moment it does. A read that raises caches nothing and leaves the
+    key empty, so the next view retries it.
+    """
+    started = _overview_clock()
+    try:
+        answer = await factory()
+    finally:
+        _overview_building.pop(key, None)
+    _remember_overview(key, started, ttl, pool, answer)
+    return answer
+
+
+async def _overview_answer(name: str, site: Any, pool: Any, factory: Any,
+                           extra: tuple[Any, ...] = ()) -> Any:
+    """*factory*' answer, from the cache of the read *name* when one stands, else built and cached.
+
+    The TTL is :data:`OVERVIEW_TTLS`' window for that read. Views arriving together share the build
+    already in flight rather than each running the read, and every caller receives its own copy.
+    """
+    ttl = OVERVIEW_TTLS[name]
+    key = _overview_key(name, site, pool, extra)
+    entry = _overview_cache.get(key)
+    if entry is not None and _overview_clock() - entry[0] < entry[1]:
+        return _copy_overview(entry[3])
+    build = _overview_building.get(key)
+    if build is None or build.done():
+        build = asyncio.ensure_future(_build_overview(key, pool, ttl, factory))
+        _overview_building[key] = build
+    # shielded: a view that goes away does not cancel the build the others are waiting on
+    return _copy_overview(await asyncio.shield(build))
+
+
+def forget_overview_reads() -> None:
+    """Empty the overview cache (the suite's own entry point; a live process never needs it)."""
+    _overview_cache.clear()
+    _overview_building.clear()
+
+
 # --------------------------------------------------------------------------- community totals
 
 #: The Monday of the current ISO week as a DATE — the unit ``mv_site_pilots`` stores its weeks in,
@@ -576,7 +714,20 @@ async def community_totals(site: Any, pool: Any, air_starts: dict[str, int] | No
     ``missions_flown`` reads ``mv_site_missions``. No figure falls back to a direct query: the raw
     ``statistics`` JOIN ``missions`` is not read at all, which is what keeps this off the page's
     critical path.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set) and the air-start series it was given: the hourly aggregates behind it do not move between
+    two views of the same minute. Views arriving together share the build in flight, and every
+    caller receives its own copy; a read that RAISES is not cached, so the next view retries it.
     """
+    return await _overview_answer("community_totals", site, pool,
+                                  lambda: _read_community_totals(site, pool, air_starts),
+                                  extra=_starts_fingerprint(air_starts))
+
+
+async def _read_community_totals(site: Any, pool: Any,
+                                 air_starts: dict[str, int] | None = None) -> dict:
+    """The community totals read itself: one statement plus the air-start series it adds."""
     async with pool.connection() as conn:
         row = await _fetch_one(conn, _COMMUNITY_SQL, _params(site))
     if air_starts is None:
@@ -648,7 +799,17 @@ async def sortie_air_starts(site: Any, pool: Any) -> dict[str, int] | None:
     raw ``missionstats`` JOIN ``missions``. ``None`` is the install-level fact the pages read:
     without ``missionstats`` no air start can be seen, so every site-wide sortie figure is a
     takeoff count and the page says so.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set): it is the series a just-landed flight lands in, so the window is the minute that bounds
+    how long the flight is missing. A read that RAISES is not cached.
     """
+    return await _overview_answer("sortie_air_starts", site, pool,
+                                  lambda: _read_sortie_air_starts(site, pool))
+
+
+async def _read_sortie_air_starts(site: Any, pool: Any) -> dict[str, int] | None:
+    """The air-start series read itself: the view when it is there, else the raw event stream."""
     async with pool.connection() as conn:
         if not await _table_exists(conn, "missionstats"):
             return None
@@ -732,7 +893,21 @@ async def activity_over_time(site: Any, pool: Any, window: str = DEFAULT_ACTIVIT
     cannot disagree. ``air_starts`` says whether the event stream was there to be counted — False
     means the bars are takeoffs alone. *air_starts* is that series when the caller already has it;
     ``None`` reads it here.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set), the window and the air-start series handed in: it is the other side of
+    :func:`community_totals`' sorties figure, so the two cannot state different flights for one
+    render. A read that RAISES is not cached.
     """
+    return await _overview_answer("activity_over_time", site, pool,
+                                  lambda: _read_activity_over_time(site, pool, window, air_starts),
+                                  extra=(str(window or "").strip().lower(),
+                                         _starts_fingerprint(air_starts)))
+
+
+async def _read_activity_over_time(site: Any, pool: Any, window: str = DEFAULT_ACTIVITY_WINDOW,
+                                   air_starts: dict[str, int] | None = None) -> dict:
+    """The weekly series read itself: one statement, zero-filled, plus the air starts it adds."""
     wanted = str(window or "").strip().lower()
     if wanted not in ACTIVITY_WINDOWS:
         wanted = DEFAULT_ACTIVITY_WINDOW
@@ -790,11 +965,28 @@ async def top_aircraft(site: Any, pool: Any, limit: int = AIRCRAFT_ROWS) -> dict
     (:data:`_AIRCRAFT_SESSIONS_SQL`), which is the module-usage figure the panel states — a sortie
     count would mean nothing here, since one session can hold several flights. A site with no
     recorded session answers no row rather than one at zero.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set) and the row limit: an all-time ranking on the hourly aggregate cannot move between two
+    views of the same five minutes. A read that RAISES is not cached.
     """
+    wanted = _aircraft_limit(limit)
+    return await _overview_answer("top_aircraft", site, pool,
+                                  lambda: _read_top_aircraft(site, pool, wanted),
+                                  extra=(wanted,))
+
+
+def _aircraft_limit(value: Any) -> int:
+    """The row limit the aircraft read serves: a positive int, :data:`AIRCRAFT_ROWS` if unreadable."""
     try:
-        wanted = max(int(limit), 1)
+        return max(int(value), 1)
     except (TypeError, ValueError):
-        wanted = AIRCRAFT_ROWS
+        return AIRCRAFT_ROWS
+
+
+async def _read_top_aircraft(site: Any, pool: Any, limit: int = AIRCRAFT_ROWS) -> dict:
+    """The airframe ranking read itself: the ranked rows plus their session counts."""
+    wanted = _aircraft_limit(limit)
     params = _params(site, limit=wanted)
     async with pool.connection() as conn:
         rows = await _fetch_all(conn, _AIRCRAFT_SQL, params)
@@ -843,7 +1035,17 @@ async def hours_of_day(site: Any, pool: Any) -> dict:
     (``0``…``23``) and ``weekdays`` :data:`DAYS_PER_WEEK` entries (``1`` = Monday … ``7`` = Sunday),
     each at zero when nothing was recorded, so the page draws a full axis and no caller divides by a
     missing maximum.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set): it reads the hourly aggregate, so five minutes cannot state an hour the aggregate does
+    not hold yet. A read that RAISES is not cached.
     """
+    return await _overview_answer("hours_of_day", site, pool,
+                                  lambda: _read_hours_of_day(site, pool))
+
+
+async def _read_hours_of_day(site: Any, pool: Any) -> dict:
+    """The histogram read itself: the hour buckets and the weekday buckets, both zero-filled."""
     async with pool.connection() as conn:
         hours = {_number(row.get("hour")): (_number(row.get("seconds")), _number(row.get("sessions")))
                  for row in await _fetch_all(conn, _HOURS_SQL, _params(site))}
@@ -1092,7 +1294,22 @@ async def leaderboard(site: Any, pool: Any, metric: str = "playtime", period: st
     The answer is capped at :data:`LEADERBOARD_PAGE_SIZE` rows and takes an ``offset``; there is no
     caller-supplied size. Both branches break a tie on ``player_ucid``, so paging is stable under
     every sort.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set) and every argument that selects a different page — the metric, the period, the offset, the
+    sort, the direction and ``air_starts``. A read that RAISES is not cached.
     """
+    return await _overview_answer(
+        "leaderboard", site, pool,
+        lambda: _read_leaderboard(site, pool, metric, period, offset, sort, direction, air_starts),
+        extra=(str(metric or "").strip().lower(), str(period or "").strip().lower(),
+               _offset(offset), str(sort or ""), str(direction or ""), bool(air_starts)))
+
+
+async def _read_leaderboard(site: Any, pool: Any, metric: str = "playtime", period: str = "all",
+                            offset: Any = 0, sort: Any = None, direction: Any = None,
+                            air_starts: bool = True) -> dict:
+    """The leaderboard read itself: one page of the ranked rows with every printed column."""
     wanted = str(metric or "").strip().lower()
     if wanted not in METRIC_LABELS:
         wanted = "playtime"
@@ -1198,6 +1415,70 @@ SELECT (SELECT size FROM ranked LIMIT 1) AS size,
 """
 
 
+#: How long one pilot's standing answer stands, in seconds. The place is a LIVE figure — the
+#: leaderboard states the same one — so the window is short: a flight recorded now reaches the card
+#: within a minute. That minute is what a page view of one pilot costs the whole-cohort ranking.
+STANDING_CACHE_TTL = 60.0
+
+#: The most standing answers kept at once. One key is one pilot on one period of one site, so an
+#: unbounded cache would grow with the roster; it is capped like :data:`PROGRESS_CACHE_SIZE`.
+STANDING_CACHE_SIZE = 256
+
+#: one cached standing answer per key: ``(monotonic stamp of the read's START, the pool the answer
+#: came from, payload)``. The entry holds its pool, so the pool's ``id`` in the key cannot be handed
+#: to another pool while the entry stands. The payload carries the "no ``missionstats`` table" state
+#: too (``air_starts`` False), which is an answer, not a failure: the probe is cached with it.
+_standing_cache: dict[tuple[Any, ...], tuple[float, Any, dict]] = {}
+#: the build in flight per key, so views arriving together share one read instead of one each.
+_standing_building: dict[tuple[Any, ...], Any] = {}
+
+
+def _standing_key(site: Any, pool: Any, ucid: str, period: str,
+                  floor: int) -> tuple[Any, ...]:
+    """The cache key of one standing answer: the database, site, pilot, period and floor.
+
+    Everything the answer depends on is in it. The DATABASE is in it because the cohort is a
+    database's own: two sites that share a name on two databases are two different cohorts and must
+    never share an entry. It is the pool's ``id`` rather than the pool itself, because a pool need
+    not be hashable; the entry keeps the pool alive, so that id cannot be reused while it stands.
+    The site's server set is in it because the statement binds those names; the period and the
+    floor each select the cohort, not just the reader.
+    """
+    return (str(getattr(site, "key", "") or getattr(site, "name", "") or ""),
+            tuple(_server_list(site)), ucid, period, floor, id(pool))
+
+
+def _remember_standing(key: tuple[Any, ...], started: float, pool: Any, payload: dict) -> None:
+    """File *payload* as *key*'s answer, dropping the oldest entry once over the cap."""
+    _standing_cache[key] = (started, pool, payload)
+    while len(_standing_cache) > STANDING_CACHE_SIZE:
+        oldest = min(_standing_cache, key=lambda entry: _standing_cache[entry][0])
+        _standing_cache.pop(oldest, None)
+
+
+async def _build_standing(site: Any, pool: Any, ucid: str, period: str, floor: int,
+                          key: tuple[Any, ...]) -> dict:
+    """Run one standing read for *key* and cache what it answered.
+
+    The stamp is taken when the read STARTS, so a slow cohort scan keeps its whole window after it
+    lands instead of answering stale the moment it does. A read that raises caches nothing and
+    leaves the key empty, so the next view retries it.
+    """
+    started = time.monotonic()
+    try:
+        answer = await _read_standing(site, pool, ucid, period, floor)
+    finally:
+        _standing_building.pop(key, None)
+    _remember_standing(key, started, pool, answer)
+    return answer
+
+
+def forget_standing_reads() -> None:
+    """Empty the standing cache (the suite's own entry point; a live process never needs it)."""
+    _standing_cache.clear()
+    _standing_building.clear()
+
+
 async def pilot_standing(site: Any, pool: Any, ucid: Any, period: Any = "quarter",
                          floor: int = STANDING_FLOOR) -> dict:
     """One pilot's place in the site's K/D cohort for *period*, with the band cuts around them.
@@ -1214,10 +1495,38 @@ async def pilot_standing(site: Any, pool: Any, ucid: Any, period: Any = "quarter
     (:data:`STANDING_BANDS`). A band whose cohort is too small to have it answers ``None``, which is
     what lets the card name only a target that exists. ``period`` is the bot's own vocabulary and
     the answer states the one it served; a site with no session in the period answers ``size`` 0.
+
+    THE ANSWER IS CACHED for :data:`STANDING_CACHE_TTL` seconds per (database, site, pilot, period,
+    floor): the statement ranks the site's whole K/D cohort, so a page view pays for it at most once
+    per window. Views arriving together share the build already in flight rather than each running
+    the statement, and every caller receives its own copy. An install without the ``missionstats``
+    table is an answer like any other and is cached with it; a read that RAISES is not cached, so
+    the next view retries it.
+    """
+    wanted = str(ucid or "").strip()
+    wanted_floor = max(int(floor), 1)
+    _, resolved = _period_clause(period)
+    key = _standing_key(site, pool, wanted, resolved, wanted_floor)
+    entry = _standing_cache.get(key)
+    if entry is not None and time.monotonic() - entry[0] < STANDING_CACHE_TTL:
+        return copy.deepcopy(entry[2])
+    build = _standing_building.get(key)
+    if build is None or build.done():
+        build = asyncio.ensure_future(
+            _build_standing(site, pool, wanted, resolved, wanted_floor, key))
+        _standing_building[key] = build
+    # shielded: a view that goes away does not cancel the build the others are waiting on
+    return copy.deepcopy(await asyncio.shield(build))
+
+
+async def _read_standing(site: Any, pool: Any, ucid: str, period: str, floor: int) -> dict:
+    """The standing read itself: one statement over the site's cohort for the period.
+
+    *period* arrives resolved and *floor* coerced; resolving the period again answers the same pair.
     """
     clause, resolved = _period_clause(period)
     branch = _METRIC_VIEW if resolved == "all" else _METRIC_RAW
-    params = _params(site, floor=max(int(floor), 1), ucid=str(ucid or ""))
+    params = _params(site, floor=floor, ucid=ucid)
     async with pool.connection() as conn:
         starts = await _table_exists(conn, "missionstats")
         if not starts:
@@ -1940,7 +2249,18 @@ async def squadrons(site: Any, pool: Any) -> list[dict]:
     is not loaded, so the vocabulary does not exist and no page can describe it. The existence probe
     runs on this function's OWN connection, so a caller pays one pool round trip for the answer
     including the probe.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set): campaign points move at mission end and a roster moves when an operator edits it, so two
+    minutes costs a visitor nothing. An install without the plugin's tables is an answer like any
+    other and is cached with it; a read that RAISES is not cached.
     """
+    return await _overview_answer("squadrons", site, pool,
+                                  lambda: _read_squadrons(site, pool))
+
+
+async def _read_squadrons(site: Any, pool: Any) -> list[dict]:
+    """The squadron list read itself: the roster, the campaign points and the combined rating."""
     async with pool.connection() as conn:
         if not await _table_exists(conn, "squadrons"):
             return []
@@ -2141,6 +2461,25 @@ def _active_players(server: Any) -> int:
         return 0
 
 
+async def _board_figures(site: Any, pool: Any) -> dict[str, dict]:
+    """The historical half of the fleet board, from the all-time aggregate, cached briefly.
+
+    The aggregate is refreshed by the userstats plugin's hourly pass, so two views of the same
+    minute cannot differ; the LIVE half of a board row (state, players in slots, mission, clocks)
+    is read per call from the process registry and is never part of this answer, so
+    ``servers_up``/``pilots_flying`` cannot lag. A read that RAISES is not cached.
+    """
+    return await _overview_answer("board_figures", site, pool,
+                                  lambda: _read_board_figures(site, pool))
+
+
+async def _read_board_figures(site: Any, pool: Any) -> dict[str, dict]:
+    """One ``mv_serverstats`` statement, keyed by the server name its rows carry."""
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _BOARD_SQL, _params(site))
+    return {str(row.get("server_name")): dict(row) for row in rows}
+
+
 async def server_board(site: Any, pool: Any, live: Any = None) -> list[dict]:
     """One row per site server: up or not, pilots flying now, all-time playtime and sessions.
 
@@ -2149,11 +2488,13 @@ async def server_board(site: Any, pool: Any, live: Any = None) -> list[dict]:
     The database half is the all-time aggregate ``mv_serverstats`` (refreshed by the userstats
     plugin's hourly refresh), not the raw statistics join. A server with no recorded session is
     still a row, at zero, and every row carries :data:`BOARD_WINDOW_LABEL` as its window.
+
+    THE DATABASE HALF IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site,
+    server set); the live half is read on EVERY call, so a board row's live figures are as fresh as
+    the roster itself.
     """
     servers = _server_list(site)
-    async with pool.connection() as conn:
-        rows = await _fetch_all(conn, _BOARD_SQL, _params(site))
-    figures = {str(row.get("server_name")): row for row in rows}
+    figures = await _board_figures(site, pool)
     registry = _live_servers(live)
     board: list[dict] = []
     for name in servers:
@@ -2764,11 +3105,12 @@ async def server_list(site: Any, pool: Any, live: Any = None) -> list[dict]:
     runtime, restart-in, lock); the historical half is ``mv_serverstats``' all-time
     playtime and session count, read in the SAME statement the site filter binds. A server with no
     recorded session is still a row, at zero.
+
+    The historical half is cached like :func:`server_board`'s — one :data:`OVERVIEW_TTLS` window per
+    (database, site, server set) — while the live half is read on every call.
     """
     names = _server_list(site)
-    async with pool.connection() as conn:
-        rows = await _fetch_all(conn, _BOARD_SQL, _params(site))
-    figures = {str(row.get("server_name")): row for row in rows}
+    figures = await _board_figures(site, pool)
     registry = _live_servers(live)
     fleet = [_server_row(name, registry.get(name), figures.get(name, {})) for name in names]
     fleet.sort(key=lambda row: (0 if row["online"] else 1, row["name"].lower()))
@@ -3180,9 +3522,22 @@ CARRIER_ACHIEVEMENTS: tuple[tuple[str, str, str, int], ...] = (
 #: the wire numbers a carrier landing can catch; ``wire`` outside this range is not a caught wire.
 CARRIER_WIRES = (1, 2, 3, 4)
 
-#: One board row: the pilot's whole record on this site's servers, plus the passes inside the grid's
-#: window (``{airframe}`` is the optional narrow clause). ``perfect`` is bound as the grade id
-#: :func:`_perfect_grade` reads out of the plugin's vocabulary.
+#: The board's order as ONE expression list, shared by both carrier statements so the totals and the
+#: passes are cut from the same ranking: ranked pilots (at least ``rank_floor`` traps) by average
+#: points descending, then the unranked by trap count descending, the lower-cased name breaking
+#: every tie, then the ucid. ``-1`` stands in for a pilot whose points are all NULL, which is where
+#: the page's own figure puts them too.
+_CARRIER_ORDER = f"""ORDER BY (COUNT(*) >= %(rank_floor)s) DESC,
+          CASE WHEN COUNT(*) >= %(rank_floor)s
+               THEN COALESCE(ROUND(AVG(t.points), 2), -1) END DESC NULLS LAST,
+          CASE WHEN COUNT(*) < %(rank_floor)s THEN COUNT(*) END DESC NULLS LAST,
+          LOWER(COALESCE(p.name, '')),
+          t.player_ucid"""
+
+#: One board row: the pilot's whole record on this site's servers (``{airframe}`` is the optional
+#: narrow clause). ``perfect`` is bound as the grade id :func:`_perfect_grade` reads out of the
+#: plugin's vocabulary. The statement carries the board's own order and stops at ``rows`` pilots,
+#: so it never returns a pilot the page does not draw.
 _CARRIER_BOARD_SQL = f"""
 SELECT t.player_ucid AS ucid,
        COALESCE(p.name, '') AS name,
@@ -3196,19 +3551,38 @@ SELECT t.player_ucid AS ucid,
   LEFT JOIN players p ON p.ucid = t.player_ucid
  WHERE m.{SERVER_FILTER}{{airframe}}
  GROUP BY t.player_ucid, p.name
+ {_CARRIER_ORDER}
+ LIMIT %(rows)s
 """
 
-#: The passes the grid draws: every pass of the site's servers, oldest first, each carrying its
-#: ordinal in its pilot's own sequence. The grid's x-axis IS the number of traps — column *n* is the
-#: pilot's n-th pass on these servers — so the ordering here is the axis, not a date bucket.
+#: The passes the grid draws: one row per pass of the pilots the board keeps, oldest first, each
+#: carrying its ordinal in its pilot's own sequence and stopped at ``traps`` passes. The grid's
+#: x-axis IS the number of traps — column *n* is the pilot's n-th pass on these servers — so the
+#: ordering here is the axis, not a date bucket. The pilot set is the board's own cut, so a pilot
+#: beyond the last drawn row contributes no pass.
 _CARRIER_PASS_SQL = f"""
-SELECT t.player_ucid AS ucid, t.time AS time, t.grade AS grade, t.night AS night,
-       t.points AS points, t.wire AS wire, t.unit_type AS unit_type,
-       ROW_NUMBER() OVER (PARTITION BY t.player_ucid ORDER BY t.time, t.id) AS ordinal
-  FROM traps t
-  JOIN missions m ON m.id = t.mission_id
- WHERE m.{SERVER_FILTER}{{airframe}}
- ORDER BY t.player_ucid, ordinal
+WITH board AS (
+    SELECT t.player_ucid AS ucid
+      FROM traps t
+      JOIN missions m ON m.id = t.mission_id
+      LEFT JOIN players p ON p.ucid = t.player_ucid
+     WHERE m.{SERVER_FILTER}{{airframe}}
+     GROUP BY t.player_ucid, p.name
+     {_CARRIER_ORDER}
+     LIMIT %(rows)s
+), numbered AS (
+    SELECT t.player_ucid AS ucid, t.time AS time, t.grade AS grade, t.night AS night,
+           t.points AS points, t.wire AS wire, t.unit_type AS unit_type,
+           ROW_NUMBER() OVER (PARTITION BY t.player_ucid ORDER BY t.time, t.id) AS ordinal
+      FROM traps t
+      JOIN missions m ON m.id = t.mission_id
+      JOIN board b ON b.ucid = t.player_ucid
+     WHERE m.{SERVER_FILTER}{{airframe}}
+)
+SELECT ucid, time, grade, night, points, wire, unit_type, ordinal
+  FROM numbered
+ WHERE ordinal <= %(traps)s
+ ORDER BY ucid, ordinal
 """
 
 #: The airframes the board can be narrowed to: every ``unit_type`` flown on this site's servers.
@@ -3405,24 +3779,6 @@ def _carrier_row(row: dict) -> dict:
     }
 
 
-def _board_order(rows: list[dict]) -> list[dict]:
-    """The board's order: ranked pilots by average points, then the rest by trap count.
-
-    A pilot under :data:`CARRIER_RANK_FLOOR` never outranks a ranked one, and the name breaks every
-    tie, so the same figures always render in the same order.
-    """
-    def average(row: dict) -> float:
-        value = row.get("average_points")
-        return float(value) if isinstance(value, (int, float)) else -1.0
-
-    ranked = sorted((row for row in rows if row["ranked"]),
-                    key=lambda row: (-average(row), str(row["name"]).lower(), row["ucid"]))
-    unranked = sorted((row for row in rows if not row["ranked"]),
-                      key=lambda row: (-int(row["traps"] or 0), str(row["name"]).lower(),
-                                       row["ucid"]))
-    return ranked + unranked
-
-
 async def carrier_available(site: Any, pool: Any) -> bool:
     """Whether this database carries the carrier plugin's ``traps`` table.
 
@@ -3448,26 +3804,32 @@ async def carrier_board(site: Any, pool: Any,
     the board's widest leaves the cells at the END blank. The columns stop at
     :data:`CARRIER_BOARD_TRAPS` so the board never needs a horizontal scrollbar.
 
+    BOTH cuts are the statements' own: :data:`_CARRIER_BOARD_SQL` carries the board's order and
+    answers at most :data:`CARRIER_BOARD_ROWS` pilots, :data:`_CARRIER_PASS_SQL` keeps the passes of
+    exactly those pilots and answers at most :data:`CARRIER_BOARD_TRAPS` of each. Nothing read here is
+    thrown away, so the cost follows what the page draws rather than the site's whole trap history,
+    and ``pilots`` arrives in the statement's own order.
+
     Answers ``None`` when the ``traps`` table is absent — the page then prints one sentence instead
     of an empty grid, and never infers its own visibility from the database.
     """
     clause = _airframe_clause(airframe)
-    params = _params(site, perfect=_perfect_grade(), **({"airframe": airframe}
-                                                       if airframe else {}))
+    scope = _params(site, rank_floor=CARRIER_RANK_FLOOR, rows=CARRIER_BOARD_ROWS,
+                    **({"airframe": airframe} if airframe else {}))
     async with pool.connection() as conn:
         if not await _table_exists(conn, CARRIER_TABLE):
             return None
-        totals = await _fetch_all(conn, _CARRIER_BOARD_SQL.format(airframe=clause), params)
-        passes = await _fetch_all(conn, _CARRIER_PASS_SQL.format(airframe=clause), params)
+        totals = await _fetch_all(conn, _CARRIER_BOARD_SQL.format(airframe=clause),
+                                  {**scope, "perfect": _perfect_grade()})
+        passes = await _fetch_all(conn, _CARRIER_PASS_SQL.format(airframe=clause),
+                                  {**scope, "traps": CARRIER_BOARD_TRAPS})
         airframes = await _fetch_all(conn, _CARRIER_AIRFRAME_SQL, _params(site))
     rows = {str(row.get("ucid") or ""): _carrier_row(row) for row in totals}
     for row in passes:
         entry = rows.get(str(row.get("ucid") or ""))
         if entry is not None:
             entry["passes"].append(_carrier_pass(row))
-    ordered = _board_order(list(rows.values()))[:CARRIER_BOARD_ROWS]
-    for row in ordered:
-        row["passes"] = row["passes"][:CARRIER_BOARD_TRAPS]
+    ordered = list(rows.values())
     return {
         "columns": max((len(row["passes"]) for row in ordered), default=0),
         "airframes": [str(row.get("unit_type") or "") for row in airframes

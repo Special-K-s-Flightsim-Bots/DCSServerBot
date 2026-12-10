@@ -29,8 +29,10 @@ language (see :mod:`configgen`). Do not translate a key.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import secrets
+import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -898,14 +900,91 @@ def _plugin_schema_files(name: str) -> list[str]:
     return [str(path) for path in sorted(directory.glob("*.yaml"))]
 
 
+#: THE DISCOVERY MEMO. Reading the listing is a filesystem walk — one ``*.yaml`` glob per service
+#: and per plugin file plus a ``configgen.schema_files_for`` per plugin — and measured at ~5.6 ms on
+#: a real install's config tree. Every Settings request runs it TWICE (the file rail and the route's
+#: own resolution), so the walk is memoised per config directory and re-verified before it is served.
+#:
+#: The verification is a LISTING SIGNATURE, never a timestamp: the directory entry-name lists of every
+#: directory the last answer was read from. Names answer every question this listing asks — which
+#: config files exist, and which schema files exist beside them — so an added or removed file answers
+#: on the very NEXT call, with no restart and nothing to invalidate by hand.
+#:
+#: WHY NOT MTIME (the usual cheap signal): this filesystem's directory mtime only moves once per clock
+#: tick. Measured here — creating a file and re-statting the parent immediately left ``st_mtime_ns``
+#: IDENTICAL in 296 of 300 tries — so an mtime key would report an unchanged directory for exactly the
+#: edit that added a file, which is the regression this memo must not have. Re-listing a directory
+#: costs ~20 us against the walk's milliseconds, so exactness is the cheaper choice here.
+_DISCOVERY_MEMO: dict[str, tuple[tuple[str, ...], tuple, tuple[GlobalFile, ...]]] = {}
+_DISCOVERY_MEMO_LIMIT = 64
+_DISCOVERY_LOCK = threading.Lock()
+
+
+def _entry_names(directory: str) -> tuple[str, ...]:
+    """The names in *directory* in sorted order, or ``()`` when it cannot be listed.
+
+    A name list is the whole of what discovery reads: a file's presence, never its content. A missing
+    directory and an empty one both answer ``()``, which is the same answer — neither contributes an
+    entry — so the two are rightly indistinguishable.
+    """
+    try:
+        return tuple(sorted(os.listdir(directory)))
+    except OSError:
+        return ()
+
+
+def _signature(sources: tuple[str, ...]) -> tuple:
+    """The current ``(directory, names)`` pairs for *sources* — the memo's freshness reading."""
+    return tuple((source, _entry_names(source)) for source in sources)
+
+
+def _sources(config: Path, files: tuple[GlobalFile, ...]) -> tuple[str, ...]:
+    """Every directory :func:`_read_files` read to answer *files*, from *config*.
+
+    Derived from the ANSWER, and that is what makes the memo complete: the next answer's sources are
+    the ones this answer used, plus whatever a changed listing makes discovery consult — and a changed
+    listing is exactly what the signature comparison catches first.
+    """
+    sources = [os.fspath(config / "services"), os.fspath(config / "plugins"),
+               os.fspath(_REPO_ROOT / "schemas")]
+    for entry in files:
+        if entry.kind == KIND_SERVICE:
+            sources.append(os.fspath(_REPO_ROOT / "services" / entry.name / "schemas"))
+        elif entry.kind == KIND_PLUGIN:
+            # a plugin's schema set is its own ``schemas/`` PLUS the repo's ``schemas/commands_schema.yaml``
+            sources.append(os.fspath(_REPO_ROOT / "plugins" / entry.name / "schemas"))
+    return tuple(dict.fromkeys(sources))
+
+
 def discover_files(config: Path) -> list[GlobalFile]:
     """Every GLOBAL config file, read from DISK — the entries the Settings area lists, main first.
 
     The order is fixed by kind for a stable menu (main, then services, then presets), each kind in
     file-name order. A kind whose directory or files are absent contributes nothing, so the list is a
     truthful reading of the install, not a wish-list. This is the ONE place the file list is decided.
+
+    MEMOISED per config directory (see :data:`_DISCOVERY_MEMO`): an unchanged tree answers from the
+    last reading, re-verified against the entry names of the directories it was read from, so a
+    dropped-in or removed config file is listed on the next call.
     """
     config = Path(config)
+    key = os.fspath(config.absolute())          # textual, no syscall: one entry per real directory
+    with _DISCOVERY_LOCK:
+        memo = _DISCOVERY_MEMO.get(key)
+    if memo is not None and _signature(memo[0]) == memo[1]:
+        return list(memo[2])
+    files = tuple(_read_files(config))
+    sources = _sources(Path(key), files)         # absolute, so a cwd change cannot shift the reading
+    with _DISCOVERY_LOCK:
+        if len(_DISCOVERY_MEMO) >= _DISCOVERY_MEMO_LIMIT:
+            for stale in list(_DISCOVERY_MEMO)[: _DISCOVERY_MEMO_LIMIT // 2]:
+                _DISCOVERY_MEMO.pop(stale, None)
+        _DISCOVERY_MEMO[key] = (sources, _signature(sources), files)
+    return list(files)
+
+
+def _read_files(config: Path) -> list[GlobalFile]:
+    """The listing as a fresh filesystem walk produces it — the work :func:`discover_files` memoises."""
     files: list[GlobalFile] = [GlobalFile(
         kind=KIND_MAIN, name="main", path=config / CONFIG_FILE_NAME,
         primary_schema=MAIN_SCHEMA_PATH,

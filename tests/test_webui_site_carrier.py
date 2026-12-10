@@ -195,13 +195,17 @@ def _streak(grades: list[str]) -> int:
 class StubPool:
     """A pool that answers the carrier reads for the servers the request is scoped to."""
 
-    def __init__(self, traps=None, present=True):
+    def __init__(self, traps=None, present=True, names=None):
         self.calls: list[tuple[str, dict]] = []
         #: how many pool connections the reads opened — the counter the batching pins assert on
         self.connects = 0
         self.traps: list[dict] = list(TRAPS if traps is None else traps)
         #: whether the GreenieBoard plugin's table exists in this database
         self.present = present
+        #: the pilot name each UCID carries, as the ``players`` join would answer it
+        self.names: dict[str, str] = dict(NAMES if names is None else names)
+        #: how many rows the DATABASE answered, by statement kind — what the read had to carry
+        self.answers: list[tuple[str, int]] = []
 
     def connection(self):
         self.connects += 1
@@ -210,6 +214,44 @@ class StubPool:
     def _scoped(self, params) -> list[dict]:
         names = list((params or {}).get("servers") or ())
         return [row for row in self.traps if row["server"] in names]
+
+    def _board(self, params) -> list[dict]:
+        """The board's totals as the statement answers them: whole records, its own order and cut.
+
+        The order is the statement's ``ORDER BY``: ranked pilots (at least ``rank_floor`` traps) by
+        average points descending, then the unranked by trap count, the lower-cased name breaking
+        every tie, then the ucid. The cut is its ``LIMIT rows``.
+        """
+        rows = self._scoped(params)
+        wanted_airframe = params.get("airframe")
+        if wanted_airframe:
+            rows = [row for row in rows if row["unit_type"] == wanted_airframe]
+        perfect = params.get("perfect")
+        out = {}
+        for row in rows:
+            entry = out.setdefault(row["ucid"], {
+                "ucid": row["ucid"], "name": self.names.get(row["ucid"], ""), "traps": 0,
+                "average_points": 0.0, "perfect": 0, "night": 0, "last_trap": row["time"],
+                "_points": []})
+            entry["traps"] += 1
+            entry["_points"].append(float(row["points"] or 0))
+            entry["perfect"] += int(row["grade"] == perfect)
+            entry["night"] += int(bool(row["night"]))
+            entry["last_trap"] = max(entry["last_trap"], row["time"])
+        for entry in out.values():
+            entry["average_points"] = (sum(entry.pop("_points")) / entry["traps"]
+                                       if entry["traps"] else None)
+        floor = int(params.get("rank_floor") or site_reads.CARRIER_RANK_FLOOR)
+
+        def order(entry):
+            ranked = entry["traps"] >= floor
+            return (0 if ranked else 1,
+                    -round(float(entry["average_points"] or 0), 2) if ranked else 0,
+                    0 if ranked else -entry["traps"],
+                    entry["name"].lower(), entry["ucid"])
+
+        ordered = sorted(out.values(), key=order)
+        return ordered[:int(params.get("rows") or len(ordered))]
 
     def answer(self, statement, params):
         params = params or {}
@@ -220,41 +262,33 @@ class StubPool:
             return [{"ucid": ucid, "name": NAMES[ucid]} for ucid, link in LINKS.items()
                     if link == wanted]
         rows = self._scoped(params)
-        if "GROUP BY t.player_ucid, p.name" in statement:
-            # the board's totals: every pass of the site's servers, one row per pilot
-            wanted_airframe = params.get("airframe")
-            if wanted_airframe:
-                rows = [row for row in rows if row["unit_type"] == wanted_airframe]
-            perfect = params.get("perfect")
-            out = {}
-            for row in rows:
-                entry = out.setdefault(row["ucid"], {
-                    "ucid": row["ucid"], "name": NAMES.get(row["ucid"], ""), "traps": 0,
-                    "average_points": 0.0, "perfect": 0, "night": 0, "last_trap": row["time"],
-                    "_points": []})
-                entry["traps"] += 1
-                entry["_points"].append(float(row["points"] or 0))
-                entry["perfect"] += int(row["grade"] == perfect)
-                entry["night"] += int(bool(row["night"]))
-                entry["last_trap"] = max(entry["last_trap"], row["time"])
-            for entry in out.values():
-                entry["average_points"] = (sum(entry.pop("_points")) / entry["traps"]
-                                           if entry["traps"] else None)
-            return list(out.values())
         if "AS ordinal" in statement:
-            # the grid's passes: one row per pass, each carrying its ordinal in its own sequence
+            # the grid's passes: the board's own pilots, each pass numbered in its own sequence,
+            # stopped where the statement's ``traps`` bound puts it
+            wanted = {entry["ucid"] for entry in self._board(params)}
             wanted_airframe = params.get("airframe")
             picked = [row for row in rows
-                      if not wanted_airframe or row["unit_type"] == wanted_airframe]
+                      if row["ucid"] in wanted
+                      and (not wanted_airframe or row["unit_type"] == wanted_airframe)]
             picked.sort(key=lambda row: (row["ucid"], row["time"], row["id"]))
+            cap = int(params.get("traps") or len(picked) + 1)
             seen: dict[str, int] = {}
             out = []
             for row in picked:
                 seen[row["ucid"]] = seen.get(row["ucid"], 0) + 1
+                if seen[row["ucid"]] > cap:
+                    continue
                 out.append({"ucid": row["ucid"], "time": row["time"], "grade": row["grade"],
                             "night": row["night"], "points": row["points"], "wire": row["wire"],
                             "unit_type": row["unit_type"], "ordinal": seen[row["ucid"]]})
+            self.answers.append(("passes", len(out)))
             return out
+        if "GROUP BY t.player_ucid, p.name" in statement:
+            # the board's totals: every pass of the site's servers, one row per pilot, cut to the
+            # pilots the statement's ``LIMIT`` keeps
+            answer = self._board(params)
+            self.answers.append(("board", len(answer)))
+            return answer
         if "SELECT DISTINCT t.unit_type" in statement:
             return [{"unit_type": name} for name in sorted({row["unit_type"] for row in rows})]
         if "t.night AS night, t.points AS points" in statement and "AS streak" not in statement:
@@ -580,6 +614,172 @@ async def test_a_pilot_under_the_ranking_floor_is_listed_last_and_unranked(bus, 
     # and the ranked rows are ordered by average points, not by trap count
     assert "3.00" in _row_of(page.text, "Root One")
     assert "3.50" in _row_of(page.text, "Root Two")
+
+
+# --------------------------------------------------------------------------- the read's own cut
+
+def _expected_order(traps: list[dict], names: dict[str, str]) -> list[dict]:
+    """The board's order, computed from the seeded rows alone by the statement's own rule.
+
+    Ranked pilots (at least ``CARRIER_RANK_FLOOR`` traps) by their two-decimal average, the rest by
+    trap count, the lower-cased name breaking every tie and then the ucid.
+    """
+    totals: dict[str, dict] = {}
+    for row in traps:
+        entry = totals.setdefault(row["ucid"], {"traps": 0, "_points": []})
+        entry["traps"] += 1
+        entry["_points"].append(float(row["points"] or 0))
+    rows = [{"ucid": ucid, "name": names.get(ucid, ""), "traps": entry["traps"],
+             "average_points": round(sum(entry["_points"]) / entry["traps"], 2)}
+            for ucid, entry in totals.items()]
+    floor = site_reads.CARRIER_RANK_FLOOR
+    ranked = sorted((row for row in rows if row["traps"] >= floor),
+                    key=lambda row: (-row["average_points"], row["name"].lower(), row["ucid"]))
+    unranked = sorted((row for row in rows if row["traps"] < floor),
+                      key=lambda row: (-row["traps"], row["name"].lower(), row["ucid"]))
+    return ranked + unranked
+
+
+def _seeded_names() -> dict[str, str]:
+    names = {f"u-p{index:02d}": f"Pilot {index:02d}" for index in range(1, 56)}
+    names["u-root-1"] = "Root One"
+    names["u-best"] = "Best Three"
+    return names
+
+
+def _seeded_traps() -> list[dict]:
+    """57 pilots and 303 passes: one career longer than the grid draws, one pilot past the last row.
+
+    ``u-root-1`` trapped 25 times with the best average; 55 pilots trapped 5 times each on distinct
+    averages 4.54 down to 4.00, so the fifth-worst of them (``u-p50``) is the 51st row; ``u-best``
+    has the best average on the board but only three passes, i.e. it is under the ranking floor.
+    """
+    traps: list[dict] = []
+    ident = 1
+    for step in range(25):
+        traps.append(_trap(ident, "u-root-1", days_ago=40 - step, hour=20, grade="_OK_",
+                           points=5.0, wire=3))
+        ident += 1
+    for index in range(1, 56):
+        average = round(4.00 + (55 - index) * 0.01, 2)
+        for step in range(5):
+            traps.append(_trap(ident, f"u-p{index:02d}", days_ago=20 - step, hour=19,
+                               grade="OK", points=average))
+            ident += 1
+    for step in range(3):
+        traps.append(_trap(ident, "u-best", days_ago=10 - step, hour=18, grade="_OK_", points=5.0))
+        ident += 1
+    return traps
+
+
+def _seed_pool(traps: list[dict], names: dict[str, str]) -> StubPool:
+    return StubPool(traps=traps, names=names)
+
+
+#: the scope a read is given: the two servers of the root site.
+def _root_site():
+    return types.SimpleNamespace(servers=frozenset({"Root-1", "Root-2"}))
+
+
+@pytest.mark.asyncio
+async def test_the_board_read_stops_at_the_rows_and_passes_the_page_draws():
+    """The read answers the 50 rows of 20 passes the grid draws, not the site's whole history.
+
+    The seeded site has 57 pilots and 303 passes. ``u-root-1`` trapped 25 times and the grid draws
+    20 of them; ``u-p50``..``u-p55`` and the under-floor ``u-best`` are past the last drawn row, so
+    their rows must not come back at all — a read that returns them charges the page for rows it
+    discards.
+    """
+    traps = _seeded_traps()
+    names = _seeded_names()
+    pool = _seed_pool(traps, names)
+    board = await site_reads.carrier_board(_root_site(), pool)
+
+    expected = _expected_order(traps, names)[:site_reads.CARRIER_BOARD_ROWS]
+    drawn = board["pilots"]
+    assert len(drawn) == site_reads.CARRIER_BOARD_ROWS, f"the read returned {len(drawn)} pilots"
+    assert [row["ucid"] for row in drawn] == [row["ucid"] for row in expected]
+    assert [row["name"] for row in drawn] == [row["name"] for row in expected]
+
+    # the long career is drawn to the grid's own width, oldest first
+    first = drawn[0]
+    assert first["ucid"] == "u-root-1" and first["traps"] == 25
+    assert len(first["passes"]) == site_reads.CARRIER_BOARD_TRAPS
+    assert [pass_["ordinal"] for pass_ in first["passes"]] == list(
+        range(1, site_reads.CARRIER_BOARD_TRAPS + 1))
+    assert [pass_["time"] for pass_ in first["passes"]] == sorted(
+        pass_["time"] for pass_ in first["passes"])
+    assert all(len(row["passes"]) <= site_reads.CARRIER_BOARD_TRAPS for row in drawn)
+    assert board["columns"] == site_reads.CARRIER_BOARD_TRAPS
+
+    # no row the page discards comes back: the 51st..57th pilots by the board's own order are absent
+    ucids = {row["ucid"] for row in drawn}
+    for index in range(50, 56):
+        assert f"u-p{index:02d}" not in ucids, f"u-p{index:02d} is past the last drawn row"
+    assert "u-best" not in ucids, "the under-floor pilot outranked a ranked one"
+
+    # nothing the database answered is discarded here: its rows ARE the drawn ones
+    before_pilots, before_passes = len(_expected_order(traps, names)), len(traps)
+    after_pilots = len(drawn)
+    after_passes = sum(len(row["passes"]) for row in drawn)
+    assert [size for kind, size in pool.answers if kind == "board"] == [after_pilots], \
+        "the board statement answered rows the page never draws"
+    assert [size for kind, size in pool.answers if kind == "passes"] == [after_passes], \
+        "the pass statement answered passes the page never draws"
+
+    # and the read asks the database for exactly those bounds
+    board_binds = [params for statement, params in pool.calls
+                   if "GROUP BY t.player_ucid, p.name" in statement
+                   and "AS ordinal" not in statement]
+    pass_binds = [params for statement, params in pool.calls if "AS ordinal" in statement]
+    assert board_binds and board_binds[-1]["rows"] == site_reads.CARRIER_BOARD_ROWS
+    assert pass_binds and pass_binds[-1]["traps"] == site_reads.CARRIER_BOARD_TRAPS
+
+    print(f"\nseed {before_passes} passes / {before_pilots} pilots -> read {after_passes} passes / "
+          f"{after_pilots} pilots")
+    assert (before_pilots, before_passes) == (57, 303), (before_pilots, before_passes)
+    assert (after_pilots, after_passes) == (50, 265), (after_pilots, after_passes)
+
+
+@pytest.mark.asyncio
+async def test_the_read_orders_ties_by_name_then_ucid():
+    """Three pilots on one average: the lower-cased name decides, the ucid the last two."""
+    names = {"u-zulu": "Zulu", "u-alpha-lower": "alpha", "u-alpha-upper": "ALPHA"}
+    traps: list[dict] = []
+    ident = 1
+    for ucid in ("u-zulu", "u-alpha-upper", "u-alpha-lower"):
+        for step in range(5):
+            traps.append(_trap(ident, ucid, days_ago=6 - step, hour=20, grade="OK", points=4.0))
+            ident += 1
+    pool = _seed_pool(traps, names)
+    board = await site_reads.carrier_board(_root_site(), pool)
+    expected = _expected_order(traps, names)
+    assert [row["ucid"] for row in board["pilots"]] == [row["ucid"] for row in expected]
+    assert [row["ucid"] for row in board["pilots"]] == ["u-alpha-lower", "u-alpha-upper",
+                                                        "u-zulu"]
+
+
+@pytest.mark.asyncio
+async def test_a_narrowed_board_cuts_each_row_to_the_grid_width():
+    """``?airframe=`` narrows the passes first: the row still stops at the grid's own width."""
+    names = {"u-root-1": "Root One"}
+    traps: list[dict] = []
+    ident = 1
+    for step in range(25):
+        traps.append(_trap(ident, "u-root-1", days_ago=40 - step, hour=20, grade="OK", points=4.0,
+                           unit="F-14B"))
+        ident += 1
+    for step in range(12):
+        traps.append(_trap(ident, "u-root-1", days_ago=20 - step, hour=19, grade="OK", points=4.0,
+                           unit="FA-18C_hornet"))
+        ident += 1
+    pool = _seed_pool(traps, names)
+    narrowed = await site_reads.carrier_board(_root_site(), pool, airframe="F-14B")
+    assert len(narrowed["pilots"]) == 1
+    assert len(narrowed["pilots"][0]["passes"]) == site_reads.CARRIER_BOARD_TRAPS
+    assert narrowed["pilots"][0]["traps"] == 25
+    other = await site_reads.carrier_board(_root_site(), pool, airframe="FA-18C_hornet")
+    assert len(other["pilots"][0]["passes"]) == 12, "a short career lost a pass to the cut"
 
 
 # --------------------------------------------------------------------------- the band's opening

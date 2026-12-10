@@ -386,6 +386,10 @@ http {
         ssl_certificate_key  C:/nginx/certs/bot.example.com-key.pem;
         ssl_protocols        TLSv1.2 TLSv1.3;
 
+        # Compress responses in the proxy (the bot sends them uncompressed)
+        gzip on;
+        gzip_types text/plain text/css text/javascript application/javascript application/json application/xml image/svg+xml;
+
         location / {
             proxy_pass          http://127.0.0.1:9876;
             proxy_http_version  1.1;
@@ -399,6 +403,12 @@ http {
     }
 }
 ```
+
+> [!NOTE]
+> **Compression and caching happen in nginx, not in the bot.** DCSServerBot sends its responses
+> uncompressed; the `gzip on;` above is what compresses them for the browser. Static assets already
+> carry a version in their URL (`?v=…`), so nginx may also cache `/static/` without ever serving a
+> stale file.
 
 Test and reload. Run as Administrator:
 
@@ -471,9 +481,15 @@ Useful nginx commands for later (always from `C:\nginx`, as Administrator):
 ```
 # C:\caddy\Caddyfile
 bot.example.com {
+    encode gzip
     reverse_proxy 127.0.0.1:9876
 }
 ```
+
+> [!NOTE]
+> **Compression is off by default in Caddy** — the `encode gzip` line above is what compresses the
+> bot's responses (the bot itself sends them uncompressed). Static assets already carry a version in
+> their URL (`?v=…`), so Caddy may cache `/static/` safely.
 
 3. Test it. Run as Administrator:
 
