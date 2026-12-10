@@ -9,6 +9,7 @@ Layout, one module per read model:
 ``nodes.py``            the cluster registry + the servers each node carries
 ``instances.py``        every node's instance registry (cluster-wide)
 ``servers.py``          one row per server: status, port, mission, player counts
+``weather.py``          the running mission's weather figures, shaped once
 ``players.py``          the players online right now
 ``logtail.py``          the bot's log file, tailed
 ``dcslog.py``           a SERVER's own ``dcs.log``: the config-driven path, the line format, the
@@ -59,7 +60,10 @@ from .serverconfig import (EDITABLE_FIELDS, READONLY_FIELDS, ConfigField,
                            coalition_views, coalition_keys, COALITION_APPLY_NOTE,
                            COALITION_UNKNOWN_NOTE, COALITION_DB_ONLY_NOTE,
                            COALITION_REFUSED_SENTENCE, WRITABLE_COALITION_RAW)
-from .servers import SERVERS_HREF_PREFIX, server_url, servers
+from .servers import (LIMIT_FLAGS, SERVERS_HREF_PREFIX, client_limits, max_player_slots,
+                     restart_seconds, server_address, server_advanced, server_settings, server_url,
+                     servers)
+from .weather import FOG_TIMEOUT, weather_payload
 from .source import EmptySource, LiveSource, ScopedSource, Source, console_source, \
     declared_node_dcs, declared_node_instances, log_path_for, resolve_source, scoped_source
 from .views import (Column, ColumnView, PlayerSearch, TableView, ViewParams, ViewState,
@@ -91,6 +95,11 @@ __all__ = [
     "overview", "DEFAULT_LINES",
     # a server's read model AND the ONE encoder of its page URL (the row link and the redirect back)
     "server_url", "SERVERS_HREF_PREFIX",
+    # the server-detail rules the one-server /api/v1 read shares with the fleet row
+    "LIMIT_FLAGS", "server_settings", "server_advanced", "server_address", "max_player_slots",
+    "client_limits", "restart_seconds",
+    # the running mission's weather, shaped once for the site page and the /api/v1 live read
+    "FOG_TIMEOUT", "weather_payload",
     # the DCS configuration read model (the Configuration tab): its declaration and its view
     "EDITABLE_FIELDS", "READONLY_FIELDS", "ConfigField", "ConfigGroup",
     "FieldView", "ServerConfigView", "server_config_view", "bound_text", "editable_keys",

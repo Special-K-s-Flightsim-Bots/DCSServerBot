@@ -5,7 +5,7 @@ This documentation is automatically generated from the mounted route table (`plu
 > [!WARNING]
 > The legacy surface (`/instance/...`, `/airbase`, `/stats`, ...) is **deprecated**. It is kept because clients exist that call it, and it will shrink rather than grow; new work belongs on `/api/v1`.
 
-115 routes: 66 on `/api/v1`, 49 legacy.
+118 routes: 69 on `/api/v1`, 49 legacy.
 
 ## Table of Contents
 
@@ -30,7 +30,7 @@ This documentation is automatically generated from the mounted route table (`plu
 
 A row declares no parameters: `{name}` segments of the path are path parameters, every other parameter of a `GET` is a query parameter, and every other parameter of a write is a JSON body field. An answer is the envelope `{"status", "message", "code", **data}`: `status` is `ok` or `error`, `code` is present only when the action seam itself refused or failed, and the action's own fields ride beside them.
 
-66 routes: 63 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry (a file, an image, a multipart body). Both kinds are marked `v1` in the Surface column; the groups that hold only legacy rows follow them.
+69 routes: 66 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry (a file, an image, a multipart body). Both kinds are marked `v1` in the Surface column; the groups that hold only legacy rows follow them.
 
 Who may call a route is `max(the risk class's floor, the configured policy)`: a `read` row needs nothing on a network the operator left open, every other mounted class needs an API key on every network, and a configured policy can raise a floor but never lower one.
 
@@ -72,13 +72,14 @@ Who may call a route is `max(the risk class's floor, the configured policy)`: a 
 | /api/v1/replays/{recording_id} | GET | v1 | recording_id: string | One recording and the aircraft it carries. |
 | /api/v1/replays/{recording_id}/download | GET | v1 | recording_id: string, [flight: string] | One recording's file, or one flight trimmed out of it. |
 | /api/v1/servers | GET | v1 |  | List every DCS server with its status and running mission. |
-| /api/v1/servers/{server_name} | GET | v1 | server_name: string | One server's status, mission, map and player count. |
+| /api/v1/servers/{server_name} | GET | v1 | server_name: string | One server's status, mission, map, player count and its DCS inventory. |
 | /api/v1/servers/{server_name}/airbases | GET | v1 | server_name: string | Every airbase of the mission a server is running. |
 | /api/v1/servers/{server_name}/airbases/{airbase_name} | GET | v1 | server_name: string, airbase_name: string | One airbase's information, with its MGRS grid and magnetic variation. |
 | /api/v1/servers/{server_name}/airbases/{airbase_name}/atis | GET | v1 | server_name: string, airbase_name: string | An airbase's ATIS: wind, pressure, clouds, visibility and the active runways. |
 | /api/v1/servers/{server_name}/airbases/{airbase_name}/capture | POST | v1 | server_name: string, airbase_name: string, coalition: int | Capture an airbase for a coalition. |
 | /api/v1/servers/{server_name}/airbases/{airbase_name}/warehouse | GET | v1 | server_name: string, airbase_name: string | An airbase's warehouse stock, with its unlimited flags. |
 | /api/v1/servers/{server_name}/airbases/{airbase_name}/warehouse/{item} | PUT | v1 | server_name: string, airbase_name: string, item: string, value: int | Set one warehouse item's count on an airbase. |
+| /api/v1/servers/{server_name}/extensions | GET | v1 | server_name: string | A server's public extension render: name, version, value and the withheld count. |
 | /api/v1/servers/{server_name}/logs | GET | v1 | server_name: string | The DCS log files of one server, newest first. |
 | /api/v1/servers/{server_name}/logs/{file} | GET | v1 | server_name: string, file: string, [contains: list[string] \| None], [level: string \| None], [since: string \| None], [until: string \| None], [lines: int], [tail: bool], [cursor: string \| None] | The entries of one DCS log file of a server, filtered, bounded and resumable. |
 | /api/v1/servers/{server_name}/mission | GET | v1 | server_name: string | The mission currently running on a server. |
@@ -93,14 +94,16 @@ Who may call a route is `max(the risk class's floor, the configured policy)`: a 
 | /api/v1/servers/{server_name}/mission/rotate | POST | v1 | server_name: string, [modify_mission: bool], [use_orig: bool] | Rotate to the next mission in the server's rotation. |
 | /api/v1/servers/{server_name}/mission/units/{unit} | GET | v1 | server_name: string, unit: string | One unit's state: position, loadout, navaids, waypoints and the pilot flying it. |
 | /api/v1/servers/{server_name}/mission/unpause | POST | v1 | server_name: string | Unpause the paused mission on a server. |
-| /api/v1/servers/{server_name}/mission/weather | GET | v1 | server_name: string, [mission: int \| string], [original: bool] | A mission's own weather as a MizEdit preset document. |
+| /api/v1/servers/{server_name}/mission/weather | GET | v1 | server_name: string, [mission: int \| string], [original: bool] | The mission FILE's weather as a MizEdit preset document, not live weather — /servers/{server_name}/weather is the live read. |
 | /api/v1/servers/{server_name}/missions | GET | v1 | server_name: string | A server's configured missions, its rotation state and the 1-based active index. |
 | /api/v1/servers/{server_name}/missions | POST | v1 | server_name: string, [file: string \| None], [filename: string \| None], [load_after: bool \| None] | Upload a .miz mission to a server, replacing one of the same name. |
+| /api/v1/servers/{server_name}/players | GET | v1 | server_name: string | The players sitting in a slot on a server, with the per-coalition seat counts. |
 | /api/v1/servers/{server_name}/restart | POST | v1 | server_name: string | Restart a RUNNING, PAUSED or STOPPED server. A SHUTDOWN one takes startup_server. |
 | /api/v1/servers/{server_name}/shutdown | POST | v1 | server_name: string, [force: bool], [maintenance: bool] | Shut a RUNNING or PAUSED server down to SHUTDOWN. Ending its process instead is stop_server. |
 | /api/v1/servers/{server_name}/start | POST | v1 | server_name: string, [mission: int \| string \| None] | Start a STOPPED server. A RUNNING or PAUSED one takes restart_server; a SHUTDOWN one takes startup_server. |
 | /api/v1/servers/{server_name}/startup | POST | v1 | server_name: string, [modify_mission: bool], [use_orig: bool], [maintenance: bool], [preset: string \| object \| list[any] \| None], [preset_name: string \| None], [announce: bool], [mission: int \| string \| None] | Boot a SHUTDOWN server (the DCS-level Startup). A STOPPED one takes start_server. |
 | /api/v1/servers/{server_name}/stop | POST | v1 | server_name: string | Stop a RUNNING or PAUSED server, ending its process. A DCS-level shutdown that keeps it registered is shutdown_server. |
+| /api/v1/servers/{server_name}/weather | GET | v1 | server_name: string | The RUNNING mission's live weather: temperature, pressure, visibility, clouds and wind. |
 | /api/v1/squadrons | GET | v1 |  | Every squadron with its figures, its command posts and its roster size. |
 | /api/v1/squadrons/{squadron_id} | GET | v1 | squadron_id: string | One squadron: its standing and its roster. |
 | /api/v1/squadrons/{squadron_id}/credits | GET | v1 | squadron_id: string, [campaign: string] | One squadron's credit split in a campaign. |
@@ -174,7 +177,7 @@ Who may call a route is `max(the risk class's floor, the configured policy)`: a 
 
 **Surface:** v1
 
-**Summary:** One server's status, mission, map and player count.
+**Summary:** One server's status, mission, map, player count and its DCS inventory.
 
 #### Parameters
 
@@ -183,6 +186,54 @@ Who may call a route is `max(the risk class's floor, the configured policy)`: a 
 | `server_name` | `string` | path | **Yes** | - | Server Name |
 
 **Response:** `ServerInfoResultEnvelope`
+
+---
+
+### `GET` `/api/v1/servers/{server_name}/extensions`
+
+**Surface:** v1
+
+**Summary:** A server's public extension render: name, version, value and the withheld count.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `server_name` | `string` | path | **Yes** | - | Server Name |
+
+**Response:** `ActionResultEnvelope`
+
+---
+
+### `GET` `/api/v1/servers/{server_name}/players`
+
+**Surface:** v1
+
+**Summary:** The players sitting in a slot on a server, with the per-coalition seat counts.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `server_name` | `string` | path | **Yes** | - | Server Name |
+
+**Response:** `ActionResultEnvelope`
+
+---
+
+### `GET` `/api/v1/servers/{server_name}/weather`
+
+**Surface:** v1
+
+**Summary:** The RUNNING mission's live weather: temperature, pressure, visibility, clouds and wind.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `server_name` | `string` | path | **Yes** | - | Server Name |
+
+**Response:** `ActionResultEnvelope`
 
 ---
 
@@ -979,7 +1030,7 @@ Who may call a route is `max(the risk class's floor, the configured policy)`: a 
 
 **Surface:** v1
 
-**Summary:** A mission's own weather as a MizEdit preset document.
+**Summary:** The mission FILE's weather as a MizEdit preset document, not live weather — /servers/{server_name}/weather is the live read.
 
 #### Parameters
 

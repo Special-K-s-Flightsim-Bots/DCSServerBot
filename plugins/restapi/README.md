@@ -200,12 +200,15 @@ The following commands are available through the API. For detailed parameter def
 
 ## RestAPI v1
 
-`/api/v1` serves 66 routes — 63 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry. The parameters, the response envelope, the credential floors and the schema of every answer are documented in [API.md](API.md#machine-api-v1).
+`/api/v1` serves 69 routes — 66 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry. The parameters, the response envelope, the credential floors and the schema of every answer are documented in [API.md](API.md#machine-api-v1).
 
 | Group | Method | Path | Parameters | Description |
 |-------|--------|------|------------|-------------|
 | Info | GET | /api/v1/servers |  | List every DCS server with its status and running mission. |
-| Info | GET | /api/v1/servers/{server_name} | server_name: string | One server's status, mission, map and player count. |
+| Info | GET | /api/v1/servers/{server_name} | server_name: string | One server's status, mission, map, player count and its DCS inventory. |
+| Info | GET | /api/v1/servers/{server_name}/extensions | server_name: string | A server's public extension render: name, version, value and the withheld count. |
+| Info | GET | /api/v1/servers/{server_name}/players | server_name: string | The players sitting in a slot on a server, with the per-coalition seat counts. |
+| Info | GET | /api/v1/servers/{server_name}/weather | server_name: string | The RUNNING mission's live weather: temperature, pressure, visibility, clouds and wind. |
 | Servers | POST | /api/v1/servers/{server_name}/restart | server_name: string | Restart a RUNNING, PAUSED or STOPPED server. A SHUTDOWN one takes startup_server. |
 | Servers | POST | /api/v1/servers/{server_name}/shutdown | server_name: string, [force: bool], [maintenance: bool] | Shut a RUNNING or PAUSED server down to SHUTDOWN. Ending its process instead is stop_server. |
 | Servers | POST | /api/v1/servers/{server_name}/start | server_name: string, [mission: int \| string \| None] | Start a STOPPED server. A RUNNING or PAUSED one takes restart_server; a SHUTDOWN one takes startup_server. |
@@ -227,7 +230,7 @@ The following commands are available through the API. For detailed parameter def
 | Mission | POST | /api/v1/servers/{server_name}/mission/rotate | server_name: string, [modify_mission: bool], [use_orig: bool] | Rotate to the next mission in the server's rotation. |
 | Mission | GET | /api/v1/servers/{server_name}/mission/units/{unit} | server_name: string, unit: string | One unit's state: position, loadout, navaids, waypoints and the pilot flying it. |
 | Mission | POST | /api/v1/servers/{server_name}/mission/unpause | server_name: string | Unpause the paused mission on a server. |
-| Mission | GET | /api/v1/servers/{server_name}/mission/weather | server_name: string, [mission: int \| string], [original: bool] | A mission's own weather as a MizEdit preset document. |
+| Mission | GET | /api/v1/servers/{server_name}/mission/weather | server_name: string, [mission: int \| string], [original: bool] | The mission FILE's weather as a MizEdit preset document, not live weather — /servers/{server_name}/weather is the live read. |
 | Mission | GET | /api/v1/servers/{server_name}/missions | server_name: string | A server's configured missions, its rotation state and the 1-based active index. |
 | Mission | POST | /api/v1/servers/{server_name}/missions | server_name: string, [file: string \| None], [filename: string \| None], [load_after: bool \| None] | Upload a .miz mission to a server, replacing one of the same name. |
 | Airbase | GET | /api/v1/servers/{server_name}/airbases | server_name: string | Every airbase of the mission a server is running. |

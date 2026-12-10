@@ -32,13 +32,35 @@ async def _servers() -> None:
 @api_v1.get("/servers/{server_name}", action="get_server_status", risk=Risk.READ,
             tags=("Info",))
 async def _server_status() -> None:
-    """One server's status, mission, map and player count."""
+    """One server's status, mission, map, player count and its DCS inventory."""
+
+
+@api_v1.get("/servers/{server_name}/extensions", action="get_server_extensions", risk=Risk.READ,
+            tags=("Info",))
+async def _server_extensions() -> None:
+    """A server's public extension render: name, version, value and the withheld count."""
+
+
+@api_v1.get("/servers/{server_name}/players", action="get_server_players", risk=Risk.PERSONAL,
+            tags=("Info",))
+async def _server_players() -> None:
+    """The players sitting in a slot on a server, with the per-coalition seat counts.
+
+    A PERSONAL row: the payload carries a player's nick, so the class decides both the credential
+    floor and the MCP exclusion, and `mcp` is left unstated.
+    """
 
 
 @api_v1.get("/servers/{server_name}/mission", action="get_mission_info", risk=Risk.READ,
             tags=("Mission",))
 async def _mission_info() -> None:
     """The mission currently running on a server."""
+
+
+@api_v1.get("/servers/{server_name}/weather", action="read_live_weather", risk=Risk.READ,
+            tags=("Info",))
+async def _live_weather() -> None:
+    """The RUNNING mission's live weather: temperature, pressure, visibility, clouds and wind."""
 
 
 @api_v1.get("/servers/{server_name}/missions", action="get_mission_list", risk=Risk.READ,
@@ -50,7 +72,7 @@ async def _mission_list() -> None:
 @api_v1.get("/servers/{server_name}/mission/weather", action="read_mission_weather",
             risk=Risk.READ, mcp=False, tags=("Mission",))
 async def _mission_weather() -> None:
-    """A mission's own weather as a MizEdit preset document."""
+    """The mission FILE's weather as a MizEdit preset document, not live weather — /servers/{server_name}/weather is the live read."""
 
 
 @api_v1.get("/servers/{server_name}/mission/bullseyes", action="list_mission_bullseyes",

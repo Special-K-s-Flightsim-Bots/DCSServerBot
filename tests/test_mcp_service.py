@@ -7,7 +7,7 @@ would prove none of the three things this card is about:
 
 * the mount answers on ``/mcp`` and not ``/mcp/mcp`` (§6.1), and an unauthenticated POST is refused
   there BEFORE the MCP application runs;
-* a key's level decides its tool LIST (14 reads for ``read``, 26 for ``control``);
+* a key's level decides its tool LIST (15 reads for ``read``, 27 for ``control``);
 * the principal reaches the tool through the transport, so the audit entry of a ``start_server`` call
   carries ``[mcp:key/<label>]`` (§6.4) — the ``ContextVar`` propagation, proven where it has to work.
 """
@@ -62,7 +62,8 @@ CONTROL_SECRET = "control-token"
 
 #: The two tool lists, by design (§6.3). Spelled out rather than counted, so a tool that silently
 #: joins or leaves a level fails here.
-READ_TOOLS = {"list_servers", "get_server_status", "get_mission_info", "get_mission_list",
+READ_TOOLS = {"list_servers", "get_server_status", "get_server_extensions", "get_mission_info",
+              "read_live_weather", "get_mission_list",
               "list_mission_bullseyes", "get_mission_drawings", "list_mission_groups",
               "get_mission_group", "list_mission_group_waypoints", "list_airbases", "get_airbase",
               "get_airbase_atis", "get_airbase_warehouse", "convert_coordinates"}
@@ -250,7 +251,7 @@ async def test_a_wrong_token_is_401(rows, seam):
 @pytest.mark.asyncio
 async def test_read_key_lists_the_reads_and_no_write(rows, seam):
     async with surface(rows, keys=_keys()) as (_app, transport, _entered, counts):
-        assert counts == {mcp_server.LEVEL_READ: 14, mcp_server.LEVEL_CONTROL: 26}
+        assert counts == {mcp_server.LEVEL_READ: 16, mcp_server.LEVEL_CONTROL: 28}
         async with _client(transport, READ_SECRET) as client:
             listed = {tool.name for tool in (await client.list_tools()).tools}
         assert listed == READ_TOOLS
@@ -266,7 +267,7 @@ async def test_control_key_lists_every_tool(rows, seam):
     assert listed == CONTROL_TOOLS
     assert {"start_server", "stop_server"} <= listed
     assert SERVER_CONTROL_TOOLS <= listed
-    assert len(listed) == 26
+    assert len(listed) == 28
 
 
 @pytest.mark.asyncio
@@ -626,7 +627,7 @@ async def test_the_service_mounts_every_tool_and_unmounts_on_stop(rows, seam, se
     service._in_registry_cascade = True          # no dependency cascade in a test
     await service.start()
     try:
-        assert service.tool_counts == {mcp_server.LEVEL_READ: 14, mcp_server.LEVEL_CONTROL: 26}
+        assert service.tool_counts == {mcp_server.LEVEL_READ: 16, mcp_server.LEVEL_CONTROL: 28}
         assert service.mounted_on(app)
         assert mcp_server.find_mount(app, "/mcp") is not None
 

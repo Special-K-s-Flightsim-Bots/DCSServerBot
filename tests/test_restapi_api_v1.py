@@ -786,6 +786,7 @@ PERSONAL_ROWS = {
     ("admin", "/nodes/{node_name}/logs"),
     ("admin", "/nodes/{node_name}/logs/{file}"),
     ("mission", "/servers/{server_name}/mission/units/{unit}"),
+    ("mission", "/servers/{server_name}/players"),
     ("tacview", "/replays"),
     ("tacview", "/replays/pilots"),
     ("tacview", "/replays/{recording_id}"),

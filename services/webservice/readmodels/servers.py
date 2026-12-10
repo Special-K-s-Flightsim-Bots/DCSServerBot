@@ -17,7 +17,9 @@ from .access import attr, as_int, safe, text
 from .model import (NO_SERVERS_MESSAGE, LimitView, ServerView, WeatherView, format_duration,
                     status_view)
 
-__all__ = ["SERVERS_HREF_PREFIX", "server_url", "servers", "server_view", "format_visibility"]
+__all__ = ["SERVERS_HREF_PREFIX", "server_url", "servers", "server_view", "format_visibility",
+           "LIMIT_FLAGS", "server_settings", "server_advanced", "server_address",
+           "max_player_slots", "client_limits", "restart_seconds"]
 
 
 def _(message: str) -> str:
@@ -385,6 +387,95 @@ def _restart_in(server) -> str:
     if seconds is None:
         return ""
     return utils.format_time(max(seconds, 0))
+
+
+# ------------------------------------------------------------- the shared server-detail rules
+#
+# ONE spelling per rule, used by this module's own row AND by the one-server ``/api/v1`` read
+# (``plugins.mission.actions.get_server_status``'s ``detail`` block), so the two surfaces cannot
+# answer a different address, seat count or restart countdown for the same server.
+
+#: The client-integrity switches, as ``(settings key, path, default, in force when TRUE)``. ``path``
+#: is where the value lives — ``settings`` itself or its ``advanced`` block. The defaults are the
+#: DCS config schema's own, so a server that states nothing reads like one that states the default.
+LIMIT_FLAGS: tuple[tuple[str, str, bool, bool], ...] = (
+    ("allow_trial_only_clients", "advanced", False, False),
+    ("require_pure_clients", "", True, True),
+    ("require_pure_scripts", "", False, True),
+    ("require_pure_models", "", True, True),
+    ("require_pure_textures", "", True, True),
+)
+
+
+def server_settings(server) -> dict:
+    """A server's own settings block as a dict (``{}`` when it carries none)."""
+    settings = attr(server, "settings", None)
+    return settings if isinstance(settings, dict) else {}
+
+
+def server_advanced(server) -> dict:
+    """The ``advanced`` block of a server's settings as a dict (``{}`` when it carries none)."""
+    block = server_settings(server).get("advanced")
+    return block if isinstance(block, dict) else {}
+
+
+def server_address(server) -> str:
+    """``public_ip:port`` for a server, or ``''`` when the node reports no address.
+
+    The port is the DCS port players join on (``settings.port``, 10308 when unstated) — the value
+    the Discord status embed prints. ``Server.port`` is NOT it: that field carries the server
+    process's own bot port, the internal RPC port the bot talks to the process on.
+    """
+    ip = text(attr(attr(server, "node", None), "public_ip", None))
+    port = as_int(server_settings(server).get("port", DEFAULT_DCS_PORT))
+    return f"{ip}:{port}" if ip and port else ""
+
+
+def max_player_slots(server, *, unstated: int | None = None) -> int | None:
+    """The seats a real player can take (``settings.maxPlayers`` less the observer slot), or None.
+
+    ``unstated`` is what a server stating no ``maxPlayers`` answers through
+    :func:`core.utils.helper.player_slots`; the default ``None`` reports the absence instead, which
+    is what leaves a mission's own seat count uncapped for a server that configures no maximum.
+    """
+    configured = as_int(server_settings(server).get("maxPlayers"))
+    if not configured:
+        configured = unstated
+    if configured is None:
+        return None
+    # imported inside the function, not at module level: this package renders without pulling
+    # core's client libraries in (see the readmodels purity pin)
+    from core.utils.helper import player_slots
+    return player_slots(configured)
+
+
+def client_limits(server) -> list[dict]:
+    """Every client-integrity switch with whether it is IN FORCE, in :data:`LIMIT_FLAGS`' order."""
+    settings = server_settings(server)
+    advanced = server_advanced(server)
+    rows: list[dict] = []
+    for key, path, default, true_is_in_force in LIMIT_FLAGS:
+        source = advanced if path == "advanced" else settings
+        value = bool(source.get(key, default))
+        rows.append({"key": key, "enabled": value if true_is_in_force else not value})
+    return rows
+
+
+def restart_seconds(server) -> int | None:
+    """Seconds until the scheduled restart, or ``None`` — the embed's own rule.
+
+    Only a server with a ``restart_time`` and NOT in maintenance reports a countdown; a restart in
+    the past answers ``None`` rather than a negative figure.
+    """
+    from datetime import datetime, timezone
+
+    if server is None or bool(attr(server, "maintenance", False)):
+        return None
+    restart_time = attr(server, "restart_time", None)
+    if not isinstance(restart_time, datetime):
+        return None
+    seconds = int((restart_time - datetime.now(timezone.utc)).total_seconds())
+    return seconds if seconds > 0 else None
 
 
 def _blank() -> ServerView:

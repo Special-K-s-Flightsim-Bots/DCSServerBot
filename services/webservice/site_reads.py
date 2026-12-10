@@ -113,6 +113,23 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
+#: The server-detail rules (:data:`LIMIT_FLAGS`, the settings/advanced readers, the join address, the
+#: seat count and the restart countdown) live in the console's read-model package so the one-server
+#: ``/api/v1`` read answers them from the SAME declarations; this module only delegates to them.
+from .readmodels.servers import (LIMIT_FLAGS, client_limits as _shared_limits,
+                                 max_player_slots as _shared_max_players,
+                                 restart_seconds as _shared_restart_seconds,
+                                 server_address as _shared_address,
+                                 server_advanced as _shared_advanced,
+                                 server_settings as _shared_settings)  # noqa: E402
+
+#: The running mission's weather figures are shaped in the read-model package so this page and the
+#: one-server ``/api/v1`` live read answer the SAME dict for one mission; this module only calls it.
+#: ``FOG_TIMEOUT`` is the same package's bound on the live ``getFog`` reading, re-exported here under
+#: its own name so this module's call sites read unchanged.
+from .readmodels import FOG_TIMEOUT  # noqa: E402,F401
+from .readmodels.weather import weather_payload as _weather_payload  # noqa: E402
+
 __all__ = [
     "SERVER_FILTER",
     "EXEMPT_STATEMENTS",
@@ -2172,11 +2189,6 @@ LIVE_STALE_TTL = 20
 #: wait on a slow node for a decorative list.
 EXTENSIONS_TIMEOUT = 5.0
 
-#: How long the ``getFog`` RPC may take. It only refines the visibility figure — the weather itself
-#: is already in memory (:func:`_weather_payload`) — so a silent node costs this bound and nothing
-#: else: not the state, not the extensions block, not the schedule.
-FOG_TIMEOUT = 5.0
-
 #: The states ONE block of a live read can be in, beside the payload's own :data:`LIVE_READY` /
 #: :data:`LIVE_DOWN` / :data:`LIVE_FAILED`: ``ready`` carries figures, ``failed`` is a block whose
 #: read did not answer (the page says so in one sentence and draws nothing else of it), and
@@ -2187,15 +2199,8 @@ BLOCK_EMPTY = "empty"
 
 #: The client-integrity switches, in the page's order, as ``(settings key, path, default, in force
 #: when TRUE)``. ``path`` is where the value lives — ``settings`` itself or its ``advanced`` block.
-#: The defaults are the DCS config schema's own, so a server that states nothing reads like one that
-#: states the default.
-LIMIT_FLAGS: tuple[tuple[str, str, bool, bool], ...] = (
-    ("allow_trial_only_clients", "advanced", False, False),
-    ("require_pure_clients", "", True, True),
-    ("require_pure_scripts", "", False, True),
-    ("require_pure_models", "", True, True),
-    ("require_pure_textures", "", True, True),
-)
+#: The table itself lives in :mod:`.readmodels.servers` (imported above) so the one-server
+#: ``/api/v1`` read reports the SAME switches from the same declaration.
 
 #: the statuses a live read can be in besides ``ready``.
 LIVE_PENDING = "pending"
@@ -2219,14 +2224,12 @@ def _float(value: Any) -> float | None:
 
 def _settings(server: Any) -> dict:
     """A server's own settings block as a dict (``{}`` when it carries none)."""
-    settings = getattr(server, "settings", None) if server is not None else None
-    return settings if isinstance(settings, dict) else {}
+    return _shared_settings(server)
 
 
 def _advanced(server: Any) -> dict:
     """The ``advanced`` block of a server's settings as a dict (``{}`` when it carries none)."""
-    block = _settings(server).get("advanced")
-    return block if isinstance(block, dict) else {}
+    return _shared_advanced(server)
 
 
 def _mission_of(server: Any) -> Any:
@@ -2288,11 +2291,7 @@ def _slots(server: Any) -> tuple[dict, dict]:
 
 def _max_players(server: Any) -> int | None:
     """The seats a real player can take (``settings.maxPlayers`` less the observer slot), or None."""
-    configured = _number(_settings(server).get("maxPlayers"))
-    if not configured:
-        return None
-    from core.utils.helper import player_slots
-    return player_slots(int(configured))
+    return _shared_max_players(server)
 
 
 def _restart_seconds(server: Any) -> int | None:
@@ -2301,12 +2300,7 @@ def _restart_seconds(server: Any) -> int | None:
     Only a server with a ``restart_time`` and NOT in maintenance reports a countdown; a restart in
     the past answers ``None`` rather than a negative figure.
     """
-    if server is None or bool(getattr(server, "maintenance", False)):
-        return None
-    restart_time = getattr(server, "restart_time", None)
-    if not isinstance(restart_time, datetime):
-        return None
-    return max(int((restart_time - datetime.now(timezone.utc)).total_seconds()), 0)
+    return _shared_restart_seconds(server)
 
 
 def _address(server: Any) -> str:
@@ -2316,10 +2310,7 @@ def _address(server: Any) -> str:
     the Discord status embed prints. ``Server.port`` is NOT it: that field carries the server
     process's own bot port, the internal RPC port the bot talks to the process on.
     """
-    node = getattr(server, "node", None) if server is not None else None
-    ip = _text(getattr(node, "public_ip", None))
-    port = _number(_settings(server).get("port", 10308)) if server is not None else 0
-    return f"{ip}:{int(port)}" if ip and port else ""
+    return _shared_address(server)
 
 
 def _mission_clock(mission: Any) -> dict[str, str]:
@@ -2361,14 +2352,7 @@ mission_clock = _mission_clock
 
 def _limits(server: Any) -> list[dict]:
     """Every client-integrity switch with whether it is IN FORCE, in :data:`LIMIT_FLAGS`' order."""
-    settings = _settings(server)
-    advanced = _advanced(server)
-    rows: list[dict] = []
-    for key, path, default, true_is_in_force in LIMIT_FLAGS:
-        source = advanced if path == "advanced" else settings
-        value = bool(source.get(key, default))
-        rows.append({"key": key, "enabled": value if true_is_in_force else not value})
-    return rows
+    return _shared_limits(server)
 
 
 def _bot_version(server: Any) -> str:
@@ -2390,71 +2374,6 @@ def _plain_version(value: Any) -> str:
     """An extension's version, or ``''`` for the spellings that mean "there is no version"."""
     text = _text(value)
     return "" if text.lower() in ("n/a", "n.a.", "na", "-", "none") else text
-
-
-def _weather_payload(server: Any, fog: Any, answer: Any = None) -> dict | None:
-    """The mission's weather as raw figures, or ``None`` when it reports no weather block.
-
-    The live ``getFog`` reading (when the server answered one) is the visibility, because DYNAMIC
-    weather moves it after the mission starts; the mission's own figure is the fallback.
-
-    ``answer`` is the game server's own ``getWeatherInfo`` reply, used only when the mission object
-    in THIS process carries no weather: a page served from a node that holds a copied mission gets
-    the mission's name and map but not its weather block, and the block would otherwise read as
-    "the mission reports no weather" while the status embed shows it.
-    """
-    mission = _mission_of(server)
-    weather = getattr(mission, "weather", None) if mission is not None else None
-    clouds = getattr(mission, "clouds", None) if mission is not None else None
-    weather = weather if isinstance(weather, dict) else {}
-    clouds = clouds if isinstance(clouds, dict) else {}
-    if answer is not None:
-        remote_weather = answer.get("weather")
-        remote_clouds = answer.get("clouds")
-        if not weather and isinstance(remote_weather, dict):
-            weather = remote_weather
-        if not clouds and isinstance(remote_clouds, dict):
-            clouds = remote_clouds
-    if not weather and not clouds:
-        return None
-    raw_wind = weather.get("wind")
-    wind = raw_wind if isinstance(raw_wind, dict) else {}
-
-    def level(key: str) -> dict | None:
-        branch = wind.get(key)
-        if not isinstance(branch, dict):
-            return None
-        direction = _float(branch.get("dir"))
-        speed = _float(branch.get("speed"))
-        if direction is None or speed is None:
-            return None
-        return {"dir": direction, "speed": speed}
-
-    raw_visibility = weather.get("visibility")
-    visibility = (_float(raw_visibility.get("distance"))
-                  if isinstance(raw_visibility, dict) else None)
-    live_visibility = False
-    if isinstance(fog, dict) and fog.get("visibility") is not None:
-        measured = _float(fog.get("visibility"))
-        if measured is not None:
-            visibility, live_visibility = measured, True
-    raw_preset = clouds.get("preset")
-    preset = raw_preset if isinstance(raw_preset, dict) else {}
-    raw_season = weather.get("season")
-    temperature = (_float(raw_season.get("temperature"))
-                   if isinstance(raw_season, dict) else None)
-    density = clouds.get("density")
-    return {
-        "temperature": temperature,
-        "qnh_mmhg": _float(weather.get("qnh")),
-        "visibility": visibility,
-        "live_visibility": live_visibility,
-        "clouds": {"preset": _text(preset.get("readableName")).split("/")[-1].strip(),
-                   "base": _float(clouds.get("base")),
-                   "density": int(_number(density)) if density is not None else None,
-                   "thickness": _float(clouds.get("thickness"))},
-        "wind": {"ground": level("atGround"), "low": level("at2000"), "high": level("at8000")},
-    }
 
 
 def _extensions_payload(entries: Any) -> list[dict]:

@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Iterable, TypeVar, cast
 
-from core import (Coalition, MizFile, Status, UnsupportedMizFileException, UploadStatus, const,
-                  utils, get_translation)
+from core import (Coalition, MizFile, Side, Status, UnsupportedMizFileException, UploadStatus,
+                  const, utils, get_translation)
 from core.actions import (
     TRANSPORT_DISCORD,
     TRANSPORT_SERVICE,
@@ -260,6 +260,45 @@ def _server_row(server: Any) -> dict[str, Any]:
     }
 
 
+#: The player maximum a server that states none is reported with — DCS's own default, the figure the
+#: status embed prints (``settings.get('maxPlayers', 16)``).
+DEFAULT_MAX_PLAYERS = 16
+
+
+def _server_detail(server: Any) -> dict[str, Any]:
+    """What the fleet row deliberately leaves out: a server's own DCS inventory.
+
+    Every rule is the console read model's (``services.webservice.readmodels.servers``), so this read
+    and the site's server page cannot answer a different address, seat count or countdown:
+
+    * ``description`` — ``settings['description']``, ``""`` when absent
+    * ``address`` — the node's ``public_ip`` and the DCS JOIN port (``settings.port``, 10308 when
+      unstated). Never ``Server.port``: that field carries the server process's own bot/RPC port
+    * ``max_players`` — ``settings.maxPlayers`` (16 when unstated) less the bot's observer slot
+    * ``require_pure_clients`` / ``require_pure_models`` / ``require_pure_scripts`` /
+      ``require_pure_textures`` — all four live in ``settings`` itself, at the DCS config schema's
+      own defaults (``True``, ``True``, ``False``, ``True``)
+    * ``restart_in`` — seconds until ``restart_time``; ``None`` when there is no ``restart_time``, the
+      server is in ``maintenance``, or the moment has passed
+    """
+    from services.webservice.readmodels.servers import (client_limits, max_player_slots,
+                                                        restart_seconds, server_address,
+                                                        server_settings)
+    settings = server_settings(server)
+    limits = {row["key"]: bool(row["enabled"]) for row in client_limits(server)}
+    description = settings.get("description")
+    return {
+        "description": "" if description is None else str(description).strip(),
+        "address": server_address(server),
+        "max_players": max_player_slots(server, unstated=DEFAULT_MAX_PLAYERS),
+        "require_pure_clients": limits["require_pure_clients"],
+        "require_pure_models": limits["require_pure_models"],
+        "require_pure_scripts": limits["require_pure_scripts"],
+        "require_pure_textures": limits["require_pure_textures"],
+        "restart_in": restart_seconds(server),
+    }
+
+
 @action(kind="read")
 async def list_servers(ctx: Any) -> ServerListResult:
     """List every server this process knows, with its status and running mission.
@@ -279,11 +318,13 @@ async def list_servers(ctx: Any) -> ServerListResult:
 
 @action(kind="read")
 async def get_server_status(ctx: Any, server_name: str) -> ServerInfoResult:
-    """One server's status, mission, map and player count.
+    """One server's status, mission, map and player count, plus its DCS inventory.
 
     The row rides under ``data["server"]`` for the same reason ``list_servers`` nests its list: the
-    envelope's ``status`` is the outcome, not the server's state. The typed fields carry the same
-    facts for a caller that holds the dataclass instead of the wire body.
+    envelope's ``status`` is the outcome, not the server's state. ``data["detail"]`` is the inventory
+    the fleet row deliberately omits (:func:`_server_detail`), so one call answers one server fully
+    without widening the thin list. The typed fields carry the row's facts for a caller that holds
+    the dataclass instead of the wire body.
     """
     server = ctx.resolve_server(server_name)
     if server is None:
@@ -296,12 +337,93 @@ async def get_server_status(ctx: Any, server_name: str) -> ServerInfoResult:
     return ServerInfoResult(
         success=True,
         message=f"Server '{_server_label(server, server_name)}' is {row['status']}.",
-        data={"server": row},
+        data={"server": row, "detail": _server_detail(server)},
         server_name=row["name"] or server_name,
         status=row["status"],
         mission_name=row["mission"] or "",
         players_online=row["players_online"],
     )
+
+
+@action(kind="read")
+async def get_server_extensions(ctx: Any, server_name: str) -> ActionResult:
+    """One server's public extension render.
+
+    ``server.render_extensions(public=True)`` is the SAME call the public site's live read makes, so
+    the answer is exactly what a visitor already sees: an extension that declares a value private
+    answers with its ``withheld`` count and no value (``render_public()`` is the per-extension
+    method; ``render()`` is never called here). Rows are passed through as the extension rendered
+    them — no key is invented. A server that is not RUNNING or PAUSED answers ``[]``, the legacy rule.
+    """
+    server = ctx.resolve_server(server_name)
+    if server is None:
+        return ActionResult(success=False, message=f"Server '{server_name}' not found.")
+    label = _server_label(server, server_name)
+    if _server_row(server)["status"] not in (Status.RUNNING.value, Status.PAUSED.value):
+        return ActionResult(success=True, message=f"Server '{label}' is not running.",
+                            data={"extensions": []})
+    entries = list(await server.render_extensions(public=True) or ())
+    return ActionResult(success=True,
+                        message=f"{len(entries)} extensions on server '{label}'.",
+                        data={"extensions": entries})
+
+
+def _side_of(player: Any) -> Side | None:
+    """The ``Side`` a player sits on, or ``None`` — a double may carry the name instead of the enum."""
+    side = getattr(player, "side", None)
+    if isinstance(side, Side):
+        return side
+    return {member.name.lower(): member for member in Side}.get(str(side or "").strip().lower())
+
+
+def _player_row(player: Any) -> dict[str, Any]:
+    """One roster row: nick, side, unit type and callsign — the legacy ``/servers`` four fields.
+
+    ``unit_type`` is blank where DCS answers ``"?"`` (a unit it cannot name), and the side is the
+    enum's own name, so a JSON caller reads ``BLUE``/``RED`` exactly as the legacy route answered it.
+    """
+    side = getattr(player, "side", None)
+    unit_type = getattr(player, "unit_type", "") or ""
+    return {
+        "nick": getattr(player, "name", "") or "",
+        "side": str(getattr(side, "name", side) or ""),
+        "unit_type": "" if unit_type == "?" else str(unit_type),
+        "callsign": getattr(player, "unit_callsign", "") or "",
+    }
+
+
+@action(kind="read")
+async def get_server_players(ctx: Any, server_name: str) -> ActionResult:
+    """The players sitting in a slot on one server, with the per-coalition seat counts.
+
+    Each row carries a player's nick, side, unit type and callsign. ``blue_used`` / ``red_used``
+    count those rows per :class:`Side`; ``blue_slots`` / ``red_slots`` are the mission's own
+    ``num_slots_blue`` / ``num_slots_red`` and are ABSENT when the mission reports none (the legacy
+    rule). The SRS radio channels the legacy route builds — one ``get_srs_channels`` RPC per player —
+    are deliberately not read here: this answer is the roster and nothing behind a second RPC.
+    """
+    server = ctx.resolve_server(server_name)
+    if server is None:
+        return ActionResult(success=False, message=f"Server '{server_name}' not found.")
+    players = _active_players(server)
+    data: dict[str, Any] = {
+        "players": [_player_row(player) for player in players],
+        "blue_used": sum(1 for player in players if _side_of(player) is Side.BLUE),
+        "red_used": sum(1 for player in players if _side_of(player) is Side.RED),
+    }
+    mission = getattr(server, "current_mission", None)
+    if mission is not None:
+        for key, name in (("blue_slots", "num_slots_blue"), ("red_slots", "num_slots_red")):
+            try:
+                total = int(getattr(mission, name, 0) or 0)
+            except (TypeError, ValueError):
+                total = 0
+            if total:
+                data[key] = total
+    return ActionResult(success=True,
+                        message=f"{len(players)} players on server "
+                                f"'{_server_label(server, server_name)}'.",
+                        data=data)
 
 
 # ── DCS-level server control (startup / shutdown) ───────────────────────────
@@ -4330,7 +4452,7 @@ def _parse_mission_document(payload: bytes, node: Any) -> dict:
 @action(kind="read")
 async def read_mission_weather(ctx: Any, server_name: str, mission: int | str = "",
                                original: bool = False) -> MissionWeatherResult:
-    """The CURRENT mission's own weather, as a MizEdit preset document — a READ, never audited.
+    """The mission FILE's weather as a MizEdit preset document, not live weather — /servers/{server_name}/weather is the live read.
 
     ``mission`` is the LOGICAL mission: a 1-based INDEX into the server's ``missionList`` (the
     position :func:`_resolve_mission_id` / :func:`set_active_mission` take; a NUMERIC STRING is the
@@ -4449,6 +4571,97 @@ async def read_mission_weather(ctx: Any, server_name: str, mission: int | str = 
     return MissionWeatherResult(
         success=True, status=200, server_name=server_name, mission_name=name, document=document,
         message=f"Mission '{name}' on server '{display}'.")
+
+
+# ── The RUNNING mission's LIVE weather ──────────────────────────────────────
+#
+# The figures the status embed and the public site's server page show, as a READ keyed by the server
+# alone: the weather block of the mission object this process holds, plus the two bounded RPCs the
+# page itself uses — ``getFog`` (the live visibility) and ``getWeatherInfo`` (for a process that
+# holds a COPY of the mission, which carries the name and map but not the weather). The SHAPING is
+# the read-model package's (``readmodels.weather.weather_payload``), so this action and the page
+# cannot answer two different dicts for one mission; only the reading and the asking live here.
+
+#: The sentence a server with no running mission answers — ``None`` weather is a STATE, not a failure.
+LIVE_WEATHER_NO_MISSION = "Server '{server}' has no running mission, so it has no live weather."
+
+#: The sentence a running mission that states no weather at all answers (mission and game server).
+LIVE_WEATHER_NONE = ("Mission '{mission}' on server '{server}' reports no weather, and the game "
+                     "server answered none.")
+
+
+async def _weather_rpc(server: Any, command: str, bound: float) -> Any:
+    """``server.send_to_dcs_sync``'s answer to *command*, or ``None`` — bounded by *bound*.
+
+    EVERY failure is ``None``: a node that is down, refusing or silent costs the bound and nothing
+    else, so the read answers from the mission object it already holds instead of raising.
+    """
+    try:
+        return await asyncio.wait_for(server.send_to_dcs_sync({"command": command}), bound)
+    except Exception as ex:  # noqa: BLE001 - an unreachable node is one unanswered RPC
+        log.debug("live weather: %s answered no %s (%s)", _server_label(server, ""), command,
+                  type(ex).__name__)
+        return None
+
+
+@action(kind="read")
+async def read_live_weather(ctx: Any, server_name: str) -> ActionResult:
+    """The RUNNING mission's live weather: temperature, pressure, visibility, clouds and wind.
+
+    The read is of the mission RUNNING on the server, keyed by ``server_name`` alone — no path, no
+    mission name and no index (a FILE's weather is ``read_mission_weather``'s own read). The payload
+    is the read-model package's ``weather_payload``: ``temperature``, ``qnh_mmhg``, ``visibility``
+    with ``live_visibility``, ``clouds`` (``preset``, ``base``, ``density``, ``thickness``) and
+    ``wind`` (``ground``/``low``/``high``, each ``{"dir", "speed"}`` or ``None``).
+
+    THE MISSION OBJECT ANSWERS FIRST, so the figures cost no round trip; the two RPCs above are
+    each bounded by the read-model package's own :data:`FOG_TIMEOUT` and are asked only for what
+    the mission does not carry — ``getFog`` always (it is the visibility a DYNAMIC sky moves after
+    the start), and ``getWeatherInfo`` only when the mission object has no weather block. ``None``
+    weather is NOT an
+    error: a server with no running mission answers its own sentence, and a mission whose figures
+    are partial answers a payload with nulls where it states nothing.
+    """
+    from services.webservice.readmodels.weather import FOG_TIMEOUT, weather_payload
+
+    server = ctx.resolve_server(server_name)
+    if server is None:
+        return ActionResult(success=False, message=f"Server '{server_name}' not found.")
+    label = _server_label(server, server_name)
+    mission = getattr(server, "current_mission", None)
+    if mission is None:
+        return ActionResult(success=True,
+                            message=LIVE_WEATHER_NO_MISSION.format(server=label),
+                            data={"weather": None})
+    try:
+        weather = weather_payload(server, None)
+    except Exception:  # noqa: BLE001 - a half-read mission block is "no block", then asked for
+        log.exception("read_live_weather failed to shape the mission's weather")
+        weather = None
+    ask_dcs = weather is None
+    if ask_dcs:
+        fog, answer = await asyncio.gather(_weather_rpc(server, "getFog", FOG_TIMEOUT),
+                                           _weather_rpc(server, "getWeatherInfo", FOG_TIMEOUT))
+    else:
+        fog, answer = await _weather_rpc(server, "getFog", FOG_TIMEOUT), None
+    try:
+        if ask_dcs:
+            if isinstance(answer, dict) and (answer.get("weather") or answer.get("clouds")):
+                weather = weather_payload(server, fog, answer=answer)
+        elif isinstance(fog, dict):
+            # the live fog reading refines the visibility ONLY; the mission's own figures stand
+            weather = weather_payload(server, fog) or weather
+    except Exception:  # noqa: BLE001 - the fallback is one attempt, not a retry loop
+        log.exception("read_live_weather failed to shape the game server's weather")
+    if weather is None:
+        return ActionResult(success=True,
+                            message=LIVE_WEATHER_NONE.format(mission=_mission_label(mission, ""),
+                                                             server=label),
+                            data={"weather": None})
+    return ActionResult(success=True,
+                        message=f"Live weather of mission '{_mission_label(mission, '')}' on server "
+                                f"'{label}'.",
+                        data={"weather": weather})
 
 
 # ── Mission LIST maintenance: the file picker, add, delete ──────────────────
