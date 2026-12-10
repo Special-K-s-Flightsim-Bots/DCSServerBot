@@ -1211,13 +1211,6 @@ msgstr "Węzeł '{node}' nie mógł zwrócić listy wersji ({error})."
 msgid "The previous values are too long to offer a one-shot Revert here. Re-open the page to edit them back by hand."
 msgstr "Poprzednie wartości są zbyt długie, by zaproponować tu przywrócenie jednym kliknięciem. Otwórz stronę ponownie i wpisz je ręcznie."
 
-msgid ""
-"Maintenance and Delete live here: neither acts on the server's power "
-"state, so they do not earn a place in the strip."
-msgstr ""
-"Konserwacja i Usuń są tylko tutaj: żadne z nich nie działa na stan "
-"zasilania serwera, więc nie trafiają do paska."
-
 msgid "{label} — an action on {name} is running; this can take a moment"
 msgstr "{label} — trwa akcja na {name}; to może chwilę potrwać"
 

@@ -193,14 +193,21 @@ class GreenieBoard(GraphElement):
         super().__init__(env, rows, cols, row, col, colspan, rowspan)
         self.plugin: Plugin = cast(Plugin, env.bot.cogs.get('GreenieBoard'))
 
+    #: the gap a legend column keeps between its text and the next column's card, in data units
+    LEGEND_GUTTER = 0.35
+    #: the room the legend's last text keeps before the axes' right edge, in data units
+    LEGEND_RIGHT_MARGIN = 0.4
+
     def add_legend(self, config: dict, start_y, card_size=0.4, font_size=14, num_landings=30,
                    text_color='white'):
         """Draw the grade legend under the board, in column blocks of ``num_columns`` entries.
 
         A column advances by the width of the widest text it holds, measured on the drawn artists,
-        plus the card and the padding the text sits behind. Text is set in points while positions
-        are data units, so the advance is scaled by the axes' own data-per-inch measure. A legend
-        wider than the axes widens the figure: its columns always fit inside the axes limits.
+        plus the card, the padding and ``LEGEND_GUTTER``. Text is set in points while positions are
+        data units, so the measured pixel width is scaled by the axes' own data-per-inch measure.
+        ``LEGEND_RIGHT_MARGIN`` is the room the last text keeps before the axes' right edge, so no
+        glyph is clipped; it is applied when the axes limits are set. A legend wider than the axes
+        widens the figure: its columns always fit inside the axes limits.
         """
         grades = GRADES | config.get('grades', {})
         num_columns = 5 if num_landings < 20 else 3
@@ -216,34 +223,44 @@ class GreenieBoard(GraphElement):
         blocks = (len(entries) + num_columns - 1) // num_columns
 
         figure = self.axes.figure
-        renderer = figure.canvas.get_renderer()
         dpi = figure.dpi
+
+        def data_per_inch() -> float:
+            """How many data units an inch of the drawn axes covers."""
+            x_limits = self.axes.get_xlim()
+            return (x_limits[1] - x_limits[0]) / (self.axes.get_position().width *
+                                                 figure.get_size_inches()[0])
 
         # the texts are drawn first: the width a column has to clear is the width of its glyphs
         texts = []
         for i, (key, text) in enumerate(entries):
             texts.append(self.axes.text(x_start, start_y - (i % num_columns) * (card_size + padding),
                                         text, va='center', ha='left', fontsize=font_size,
-                                        color=text_color))
-        block_width = [0.0] * blocks
-        for i, artist in enumerate(texts):
-            block = i // num_columns
-            block_width[block] = max(block_width[block],
-                                     artist.get_window_extent(renderer).width / dpi)
-        block_width = [width + card_size + padding for width in block_width]
-
+                                        color=text_color, clip_on=False))
+        # a column is its widest text, its card, its padding and the gutter; the figure has to hold
+        # all of them plus the right margin
         width_inches, height_inches = figure.get_size_inches()
-        if width_inches < sum(block_width) + 1.0:
-            width_inches = sum(block_width) + 1.0
+        block_width = [0.0] * blocks
+        for _ in range(4):
+            renderer = figure.canvas.get_renderer()
+            scale = data_per_inch()
+            widths = [0.0] * blocks
+            for i, artist in enumerate(texts):
+                block = i // num_columns
+                widths[block] = max(widths[block],
+                                    artist.get_window_extent(renderer).width / dpi * scale)
+            block_width = [width + card_size + padding + self.LEGEND_GUTTER for width in widths]
+            needed_inches = (sum(block_width) + self.LEGEND_RIGHT_MARGIN - x_start) / scale
+            if needed_inches <= width_inches:
+                break
+            width_inches = needed_inches
             figure.set_size_inches(width_inches, height_inches)
 
-        x_limits = self.axes.get_xlim()
-        scale = (x_limits[1] - x_limits[0]) / (self.axes.get_position().width * width_inches)
         offsets = []
         offset = x_start
-        for block in range(blocks):
+        for width in block_width:
             offsets.append(offset)
-            offset += block_width[block] * scale
+            offset += width
 
         for i, (key, text) in enumerate(entries):
             x_pos = offsets[i // num_columns]
@@ -504,7 +521,7 @@ class GreenieBoard(GraphElement):
         self.add_legend(config=config, start_y=legend_start_y, num_landings=num_landings,
                         text_color=text_color)
         self.axes.axis('off')
-        self._bound_axes()
+        self._bound_axes(right_margin=self.LEGEND_RIGHT_MARGIN)
         self.env.figure.patch.set_facecolor(bg_color)
 
     def _bound_x(self, margin: float = 0.25) -> None:
@@ -528,14 +545,15 @@ class GreenieBoard(GraphElement):
                                                 [max(b.x1 for b in boxes), max(b.y1 for b in boxes)]])
         return x0, y0, x1, y1
 
-    def _bound_axes(self, margin: float = 0.25) -> None:
+    def _bound_axes(self, margin: float = 0.25, right_margin: float | None = None) -> None:
         """Set the axes limits to the drawn region, with a margin.
 
         Text and images keep their point size, so they cover more data units once the limits
-        widen: the extent is measured again until the limits stop moving.
+        widen: the extent is measured again until the limits stop moving. ``right_margin`` widens
+        the horizontal margin on the right, where the legend's last column ends.
         """
+        right = margin if right_margin is None else right_margin
         for _ in range(6):
             x0, y0, x1, y1 = self._drawn_extent()
-            limits = (x0 - margin, y0 - margin, x1 + margin, y1 + margin)
-            self.axes.set_xlim(limits[0], limits[2])
-            self.axes.set_ylim(limits[1], limits[3])
+            self.axes.set_xlim(x0 - margin, x1 + right)
+            self.axes.set_ylim(y0 - margin, y1 + margin)

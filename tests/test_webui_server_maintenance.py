@@ -282,6 +282,77 @@ async def test_the_servers_page_copy_names_the_page_and_what_acting_means(config
         assert gone not in servers_page.SERVERS_LEAD, gone
 
 
+@pytest.fixture
+def clean_row_registry(clean_scheduler_registry):
+    """``clean_scheduler_registry`` plus ``plugins.admin.actions`` — Delete is declared there.
+
+    Delete is the eighth control this row's split is measured on, and the ``@action`` decorators only
+    run ON IMPORT: without dropping the module from the cache, an earlier test's import would leave
+    the registry populated only by luck of ordering.
+    """
+    import sys
+
+    sys.modules.pop("plugins.admin.actions", None)
+    try:
+        yield
+    finally:
+        sys.modules.pop("plugins.admin.actions", None)
+
+
+# --------------------------------------------------- the row's POSITIONAL split: seven and a `⋮`
+
+def strip_and_menu(row: str) -> tuple[list[str], list[str]]:
+    """The ``<form>`` actions a row draws ON the strip and the ones behind its `⋮` trigger.
+
+    The menu is a POPOVER nested inside the strip container (``templates/_strip.html``), so the row
+    is cut at the menu's own ``<div class="menu"``: everything before it belongs to the strip,
+    everything after it is what the trigger opens.
+    """
+    head, _, popover = row.partition('<div class="menu"')
+    assert popover, "the row drew no overflow menu"
+    return (re.findall(r'<form method="post" action="([^"]+)"', head),
+            re.findall(r'<form method="post" action="([^"]+)"', popover))
+
+
+#: The seven controls a RUNNING, unflagged server row must draw as GLYPHS, in the declaration order —
+#: the two direct submits and the five that post to their own dialog (``CONFIRM_SUFFIX``).
+STRIP_SEVEN = ("/actions/server/pause",
+               "/actions/server/restart" + actions_page.CONFIRM_SUFFIX,
+               "/actions/server/shutdown" + actions_page.CONFIRM_SUFFIX,
+               "/actions/server/stop" + actions_page.CONFIRM_SUFFIX,
+               MAINTENANCE,
+               actions_page.SERVER_CHAT_PATH + actions_page.CONFIRM_SUFFIX,
+               actions_page.SERVER_POPUP_PATH + actions_page.CONFIRM_SUFFIX)
+
+
+@pytest.mark.asyncio
+async def test_a_running_row_keeps_seven_glyphs_and_puts_delete_behind_the_trigger(
+        config_dir, clean_row_registry):
+    """The split is POSITIONAL — ``SERVER_STRIP_LIMIT`` glyphs on the row, the rest behind `⋮`.
+
+    A RUNNING, unflagged server offers an Admin EIGHT controls (pause, restart, shutdown, stop,
+    Maintenance, chat, popup, Delete) in that declaration order, so the strip carries the first seven
+    and Delete — the eighth, and the danger control — is the ONE item the trigger opens. Asserted on
+    the rendered ``/fleet`` row, so the template's own two forms are what the pin counts.
+    """
+    assert actions_page.SERVER_STRIP_LIMIT == 7, \
+        "the measured limit this row was sized for is SEVEN"
+    app = build(config_dir, fleet(), plugins=("mission", "scheduler", "admin"))
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        html = await open_page(http, SERVERS)
+    row = row_for(html, "SRS-1")
+    assert "act-btn more" in row, "an eight-control row must carry the overflow trigger"
+    strip, menu = strip_and_menu(row)
+    assert tuple(strip) == STRIP_SEVEN, strip
+    delete_confirm = actions_page.SERVER_DELETE_PATH + actions_page.CONFIRM_SUFFIX
+    assert tuple(menu) == (delete_confirm,), menu
+    assert delete_confirm not in strip, "the danger control may not be a direct strip form"
+ # the note slot stays empty for this row: the menu holds whatever did not fit, so a sentence about
+ # WHICH controls live there would have to guess
+    assert 'class="mnote"' not in row
+
+
 # ---------------------------------------------------------------------- 3. the role matrix
 
 def flag_control_offered(html: str, server: str) -> bool:
@@ -519,12 +590,15 @@ async def test_neither_half_confirms_and_both_carry_the_csrf_dependency(
 
 
 def test_the_pair_is_a_direct_write_with_no_confirm_and_no_field():
-    """The declaration itself: ``confirm`` off, no dialog, no field, no danger tint."""
+    """The declaration itself: ``confirm`` off, no dialog, no field, no danger tint.
+
+    The server row splits its controls POSITIONALLY (:data:`actions_page.SERVER_STRIP_LIMIT`), so
+    the pair sits wherever its own order puts it — on the strip for a row inside the limit.
+    """
     by_key = {action.key: action for action in actions_page.SERVER_ACTIONS}
     for key in ("maintenance", "end_maintenance"):
         action = by_key[key]
         assert action.confirm is False and action.danger is False, key
-        assert action.row == actions_page.ROW_MENU, key
         assert action.statuses == (), f"{key}: the flag applies in EVERY state"
     assert by_key["maintenance"].when_maintenance is False
     assert by_key["end_maintenance"].when_maintenance is True

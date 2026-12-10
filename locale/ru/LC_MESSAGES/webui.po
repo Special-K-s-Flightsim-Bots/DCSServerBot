@@ -655,14 +655,6 @@ msgstr ""
 "Прежние значения слишком длинны, чтобы предложить здесь одноразовый "
 "откат. Открой страницу заново, чтобы вернуть их вручную."
 
-#: services/webservice/pages/actions.py:457
-msgid ""
-"Maintenance and Delete live here: neither acts on the server's power "
-"state, so they do not earn a place in the strip."
-msgstr ""
-"Обслуживание и Удаление есть только здесь: ни то, ни другое не влияет на "
-"состояние питания сервера, поэтому они не удостаиваются места в панели."
-
 #: services/webservice/pages/actions.py:465
 #, python-brace-format
 msgid "{label} — an action on {name} is running; this can take a moment"

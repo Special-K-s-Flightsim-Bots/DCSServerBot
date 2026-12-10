@@ -92,9 +92,9 @@ __all__ = [
     "SERVER_MAINTENANCE_CAPABILITY", "SERVER_CLEAR_MAINTENANCE_CAPABILITY",
     "NOTICE_MAX_CHARS", "CONFIRM_SUFFIX", "CONFIRM_FIELD", "CONFIRM_TEMPLATE", "CONFIRM_MAX_PENDING",
     "ORIGIN_FIELD", "TAB_FIELD", "origin_path", "origin_url", "posted_tab", "tabbed_origin",
-    "SERVER_PAGE_FIELD", "SERVER_PAGE_PLAYERS", "server_page_url", "PLAYER_STRIP_LIMIT",
+    "SERVER_PAGE_FIELD", "SERVER_PAGE_PLAYERS", "server_page_url",
+    "PLAYER_STRIP_LIMIT", "SERVER_STRIP_LIMIT",
     "dialog_back",
-    "ROW_STRIP", "ROW_MENU",
     "NODE_RESTART_CAPABILITY", "NODE_SHUTDOWN_CAPABILITY", "NODE_UPGRADE_CAPABILITY",
     "NODE_OFFLINE_CAPABILITY", "NODE_ONLINE_CAPABILITY",
     "NODE_IN_SERVICE", "NODE_MAINTENANCE", "NODE_POWER_OFF", "NODE_POWER_ON",
@@ -646,11 +646,14 @@ SERVER_PAGE_PLAYERS = "players"
 CONFIRM_KEY = "_action_confirms"
 CONFIRM_MAX_PENDING = 8
 
-ROW_STRIP = "strip"
-ROW_MENU = "menu"
-
-MENU_NOTE = i18n._("Maintenance and Delete live here: neither acts on the server's power state, "
-                   "so they do not earn a place in the strip.")
+#: HOW MANY of a SERVER row's offered controls stay on the row as glyphs before the rest move behind
+#: the `⋮` trigger — the same POSITIONAL split a player row gets from :data:`PLAYER_STRIP_LIMIT`.
+#: SEVEN because a RUNNING, unflagged server offers EIGHT: pause, restart, shutdown, stop,
+#: Maintenance, chat, popup and Delete, in that declaration order. The row keeps the order, so Delete
+#: is LAST — the danger control belongs at the end of the set — and it is the eighth, which is the
+#: one behind the trigger. A row offering seven or fewer gets no trigger at all; a row offering
+#: eight or more puts everything past the seventh in the menu.
+SERVER_STRIP_LIMIT = 7
 
 #: HOW MANY GLYPHS a player row's strip carries before the rest move behind its overflow trigger.
 #: SIX is the row's own set — kick, ban, chat, popup, mute and screenshot, which is exactly what the
@@ -755,7 +758,7 @@ class WriteAction:
     from — so the two halves of the pair are never both offered and never both withheld.
 
     The PRESENTATION half (``key`` the glyph, ``tip`` the native tooltip, ``aria`` the accessible
-    name, ``row`` where the control sits, ``danger`` the hover tint, ``confirm`` whether it goes
+    name, ``danger`` the hover tint, ``confirm`` whether it goes
     through its dialog, and the dialog's own ``warning``/``detail``/``go`` copy) is here rather than
     in a template for the same reason: one declaration, read by the row, by the dialog page and by
     the tests. ``tip``/``aria``/``warning``/``detail``/``go_title`` carry ``{server}``/``players``
@@ -768,7 +771,6 @@ class WriteAction:
     path: str
     label: str
     statuses: tuple[str, ...]
-    row: str = ROW_STRIP
     danger: bool = False
     confirm: bool = False
     #: record EVERY attempt at this action in the audit, including a refusal the ROUTE made before
@@ -1277,8 +1279,10 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
     # the flags' own state pair, gated by ``when_maintenance`` (the ``when_muted`` shape), and they
     # are offered in EVERY server state: a flag is not a power state, so neither the server's
     # ``status`` nor its process being up has anything to say about whether it may be flagged.
-    # They sit in the row's overflow MENU, not the strip: the strip is the power and message set,
-    # and a flag is neither.
+    # They are NOT placed by a ``row=`` marker: the server row splits its offered controls
+    # POSITIONALLY (:data:`SERVER_STRIP_LIMIT`), so these two sit where this declaration order puts
+    # them. On a RUNNING, unflagged row — the widest set, eight controls — the pair's *Maintenance*
+    # is the fifth and lands on the strip.
     #
     # NO CONFIRMATION, and that is the mockup's own rule: neither
     # half kills a process, disconnects a player or loses state — the flag only decides whether the
@@ -1288,7 +1292,6 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
     WriteAction(key="maintenance", capability=SERVER_MAINTENANCE_CAPABILITY,
                 qualname="set_maintenance", path="/actions/server/maintenance",
                 label=i18n._("Maintenance"), statuses=(), when_maintenance=False,
-                row=ROW_MENU,
                 observable=AWAIT_OBSERVABLE_MAINTENANCE,
                 tip=i18n._("Maintenance — keep this server out of service; the scheduler will not start it"),
                 aria=i18n._("Put server {server} into maintenance"),
@@ -1296,7 +1299,6 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
     WriteAction(key="end_maintenance", capability=SERVER_CLEAR_MAINTENANCE_CAPABILITY,
                 qualname="clear_maintenance", path="/actions/server/end-maintenance",
                 label=i18n._("End maintenance"), statuses=(), when_maintenance=True,
-                row=ROW_MENU,
                 observable=AWAIT_OBSERVABLE_MAINTENANCE,
                 tip=i18n._("End maintenance — let the scheduler start this server again"),
                 aria=i18n._("Take server {server} out of maintenance"),
@@ -1383,7 +1385,7 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
 SERVER_NODE_ACTIONS: tuple[WriteAction, ...] = (
     WriteAction(key="delete", capability=SERVER_DELETE_CAPABILITY, qualname="delete_server",
                 path=SERVER_DELETE_PATH, label=i18n._("Delete"), statuses=(),
-                row=ROW_MENU, danger=True, confirm=True, typed_confirm=True, audit_refusals=True,
+                danger=True, confirm=True, typed_confirm=True, audit_refusals=True,
                 option=NodeOption(
                     field=REMOVE_FILES_FIELD,
                     label=i18n._("Also delete the Saved Games directory"),
@@ -3189,9 +3191,17 @@ def server_controls(request: Request, origin: str, *, tab: str = "") -> dict[str
 
     The value is ONE record per row, because the row is ONE component at two widths
     (``templates/_strip.html``): ``strip`` are the icons on the row, ``menu`` the controls the row's
-    overflow trigger opens, and ``wide`` says whether there is a trigger at all. A row whose single
-    applicable control lives in the menu keeps that control's GLYPH rather than paying a click for a
-    one-item menu — so a STOPPED row shows the Start glyph and no trigger.
+    overflow trigger opens, and ``wide`` says whether there is a trigger at all. The split is
+    POSITIONAL, not declarative: :data:`SERVER_STRIP_LIMIT` is how many of the row's offered controls
+    the strip carries, and every control past it goes in the menu. A RUNNING, unflagged server offers
+    eight (pause, restart, shutdown, stop, Maintenance, chat, popup, Delete) in declaration order, so
+    the strip carries the first seven and Delete — last, and the danger control — opens the trigger.
+    A row offering the limit or fewer gets no trigger at all: a STOPPED row's one offered control is
+    the Start glyph on the strip, never a one-item menu.
+
+    ``menu_note`` is EMPTY for the server row: the menu holds whatever did not fit, so a sentence
+    about which controls live there would have to guess (Delete today, a later plugin action
+    tomorrow) and would be wrong for both. The trigger's own label already says *More controls*.
     """
     source = dashboard_page.request_source(request)
     roles = permissions.role_names_for(request)
@@ -3250,18 +3260,16 @@ def server_controls(request: Request, origin: str, *, tab: str = "") -> dict[str
         if not offered and stuck is None:
             continue
         strip = tuple(_control(action, name, token, origin, action.key == pending)
-                      for action in offered if action.row == ROW_STRIP)
+                      for action in offered[:SERVER_STRIP_LIMIT])
         menu = tuple(_control(action, name, token, origin, action.key == pending)
-                     for action in offered if action.row == ROW_MENU)
-        if len(offered) == 1 and not strip:
-            strip, menu = menu, ()
+                     for action in offered[SERVER_STRIP_LIMIT:])
         if stuck is not None:
             strip = (stuck,) + strip
         controls[name] = {"strip": strip, "menu": menu, "wide": bool(strip) and bool(menu),
                           "menu_id": f"act-menu-{index}", "server": name,
                           "in_flight": in_flight,
                           "aria": _sentence(i18n._("More controls for {server}"), server=name),
-                          "menu_note": MENU_NOTE}
+                          "menu_note": ""}
     return controls
 
 

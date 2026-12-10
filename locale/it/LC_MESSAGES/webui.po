@@ -1200,13 +1200,6 @@ msgstr "Il nodo '{node}' non ha potuto rispondere con il suo elenco delle versio
 msgid "The previous values are too long to offer a one-shot Revert here. Re-open the page to edit them back by hand."
 msgstr "I valori precedenti sono troppo lunghi per offrire qui un ripristino in un solo passaggio. Riaprire la pagina per modificarli di nuovo a mano."
 
-msgid ""
-"Maintenance and Delete live here: neither acts on the server's power "
-"state, so they do not earn a place in the strip."
-msgstr ""
-"Manutenzione ed Elimina compaiono solo qui: nessuno dei due agisce sullo "
-"stato di accensione del server, quindi non hanno un posto nella barra."
-
 msgid "{label} — an action on {name} is running; this can take a moment"
 msgstr "{label} — è in corso un'azione su {name}; può richiedere un momento"
 

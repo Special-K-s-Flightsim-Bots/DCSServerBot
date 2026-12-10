@@ -20,9 +20,12 @@ from PIL import Image
 import matplotlib
 import matplotlib.pyplot as plt
 
+from matplotlib.patches import FancyBboxPatch
+
 from core.report.env import ReportEnv
 from core.report.elements import Graph
 import plugins.greenieboard.reports as greenieboard_reports
+from plugins.greenieboard.const import GRADES
 
 #: the shipped board: 20 x 15 in at 100 dpi, ten pilots, thirty landing cards
 BOARD_ROWS = 10
@@ -367,4 +370,129 @@ async def test_every_legend_text_is_inside_the_saved_image(config):
         pixels = image.convert('RGB')
         right_edge = {pixels.getpixel((width - 1, y)) for y in range(height)}
     assert len(right_edge) == 1, 'the saved image is painted up to its right edge'
+
+
+# ---------------------------------------------------------------- the shipped texts and the spacing
+
+#: the shipped grade descriptions, pinned so a shortened or renamed entry is a deliberate edit here
+SHIPPED_GRADE_TEXTS = {
+    '_OK_': 'Perfect pass',
+    'OK': 'Minimal deviation, good correction',
+    '(OK)': 'Reasonable deviation, avg. correction',
+    'B': 'No wire-catch, go-around',
+    '--': 'Below average corrections, safe',
+    'WO': 'Wave-off',
+    'C': 'Unsafe, gross deviation',
+    'NC': 'No count',
+}
+#: the longest shipped description ("(OK)"); anything longer re-crowds the legend
+MAX_DESCRIPTION_CHARS = 37
+#: a legend text this close to the axes edge may lose its last glyph
+MIN_TEXT_INSET_PX = 2.0
+#: the gap every column keeps between its text and the next column's card
+MIN_GUTTER_PX = 6.0
+#: the room the axes keep past the last legend text, in data units (the pre-margin code kept 0.25)
+MIN_RIGHT_MARGIN_UNITS = 0.4
+
+
+def saved_legend(figure, axes, num_rows: int = BOARD_ROWS):
+    """The legend's texts and cards, with the axes box, in the pixels of the saved image."""
+    renderer = as_saved(figure)
+    texts = [(text.get_text(), text.get_window_extent(renderer))
+             for text in legend_artists(axes, num_rows)]
+    axes_bbox = axes.get_window_extent(renderer)
+    band_bottom = min(bbox.y0 for _, bbox in texts)
+    band_top = max(bbox.y1 for _, bbox in texts)
+    cards = []
+    for patch in axes.patches:
+        if not isinstance(patch, FancyBboxPatch):
+            continue
+        bbox = patch.get_window_extent(renderer)
+        if band_bottom <= (bbox.y0 + bbox.y1) / 2 <= band_top:
+            cards.append(bbox)
+    return texts, cards, axes_bbox
+
+
+def clipped_legend_texts(figure, axes, num_rows: int = BOARD_ROWS) -> list[tuple[str, float]]:
+    """Legend texts whose right edge sits closer to the axes' right edge than the inset allows."""
+    texts, _, axes_bbox = saved_legend(figure, axes, num_rows)
+    return [(label[:40], round(axes_bbox.x1 - bbox.x1, 1))
+            for label, bbox in texts if axes_bbox.x1 - bbox.x1 < MIN_TEXT_INSET_PX]
+
+
+def legend_gutters(figure, axes, num_rows: int = BOARD_ROWS) -> list[tuple[str, float]]:
+    """Per row: the gap between an entry's text and the left edge of the next column's card."""
+    texts, cards, _ = saved_legend(figure, axes, num_rows)
+    gaps = []
+    for label, bbox in texts:
+        right_of = [card for card in cards
+                    if card.y0 < bbox.y1 and card.y1 > bbox.y0 and card.x0 >= bbox.x1 - 1]
+        if not right_of:
+            continue
+        next_card = min(right_of, key=lambda card: card.x0)
+        gaps.append((label[:40], round(next_card.x0 - bbox.x1, 1)))
+    return gaps
+
+
+def test_the_shipped_descriptions_are_pinned():
+    for key, text in SHIPPED_GRADE_TEXTS.items():
+        assert GRADES[key]['grade'] == text, f'{key} reads {GRADES[key]["grade"]!r}'
+    assert GRADES['_n'].get('grade') is None, 'the night entry carries no description'
+
+
+def test_the_shipped_descriptions_are_short():
+    """The legend's tail is also the embed's description: it has to stay short."""
+    described = {key: entry['grade'] for key, entry in GRADES.items() if 'grade' in entry}
+    assert described, 'the shipped table lost its descriptions'
+    long_entries = {key: text for key, text in described.items()
+                    if len(text) > MAX_DESCRIPTION_CHARS}
+    assert long_entries == {}, f'descriptions above {MAX_DESCRIPTION_CHARS} characters: {long_entries}'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('num_landings', [10, 20, 25])
+async def test_no_legend_text_is_clipped(num_landings):
+    env, bot = env_for(BOARD_ROWS, num_landings)
+    figure, element = await render_element(env, bot)
+    clipped = clipped_legend_texts(figure, element.axes)
+    assert clipped == [], \
+        f'legend texts closer than {MIN_TEXT_INSET_PX} px to the axes edge: {clipped}'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('num_landings', [10, 20, 25])
+async def test_every_legend_column_keeps_a_gutter(num_landings):
+    env, bot = env_for(BOARD_ROWS, num_landings)
+    figure, element = await render_element(env, bot)
+    gaps = legend_gutters(figure, element.axes)
+    assert gaps, 'the legend drew no column pairs'
+    tight = [gap for gap in gaps if gap[1] < MIN_GUTTER_PX]
+    assert tight == [], f'legend texts closer than {MIN_GUTTER_PX} px to the next card: {tight}'
+
+
+def drawn_right_edge(figure, axes) -> float:
+    """The right edge of every artist the axes drew, in data units."""
+    figure.canvas.draw()
+    renderer = figure.canvas.get_renderer()
+    to_data = axes.transData.inverted()
+    boxes = [artist.get_window_extent(renderer) for artist in
+             [*axes.texts, *axes.patches, *axes.lines, *axes.artists]]
+    boxes = [bbox for bbox in boxes if bbox.width or bbox.height]
+    return float(max(to_data.transform([(bbox.x1, 0.0)])[0][0] for bbox in boxes))
+
+
+def legend_right_margin(figure, axes) -> float:
+    """The room the axes limits reserve past the drawn extent, in data units."""
+    return float(axes.get_xlim()[1] - drawn_right_edge(figure, axes))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('num_landings', [10, 20, 25])
+async def test_the_legend_keeps_a_right_margin(num_landings):
+    """The extent used for the axes limits covers each text's width plus the legend's margin."""
+    env, bot = env_for(BOARD_ROWS, num_landings)
+    figure, element = await render_element(env, bot)
+    margin = legend_right_margin(figure, element.axes)
+    assert margin >= MIN_RIGHT_MARGIN_UNITS - 1e-6, \
+        f'the axes reserve {margin:.2f} data units past the drawn extent'
 

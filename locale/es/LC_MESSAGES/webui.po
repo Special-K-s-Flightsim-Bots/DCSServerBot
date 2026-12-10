@@ -660,14 +660,6 @@ msgstr ""
 "reversión puntual. Vuelve a abrir la página para editarlos de nuevo a "
 "mano."
 
-#: services/webservice/pages/actions.py:457
-msgid ""
-"Maintenance and Delete live here: neither acts on the server's power "
-"state, so they do not earn a place in the strip."
-msgstr ""
-"Mantenimiento y Eliminar solo aparecen aquí: ninguno actúa sobre el estado"
-" de encendido del servidor, así que no se ganan un sitio en la barra."
-
 #: services/webservice/pages/actions.py:465
 #, python-brace-format
 msgid "{label} — an action on {name} is running; this can take a moment"

@@ -661,14 +661,6 @@ msgstr ""
 "Die vorherigen Werte sind zu lang, um hier einen einmaligen Revert "
 "anzubieten. Öffne die Seite neu, um sie von Hand zurückzuändern."
 
-#: services/webservice/pages/actions.py:457
-msgid ""
-"Maintenance and Delete live here: neither acts on the server's power "
-"state, so they do not earn a place in the strip."
-msgstr ""
-"Wartung und Löschen gibt es nur hier: keines von beiden wirkt auf den "
-"Energiezustand des Servers und verdient deshalb keinen Platz im Streifen."
-
 #: services/webservice/pages/actions.py:465
 #, python-brace-format
 msgid "{label} — an action on {name} is running; this can take a moment"

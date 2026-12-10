@@ -660,14 +660,6 @@ msgstr ""
 "Önceki değerler burada tek seferde geri alınamayacak kadar uzun. Elle eski "
 "haline getirmek için sayfayı yeniden açın."
 
-#: services/webservice/pages/actions.py:457
-msgid ""
-"Maintenance and Delete live here: neither acts on the server's power "
-"state, so they do not earn a place in the strip."
-msgstr ""
-"Bakım ve Sil yalnızca burada yer alır: ikisi de sunucunun güç durumuna "
-"etki etmediği için şeritte yer almazlar."
-
 #: services/webservice/pages/actions.py:465
 #, python-brace-format
 msgid "{label} — an action on {name} is running; this can take a moment"

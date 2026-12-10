@@ -599,13 +599,6 @@ msgid ""
 " the page to edit them back by hand."
 msgstr "之前的值太长，无法在这里提供一次性还原。请重新打开页面，手动改回它们。"
 
-#: services/webservice/pages/actions.py:457
-msgid ""
-"Maintenance and Delete live here: neither acts on the server's power "
-"state, so they do not earn a place in the strip."
-msgstr ""
-"“维护”和“删除”仅在此处提供：二者都不作用于服务器的电源状态，因此不值得在工具栏中占一席之地。"
-
 #, python-brace-format
 msgid "{label} — an action on {name} is running; this can take a moment"
 msgstr "{label} — 正在对 {name} 执行操作；可能需要一点时间"

@@ -47,6 +47,9 @@ UNPAUSE = "/actions/server/unpause"
 CHAT = actions_page.SERVER_CHAT_PATH
 POPUP = actions_page.SERVER_POPUP_PATH
 
+#: the MAINTENANCE flag's own route — an action the scheduler plugin declares
+MAINTENANCE_PATH = "/actions/server/maintenance"
+
 #: the dialog paths, built from the constant so a rename cannot leave a test pointing at a route
 #: that no longer exists.
 CONFIRM = actions_page.CONFIRM_SUFFIX
@@ -162,6 +165,27 @@ def offered(html: str) -> set[str]:
     return set(re.findall(r'action="(/actions/server/[^"]+)"', html))
 
 
+@pytest.fixture
+def clean_flag_registry(clean_registry):
+    """``clean_registry`` plus the two action modules whose decorators the 8-control row needs.
+
+    Discovery runs at IMPORT, once per process, so a module an earlier test already imported does not
+    register again after ``_ACTIONS`` is cleared. Dropped here so the row's SEVENTH control —
+    Maintenance, declared in the scheduler's actions — and its EIGHTH — Delete, in the admin
+    plugin's — are genuinely discovered by the install these tests build.
+    """
+    import sys
+
+    modules = ("plugins.scheduler.actions", "plugins.admin.actions")
+    for name in modules:
+        sys.modules.pop(name, None)
+    try:
+        yield
+    finally:
+        for name in modules:
+            sys.modules.pop(name, None)
+
+
 # ------------------------------------------------------------------ 1. the discovery wiring
 
 @pytest.mark.asyncio
@@ -272,9 +296,14 @@ async def test_a_row_with_nothing_left_over_opens_no_trigger(config_dir, clean_r
 
 
 @pytest.mark.asyncio
-async def test_the_menu_carries_the_controls_that_are_not_power(config_dir, clean_registry):
-    """The overflow menu holds what does not act on the power state — here Delete, written out."""
-    app = build(config_dir, fleet(Status.RUNNING), plugins=("mission", "admin"))
+async def test_the_menu_carries_the_control_that_did_not_fit(config_dir, clean_flag_registry):
+    """The overflow menu holds the EIGHTH control — Delete — written out; the seventh stays on the row.
+
+    The split is POSITIONAL (``SERVER_STRIP_LIMIT``): a RUNNING, unflagged server offers an Admin
+    EIGHT controls, so the strip carries pause, restart, shutdown, stop, Maintenance, chat and popup,
+    and Delete — last in the declaration order, and the danger control — is what the trigger opens.
+    """
+    app = build(config_dir, fleet(Status.RUNNING), plugins=("mission", "scheduler", "admin"))
     async with client(app) as http:
         await sign_in(http, "specialk")
         html = await open_page(http)
@@ -282,6 +311,8 @@ async def test_the_menu_carries_the_controls_that_are_not_power(config_dir, clea
     assert 'class="mi danger"' in html, "Delete is the menu's item and is drawn destructive"
     assert ">Delete<" in html and ">Stop<" not in html
     assert f'action="{STOP}{CONFIRM}"' in html, "Stop belongs on the strip, not behind the trigger"
+    assert f'action="{MAINTENANCE_PATH}"' in html, \
+        "Maintenance is the seventh control and fits on the strip"
     assert "players are disconnected" in html
 
 
@@ -648,14 +679,15 @@ async def test_the_audit_records_the_success_and_the_action_s_own_refusal(config
 # ------------------------------------------------------------- 8. one implementation, two screens
 
 @pytest.mark.asyncio
-async def test_both_screens_render_the_same_strip(config_dir, clean_registry):
+async def test_both_screens_render_the_same_strip(config_dir, clean_flag_registry):
     """The dashboard's Servers tab and /fleet are two screens of ONE component: the same control
     paths, the same trigger markup — the partial and the map that fills it are shared.
 
     An ADMIN is the viewer here because only a row with something in its overflow menu carries the
-    trigger (Delete, from the admin plugin): the point is that both screens draw the same one.
+    trigger, and a RUNNING unflagged row has one only once it offers all eight of its controls
+    (Delete, the eighth, is the overflow): the point is that both screens draw the same one.
     """
-    app = build(config_dir, fleet(Status.RUNNING), plugins=("mission", "admin"))
+    app = build(config_dir, fleet(Status.RUNNING), plugins=("mission", "scheduler", "admin"))
     async with client(app) as http:
         await sign_in(http, "specialk")
         pages = await screens(http)

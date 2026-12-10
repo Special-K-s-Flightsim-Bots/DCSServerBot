@@ -1377,14 +1377,6 @@ msgstr "Le nœud '{node}' n'a pas pu renvoyer sa liste de versions ({error})."
 msgid "The previous values are too long to offer a one-shot Revert here. Re-open the page to edit them back by hand."
 msgstr "Les valeurs précédentes sont trop longues pour proposer ici un retour en arrière en un clic. Rouvrez la page pour les rétablir à la main."
 
-msgid ""
-"Maintenance and Delete live here: neither acts on the server's power "
-"state, so they do not earn a place in the strip."
-msgstr ""
-"Maintenance et Supprimer ne se trouvent qu'ici : aucun des deux n'agit sur"
-" l'état d'alimentation du serveur, ils n'ont donc pas leur place dans la "
-"barre."
-
 msgid "{label} — an action on {name} is running; this can take a moment"
 msgstr "{label} — une action sur {name} est en cours ; cela peut prendre un moment"
 
