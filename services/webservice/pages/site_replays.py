@@ -35,15 +35,17 @@ stored checkpoint lets it resume there, so a recording's page draws the per-flig
 :data:`CLIP_READY_SECONDS`, or the install holds no checkpoint row at all. The whole-file download is
 always drawn.
 
-A CLIP IS ASKED FOR BY A SIGNED-IN VISITOR. The clip queue is filled by anonymous traffic — a
-browser proxied through an edge address asking three times in twelve seconds, a link-preview fetcher
-enumerating one download per aircraft — and neither can be told from a person by address. So a
-``?flight=`` request from a visitor who is not signed in answers :func:`clip_door`'s redirect
-instead of a byte, and the page draws that same door where the per-flight link would be. The
-whole-file download stays public on every row, and the OFFER gate above is untouched: sign-in
-decides WHO may ask for a clip, never WHETHER one is offered. An installation that enables no door
-at all keeps clips public — gating them there would make them permanently unreachable — and says so
-in one DEBUG line per start.
+A CLIP IS ASKED FOR BY A SIGNED-IN VISITOR, AND THE PAGE DOES NOT ADVERTISE IT. The clip queue is
+filled by anonymous traffic — a browser proxied through an edge address asking three times in twelve
+seconds, a link-preview fetcher enumerating one download per aircraft — and neither can be told from
+a person by address. So a ``?flight=`` request from a visitor who is not signed in answers
+:func:`clip_door`'s redirect instead of a byte, and the page draws NO per-flight link of any kind for
+that visitor: the clip column keeps the flight's own label as plain text, and ONE sentence beside the
+table names the sign-in the site's header already offers. A collected page therefore yields no door
+per aircraft to follow. The whole-file download stays public on every row, and the OFFER gate above
+is untouched: sign-in decides WHO may ask for a clip, never WHETHER one is offered. An installation
+that enables no door at all keeps clips public — gating them there would make them permanently
+unreachable — and says so in one DEBUG line per start.
 """
 from __future__ import annotations
 
@@ -113,6 +115,7 @@ __all__ = [
     "record_view",
     "clip_offered",
     "clip_door",
+    "clips_gated",
     "add_route",
     "detail_route",
     "download_route",
@@ -431,6 +434,15 @@ def _title_html(title: str) -> Markup:
     return Markup(escaped.replace("_", "_<wbr>").replace("/", "/<wbr>"))
 
 
+def _note_no_door() -> None:
+    """Say once per process that this installation enables no door, so clips stay public."""
+    global _NO_DOOR_NOTED
+    if not _NO_DOOR_NOTED:
+        _NO_DOOR_NOTED = True
+        log.debug("Replays: this installation enables no sign-in door, so per-flight clips stay "
+                  "public.")
+
+
 def clip_door(request: Request, resolved: Any, target: str | None = None) -> str | None:
     """The sign-in address a per-flight clip stands behind, or ``None`` when one needs no door.
 
@@ -444,7 +456,6 @@ def clip_door(request: Request, resolved: Any, target: str | None = None) -> str
     the page above it. :func:`site_pages.safe_return` is the one rule that keeps that inside the
     site.
     """
-    global _NO_DOOR_NOTED
     if signed_in(request):
         return None
     if target is None:
@@ -452,23 +463,25 @@ def clip_door(request: Request, resolved: Any, target: str | None = None) -> str
         query = str(request.url.query or "")
         target = f"{path}?{query}" if query else path
     door = sign_in_href(request, resolved, target)
-    if door is None and not _NO_DOOR_NOTED:
-        _NO_DOOR_NOTED = True
-        log.debug("Replays: this installation enables no sign-in door, so per-flight clips stay "
-                  "public.")
+    if door is None:
+        _note_no_door()
     return door
 
 
-def _door_opener(request: Request, resolved: Any) -> Any:
-    """A function answering the door for ONE target address, or ``None`` when no door is needed.
+def clips_gated(request: Request, resolved: Any) -> bool:
+    """Whether this page's per-flight clips are held behind the site's sign-in door.
 
-    ``None`` is a signed-in visitor or an installation that enables no door — the two cases in which
-    a clip's link is the clip's own address, so the page model asks this once and reads the answer
-    off the opener instead of authenticating per row.
+    ``False`` is a signed-in visitor or an installation that enables no door — the two cases in
+    which a clip's link is the clip's own address, so the page model asks this once and draws the
+    per-row links off the answer instead of authenticating per row. A gated page draws no
+    per-flight link at all: the door is the header's, and a link that is not drawn is not followed.
     """
     if signed_in(request):
-        return None
-    return lambda target: clip_door(request, resolved, target)
+        return False
+    if sign_in_href(request, resolved) is None:
+        _note_no_door()
+        return False
+    return True
 
 
 def clip_offered(entry: dict, checkpoints_indexed: bool) -> bool:
@@ -496,18 +509,31 @@ def clip_offered(entry: dict, checkpoints_indexed: bool) -> bool:
     return 0 < seconds <= CLIP_READY_SECONDS
 
 
-def record_view(answer: dict | None, resolved: Any, door: Any = None) -> dict:
+def _flight_label(pilot: str, kind: str, joined: str, left: str) -> str:
+    """The words a per-flight link would carry, as plain text: who flew it and when they were in.
+
+    Every part is already on the row — the pilot's name (its type when the ACMI names no pilot) and
+    the join/leave offsets the row prints — so a visitor who may not click loses the click only.
+    """
+    parts = [pilot or kind]
+    if joined:
+        parts.append(f"{joined}–{left}" if left else joined)
+    return " · ".join(part for part in parts if part)
+
+
+def record_view(answer: dict | None, resolved: Any, gated: bool = False) -> dict:
     """One recording's page model from the read's own answer, or the not-found state.
 
-    ``door`` is :func:`_door_opener`'s answer for the visitor asking: a function that answers the
-    site's sign-in address for the clip's own target when the visitor must sign in first, ``None``
-    when they may ask for a clip now (or when this installation enables no door, which leaves the
-    clip exactly as public as it was). The OFFER gate still runs first — a recording whose clip is
-    too expensive to trim is offered the whole file alone, signed in or not.
+    ``gated`` is :func:`clips_gated`'s answer for the visitor asking: ``True`` when the per-flight
+    clips stand behind this installation's sign-in door, so the page draws no per-flight link at all
+    — each row keeps its own label as text and the page carries one sentence naming the sign-in. The
+    OFFER gate still runs first — a recording whose clip is too expensive to trim advertises nothing
+    per flight, signed in or not.
     """
     if not answer or not answer.get("recording"):
         return {"found": False, "unavailable": False, "sentence": NOT_FOUND, "aircraft": [],
-                "offer_clip": True, "back_href": site_url(resolved, REPLAYS_PATH)}
+                "offer_clip": True, "clips_gated": False,
+                "back_href": site_url(resolved, REPLAYS_PATH)}
     entry = dict(answer.get("recording") or {})
     ident = entry.get("id")
     download = recording_download_url(resolved, ident)
@@ -516,20 +542,21 @@ def record_view(answer: dict | None, resolved: Any, door: Any = None) -> dict:
     for track in answer.get("aircraft") or ():
         object_id = track.get("object_id")
         clip_href = f"{download}?{FLIGHT_PARAM}={object_id}" if download and offer_clip else ""
-        door_href = (door(clip_href) or "") if (clip_href and door is not None) else ""
+        joined = _offset_label(track.get("created_offset"))
+        left = _offset_label(track.get("deleted_offset"))
         aircraft.append({
             "id": object_id,
             "pilot": track.get("pilot") or "",
             "type": track.get("type") or "",
             "name": track.get("name") or "",
             "group": track.get("group_name") or "",
-            "joined": _offset_label(track.get("created_offset")),
-            "left": _offset_label(track.get("deleted_offset")),
+            "joined": joined,
+            "left": left,
             "joined_utc": _utc_label(entry.get("recording_time"), track.get("created_offset")),
             "left_utc": _utc_label(entry.get("recording_time"), track.get("deleted_offset")),
-            # signed out: the site's door in the clip's place, and never the clip's own address
-            "download_href": "" if door_href else clip_href,
-            "sign_in_href": door_href,
+            # gated: no per-flight address of any kind — the row keeps its own label as text
+            "download_href": "" if gated else clip_href,
+            "label": _flight_label(track.get("pilot") or "", track.get("type") or "", joined, left),
         })
     return {
         "found": True,
@@ -550,6 +577,7 @@ def record_view(answer: dict | None, resolved: Any, door: Any = None) -> dict:
         "aircraft": aircraft,
         "pilot_options": sorted({track["pilot"] for track in aircraft if track["pilot"]}),
         "offer_clip": offer_clip,
+        "clips_gated": bool(gated and offer_clip),
         "download_href": recording_download_url(resolved, ident),
         "back_href": site_url(resolved, REPLAYS_PATH),
     }
@@ -672,7 +700,7 @@ def detail_route(router: APIRouter, site: Any) -> str:
                                     status_code=404)
         return render_site_page(request, site, RECORD_TEMPLATE, active=NAV_ID, resolved=resolved,
                                model=record_view(answer, resolved,
-                                                 door=_door_opener(request, resolved)))
+                                                 gated=clips_gated(request, resolved)))
 
     router.add_api_route(path, site_replays_record, methods=["GET"], response_class=HTMLResponse,
                          name=f"site-replays-record-{site.key}")

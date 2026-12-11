@@ -41,7 +41,7 @@ from conftest import asgi_client, create_app, install_shell
 from core.tacview import scan, trim
 from core.utils.helper import ThreadSafeDict
 from services.webservice import mount, site_pages, site_reads
-from services.webservice.auth import local as local_auth
+from services.webservice.auth import discord_oauth, local as local_auth
 from services.webservice.auth import routes as auth_routes
 from services.webservice.pages import site_replays
 from test_core_tacview_acmi import write_acmi
@@ -1142,19 +1142,46 @@ async def test_without_a_flight_the_whole_recording_still_downloads(bus, config_
 # The clip queue is filled by anonymous traffic — an in-app browser proxied through an edge address,
 # a link-preview fetcher enumerating one download per aircraft — and no address tells those from a
 # person. So a ``?flight=`` request answers the site's own DOOR to a visitor who is not signed in,
-# with the SAME address (query included) as its return target, and the recording page draws that door
-# where the clip link would be. The whole file stays public, and an installation with no door keeps
-# clips public too.
+# with the SAME address (query included) as its return target. The recording page advertises NO
+# per-flight link at all to that visitor: the clip column keeps the flight's own label as text, and
+# one sentence beside the table names the sign-in the shell's header already draws — a page nobody
+# can follow a per-flight link off. The whole file stays public, and an installation with no door
+# keeps clips public too.
 
-#: the sentence a signed-out visitor is offered in the clip column — the template's own msgid.
-CLIP_SIGN_IN_SENTENCE = "Sign in to download this flight"
+#: the ONE sentence a signed-out visitor is offered where the per-flight links would be — the
+#: template's own msgid, so this constant is a second spelling of it.
+CLIP_SIGN_IN_SENTENCE = "Sign in to view and download individual recordings."
+
+#: the addresses that ARE a sign-in door: the Discord OAuth start and the login page it renders.
+DOOR_PATHS = (discord_oauth.START_PATH, auth_routes.LOGIN_PATH)
+
+
+def _page_anchors(text: str) -> list[str]:
+    """Every anchor the page's own content draws, HTML entities undone.
+
+    The shell's top bar is left out: it carries the site's Sign in button for every signed-out
+    visitor, by design, and that is not a link the page drew per flight.
+    """
+    return [html.unescape(href) for href in
+            re.findall(r'<a\b[^>]*\bhref="([^"]*)"', _body(text))]
 
 
 def _door_hrefs(text: str) -> list[str]:
-    """Every per-flight sign-in door the recording page draws, HTML entities undone."""
-    return [html.unescape(href) for href in
-            re.findall(r'<a class="st-btn sm" href="([^"]*)">'
-                       + re.escape(CLIP_SIGN_IN_SENTENCE) + "</a>", text)]
+    """Every sign-in door the page's own content draws."""
+    return [href for href in _page_anchors(text) if urlsplit(href).path in DOOR_PATHS]
+
+
+def _per_flight_hrefs(text: str) -> list[str]:
+    """Every per-flight clip address the page's own content draws — the door-free spelling."""
+    return [href for href in _page_anchors(text)
+            if f"{site_replays.FLIGHT_PARAM}=" in urlsplit(href).query]
+
+
+def _flight_label(track: dict) -> str:
+    """The text the clip column carries for one row when the clip is not a link."""
+    joined = site_replays._offset_label(track["created_offset"])
+    left = site_replays._offset_label(track["deleted_offset"])
+    return f"{track['pilot']} · {joined}–{left}"
 
 
 def _return_target(href: str) -> str:
@@ -1214,24 +1241,30 @@ async def test_a_signed_in_clip_request_answers_the_clip(bus, config_dir, tmp_pa
 
 
 @pytest.mark.asyncio
-async def test_the_recording_page_asks_a_signed_out_visitor_to_sign_in_instead_of_linking(
+async def test_the_recording_page_draws_no_per_flight_link_for_a_signed_out_visitor(
         bus, config_dir):
-    """The clip column carries the sign-in sentence and its door — and no clip address at all."""
+    """No ``?flight=`` address and no door anchor in the page's own content — and the flight facts
+    stay, as text, with one sentence naming the sign-in the header already offers."""
     app, _ = build(config_dir, door_config())
     async with asgi_client(app) as http:
         page = await http.get(f"{site_pages.REPLAYS_PATH}/2")
 
     assert page.status_code == 200
-    body = html.unescape(page.text)
-    assert CLIP_SIGN_IN_SENTENCE in body, "the signed-out page says nothing about signing in"
-    assert _flight_links(page.text) == [], "the signed-out page still links the clips"
-    doors = _door_hrefs(page.text)
-    assert len(doors) == len(RECORDINGS[1]["aircraft"]), \
-        f"a flight row without its door: {doors}"
+    body = html.unescape(_body(page.text))
+    assert _per_flight_hrefs(page.text) == [], \
+        f"the signed-out page still draws per-flight clip addresses: {_per_flight_hrefs(page.text)}"
+    assert f"{site_replays.FLIGHT_PARAM}=" not in body, \
+        "a per-flight address survives on the signed-out page without being an anchor"
+    assert _door_hrefs(page.text) == [], \
+        f"the signed-out page draws a sign-in door of its own: {_door_hrefs(page.text)}"
+    assert page.text.count(CLIP_SIGN_IN_SENTENCE) == 1, \
+        "the page does not carry the one sign-in sentence, once"
+    assert not re.search(r"<a\b[^>]*>[^<]*" + re.escape(CLIP_SIGN_IN_SENTENCE), page.text), \
+        "the sign-in sentence is drawn inside an anchor"
+    # the flight facts are still ON the page: each row keeps its own label as text, in no anchor
     for track in RECORDINGS[1]["aircraft"]:
-        assert (_clip_url().replace("7", str(track["object_id"]))) in \
-            [_return_target(href) for href in doors], \
-            f"the door does not return the visitor to flight {track['object_id']}'s clip"
+        label = _flight_label(track)
+        assert f">{label}</span>" in body, f"row of {track['pilot']} lost its label text"
     # the whole file is public and stays drawn
     assert f'href="{site_pages.REPLAYS_PATH}/2/download"' in body, \
         "the whole-recording download went behind the sign-in with the clip"
@@ -1239,17 +1272,21 @@ async def test_the_recording_page_asks_a_signed_out_visitor_to_sign_in_instead_o
 
 @pytest.mark.asyncio
 async def test_a_signed_in_visitor_keeps_the_clip_link_the_page_draws_today(bus, config_dir):
-    """The control: signed in, the row carries the clip's own address and no door."""
+    """The control: signed in, every row that offers a clip carries the clip's own address, and no
+    sign-in sentence is drawn at all."""
     app, _ = build(config_dir, door_config())
     async with asgi_client(app) as http:
         await _login(http)
         page = await http.get(f"{site_pages.REPLAYS_PATH}/2")
 
     assert page.status_code == 200
-    assert _door_hrefs(page.text) == [], "a signed-in visitor is still asked to sign in"
+    assert CLIP_SIGN_IN_SENTENCE not in page.text, "a signed-in visitor is still asked to sign in"
+    assert _door_hrefs(page.text) == [], "a signed-in visitor is still offered a door"
+    links = _per_flight_hrefs(page.text)
     for track in RECORDINGS[1]["aircraft"]:
         assert (f"{site_pages.REPLAYS_PATH}/2/download?{site_replays.FLIGHT_PARAM}="
-                f"{track['object_id']}") in html.unescape(page.text)
+                f"{track['object_id']}") in links, \
+            f"the signed-in page lost flight {track['object_id']}'s clip link"
 
 
 @pytest.mark.asyncio
@@ -1313,7 +1350,8 @@ async def test_a_signed_in_visitor_is_still_held_by_the_offer_gate(bus, config_d
 
     assert page.status_code == 200
     assert _flight_links(page.text) == [], "the login overrode the clip's offer gate"
-    assert _door_hrefs(page.text) == [], "a clip that is not offered was sold as a sign-in"
+    assert CLIP_SIGN_IN_SENTENCE not in page.text, \
+        "a clip that is not offered was sold as a sign-in"
     assert page.text.count(NO_CLIP_SENTENCE) == 1
 
 

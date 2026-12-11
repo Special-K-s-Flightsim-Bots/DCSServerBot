@@ -13181,9 +13181,9 @@ msgstr "显示"
 msgid "Download this flight"
 msgstr "下载这次飞行"
 
-#: services/webservice/templates/site_replays_record.html:106
-msgid "Sign in to download this flight"
-msgstr "登录后下载这次飞行"
+#: services/webservice/templates/site_replays_record.html:112
+msgid "Sign in to view and download individual recordings."
+msgstr "登录即可查看并下载单次飞行录像。"
 
 msgid "Every sortie these servers recorded, newest first. Search a pilot's name to find the flights they appear in, or narrow the list by server and by day."
 msgstr "这些服务器记录的全部架次，最新的在前。搜索飞行员姓名可找到他出现的飞行，也可以按服务器和日期缩小范围。"

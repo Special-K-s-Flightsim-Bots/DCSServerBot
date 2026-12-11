@@ -10324,9 +10324,9 @@ msgstr "wiersze %(first)s – %(last)s z %(total)s"
 msgid "Download this flight"
 msgstr "Pobierz ten lot"
 
-#: services/webservice/templates/site_replays_record.html:106
-msgid "Sign in to download this flight"
-msgstr "Zaloguj się, aby pobrać ten lot"
+#: services/webservice/templates/site_replays_record.html:112
+msgid "Sign in to view and download individual recordings."
+msgstr "Zaloguj się, aby wyświetlić i pobrać pojedyncze nagrania."
 
 #: services/webservice/templates/site_replays_record.html:72
 msgid "Flight"

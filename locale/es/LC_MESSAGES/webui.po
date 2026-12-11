@@ -14975,9 +14975,9 @@ msgstr "filas %(first)s – %(last)s de %(total)s"
 msgid "Download this flight"
 msgstr "Descargar este vuelo"
 
-#: services/webservice/templates/site_replays_record.html:106
-msgid "Sign in to download this flight"
-msgstr "Inicia sesión para descargar este vuelo"
+#: services/webservice/templates/site_replays_record.html:112
+msgid "Sign in to view and download individual recordings."
+msgstr "Inicia sesión para ver y descargar grabaciones individuales."
 
 #: services/webservice/templates/site_replays_record.html:72
 msgid "Flight"

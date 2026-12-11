@@ -10442,9 +10442,9 @@ msgstr "lignes %(first)s – %(last)s sur %(total)s"
 msgid "Download this flight"
 msgstr "Télécharger ce vol"
 
-#: services/webservice/templates/site_replays_record.html:106
-msgid "Sign in to download this flight"
-msgstr "Connectez-vous pour télécharger ce vol"
+#: services/webservice/templates/site_replays_record.html:112
+msgid "Sign in to view and download individual recordings."
+msgstr "Connectez-vous pour consulter et télécharger des enregistrements individuels."
 
 #: services/webservice/templates/site_replays_record.html:72
 msgid "Flight"
