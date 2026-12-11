@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-11 01:29+0100\n"
+"POT-Creation-Date: 2026-12-11 20:43+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: cn\n"
@@ -5995,8 +5995,10 @@ msgstr ""
 
 #. webservice_schema:DEFAULT.debug
 #: services/webservice/schemas/webservice_schema.yaml:17
-msgid "Serve the API docs endpoints and uvicorn's access log."
-msgstr "提供 API 文档端点以及 uvicorn 的访问日志。"
+msgid ""
+"Serve the API docs endpoints and log one line per request, naming the client the server reports —"
+" marked '[proxied]' when that came from a trusted proxy."
+msgstr ""
 
 #. mcpservice_schema:DEFAULT.enabled
 #: services/mcpservice/schemas/mcpservice_schema.yaml:94
@@ -7566,6 +7568,9 @@ msgstr ""
 #~ "page can list the recordings. Without this key "
 #~ "the instance is not scanned."
 #~ msgstr ""
+
+#~ msgid "Serve the API docs endpoints and uvicorn's access log."
+#~ msgstr "提供 API 文档端点以及 uvicorn 的访问日志。"
 
 #~ msgid "Show the Sneaker console output in the bot log."
 #~ msgstr "在机器人控制台中显示 Olympus 控制台输出。"

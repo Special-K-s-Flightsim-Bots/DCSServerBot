@@ -28,9 +28,13 @@ DEFAULT_LISTEN = '0.0.0.0'
 DEFAULT_PORT = 9876
 
 #: The headers, in precedence order, naming the client a request CLAIMS to come from. Both are
-#: caller-controlled: they are PRINTED in the debug access line and never read by any policy —
-#: ``request.client.host`` stays the only address the busy-refusal line and ``api_auth`` use.
+#: caller-controlled: they only MARK the debug access line as describing a forwarded address and
+#: are never read by any policy — ``request.client.host`` stays the only address the busy-refusal
+#: line and ``api_auth`` use.
 CLAIMED_CLIENT_HEADERS: tuple[str, ...] = ("cf-connecting-ip", "x-forwarded-for")
+
+#: The debug access line's marker for the address it prints (see :func:`proxy_marker`).
+PROXIED, DIRECT = "[proxied]", "[direct]"
 
 
 def claimed_client(request: Request) -> str:
@@ -49,19 +53,31 @@ def claimed_client(request: Request) -> str:
     return "-"
 
 
-def socket_peer(request: Request) -> str:
-    """The socket peer as ``host:port`` (the port omitted when the server reports none).
+def reported_client(request: Request) -> str:
+    """The address the server reports for this request: ``request.client.host``.
 
-    This is ``request.client``, never a header: a caller cannot rename itself here.
+    That is the socket peer only when no proxy rewrote it. uvicorn's ``ProxyHeadersMiddleware``
+    (``proxy_headers`` is on by default) REPLACES ``scope["client"]`` with the forwarded address
+    when the connection arrives from a trusted proxy, so behind one this is the VISITOR, not the
+    hop, and no code here can tell the two apart — :func:`proxy_marker` says which it is.
     """
     client = getattr(request, "client", None)
     if client is None:
         return "-"
-    host = printable(getattr(client, "host", "") or "")
-    port = getattr(client, "port", None)
-    if port is None:
-        return host or "-"
-    return f"{host}:{port}"
+    return printable(getattr(client, "host", "") or "") or "-"
+
+
+def proxy_marker(request: Request) -> str:
+    """``[proxied]`` when the printed address is a forwarded one, ``[direct]`` otherwise.
+
+    Proxied when the request carries a forwarding header, or — the shape a trusted proxy's rewrite
+    leaves behind — when the reported client equals the value the request claims.
+    """
+    claimed = claimed_client(request)
+    reported = reported_client(request)
+    if claimed != "-" or (reported != "-" and reported == claimed):
+        return PROXIED
+    return DIRECT
 
 
 def request_agent(request: Request) -> str:
@@ -245,7 +261,8 @@ class WebService(Service):
             response = await call_next(request)
             try:
                 elapsed = round((time.perf_counter() - started) * 1000)
-                self.log.info(f"WebService: {claimed_client(request)} via {socket_peer(request)} "
+                self.log.info(f"WebService: {reported_client(request)} "
+                              f"{proxy_marker(request)} "
                               f"\"{request.method} {request_target(request)}\" -> "
                               f"{response.status_code} {elapsed}ms ua=\"{request_agent(request)}\"")
             except Exception:

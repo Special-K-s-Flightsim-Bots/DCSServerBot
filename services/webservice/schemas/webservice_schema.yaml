@@ -14,7 +14,7 @@ mapping:
       debug:
         type: bool
         nullable: false
-        desc: Serve the API docs endpoints and log one line per request, naming the claimed client and the proxy peer.
+        desc: Serve the API docs endpoints and log one line per request, naming the client the server reports — marked '[proxied]' when that came from a trusted proxy.
         example: "false"
       listen:
         type: str

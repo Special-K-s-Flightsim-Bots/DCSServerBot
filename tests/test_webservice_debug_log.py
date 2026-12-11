@@ -1,28 +1,29 @@
-"""``debug: true`` prints ONE access line per request, naming the caller.
+"""``debug: true`` prints ONE access line per request, saying whether its address was forwarded.
 
-THE DEFECT THIS PINS. The switch used to raise ``uvicorn.access`` to DEBUG, which printed nothing:
-the service builds its uvicorn ``Config`` with ``log_config=None``, and uvicorn then empties that
-logger's handlers and turns its propagation off — a level on a handler-less, non-propagating logger
-is silent. So ``debug: true`` served the API docs endpoints and logged no request at all, and the
-operator who turned it on to learn who was crawling learned nothing.
+THE DEFECT THIS PINS. The line used to print ``<claimed> via <socket peer>`` and claimed the second
+field was "the socket peer, never a header: a caller cannot rename itself here". That premise fails
+in exactly the deployment the line exists for: uvicorn's ``ProxyHeadersMiddleware`` is on by
+default, and when a request arrives from a trusted proxy it REPLACES ``scope["client"]`` with the
+forwarded address before this code runs. Behind Cloudflare both fields then printed the same
+VISITOR address while reading as a proxy hop, so an operator who blocked that prefix at the firewall
+blocked nothing.
 
 WHAT IS PINNED, through the real ``WebService`` built from a real ``webservice.yaml``:
 
-* with ``debug: true`` one request produces EXACTLY one line carrying the method, the path, the
-  query, the status, the socket peer, the client the request CLAIMS (``CF-Connecting-IP``) and the
+* with ``debug: true`` one request produces EXACTLY one line carrying the address the server
+  reports, a ``[proxied]``/``[direct]`` marker, the method, the path, the query, the status and the
   User-Agent;
-* the claimed client falls back to the head of ``X-Forwarded-For``, and is ``-`` with neither;
+* the marker is ``[proxied]`` for a request carrying ``CF-Connecting-IP`` or ``X-Forwarded-For``,
+  and for the shape a trusted proxy's rewrite leaves behind — reported client equal to the claimed
+  value;
+* the marker is ``[direct]`` for a request carrying neither header;
+* the address printed is ``request.client.host``, the SAME value the busy refusal names, and a
+  forwarding header does not rename it;
 * the User-Agent is one sanitised line, cut to the sanitiser's own limit;
 * with ``debug`` off NO line is logged and no middleware is installed (the control);
 * a request the ACCESS GATE refuses still produces its line: the log runs outside the gate;
-* the peer in the line is the socket peer, and ``request.client.host`` inside a handler is
-  unchanged by the middleware;
 * the uvicorn config is left at its own defaults — ``proxy_headers``/``forwarded_allow_ips`` are
   never touched, so no policy starts believing the claimed header.
-
-The busy-refusal WARNING's address is UNEXERCISED here: the middleware only reads
-``request.client`` and writes a log record, and the pin above shows the same value reaching a
-handler unchanged.
 """
 from __future__ import annotations
 
@@ -35,19 +36,20 @@ import pytest
 from fastapi import Depends
 from starlette.requests import Request
 
-from services.webservice.site_pages import REQUESTER_MAX
+from services.webservice.service import DIRECT, PROXIED
+from services.webservice.site_pages import REQUESTER_MAX, requester
 from test_webui_frontend_switch import boot  # noqa: F401 - harness: real WebService from disk
 
-#: the socket peer every probe arrives from — a REMOTE address, never loopback.
+#: the address every probe arrives from — a REMOTE address, never loopback.
 VISITOR = ("203.0.113.7", 40000)
 
 #: the claimed client a probe puts in ``CF-Connecting-IP``.
 CLAIMED = "198.51.100.9"
 
-#: the line's shape. ``claimed`` and ``peer`` are single fields; the target may hold spaces (a
-#: decoded path can), so it is delimited by the quotes instead.
+#: the line's shape. The address, the marker and the quoted target are single fields; the target
+#: may hold spaces (a decoded path can), so it is delimited by the quotes instead.
 LINE = re.compile(
-    r'^WebService: (?P<claimed>[^ ]+) via (?P<peer>[^ ]+) '
+    r'^WebService: (?P<address>[^ ]+) (?P<marker>\[(?:proxied|direct)\]) '
     r'"(?P<method>[A-Z]+) (?P<target>[^"]*)" -> (?P<status>\d{3}) (?P<ms>\d+)ms '
     r'ua="(?P<ua>[^"]*)"$')
 
@@ -75,9 +77,11 @@ def _probe(app, path: str = "/probe", *, guarded: bool = True) -> str:
 
     ``guarded`` gives the route its own dependency, which the gate recognises as the legacy,
     self-guarded surface and allows; without it the gate refuses the route (deny by default).
+    The handler answers the address it sees plus :func:`requester`, the one the busy refusal
+    prints, so both can be compared with the line.
     """
     async def handler(request: Request) -> dict:
-        return {"peer": getattr(request.client, "host", None), "claimed": CLAIMED}
+        return {"peer": getattr(request.client, "host", None), "requester": requester(request)}
 
     if guarded:
         app.add_api_route(path, handler, methods=["GET"], dependencies=[Depends(_own_guard)])
@@ -96,7 +100,7 @@ def _access_lines(caplog) -> list[str]:
     return [record.getMessage() for record in caplog.records
             if record.name.startswith("services.webservice")
             and record.getMessage().startswith("WebService: ")
-            and " via " in record.getMessage()]
+            and " ua=" in record.getMessage()]
 
 
 def _parse(caplog) -> re.Match:
@@ -126,8 +130,9 @@ async def test_one_request_prints_one_line_naming_the_caller(tmp_path, caplog):
 
     assert response.status_code == 200, response.text
     match = _parse(caplog)
-    assert match["claimed"] == CLAIMED
-    assert match["peer"] == f"{VISITOR[0]}:{VISITOR[1]}"
+    assert match["address"] == VISITOR[0], \
+        f"the line names the address the server reports: {match['address']!r}"
+    assert match["marker"] == PROXIED
     assert match["method"] == "GET"
     assert match["target"] == "/probe?a=1&b=2"
     assert match["status"] == "200"
@@ -136,22 +141,39 @@ async def test_one_request_prints_one_line_naming_the_caller(tmp_path, caplog):
 
 
 @pytest.mark.asyncio
-async def test_the_claimed_client_falls_back_to_the_head_of_forwarded_for(tmp_path, caplog):
+async def test_cf_connecting_ip_marks_a_forwarded_address(tmp_path, caplog):
+    """The pinned Cloudflare shape: the header is present, so the address printed is a forwarded one."""
+    svc = _debug_service(tmp_path)
+    path = _probe(svc.app)
+
+    with caplog.at_level(logging.INFO, logger="services.webservice.service.WebService"):
+        async with _client(svc.app, headers={"CF-Connecting-IP": CLAIMED,
+                                            "User-Agent": AGENT}) as http:
+            assert (await http.get(path)).status_code == 200
+
+    assert _parse(caplog)["marker"] == PROXIED
+
+
+@pytest.mark.asyncio
+async def test_forwarded_for_alone_marks_a_forwarded_address_without_renaming_it(tmp_path, caplog):
+    """``X-Forwarded-For`` marks the line; the address printed stays ``request.client.host``."""
     svc = _debug_service(tmp_path)
     path = _probe(svc.app)
 
     with caplog.at_level(logging.INFO, logger="services.webservice.service.WebService"):
         async with _client(svc.app, headers={"X-Forwarded-For": "192.0.2.5, 192.0.2.6",
                                             "User-Agent": AGENT}) as http:
-            assert (await http.get(path)).status_code == 200
+            response = await http.get(path)
 
     match = _parse(caplog)
-    assert match["claimed"] == "192.0.2.5", f"the head of the header is the client: {match['claimed']!r}"
-    assert match["peer"] == f"{VISITOR[0]}:{VISITOR[1]}"
+    assert match["marker"] == PROXIED
+    assert match["address"] == VISITOR[0], \
+        f"a header must not rename the address printed: {match['address']!r}"
+    assert response.json()["peer"] == VISITOR[0]
 
 
 @pytest.mark.asyncio
-async def test_a_request_naming_no_client_prints_a_dash(tmp_path, caplog):
+async def test_no_forwarding_header_marks_a_direct_address(tmp_path, caplog):
     svc = _debug_service(tmp_path)
     path = _probe(svc.app)
 
@@ -160,12 +182,32 @@ async def test_a_request_naming_no_client_prints_a_dash(tmp_path, caplog):
             assert (await http.get(path)).status_code == 200
 
     match = _parse(caplog)
-    assert match["claimed"] == "-", f"a request naming no client prints '-': {match['claimed']!r}"
+    assert match["marker"] == DIRECT
+    assert match["address"] == VISITOR[0]
 
 
 @pytest.mark.asyncio
-async def test_the_peer_is_the_socket_address_not_the_claimed_header(tmp_path, caplog):
-    """A caller cannot rename itself: the peer stays ``request.client``, and a handler sees the same."""
+async def test_a_reported_client_equal_to_the_claimed_value_is_proxied(tmp_path, caplog):
+    """The uvicorn-rewrite shape: the proxy replaced ``scope["client"]`` with the forwarded address."""
+    svc = _debug_service(tmp_path)
+    path = _probe(svc.app)
+    rewritten = (CLAIMED, 0)
+
+    with caplog.at_level(logging.INFO, logger="services.webservice.service.WebService"):
+        async with _client(svc.app, peer=rewritten,
+                           headers={"CF-Connecting-IP": CLAIMED, "User-Agent": AGENT}) as http:
+            response = await http.get(path)
+
+    match = _parse(caplog)
+    assert match["marker"] == PROXIED
+    assert match["address"] == CLAIMED, \
+        f"the line names the address the server reports: {match['address']!r}"
+    assert response.json()["peer"] == CLAIMED, "request.client.host changed inside the handler"
+
+
+@pytest.mark.asyncio
+async def test_the_line_and_the_busy_refusal_name_the_same_address(tmp_path, caplog):
+    """No divergence: the line's address is the one the busy refusal prints for the same request."""
     svc = _debug_service(tmp_path)
     path = _probe(svc.app)
 
@@ -175,9 +217,10 @@ async def test_the_peer_is_the_socket_address_not_the_claimed_header(tmp_path, c
             response = await http.get(path)
 
     match = _parse(caplog)
-    assert match["peer"] == f"{VISITOR[0]}:{VISITOR[1]}"
-    assert match["claimed"] == CLAIMED
-    assert response.json()["peer"] == VISITOR[0], "request.client.host changed inside the handler"
+    asked_by = response.json()["requester"]
+    assert asked_by.split(" ")[0] == match["address"], \
+        f"the line and the busy refusal disagree: {match['address']!r} vs {asked_by!r}"
+    assert asked_by.endswith(f'"{AGENT}"'), f"busy refusal shape changed: {asked_by!r}"
 
 
 # ------------------------------------------------------------------------------- the sanitised UA
@@ -249,7 +292,8 @@ async def test_a_request_refused_by_the_access_gate_still_produces_its_line(tmp_
     match = _parse(caplog)
     assert match["status"] == "403"
     assert match["target"] == "/undeclared"
-    assert match["claimed"] == CLAIMED
+    assert match["marker"] == PROXIED
+    assert match["address"] == VISITOR[0]
 
 
 # ---------------------------------------------------------- the uvicorn config is left untouched
