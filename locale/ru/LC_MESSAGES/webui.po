@@ -14873,6 +14873,10 @@ msgstr "строки %(first)s – %(last)s из %(total)s"
 msgid "Download this flight"
 msgstr "Скачать этот полёт"
 
+#: services/webservice/templates/site_replays_record.html:106
+msgid "Sign in to download this flight"
+msgstr "Войди, чтобы скачать этот полёт"
+
 #: services/webservice/templates/site_replays_record.html:72
 msgid "Flight"
 msgstr "Полёт"

@@ -32,6 +32,7 @@ import types
 import zipfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
@@ -1134,6 +1135,186 @@ async def test_without_a_flight_the_whole_recording_still_downloads(bus, config_
     assert response.status_code == 200
     assert response.content == acmi.read_bytes()
     assert response.headers["content-disposition"] == 'attachment; filename="rec-2.acmi"'
+
+
+# --------------------------------------------------------------------------- a clip's sign-in
+#
+# The clip queue is filled by anonymous traffic — an in-app browser proxied through an edge address,
+# a link-preview fetcher enumerating one download per aircraft — and no address tells those from a
+# person. So a ``?flight=`` request answers the site's own DOOR to a visitor who is not signed in,
+# with the SAME address (query included) as its return target, and the recording page draws that door
+# where the clip link would be. The whole file stays public, and an installation with no door keeps
+# clips public too.
+
+#: the sentence a signed-out visitor is offered in the clip column — the template's own msgid.
+CLIP_SIGN_IN_SENTENCE = "Sign in to download this flight"
+
+
+def _door_hrefs(text: str) -> list[str]:
+    """Every per-flight sign-in door the recording page draws, HTML entities undone."""
+    return [html.unescape(href) for href in
+            re.findall(r'<a class="st-btn sm" href="([^"]*)">'
+                       + re.escape(CLIP_SIGN_IN_SENTENCE) + "</a>", text)]
+
+
+def _return_target(href: str) -> str:
+    """The address a door sends the visitor back to, decoded."""
+    return parse_qs(urlsplit(href).query)["next"][0]
+
+
+def _clip_url(ident: int = 2) -> str:
+    return (f"{site_pages.REPLAYS_PATH}/{ident}/download?"
+            f"{site_replays.FLIGHT_PARAM}={FLIGHT_OBJECT_ID}")
+
+
+def _clip_ready(bus, tmp_path) -> FakeNode:
+    """A real fixture recording with one aircraft, its node double, and the row that indexes it."""
+    root, _acmi = _export(tmp_path)
+    bus.apool.recordings = [_with_flight(root)]
+    fake = FakeNode()
+    bus.node.all_nodes = {"NODE-1": fake}
+    return fake
+
+
+@pytest.mark.asyncio
+async def test_a_signed_out_clip_request_answers_the_door_and_no_clip_bytes(bus, config_dir,
+                                                                           tmp_path):
+    """307 to the site's own door, whose target is the SAME address and query — never a byte."""
+    fake = _clip_ready(bus, tmp_path)
+    app, _ = build(config_dir, door_config())
+    async with asgi_client(app) as http:
+        before = len(bus.apool.calls)
+        response = await http.get(_clip_url())
+
+    assert response.status_code == 307, \
+        f"a signed-out clip request answered {response.status_code}, not the door"
+    assert fake.calls == [], "the node was asked for the clip before the visitor signed in"
+    assert len(bus.apool.calls) == before, "the clip route read a row before the visitor signed in"
+    assert response.content == b"", f"the redirect carried a body: {response.content[:80]!r}"
+    href = response.headers["location"]
+    assert _return_target(href) == _clip_url(), \
+        f"the door returns the visitor to {_return_target(href)!r}, not to the clip"
+
+
+@pytest.mark.asyncio
+async def test_a_signed_in_clip_request_answers_the_clip(bus, config_dir, tmp_path):
+    """The control: the same address, signed in, answers the trim's own bytes with a 200."""
+    _clip_ready(bus, tmp_path)
+    app, _ = build(config_dir, door_config())
+    async with asgi_client(app) as http:
+        await _login(http)
+        response = await http.get(_clip_url())
+
+    assert response.status_code == 200, f"a signed-in clip request answered {response.status_code}"
+    assert response.headers["content-disposition"] == 'attachment; filename="rec-2-Pilot07.acmi"'
+    clip = tmp_path / "signed-in.acmi"
+    clip.write_bytes(response.content)
+    tracks = {track.id: track for track in scan(clip).tracks}
+    assert tracks[FLIGHT_OBJECT_ID].pilot == "Pilot07", "the clip is not the flight's own window"
+
+
+@pytest.mark.asyncio
+async def test_the_recording_page_asks_a_signed_out_visitor_to_sign_in_instead_of_linking(
+        bus, config_dir):
+    """The clip column carries the sign-in sentence and its door — and no clip address at all."""
+    app, _ = build(config_dir, door_config())
+    async with asgi_client(app) as http:
+        page = await http.get(f"{site_pages.REPLAYS_PATH}/2")
+
+    assert page.status_code == 200
+    body = html.unescape(page.text)
+    assert CLIP_SIGN_IN_SENTENCE in body, "the signed-out page says nothing about signing in"
+    assert _flight_links(page.text) == [], "the signed-out page still links the clips"
+    doors = _door_hrefs(page.text)
+    assert len(doors) == len(RECORDINGS[1]["aircraft"]), \
+        f"a flight row without its door: {doors}"
+    for track in RECORDINGS[1]["aircraft"]:
+        assert (_clip_url().replace("7", str(track["object_id"]))) in \
+            [_return_target(href) for href in doors], \
+            f"the door does not return the visitor to flight {track['object_id']}'s clip"
+    # the whole file is public and stays drawn
+    assert f'href="{site_pages.REPLAYS_PATH}/2/download"' in body, \
+        "the whole-recording download went behind the sign-in with the clip"
+
+
+@pytest.mark.asyncio
+async def test_a_signed_in_visitor_keeps_the_clip_link_the_page_draws_today(bus, config_dir):
+    """The control: signed in, the row carries the clip's own address and no door."""
+    app, _ = build(config_dir, door_config())
+    async with asgi_client(app) as http:
+        await _login(http)
+        page = await http.get(f"{site_pages.REPLAYS_PATH}/2")
+
+    assert page.status_code == 200
+    assert _door_hrefs(page.text) == [], "a signed-in visitor is still asked to sign in"
+    for track in RECORDINGS[1]["aircraft"]:
+        assert (f"{site_pages.REPLAYS_PATH}/2/download?{site_replays.FLIGHT_PARAM}="
+                f"{track['object_id']}") in html.unescape(page.text)
+
+
+@pytest.mark.asyncio
+async def test_the_whole_file_download_answers_a_signed_out_visitor(bus, config_dir, tmp_path):
+    """The recording itself is public on a gated installation: no ``flight``, no door."""
+    root, acmi = _export(tmp_path)
+    bus.apool.recordings = [_with_flight(root)]
+    bus.node.all_nodes = {"NODE-1": FakeNode()}
+    app, _ = build(config_dir, door_config())
+    async with asgi_client(app) as http:
+        response = await http.get(f"{site_pages.REPLAYS_PATH}/2/download")
+
+    assert response.status_code == 200, \
+        f"the whole-file download answered a signed-out visitor {response.status_code}"
+    assert response.content == acmi.read_bytes()
+
+
+@pytest.mark.asyncio
+async def test_an_installation_with_no_door_keeps_the_clip_public(bus, config_dir, tmp_path):
+    """No door to offer: gating the clip there would make every one of them unreachable, so a
+    signed-out visitor is answered exactly as before the gate."""
+    _clip_ready(bus, tmp_path)
+    app, _ = build(config_dir)
+    async with asgi_client(app) as http:
+        response = await http.get(_clip_url())
+        page = await http.get(f"{site_pages.REPLAYS_PATH}/2")
+
+    assert response.status_code == 200, \
+        f"an installation with no door answered the clip {response.status_code}"
+    assert response.content, "the clip answered 200 with an empty body"
+    assert _flight_links(page.text), "an installation with no door stopped drawing the clip links"
+    assert CLIP_SIGN_IN_SENTENCE not in page.text
+
+
+@pytest.mark.asyncio
+async def test_an_installation_with_no_door_says_so_once_per_start(bus, config_dir, caplog,
+                                                                  monkeypatch):
+    """One DEBUG line, once: the operator learns why clips are still public, and the log does not
+    carry that line per request."""
+    app, _ = build(config_dir)
+    caplog.set_level(logging.DEBUG, logger=site_replays.log.name)
+    monkeypatch.setattr(site_replays, "_NO_DOOR_NOTED", False)
+    async with asgi_client(app) as http:
+        for _ in range(3):
+            await http.get(f"{site_pages.REPLAYS_PATH}/2")
+    lines = [record.getMessage() for record in caplog.records
+             if "enables no sign-in door" in record.getMessage()]
+    assert len(lines) == 1, f"the no-door note was written {len(lines)} times"
+    assert lines[0].startswith("Replays: "), lines[0]
+    assert "per-flight clips stay public" in lines[0], lines[0]
+
+
+@pytest.mark.asyncio
+async def test_a_signed_in_visitor_is_still_held_by_the_offer_gate(bus, config_dir):
+    """The gate is not weakened by the login: a clip too expensive to trim is offered to nobody."""
+    _checkpointed(bus, 1)     # a checkpoint row exists — for another recording, not this one
+    app, _ = build(config_dir, door_config())
+    async with asgi_client(app) as http:
+        await _login(http)
+        page = await http.get(f"{site_pages.REPLAYS_PATH}/2")
+
+    assert page.status_code == 200
+    assert _flight_links(page.text) == [], "the login overrode the clip's offer gate"
+    assert _door_hrefs(page.text) == [], "a clip that is not offered was sold as a sign-in"
+    assert page.text.count(NO_CLIP_SENTENCE) == 1
 
 
 # --------------------------------------------------------------------------- a busy refusal

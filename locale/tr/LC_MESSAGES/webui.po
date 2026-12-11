@@ -15415,6 +15415,10 @@ msgstr "satır %(first)s – %(last)s / %(total)s"
 msgid "Download this flight"
 msgstr "Bu uçuşu indir"
 
+#: services/webservice/templates/site_replays_record.html:106
+msgid "Sign in to download this flight"
+msgstr "Bu uçuşu indirmek için oturum açın"
+
 #: services/webservice/templates/site_replays_record.html:72
 msgid "Flight"
 msgstr "Uçuş"

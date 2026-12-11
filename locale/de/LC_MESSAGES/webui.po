@@ -15034,6 +15034,10 @@ msgstr "Zeilen %(first)s – %(last)s von %(total)s"
 msgid "Download this flight"
 msgstr "Diesen Flug herunterladen"
 
+#: services/webservice/templates/site_replays_record.html:106
+msgid "Sign in to download this flight"
+msgstr "Melde dich an, um diesen Flug herunterzuladen"
+
 #: services/webservice/templates/site_replays_record.html:72
 msgid "Flight"
 msgstr "Flug"

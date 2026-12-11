@@ -10345,6 +10345,10 @@ msgstr "linhas %(first)s – %(last)s de %(total)s"
 msgid "Download this flight"
 msgstr "Baixar este voo"
 
+#: services/webservice/templates/site_replays_record.html:106
+msgid "Sign in to download this flight"
+msgstr "Entre para baixar este voo"
+
 #: services/webservice/templates/site_replays_record.html:72
 msgid "Flight"
 msgstr "Voo"

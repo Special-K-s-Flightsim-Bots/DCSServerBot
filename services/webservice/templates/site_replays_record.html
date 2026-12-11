@@ -7,10 +7,15 @@
   the ACMI declared them (``created_offset``), with each one's join and leave offsets into the file.
 
   The Download control hands over the WHOLE recording: the file is streamed from the node that holds
-  it, window by window. An aircraft row carries its own ``Download this flight`` link only when the
-  page was handed ``offer_clip`` — a clip that would need a full prefix scan of a long recording is
-  not offered, and the row then shows the whole-file action instead, beside one sentence that says
-  why. The whole-file download is always drawn.
+  it, window by window, for every visitor. An aircraft row carries its own ``Download this flight``
+  link only when the page was handed ``offer_clip`` — a clip that would need a full prefix scan of a
+  long recording is not offered, and the row then shows the whole-file action instead, beside one
+  sentence that says why. The whole-file download is always drawn.
+
+  A per-flight clip is asked for by a SIGNED-IN visitor: a row whose clip is offered but whose
+  visitor is not signed in draws ``Sign in to download this flight`` — the site's own door, and no
+  clip address — instead of the clip link. ``model`` carries that answer per row, so the gate here
+  stays one decision and the sign-in is the second.
 -#}
 {% block title %}{% if model.found %}{{ model.title }}{% else %}{% trans %}Recording{% endtrans %}{% endif %} — {{ site.branding.title }}{% endblock %}
 {% block content %}
@@ -98,7 +103,7 @@
             <td class="hide-sm">{{ track.group }}</td>
             <td class="r">{{ track.joined }}{% if track.joined_utc %}<span class="sub">{{ track.joined_utc }}</span>{% endif %}</td>
             <td class="r">{% if track.left %}{{ track.left }}{% if track.left_utc %}<span class="sub">{{ track.left_utc }}</span>{% endif %}{% else %}—{% endif %}</td>
-            <td class="r">{% if track.download_href %}<a class="st-btn sm" href="{{ track.download_href }}" rel="nofollow">{% trans %}Download this flight{% endtrans %}</a>{% elif model.offer_clip %}—{% else %}<a class="st-btn sm" href="{{ model.download_href }}" rel="nofollow">{% trans %}Download{% endtrans %}</a>{% endif %}</td>
+            <td class="r">{% if track.download_href %}<a class="st-btn sm" href="{{ track.download_href }}" rel="nofollow">{% trans %}Download this flight{% endtrans %}</a>{% elif track.sign_in_href %}<a class="st-btn sm" href="{{ track.sign_in_href }}">{% trans %}Sign in to download this flight{% endtrans %}</a>{% elif model.offer_clip %}—{% else %}<a class="st-btn sm" href="{{ model.download_href }}" rel="nofollow">{% trans %}Download{% endtrans %}</a>{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>

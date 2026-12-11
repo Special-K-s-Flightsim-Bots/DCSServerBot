@@ -33,8 +33,17 @@ A CLIP IS OFFERED ONLY WHEN IT IS CHEAP. A clip trims from the recording's first
 stored checkpoint lets it resume there, so a recording's page draws the per-flight link only when
 :func:`clip_offered` agrees: the recording carries a checkpoint, it is no longer than
 :data:`CLIP_READY_SECONDS`, or the install holds no checkpoint row at all. The whole-file download is
-always drawn. The ROUTE is not gated — a ``?flight=`` address a visitor already holds keeps
-answering exactly as it did.
+always drawn.
+
+A CLIP IS ASKED FOR BY A SIGNED-IN VISITOR. The clip queue is filled by anonymous traffic — a
+browser proxied through an edge address asking three times in twelve seconds, a link-preview fetcher
+enumerating one download per aircraft — and neither can be told from a person by address. So a
+``?flight=`` request from a visitor who is not signed in answers :func:`clip_door`'s redirect
+instead of a byte, and the page draws that same door where the per-flight link would be. The
+whole-file download stays public on every row, and the OFFER gate above is untouched: sign-in
+decides WHO may ask for a clip, never WHETHER one is offered. An installation that enables no door
+at all keeps clips public — gating them there would make them permanently unreachable — and says so
+in one DEBUG line per start.
 """
 from __future__ import annotations
 
@@ -44,7 +53,8 @@ from typing import Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import (HTMLResponse, JSONResponse, RedirectResponse, Response,
+                               StreamingResponse)
 from markupsafe import Markup, escape
 
 from core.http_names import content_disposition
@@ -58,7 +68,7 @@ from .. import i18n, site_reads
 from ..readmodels.views import PAGE_PARAM, normalise_page
 from ..site_pages import (NAV_PATHS, identity, node, page_offered, pool,
                           recording_download_url, recording_url, render_site_page, requester,
-                          resolve_site, site_url)
+                          resolve_site, sign_in_href, signed_in, site_url)
 from . import site_leaderboard
 
 __all__ = [
@@ -102,12 +112,17 @@ __all__ = [
     "view",
     "record_view",
     "clip_offered",
+    "clip_door",
     "add_route",
     "detail_route",
     "download_route",
 ]
 
 log = logging.getLogger(__name__)
+
+#: Whether the "no door here, so clips stay public" line has been written — one per process, not one
+#: per request: it is a property of the installation, and every clip already in circulation asks it.
+_NO_DOOR_NOTED = False
 
 #: this page's id in ``site_pages.NAV_PATHS`` — the menu's ``Replays`` entry, and an OPTIONAL id: a
 #: site that does not name it in its ``nav`` list is not offered the page at all.
@@ -416,6 +431,46 @@ def _title_html(title: str) -> Markup:
     return Markup(escaped.replace("_", "_<wbr>").replace("/", "/<wbr>"))
 
 
+def clip_door(request: Request, resolved: Any, target: str | None = None) -> str | None:
+    """The sign-in address a per-flight clip stands behind, or ``None`` when one needs no door.
+
+    ``None`` answers two different situations and the caller treats them the same: the visitor is
+    already signed in, or this installation enables no door at all. Clips stay public in the second
+    case — gating them where nobody can sign in would make every one of them permanently
+    unreachable — and the first time that is read the module says so, once per process.
+
+    *target* is where the door hands the visitor back; the request's own address (query string
+    included) when the caller names none, so a ``?flight=`` request returns to the clip and not to
+    the page above it. :func:`site_pages.safe_return` is the one rule that keeps that inside the
+    site.
+    """
+    global _NO_DOOR_NOTED
+    if signed_in(request):
+        return None
+    if target is None:
+        path = str(request.url.path or "")
+        query = str(request.url.query or "")
+        target = f"{path}?{query}" if query else path
+    door = sign_in_href(request, resolved, target)
+    if door is None and not _NO_DOOR_NOTED:
+        _NO_DOOR_NOTED = True
+        log.debug("Replays: this installation enables no sign-in door, so per-flight clips stay "
+                  "public.")
+    return door
+
+
+def _door_opener(request: Request, resolved: Any) -> Any:
+    """A function answering the door for ONE target address, or ``None`` when no door is needed.
+
+    ``None`` is a signed-in visitor or an installation that enables no door — the two cases in which
+    a clip's link is the clip's own address, so the page model asks this once and reads the answer
+    off the opener instead of authenticating per row.
+    """
+    if signed_in(request):
+        return None
+    return lambda target: clip_door(request, resolved, target)
+
+
 def clip_offered(entry: dict, checkpoints_indexed: bool) -> bool:
     """Whether one recording's per-flight clip is cheap enough to offer on its page.
 
@@ -441,8 +496,15 @@ def clip_offered(entry: dict, checkpoints_indexed: bool) -> bool:
     return 0 < seconds <= CLIP_READY_SECONDS
 
 
-def record_view(answer: dict | None, resolved: Any) -> dict:
-    """One recording's page model from the read's own answer, or the not-found state."""
+def record_view(answer: dict | None, resolved: Any, door: Any = None) -> dict:
+    """One recording's page model from the read's own answer, or the not-found state.
+
+    ``door`` is :func:`_door_opener`'s answer for the visitor asking: a function that answers the
+    site's sign-in address for the clip's own target when the visitor must sign in first, ``None``
+    when they may ask for a clip now (or when this installation enables no door, which leaves the
+    clip exactly as public as it was). The OFFER gate still runs first — a recording whose clip is
+    too expensive to trim is offered the whole file alone, signed in or not.
+    """
     if not answer or not answer.get("recording"):
         return {"found": False, "unavailable": False, "sentence": NOT_FOUND, "aircraft": [],
                 "offer_clip": True, "back_href": site_url(resolved, REPLAYS_PATH)}
@@ -453,6 +515,8 @@ def record_view(answer: dict | None, resolved: Any) -> dict:
     aircraft = []
     for track in answer.get("aircraft") or ():
         object_id = track.get("object_id")
+        clip_href = f"{download}?{FLIGHT_PARAM}={object_id}" if download and offer_clip else ""
+        door_href = (door(clip_href) or "") if (clip_href and door is not None) else ""
         aircraft.append({
             "id": object_id,
             "pilot": track.get("pilot") or "",
@@ -463,8 +527,9 @@ def record_view(answer: dict | None, resolved: Any) -> dict:
             "left": _offset_label(track.get("deleted_offset")),
             "joined_utc": _utc_label(entry.get("recording_time"), track.get("created_offset")),
             "left_utc": _utc_label(entry.get("recording_time"), track.get("deleted_offset")),
-            "download_href": (f"{download}?{FLIGHT_PARAM}={object_id}"
-                              if download and offer_clip else ""),
+            # signed out: the site's door in the clip's place, and never the clip's own address
+            "download_href": "" if door_href else clip_href,
+            "sign_in_href": door_href,
         })
     return {
         "found": True,
@@ -606,7 +671,8 @@ def detail_route(router: APIRouter, site: Any) -> str:
                                     resolved=resolved, model=record_view(None, resolved),
                                     status_code=404)
         return render_site_page(request, site, RECORD_TEMPLATE, active=NAV_ID, resolved=resolved,
-                               model=record_view(answer, resolved))
+                               model=record_view(answer, resolved,
+                                                 door=_door_opener(request, resolved)))
 
     router.add_api_route(path, site_replays_record, methods=["GET"], response_class=HTMLResponse,
                          name=f"site-replays-record-{site.key}")
@@ -639,7 +705,11 @@ def download_route(router: APIRouter, site: Any) -> str:
     ``core.tacview.trim_stream`` straight from the node's windows, so the clip is never collected
     in memory either. The flight row is read through the same site scope; an object id the
     recording does not carry (or another site's recording) answers the not-found document. Without
-    the flag the whole file is handed over exactly as before.
+    the flag the whole file is handed over exactly as before — it stays public, because it is the
+    recording, and only the per-flight trim is asked for by a signed-in visitor: a ``?flight=``
+    request from a visitor who is not signed in answers a 307 to :func:`clip_door`'s address (the
+    SAME address, query string included) and never a byte of the clip. On an installation that
+    enables no door the clip answers exactly as it did before the gate.
 
     A clip whose trim produces nothing — an aircraft row whose window starts past the file's last
     frame, i.e. an index row a replaced file has outlived — answers that same not-found document.
@@ -672,6 +742,13 @@ def download_route(router: APIRouter, site: Any) -> str:
         resolved = resolve_site(request, site)
         if not _served(resolved):
             return _not_served(request, site, resolved)
+        # the per-flight clip is asked for by a signed-in visitor: answered with the door BEFORE the
+        # row is read, so a stranger's request costs no statement and hands over no byte
+        flight = str(request.query_params.get(FLIGHT_PARAM) or "").strip()
+        if flight:
+            door = clip_door(request, resolved)
+            if door is not None:
+                return RedirectResponse(door, status_code=307)
         db = pool()
         if db is None:
             return render_site_page(request, site, RECORD_TEMPLATE, active=NAV_ID,
@@ -692,7 +769,6 @@ def download_route(router: APIRouter, site: Any) -> str:
             return render_site_page(request, site, RECORD_TEMPLATE, active=NAV_ID,
                                     resolved=resolved, model=record_view(None, resolved),
                                     status_code=404)
-        flight = str(request.query_params.get(FLIGHT_PARAM) or "").strip()
         track = None
         seed = None
         if flight:
