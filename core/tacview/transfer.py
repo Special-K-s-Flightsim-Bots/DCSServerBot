@@ -22,6 +22,7 @@ import os
 import string
 import struct
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, AsyncIterator, Mapping
@@ -47,6 +48,7 @@ __all__ = [
     "STATUS_GRACE",
     "TRANSFER_QUEUE_LIMIT",
     "SLOT_WAIT_TIMEOUT",
+    "SLOT_WAIT_CEILING",
     "STREAM_STALL_TIMEOUT",
     "NODE_READ_TIMEOUT",
     "NODE_READ_GRACE",
@@ -154,16 +156,17 @@ ZIP_CD_ENTRY_SIZE = 46
 #: the threads that trim ACMI text. Trimming is CPU work with node reads interleaved, and it used to
 #: run on the loop's default executor — the same threads aiohttp resolves DNS on — so a handful of
 #: open clips starved every outbound connection of the process.
-ACMI_WORKERS = 2
+ACMI_WORKERS = 8
 
 #: the pool that owns those threads: ``loop.run_in_executor(ACMI_POOL, ...)``, never
 #: ``asyncio.to_thread``.
 ACMI_POOL = ThreadPoolExecutor(max_workers=ACMI_WORKERS, thread_name_prefix="acmi")
 
-#: how many clips may trim at once. A visitor without a slot waits for one instead of starting a
-#: trim, so twenty simultaneous downloads pay for two trims, not twenty — and that wait is bounded in
-#: time (:data:`SLOT_WAIT_TIMEOUT`) and in number (:data:`TRANSFER_QUEUE_LIMIT`).
-CLIP_LIMIT = 2
+#: how many clips may trim at once — one per pool thread, so a slot is never held by a transfer that
+#: is only queued. A visitor without a slot waits for one instead of starting a trim; that wait is
+#: bounded in number (:data:`TRANSFER_QUEUE_LIMIT`) and in time (:data:`SLOT_WAIT_TIMEOUT`,
+#: :data:`SLOT_WAIT_CEILING`).
+CLIP_LIMIT = ACMI_WORKERS
 
 #: how many transfers may WAIT for a clip slot at once. The wait is cheap, but it is unbounded in
 #: time, so it is bounded in NUMBER as well: past this many queued transfers a new one is refused
@@ -171,10 +174,15 @@ CLIP_LIMIT = 2
 #: and is neither counted here nor capped.
 TRANSFER_QUEUE_LIMIT = 16
 
-#: how long one transfer may wait for a clip slot before it is refused as busy. A slot that never
-#: frees — every one of them held by a stalled download — must not park a request for the life of
-#: the process.
-SLOT_WAIT_TIMEOUT = 30.0
+#: how long a transfer keeps waiting for a clip slot while NOTHING on the surface hands a piece
+#: over. A refusal therefore says the surface is stuck, never that it is busy: a slow-but-working
+#: clip keeps its waiters alive, so a visitor is turned away only when no transfer at all is moving.
+#: Above :data:`STREAM_STALL_TIMEOUT`, so a wedged holder frees its slot before its waiters give up.
+SLOT_WAIT_TIMEOUT = 90.0
+
+#: how long ONE transfer may wait for a clip slot in total, however much progress the holders make:
+#: a clip surface that never empties must not park a request for the life of the process.
+SLOT_WAIT_CEILING = 300.0
 
 #: how long a worker waits for the response to TAKE one piece before it treats the response as
 #: stalled. A socket left open without reading (a client that stopped, uvicorn's send flow control,
@@ -190,6 +198,14 @@ _slots_loop: Any = None
 #: how many transfers are WAITING for a slot right now, counted against
 #: :data:`TRANSFER_QUEUE_LIMIT`. Written only on the loop, so a plain integer is enough.
 _slot_waiters = 0
+
+#: Every transfer holding a clip slot right now, mapped to when it took it. Read only to describe a
+#: refusal, never to decide one. Written on the loop.
+_holders: dict = {}
+
+#: Pieces the module has handed to a response, over their whole life. A waiting transfer compares it
+#: across one :data:`SLOT_WAIT_TIMEOUT` to tell a busy surface from a stuck one.
+_progress = 0
 
 #: how long ONE node window read may take. A window read on an agent is a round trip through the
 #: ``files`` drop-box, so the bound is generous on purpose: it caps the WAIT for the node's answer,
@@ -235,13 +251,32 @@ class TransferBusy(TransferUnavailable):
     """
 
 
-async def _take_slot() -> None:
-    """Take one clip slot, lying in wait for it only when the surface can still absorb the wait.
+def _busy_reason(waited: float) -> str:
+    """The refusal sentence: how long the wait was, and what held the slots through it.
+
+    Naming the holders is what turns a refusal from ``busy, retry`` into a diagnosis: a holder that
+    has handed nothing over while a wait expired is a wedged transfer, and one that keeps producing
+    is a recording too large to finish inside the ceiling.
+    """
+    now = time.monotonic()
+    held = sorted(_holders.items(), key=lambda pair: pair[1])
+    holding = "; ".join(
+        f"{stream.label} for {now - since:.0f}s ({stream.produced / 1e6:.2f} MB handed over)"
+        for stream, since in held[:4])
+    if not holding:
+        return f"no clip slot became free within {waited:.0f}s"
+    return f"waited {waited:.0f}s for a clip slot and none released; held by {holding}"
+
+
+async def _take_slot(stream: Any = None) -> None:
+    """Take one clip slot, waiting only while the clip surface is still making progress.
 
     A free slot is taken at once and a transfer that never had to wait is never counted. A transfer
     that has to wait is counted against :data:`TRANSFER_QUEUE_LIMIT` for as long as it waits, and is
-    refused with :class:`TransferBusy` — immediately when the queue is already full, or when no slot
-    frees within :data:`SLOT_WAIT_TIMEOUT`.
+    refused with :class:`TransferBusy` immediately when the queue is full, when no piece has moved
+    for :data:`SLOT_WAIT_TIMEOUT`, or when its total wait reaches :data:`SLOT_WAIT_CEILING`. A clip
+    that is merely SLOW is never turned away: while the holders keep handing pieces over, its wait
+    goes on.
     """
     global _slot_waiters
     slots = clip_slots()
@@ -252,11 +287,18 @@ async def _take_slot() -> None:
         raise TransferBusy(
             f"{_slot_waiters} transfers are already waiting for a clip slot")
     _slot_waiters += 1
+    started = time.monotonic()
     try:
-        async with asyncio.timeout(SLOT_WAIT_TIMEOUT):
-            await slots.acquire()
-    except TimeoutError as exc:
-        raise TransferBusy(f"no clip slot became free within {SLOT_WAIT_TIMEOUT:g}s") from exc
+        while True:
+            seen = _progress
+            try:
+                async with asyncio.timeout(SLOT_WAIT_TIMEOUT):
+                    await slots.acquire()
+                return
+            except TimeoutError:
+                waited = time.monotonic() - started
+                if _progress == seen or waited >= SLOT_WAIT_CEILING:
+                    raise TransferBusy(_busy_reason(waited)) from None
     finally:
         _slot_waiters -= 1
 
@@ -525,7 +567,10 @@ class _Streamed:
     NEITHER WAIT IS UNBOUNDED. A response that takes a piece and then stops reading costs at most
     :data:`STREAM_STALL_TIMEOUT` before the worker stops of its own accord, and a transfer that finds
     every slot taken is refused (:class:`TransferBusy`) instead of parking on the semaphore for the
-    life of the process. A slot is released on every path out of :meth:`_run`, cancellation included.
+    life of the process — but only once the surface STOPS producing (:data:`SLOT_WAIT_TIMEOUT`) or
+    its total wait runs past :data:`SLOT_WAIT_CEILING`, so a slow clip keeps its visitors waiting
+    instead of turning them away. A slot is released on every path out of :meth:`_run`, cancellation
+    included, and :func:`_busy_reason` names whoever was holding it.
 
     THE END ALWAYS ARRIVES. The producer's terminal hand-off goes through
     :meth:`_finish`/:meth:`_post_end`, never through :meth:`offer`: a stopped stream, a full queue and a
@@ -534,7 +579,7 @@ class _Streamed:
     """
 
     __slots__ = ("_loop", "_pieces", "_room", "_stop", "_done", "_first", "_failure", "_task",
-                 "_holds_slot", "_take")
+                 "_holds_slot", "_take", "_label", "_sent")
 
     #: what the warning calls this stream when it stops before its end
     failure_note = "a stream"
@@ -556,6 +601,19 @@ class _Streamed:
         self._holds_slot = False
         #: a take of the worker's first piece that was still pending when ``open``'s grace ran out
         self._take: asyncio.Future | None = None
+        #: how a refusal names this transfer, and how much of its document has reached a response
+        self._label = self.failure_note
+        self._sent = 0
+
+    @property
+    def label(self) -> str:
+        """What this transfer is called when a refusal lists the slot's holders."""
+        return self._label
+
+    @property
+    def produced(self) -> int:
+        """Bytes this transfer has handed to its response so far."""
+        return self._sent
 
     def produce(self) -> None:
         """Feed the worker's pieces to :meth:`offer`, returning when the source ends."""
@@ -579,13 +637,22 @@ class _Streamed:
         return True
 
     def _deliver(self, piece: Any) -> None:
-        """Queue a handed-over piece; a stopped stream drops it and wakes the worker to unwind."""
+        """Queue a handed-over piece; a stopped stream drops it and wakes the worker to unwind.
+
+        A queued piece is the module's progress signal as well: a transfer waiting for a slot reads
+        it to tell a surface that is working through a big clip from one that is stuck.
+        """
+        global _progress
         if not self._stop.is_set():
             try:
                 self._pieces.put_nowait(piece)
-                return
             except asyncio.QueueFull:     # a response that neither drains nor closed
                 self._stop.set()
+            else:
+                _progress += 1
+                if isinstance(piece, (bytes, bytearray)):
+                    self._sent += len(piece)
+                return
         self._room.set()
 
     def offer(self, piece: Any) -> bool:
@@ -636,8 +703,9 @@ class _Streamed:
 
     async def _claim(self) -> None:
         """Take one clip slot for this transfer; a refusal is raised while a status is still ours."""
-        await _take_slot()
+        await _take_slot(self)
         self._holds_slot = True
+        _holders[self] = time.monotonic()
 
     def _work(self) -> None:
         try:
@@ -670,6 +738,7 @@ class _Streamed:
             self._room.set()
             self._post_end()
         finally:
+            _holders.pop(self, None)
             if self._holds_slot:
                 self._holds_slot = False
                 clip_slots().release()
@@ -756,6 +825,7 @@ class _Streamed:
         task, self._task = self._task, None
         if task is None and self._holds_slot:      # claimed, but the worker was never scheduled
             self._holds_slot = False
+            _holders.pop(self, None)
             clip_slots().release()
         if task is not None:
             await asyncio.gather(task, return_exceptions=True)
@@ -796,6 +866,7 @@ class _Clip(_Streamed):
         self._seed = seed
         #: whether a piece of the document has reached the response — the restart's one guard
         self._offered = False
+        self._label = os.path.basename(self._path)
 
     def _windows(self) -> "_NodeChunks":
         """The node's windows as the trim reads them, from the caller's probe window on."""
@@ -848,6 +919,7 @@ class _LiveRecording(_Streamed):
         self._holder = holder
         self._path = path
         self._chunk = chunk
+        self._label = os.path.basename(path)
 
     def produce(self) -> None:
         for text in open_acmi_stream(_NodeChunks(self._holder, self._path, self._loop,
