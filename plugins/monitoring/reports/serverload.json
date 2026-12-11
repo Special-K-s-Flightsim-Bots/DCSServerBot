@@ -28,8 +28,8 @@
       "type": "Graph",
       "params":
       {
-        "width": 20,
-        "height": 30,
+        "width": 30,
+        "height": 24,
         "cols": 1,
         "rows": 7,
         "hspace": 0.62,
