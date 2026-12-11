@@ -14,7 +14,7 @@ mapping:
       debug:
         type: bool
         nullable: false
-        desc: Serve the API docs endpoints and uvicorn's access log.
+        desc: Serve the API docs endpoints and log one line per request, naming the claimed client and the proxy peer.
         example: "false"
       listen:
         type: str

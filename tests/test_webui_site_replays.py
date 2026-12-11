@@ -1144,7 +1144,7 @@ async def test_without_a_flight_the_whole_recording_still_downloads(bus, config_
 # person. So a ``?flight=`` request answers the site's own DOOR to a visitor who is not signed in,
 # with the SAME address (query included) as its return target. The recording page advertises NO
 # per-flight link at all to that visitor: the clip column keeps the flight's own label as text, and
-# one sentence beside the table names the sign-in the shell's header already draws — a page nobody
+# one sentence above the table names the sign-in the shell's header already draws — a page nobody
 # can follow a per-flight link off. The whole file stays public, and an installation with no door
 # keeps clips public too.
 
@@ -1287,6 +1287,40 @@ async def test_a_signed_in_visitor_keeps_the_clip_link_the_page_draws_today(bus,
         assert (f"{site_pages.REPLAYS_PATH}/2/download?{site_replays.FLIGHT_PARAM}="
                 f"{track['object_id']}") in links, \
             f"the signed-in page lost flight {track['object_id']}'s clip link"
+
+
+@pytest.mark.asyncio
+async def test_the_sign_in_sentence_is_read_before_the_flights_table(bus, config_dir):
+    """The sentence sits above the table's column headings, under the flights heading, so a
+    signed-out visitor learns why nothing is clickable before reading any row."""
+    app, _ = build(config_dir, door_config())
+    async with asgi_client(app) as http:
+        page = await http.get(f"{site_pages.REPLAYS_PATH}/2")
+
+    assert page.status_code == 200
+    body = _body(page.text)
+    heading = body.index("Aircraft in this recording")
+    sentence = body.index(CLIP_SIGN_IN_SENTENCE)
+    table = body.index('id="flights"')
+    assert heading < sentence < table, \
+        (f"document order is heading@{heading}, sentence@{sentence}, table@{table} — "
+         "the sentence is not read between the heading and the table")
+    assert f'<p class="note" id="flights-sign-in">' in body, \
+        "the sentence lost its own id or its note class"
+
+
+@pytest.mark.asyncio
+async def test_a_signed_in_page_draws_no_place_for_the_sign_in_sentence(bus, config_dir):
+    """The control: signed in, the paragraph is absent altogether — not hidden, not empty."""
+    app, _ = build(config_dir, door_config())
+    async with asgi_client(app) as http:
+        await _login(http)
+        page = await http.get(f"{site_pages.REPLAYS_PATH}/2")
+
+    assert page.status_code == 200
+    assert 'id="flights-sign-in"' not in page.text, \
+        "a signed-in page still draws the sign-in paragraph"
+    assert CLIP_SIGN_IN_SENTENCE not in page.text
 
 
 @pytest.mark.asyncio
@@ -1681,3 +1715,4 @@ async def test_the_list_carries_no_window_and_the_total_is_its_own_statement(bus
     count_params = [p for s, p in bus.apool.calls if "COUNT(*) AS total" in s][-1]
     assert count_params["pilot"] == list_params["pilot"] == "viper"
     assert count_params["servers"] == list_params["servers"], "one scope for both statements"
+

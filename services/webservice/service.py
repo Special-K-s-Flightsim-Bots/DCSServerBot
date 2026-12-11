@@ -2,6 +2,7 @@ import asyncio
 import ipaddress
 import logging
 import os
+import time
 import uvicorn
 
 from contextlib import contextmanager, suppress
@@ -14,6 +15,7 @@ from services.radar.service import RadarService
 from services.webservice import db_pool
 from services.webservice.auth.discord_oauth import secure_client_secret
 from services.webservice.shell import create_app, frontend_enabled, install_shell
+from services.webservice.site_pages import printable
 from starlette.requests import Request
 from typing_extensions import override
 from uvicorn import Config
@@ -24,6 +26,58 @@ from core.utils.yaml_helper import new_yaml
 #: auto-created for the REST API plugin is written with.
 DEFAULT_LISTEN = '0.0.0.0'
 DEFAULT_PORT = 9876
+
+#: The headers, in precedence order, naming the client a request CLAIMS to come from. Both are
+#: caller-controlled: they are PRINTED in the debug access line and never read by any policy —
+#: ``request.client.host`` stays the only address the busy-refusal line and ``api_auth`` use.
+CLAIMED_CLIENT_HEADERS: tuple[str, ...] = ("cf-connecting-ip", "x-forwarded-for")
+
+
+def claimed_client(request: Request) -> str:
+    """The client the request NAMES: ``CF-Connecting-IP``, else the head of ``X-Forwarded-For``.
+
+    ``-`` when neither header carries a value. The answer is sanitised like every other printed
+    header, and it is a LABEL for the access line — never an address anything trusts.
+    """
+    for header in CLAIMED_CLIENT_HEADERS:
+        value = request.headers.get(header)
+        if not value:
+            continue
+        claimed = printable(value.split(",")[0])
+        if claimed:
+            return claimed
+    return "-"
+
+
+def socket_peer(request: Request) -> str:
+    """The socket peer as ``host:port`` (the port omitted when the server reports none).
+
+    This is ``request.client``, never a header: a caller cannot rename itself here.
+    """
+    client = getattr(request, "client", None)
+    if client is None:
+        return "-"
+    host = printable(getattr(client, "host", "") or "")
+    port = getattr(client, "port", None)
+    if port is None:
+        return host or "-"
+    return f"{host}:{port}"
+
+
+def request_agent(request: Request) -> str:
+    """The User-Agent as one printable line; a double quote becomes ``'`` so it cannot end the field."""
+    return printable(request.headers.get("user-agent") or "-").replace('"', "'")
+
+
+def request_target(request: Request) -> str:
+    """The method's target: path plus ``?query``, as one sanitised field.
+
+    The path is DECODED percent-encoding, so ``%0A`` would arrive as a real newline: printing it
+    through :func:`printable` is what keeps one request on one log line.
+    """
+    path = request.scope.get("path") or request.url.path
+    query = request.url.query
+    return printable(f"{path}?{query}" if query else path)
 
 
 class SignalFreeServer(uvicorn.Server):
@@ -178,10 +232,26 @@ class WebService(Service):
     def add_debug_routes(self, app: FastAPI):
         self.log.warning("WebService: Debug is enabled, you might expose your API functions!")
 
-        # enable debug logging for FastAPI
-        logging.getLogger("fastapi").setLevel(logging.DEBUG)
-        logging.getLogger("uvicorn").setLevel(logging.DEBUG)
-        logging.getLogger("uvicorn.access").setLevel(logging.DEBUG)
+        # ONE access line per request, on THIS service's logger. Not uvicorn's: the Config above sets
+        # ``log_config=None``, and uvicorn then empties ``uvicorn.access``' handlers and turns its
+        # propagation off, so a level on that logger prints nothing at all.
+        #
+        # The middleware is registered only under ``debug``, sits OUTSIDE the access gate (a refused
+        # request is exactly what the line has to show), reads no body and touches no file. Its
+        # logging can never raise into the response: a failure is reported at DEBUG and swallowed.
+        @app.middleware("http")
+        async def log_request(request: Request, call_next):
+            started = time.perf_counter()
+            response = await call_next(request)
+            try:
+                elapsed = round((time.perf_counter() - started) * 1000)
+                self.log.info(f"WebService: {claimed_client(request)} via {socket_peer(request)} "
+                              f"\"{request.method} {request_target(request)}\" -> "
+                              f"{response.status_code} {elapsed}ms ua=\"{request_agent(request)}\"")
+            except Exception:
+                self.log.debug(f"WebService: the debug access line could not be written for "
+                               f"{request.method} {request.scope.get('path', '')}", exc_info=True)
+            return response
 
         def local_networks_only(request: Request):
             if not request.client:
