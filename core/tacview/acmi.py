@@ -23,6 +23,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, TextIO
 
+from core.tacview.checkpoint import Seed
 from core.tacview.models import AIRCRAFT_TYPE_MARKERS, Frame, Header, ObjectUpdate, Recording, Track
 
 __all__ = [
@@ -158,10 +159,15 @@ def zip_closed(path: str | Path) -> bool:
 
 @dataclass(slots=True)
 class RawFrame:
-    """A time frame as it stands in the file: an offset and its logical object lines."""
+    """A time frame as it stands in the file: an offset, its header line, and its object lines.
+
+    ``header`` is the frame header line exactly as the file carries it (``"#594.0"``), so a
+    checkpoint can name the frame the reader has to resume at instead of re-formatting the offset.
+    """
 
     offset: float
     lines: list[str] = field(default_factory=list)
+    header: str = ""
 
 
 # --------------------------------------------------------------------------- #
@@ -678,7 +684,7 @@ def _iter_raw(lines: _Lines) -> Iterator[RawFrame]:
             if not line.strip() or line.startswith("//"):
                 continue
             body.append(line)
-        yield RawFrame(offset=offset, lines=list(_join_continuations(iter(body))))
+        yield RawFrame(offset=offset, lines=list(_join_continuations(iter(body))), header=text)
 
 
 def iter_raw_frames(path: str | Path) -> Iterator[RawFrame]:
@@ -720,12 +726,21 @@ def is_human_slot(pilot: str, group: str) -> bool:
     return not group.startswith(match.group(1))
 
 
-def _scan(lines: _Lines, header: Header) -> Recording:
+def _scan(lines: _Lines, header: Header, *, on_checkpoint: Callable[[float, str, Any], None] | None = None,
+          every: float = 300.0) -> Recording:
+    """One pass over the lines: the header's objects, then every frame's updates.
+
+    ``on_checkpoint`` is called at each interval boundary with ``(offset, header_line, state)`` —
+    the state this pass already accumulates, as it stands *before* the frame at that offset. The
+    state is the live dict, so the callback must take its snapshot synchronously. ``every <= 0``
+    or no callback leaves the pass exactly as it was.
+    """
     state: dict[int, dict[str, str]] = {
         update.id: dict(update.properties) for update in header.objects if not update.deleted}
     alive: dict[int, Track] = {}
     tracks: list[Track] = []
     last = 0.0
+    boundary = every
 
     def observe(update: ObjectUpdate, offset: float) -> None:
         if update.deleted:
@@ -755,6 +770,10 @@ def _scan(lines: _Lines, header: Header) -> Recording:
     for update in header.objects:
         observe(update, 0.0)
     for raw in _iter_raw(lines):
+        if on_checkpoint is not None and every > 0 and raw.offset >= boundary:
+            on_checkpoint(raw.offset, raw.header, state)
+            while boundary <= raw.offset:
+                boundary += every
         last = max(last, raw.offset)
         for update in _frame(raw).updates:
             observe(update, raw.offset)
@@ -830,6 +849,92 @@ def _trim_start(lines: _Lines, start: float, source: Any) -> tuple[Header, dict[
     return header, state, first_raw
 
 
+def _read_chunks(handle: Any, size: int = 1 << 20) -> Iterator[bytes]:
+    """A file's bytes in bounded windows, the shape :func:`open_acmi_stream` consumes."""
+    while True:
+        piece = handle.read(size)
+        if not piece:
+            return
+        yield piece
+
+
+def _opens_a_line(buffer: bytes, index: int, complete: bool) -> bool:
+    """Whether a marker at *index* opens a line of the decompressed text.
+
+    Two guards separate a frame header from the same text inside a continued value: the byte before
+    it ends a line, and that line terminator is not escaped — ``_escape`` writes a value's newline as
+    a backslash followed by a newline, so a value can carry the text of a frame header. A line ends
+    with ``\\n`` or ``\\r\\n``. *complete* says whether *buffer* still starts at the stream's first
+    byte; only then does a missing byte before it mean "nothing precedes it".
+    """
+    if index == 0:
+        return complete
+    if buffer[index - 1:index] != b"\n":
+        return False
+    before = index - 2
+    if before < 0:
+        return complete
+    if buffer[before:before + 1] == b"\r":
+        before -= 1
+        if before < 0:
+            return complete
+    return buffer[before:before + 1] != b"\\"
+
+
+def _skip_to_marker(chunks: Iterable[Any], marker: bytes) -> Iterator[bytes]:
+    """Yield the text from *marker* on, refusing when it is absent or opens no line.
+
+    The skip runs on the DECOMPRESSED stream, never on the stored bytes: a ``.zip.acmi`` member is
+    one deflate stream, so the inflater always starts at its first byte and the only thing a
+    checkpoint saves is the parse. ``keep`` is three bytes of context, which is what the guards read.
+    What leaves here is the stream from the marker to its END, never the retained window alone: a
+    recording is far longer than one window, and a caller handed only the window would find none of
+    the clip's own frames in it.
+    """
+    keep = len(marker) + 2
+    buffer = b""
+    complete = True
+    for chunk in chunks:
+        buffer += bytes(chunk)
+        index = buffer.find(marker)
+        while index >= 0:
+            if _opens_a_line(buffer, index, complete):
+                yield buffer[index:]
+                yield from chunks        # the rest of the stream, from the marker's window on
+                return
+            index = buffer.find(marker, index + 1)
+        if len(buffer) > keep:
+            buffer = buffer[-keep:]
+            complete = False
+    raise ValueError(f"the checkpoint's frame marker {marker!r} does not open a line of the stream")
+
+
+def _trim_seeded(chunks: Iterable[Any], seed: Seed, start: float,
+                 source: Any) -> tuple[Header, dict[int, dict[str, str]], RawFrame, _Lines]:
+    """Header, state, first frame and the rest of the lines of a seeded trim.
+
+    The seed's state is the state *before* its marker frame, so replaying from the marker until
+    *start* reconstructs exactly what :func:`_trim_start` accumulates over the whole prefix. Every
+    failure that can be decided — marker absent, stream ended before *start* — resolves here, so a
+    caller has written nothing when it raises.
+    """
+    text = _skip_to_marker(open_acmi_stream(chunks), seed.marker)
+    lines = _Lines(_ChunkReader(text))
+    state = {object_id: dict(properties) for object_id, properties in seed.state.items()}
+    first_raw: RawFrame | None = None
+    for raw in _iter_raw(lines):
+        if raw.offset >= start:
+            first_raw = raw
+            break
+        _apply(raw, state)
+    if first_raw is None:
+        raise ValueError(f"trim start {start} is past the last frame of {source}")
+    header = Header(file_type=seed.file_type, file_version=seed.file_version,
+                    reference_time=seed.reference_time,
+                    properties=dict(state.get(0, {})))
+    return header, state, first_raw, lines
+
+
 def _trim_emit(header: Header, state: dict[int, dict[str, str]], first_raw: RawFrame,
                frames: Iterable[RawFrame], out: Any, start: float,
                end: float | None) -> None:
@@ -858,16 +963,28 @@ def _trim_emit(header: Header, state: dict[int, dict[str, str]], first_raw: RawF
         _write_frame(out, raw, start)
 
 
-def trim(src: str | Path, dst: str | Path, start: float, end: float | None = None) -> None:
+def trim(src: str | Path, dst: str | Path, start: float, end: float | None = None,
+         seed: Seed | None = None) -> None:
     """Write the window ``[start, end]`` of ``src`` into ``dst``, rebased to offset 0.
 
     Objects still alive at ``start`` are declared in the new initial time frame with the state they
     had at that moment, because ACMI object lines are deltas and the frames before the window are
     dropped. The reference time moves forward with ``start`` so the window keeps its absolute clock.
+
+    With a *seed* the prefix is not parsed: the state is rebuilt from the checkpoint, the stream is
+    skipped to the seed's marker, and only the gap is replayed. The bytes are the same either way;
+    a seed that cannot be followed raises before ``dst`` is opened, so a caller can fall back to
+    the from-zero path.
     """
-    with open_acmi(src) as stream:
-        lines = _Lines(stream)
-        header, state, first_raw = _trim_start(lines, start, src)
+    if seed is None:
+        with open_acmi(src) as stream:
+            lines = _Lines(stream)
+            header, state, first_raw = _trim_start(lines, start, src)
+            with open(dst, "w", encoding="utf-8", newline="") as out:
+                _trim_emit(header, state, first_raw, _iter_raw(lines), out, start, end)
+        return
+    with open(src, "rb") as source:
+        header, state, first_raw, lines = _trim_seeded(_read_chunks(source), seed, start, src)
         with open(dst, "w", encoding="utf-8", newline="") as out:
             _trim_emit(header, state, first_raw, _iter_raw(lines), out, start, end)
 
@@ -948,14 +1065,21 @@ class _Writer:
 
 
 def trim_stream(chunks: Iterable[Any], write: Callable[[str], Any], start: float,
-                end: float | None = None) -> None:
+                end: float | None = None, seed: Seed | None = None) -> None:
     """Write the window ``[start, end]`` of a chunked ACMI stream through *write*.
 
     The same bytes :func:`trim` writes for the same window, without the file: the source arrives as
     an iterable of chunks — a plain, gzip- or zip-wrapped export alike, see
     :func:`open_acmi_stream` — and the document leaves through *write*, one piece at a time, so a
     recording never has to sit in memory whole.
+
+    With a *seed* the decompressed stream is skipped to the seed's marker and only the gap is
+    replayed; the emitter is the same one the from-zero path uses. A seed that cannot be followed
+    raises before the first piece is written.
     """
-    lines = _Lines(_ChunkReader(open_acmi_stream(chunks)))
-    header, state, first_raw = _trim_start(lines, start, "the stream")
+    if seed is None:
+        lines = _Lines(_ChunkReader(open_acmi_stream(chunks)))
+        header, state, first_raw = _trim_start(lines, start, "the stream")
+    else:
+        header, state, first_raw, lines = _trim_seeded(chunks, seed, start, "the stream")
     _trim_emit(header, state, first_raw, _iter_raw(lines), _Writer(write), start, end)

@@ -3,8 +3,10 @@
 One pass lists the export directory, parses only the files that are new, whose size or mtime
 changed, or whose sortie is stored under another member's path, and reconciles the rows: nothing is
 written for an unchanged file, rows whose file is gone are deleted, and the switch from a sortie's
-live member to its closed archive keeps the recording's row id. ``core.tacview.scan`` is the only
-parser used, so the aircraft rule is its rule.
+live member to its closed archive keeps the recording's row id. ``core.tacview.acmi``'s scan pass
+is the only parser used, so the aircraft rule is its rule; an instance whose
+``index.checkpoint_minutes`` is above zero also stores that pass's object state at each interval
+boundary, in the same flush as the recording's row.
 
 The service decides which instances are indexed, from its own configuration, so a stopped instance
 is scanned as well: it never needs a ``Server`` object. The tables belong to the Tacview plugin;
@@ -14,19 +16,21 @@ this service only reads and writes them, and reports once when they are missing.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import os
 import time
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterable, Mapping, Protocol, Sequence
 
 from core import Service, ServiceRegistry, utils
 from core.const import DEFAULT_TAG
-from core.tacview import scan
-from core.tacview.acmi import zip_closed
+from core.tacview.acmi import _Lines, _scan, open_acmi, read_header, zip_closed
+from core.tacview.checkpoint import pack
 from core.utils.helper import deep_merge
 from discord.ext import tasks
 from services.servicebus import ServiceBus
@@ -35,6 +39,7 @@ from services.webservice.sites import page_offered
 __all__ = [
     "AircraftRow",
     "BackfillRow",
+    "CheckpointRow",
     "FileInfo",
     "IndexStore",
     "RecordingRow",
@@ -44,6 +49,7 @@ __all__ = [
     "backfill",
     "due",
     "export_path",
+    "fingerprint_file",
     "instance_settings",
     "list_directory",
     "read_recording",
@@ -55,6 +61,14 @@ __all__ = [
 
 #: Minutes between two scans when the instance's ``index`` block carries no ``minutes``.
 DEFAULT_MINUTES = 5
+
+#: Minutes between two checkpoints when the instance's ``index`` block carries no
+#: ``checkpoint_minutes``. ``0`` records none.
+DEFAULT_CHECKPOINT_MINUTES = 5
+
+#: Bytes of a stored file the checkpoint fingerprint covers: the ACMI preamble, which carries the
+#: recording's own ``ReferenceTime`` and ``Title``.
+FINGERPRINT_BYTES = 4096
 
 #: Minutes between two ticks. A tick only scans the roots whose interval elapsed.
 TICK_MINUTES = 1.0
@@ -120,6 +134,21 @@ class BackfillRow:
 
 
 @dataclass(slots=True)
+class CheckpointRow:
+    """One stored checkpoint: the object state at a frame, and the file it is valid for.
+
+    ``marker`` is the frame header exactly as the file carries it, the anchor the reader searches
+    for; ``state`` is the ``zlib`` payload of :func:`core.tacview.checkpoint.pack`.
+    """
+
+    offset_seconds: float
+    marker: str
+    state: bytes
+    source_size: int
+    source_fingerprint: str
+
+
+@dataclass(slots=True)
 class RecordingRow:
     file: FileInfo
     title: str | None
@@ -129,6 +158,7 @@ class RecordingRow:
     data_source: str | None
     data_recorder: str | None
     aircraft: list[AircraftRow] = field(default_factory=list)
+    checkpoints: list[CheckpointRow] = field(default_factory=list)
 
 
 def recorded_at(row: BackfillRow | RecordingRow) -> datetime:
@@ -165,6 +195,8 @@ class Root:
     #: when several instances share the directory or the name is unknown.
     server_name: str | None
     minutes: int
+    #: Minutes between two checkpoints of a recording here; ``0`` records none.
+    checkpoint_minutes: int = DEFAULT_CHECKPOINT_MINUTES
 
 
 class Store(Protocol):
@@ -229,6 +261,20 @@ SELECT 1 FROM information_schema.columns
  WHERE table_name = 'tacview_aircraft' AND column_name = 'player_ucid'
 """
 
+#: The checkpoint table probe: an install that has not run ``update_v3.1.sql`` has no place to write
+#: a checkpoint, and its pass then records none instead of failing.
+_CHECKPOINTS_SQL = "SELECT to_regclass('tacview_checkpoints')"
+
+#: The whole checkpoint set of one recording is rewritten, never patched: the rows are a function of
+#: the file, and a file is read once per pass.
+_CHECKPOINTS_DELETE_SQL = "DELETE FROM tacview_checkpoints WHERE recording_id = %s"
+
+_CHECKPOINTS_INSERT_SQL = """
+INSERT INTO tacview_checkpoints
+    (recording_id, offset_seconds, marker, state, source_size, source_fingerprint)
+VALUES (%s, %s, %s, %s, %s, %s)
+"""
+
 
 class IndexStore:
     """``Store`` over a psycopg async connection."""
@@ -238,6 +284,9 @@ class IndexStore:
         #: Whether ``players``/``players_hist`` exist, ``None`` until the first resolution of the
         #: pass probes them. A store lives one pass, so a plugin installed later is found next pass.
         self._players_ready: bool | None = None
+        #: Whether ``tacview_checkpoints`` exists, ``None`` until a row carrying checkpoints is
+        #: written. A pass that writes none never asks.
+        self._checkpoints_ready: bool | None = None
 
     async def known(self, node_name: str, root: str) -> dict[str, tuple[int, float]]:
         cursor = await self._conn.execute(
@@ -295,6 +344,36 @@ class IndexStore:
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """, [(recording_id, a.object_id, a.type, a.name, a.pilot, a.player_ucid, a.group,
                        a.created_offset, a.deleted_offset) for a in row.aircraft])
+        await self._put_checkpoints(recording_id, row.checkpoints)
+
+    async def _put_checkpoints(self, recording_id: int,
+                               checkpoints: Sequence[CheckpointRow]) -> None:
+        """Rewrite this recording's whole checkpoint set, or nothing when the table is absent.
+
+        The delete and the insert travel in the transaction the caller already opened for the
+        recording row and its aircraft, so a cancelled pass leaves either all of them or none. A row
+        that carries no checkpoint touches neither: an instance with ``checkpoint_minutes: 0`` (or
+        an install that never migrated) never reads this table.
+        """
+        if not checkpoints or not await self._checkpoints_present():
+            return
+        await self._conn.execute(_CHECKPOINTS_DELETE_SQL, (recording_id,))
+        async with self._conn.cursor() as cursor:
+            await cursor.executemany(_CHECKPOINTS_INSERT_SQL,
+                                     [(recording_id, checkpoint.offset_seconds, checkpoint.marker,
+                                       checkpoint.state, checkpoint.source_size,
+                                       checkpoint.source_fingerprint)
+                                      for checkpoint in checkpoints])
+
+    async def _checkpoints_present(self) -> bool:
+        """Whether the plugin's checkpoint table exists. Probed once per store, so one pass asks once."""
+        if self._checkpoints_ready is None:
+            cursor = await self._conn.execute(_CHECKPOINTS_SQL)
+            row = await cursor.fetchone()
+            self._checkpoints_ready = bool(row and row[0])
+            if not self._checkpoints_ready:
+                _note_missing_checkpoints()
+        return self._checkpoints_ready
 
     async def _rename_onto(self, node_name: str, root: str, server_name: str | None,
                            row: RecordingRow, aliases: Sequence[str]) -> int | None:
@@ -554,10 +633,43 @@ def _time(properties: Mapping[str, str], key: str) -> datetime | None:
         return None
 
 
-def read_recording(info: FileInfo, root: str | Path) -> RecordingRow:
-    """Parse one file into its row, using ``scan()`` for header, tracks and frame span."""
-    recording = scan(Path(root) / info.path)
-    header = recording.header
+def fingerprint_file(path: str | Path) -> str:
+    """SHA-1 of the first :data:`FINGERPRINT_BYTES` bytes of a file, in lowercase hex.
+
+    The prefix is the ACMI preamble, which carries the recording's own ``ReferenceTime`` and
+    ``Title``: two recordings of the same length do not share it. :func:`fingerprint_file` is what
+    the index writes and what a reader compares against the stored file before trusting a checkpoint.
+    """
+    with open(path, "rb") as handle:
+        return hashlib.sha1(handle.read(FINGERPRINT_BYTES)).hexdigest()
+
+
+def read_recording(info: FileInfo, root: str | Path, *,
+                   checkpoint_minutes: int = 0) -> RecordingRow:
+    """Parse one file into its row, using ``scan()`` for header, tracks and frame span.
+
+    ``checkpoint_minutes`` above zero also snapshots the accumulated object state at each interval
+    boundary; the row then carries one :class:`CheckpointRow` per boundary. The state is packed
+    inside the callback, because it is the live dict of the pass and this is its only snapshot.
+    """
+    path = Path(root) / info.path
+    every = checkpoint_minutes * 60.0
+    checkpoints: list[CheckpointRow] = []
+    fingerprint = fingerprint_file(path) if every > 0 else ""
+    with open_acmi(path) as stream:
+        lines = _Lines(stream)
+        header = read_header(lines)
+
+        def capture(offset: float, marker: str, state: dict[int, dict[str, str]]) -> None:
+            checkpoints.append(CheckpointRow(
+                offset_seconds=offset, marker=marker,
+                state=pack(state, offset, marker, header.file_type, header.file_version,
+                           header.reference_time),
+                source_size=info.size, source_fingerprint=fingerprint))
+
+        # ``scan()`` parses the same lines without offering the state the pass already keeps, so the
+        # pass is driven here to hand it that callback
+        recording = _scan(lines, header, on_checkpoint=capture if every > 0 else None, every=every)
     return RecordingRow(
         file=info,
         title=header.properties.get("Title"),
@@ -571,6 +683,7 @@ def read_recording(info: FileInfo, root: str | Path) -> RecordingRow:
                               created_offset=track.created_offset,
                               deleted_offset=track.deleted_offset)
                   for track in recording.tracks],
+        checkpoints=checkpoints,
     )
 
 
@@ -663,6 +776,19 @@ def _note_missing_players() -> None:
     _players_missing_logged = True
     log.info("Tacview index: no players/players_hist tables (the mission plugin owns them). "
              "Pilot names are indexed; the UCID is left empty until those tables exist.")
+
+
+#: Whether the absent checkpoint table was already reported. One line per process, not per pass.
+_checkpoints_missing_logged = False
+
+
+def _note_missing_checkpoints() -> None:
+    global _checkpoints_missing_logged
+    if _checkpoints_missing_logged:
+        return
+    _checkpoints_missing_logged = True
+    log.warning("Tacview index: tacview_checkpoints is missing (the Tacview plugin migrates it to "
+                "3.2). Recordings are indexed; no checkpoint is stored until it exists.")
 
 
 async def resolve_ucids(store: Store, row: RecordingRow) -> dict[str, str]:
@@ -861,15 +987,31 @@ def _minutes(settings: Mapping[str, Any]) -> int:
         return DEFAULT_MINUTES
 
 
+def _checkpoint_minutes(settings: Mapping[str, Any]) -> int:
+    """Minutes between two checkpoints of a recording here: ``0`` when the instance disabled them.
+
+    Unlike :func:`_minutes`, ``0`` is a meaningful value and not clamped away: it turns the feature
+    off, which writes no row and reads none.
+    """
+    block = settings["index"] if isinstance(settings["index"], Mapping) else {}
+    minutes = block.get("checkpoint_minutes", DEFAULT_CHECKPOINT_MINUTES)
+    try:
+        return max(0, int(minutes))
+    except (TypeError, ValueError):
+        return DEFAULT_CHECKPOINT_MINUTES
+
+
 def roots(config: Mapping[str, Any], node_name: str, node_locals: Mapping[str, Any],
           instances: Mapping[str, Any]) -> list[Root]:
     """Every distinct export directory this node indexes, with the interval that applies to it.
 
     An instance is indexed when its block carries ``index`` and its export directory resolves. Two
-    instances naming the same directory share one scan: the shortest interval wins, and the rows are
-    named after the owning instance's DCS server name only when exactly one owns the directory.
+    instances naming the same directory share one scan: the shortest scan interval wins, the rows are
+    named after the owning instance's DCS server name only when exactly one owns the directory, and
+    the LONGEST checkpoint interval is kept — a shared directory's rows are one set, and one
+    instance's ``checkpoint_minutes: 0`` must not record checkpoints for another's clips.
     """
-    owners: dict[str, list[tuple[str, int, str | None]]] = {}
+    owners: dict[str, list[tuple[str, int, str | None, int]]] = {}
     for name in sorted(instances):
         settings = instance_settings(config, node_name, name)
         if "index" not in settings:
@@ -883,11 +1025,13 @@ def roots(config: Mapping[str, Any], node_name: str, node_locals: Mapping[str, A
         # servers.yaml. Read through ``Instance.server_name`` so a stopped instance still resolves;
         # an absent or empty name stays unattributed rather than hiding the rows under a wrong name.
         server_name = getattr(instance, "server_name", None) or None
-        owners.setdefault(resolved, []).append((name, _minutes(settings), server_name))
+        owners.setdefault(resolved, []).append((name, _minutes(settings),
+                                                server_name, _checkpoint_minutes(settings)))
     return [
         Root(path=path,
              server_name=names[0][2] if len(names) == 1 else None,
-             minutes=min(minutes for _, minutes, _ in names))
+             minutes=min(owner[1] for owner in names),
+             checkpoint_minutes=max(owner[3] for owner in names))
         for path, names in sorted(owners.items())
     ]
 
@@ -1014,6 +1158,8 @@ class TacviewService(Service):
                 empty = zero_byte_recordings(root.path) if first else []
                 result = await sync(IndexStore(conn), root.path, node_name=self.node.name,
                                     server_name=root.server_name, unreadable=self._unreadable,
+                                    read=partial(read_recording,
+                                                 checkpoint_minutes=root.checkpoint_minutes),
                                     progress=self._progress(root), budget=PASS_BUDGET,
                                     commit=conn.commit)
             if first and result.scanned == 0 and has_entries(root.path):

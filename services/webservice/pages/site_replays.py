@@ -25,7 +25,9 @@ a path that climbs out of it names no file this site ever indexed.
 A FLIGHT CLIP IS OPENED BEFORE IT IS ANSWERED. The trim's first piece is awaited while the route can
 still choose its answer, so a window that starts past the file's last frame — an aircraft row left
 behind by a file replaced without a re-index — answers the site's not-found document rather than a
-200 whose body never carries a byte.
+200 whose body never carries a byte. A clip the surface cannot start now — every slot held, or the
+waiting queue full — answers a plain-text ``503`` with ``Retry-After``, never that 404: a saturated
+surface says nothing about the recording.
 """
 from __future__ import annotations
 
@@ -41,8 +43,9 @@ from markupsafe import Markup, escape
 from core.http_names import content_disposition
 from core.tacview.transfer import (DOWNLOAD_CHUNK, DOWNLOAD_MEDIA_TYPE, FLIGHT_MARGIN,
                                    LIVE_MEDIA_TYPE, ZIP_CD, ZIP_CD_ENTRY_SIZE, ZIP_EOCD,
-                                   ZIP_EOCD_SIZE, ZIP_MAGIC, FlightUnavailable, TransferUnavailable,
-                                   file_path, flight_name, is_open_archive, live_name, prepare)
+                                   ZIP_EOCD_SIZE, ZIP_MAGIC, FlightUnavailable, TransferBusy,
+                                   TransferUnavailable, checkpoint_seed, file_path, flight_name,
+                                   is_open_archive, live_name, prepare)
 
 from .. import i18n, site_reads
 from ..readmodels.views import PAGE_PARAM, normalise_page
@@ -75,6 +78,7 @@ __all__ = [
     "NO_MATCH",
     "NOT_FOUND",
     "UNAVAILABLE",
+    "BUSY",
     "FlightUnavailable",
     "count",
     "duration",
@@ -135,6 +139,11 @@ NO_MATCH = i18n._("No recording matches that filter.")
 NOT_FOUND = i18n._("That recording is not on this site.")
 GONE = i18n._("The recording's file is no longer available on the node that holds it.")
 UNAVAILABLE = i18n._("The statistics database is not available yet, so this page shows no figures.")
+
+#: The busy sentence of the download route. PLAIN TEXT on the wire — no template and no ``i18n._``
+#: msgid: it is a retry instruction a client (or a browser downloading a file) reads off a 503, not a
+#: page, and the clip surface being saturated says nothing about the recording it asked for.
+BUSY = "The download surface is busy right now; retry in a moment."
 
 
 # --------------------------------------------------------------------------------- formatting
@@ -561,6 +570,20 @@ def detail_route(router: APIRouter, site: Any) -> str:
     return path
 
 
+async def _checkpoint(resolved: Any, db: Any, recording_id: Any, start: float) -> dict | None:
+    """This site's nearest stored checkpoint for a clip's window, or ``None``.
+
+    The read is an accelerator and nothing else, so a database that refuses it leaves the clip to its
+    from-zero pass: a checkpoint may make a download faster and can never make it fail.
+    """
+    try:
+        return await site_reads.replay_checkpoint(resolved, db, recording_id, start)
+    except Exception as exc:
+        log.warning("Replays: recording %s has no readable checkpoint (%s); the clip is read from "
+                    "its first frame.", recording_id, exc)
+        return None
+
+
 def download_route(router: APIRouter, site: Any) -> str:
     """Serve one recording's file, streamed window by window from the node that holds it.
 
@@ -577,8 +600,17 @@ def download_route(router: APIRouter, site: Any) -> str:
 
     A clip whose trim produces nothing — an aircraft row whose window starts past the file's last
     frame, i.e. an index row a replaced file has outlived — answers that same not-found document.
-    The trim's first piece is awaited before the response is built, so the refusal is a status line
-    rather than a 200 whose body never carries a byte.
+    The recording's own catalogue row carries its frame span (``duration``), on the axis the trim's
+    window starts on: a window that starts past that span is refused here in ONE comparison, before
+    the node is asked for a byte — the only cheap verdict for a wrapped recording, whose compressed
+    tail is not frames. A span the index never measured (NULL, or the column's own 0) decides
+    nothing and keeps the older doors: for a plain recording the verdict is read from the file's
+    TAIL (one bounded window plus one from the end), and the probe is handed to the scan as its
+    first window, so a stale row costs two reads instead of the prefix pass; a wrapped recording
+    without a span keeps the scan's own verdict, within ``core.tacview.transfer.STATUS_GRACE``.
+    Past that grace the status line and the headers go out while the trim finishes — the scan
+    replays every frame before the window to know the state there, minutes on a multi-GB export —
+    instead of leaving the client on a silent connection.
 
     A LIVE RECORDING IS HANDED OVER AS ITS TEXT. With compression on, DCS writes the running export
     as a ``.zip.acmi`` whose directory is not written until the recording closes, and Tacview and
@@ -619,6 +651,7 @@ def download_route(router: APIRouter, site: Any) -> str:
                                     status_code=404)
         flight = str(request.query_params.get(FLIGHT_PARAM) or "").strip()
         track = None
+        seed = None
         if flight:
             track = await site_reads.replay_aircraft(resolved, db, recording_id, flight)
             if not track:
@@ -627,8 +660,35 @@ def download_route(router: APIRouter, site: Any) -> str:
                 return render_site_page(request, site, RECORD_TEMPLATE, active=NAV_ID,
                                         resolved=resolved, model=record_view(None, resolved),
                                         status_code=404)
+            # the recording's own frame span is the axis the trim's start is on: a window that
+            # starts past it holds no frame, refused in one comparison before a single read. Only
+            # a measured span decides — the column defaults to 0, and a NULL or 0 is a catalogue
+            # figure the index never wrote, never a reason to refuse the download.
+            start = max(float(track.get("created_offset") or 0.0) - FLIGHT_MARGIN, 0.0)
+            span = entry.get("duration")
+            try:
+                span = float(span) if span is not None else None
+            except (TypeError, ValueError):
+                span = None
+            if span is not None and span > 0:
+                if start > span:
+                    log.info("Replays: recording %s flight %s starts at %g, past the recording's "
+                             "frame span (%g).", recording_id, flight, start, span)
+                    return render_site_page(request, site, RECORD_TEMPLATE, active=NAV_ID,
+                                            resolved=resolved, model=record_view(None, resolved),
+                                            status_code=404)
+            # the nearest stored checkpoint at or before the window: the trim resumes there instead
+            # of replaying the recording from its first frame. ONE indexed SELECT, and it never
+            # decides the answer — a read that fails or answers no row leaves the clip to its
+            # from-zero pass.
+            seed = checkpoint_seed(await _checkpoint(resolved, db, recording_id, start))
         try:
-            prepared = await prepare(holder, full, flight=track, chunk=DOWNLOAD_CHUNK)
+            prepared = await prepare(holder, full, flight=track, chunk=DOWNLOAD_CHUNK, seed=seed)
+        except TransferBusy as exc:
+            log.warning("Replays: recording %s cannot be handed over yet (%s).", recording_id, exc)
+            return Response(status_code=503, content=BUSY,
+                            media_type="text/plain; charset=utf-8",
+                            headers={"Retry-After": "30"})
         except FlightUnavailable as exc:
             log.warning("Replays: recording %s flight %s holds no clip (%s).",
                         recording_id, flight, exc)

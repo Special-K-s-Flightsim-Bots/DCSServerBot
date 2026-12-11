@@ -14,7 +14,8 @@ here writes SQL of its own; the one statement this module adds is the fleet-scop
 THE DOWNLOAD IS ONE TRANSFER. ``core.tacview.transfer`` prepares the answer — the whole file, a live
 archive read as its text, or one aircraft's window trimmed out — and this module maps its refusals
 to typed results: an unknown recording, a recording with no reachable file, and a flight the
-recording does not carry are all ``not_found``, never a truncated body.
+recording does not carry are all ``not_found``, never a truncated body; a transfer the clip surface
+could not start now is ``target_busy``, which the transport renders as a retry status.
 """
 from __future__ import annotations
 
@@ -23,9 +24,10 @@ import types
 from datetime import date
 from typing import Any
 
-from core.action_results import ActionResult, NOT_FOUND
+from core.action_results import ActionResult, NOT_FOUND, TARGET_BUSY
 from core.actions import action
-from core.tacview.transfer import FlightUnavailable, TransferUnavailable, file_path, prepare
+from core.tacview.transfer import (FLIGHT_MARGIN, FlightUnavailable, TransferBusy,
+                                   TransferUnavailable, checkpoint_seed, file_path, prepare)
 from psycopg.errors import UndefinedTable
 from services.webservice import site_reads
 
@@ -59,6 +61,7 @@ RECORDING_NOT_FOUND = "No recording with id {recording_id}."
 FLIGHT_NOT_FOUND = "Recording {recording_id} carries no aircraft {flight}."
 FILE_UNAVAILABLE = "The recording's file is no longer available on the node that holds it."
 NODE_UNAVAILABLE = "The node holding the recording cannot be reached."
+TRANSFER_BUSY = "The download surface is busy right now; retry in a moment."
 
 
 def _pool(ctx: Any) -> Any:
@@ -305,6 +308,7 @@ async def get_replay_download(ctx: Any, recording_id: str, flight: str = "") -> 
         return ActionResult(success=False, code=NOT_FOUND,
                             message=FILE_UNAVAILABLE if not full else NODE_UNAVAILABLE)
     track = None
+    seed = None
     selector = _text(flight).strip()
     if selector:
         aircraft = _recording_id(selector)
@@ -318,8 +322,21 @@ async def get_replay_download(ctx: Any, recording_id: str, flight: str = "") -> 
             return ActionResult(success=False, code=NOT_FOUND,
                                 message=FLIGHT_NOT_FOUND.format(recording_id=wanted,
                                                                 flight=selector))
+        # the nearest stored checkpoint at or before the window: the trim resumes there instead of
+        # replaying the recording from its first frame. ONE indexed SELECT, and it never decides the
+        # answer — a read that fails or answers no row leaves the clip to its from-zero pass.
+        start = max(float(track.get("created_offset") or 0.0) - FLIGHT_MARGIN, 0.0)
+        try:
+            seed = checkpoint_seed(await site_reads.replay_checkpoint(site, pool, wanted, start))
+        except Exception:
+            log.exception("get_replay_download: the checkpoint read failed")
     try:
-        prepared = await prepare(holder, full, flight=track)
+        prepared = await prepare(holder, full, flight=track, seed=seed)
+    except TransferBusy as exc:
+        # the file is there and the request is welcome later: a busy outcome, never not_found. The
+        # transport renders ``TARGET_BUSY`` as a retry status with a Retry-After header.
+        log.warning("Replays: recording %s cannot be handed over yet (%s).", wanted, exc)
+        return ActionResult(success=False, code=TARGET_BUSY, message=TRANSFER_BUSY)
     except FlightUnavailable as exc:
         log.warning("Replays: recording %s flight %s holds no clip (%s).", wanted, selector, exc)
         return ActionResult(success=False, code=NOT_FOUND,

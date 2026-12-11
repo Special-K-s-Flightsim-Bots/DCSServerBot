@@ -27,6 +27,15 @@ schema;element_schema:
           nullable: false
           desc: Minutes between two scans of the export directory.
           example: "5"
+        checkpoint_minutes:
+          type: int
+          range: {min: 0}
+          default: 5
+          nullable: false
+          desc: Minutes between two replay checkpoints of one recording. The index stores the
+            mission's object state at each boundary, so a download of a single flight resumes the
+            parse there instead of at the file's first frame. 0 stores none.
+          example: "5"
 
 type: map
 func: check_main_structure

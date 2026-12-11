@@ -4030,6 +4030,26 @@ SELECT a.object_id, a.pilot, a.created_offset, a.deleted_offset
    AND {REPLAY_SCOPE}
 """
 
+#: The plugin table a recording's checkpoints live in. An install that has not run the migration has
+#: no such table, and every clip then takes its from-zero pass instead.
+CHECKPOINTS_TABLE = "tacview_checkpoints"
+
+#: One recording's nearest checkpoint at or before a window's start. The JOIN to the recording carries
+#: the site scope, so a checkpoint of another community's server answers no row at all — the same rule
+#: :data:`_REPLAY_FLIGHT_SQL` applies to an aircraft. The state a row holds is the state BEFORE the
+#: frame it names, so resuming there replays at most one checkpoint interval.
+_REPLAY_CHECKPOINT_SQL = f"""
+SELECT c.state, c.source_size, c.source_fingerprint
+  FROM {CHECKPOINTS_TABLE} c
+  JOIN tacview_recordings r ON r.id = c.recording_id
+ WHERE c.recording_id = %(recording_id)s
+   AND c.offset_seconds <= %(start)s
+   AND {REPLAY_SCOPE}
+ ORDER BY c.offset_seconds DESC
+ LIMIT 1
+"""
+
+
 #: The two tables a viewer's pilot names live in: ``players`` holds the name in use and
 #: ``players_hist`` every name that UCID flew under. Both belong to the mission plugin.
 _REPLAY_NAMES_TABLES: tuple[str, ...] = ("players", "players_hist")
@@ -4204,6 +4224,65 @@ async def replay_aircraft(site: Any, pool: Any, recording_id: Any, object_id: An
         row = await _fetch_one(conn, _REPLAY_FLIGHT_SQL,
                                _params(site, recording_id=recording, object_id=flight))
     return _plain([row])[0] if row else None
+
+
+async def replay_checkpoint(site: Any, pool: Any, recording_id: Any,
+                            start: Any) -> dict | None:
+    """The nearest stored checkpoint at or before *start* of a recording THIS SITE holds.
+
+    *start* is the clip's window start — the aircraft's ``created_offset`` less the clip's own
+    margin — and the answer is the row the trim resumes from: the packed object state under
+    ``payload``, and the file identity (``source_size``, ``source_fingerprint``) the reader checks
+    before it trusts it.
+
+    ``None`` is a STATE, not a failure: a window that starts before the recording's first checkpoint,
+    a recording of another site's servers (the join carries the scope), an identifier that is not a
+    number, a database without the replay index, and an install that has not migrated the checkpoint
+    table every one of them answer nothing, and the clip then takes its from-zero pass. A clip's
+    bytes never depend on this read.
+    """
+    try:
+        recording = int(recording_id)
+        offset = float(start)
+    except (TypeError, ValueError):
+        return None
+    if not _checkpoints_wanted():
+        return None
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, CHECKPOINTS_TABLE):
+            return None
+        row = await _fetch_one(conn, _REPLAY_CHECKPOINT_SQL,
+                               _params(site, recording_id=recording, start=offset))
+    if not row or not row.get("state"):
+        return None
+    return {"payload": bytes(row["state"]),
+            "source_size": row.get("source_size"),
+            "source_fingerprint": str(row.get("source_fingerprint") or "")}
+
+
+def _checkpoints_wanted() -> bool:
+    """Whether this process's Tacview index sets any checkpoint interval above zero.
+
+    ``index.checkpoint_minutes: 0`` records none, so there is nothing to look for and the statement
+    is not run — an operator who switched the feature off pays no read per clip. A process that does
+    not host the Tacview service cannot know the setting and does ask: one indexed SELECT, which
+    answers no row on such an install.
+    """
+    try:
+        from core import ServiceRegistry
+        from services.tacview.service import TacviewService, roots
+
+        service = ServiceRegistry.get(TacviewService)
+        if service is None:
+            return True
+        settings = getattr(service, "locals", None)
+        if not settings:
+            return True
+        node = service.node
+        configured = roots(settings, node.name, node.locals, node.instances)
+    except Exception:      # an unreadable setting never costs a clip its checkpoint
+        return True
+    return any(find.checkpoint_minutes > 0 for find in configured)
 
 
 async def replay_pilot_names(site: Any, pool: Any, discord_id: Any) -> list[str]:

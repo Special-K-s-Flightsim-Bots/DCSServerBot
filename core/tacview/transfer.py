@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import hashlib
 import logging
 import os
 import string
@@ -23,28 +24,38 @@ import struct
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Mapping
 
 from core.tacview.acmi import closed_archive, open_acmi_stream, trim_stream
+from core.tacview.checkpoint import Seed, SeedUnusable, unpack
 
 __all__ = [
     "DOWNLOAD_CHUNK",
     "DOWNLOAD_MEDIA_TYPE",
     "LIVE_MEDIA_TYPE",
     "ZIP_MAGIC",
+    "GZIP_MAGIC",
     "ZIP_EOCD",
     "ZIP_EOCD_SIZE",
     "ZIP_CD",
     "ZIP_CD_ENTRY_SIZE",
     "FLIGHT_MARGIN",
+    "SEED_HEAD_BYTES",
     "ACMI_WORKERS",
     "ACMI_POOL",
     "CLIP_LIMIT",
+    "STATUS_GRACE",
+    "TRANSFER_QUEUE_LIMIT",
+    "SLOT_WAIT_TIMEOUT",
+    "STREAM_STALL_TIMEOUT",
     "NODE_READ_TIMEOUT",
     "NODE_READ_GRACE",
     "clip_slots",
+    "StoredCheckpoint",
+    "checkpoint_seed",
     "FlightUnavailable",
     "TransferUnavailable",
+    "TransferBusy",
     "Transfer",
     "file_path",
     "windows",
@@ -61,9 +72,65 @@ log = logging.getLogger(__name__)
 #: last frame of the sortie is cut off.
 FLIGHT_MARGIN = 10.0
 
+#: how many bytes of a recording's head are read when a checkpoint is offered. The one round trip the
+#: head read already makes grows to this window, because the prefix is what says whether the
+#: checkpoint still belongs to the file in front of us: its length and its digest are the two figures
+#: the index stores beside every checkpoint.
+SEED_HEAD_BYTES = 4096
+
+
+@dataclass(frozen=True, slots=True)
+class StoredCheckpoint:
+    """A checkpoint as the reader receives it: the packed object state and the file it is valid for.
+
+    ``source_size`` and ``source_fingerprint`` are the index's own record of the file the state was
+    taken from — the stored size, and the digest of its first :data:`SEED_HEAD_BYTES`. A file that
+    no longer answers both is a different file, whatever its name and its row say.
+    """
+
+    payload: bytes
+    source_size: int
+    source_fingerprint: str
+
+
+def checkpoint_seed(row: Any) -> StoredCheckpoint | None:
+    """One stored-checkpoint row as the reader's value, or ``None`` for a row it cannot read.
+
+    *row* is what the site read answers: the packed state under ``payload`` and the file identity
+    beside it. Anything short of that is no checkpoint, which costs the clip its acceleration and
+    never its bytes.
+    """
+    if not isinstance(row, Mapping):
+        return None
+    try:
+        payload = bytes(row["payload"])
+        size = int(row["source_size"])
+        fingerprint = str(row["source_fingerprint"] or "")
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not payload or not fingerprint:
+        return None
+    return StoredCheckpoint(payload=payload, source_size=size, source_fingerprint=fingerprint)
+
+
 #: how much of the file one node read hands over. The primitive's own ceiling is 1 MiB, so this is
 #: the largest window a single call may ask for and one chunk per call.
 DOWNLOAD_CHUNK = 1024 * 1024
+
+#: how long a clip transfer waits for its first piece before the route sends its status line
+#: anyway. The scan that must finish first replays the recording from its first frame up to the
+#: flight's start, applying every delta, at ~40 MB/s of unpacked text — minutes on a multi-GB
+#: export — and nothing may leave the route until it does. A short wait still lets a refusal (a
+#: window past the file's last frame) be answered as the not-found document when the answer is not
+#: already known; past this bound the answer is a status line and the body starts when the preamble
+#: is ready.
+STATUS_GRACE = 1.0
+
+#: how many bytes of the END of a plain recording are read to learn its last frame offset. That one
+#: figure decides an out-of-range window before the scan starts, so a stale index row costs two
+#: bounded reads instead of the whole prefix pass. 64 KiB covers the largest frame a real export
+#: writes (one second of 60 objects with a few dozen properties each).
+TAIL_PROBE = 64 * 1024
 
 #: the media type of a recording: an ACMI is a text format, but it is handed over as a download and
 #: the browser must never try to render it.
@@ -77,6 +144,8 @@ LIVE_MEDIA_TYPE = "text/plain"
 #: end-of-central-directory record that closes an archive together with its fixed size, and the
 #: central-directory entry that record points at with the length of its fixed prefix.
 ZIP_MAGIC = b"PK\x03\x04"
+#: the gzip header's magic: a wrapped export is compressed end to end, so its tail is not text.
+GZIP_MAGIC = b"\x1f\x8b"
 ZIP_EOCD = b"PK\x05\x06"
 ZIP_EOCD_SIZE = 22
 ZIP_CD = b"PK\x01\x02"
@@ -92,13 +161,35 @@ ACMI_WORKERS = 2
 ACMI_POOL = ThreadPoolExecutor(max_workers=ACMI_WORKERS, thread_name_prefix="acmi")
 
 #: how many clips may trim at once. A visitor without a slot waits for one instead of starting a
-#: trim, so twenty simultaneous downloads pay for two trims, not twenty.
+#: trim, so twenty simultaneous downloads pay for two trims, not twenty — and that wait is bounded in
+#: time (:data:`SLOT_WAIT_TIMEOUT`) and in number (:data:`TRANSFER_QUEUE_LIMIT`).
 CLIP_LIMIT = 2
+
+#: how many transfers may WAIT for a clip slot at once. The wait is cheap, but it is unbounded in
+#: time, so it is bounded in NUMBER as well: past this many queued transfers a new one is refused
+#: (:class:`TransferBusy`) instead of joining the wait. The whole-file path never waits for a slot
+#: and is neither counted here nor capped.
+TRANSFER_QUEUE_LIMIT = 16
+
+#: how long one transfer may wait for a clip slot before it is refused as busy. A slot that never
+#: frees — every one of them held by a stalled download — must not park a request for the life of
+#: the process.
+SLOT_WAIT_TIMEOUT = 30.0
+
+#: how long a worker waits for the response to TAKE one piece before it treats the response as
+#: stalled. A socket left open without reading (a client that stopped, uvicorn's send flow control,
+#: a half-open connection) costs this wait at most: the worker then stops, unwinds and hands its
+#: clip slot back.
+STREAM_STALL_TIMEOUT = 60.0
 
 #: the slots of the loop that last drove this module: a semaphore belongs to the loop that first
 #: awaits it, and a test harness runs each case on its own.
 _slots: asyncio.Semaphore | None = None
 _slots_loop: Any = None
+
+#: how many transfers are WAITING for a slot right now, counted against
+#: :data:`TRANSFER_QUEUE_LIMIT`. Written only on the loop, so a plain integer is enough.
+_slot_waiters = 0
 
 #: how long ONE node window read may take. A window read on an agent is a round trip through the
 #: ``files`` drop-box, so the bound is generous on purpose: it caps the WAIT for the node's answer,
@@ -133,6 +224,41 @@ class FlightUnavailable(Exception):
 
 class TransferUnavailable(Exception):
     """A recording whose file the node cannot hand over at all — gone, unreadable, unreachable."""
+
+
+class TransferBusy(TransferUnavailable):
+    """A clip transfer the surface could not start now: no slot in time, or a full queue.
+
+    Distinct from every other :class:`TransferUnavailable` because the file IS there and the request
+    is welcome later: the answer is a retry instruction (a ``503`` with ``Retry-After``), never the
+    not-found document a missing file earns.
+    """
+
+
+async def _take_slot() -> None:
+    """Take one clip slot, lying in wait for it only when the surface can still absorb the wait.
+
+    A free slot is taken at once and a transfer that never had to wait is never counted. A transfer
+    that has to wait is counted against :data:`TRANSFER_QUEUE_LIMIT` for as long as it waits, and is
+    refused with :class:`TransferBusy` — immediately when the queue is already full, or when no slot
+    frees within :data:`SLOT_WAIT_TIMEOUT`.
+    """
+    global _slot_waiters
+    slots = clip_slots()
+    if not slots.locked():
+        await slots.acquire()
+        return
+    if _slot_waiters >= TRANSFER_QUEUE_LIMIT:
+        raise TransferBusy(
+            f"{_slot_waiters} transfers are already waiting for a clip slot")
+    _slot_waiters += 1
+    try:
+        async with asyncio.timeout(SLOT_WAIT_TIMEOUT):
+            await slots.acquire()
+    except TimeoutError as exc:
+        raise TransferBusy(f"no clip slot became free within {SLOT_WAIT_TIMEOUT:g}s") from exc
+    finally:
+        _slot_waiters -= 1
 
 
 # --------------------------------------------------------------------------------- the file path
@@ -291,6 +417,40 @@ async def _read_window(holder: Any, path: str, offset: int,
     return payload, isinstance(total, int) and offset + len(payload) >= total
 
 
+def _last_frame_in(payload: bytes | str) -> float | None:
+    """The last ``#offset`` line of *payload*, or ``None`` when it holds no complete frame marker."""
+    text = payload if isinstance(payload, str) else payload.decode("utf-8", "replace")
+    for line in reversed(text.splitlines()):
+        stripped = line.strip()
+        if not stripped.startswith("#"):
+            continue
+        try:
+            return float(stripped[1:].strip())
+        except ValueError:
+            continue
+    return None
+
+
+async def last_frame_offset(holder: Any, path: str, head: bytes, total: Any) -> float | None:
+    """The offset of the recording's last time frame, read from its TAIL, or ``None`` if unknown.
+
+    A plain export ends with its last frame, so one bounded read of the end answers where the
+    recording stops — which is all that is needed to refuse a window that starts past it, without
+    replaying the whole file. A gzip- or zip-wrapped recording keeps its frames compressed, so its
+    tail is not text and the answer is ``None``: that caller keeps the scan's own refusal.
+    """
+    if not isinstance(total, int) or total <= 0:
+        return None
+    opening = bytes(head or b"")
+    if opening.startswith((ZIP_MAGIC, GZIP_MAGIC)):
+        return None
+    length = min(TAIL_PROBE, total)
+    piece, _total, _identity = await _node_read(holder, path, length=length,
+                                               offset=total - length)
+    payload = bytes(piece) if isinstance(piece, (bytes, bytearray)) else b""
+    return _last_frame_in(payload)
+
+
 class _NodeChunks:
     """A sync iterator over a node's file windows, for the thread that trims them.
 
@@ -298,24 +458,32 @@ class _NodeChunks:
     awaited here; the trim that consumes these windows is plain CPU work and runs beside it. A
     ``stopped`` predicate ends the iteration, so a response that went away stops the reads instead
     of walking the rest of a file nobody is listening for.
+
+    *first* is a window the caller has ALREADY read (the probe that decides the answer before a
+    status line): it is handed over as the first chunk instead of being asked for again, so the
+    probe costs no second read. *complete* says whether that window already reached the end.
     """
 
-    __slots__ = ("_holder", "_path", "_loop", "_chunk", "_offset", "_done", "_stopped")
+    __slots__ = ("_holder", "_path", "_loop", "_chunk", "_offset", "_done", "_stopped", "_first")
 
     def __init__(self, holder: Any, path: str, loop: Any, chunk: int = DOWNLOAD_CHUNK,
-                 stopped: Any = None):
+                 stopped: Any = None, first: bytes | None = None, complete: bool = False):
         self._holder = holder
         self._path = path
         self._loop = loop
         self._chunk = chunk
-        self._offset = 0
-        self._done = False
+        self._first = bytes(first or b"")
+        self._offset = len(self._first)
+        self._done = bool(self._first) and complete
         self._stopped = stopped
 
     def __iter__(self) -> "_NodeChunks":
         return self
 
     def __next__(self) -> bytes:
+        if self._first:
+            payload, self._first = self._first, b""
+            return payload
         if self._done or (self._stopped is not None and self._stopped()):
             self._done = True
             raise StopIteration
@@ -349,12 +517,24 @@ class _Streamed:
     stop event and wakes the worker, which unwinds at its next hand-off.
 
     The worker runs on :data:`ACMI_POOL` behind one of :func:`clip_slots`, never on the loop's
-    default executor. :meth:`open` waits for the first piece, so a producer that ends without one
-    (:class:`FlightUnavailable`) is known before a status line is sent; :meth:`start` is for a
-    producer whose first piece may legitimately arrive mid-body.
+    default executor. :meth:`open` takes the slot first — a refusal is answered while a status code
+    is still ours — then waits for the first piece for at most a bounded grace, so a slow source
+    delays the bytes and never the status line. :meth:`start` is for a producer whose first piece
+    may legitimately arrive mid-body.
+
+    NEITHER WAIT IS UNBOUNDED. A response that takes a piece and then stops reading costs at most
+    :data:`STREAM_STALL_TIMEOUT` before the worker stops of its own accord, and a transfer that finds
+    every slot taken is refused (:class:`TransferBusy`) instead of parking on the semaphore for the
+    life of the process. A slot is released on every path out of :meth:`_run`, cancellation included.
+
+    THE END ALWAYS ARRIVES. The producer's terminal hand-off goes through
+    :meth:`_finish`/:meth:`_post_end`, never through :meth:`offer`: a stopped stream, a full queue and a
+    response that was closed all still deliver the sentinel, so a live consumer's body ends instead
+    of waiting on a connection nobody will finish.
     """
 
-    __slots__ = ("_loop", "_pieces", "_room", "_stop", "_done", "_first", "_failure", "_task")
+    __slots__ = ("_loop", "_pieces", "_room", "_stop", "_done", "_first", "_failure", "_task",
+                 "_holds_slot", "_take")
 
     #: what the warning calls this stream when it stops before its end
     failure_note = "a stream"
@@ -372,6 +552,10 @@ class _Streamed:
         self._first: bytes | None = None
         self._failure: BaseException | None = None
         self._task: asyncio.Task | None = None
+        #: whether :meth:`_claim` took a clip slot this transfer still has to hand back
+        self._holds_slot = False
+        #: a take of the worker's first piece that was still pending when ``open``'s grace ran out
+        self._take: asyncio.Future | None = None
 
     def produce(self) -> None:
         """Feed the worker's pieces to :meth:`offer`, returning when the source ends."""
@@ -407,16 +591,53 @@ class _Streamed:
     def offer(self, piece: Any) -> bool:
         """Hand one piece to the loop and wait for it to be taken; False when the stream stops.
 
-        The wait is unbounded: a response that leaves its socket open without reading holds this
-        worker (and one clip slot) until the response is cancelled, which is when ``close`` wakes it.
+        The wait is bounded by :data:`STREAM_STALL_TIMEOUT`. A response that keeps its socket open
+        without reading — a client that stopped, uvicorn's send flow control, a half-open connection
+        — wakes nobody, so at the bound this worker marks the stream stopped and unwinds, which is
+        what returns its clip slot to the surface. Only a real take, or the response's own close,
+        finishes the wait sooner.
         """
         while not self._stop.is_set():
             self._room.clear()
             if not self._hand(piece):
                 return False
-            self._room.wait()     # the response's next take, or a close, wakes the worker
+            if not self._room.wait(STREAM_STALL_TIMEOUT):   # a response that neither drains nor closes
+                self._stop.set()
+                return False
             return not self._stop.is_set()
         return False
+
+    def _post_end(self) -> None:
+        """Queue the END sentinel on the loop, never dropping it: a body always learns it ended.
+
+        Runs on the loop. A full queue means the response has not taken the pieces behind it yet;
+        the sentinel still has to arrive, so the OLDEST queued piece is displaced for it — an
+        unterminated body is the one outcome a transfer must never produce.
+        """
+        while True:
+            try:
+                self._pieces.put_nowait(self._done)
+                break
+            except asyncio.QueueFull:
+                try:
+                    self._pieces.get_nowait()
+                except asyncio.QueueEmpty:
+                    continue
+
+    def _finish(self) -> None:
+        """Hand the END of the producer to the loop from the worker thread, whatever ``_stop`` says."""
+        loop = self._loop
+        if loop.is_closed():
+            return
+        try:
+            loop.call_soon_threadsafe(self._post_end)
+        except RuntimeError:      # the loop closed between the check and the call
+            return
+
+    async def _claim(self) -> None:
+        """Take one clip slot for this transfer; a refusal is raised while a status is still ours."""
+        await _take_slot()
+        self._holds_slot = True
 
     def _work(self) -> None:
         try:
@@ -424,7 +645,8 @@ class _Streamed:
         except Exception as exc:  # a refused source: nothing more arrives
             self._failure = exc
         finally:
-            self.offer(self._done)
+            # the END always reaches a live consumer, even when the stream stopped under it
+            self._finish()
 
     async def _next(self) -> Any:
         """The worker's next hand-off, waking it once the piece is taken."""
@@ -433,33 +655,55 @@ class _Streamed:
         return piece
 
     async def _run(self) -> None:
-        """Hold one clip slot while the worker trims, then hand the slot back."""
+        """Run the trim on the pool behind the slot :meth:`_claim` took, then hand the slot back."""
         try:
-            async with clip_slots():
-                try:
-                    await self._loop.run_in_executor(ACMI_POOL, self._work)
-                except asyncio.CancelledError:
-                    self._stop.set()
-                    self._room.set()
-                    raise
+            try:
+                await self._loop.run_in_executor(ACMI_POOL, self._work)
+            except asyncio.CancelledError:
+                self._stop.set()
+                self._room.set()
+                raise
         except Exception as exc:      # the pool refused the work: there is no piece to wait for
             if self._failure is None:
                 self._failure = exc
             self._stop.set()
             self._room.set()
-            try:
-                self._pieces.put_nowait(self._done)
-            except asyncio.QueueFull:
-                pass
+            self._post_end()
+        finally:
+            if self._holds_slot:
+                self._holds_slot = False
+                clip_slots().release()
 
     def _begin(self) -> None:
-        """Schedule the worker on the ACMI pool, behind the clip slots."""
+        """Schedule the worker on the ACMI pool, behind the slot :meth:`_claim` took."""
         self._task = asyncio.create_task(self._run())
 
-    async def open(self) -> None:
-        """Start the worker and wait for its first piece; a stream that ends first is refused."""
+    async def open(self, grace: float | None = None) -> None:
+        """Take a clip slot, start the worker and take its first piece — waiting *grace* s for it.
+
+        The SLOT comes first and is awaited here, so a surface with every slot taken is refused
+        (:class:`TransferBusy`) while the caller can still answer a retry instead of streaming a
+        body that never carries a byte.
+
+        With a *grace*, a producer whose first piece is still being computed (a clip replaying the
+        recording up to its window) lets the caller send its status line instead of holding the
+        response silent for the length of that scan. The take is NOT abandoned: it stays pending on
+        :attr:`_take` and :meth:`pieces` yields its piece as the first of the body, so a slow scan
+        delays the bytes, never the status line. A producer that ended inside the grace without a
+        piece raises :class:`FlightUnavailable` — still while a status code is ours to choose.
+        """
+        await self._claim()
         self._begin()
-        piece = await self._next()
+        take = asyncio.ensure_future(self._next())
+        self._take = take
+        if grace is None:
+            await asyncio.wait({take})
+        else:
+            await asyncio.wait({take}, timeout=grace)
+        if not take.done():
+            return                   # the status line goes out now; the body starts at the piece
+        self._take = None
+        piece = take.result()
         if piece is not self._done:
             self._first = piece
             return
@@ -470,6 +714,14 @@ class _Streamed:
     async def pieces(self) -> AsyncIterator[bytes]:
         """Yield the pieces: the one :meth:`open` took, then the worker's, to the sentinel."""
         try:
+            self._take, take = None, self._take
+            if take is not None:
+                piece = await take
+                if piece is self._done:
+                    # the status line has already gone out: an empty scan can only end the body
+                    # here, and the reason is logged rather than answered
+                    return
+                yield piece
             if self._first is not None:
                 yield self._first
                 self._first = None
@@ -485,7 +737,12 @@ class _Streamed:
             await self.close()
 
     async def start(self) -> "_Streamed":
-        """Start the worker without waiting for a piece: the status line is already the answer."""
+        """Take a clip slot and start the worker: the status line is already the answer.
+
+        The one thing awaited is the SLOT, so a transfer refused as busy surfaces here — while the
+        caller can still answer a retry — instead of streaming a body that never carries a byte.
+        """
+        await self._claim()
         self._begin()
         return self
 
@@ -493,7 +750,13 @@ class _Streamed:
         """Stop the worker at its next hand-off and wait for it to unwind."""
         self._stop.set()
         self._room.set()
+        take, self._take = self._take, None
+        if take is not None:
+            take.cancel()
         task, self._task = self._task, None
+        if task is None and self._holds_slot:      # claimed, but the worker was never scheduled
+            self._holds_slot = False
+            clip_slots().release()
         if task is not None:
             await asyncio.gather(task, return_exceptions=True)
 
@@ -504,24 +767,68 @@ class _Streamed:
 
 
 class _Clip(_Streamed):
-    """One aircraft's trim in progress: the node's windows cut to the flight's own window."""
+    """One aircraft's trim in progress: the node's windows cut to the flight's own window.
 
-    __slots__ = ("_holder", "_path", "_chunk", "_start", "_end")
+    A *seed* — a checkpoint whose file identity matched — makes the trim resume at the checkpoint's
+    frame instead of replaying the recording from its first. Everything that can make a seed
+    unfollowable (a marker that does not open a line, a stream that ends before the window) is
+    decided before the first piece is written, so a seed that fails is DROPPED and the whole clip is
+    produced from zero instead: one extra pass, never a different body.
+    """
+
+    __slots__ = ("_holder", "_path", "_chunk", "_start", "_end", "_first_window", "_complete",
+                 "_seed", "_offered")
 
     failure_note = "a flight clip"
 
     def __init__(self, holder: Any, path: str, start: float, end: float,
-                 chunk: int = DOWNLOAD_CHUNK):
+                 chunk: int = DOWNLOAD_CHUNK, first: bytes | None = None, complete: bool = False,
+                 seed: Seed | None = None):
         super().__init__()
         self._holder = holder
         self._path = path
         self._chunk = chunk
         self._start = start
         self._end = end
+        #: the window the caller's probe already read, handed to the scan instead of asked for again
+        self._first_window = first
+        self._complete = complete
+        self._seed = seed
+        #: whether a piece of the document has reached the response — the restart's one guard
+        self._offered = False
+
+    def _windows(self) -> "_NodeChunks":
+        """The node's windows as the trim reads them, from the caller's probe window on."""
+        return _NodeChunks(self._holder, self._path, self._loop, self._chunk, self.stopped,
+                           self._first_window, self._complete)
+
+    def _emit(self, text: str) -> bool:
+        """Hand one piece of the document to the response."""
+        self._offered = True
+        return self.offer(text.encode("utf-8"))
 
     def produce(self) -> None:
-        trim_stream(_NodeChunks(self._holder, self._path, self._loop, self._chunk, self.stopped),
-                    lambda text: self.offer(text.encode("utf-8")), self._start, self._end)
+        if self._seed is not None and self._resume():
+            return
+        trim_stream(self._windows(), self._emit, self._start, self._end)
+
+    def _resume(self) -> bool:
+        """Produce the clip from the checkpoint; False when it must be produced from zero instead.
+
+        A seed is followed only while nothing has been handed over: the trim stages its whole prefix
+        before its first ``write``, so a refusal here is still a document with no bytes in it, and
+        the restart below produces the identical one.
+        """
+        self._offered = False
+        try:
+            trim_stream(self._windows(), self._emit, self._start, self._end, seed=self._seed)
+            return True
+        except Exception as exc:      # the checkpoint cannot be followed, or the read failed
+            if self._offered or self.stopped():
+                raise
+            log.warning("Replays: %s could not resume from its checkpoint (%s); reading it from "
+                        "its first frame.", os.path.basename(self._path), exc)
+            return False
 
 
 class _LiveRecording(_Streamed):
@@ -561,24 +868,81 @@ class Transfer:
     pieces: AsyncIterator[bytes]
 
 
+def _resume_from(head: bytes, total: Any, seed: StoredCheckpoint) -> Seed | None:
+    """The seed a trim may resume from, or ``None`` when the checkpoint is not this file's.
+
+    Three refusals, each answering ``None`` so the clip simply takes its from-zero path: a size the
+    index did not store, a prefix digest that differs from the one it stored (the same recording
+    re-exported at the same length is a different file), and payload bytes that will not decode.
+    """
+    if not isinstance(total, int) or total != seed.source_size:
+        log.debug("Replays: checkpoint size %s is not the file's %s; not used.",
+                  seed.source_size, total)
+        return None
+    if hashlib.sha1(head).hexdigest() != seed.source_fingerprint:
+        log.debug("Replays: checkpoint fingerprint does not match the file; not used.")
+        return None
+    try:
+        return unpack(seed.payload)
+    except SeedUnusable as exc:
+        log.debug("Replays: checkpoint payload unusable (%s); not used.", exc)
+        return None
+
+
 async def prepare(holder: Any, path: str, *, flight: Any = None,
-                  chunk: int = DOWNLOAD_CHUNK) -> Transfer:
+                  chunk: int = DOWNLOAD_CHUNK, grace: float | None = STATUS_GRACE,
+                  seed: StoredCheckpoint | None = None) -> Transfer:
     """Prepare the answer for *path*, whole or one aircraft's window, before any status line.
 
     *chunk* is the window size the node is asked for, so a caller's own (patched) constant governs
     the reads. *flight* is one ``tacview_aircraft`` row (``created_offset``/``deleted_offset``/``pilot``) or
-    ``None`` for the whole file. A clip is OPENED here — its first piece awaited — so a window that
-    starts past the file's last frame raises :class:`FlightUnavailable` while the caller can still
-    choose a 404. A whole-file read that the node refuses raises :class:`TransferUnavailable`.
+    ``None`` for the whole file. A clip is OPENED here — its first piece awaited for at most *grace*
+    seconds: a window that starts past the file's last frame raises :class:`FlightUnavailable` while
+    the caller can still choose a 404, and a scan that outlasts the grace hands back a transfer
+    whose body starts at its first piece, so the status line is never held back by the prefix pass.
+    ``grace=None`` waits for that piece without a bound. A whole-file read that the node refuses
+    raises :class:`TransferUnavailable`.
 
     The whole file travels as stored, except an archive whose directory is not written yet: that one
     is streamed through the ACMI reader, because Tacview and 7-zip both refuse such a file.
+
+    *seed* is a stored checkpoint the caller read for this clip's window. It accelerates the trim and
+    never changes it: the head read grows to :data:`SEED_HEAD_BYTES` (the same one round trip), and a
+    checkpoint whose size or prefix digest is not this file's is dropped here, before a byte is
+    produced. Everything else about the answer — its bytes, its refusals, its name — is today's.
     """
     if flight is not None:
         start = max(float(flight.get("created_offset") or 0.0) - FLIGHT_MARGIN, 0.0)
         end = float(flight.get("deleted_offset") or 0.0) + FLIGHT_MARGIN
-        clip = _Clip(holder, path, start, end, chunk)
-        await clip.open()
+        # ONE probe read decides what the scan would answer about a window past the recording's
+        # last frame, and is handed to the scan as its first window: a stale index row costs one
+        # bounded read (two when the recording is longer than the window) instead of the whole
+        # prefix pass. A wrapped recording keeps its frames compressed, so its tail is not text and
+        # the refusal stays the scan's own.
+        try:
+            first, total, _identity = await _node_read(
+                holder, path, length=SEED_HEAD_BYTES if seed is not None else chunk, offset=0)
+        except OSError as exc:          # gone, unreadable, unreachable: a report about the file
+            raise TransferUnavailable(str(exc)) from exc
+        first = bytes(first) if isinstance(first, (bytes, bytearray)) else b""
+        resume = _resume_from(first, total, seed) if seed is not None else None
+        complete = isinstance(total, int) and len(first) >= total
+        last = None
+        if first.startswith((ZIP_MAGIC, GZIP_MAGIC)):
+            last = None                  # compressed tail: only the scan can tell
+        elif complete:
+            last = _last_frame_in(first)
+        else:
+            try:
+                last = await last_frame_offset(holder, path, first[:len(ZIP_MAGIC)], total)
+            except OSError as exc:
+                raise TransferUnavailable(str(exc)) from exc
+        if last is not None and start > last:
+            raise FlightUnavailable(
+                f"trim start {start:g} is past the last frame ({last:g}) of "
+                f"{os.path.basename(path)}")
+        clip = _Clip(holder, path, start, end, chunk, first, complete, resume)
+        await clip.open(grace)
         return Transfer(media_type=DOWNLOAD_MEDIA_TYPE,
                         filename=flight_name(path, flight.get("pilot")),
                         pieces=clip.pieces())
