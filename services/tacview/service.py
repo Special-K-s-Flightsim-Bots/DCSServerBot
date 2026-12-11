@@ -82,6 +82,17 @@ WRITING_GRACE = 60.0
 #: this length and continued on the next ticks; the rows already written are never read again.
 PASS_BUDGET = 240.0
 
+#: Seconds of checkpoint backfill one pass may do. A backfill re-reads recordings that are already
+#: indexed but carry no checkpoint, once each; the parse is pure Python in a worker thread and holds
+#: the interpreter for its whole length. Kept far below :data:`PASS_BUDGET` so a re-read of the whole
+#: corpus never owns a pass that the report renderer shares — a pass that spends this stops reading
+#: and continues on the next tick, and no row already stored is read again.
+BACKFILL_BUDGET = 30.0
+
+#: Seconds between two consecutive backfill reads. The parse itself stays in a worker thread; this
+#: yield is for the event loop, so the tasks it holds are serviced while a backfill runs.
+BACKFILL_PAUSE = 0.2
+
 #: Hard ceiling for one pass. It exists to catch a hang — a database call that never returns, a share
 #: that stops answering — because the scheduler loop is sequential and a stuck pass stalls every tick
 #: after it. The normal bound is :data:`PASS_BUDGET`.
@@ -183,10 +194,13 @@ class SyncResult:
     checkpoints: int = 0
     #: Recordings the pass did not get to before its budget ran out; the next pass continues.
     pending: int = 0
+    #: Checkpoint re-indexes the pass did not get to before :data:`BACKFILL_BUDGET` ran out; the
+    #: next pass continues, and a deferred re-index is never lost work — its rows are already stored.
+    deferred: int = 0
 
     @property
     def truncated(self) -> bool:
-        return self.pending > 0
+        return self.pending > 0 or self.deferred > 0
 
 
 @dataclass(slots=True)
@@ -850,6 +864,7 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
                now: float | None = None,
                progress: Callable[[int, int], None] | None = None,
                budget: float | None = None,
+               backfill_budget: float | None = None,
                commit: Callable[[], Awaitable[None]] | None = None) -> SyncResult:
     """One pass: list, parse the new or changed files, reconcile, and report what it did.
 
@@ -861,6 +876,13 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
     checkpoint: the read itself is what stores their checkpoint set, so each of them is read ONCE
     and skipped from the next pass on. ``0`` re-reads none of them — an instance that records no
     checkpoint would pay a full pass over its library for no row.
+
+    Those re-index reads are charged to ``backfill_budget`` (default :data:`BACKFILL_BUDGET`), never
+    to ``budget``: a file that is new or changed keeps the pass's general budget, and only a file read
+    because it carries no checkpoint is a backfill read. When the backfill budget is spent the pass
+    stops reading and returns those reads as ``deferred``; the next tick continues. Between two
+    consecutive backfill reads the pass awaits :data:`BACKFILL_PAUSE`, so the event loop services the
+    tasks it holds while the corpus is re-read.
 
     ``unreadable`` remembers a file that could not be read by its ``(size, mtime)``, so a broken export
     is reported once and skipped until it changes instead of warning on every pass.
@@ -894,15 +916,24 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
     failed = 0
     total = len(present)
     pending = 0
+    deferred = 0
     reads = 0
     written = 0
     stored = 0
     has_ucids = await store.ucids_available()
+
+    def changed(info: FileInfo) -> bool:
+        """Whether this file is new or changed since the index last saw it."""
+        return (known.get(info.path) != (info.size, info.mtime)
+                or bool(_stale_siblings(known, info)))
+
+    #: the files this pass reads only because they carry no checkpoint: unchanged and already
+    #: indexed, so a read of them is a backfill and is charged to the backfill budget
+    reindex = {info.path for info in present
+               if info.path in uncheckpointed and not changed(info)}
     #: the files this pass intends to parse; the rest are already indexed and are skipped below
     needs_read = [info.path for info in present
-                  if known.get(info.path) != (info.size, info.mtime)
-                  or _stale_siblings(known, info)
-                  or info.path in uncheckpointed]
+                  if changed(info) or info.path in uncheckpointed]
     backlog = len(needs_read)
     if has_ucids:
         # a file this pass parses again gets its UCIDs from its own contents, so the backfill skips
@@ -937,24 +968,41 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
             await commit()
         return count
     started = time.monotonic()
+    #: the moment the first backfill read of this pass began; ``None`` until one is taken. The
+    #: backfill budget is measured against this, never against the pass's general clock.
+    backfill_started: float | None = None
+    backfill_limit = BACKFILL_BUDGET if backfill_budget is None else backfill_budget
+    last_backfill = False
     for index, info in enumerate(present, start=1):
         # only a pass with a real backlog of files to parse is long enough to need a heartbeat: a
         # re-scan that finds everything indexed reads nothing and returns in a second, so a line
         # counting the files it walked past would report work that never happened.
         if progress and backlog >= PROGRESS_EVERY and index % PROGRESS_EVERY == 0:
             progress(index, total)
-        if known.get(info.path) == (info.size, info.mtime) \
-                and not _stale_siblings(known, info) \
-                and info.path not in uncheckpointed:
+        backfill_read = info.path in reindex
+        if not backfill_read and not changed(info) and info.path not in uncheckpointed:
             continue
         if seen.get((root, info.path)) == (info.size, info.mtime):
             continue
-        if budget and reads and time.monotonic() - started > budget:
+        if backfill_read:
+            if backfill_started is None:
+                backfill_started = time.monotonic()
+            else:
+                if time.monotonic() - backfill_started > backfill_limit:
+                    # the re-read of an already indexed corpus is capped so it never owns a pass the
+                    # report renderer shares: stop here and let the tick come back
+                    deferred = sum(1 for later in present[index - 1:] if later.path in reindex)
+                    written += await flush()
+                    break
+                if last_backfill:
+                    await asyncio.sleep(BACKFILL_PAUSE)
+        elif budget and reads and time.monotonic() - started > budget:
             # the first pass over a large export directory is measured in gigabytes: stop at the
             # budget and continue on the next pass, the rows written so far are never read again
             pending = total - (index - 1)
             written += await flush()
             break
+        last_backfill = backfill_read
         reads += 1
         try:
             row = await asyncio.to_thread(read, info, root)
@@ -982,7 +1030,7 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
     if commit is not None:
         await commit()
     return SyncResult(scanned=len(present), written=written, removed=removed, failed=failed,
-                      checkpoints=stored, pending=pending)
+                      checkpoints=stored, pending=pending, deferred=deferred)
 
 
 # --------------------------------------------------------------------------- #
@@ -1314,7 +1362,10 @@ class TacviewService(Service):
         if result.pending:
             log.info(f"Tacview index: {result.pending} of {result.scanned} recording(s) under "
                      f"{root.path} are still to be read - continuing on the next pass.")
-        if not active and not result.pending:
+        if result.deferred:
+            log.info(f"Tacview index: deferred {result.deferred} re-index(es) under {root.path} - "
+                     f"the checkpoint backfill continues on the next pass.")
+        if not active and not result.pending and not result.deferred:
             if result.failed:
                 log.debug(f"Tacview index for {root.path}: {result.failed} file(s) could not be read.")
             elif result.scanned == 0 and root.path not in self._empty_roots:

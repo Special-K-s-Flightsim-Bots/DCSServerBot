@@ -1989,29 +1989,115 @@ def test_a_recording_shorter_than_one_interval_is_not_a_backfill_candidate(tmp_p
     assert (result.written, result.checkpoints) == (0, 0)
 
 
-def test_a_backfill_pass_sliced_by_its_budget_reads_each_file_exactly_once(tmp_path, monkeypatch):
-    """The backfill is sliced like any other pass: each tick reads one more file, and no file of the
-    corpus is read twice."""
+class SleepingReader(CheckpointReader):
+    """A checkpoint reader that spends wall time the way a real parse does."""
+
+    def __init__(self, minutes: int = 1, pause: float = 0.001):
+        super().__init__(minutes)
+        self.pause = pause
+
+    def __call__(self, info, root):
+        time.sleep(self.pause)
+        return super().__call__(info, root)
+
+
+def test_a_backfill_pass_stops_at_its_own_budget_and_defers_the_rest(tmp_path, monkeypatch):
+    """The re-read of a corpus is capped by the backfill budget, far below the pass's own: the pass
+    stops there and the next tick continues, and no file of the corpus is read twice."""
     root = tmp_path / "exports"
     store = _pre_feature_corpus(root, count=6)
     monkeypatch.setattr(tacview_service, "time", _SpentClock())
+    monkeypatch.setattr(tacview_service, "BACKFILL_BUDGET", 1e-6)
 
-    reader = CheckpointReader()
+    reader = SleepingReader()
     result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
-                              checkpoint_minutes=1, read=reader, budget=1e-6))
-    assert (result.written, result.pending) == (1, 5)
+                              checkpoint_minutes=1, read=reader))
+    assert (result.written, result.deferred, result.pending) == (1, 5, 0)
+    assert result.truncated
 
     passes = 1
     covered = result.written
     while result.truncated and passes < 10:
         result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
-                                  checkpoint_minutes=1, read=reader, budget=1e-6))
+                                  checkpoint_minutes=1, read=reader))
         covered += result.written
         passes += 1
 
-    assert (covered, passes, result.pending) == (6, 6, 0)
+    assert (covered, passes, result.deferred, result.pending) == (6, 6, 0, 0)
     assert sorted(reader.paths) == [f"{index}.acmi" for index in range(6)], \
         "each file of the corpus was read exactly once across the slices"
+
+
+def test_the_backfill_cap_never_caps_a_new_or_changed_file(tmp_path, monkeypatch):
+    """The CONTROL: a backfill budget any re-index read blows does not bound the files the pass
+    reads because they are new or changed — those keep the pass's general budget."""
+    root = tmp_path / "exports"
+    root.mkdir()
+    for index in range(3):
+        write_acmi(root / f"new{index}.acmi")
+    store = StubStore()
+    monkeypatch.setattr(tacview_service, "time", _SpentClock())
+    monkeypatch.setattr(tacview_service, "BACKFILL_BUDGET", 1e-9)
+
+    result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
+                              checkpoint_minutes=1, budget=1e9))
+
+    assert (result.scanned, result.written, result.deferred, result.pending) == (3, 3, 0, 0)
+
+
+def test_the_pause_is_awaited_between_two_backfill_reads_and_not_for_a_new_file(tmp_path, monkeypatch):
+    """The yield is for the event loop, between two consecutive re-index reads: a pass over the whole
+    corpus pays it once per pair, and a new or changed read pays none."""
+    slept: list[float] = []
+    real_sleep = asyncio.sleep
+
+    async def fake_sleep(delay, *args, **kwargs):
+        slept.append(delay)
+        return await real_sleep(0)
+
+    monkeypatch.setattr(tacview_service.asyncio, "sleep", fake_sleep)
+
+    corpus = tmp_path / "corpus"
+    store = _pre_feature_corpus(corpus, count=3)
+    asyncio.run(sync(store, str(corpus), node_name="n1", server_name="S",
+                     checkpoint_minutes=1, read=CheckpointReader()))
+
+    assert slept == [tacview_service.BACKFILL_PAUSE] * 2, \
+        "three re-index reads yield between the pairs, never before the first"
+
+    # a new file read between two re-index reads breaks the run: the pass pays no pause at all
+    mixed = tmp_path / "mixed"
+    mixed.mkdir()
+    for name in ("a.acmi", "b.acmi", "c.acmi"):
+        write_acmi(mixed / name)
+    mixed_store = StubStore()
+    asyncio.run(sync(mixed_store, str(mixed), node_name="n1", server_name="S"))
+    write_acmi(mixed / "b.acmi", body=SHORT_BODY)          # the middle one changed
+    slept.clear()
+
+    result = asyncio.run(sync(mixed_store, str(mixed), node_name="n1", server_name="S",
+                              checkpoint_minutes=1, read=CheckpointReader()))
+
+    assert result.written == 3, "both re-indexed files and the changed one were read"
+    assert slept == [], "a new/changed read pays no pause, and neither does the re-index read it breaks"
+
+
+def test_the_pass_line_names_the_deferred_reindex_count(config_dir, caplog):
+    """A pass that stopped at the backfill budget says so once, so a throttled backfill reads as
+    throttling and never as an index that is stuck."""
+    service = _service(config_dir, {}, {}, FakeConnection())
+    service._first_seen.add("/exports")
+    caplog.set_level(logging.INFO, logger="services.tacview.service")
+
+    service._report(Root(path="/exports", server_name=None, minutes=5, checkpoint_minutes=5),
+                    SyncResult(scanned=6, written=2, checkpoints=1, deferred=4))
+
+    assert [record.getMessage() for record in caplog.records] == [
+        "Tacview index for /exports: 2 written, 0 removed, 0 failed.",
+        "Tacview index: checkpoints stored for 1 recording(s) under /exports.",
+        "Tacview index: deferred 4 re-index(es) under /exports - "
+        "the checkpoint backfill continues on the next pass.",
+    ]
 
 
 @pytest.mark.asyncio
