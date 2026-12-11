@@ -15056,3 +15056,7 @@ msgstr "На этом сервере не выполняется ни одна �
 
 msgid "The recording's file is no longer available on the node that holds it."
 msgstr "Файл этой записи больше недоступен на узле, который его хранит."
+
+#: services/webservice/templates/site_replays_record.html:107
+msgid "This recording is too long to trim one flight out of it quickly, so only the whole file is offered here. Download it above and trim it in Tacview."
+msgstr "Эта запись слишком длинная, чтобы быстро вырезать из неё отдельный вылет, поэтому здесь предлагается только весь файл. Скачайте его выше и обрежьте в Tacview."

@@ -7,8 +7,10 @@
   the ACMI declared them (``created_offset``), with each one's join and leave offsets into the file.
 
   The Download control hands over the WHOLE recording: the file is streamed from the node that holds
-  it, window by window. Each aircraft row carries its own ``Download this flight`` link, which serves
-  that aircraft's window of the file, trimmed while it streams.
+  it, window by window. An aircraft row carries its own ``Download this flight`` link only when the
+  page was handed ``offer_clip`` — a clip that would need a full prefix scan of a long recording is
+  not offered, and the row then shows the whole-file action instead, beside one sentence that says
+  why. The whole-file download is always drawn.
 -#}
 {% block title %}{% if model.found %}{{ model.title }}{% else %}{% trans %}Recording{% endtrans %}{% endif %} — {{ site.branding.title }}{% endblock %}
 {% block content %}
@@ -50,7 +52,7 @@
       <div class="ctlrows">
         <div class="ctlrow">
           <span class="ctl-lbl">{% trans %}File{% endtrans %}</span>
-          <div class="seg"><a href="{{ model.download_href }}">{% trans %}Download{% endtrans %}</a></div>
+          <div class="seg"><a href="{{ model.download_href }}" rel="nofollow">{% trans %}Download{% endtrans %}</a></div>
         </div>
         <div class="ctlrow">
           <span class="ctl-lbl">{% trans %}Back{% endtrans %}</span>
@@ -96,11 +98,14 @@
             <td class="hide-sm">{{ track.group }}</td>
             <td class="r">{{ track.joined }}{% if track.joined_utc %}<span class="sub">{{ track.joined_utc }}</span>{% endif %}</td>
             <td class="r">{% if track.left %}{{ track.left }}{% if track.left_utc %}<span class="sub">{{ track.left_utc }}</span>{% endif %}{% else %}—{% endif %}</td>
-            <td class="r">{% if track.download_href %}<a class="st-btn sm" href="{{ track.download_href }}">{% trans %}Download this flight{% endtrans %}</a>{% else %}—{% endif %}</td>
+            <td class="r">{% if track.download_href %}<a class="st-btn sm" href="{{ track.download_href }}" rel="nofollow">{% trans %}Download this flight{% endtrans %}</a>{% elif model.offer_clip %}—{% else %}<a class="st-btn sm" href="{{ model.download_href }}" rel="nofollow">{% trans %}Download{% endtrans %}</a>{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
+      {% if not model.offer_clip %}
+      <p class="note" id="flights-no-clip">{% trans %}This recording is too long to trim one flight out of it quickly, so only the whole file is offered here. Download it above and trim it in Tacview.{% endtrans %}</p>
+      {% endif %}
       <p class="note" id="flights-empty" hidden>{% trans %}No flight of this recording matches that name.{% endtrans %}</p>
       {% else %}
       <p class="note">{% trans %}This recording carries no aircraft.{% endtrans %}</p>

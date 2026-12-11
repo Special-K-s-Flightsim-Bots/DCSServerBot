@@ -10506,3 +10506,7 @@ msgstr "Na tym serwerze nie działa żadna misja"
 
 msgid "The recording's file is no longer available on the node that holds it."
 msgstr "Plik tego nagrania nie jest już dostępny na węźle, który go przechowuje."
+
+#: services/webservice/templates/site_replays_record.html:107
+msgid "This recording is too long to trim one flight out of it quickly, so only the whole file is offered here. Download it above and trim it in Tacview."
+msgstr "Ten zapis jest zbyt długi, aby szybko wyciąć z niego pojedynczy lot, więc oferowany jest tu tylko cały plik. Pobierz go powyżej i przytnij w Tacview."

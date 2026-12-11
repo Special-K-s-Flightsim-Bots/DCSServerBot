@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 10:42+0100\n"
+"POT-Creation-Date: 2026-12-11 01:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -86,6 +86,22 @@ msgstr "Регион AWS, в котором размещён сервис Polly.
 #: extensions/houndtts/schemas/houndtts_schema.yaml:152
 msgid "AWS secret access key used for Amazon Polly."
 msgstr "Секретный ключ доступа AWS для Amazon Polly."
+
+#. firewall_schema:schema;element_schema.ddos_detection.min_abs_bytes_per_sec
+#: services/firewall/schemas/firewall_schema.yaml:144
+msgid ""
+"Absolute floor for the per-port inbound byte rate, on top of the relative rule (a tick must also "
+"clear 2.0x the port's learned mean). A global value overrides the per-kind defaults for every "
+"port (game/extension: 4194304, web: 8388608); a port_overrides entry wins over both. Leave it out"
+" to use the kind defaults."
+msgstr ""
+
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_abs_bytes_per_sec
+#: services/firewall/schemas/firewall_schema.yaml:215
+msgid ""
+"Absolute floor for this port's inbound byte rate, on top of the relative rule (2.0x the port's "
+"learned mean). Wins over the global value and the per-kind default."
+msgstr ""
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].username
 #: services/webservice/schemas/webservice_schema.yaml:671
@@ -166,17 +182,17 @@ msgid "Air pressure generation."
 msgstr "Генерация атмосферного давления."
 
 #. servers_schema:regex;(.+).usage_alarm
-#: schemas/servers_schema.yaml:434
+#: schemas/servers_schema.yaml:441
 msgid "Alert pings when server usage crosses thresholds."
 msgstr "Оповещения, когда загрузка сервера пересекает пороги."
 
 #. servers_schema:regex;(.+).usage_alarm.min_threshold
-#: schemas/servers_schema.yaml:444
+#: schemas/servers_schema.yaml:451
 msgid "Alert when fewer players than this are online."
 msgstr "Оповещать, когда онлайн меньше игроков, чем это."
 
 #. servers_schema:regex;(.+).usage_alarm.max_threshold
-#: schemas/servers_schema.yaml:450
+#: schemas/servers_schema.yaml:457
 msgid "Alert when more players than this are online."
 msgstr "Оповещать, когда онлайн больше игроков, чем это."
 
@@ -282,7 +298,7 @@ msgid "Allowed deviation from the ratio before slots are blocked."
 msgstr "Допустимое отклонение от соотношения до блокировки слотов."
 
 #. servers_schema:regex;(.+).slot_spamming.slot_changes
-#: schemas/servers_schema.yaml:485
+#: schemas/servers_schema.yaml:492
 msgid "Allowed slot changes within the observation window."
 msgstr "Допустимые смены слотов в пределах окна наблюдения."
 
@@ -384,7 +400,7 @@ msgstr "Заголовок объявления; {} заменяется вер�
 
 #. firewall_schema:schema;element_schema.ddos_detection.consecutive_ticks
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).consecutive_ticks
-#: services/firewall/schemas/firewall_schema.yaml:63 services/firewall/schemas/firewall_schema.yaml:182
+#: services/firewall/schemas/firewall_schema.yaml:63 services/firewall/schemas/firewall_schema.yaml:185
 msgid "Anomalous ticks in a row needed to confirm DDoS start."
 msgstr "Аномальные тики подряд, нужные для подтверждения начала DDoS."
 
@@ -573,7 +589,7 @@ msgid "Auto-add new mission files found in the missions folder."
 msgstr "Автоматически добавлять новые файлы миссий из папки миссий."
 
 #. servers_schema:regex;(.+).autoadd
-#: schemas/servers_schema.yaml:531
+#: schemas/servers_schema.yaml:538
 msgid "Auto-add uploaded missions to the mission list."
 msgstr "Автоматически добавлять загруженные миссии в список миссий."
 
@@ -585,7 +601,7 @@ msgstr "Автоматически назначать пилотов в их э�
 #. firewall_schema:schema;element_schema.ddos_detection.max_conns_per_ip
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).max_conns_per_ip
 #: services/firewall/schemas/firewall_schema.yaml:126
-#: services/firewall/schemas/firewall_schema.yaml:206
+#: services/firewall/schemas/firewall_schema.yaml:209
 msgid "Auto-block an IP with more TCP connections; 0 disables it."
 msgstr "Автоматически блокировать IP с большим числом TCP-соединений; 0 отключает это."
 
@@ -680,7 +696,7 @@ msgid "Automatic CPU affinity assignment for DCS servers."
 msgstr "Автоматическое назначение привязки к CPU для серверов DCS."
 
 #. servers_schema:regex;(.+).afk
-#: schemas/servers_schema.yaml:353
+#: schemas/servers_schema.yaml:360
 msgid "Automatic kick of players who sit idle (AFK)."
 msgstr "Автоматический кик игроков, находящихся без действия (AFK)."
 
@@ -801,7 +817,7 @@ msgstr "Базовая высота слоя облаков в метрах."
 
 #. firewall_schema:schema;element_schema.ddos_detection.min_samples
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_samples
-#: services/firewall/schemas/firewall_schema.yaml:51 services/firewall/schemas/firewall_schema.yaml:170
+#: services/firewall/schemas/firewall_schema.yaml:51 services/firewall/schemas/firewall_schema.yaml:173
 msgid "Baseline samples to collect before detection begins."
 msgstr "Базовые образцы, собираемые перед началом обнаружения."
 
@@ -943,27 +959,27 @@ msgid "Central admin channel for alerts and reports."
 msgstr "Центральный админ-канал для оповещений и отчётов."
 
 #. servers_schema:regex;(.+).channels.blue_events
-#: schemas/servers_schema.yaml:657
+#: schemas/servers_schema.yaml:664
 msgid "Channel for blue coalition game events."
 msgstr "Канал для игровых событий синей коалиции."
 
 #. servers_schema:regex;(.+).channels.events
-#: schemas/servers_schema.yaml:627
+#: schemas/servers_schema.yaml:634
 msgid "Channel for game events, split from chat."
 msgstr "Канал для игровых событий, отдельно от чата."
 
 #. servers_schema:regex;(.+).channels.red_events
-#: schemas/servers_schema.yaml:669
+#: schemas/servers_schema.yaml:676
 msgid "Channel for red coalition game events."
 msgstr "Канал для игровых событий красной коалиции."
 
 #. servers_schema:regex;(.+).channels.blue
-#: schemas/servers_schema.yaml:651
+#: schemas/servers_schema.yaml:658
 msgid "Channel for the blue coalition chat."
 msgstr "Канал для чата синей коалиции."
 
 #. servers_schema:regex;(.+).channels.chat
-#: schemas/servers_schema.yaml:621
+#: schemas/servers_schema.yaml:628
 msgid "Channel for the in-game chat replication."
 msgstr "Канал для дублирования чата в игре."
 
@@ -973,12 +989,12 @@ msgid "Channel for the message; -1 sends it as a DM."
 msgstr "Канал для сообщения; -1 отправляет его в ЛС."
 
 #. servers_schema:regex;(.+).channels.red
-#: schemas/servers_schema.yaml:663
+#: schemas/servers_schema.yaml:670
 msgid "Channel for the red coalition chat."
 msgstr "Канал для чата красной коалиции."
 
 #. servers_schema:regex;(.+).channels.status
-#: schemas/servers_schema.yaml:615
+#: schemas/servers_schema.yaml:622
 msgid "Channel for the server status and player embeds."
 msgstr "Канал для статуса сервера и эмбедов игроков."
 
@@ -1025,7 +1041,7 @@ msgid "Channel the squadron board is posted to."
 msgstr "Канал, в который публикуется таблица эскадрильи."
 
 #. servers_schema:regex;(.+).channels.admin
-#: schemas/servers_schema.yaml:633
+#: schemas/servers_schema.yaml:640
 msgid "Channel where admin commands for this server are run."
 msgstr "Канал, где выполняются админ-команды для этого сервера."
 
@@ -1076,22 +1092,22 @@ msgid "Chat message when a song starts; holds {song} and {frequency}."
 msgstr "Сообщение чата при начале песни; содержит {song} и {frequency}."
 
 #. servers_schema:regex;(.+).afk.check_after_landing
-#: schemas/servers_schema.yaml:389
+#: schemas/servers_schema.yaml:396
 msgid "Check for AFK after landing, before the next takeoff."
 msgstr "Проверять AFK после посадки, перед следующим взлётом."
 
 #. servers_schema:regex;(.+).afk.check_on_spawn
-#: schemas/servers_schema.yaml:384
+#: schemas/servers_schema.yaml:391
 msgid "Check for AFK while a player idles on the apron."
 msgstr "Проверять AFK, пока игрок простаивает на стоянке."
 
 #. servers_schema:regex;(.+).afk.check_on_join
-#: schemas/servers_schema.yaml:379
+#: schemas/servers_schema.yaml:386
 msgid "Check for AFK while a player sits in slot selection."
 msgstr "Проверять AFK, пока игрок находится в выборе слота."
 
 #. servers_schema:regex;(.+).validate_missions
-#: schemas/servers_schema.yaml:536
+#: schemas/servers_schema.yaml:543
 msgid "Check that missions can load (maps, modules) before use."
 msgstr "Проверять, что миссии загружаются (карты, модули), перед использованием."
 
@@ -1173,7 +1189,7 @@ msgid "Coalition SkyEye is active on."
 msgstr "Коалиция, на которой активен SkyEye."
 
 #. servers_schema:regex;(.+).coalitions
-#: schemas/servers_schema.yaml:693
+#: schemas/servers_schema.yaml:700
 msgid "Coalition handling for this server."
 msgstr "Обработка коалиций для этого сервера."
 
@@ -1348,7 +1364,7 @@ msgid "Countdown text; supports the same placeholders."
 msgstr "Текст обратного отсчёта; поддерживает те же плейсхолдеры."
 
 #. servers_schema:regex;(.+).afk.punish
-#: schemas/servers_schema.yaml:368
+#: schemas/servers_schema.yaml:375
 msgid "Create an \"afk\" punishment instead of kicking."
 msgstr "Создавать наказание \"afk\" вместо кика."
 
@@ -1715,7 +1731,7 @@ msgid "Difficulty options.lua settings to apply."
 msgstr "Настройки из Difficulty options.lua для применения."
 
 #. servers_schema:regex;(.+).ignore_dirs
-#: schemas/servers_schema.yaml:518
+#: schemas/servers_schema.yaml:525
 msgid "Directories skipped during mission upload and add."
 msgstr "Каталоги, пропускаемые при загрузке и добавлении миссий."
 
@@ -1736,7 +1752,7 @@ msgid "Directory holding the generated range and trap images."
 msgstr "Каталог с созданными изображениями range и trap."
 
 #. servers_schema:regex;(.+).ignore_dirs.[0]
-#: schemas/servers_schema.yaml:526
+#: schemas/servers_schema.yaml:533
 msgid "Directory name ignored during mission handling."
 msgstr "Имя каталога, игнорируемое при обработке миссий."
 
@@ -1906,7 +1922,7 @@ msgid "Discord channel for the main FunkMan output."
 msgstr "Канал Discord для основного вывода FunkMan."
 
 #. servers_schema:regex;(.+).usage_alarm.channel
-#: schemas/servers_schema.yaml:460
+#: schemas/servers_schema.yaml:467
 msgid "Discord channel for the usage alarm (default admin)."
 msgstr "Канал Discord для оповещения о загрузке (по умолчанию admin)."
 
@@ -1975,7 +1991,7 @@ msgid "Discord channel where the Pretense stats are posted."
 msgstr "Канал Discord, куда публикуется статистика Pretense."
 
 #. servers_schema:regex;(.+).channels
-#: schemas/servers_schema.yaml:605
+#: schemas/servers_schema.yaml:612
 msgid "Discord channels this server uses for its features."
 msgstr "Каналы Discord, которые этот сервер использует для своих функций."
 
@@ -1995,17 +2011,17 @@ msgid "Discord role granted when the achievement is reached."
 msgstr "Роль Discord, выдаваемая при получении достижения."
 
 #. servers_schema:regex;(.+).coalitions.blue_role
-#: schemas/servers_schema.yaml:712
+#: schemas/servers_schema.yaml:719
 msgid "Discord role mapped to the blue coalition."
 msgstr "Роль Discord, сопоставленная синей коалиции."
 
 #. servers_schema:regex;(.+).coalitions.red_role
-#: schemas/servers_schema.yaml:717
+#: schemas/servers_schema.yaml:724
 msgid "Discord role mapped to the red coalition."
 msgstr "Роль Discord, сопоставленная красной коалиции."
 
 #. servers_schema:regex;(.+).managed_by.[0]
-#: schemas/servers_schema.yaml:600
+#: schemas/servers_schema.yaml:607
 msgid "Discord role name allowed to manage this server."
 msgstr "Имя роли Discord, которой разрешено управлять этим сервером."
 
@@ -2016,12 +2032,12 @@ msgid "Discord role name allowed to run the command."
 msgstr "Имя роли Discord, которой разрешено выполнять команду."
 
 #. servers_schema:regex;(.+).discord.[0]
-#: schemas/servers_schema.yaml:588
+#: schemas/servers_schema.yaml:595
 msgid "Discord role name allowed to use this server."
 msgstr "Имя роли Discord, которой разрешено использовать этот сервер."
 
 #. servers_schema:regex;(.+).afk.exemptions.discord.[0]
-#: schemas/servers_schema.yaml:429
+#: schemas/servers_schema.yaml:436
 msgid "Discord role name exempt from AFK kicks."
 msgstr "Имя роли Discord, освобождённой от AFK-киков."
 
@@ -2031,7 +2047,7 @@ msgid "Discord role name this starting balance applies to."
 msgstr "Имя роли Discord, к которой относится этот начальный баланс."
 
 #. servers_schema:regex;(.+).afk.exemptions.discord
-#: schemas/servers_schema.yaml:422
+#: schemas/servers_schema.yaml:429
 msgid "Discord role names exempt from AFK kicks."
 msgstr "Имена ролей Discord, освобождённых от AFK-киков."
 
@@ -2051,7 +2067,7 @@ msgid "Discord role names that carry the red grant."
 msgstr "Имена ролей Discord, дающих красное право."
 
 #. servers_schema:regex;(.+).usage_alarm.role
-#: schemas/servers_schema.yaml:455
+#: schemas/servers_schema.yaml:462
 msgid "Discord role to ping for the usage alarm."
 msgstr "Роль Discord для упоминания при оповещении о загрузке."
 
@@ -2075,7 +2091,7 @@ msgid "Discord roles a player must have (prefix with ! to exclude)."
 msgstr "Роли Discord, которые должны быть у игрока (префикс ! для исключения)."
 
 #. servers_schema:regex;(.+).managed_by
-#: schemas/servers_schema.yaml:593
+#: schemas/servers_schema.yaml:600
 msgid "Discord roles allowed to manage this server."
 msgstr "Роли Discord, которым разрешено управлять этим сервером."
 
@@ -2091,7 +2107,7 @@ msgid "Discord roles allowed to run this command."
 msgstr "Роли Discord, которым разрешено выполнять эту команду."
 
 #. servers_schema:regex;(.+).discord
-#: schemas/servers_schema.yaml:581
+#: schemas/servers_schema.yaml:588
 msgid "Discord roles allowed to use this server."
 msgstr "Роли Discord, которым разрешено использовать этот сервер."
 
@@ -2438,7 +2454,7 @@ msgid "Enable the logistics plugin for this server."
 msgstr "Включить плагин логистики для этого сервера."
 
 #. servers_schema:regex;(.+).smart_bans
-#: schemas/servers_schema.yaml:574
+#: schemas/servers_schema.yaml:581
 msgid "Enable the smart ban system (IPv4 reuse detection)."
 msgstr "Включить умную систему банов (обнаружение переиспользования IPv4)."
 
@@ -3031,7 +3047,7 @@ msgstr "Как показывается сообщение: в чате или �
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_observer
 #. servers_schema:regex;(.+).autoscan_observer
-#: schemas/nodes_schema.yaml:450 schemas/servers_schema.yaml:501
+#: schemas/nodes_schema.yaml:450 schemas/servers_schema.yaml:508
 msgid ""
 "How the missions folder is watched. auto uses polling when the folder is a network share (UNC, "
 "mapped drive or a junction into one) and file notifications otherwise."
@@ -3100,7 +3116,7 @@ msgid "Identity layer of the admin web UI; optional."
 msgstr "Слой идентификации веб-интерфейса администратора; необязательно."
 
 #. servers_schema:regex;(.+).chat_log
-#: schemas/servers_schema.yaml:674
+#: schemas/servers_schema.yaml:681
 msgid "In-game chat log written to disk for abuse checks."
 msgstr "Лог чата в игре, записываемый на диск для проверок на нарушения."
 
@@ -3205,6 +3221,14 @@ msgstr ""
 msgid "Keep the mission end embed permanently posted."
 msgstr "Оставлять embed об окончании миссии опубликованным постоянно."
 
+#. servers_schema:regex;(.+).hidden
+#: schemas/servers_schema.yaml:343
+msgid ""
+"Keep this server out of every public listing — the public site (fleet, leaderboard, players, "
+"radar, replays), the REST /servers list and the DCS / SRS update announcements. The console and "
+"the Discord commands still manage it."
+msgstr ""
+
 #. slotblocking_schema:schema;element_schema.balancing
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:168
 msgid "Keeps the number of blue and red players balanced."
@@ -3276,12 +3300,12 @@ msgid "Leaf name of an uploaded palette sheet in the site's asset folder; served
 msgstr "Имя файла (листа) загруженного листа палитры в папке ресурсов сайта; отдаётся как есть."
 
 #. servers_schema:regex;(.+).slot_spamming.check_time
-#: schemas/servers_schema.yaml:480
+#: schemas/servers_schema.yaml:487
 msgid "Length of the observation window in seconds."
 msgstr "Длительность окна наблюдения в секундах."
 
 #. servers_schema:regex;(.+).coalitions.allow_players_pool
-#: schemas/servers_schema.yaml:707
+#: schemas/servers_schema.yaml:714
 msgid "Let players switch between unlocked coalitions."
 msgstr "Разрешить игрокам переключаться между открытыми коалициями."
 
@@ -3323,7 +3347,7 @@ msgid "Lifetime of DCS popup messages in seconds."
 msgstr "Время жизни всплывающих сообщений DCS в секундах."
 
 #. servers_schema:regex;(.+).slot_spamming
-#: schemas/servers_schema.yaml:465
+#: schemas/servers_schema.yaml:472
 msgid "Limit how often a player may change slots."
 msgstr "Ограничить, как часто игрок может менять слот."
 
@@ -3599,7 +3623,7 @@ msgid "Maximum number of times this choice can be picked."
 msgstr "Максимальное число раз, которое можно выбрать этот вариант."
 
 #. servers_schema:regex;(.+).chat_log.size
-#: schemas/servers_schema.yaml:688
+#: schemas/servers_schema.yaml:695
 msgid "Maximum size of a chat log file in bytes."
 msgstr "Максимальный размер файла лога чата в байтах."
 
@@ -3665,12 +3689,12 @@ msgid "Message shown to banned players ({}) is replaced by the reason."
 msgstr "Сообщение для забаненных игроков ({} заменяется причиной)."
 
 #. servers_schema:regex;(.+).afk.message
-#: schemas/servers_schema.yaml:395
+#: schemas/servers_schema.yaml:402
 msgid "Message shown to players kicked for being AFK."
 msgstr "Сообщение для игроков, кикнутых за AFK."
 
 #. servers_schema:regex;(.+).slot_spamming.message
-#: schemas/servers_schema.yaml:475
+#: schemas/servers_schema.yaml:482
 msgid "Message shown to players kicked for slot spamming."
 msgstr "Сообщение для игроков, кикнутых за спам слотами."
 
@@ -3800,7 +3824,7 @@ msgstr "Минимум подключений к базе данных в пул
 #. firewall_schema:schema;element_schema.ddos_detection.min_excess_conns
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_excess_conns
 #: services/firewall/schemas/firewall_schema.yaml:132
-#: services/firewall/schemas/firewall_schema.yaml:194
+#: services/firewall/schemas/firewall_schema.yaml:197
 msgid "Minimum excess TCP connections before an attack is considered."
 msgstr "Минимальное число избыточных TCP-соединений, после которого атака рассматривается."
 
@@ -3824,20 +3848,6 @@ msgstr "Минимальная скорость порывов в метрах �
 msgid "Minimum inbound MB/s before a node attack is considered."
 msgstr "Минимальные входящие MB/s, после которых атака считается атакой на узел."
 
-#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_abs_bytes_per_sec
-#: services/firewall/schemas/firewall_schema.yaml:212
-msgid "Minimum inbound byte rate before a byte-rate attack is considered."
-msgstr "Минимальная входящая скорость в байтах, после которой атака по скорости рассматривается."
-
-#. firewall_schema:schema;element_schema.ddos_detection.min_abs_bytes_per_sec
-#: services/firewall/schemas/firewall_schema.yaml:144
-msgid ""
-"Minimum inbound byte rate on a port before a byte-rate attack is considered. The default differs "
-"per port kind."
-msgstr ""
-"Минимальная входящая скорость в байтах на порту, ниже которой атака по скорости не "
-"рассматривается. Значение по умолчанию зависит от типа порта."
-
 #. main_schema:logging.loglevel
 #: schemas/main_schema.yaml:130
 msgid "Minimum log level written by the bot."
@@ -3856,7 +3866,7 @@ msgstr "Минимальное время миссии в минутах пер�
 #. firewall_schema:schema;element_schema.ddos_detection.min_non_player_ips
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_non_player_ips
 #: services/firewall/schemas/firewall_schema.yaml:138
-#: services/firewall/schemas/firewall_schema.yaml:200
+#: services/firewall/schemas/firewall_schema.yaml:203
 msgid "Minimum non-player UDP source IPs before an attack is considered."
 msgstr "Минимальное число неигровых IP-источников UDP, после которого атака рассматривается."
 
@@ -3919,7 +3929,7 @@ msgid "Minutes RAM must stay high before warning."
 msgstr "Минуты, в течение которых RAM должен оставаться высоким до предупреждения."
 
 #. servers_schema:regex;(.+).coalitions.lock_time
-#: schemas/servers_schema.yaml:702
+#: schemas/servers_schema.yaml:709
 msgid "Minutes a coalition stays locked after joining."
 msgstr "Минуты, на которые коалиция остаётся закрытой после входа."
 
@@ -3927,6 +3937,17 @@ msgstr "Минуты, на которые коалиция остаётся за
 #: plugins/charity/schemas/charity_schema.yaml:42
 msgid "Minutes between checks for new donations."
 msgstr "Минуты между проверками новых пожертвований."
+
+#. tacview_schema:schema;element_schema.index.checkpoint_minutes
+#: services/tacview/schemas/tacview_schema.yaml:35
+msgid ""
+"Minutes between two replay checkpoints of one recording. The index stores the mission's object "
+"state at each boundary, so a download of a single flight resumes the parse there instead of at "
+"the file's first frame. 0 stores none."
+msgstr ""
+"Минуты между двумя контрольными точками повтора одной записи. Индекс сохраняет состояние объектов"
+" миссии на каждой границе, поэтому загрузка отдельного полёта возобновляет разбор с этого места, "
+"а не с первого кадра файла. 0 — не сохранять."
 
 #. tacview_schema:schema;element_schema.index.minutes
 #: services/tacview/schemas/tacview_schema.yaml:28
@@ -4231,7 +4252,7 @@ msgstr "Новый пароль миссии, обычно задаваемый 
 
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).recovery_ticks
 #. firewall_schema:schema;element_schema.ddos_detection.recovery_ticks
-#: services/firewall/schemas/firewall_schema.yaml:69 services/firewall/schemas/firewall_schema.yaml:188
+#: services/firewall/schemas/firewall_schema.yaml:69 services/firewall/schemas/firewall_schema.yaml:191
 msgid "Normal ticks in a row needed to confirm DDoS end."
 msgstr "Обычные тики подряд, нужные для подтверждения окончания DDoS."
 
@@ -4268,7 +4289,7 @@ msgid "Number of CPU threads each Supertonic synthesizer may use."
 msgstr "Число потоков CPU, доступных каждому синтезатору Supertonic."
 
 #. servers_schema:regex;(.+).chat_log.count
-#: schemas/servers_schema.yaml:683
+#: schemas/servers_schema.yaml:690
 msgid "Number of chat log files kept on disk."
 msgstr "Число файлов лога чата, хранимых на диске."
 
@@ -4451,7 +4472,7 @@ msgid "Only grant credit points once the pilot is back at base."
 msgstr "Начислять очки только когда пилот вернулся на базу."
 
 #. servers_schema:regex;(.+).afk.threshold
-#: schemas/servers_schema.yaml:374
+#: schemas/servers_schema.yaml:381
 msgid "Only kick AFK players above this server fill percentage."
 msgstr "Кикать AFK-игроков только при заполненности сервера выше этого процента."
 
@@ -4836,7 +4857,7 @@ msgid "Per-instance CPU affinity overrides."
 msgstr "Переопределения привязки к ЦП для каждого инстанса."
 
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides
-#: services/firewall/schemas/firewall_schema.yaml:151
+#: services/firewall/schemas/firewall_schema.yaml:154
 msgid ""
 "Per-port overrides of the port thresholds, keyed by port number. Each key overrides the global "
 "setting and the per-kind default."
@@ -4892,7 +4913,7 @@ msgid "Pick a random message from the list on every repeat."
 msgstr "Выбирать случайное сообщение из списка при каждом повторе."
 
 #. servers_schema:regex;(.+).ping_admin_on_crash
-#: schemas/servers_schema.yaml:490
+#: schemas/servers_schema.yaml:497
 msgid "Ping the DCS Admin role when the server crashes."
 msgstr "Упоминать роль DCS Admin при сбое сервера."
 
@@ -4932,7 +4953,7 @@ msgid "Playback volume between 0.0 and 1.0."
 msgstr "Громкость воспроизведения от 0.0 до 1.0."
 
 #. servers_schema:regex;(.+).afk.exemptions.ucid.[0]
-#: schemas/servers_schema.yaml:418
+#: schemas/servers_schema.yaml:425
 msgid "Player UCID exempt from AFK kicks."
 msgstr "UCID игрока, освобождённый от киков за AFK."
 
@@ -5439,7 +5460,7 @@ msgid "Require a landing event to auto-complete a task."
 msgstr "Требовать событие посадки для автоматического завершения задачи."
 
 #. servers_schema:regex;(.+).accept_rules_on_join
-#: schemas/servers_schema.yaml:569
+#: schemas/servers_schema.yaml:576
 msgid "Require acknowledgement of the rules on join."
 msgstr "Требовать подтверждения правил при подключении."
 
@@ -5449,7 +5470,7 @@ msgid "Require both credits and playtime instead of either."
 msgstr "Требовать и очки, и время игры вместо любого из них."
 
 #. servers_schema:regex;(.+).force_voice
-#: schemas/servers_schema.yaml:556
+#: schemas/servers_schema.yaml:563
 msgid "Require players to join a Discord voice channel."
 msgstr "Требовать от игроков подключения к голосовому каналу Discord."
 
@@ -5505,7 +5526,7 @@ msgid "Retries to connect to the database on startup."
 msgstr "Попытки подключения к базе данных при запуске."
 
 #. servers_schema:regex;(.+).mission_rewrite
-#: schemas/servers_schema.yaml:348
+#: schemas/servers_schema.yaml:355
 msgid "Rewrite the mission file before loading it."
 msgstr "Перезаписывать файл миссии перед загрузкой."
 
@@ -5535,7 +5556,7 @@ msgid "Role given while a member is online on a server."
 msgstr "Роль, выдаваемая пока участник онлайн на сервере."
 
 #. servers_schema:regex;(.+).autorole
-#: schemas/servers_schema.yaml:541
+#: schemas/servers_schema.yaml:548
 msgid "Role granted to players online on this server."
 msgstr "Роль, выдаваемая игрокам онлайн на этом сервере."
 
@@ -5651,7 +5672,7 @@ msgid "Rule that decides whether a voting passes."
 msgstr "Правило, определяющее, проходит ли голосование."
 
 #. servers_schema:regex;(.+).rules
-#: schemas/servers_schema.yaml:562
+#: schemas/servers_schema.yaml:569
 msgid "Rules text displayed to new players (needs MissionStats)."
 msgstr "Текст правил для новых игроков (требуется MissionStats)."
 
@@ -5721,7 +5742,7 @@ msgid "Scale credit rewards by the TrueSkill rating difference."
 msgstr "Масштабировать награды кредитов по разнице рейтинга TrueSkill."
 
 #. servers_schema:regex;(.+).autoscan
-#: schemas/servers_schema.yaml:495
+#: schemas/servers_schema.yaml:502
 msgid "Scan for new missions and auto-add them to the list."
 msgstr "Искать новые миссии и автоматически добавлять их в список."
 
@@ -5731,7 +5752,7 @@ msgid "Scheduled actions and the cron times they run at."
 msgstr "Запланированные действия и время cron их запуска."
 
 #. servers_schema:regex;(.+).smooth_pause
-#: schemas/servers_schema.yaml:546
+#: schemas/servers_schema.yaml:553
 msgid "Seconds a PAUSE-on-start server runs before pausing again."
 msgstr "Секунды работы сервера с ПАУЗОЙ при старте до повторной паузы."
 
@@ -5747,7 +5768,7 @@ msgstr "Секунды кэширования разрешения участн�
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_stable_timeout
 #. servers_schema:regex;(.+).autoscan_stable_timeout
-#: schemas/nodes_schema.yaml:462 schemas/servers_schema.yaml:513
+#: schemas/nodes_schema.yaml:462 schemas/servers_schema.yaml:520
 msgid "Seconds a new mission file may keep growing before autoscan gives up on it."
 msgstr ""
 "Сколько секунд новый файл миссии может продолжать расти, прежде чем автосканирование перестанет "
@@ -5805,7 +5826,7 @@ msgid "Seconds after death before a player is kicked."
 msgstr "Секунды после смерти до кика игрока."
 
 #. servers_schema:regex;(.+).afk.afk_time
-#: schemas/servers_schema.yaml:363
+#: schemas/servers_schema.yaml:370
 msgid "Seconds before a player counts as AFK (-1 disables)."
 msgstr "Секунды до того, как игрок считается AFK (-1 отключает)."
 
@@ -5851,7 +5872,7 @@ msgstr "Секунды между heartbeat мастера и агента."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_poll_interval
 #. servers_schema:regex;(.+).autoscan_poll_interval
-#: schemas/nodes_schema.yaml:456 schemas/servers_schema.yaml:507
+#: schemas/nodes_schema.yaml:456 schemas/servers_schema.yaml:514
 msgid "Seconds between polls of the missions folder (polling observer only)."
 msgstr "Интервал в секундах между опросами папки миссий (только для observer с опросом)."
 
@@ -5933,7 +5954,7 @@ msgid "Seconds the voting stays open for players."
 msgstr "Секунды, в течение которых голосование открыто для игроков."
 
 #. servers_schema:regex;(.+).lock_on_load
-#: schemas/servers_schema.yaml:551
+#: schemas/servers_schema.yaml:558
 msgid "Seconds to lock a server after a mission restart."
 msgstr "Секунды блокировки сервера после перезапуска миссии."
 
@@ -6036,7 +6057,7 @@ msgid "Server(s) this command is restricted to."
 msgstr "Сервер(ы), на которые распространяется эта команда."
 
 #. servers_schema:regex;(.+).channels.audit
-#: schemas/servers_schema.yaml:645
+#: schemas/servers_schema.yaml:652
 msgid "Server-specific channel for audit events."
 msgstr "Канал сервера для событий аудита."
 
@@ -6131,7 +6152,7 @@ msgid "Short label shown in the board legend."
 msgstr "Короткая метка, показываемая в легенде таблицы."
 
 #. servers_schema:regex;(.+).show_atis
-#: schemas/servers_schema.yaml:343
+#: schemas/servers_schema.yaml:350
 msgid "Show ATIS information in the join popup."
 msgstr "Показывать информацию ATIS во всплывающем окне входа."
 
@@ -6272,7 +6293,7 @@ msgid "Single-character prefix used for legacy chat commands."
 msgstr "Односимвольный префикс для старых чат-команд."
 
 #. servers_schema:regex;(.+).no_coalition_chat
-#: schemas/servers_schema.yaml:722
+#: schemas/servers_schema.yaml:729
 msgid "Skip replicating red and blue chats to Discord."
 msgstr "Не дублировать красный и синий чат в Discord."
 
@@ -6621,7 +6642,7 @@ msgid "The words a visitor reads."
 msgstr ""
 
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+)
-#: services/firewall/schemas/firewall_schema.yaml:162
+#: services/firewall/schemas/firewall_schema.yaml:165
 msgid "Threshold overrides for one port."
 msgstr "Переопределения порогов для одного порта."
 
@@ -6726,12 +6747,12 @@ msgid "UCIDs allowed to use this menu entry."
 msgstr "UCID, которым разрешено использовать этот пункт меню."
 
 #. servers_schema:regex;(.+).afk.exemptions
-#: schemas/servers_schema.yaml:400
+#: schemas/servers_schema.yaml:407
 msgid "UCIDs and Discord roles exempt from AFK kicks."
 msgstr "UCID и роли Discord, освобождённые от киков за AFK."
 
 #. servers_schema:regex;(.+).afk.exemptions.ucid
-#: schemas/servers_schema.yaml:410
+#: schemas/servers_schema.yaml:417
 msgid "UCIDs exempt from AFK kicks."
 msgstr "UCID, освобождённые от киков за AFK."
 
@@ -7050,7 +7071,7 @@ msgid "Voice SkyEye uses for spoken messages."
 msgstr "Голос, используемый SkyEye для речевых сообщений."
 
 #. servers_schema:regex;(.+).channels.voice
-#: schemas/servers_schema.yaml:639
+#: schemas/servers_schema.yaml:646
 msgid "Voice channel players must join when force_voice is on."
 msgstr "Голосовой канал, к которому должны подключаться игроки при включённом force_voice."
 
@@ -7494,7 +7515,7 @@ msgstr "Твои собственные команды Discord, с ключом 
 
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).threshold_sigma
 #. firewall_schema:schema;element_schema.ddos_detection.threshold_sigma
-#: services/firewall/schemas/firewall_schema.yaml:45 services/firewall/schemas/firewall_schema.yaml:176
+#: services/firewall/schemas/firewall_schema.yaml:45 services/firewall/schemas/firewall_schema.yaml:179
 msgid "Z-score above which traffic counts as anomalous."
 msgstr "Z-оценка, выше которой трафик считается аномальным."
 
@@ -7533,6 +7554,18 @@ msgstr ""
 
 #~ msgid "Local address and port Sneaker listens on."
 #~ msgstr ""
+
+#~ msgid "Minimum inbound byte rate before a byte-rate attack is considered."
+#~ msgstr "Минимальная входящая скорость в байтах, после которой атака по скорости рассматривается."
+
+#~ msgid ""
+#~ "Minimum inbound byte rate on a port before a"
+#~ " byte-rate attack is considered. The default "
+#~ "differs per port kind."
+#~ msgstr ""
+#~ "Минимальная входящая скорость в байтах на порту, "
+#~ "ниже которой атака по скорости не рассматривается. "
+#~ "Значение по умолчанию зависит от типа порта."
 
 #~ msgid "Name of the Sneaker extension in status embeds."
 #~ msgstr "Имя расширения SRS в embed статуса."

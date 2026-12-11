@@ -16,7 +16,7 @@ TABLES = DB / "tables.sql"
 VERSION_FILE = REPO / "plugins" / "tacview" / "version.py"
 
 #: tables this plugin creates; a statement may name no other
-OWN_TABLES = {"tacview_recordings", "tacview_aircraft"}
+OWN_TABLES = {"tacview_recordings", "tacview_aircraft", "tacview_checkpoints"}
 
 
 def migrations() -> dict[str, Path]:
@@ -41,14 +41,30 @@ def test_a_recording_may_name_no_server_in_a_fresh_install():
 
 
 def test_the_plugin_version_is_the_one_the_schema_ships():
-    assert version() == "3.1"
+    assert version() == "3.2"
 
 
-def test_an_existing_install_gets_one_migration_that_carries_the_whole_index():
-    """The loader runs ``update_v<installed>.sql``: a 3.0 install must end with the schema a fresh
-    3.1 install has, and the one migration is the file that takes it there."""
-    migration = migrations()["update_v3.0"]
-    assert set(statements(migration)) == set(statements(TABLES))
+def test_an_existing_install_gets_the_migrations_that_carry_the_whole_index():
+    """The loader runs ``update_v<installed>.sql`` and steps the installed version up by one, so a
+    3.0 install runs BOTH files: a 3.1 install must end with the schema a fresh 3.2 install has, and
+    the two migrations are the files that take it there."""
+    reached: set[str] = set()
+    for name in ("update_v3.0", "update_v3.1"):
+        reached |= set(statements(migrations()[name]))
+    assert reached == set(statements(TABLES))
+
+
+def test_the_checkpoint_table_is_in_the_fresh_schema_and_the_3_1_migration():
+    """The one table the 3.2 step adds: its key, its payload and its cascade travel in both files."""
+    for path in (TABLES, migrations()["update_v3.1"]):
+        text = path.read_text(encoding="utf-8")
+        assert "CREATE TABLE IF NOT EXISTS tacview_checkpoints" in text, path.name
+        assert "REFERENCES tacview_recordings (id) ON DELETE CASCADE" in text, path.name
+        assert "PRIMARY KEY (recording_id, offset_seconds)" in text, path.name
+        assert "state BYTEA NOT NULL" in text, path.name
+        for column in ("marker TEXT NOT NULL", "source_size BIGINT NOT NULL",
+                       "source_fingerprint TEXT NOT NULL"):
+            assert column in text, f"{path.name} misses {column}"
 
 
 def test_every_installed_version_has_its_migration_file():

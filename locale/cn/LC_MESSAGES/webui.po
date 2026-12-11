@@ -13357,3 +13357,7 @@ msgstr "此服务器上没有正在运行的任务"
 
 msgid "The recording's file is no longer available on the node that holds it."
 msgstr "该录像的文件已无法在所存储的节点上获取。"
+
+#: services/webservice/templates/site_replays_record.html:107
+msgid "This recording is too long to trim one flight out of it quickly, so only the whole file is offered here. Download it above and trim it in Tacview."
+msgstr "本条记录太长，无法快速裁剪出单个飞行，因此这里只提供完整文件。请从上方下载，并在 Tacview 中裁剪。"

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-09 10:42+0100\n"
+"POT-Creation-Date: 2026-12-11 01:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: cn\n"
@@ -85,6 +85,22 @@ msgstr "托管 Polly 服务的 AWS 区域。"
 msgid "AWS secret access key used for Amazon Polly."
 msgstr "用于 Amazon Polly 的 AWS 私有访问密钥。"
 
+#. firewall_schema:schema;element_schema.ddos_detection.min_abs_bytes_per_sec
+#: services/firewall/schemas/firewall_schema.yaml:144
+msgid ""
+"Absolute floor for the per-port inbound byte rate, on top of the relative rule (a tick must also "
+"clear 2.0x the port's learned mean). A global value overrides the per-kind defaults for every "
+"port (game/extension: 4194304, web: 8388608); a port_overrides entry wins over both. Leave it out"
+" to use the kind defaults."
+msgstr ""
+
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_abs_bytes_per_sec
+#: services/firewall/schemas/firewall_schema.yaml:215
+msgid ""
+"Absolute floor for this port's inbound byte rate, on top of the relative rule (2.0x the port's "
+"learned mean). Wins over the global value and the per-kind default."
+msgstr ""
+
 #. webservice_schema:DEFAULT.auth.local.users.[0].username
 #: services/webservice/schemas/webservice_schema.yaml:671
 msgid "Account name of the local console user."
@@ -161,17 +177,17 @@ msgid "Air pressure generation."
 msgstr "气压生成。"
 
 #. servers_schema:regex;(.+).usage_alarm
-#: schemas/servers_schema.yaml:434
+#: schemas/servers_schema.yaml:441
 msgid "Alert pings when server usage crosses thresholds."
 msgstr "服务器使用率超过阈值时发出提醒。"
 
 #. servers_schema:regex;(.+).usage_alarm.min_threshold
-#: schemas/servers_schema.yaml:444
+#: schemas/servers_schema.yaml:451
 msgid "Alert when fewer players than this are online."
 msgstr "在线玩家少于此数时提醒。"
 
 #. servers_schema:regex;(.+).usage_alarm.max_threshold
-#: schemas/servers_schema.yaml:450
+#: schemas/servers_schema.yaml:457
 msgid "Alert when more players than this are online."
 msgstr "在线玩家多于此数时提醒。"
 
@@ -277,7 +293,7 @@ msgid "Allowed deviation from the ratio before slots are blocked."
 msgstr "在席位被封锁前允许的比率偏差。"
 
 #. servers_schema:regex;(.+).slot_spamming.slot_changes
-#: schemas/servers_schema.yaml:485
+#: schemas/servers_schema.yaml:492
 msgid "Allowed slot changes within the observation window."
 msgstr "观察窗口内允许的席位更换次数。"
 
@@ -379,7 +395,7 @@ msgstr "公告标题；{} 会被版本号替换。"
 
 #. firewall_schema:schema;element_schema.ddos_detection.consecutive_ticks
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).consecutive_ticks
-#: services/firewall/schemas/firewall_schema.yaml:63 services/firewall/schemas/firewall_schema.yaml:182
+#: services/firewall/schemas/firewall_schema.yaml:63 services/firewall/schemas/firewall_schema.yaml:185
 msgid "Anomalous ticks in a row needed to confirm DDoS start."
 msgstr "确认 DDoS 开始所需的连续异常 tick 数。"
 
@@ -568,7 +584,7 @@ msgid "Auto-add new mission files found in the missions folder."
 msgstr "自动添加任务文件夹中发现的新任务文件。"
 
 #. servers_schema:regex;(.+).autoadd
-#: schemas/servers_schema.yaml:531
+#: schemas/servers_schema.yaml:538
 msgid "Auto-add uploaded missions to the mission list."
 msgstr "自动将上传的任务添加到任务列表。"
 
@@ -580,7 +596,7 @@ msgstr "飞行员加入服务器时自动分配到其中队。"
 #. firewall_schema:schema;element_schema.ddos_detection.max_conns_per_ip
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).max_conns_per_ip
 #: services/firewall/schemas/firewall_schema.yaml:126
-#: services/firewall/schemas/firewall_schema.yaml:206
+#: services/firewall/schemas/firewall_schema.yaml:209
 msgid "Auto-block an IP with more TCP connections; 0 disables it."
 msgstr "自动封禁 TCP 连接数过多的 IP；0 表示禁用。"
 
@@ -675,7 +691,7 @@ msgid "Automatic CPU affinity assignment for DCS servers."
 msgstr "为 DCS 服务器自动分配 CPU 亲和性。"
 
 #. servers_schema:regex;(.+).afk
-#: schemas/servers_schema.yaml:353
+#: schemas/servers_schema.yaml:360
 msgid "Automatic kick of players who sit idle (AFK)."
 msgstr "自动踢出闲置（AFK）的玩家。"
 
@@ -796,7 +812,7 @@ msgstr "云层底部高度，单位为米。"
 
 #. firewall_schema:schema;element_schema.ddos_detection.min_samples
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_samples
-#: services/firewall/schemas/firewall_schema.yaml:51 services/firewall/schemas/firewall_schema.yaml:170
+#: services/firewall/schemas/firewall_schema.yaml:51 services/firewall/schemas/firewall_schema.yaml:173
 msgid "Baseline samples to collect before detection begins."
 msgstr "检测开始前收集的基线样本数。"
 
@@ -938,27 +954,27 @@ msgid "Central admin channel for alerts and reports."
 msgstr "用于警报和报告的中央管理频道。"
 
 #. servers_schema:regex;(.+).channels.blue_events
-#: schemas/servers_schema.yaml:657
+#: schemas/servers_schema.yaml:664
 msgid "Channel for blue coalition game events."
 msgstr "蓝方阵营游戏事件的频道。"
 
 #. servers_schema:regex;(.+).channels.events
-#: schemas/servers_schema.yaml:627
+#: schemas/servers_schema.yaml:634
 msgid "Channel for game events, split from chat."
 msgstr "游戏事件的频道，与聊天分开。"
 
 #. servers_schema:regex;(.+).channels.red_events
-#: schemas/servers_schema.yaml:669
+#: schemas/servers_schema.yaml:676
 msgid "Channel for red coalition game events."
 msgstr "红方阵营游戏事件的频道。"
 
 #. servers_schema:regex;(.+).channels.blue
-#: schemas/servers_schema.yaml:651
+#: schemas/servers_schema.yaml:658
 msgid "Channel for the blue coalition chat."
 msgstr "蓝方阵营聊天的频道。"
 
 #. servers_schema:regex;(.+).channels.chat
-#: schemas/servers_schema.yaml:621
+#: schemas/servers_schema.yaml:628
 msgid "Channel for the in-game chat replication."
 msgstr "游戏内聊天同步的频道。"
 
@@ -968,12 +984,12 @@ msgid "Channel for the message; -1 sends it as a DM."
 msgstr "消息的频道；-1 表示以私信发送。"
 
 #. servers_schema:regex;(.+).channels.red
-#: schemas/servers_schema.yaml:663
+#: schemas/servers_schema.yaml:670
 msgid "Channel for the red coalition chat."
 msgstr "红方阵营聊天的频道。"
 
 #. servers_schema:regex;(.+).channels.status
-#: schemas/servers_schema.yaml:615
+#: schemas/servers_schema.yaml:622
 msgid "Channel for the server status and player embeds."
 msgstr "服务器状态和玩家嵌入的频道。"
 
@@ -1020,7 +1036,7 @@ msgid "Channel the squadron board is posted to."
 msgstr "发布中队榜单的频道。"
 
 #. servers_schema:regex;(.+).channels.admin
-#: schemas/servers_schema.yaml:633
+#: schemas/servers_schema.yaml:640
 msgid "Channel where admin commands for this server are run."
 msgstr "运行此服务器管理命令的频道。"
 
@@ -1071,22 +1087,22 @@ msgid "Chat message when a song starts; holds {song} and {frequency}."
 msgstr "歌曲开始时的聊天消息；包含 {song} 和 {frequency}。"
 
 #. servers_schema:regex;(.+).afk.check_after_landing
-#: schemas/servers_schema.yaml:389
+#: schemas/servers_schema.yaml:396
 msgid "Check for AFK after landing, before the next takeoff."
 msgstr "着陆后、下次起飞前检查 AFK。"
 
 #. servers_schema:regex;(.+).afk.check_on_spawn
-#: schemas/servers_schema.yaml:384
+#: schemas/servers_schema.yaml:391
 msgid "Check for AFK while a player idles on the apron."
 msgstr "玩家在停机坪闲置时检查 AFK。"
 
 #. servers_schema:regex;(.+).afk.check_on_join
-#: schemas/servers_schema.yaml:379
+#: schemas/servers_schema.yaml:386
 msgid "Check for AFK while a player sits in slot selection."
 msgstr "玩家处于席位选择界面时检查 AFK。"
 
 #. servers_schema:regex;(.+).validate_missions
-#: schemas/servers_schema.yaml:536
+#: schemas/servers_schema.yaml:543
 msgid "Check that missions can load (maps, modules) before use."
 msgstr "使用前检查任务能否加载（地图、模组）。"
 
@@ -1168,7 +1184,7 @@ msgid "Coalition SkyEye is active on."
 msgstr "SkyEye 所在的阵营。"
 
 #. servers_schema:regex;(.+).coalitions
-#: schemas/servers_schema.yaml:693
+#: schemas/servers_schema.yaml:700
 msgid "Coalition handling for this server."
 msgstr "此服务器的阵营处理方式。"
 
@@ -1341,7 +1357,7 @@ msgid "Countdown text; supports the same placeholders."
 msgstr "倒计时文本；支持相同的占位符。"
 
 #. servers_schema:regex;(.+).afk.punish
-#: schemas/servers_schema.yaml:368
+#: schemas/servers_schema.yaml:375
 msgid "Create an \"afk\" punishment instead of kicking."
 msgstr "创建 \"afk\" 惩罚而不是踢出。"
 
@@ -1708,7 +1724,7 @@ msgid "Difficulty options.lua settings to apply."
 msgstr "要应用的 Difficulty options.lua 设置。"
 
 #. servers_schema:regex;(.+).ignore_dirs
-#: schemas/servers_schema.yaml:518
+#: schemas/servers_schema.yaml:525
 msgid "Directories skipped during mission upload and add."
 msgstr "上传和添加任务时跳过的目录。"
 
@@ -1729,7 +1745,7 @@ msgid "Directory holding the generated range and trap images."
 msgstr "存放生成的靶场和着舰图像的目录。"
 
 #. servers_schema:regex;(.+).ignore_dirs.[0]
-#: schemas/servers_schema.yaml:526
+#: schemas/servers_schema.yaml:533
 msgid "Directory name ignored during mission handling."
 msgstr "处理任务时忽略的目录名称。"
 
@@ -1899,7 +1915,7 @@ msgid "Discord channel for the main FunkMan output."
 msgstr "用于 FunkMan 主输出的 Discord 频道。"
 
 #. servers_schema:regex;(.+).usage_alarm.channel
-#: schemas/servers_schema.yaml:460
+#: schemas/servers_schema.yaml:467
 msgid "Discord channel for the usage alarm (default admin)."
 msgstr "使用率警报的 Discord 频道（默认为管理）。"
 
@@ -1968,7 +1984,7 @@ msgid "Discord channel where the Pretense stats are posted."
 msgstr "发布 Pretense 统计数据的 Discord 频道。"
 
 #. servers_schema:regex;(.+).channels
-#: schemas/servers_schema.yaml:605
+#: schemas/servers_schema.yaml:612
 msgid "Discord channels this server uses for its features."
 msgstr "此服务器用于其功能的 Discord 频道。"
 
@@ -1988,17 +2004,17 @@ msgid "Discord role granted when the achievement is reached."
 msgstr "达成成就时授予的 Discord 角色。"
 
 #. servers_schema:regex;(.+).coalitions.blue_role
-#: schemas/servers_schema.yaml:712
+#: schemas/servers_schema.yaml:719
 msgid "Discord role mapped to the blue coalition."
 msgstr "映射到蓝方阵营的 Discord 身份组。"
 
 #. servers_schema:regex;(.+).coalitions.red_role
-#: schemas/servers_schema.yaml:717
+#: schemas/servers_schema.yaml:724
 msgid "Discord role mapped to the red coalition."
 msgstr "映射到红方阵营的 Discord 身份组。"
 
 #. servers_schema:regex;(.+).managed_by.[0]
-#: schemas/servers_schema.yaml:600
+#: schemas/servers_schema.yaml:607
 msgid "Discord role name allowed to manage this server."
 msgstr "允许管理此服务器的 Discord 身份组名称。"
 
@@ -2009,12 +2025,12 @@ msgid "Discord role name allowed to run the command."
 msgstr "允许运行该命令的 Discord 身份组名称。"
 
 #. servers_schema:regex;(.+).discord.[0]
-#: schemas/servers_schema.yaml:588
+#: schemas/servers_schema.yaml:595
 msgid "Discord role name allowed to use this server."
 msgstr "允许使用此服务器的 Discord 身份组名称。"
 
 #. servers_schema:regex;(.+).afk.exemptions.discord.[0]
-#: schemas/servers_schema.yaml:429
+#: schemas/servers_schema.yaml:436
 msgid "Discord role name exempt from AFK kicks."
 msgstr "免于 AFK 踢出的 Discord 身份组名称。"
 
@@ -2024,7 +2040,7 @@ msgid "Discord role name this starting balance applies to."
 msgstr "此初始余额适用的 Discord 角色名称。"
 
 #. servers_schema:regex;(.+).afk.exemptions.discord
-#: schemas/servers_schema.yaml:422
+#: schemas/servers_schema.yaml:429
 msgid "Discord role names exempt from AFK kicks."
 msgstr "免于 AFK 踢出的 Discord 身份组名称。"
 
@@ -2044,7 +2060,7 @@ msgid "Discord role names that carry the red grant."
 msgstr "拥有红色授权的 Discord 角色名称。"
 
 #. servers_schema:regex;(.+).usage_alarm.role
-#: schemas/servers_schema.yaml:455
+#: schemas/servers_schema.yaml:462
 msgid "Discord role to ping for the usage alarm."
 msgstr "使用率警报时要 @ 的 Discord 身份组。"
 
@@ -2068,7 +2084,7 @@ msgid "Discord roles a player must have (prefix with ! to exclude)."
 msgstr "玩家必须拥有的 Discord 角色（前缀 ! 表示排除）。"
 
 #. servers_schema:regex;(.+).managed_by
-#: schemas/servers_schema.yaml:593
+#: schemas/servers_schema.yaml:600
 msgid "Discord roles allowed to manage this server."
 msgstr "允许管理此服务器的 Discord 身份组。"
 
@@ -2084,7 +2100,7 @@ msgid "Discord roles allowed to run this command."
 msgstr "允许运行此命令的 Discord 身份组。"
 
 #. servers_schema:regex;(.+).discord
-#: schemas/servers_schema.yaml:581
+#: schemas/servers_schema.yaml:588
 msgid "Discord roles allowed to use this server."
 msgstr "允许使用此服务器的 Discord 身份组。"
 
@@ -2431,7 +2447,7 @@ msgid "Enable the logistics plugin for this server."
 msgstr "为此服务器启用物流插件。"
 
 #. servers_schema:regex;(.+).smart_bans
-#: schemas/servers_schema.yaml:574
+#: schemas/servers_schema.yaml:581
 msgid "Enable the smart ban system (IPv4 reuse detection)."
 msgstr "启用智能封禁系统（IPv4 复用检测）。"
 
@@ -3024,7 +3040,7 @@ msgstr "消息的显示方式，聊天中或弹窗。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_observer
 #. servers_schema:regex;(.+).autoscan_observer
-#: schemas/nodes_schema.yaml:450 schemas/servers_schema.yaml:501
+#: schemas/nodes_schema.yaml:450 schemas/servers_schema.yaml:508
 msgid ""
 "How the missions folder is watched. auto uses polling when the folder is a network share (UNC, "
 "mapped drive or a junction into one) and file notifications otherwise."
@@ -3091,7 +3107,7 @@ msgid "Identity layer of the admin web UI; optional."
 msgstr "管理 Web UI 的身份层；可选。"
 
 #. servers_schema:regex;(.+).chat_log
-#: schemas/servers_schema.yaml:674
+#: schemas/servers_schema.yaml:681
 msgid "In-game chat log written to disk for abuse checks."
 msgstr "写入磁盘以供滥用检查的游戏内聊天日志。"
 
@@ -3196,6 +3212,14 @@ msgstr ""
 msgid "Keep the mission end embed permanently posted."
 msgstr "永久保留任务结束嵌入的发布。"
 
+#. servers_schema:regex;(.+).hidden
+#: schemas/servers_schema.yaml:343
+msgid ""
+"Keep this server out of every public listing — the public site (fleet, leaderboard, players, "
+"radar, replays), the REST /servers list and the DCS / SRS update announcements. The console and "
+"the Discord commands still manage it."
+msgstr ""
+
 #. slotblocking_schema:schema;element_schema.balancing
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:168
 msgid "Keeps the number of blue and red players balanced."
@@ -3265,12 +3289,12 @@ msgid "Leaf name of an uploaded palette sheet in the site's asset folder; served
 msgstr "站点资源文件夹中已上传配色样式表的文件名；按原样提供。"
 
 #. servers_schema:regex;(.+).slot_spamming.check_time
-#: schemas/servers_schema.yaml:480
+#: schemas/servers_schema.yaml:487
 msgid "Length of the observation window in seconds."
 msgstr "观察窗口的长度，单位为秒。"
 
 #. servers_schema:regex;(.+).coalitions.allow_players_pool
-#: schemas/servers_schema.yaml:707
+#: schemas/servers_schema.yaml:714
 msgid "Let players switch between unlocked coalitions."
 msgstr "允许玩家在已解锁的阵营之间切换。"
 
@@ -3312,7 +3336,7 @@ msgid "Lifetime of DCS popup messages in seconds."
 msgstr "DCS 弹窗消息的存活时间，单位为秒。"
 
 #. servers_schema:regex;(.+).slot_spamming
-#: schemas/servers_schema.yaml:465
+#: schemas/servers_schema.yaml:472
 msgid "Limit how often a player may change slots."
 msgstr "限制玩家更换席位的频率。"
 
@@ -3586,7 +3610,7 @@ msgid "Maximum number of times this choice can be picked."
 msgstr "此选择可被选取的最大次数。"
 
 #. servers_schema:regex;(.+).chat_log.size
-#: schemas/servers_schema.yaml:688
+#: schemas/servers_schema.yaml:695
 msgid "Maximum size of a chat log file in bytes."
 msgstr "聊天日志文件的最大大小，单位为字节。"
 
@@ -3652,12 +3676,12 @@ msgid "Message shown to banned players ({}) is replaced by the reason."
 msgstr "向被封禁玩家显示的消息（{} 会被原因替换）。"
 
 #. servers_schema:regex;(.+).afk.message
-#: schemas/servers_schema.yaml:395
+#: schemas/servers_schema.yaml:402
 msgid "Message shown to players kicked for being AFK."
 msgstr "向因 AFK 被踢出的玩家显示的消息。"
 
 #. servers_schema:regex;(.+).slot_spamming.message
-#: schemas/servers_schema.yaml:475
+#: schemas/servers_schema.yaml:482
 msgid "Message shown to players kicked for slot spamming."
 msgstr "向因刷席位被踢出的玩家显示的消息。"
 
@@ -3787,7 +3811,7 @@ msgstr "连接池中保持的最小数据库连接数。"
 #. firewall_schema:schema;element_schema.ddos_detection.min_excess_conns
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_excess_conns
 #: services/firewall/schemas/firewall_schema.yaml:132
-#: services/firewall/schemas/firewall_schema.yaml:194
+#: services/firewall/schemas/firewall_schema.yaml:197
 msgid "Minimum excess TCP connections before an attack is considered."
 msgstr "视为攻击所需的最小超额 TCP 连接数。"
 
@@ -3811,18 +3835,6 @@ msgstr "最小阵风速度（米/秒）。"
 msgid "Minimum inbound MB/s before a node attack is considered."
 msgstr "视为节点攻击所需的最小入站 MB/s。"
 
-#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_abs_bytes_per_sec
-#: services/firewall/schemas/firewall_schema.yaml:212
-msgid "Minimum inbound byte rate before a byte-rate attack is considered."
-msgstr "视为字节速率攻击所需的最小入站字节速率。"
-
-#. firewall_schema:schema;element_schema.ddos_detection.min_abs_bytes_per_sec
-#: services/firewall/schemas/firewall_schema.yaml:144
-msgid ""
-"Minimum inbound byte rate on a port before a byte-rate attack is considered. The default differs "
-"per port kind."
-msgstr "端口的入站字节速率下限，低于此值不考虑字节速率攻击。默认值因端口类型而异。"
-
 #. main_schema:logging.loglevel
 #: schemas/main_schema.yaml:130
 msgid "Minimum log level written by the bot."
@@ -3841,7 +3853,7 @@ msgstr "投票前任务的最短运行分钟数。"
 #. firewall_schema:schema;element_schema.ddos_detection.min_non_player_ips
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_non_player_ips
 #: services/firewall/schemas/firewall_schema.yaml:138
-#: services/firewall/schemas/firewall_schema.yaml:200
+#: services/firewall/schemas/firewall_schema.yaml:203
 msgid "Minimum non-player UDP source IPs before an attack is considered."
 msgstr "视为攻击所需的最小非玩家 UDP 源 IP 数。"
 
@@ -3904,7 +3916,7 @@ msgid "Minutes RAM must stay high before warning."
 msgstr "警告前 RAM 必须持续过高的分钟数。"
 
 #. servers_schema:regex;(.+).coalitions.lock_time
-#: schemas/servers_schema.yaml:702
+#: schemas/servers_schema.yaml:709
 msgid "Minutes a coalition stays locked after joining."
 msgstr "加入后阵营保持锁定的分钟数。"
 
@@ -3912,6 +3924,14 @@ msgstr "加入后阵营保持锁定的分钟数。"
 #: plugins/charity/schemas/charity_schema.yaml:42
 msgid "Minutes between checks for new donations."
 msgstr "检查新捐款之间的分钟数。"
+
+#. tacview_schema:schema;element_schema.index.checkpoint_minutes
+#: services/tacview/schemas/tacview_schema.yaml:35
+msgid ""
+"Minutes between two replay checkpoints of one recording. The index stores the mission's object "
+"state at each boundary, so a download of a single flight resumes the parse there instead of at "
+"the file's first frame. 0 stores none."
+msgstr "一条录像两个回放检查点之间的分钟数。索引在每个边界保存任务的对象状态，因此下载单个飞行时从该处继续解析，而不是从文件的第一帧开始。0 表示不保存。"
 
 #. tacview_schema:schema;element_schema.index.minutes
 #: services/tacview/schemas/tacview_schema.yaml:28
@@ -4216,7 +4236,7 @@ msgstr "要设置的新任务密码，通常配合 cron 使用。"
 
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).recovery_ticks
 #. firewall_schema:schema;element_schema.ddos_detection.recovery_ticks
-#: services/firewall/schemas/firewall_schema.yaml:69 services/firewall/schemas/firewall_schema.yaml:188
+#: services/firewall/schemas/firewall_schema.yaml:69 services/firewall/schemas/firewall_schema.yaml:191
 msgid "Normal ticks in a row needed to confirm DDoS end."
 msgstr "确认 DDoS 结束所需的连续正常 tick 数。"
 
@@ -4253,7 +4273,7 @@ msgid "Number of CPU threads each Supertonic synthesizer may use."
 msgstr "每个 Supertonic 合成器可使用的 CPU 线程数。"
 
 #. servers_schema:regex;(.+).chat_log.count
-#: schemas/servers_schema.yaml:683
+#: schemas/servers_schema.yaml:690
 msgid "Number of chat log files kept on disk."
 msgstr "磁盘上保留的聊天日志文件数量。"
 
@@ -4436,7 +4456,7 @@ msgid "Only grant credit points once the pilot is back at base."
 msgstr "仅在飞行员返回基地后才授予积分。"
 
 #. servers_schema:regex;(.+).afk.threshold
-#: schemas/servers_schema.yaml:374
+#: schemas/servers_schema.yaml:381
 msgid "Only kick AFK players above this server fill percentage."
 msgstr "仅在服务器填充率高于此百分比时踢出 AFK 玩家。"
 
@@ -4821,7 +4841,7 @@ msgid "Per-instance CPU affinity overrides."
 msgstr "按实例的 CPU 亲和性覆盖设置。"
 
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides
-#: services/firewall/schemas/firewall_schema.yaml:151
+#: services/firewall/schemas/firewall_schema.yaml:154
 msgid ""
 "Per-port overrides of the port thresholds, keyed by port number. Each key overrides the global "
 "setting and the per-kind default."
@@ -4875,7 +4895,7 @@ msgid "Pick a random message from the list on every repeat."
 msgstr "每次重复时从列表中随机选择一条消息。"
 
 #. servers_schema:regex;(.+).ping_admin_on_crash
-#: schemas/servers_schema.yaml:490
+#: schemas/servers_schema.yaml:497
 msgid "Ping the DCS Admin role when the server crashes."
 msgstr "服务器崩溃时提及 DCS Admin 角色。"
 
@@ -4915,7 +4935,7 @@ msgid "Playback volume between 0.0 and 1.0."
 msgstr "0.0 到 1.0 之间的播放音量。"
 
 #. servers_schema:regex;(.+).afk.exemptions.ucid.[0]
-#: schemas/servers_schema.yaml:418
+#: schemas/servers_schema.yaml:425
 msgid "Player UCID exempt from AFK kicks."
 msgstr "免受 AFK 踢出处罚的玩家 UCID。"
 
@@ -5422,7 +5442,7 @@ msgid "Require a landing event to auto-complete a task."
 msgstr "要求有降落事件才能自动完成任务。"
 
 #. servers_schema:regex;(.+).accept_rules_on_join
-#: schemas/servers_schema.yaml:569
+#: schemas/servers_schema.yaml:576
 msgid "Require acknowledgement of the rules on join."
 msgstr "要求玩家加入时确认规则。"
 
@@ -5432,7 +5452,7 @@ msgid "Require both credits and playtime instead of either."
 msgstr "要求同时满足积分和游戏时长，而非二者之一。"
 
 #. servers_schema:regex;(.+).force_voice
-#: schemas/servers_schema.yaml:556
+#: schemas/servers_schema.yaml:563
 msgid "Require players to join a Discord voice channel."
 msgstr "要求玩家加入 Discord 语音频道。"
 
@@ -5485,7 +5505,7 @@ msgid "Retries to connect to the database on startup."
 msgstr "启动时连接数据库的重试次数。"
 
 #. servers_schema:regex;(.+).mission_rewrite
-#: schemas/servers_schema.yaml:348
+#: schemas/servers_schema.yaml:355
 msgid "Rewrite the mission file before loading it."
 msgstr "加载前重写任务文件。"
 
@@ -5515,7 +5535,7 @@ msgid "Role given while a member is online on a server."
 msgstr "成员在服务器上在线期间授予的角色。"
 
 #. servers_schema:regex;(.+).autorole
-#: schemas/servers_schema.yaml:541
+#: schemas/servers_schema.yaml:548
 msgid "Role granted to players online on this server."
 msgstr "授予本服务器在线玩家的角色。"
 
@@ -5631,7 +5651,7 @@ msgid "Rule that decides whether a voting passes."
 msgstr "决定投票是否通过的规则。"
 
 #. servers_schema:regex;(.+).rules
-#: schemas/servers_schema.yaml:562
+#: schemas/servers_schema.yaml:569
 msgid "Rules text displayed to new players (needs MissionStats)."
 msgstr "向新玩家显示的规则文本（需要 MissionStats）。"
 
@@ -5701,7 +5721,7 @@ msgid "Scale credit rewards by the TrueSkill rating difference."
 msgstr "按 TrueSkill 评分差值缩放信用点奖励。"
 
 #. servers_schema:regex;(.+).autoscan
-#: schemas/servers_schema.yaml:495
+#: schemas/servers_schema.yaml:502
 msgid "Scan for new missions and auto-add them to the list."
 msgstr "扫描新任务并自动将其添加到列表。"
 
@@ -5711,7 +5731,7 @@ msgid "Scheduled actions and the cron times they run at."
 msgstr "计划操作及其运行的 cron 时间。"
 
 #. servers_schema:regex;(.+).smooth_pause
-#: schemas/servers_schema.yaml:546
+#: schemas/servers_schema.yaml:553
 msgid "Seconds a PAUSE-on-start server runs before pausing again."
 msgstr "启动即暂停的服务器再次暂停前运行的秒数。"
 
@@ -5727,7 +5747,7 @@ msgstr "未启用 intent 时成员解析的缓存秒数。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_stable_timeout
 #. servers_schema:regex;(.+).autoscan_stable_timeout
-#: schemas/nodes_schema.yaml:462 schemas/servers_schema.yaml:513
+#: schemas/nodes_schema.yaml:462 schemas/servers_schema.yaml:520
 msgid "Seconds a new mission file may keep growing before autoscan gives up on it."
 msgstr "新任务文件在自动扫描放弃等待之前允许继续增长的秒数。"
 
@@ -5783,7 +5803,7 @@ msgid "Seconds after death before a player is kicked."
 msgstr "玩家阵亡后到被踢出之间的秒数。"
 
 #. servers_schema:regex;(.+).afk.afk_time
-#: schemas/servers_schema.yaml:363
+#: schemas/servers_schema.yaml:370
 msgid "Seconds before a player counts as AFK (-1 disables)."
 msgstr "玩家被视为 AFK 前的秒数（-1 表示禁用）。"
 
@@ -5829,7 +5849,7 @@ msgstr "主节点与代理节点心跳间隔的秒数。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_poll_interval
 #. servers_schema:regex;(.+).autoscan_poll_interval
-#: schemas/nodes_schema.yaml:456 schemas/servers_schema.yaml:507
+#: schemas/nodes_schema.yaml:456 schemas/servers_schema.yaml:514
 msgid "Seconds between polls of the missions folder (polling observer only)."
 msgstr "轮询任务文件夹的间隔秒数（仅轮询观察器）。"
 
@@ -5911,7 +5931,7 @@ msgid "Seconds the voting stays open for players."
 msgstr "投票对玩家保持开放的秒数。"
 
 #. servers_schema:regex;(.+).lock_on_load
-#: schemas/servers_schema.yaml:551
+#: schemas/servers_schema.yaml:558
 msgid "Seconds to lock a server after a mission restart."
 msgstr "任务重启后锁定服务器的秒数。"
 
@@ -6014,7 +6034,7 @@ msgid "Server(s) this command is restricted to."
 msgstr "此命令限定用于的服务器。"
 
 #. servers_schema:regex;(.+).channels.audit
-#: schemas/servers_schema.yaml:645
+#: schemas/servers_schema.yaml:652
 msgid "Server-specific channel for audit events."
 msgstr "用于审计事件的服务器专属频道。"
 
@@ -6109,7 +6129,7 @@ msgid "Short label shown in the board legend."
 msgstr "榜单图例中显示的简短标签。"
 
 #. servers_schema:regex;(.+).show_atis
-#: schemas/servers_schema.yaml:343
+#: schemas/servers_schema.yaml:350
 msgid "Show ATIS information in the join popup."
 msgstr "在加入弹窗中显示 ATIS 信息。"
 
@@ -6248,7 +6268,7 @@ msgid "Single-character prefix used for legacy chat commands."
 msgstr "用于旧版聊天命令的单字符前缀。"
 
 #. servers_schema:regex;(.+).no_coalition_chat
-#: schemas/servers_schema.yaml:722
+#: schemas/servers_schema.yaml:729
 msgid "Skip replicating red and blue chats to Discord."
 msgstr "跳过将红蓝阵营聊天转发到 Discord。"
 
@@ -6595,7 +6615,7 @@ msgid "The words a visitor reads."
 msgstr ""
 
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+)
-#: services/firewall/schemas/firewall_schema.yaml:162
+#: services/firewall/schemas/firewall_schema.yaml:165
 msgid "Threshold overrides for one port."
 msgstr "单个端口的阈值覆盖。"
 
@@ -6700,12 +6720,12 @@ msgid "UCIDs allowed to use this menu entry."
 msgstr "允许使用此菜单项的 UCID。"
 
 #. servers_schema:regex;(.+).afk.exemptions
-#: schemas/servers_schema.yaml:400
+#: schemas/servers_schema.yaml:407
 msgid "UCIDs and Discord roles exempt from AFK kicks."
 msgstr "免受 AFK 踢出处罚的 UCID 和 Discord 角色。"
 
 #. servers_schema:regex;(.+).afk.exemptions.ucid
-#: schemas/servers_schema.yaml:410
+#: schemas/servers_schema.yaml:417
 msgid "UCIDs exempt from AFK kicks."
 msgstr "免受 AFK 踢出处罚的 UCID。"
 
@@ -7021,7 +7041,7 @@ msgid "Voice SkyEye uses for spoken messages."
 msgstr "SkyEye 用于语音消息的声音。"
 
 #. servers_schema:regex;(.+).channels.voice
-#: schemas/servers_schema.yaml:639
+#: schemas/servers_schema.yaml:646
 msgid "Voice channel players must join when force_voice is on."
 msgstr "当 force_voice 开启时玩家必须加入的语音频道。"
 
@@ -7460,7 +7480,7 @@ msgstr "自定义 Discord 命令，以命令名称为键。"
 
 #. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).threshold_sigma
 #. firewall_schema:schema;element_schema.ddos_detection.threshold_sigma
-#: services/firewall/schemas/firewall_schema.yaml:45 services/firewall/schemas/firewall_schema.yaml:176
+#: services/firewall/schemas/firewall_schema.yaml:45 services/firewall/schemas/firewall_schema.yaml:179
 msgid "Z-score above which traffic counts as anomalous."
 msgstr "高于该 Z 分数的流量即视为异常。"
 
@@ -7499,6 +7519,15 @@ msgstr ""
 
 #~ msgid "Local address and port Sneaker listens on."
 #~ msgstr ""
+
+#~ msgid "Minimum inbound byte rate before a byte-rate attack is considered."
+#~ msgstr "视为字节速率攻击所需的最小入站字节速率。"
+
+#~ msgid ""
+#~ "Minimum inbound byte rate on a port before a"
+#~ " byte-rate attack is considered. The default "
+#~ "differs per port kind."
+#~ msgstr "端口的入站字节速率下限，低于此值不考虑字节速率攻击。默认值因端口类型而异。"
 
 #~ msgid "Name of the Sneaker extension in status embeds."
 #~ msgstr "状态嵌入消息中 SRS 扩展的名称。"

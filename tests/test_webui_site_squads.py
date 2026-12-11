@@ -742,7 +742,7 @@ async def test_one_squadrons_masthead_obeys_the_same_mark_rule(bus, config_dir):
 
 @pytest.mark.asyncio
 async def test_the_list_render_opens_one_pool_connection_and_answers_the_same_page(bus, config_dir):
-    """The probe rides the read's own connection: one round trip per render, same HTML."""
+    """The probe rides the read's own connection: one round trip per window, same HTML."""
     first = StubPool()
     bus.apool = first
     app, _ = build(config_dir, site_config(root={"layout": {"squadrons": "list"}}))
@@ -754,7 +754,10 @@ async def test_the_list_render_opens_one_pool_connection_and_answers_the_same_pa
     bus.apool = second
     async with asgi_client(app) as http:
         again = await http.get(site_pages.SQUADRON_PATH)
-    assert second.connections == 1
+    # THE ANSWER IS CACHED for OVERVIEW_TTLS' window of the read, so a second view inside that
+    # window costs no round trip at all: the build is what this pin counts, and the page it answers
+    # is the page the build answered.
+    assert second.connections == 0, "the window did not spare the second view a round trip"
     assert again.text == page.text, "the pool round trips changed the page's HTML"
     assert _rank_row(page.text) == ["303rd Fighter Wing", "Night Owls"]
     assert "500" in page.text and "100" in page.text

@@ -23,6 +23,7 @@ from typing import Any, Mapping, Sequence
 
 import pytest
 
+from core.plugin import declared_version
 from core.tacview import scan
 from services.tacview import service as tacview_service
 from services.tacview.service import (
@@ -642,6 +643,7 @@ def test_the_first_tick_says_the_scheduler_runs(caplog):
     service._next_due = {}
     service.locals = {"DEFAULT": {"index": {"minutes": 5}}}
     service.node = types.SimpleNamespace(name="N1", locals={}, instances={})
+    service.apool = FakePool(FakeConnection())     # the migration gate's read
     service.log = logging.getLogger("tacview.probe")
 
     with caplog.at_level(logging.INFO, logger="tacview.probe"):
@@ -664,6 +666,7 @@ def test_a_run_that_never_finishes_is_abandoned_with_a_line(monkeypatch, caplog)
     service.node = types.SimpleNamespace(
         name="N1", locals={}, instances={"S1": types.SimpleNamespace(
             locals={"extensions": {"Tacview": {"tacviewExportPath": "/tmp"}}})})
+    service.apool = FakePool(FakeConnection())     # the migration gate's read
     service.log = logging.getLogger("tacview.probe")
 
     async def never_finishes(root):
@@ -751,7 +754,8 @@ async def test_a_second_tick_inside_the_interval_scans_nothing(tmp_path):
     conn.calls.clear()
 
     await service.tick()
-    assert conn.calls == []
+    # the migration gate is one indexed read per tick and is not a scan
+    assert [call for call in conn.calls if not call[0].startswith("SELECT version FROM plugins")] == []
     assert set(service._next_due) == {str(root)}
     assert service._next_due[str(root)] - time.monotonic() > 4 * 60
 
@@ -865,7 +869,8 @@ async def test_a_tick_whose_pool_raises_neither_propagates_nor_ends_the_index(tm
     root = tmp_path / "Tacview"
     write_acmi(root / "one.acmi")
     conn = FakeConnection()
-    pool = FakePool(conn, fail_calls=(1,))
+    # call 1 is the migration gate's read, call 2 the table probe
+    pool = FakePool(conn, fail_calls=(2,))
     service = _service(tmp_path, {"node-1": {"one": {"index": {}}}},
                        {"one": StubInstance("one", _acmi_export(root))}, None, pool=pool)
 
@@ -886,8 +891,8 @@ async def test_one_root_failing_still_scans_the_other_root(tmp_path):
     write_acmi(one / "m1.acmi")
     write_acmi(two / "m2.acmi")
     conn = FakeConnection()
-    # the connection count of the second root's neighbour: probe (1), then the sync of ``one`` (2)
-    pool = FakePool(conn, fail_calls=(2,))
+    # the connection count: the gate (1), the probe (2), then the sync of ``one`` (3)
+    pool = FakePool(conn, fail_calls=(3,))
     service = _service(tmp_path, {"node-1": {"one": {"index": {"minutes": 5}},
                                              "two": {"index": {"minutes": 5}}}},
                        {"one": StubInstance("one", _acmi_export(one)),
@@ -910,7 +915,9 @@ async def test_a_failed_scan_makes_the_next_tick_probe_the_tables_again(tmp_path
     root = tmp_path / "Tacview"
     write_acmi(root / "one.acmi")
     conn = FakeConnection()
-    pool = FakePool(conn, fail_calls=(2,))
+    # call 1 is the gate's read, call 2 the probe, and call 3 the sync that fails and drops the
+    # cached table answer
+    pool = FakePool(conn, fail_calls=(3,))
     service = _service(tmp_path, {"node-1": {"one": {"index": {}}}},
                        {"one": StubInstance("one", _acmi_export(root))}, None, pool=pool)
 
@@ -948,6 +955,11 @@ class MissingTable(Exception):
     """What Postgres raises for a statement naming a relation that does not exist."""
 
 
+#: "the fake answers whatever the tacview plugin's own version.py declares": the row of a database
+#: whose migration has committed. Any other value is the version the row carries, ``None`` is no row.
+DECLARED = object()
+
+
 class FakeConnection:
     """Records the SQL the store sends; answers the reads it expects.
 
@@ -955,14 +967,20 @@ class FakeConnection:
     created them, ``(None, None)`` when it did not. ``players`` is the same answer for the two
     tables of the mission plugin. ``ucids`` is what the column probe answers, and
     ``resolved_rows`` is what the name resolution returns: ``(ucid, name)`` pairs.
+    ``plugin_version`` is what the ``plugins`` row of the tacview plugin holds — the gate's answer.
     """
 
     def __init__(self, known_rows=(), recording_id=7, tables=True, ucids=True,
-                 resolved_rows=(), unresolved_rows=(), players=True):
+                 resolved_rows=(), unresolved_rows=(), players=True, checkpoints=True,
+                 uncheckpointed_rows=(), plugin_version=DECLARED):
         self.known_rows = list(known_rows)
         self.recording_id = recording_id
+        self.plugin_version = declared_version("tacview") if plugin_version is DECLARED \
+            else plugin_version
         self.tables = ("tacview_recordings", "tacview_aircraft") if tables else (None, None)
         self.players = ("players", "players_hist") if players else (None, None)
+        self.checkpoints = ("tacview_checkpoints",) if checkpoints else (None,)
+        self.uncheckpointed_rows = list(uncheckpointed_rows)
         self.ucids = ucids
         self.resolved_rows = list(resolved_rows)
         self.unresolved_rows = list(unresolved_rows)
@@ -977,12 +995,18 @@ class FakeConnection:
     async def execute(self, sql, params=None):
         text = " ".join(sql.split())
         self.calls.append((text, params))
+        if text.startswith("SELECT version FROM plugins"):
+            return FakeCursor([] if self.plugin_version is None else [(self.plugin_version,)])
         if text.startswith("SELECT to_regclass('players')"):
             return FakeCursor(list(self.players))
+        if text.startswith("SELECT to_regclass('tacview_checkpoints')"):
+            return FakeCursor(list(self.checkpoints))
         if text.startswith("SELECT to_regclass"):
             return FakeCursor(list(self.tables))
         if text.startswith("SELECT 1 FROM information_schema.columns"):
             return FakeCursor([(1,)] if self.ucids else [])
+        if text.startswith("SELECT r.path FROM tacview_recordings r"):
+            return FakeCursor(self.uncheckpointed_rows)
         if text.startswith("WITH changed AS"):
             if not all(self.players):
                 # a statement naming a table that does not exist is an error in Postgres, not an
@@ -1403,9 +1427,11 @@ class StubStore:
     """
 
     def __init__(self, current: dict[str, str] | None = None,
-                 history: Sequence[tuple[str, str, datetime]] = (), ucids: bool = True):
+                 history: Sequence[tuple[str, str, datetime]] = (), ucids: bool = True,
+                 checkpoint_table: bool = True):
         self.recordings: dict[tuple[str, str, str], RecordingRow] = {}
         self.aircraft: dict[tuple[str, str, str], list[AircraftRow]] = {}
+        self.checkpoints: dict[tuple[str, str, str], list[Any]] = {}
         self.servers: dict[tuple[str, str, str], str | None] = {}
         self.writes: list[str] = []
         self.removals: list[str] = []
@@ -1413,6 +1439,10 @@ class StubStore:
         self.history: list[tuple[str, str, datetime]] = list(history)
         #: whether ``tacview_aircraft`` carries ``player_ucid`` at all
         self.ucids = ucids
+        #: whether ``tacview_checkpoints`` exists at all
+        self.checkpoint_table = checkpoint_table
+        #: every ``uncheckpointed`` call, in order: (node, root, one checkpoint interval in seconds)
+        self.uncheckpointed_calls: list[tuple[str, str, float]] = []
         #: every ``resolve`` call, in order: (moment, the distinct names of one recording)
         self.resolved: list[tuple[datetime, tuple[str, ...]]] = []
         #: every backfill write, in order: (recording id, the name → ucid map)
@@ -1440,11 +1470,13 @@ class StubStore:
                     old = (node_name, root, path)
                     self.recordings.pop(old, None)
                     self.aircraft.pop(old, None)
+                    self.checkpoints.pop(old, None)
                     self.servers.pop(old, None)
                     self._ids.pop(old, None)
                 self._ids[key] = keep_id
         self.recordings[key] = row
         self.aircraft[key] = list(row.aircraft)
+        self.checkpoints[key] = list(row.checkpoints)
         self.servers[key] = server_name
         if key not in self._ids:
             self._ids[key] = self._next_id
@@ -1462,6 +1494,7 @@ class StubStore:
             key = (node_name, root, path)
             self.recordings.pop(key, None)
             self.aircraft.pop(key, None)
+            self.checkpoints.pop(key, None)
             self.servers.pop(key, None)
             self._ids.pop(key, None)
             self.removals.append(path)
@@ -1512,6 +1545,21 @@ class StubStore:
             for aircraft in self.aircraft.get(key, ()):
                 if aircraft.player_ucid is None and aircraft.pilot in ucids:
                     aircraft.player_ucid = ucids[aircraft.pilot]
+
+    async def uncheckpointed(self, node_name: str, root: str,
+                             minimum_seconds: float) -> list[str]:
+        """The stored paths of this root with no checkpoint, long enough to carry one.
+
+        No table answers nothing, and a recording shorter than one interval can never reach a
+        boundary, so neither is offered for a re-read (the real store's statement).
+        """
+        self.uncheckpointed_calls.append((node_name, root, minimum_seconds))
+        if not self.checkpoint_table:
+            return []
+        return sorted(path for (node, source, path), row in self.recordings.items()
+                      if node == node_name and source == root
+                      and row.duration >= minimum_seconds
+                      and not self.checkpoints.get((node, source, path)))
 
     def row(self, root, path: str, node: str = "node-1") -> Any:
         return self.recordings.get((node, str(root), path))
@@ -1608,7 +1656,7 @@ def _service(config_dir, service_locals: dict, instances: dict, conn,
 # 8. The migration creates our tables and nothing else
 
 MIGRATION_DIR = Path(__file__).resolve().parents[1] / "plugins" / "tacview" / "db"
-OUR_TABLES = {"tacview_recordings", "tacview_aircraft"}
+OUR_TABLES = {"tacview_recordings", "tacview_aircraft", "tacview_checkpoints"}
 
 #: The identifiers after a keyword that is followed by a table name. ``ON`` covers index targets,
 #: and the keywords a statement can carry in that position are dropped again below.
@@ -1804,3 +1852,322 @@ def test_the_store_double_covers_the_whole_product_protocol():
     missing = sorted(name for name in dir(Store)
                      if not name.startswith("_") and not hasattr(StubStore, name))
     assert not missing, f"StubStore is missing {missing} — the product's Store grew"
+
+
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# Checkpoint backfill: a library indexed before the feature existed
+
+
+#: A recording that ends at 30 s, well inside the first one-minute checkpoint interval.
+SHORT_BODY = """\
+#0
+1,Type=Air+FixedWing,Name=FA-18C_hornet,Pilot=Pilot01,Group=Red
+#30
+1,T=1|2|3|4|5|6
+"""
+
+
+class CheckpointReader:
+    """A reader that stores the pass's checkpoints the way the real read does, and counts reads."""
+
+    def __init__(self, minutes: int = 1):
+        self.minutes = minutes
+        self.paths: list[str] = []
+
+    def __call__(self, info, root):
+        self.paths.append(info.path)
+        return read_recording(info, root, checkpoint_minutes=self.minutes)
+
+
+def _pre_feature_corpus(root: Path, count: int = 3) -> StubStore:
+    """``count`` unchanged recordings already indexed, carrying no checkpoint (the layout of a
+    library indexed before the feature existed)."""
+    root.mkdir(parents=True, exist_ok=True)
+    for index in range(count):
+        write_acmi(root / f"{index}.acmi")
+    store = StubStore()
+    result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S"))
+    assert (result.written, result.checkpoints) == (count, 0)
+    assert [store.checkpoints[("n1", str(root), f"{index}.acmi")]
+            for index in range(count)] == [[] for _ in range(count)]
+    return store
+
+
+def test_a_recording_without_a_checkpoint_is_read_exactly_once_then_skipped(tmp_path):
+    """The whole pre-feature corpus gains its checkpoint set from ONE re-read per recording: the
+    read stores the checkpoints, so the very next pass finds them complete and skips the file.
+
+    The CONTROL is that the rows do not change identity: same ids, same paths, nothing removed.
+    """
+    root = tmp_path / "exports"
+    store = _pre_feature_corpus(root)
+    ids = dict(store._ids)
+
+    backfill = CheckpointReader()
+    first = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
+                             checkpoint_minutes=1, read=backfill))
+    assert sorted(backfill.paths) == ["0.acmi", "1.acmi", "2.acmi"], "each file read once"
+    assert (first.written, first.checkpoints) == (3, 3)
+    assert [len(store.checkpoints[("n1", str(root), f"{index}.acmi")])
+            for index in range(3)] == [2, 2, 2], "the read stored their checkpoints"
+
+    again = CheckpointReader()
+    second = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
+                              checkpoint_minutes=1, read=again))
+    assert again.paths == [], "the second pass reads nothing"
+    assert (second.written, second.checkpoints, second.removed) == (0, 0, 0)
+    assert store._ids == ids, "the rows did not change identity"
+    assert store.paths(node="n1") == [(str(root), "0.acmi"), (str(root), "1.acmi"),
+                                      (str(root), "2.acmi")]
+
+
+def test_a_recording_that_already_carries_checkpoints_is_never_read_again(tmp_path):
+    """Only a recording WITH no checkpoint is a backfill candidate."""
+    root = tmp_path / "exports"
+    root.mkdir()
+    write_acmi(root / "one.acmi")
+    store = StubStore()
+
+    fresh = CheckpointReader()
+    first = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
+                             checkpoint_minutes=1, read=fresh))
+    assert (first.written, first.checkpoints) == (1, 1)
+    assert store.checkpoints[("n1", str(root), "one.acmi")] != []
+
+    reader = CheckpointReader()
+    second = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
+                              checkpoint_minutes=1, read=reader))
+    assert reader.paths == [], "a recording that carries checkpoints is not a candidate"
+    assert (second.written, second.checkpoints) == (0, 0)
+
+
+def test_a_missing_checkpoint_table_reads_nothing_a_second_time(tmp_path):
+    """An install that never migrated has no place to store a checkpoint: the pass reads nothing
+    for a backfill it cannot complete, and writes nothing."""
+    root = tmp_path / "exports"
+    store = _pre_feature_corpus(root)
+    store.checkpoint_table = False
+    writes = list(store.writes)
+
+    reader = CheckpointReader()
+    result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
+                              checkpoint_minutes=1, read=reader))
+    assert store.uncheckpointed_calls, "the pass asked, and the missing table answered nothing"
+    assert reader.paths == []
+    assert (result.written, result.checkpoints, result.removed) == (0, 0, 0)
+    assert store.writes == writes
+
+
+def test_checkpoint_minutes_zero_backfills_nothing(tmp_path):
+    """An instance that records no checkpoint must not pay a pass over its library for no row: the
+    store is never even asked which recordings carry none."""
+    root = tmp_path / "exports"
+    store = _pre_feature_corpus(root)
+
+    reader = CheckpointReader()
+    result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
+                              checkpoint_minutes=0, read=reader))
+    assert store.uncheckpointed_calls == [], "the feature off asks nothing"
+    assert reader.paths == []
+    assert (result.written, result.checkpoints) == (0, 0)
+
+
+def test_a_recording_shorter_than_one_interval_is_not_a_backfill_candidate(tmp_path):
+    """A recording that ends before the first boundary can carry no checkpoint however often it is
+    read: re-reading it would be a read per pass for ever."""
+    root = tmp_path / "exports"
+    root.mkdir()
+    write_acmi(root / "short.acmi", body=SHORT_BODY)
+    store = StubStore()
+    assert asyncio.run(sync(store, str(root), node_name="n1", server_name="S")).written == 1
+    assert store.row(root, "short.acmi", node="n1").duration == 30
+
+    reader = CheckpointReader(minutes=1)
+    result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
+                              checkpoint_minutes=1, read=reader))
+    assert reader.paths == [], "30 s of frames never reaches a 60 s boundary"
+    assert (result.written, result.checkpoints) == (0, 0)
+
+
+def test_a_backfill_pass_sliced_by_its_budget_reads_each_file_exactly_once(tmp_path, monkeypatch):
+    """The backfill is sliced like any other pass: each tick reads one more file, and no file of the
+    corpus is read twice."""
+    root = tmp_path / "exports"
+    store = _pre_feature_corpus(root, count=6)
+    monkeypatch.setattr(tacview_service, "time", _SpentClock())
+
+    reader = CheckpointReader()
+    result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
+                              checkpoint_minutes=1, read=reader, budget=1e-6))
+    assert (result.written, result.pending) == (1, 5)
+
+    passes = 1
+    covered = result.written
+    while result.truncated and passes < 10:
+        result = asyncio.run(sync(store, str(root), node_name="n1", server_name="S",
+                                  checkpoint_minutes=1, read=reader, budget=1e-6))
+        covered += result.written
+        passes += 1
+
+    assert (covered, passes, result.pending) == (6, 6, 0)
+    assert sorted(reader.paths) == [f"{index}.acmi" for index in range(6)], \
+        "each file of the corpus was read exactly once across the slices"
+
+
+@pytest.mark.asyncio
+async def test_the_store_asks_only_for_recordings_long_enough_to_carry_a_checkpoint():
+    """The backfill read itself: the statement names this root, one checkpoint interval, and only the
+    recordings whose checkpoint set is empty; a database without the table answers nothing after ONE
+    probe instead of raising."""
+    from services.tacview.service import IndexStore
+
+    conn = FakeConnection(uncheckpointed_rows=[("old.acmi",), ("older.zip.acmi",)])
+    assert await IndexStore(conn).uncheckpointed("node-1", "/exports", 300.0) == \
+        ["old.acmi", "older.zip.acmi"]
+    statement, params = conn.calls[-1]
+    assert statement.startswith("SELECT r.path FROM tacview_recordings r")
+    assert "NOT EXISTS (SELECT 1 FROM tacview_checkpoints" in statement
+    assert "r.node_name = %s AND r.root = %s" in statement
+    assert "r.duration >= %s" in statement
+    assert params == ("node-1", "/exports", 300.0)
+
+    missing = FakeConnection(checkpoints=False)
+    assert await IndexStore(missing).uncheckpointed("node-1", "/exports", 300.0) == []
+    assert len(missing.calls) == 1, "one probe, and the statement is never sent"
+
+
+def test_a_pass_that_stored_checkpoints_says_so_in_one_line(config_dir, caplog):
+    """ONE INFO line per pass carrying the count — never one line per recording."""
+    service = _service(config_dir, {}, {}, FakeConnection())
+    service._first_seen.add("/exports")
+    caplog.set_level(logging.INFO, logger="services.tacview.service")
+
+    service._report(Root(path="/exports", server_name=None, minutes=5, checkpoint_minutes=5),
+                    SyncResult(scanned=6, written=3, checkpoints=3))
+
+    assert [record.getMessage() for record in caplog.records] == [
+        "Tacview index for /exports: 3 written, 0 removed, 0 failed.",
+        "Tacview index: checkpoints stored for 3 recording(s) under /exports.",
+    ]
+
+
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# 9. The migration gate: nothing is scanned before the plugin that owns the tables has migrated
+#
+# The service reads tables the Tacview plugin creates, and the plugin writes its ``plugins`` row
+# LAST, after the whole update file: an equal row is a complete schema. A service that scans before
+# that runs its pass against a half-migrated database and takes the lock the migration is waiting
+# for. The gate lives in ``Service.plugin_ready`` and the tick asks it on every pass.
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def test_the_declared_version_is_the_plugins_own_file():
+    """The gate answers from ``plugins/<name>/version.py`` — the file, not the imported module."""
+    assigned = [line for line in (REPO / "plugins" / "tacview" / "version.py")
+                .read_text(encoding="utf-8").splitlines() if line.strip().startswith("__version__")]
+    assert len(assigned) == 1, "a plugin's version.py carries exactly one __version__"
+    expected = assigned[0].split("=", 1)[1].strip().strip("'\"")
+    assert declared_version("tacview") == expected
+    assert re.fullmatch(r"\d+\.\d+", expected), f"not a plugin version: {expected}"
+
+
+def test_an_unknown_plugin_declares_no_version():
+    assert declared_version("no-such-plugin-in-this-repo") is None
+
+
+def test_the_declared_version_is_read_once_per_name(monkeypatch):
+    """One regex per name: the file is not read again once it has answered."""
+    assert declared_version("tacview")
+
+    def read_again(self, *args, **kwargs):
+        raise AssertionError("version.py was read again instead of answering from the cache")
+
+    monkeypatch.setattr(Path, "read_text", read_again)
+    assert declared_version("tacview")
+
+
+@pytest.mark.asyncio
+async def test_the_gate_is_open_only_when_the_row_matches_the_declared_version(config_dir):
+    """Equal = migrated. No row, or any other version, = not yet."""
+    assert await _service(config_dir, {}, {}, FakeConnection()).plugin_ready() is True
+    # "0.0" is a database that never migrated; the gate names no version of its own
+    assert await _service(config_dir, {}, {},
+                          FakeConnection(plugin_version="0.0")).plugin_ready() is False
+    assert await _service(config_dir, {}, {},
+                          FakeConnection(plugin_version=None)).plugin_ready() is False
+
+
+@pytest.mark.asyncio
+async def test_a_service_with_no_plugin_bound_has_nothing_to_wait_for(config_dir, monkeypatch):
+    """The control: without a binding the gate is open even for a database with no row at all."""
+    from core.services.registry import ServiceRegistry
+
+    monkeypatch.delitem(ServiceRegistry._plugins, TacviewService)
+    service = _service(config_dir, {}, {}, FakeConnection(plugin_version=None))
+    assert await service.plugin_ready() is True
+
+
+@pytest.mark.asyncio
+async def test_a_tick_while_the_plugin_migrates_scans_nothing_and_says_so_once(tmp_path, caplog):
+    """The row is not there yet: no pass, no deadline, and ONE DEBUG line naming both versions —
+    so an index that is only waiting never looks like an index that is broken."""
+    root = tmp_path / "Tacview"
+    write_acmi(root / "one.acmi")
+    conn = FakeConnection(plugin_version=None)
+    service = _service(tmp_path, {"node-1": {"one": {"index": {"minutes": 5}}}},
+                       {"one": StubInstance("one", _acmi_export(root))}, conn=conn)
+
+    with caplog.at_level(logging.DEBUG, logger=tacview_service.__name__):
+        await service.tick()
+        await service.tick()
+
+    assert [call for call in conn.calls if "INSERT INTO tacview_recordings" in call[0]] == []
+    assert [call for call in conn.calls if call[0].startswith("SELECT path, size, mtime")] == []
+    assert service._next_due == {}, "a waiting tick sets no deadline: the first pass starts at once"
+    waiting = [record for record in caplog.records
+               if "waiting for the tacview plugin" in record.getMessage()]
+    assert len(waiting) == 1, [record.getMessage() for record in waiting]
+    line = waiting[0].getMessage()
+    assert declared_version("tacview") in line and "no row" in line
+
+
+@pytest.mark.asyncio
+async def test_the_next_tick_scans_when_the_migration_has_committed(tmp_path):
+    """The gate is asked again on every tick, so a migration that commits between two of them is
+    acted on without a restart."""
+    root = tmp_path / "Tacview"
+    write_acmi(root / "one.acmi")
+    conn = FakeConnection(plugin_version=None)
+    service = _service(tmp_path, {"node-1": {"one": {"index": {"minutes": 5}}}},
+                       {"one": StubInstance("one", _acmi_export(root))}, conn=conn)
+
+    await service.tick()
+    assert [call for call in conn.calls if "INSERT INTO tacview_recordings" in call[0]] == []
+
+    conn.plugin_version = declared_version("tacview")           # the migration committed
+    await service.tick()
+
+    assert len([call for call in conn.calls if "INSERT INTO tacview_recordings" in call[0]]) == 1
+    assert service._next_due[str(root)] - time.monotonic() > 4 * 60
+    assert service._waiting_logged is False, "the wait is over, so a later one is said again"
+
+
+@pytest.mark.asyncio
+async def test_a_service_with_no_plugin_binding_still_scans_on_the_first_tick(tmp_path, monkeypatch):
+    """The control end to end: nothing bound, so the very first tick indexes — even though the
+    database carries no ``plugins`` row at all."""
+    from core.services.registry import ServiceRegistry
+
+    root = tmp_path / "Tacview"
+    write_acmi(root / "one.acmi")
+    conn = FakeConnection(plugin_version=None)
+    service = _service(tmp_path, {"node-1": {"one": {"index": {"minutes": 5}}}},
+                       {"one": StubInstance("one", _acmi_export(root))}, conn=conn)
+    monkeypatch.delitem(ServiceRegistry._plugins, TacviewService)
+
+    await service.tick()
+
+    assert len([call for call in conn.calls if "INSERT INTO tacview_recordings" in call[0]]) == 1
+    assert service._next_due[str(root)] - time.monotonic() > 4 * 60
+

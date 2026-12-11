@@ -15177,3 +15177,7 @@ msgstr ""
 
 msgid "Clear the mission"
 msgstr ""
+
+#: services/webservice/templates/site_replays_record.html:107
+msgid "This recording is too long to trim one flight out of it quickly, so only the whole file is offered here. Download it above and trim it in Tacview."
+msgstr "Esta grabación es demasiado larga para recortar un vuelo rápidamente, así que aquí solo se ofrece el archivo completo. Descárgalo arriba y recórtalo en Tacview."

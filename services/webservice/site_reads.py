@@ -3953,6 +3953,10 @@ async def trap_sheet(site: Any, pool: Any, trap_id: Any, ucid: Any) -> bytes | N
 #: the plugin table every replay read takes its recordings from.
 REPLAYS_TABLE = "tacview_recordings"
 
+#: The plugin table a recording's checkpoints live in. An install that has not run the migration has
+#: no such table, and every clip then takes its from-zero pass instead.
+CHECKPOINTS_TABLE = "tacview_checkpoints"
+
 #: The recordings ONE page of the list holds. A recording is a whole sortie's file, so a page is
 #: smaller than the pilot directory's — twenty-five rows are already a season's evenings.
 REPLAY_PAGE_SIZE = 25
@@ -4004,8 +4008,27 @@ REPLAY_SCOPE = "(r.server_name = ANY(%(servers)s::text[]) OR r.server_name IS NU
 #: One recording of this site's servers, by its own id. ``r.root`` is part of the DETAIL read only:
 #: the download route joins it to the stored relative ``path`` to name the file, while the list has no
 #: use for a server's own directory and never carries it.
-_REPLAY_SQL = f"""
-SELECT {_REPLAY_COLUMNS}, r.root
+#:
+#: The detail read also answers the two inputs of the page's clip-offer rule: ``has_checkpoint`` (this
+#: recording has one stored checkpoint, so its clip resumes instead of scanning the file from frame
+#: zero) and ``checkpoints_indexed`` (the table holds a row at all). One more column on the same row —
+#: the first is a primary-key lookup, the second an uncorrelated ``EXISTS`` PostgreSQL evaluates once.
+_REPLAY_DETAIL_SQL = f"""
+SELECT {_REPLAY_COLUMNS.strip()}, r.root,
+       EXISTS (SELECT 1 FROM {CHECKPOINTS_TABLE} c WHERE c.recording_id = r.id) AS has_checkpoint,
+       EXISTS (SELECT 1 FROM {CHECKPOINTS_TABLE}) AS checkpoints_indexed
+  FROM tacview_recordings r
+ WHERE r.id = %(recording_id)s
+   AND {REPLAY_SCOPE}
+"""
+
+#: The detail read on an install whose database has no checkpoint table (the plugin never migrated
+#: it). The two clip-offer columns answer FALSE without naming a table that does not exist, so the
+#: page keeps offering every clip it offers today.
+_REPLAY_DETAIL_NO_CHECKPOINTS_SQL = f"""
+SELECT {_REPLAY_COLUMNS.strip()}, r.root,
+       FALSE AS has_checkpoint,
+       FALSE AS checkpoints_indexed
   FROM tacview_recordings r
  WHERE r.id = %(recording_id)s
    AND {REPLAY_SCOPE}
@@ -4029,10 +4052,6 @@ SELECT a.object_id, a.pilot, a.created_offset, a.deleted_offset
    AND a.object_id = %(object_id)s
    AND {REPLAY_SCOPE}
 """
-
-#: The plugin table a recording's checkpoints live in. An install that has not run the migration has
-#: no such table, and every clip then takes its from-zero pass instead.
-CHECKPOINTS_TABLE = "tacview_checkpoints"
 
 #: One recording's nearest checkpoint at or before a window's start. The JOIN to the recording carries
 #: the site scope, so a checkpoint of another community's server answers no row at all — the same rule
@@ -4190,6 +4209,11 @@ async def replay_recording(site: Any, pool: Any, recording_id: Any) -> dict | No
     ``None`` answers a recording of another site's servers (the recorded rule), an id that names no
     row, and a database without the index — the three cases the detail page turns into its own
     not-found document.
+
+    The answer also carries the clip-offer inputs the page does not read from a recording row of its
+    own: the recording's ``has_checkpoint`` column (on the detail row) and ``checkpoints_indexed``
+    (whether the checkpoint table holds any row at all). Both are ``False`` on an install whose
+    database has no checkpoint table, so the page keeps offering every clip it offers today.
     """
     try:
         wanted = int(recording_id)
@@ -4198,12 +4222,17 @@ async def replay_recording(site: Any, pool: Any, recording_id: Any) -> dict | No
     async with pool.connection() as conn:
         if not await _table_exists(conn, REPLAYS_TABLE):
             return None
-        row = await _fetch_one(conn, _REPLAY_SQL, _params(site, recording_id=wanted))
+        checkpoints = await _table_exists(conn, CHECKPOINTS_TABLE)
+        statement = _REPLAY_DETAIL_SQL if checkpoints else _REPLAY_DETAIL_NO_CHECKPOINTS_SQL
+        row = await _fetch_one(conn, statement, _params(site, recording_id=wanted))
         if not row:
             return None
         aircraft = await _fetch_all(conn, _REPLAY_AIRCRAFT_SQL, {"recording_id": wanted})
     recording = _plain([row])[0]
-    return {"recording": recording, "aircraft": _plain(aircraft)}
+    indexed = bool(recording.pop("checkpoints_indexed", False))
+    recording["has_checkpoint"] = bool(recording.get("has_checkpoint"))
+    return {"recording": recording, "aircraft": _plain(aircraft),
+            "checkpoints_indexed": indexed}
 
 
 async def replay_aircraft(site: Any, pool: Any, recording_id: Any, object_id: Any) -> dict | None:

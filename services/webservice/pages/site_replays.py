@@ -28,6 +28,13 @@ behind by a file replaced without a re-index — answers the site's not-found do
 200 whose body never carries a byte. A clip the surface cannot start now — every slot held, or the
 waiting queue full — answers a plain-text ``503`` with ``Retry-After``, never that 404: a saturated
 surface says nothing about the recording.
+
+A CLIP IS OFFERED ONLY WHEN IT IS CHEAP. A clip trims from the recording's first frame unless a
+stored checkpoint lets it resume there, so a recording's page draws the per-flight link only when
+:func:`clip_offered` agrees: the recording carries a checkpoint, it is no longer than
+:data:`CLIP_READY_SECONDS`, or the install holds no checkpoint row at all. The whole-file download is
+always drawn. The ROUTE is not gated — a ``?flight=`` address a visitor already holds keeps
+answering exactly as it did.
 """
 from __future__ import annotations
 
@@ -50,8 +57,8 @@ from core.tacview.transfer import (DOWNLOAD_CHUNK, DOWNLOAD_MEDIA_TYPE, FLIGHT_M
 from .. import i18n, site_reads
 from ..readmodels.views import PAGE_PARAM, normalise_page
 from ..site_pages import (NAV_PATHS, identity, node, page_offered, pool,
-                          recording_download_url, recording_url, render_site_page, resolve_site,
-                          site_url)
+                          recording_download_url, recording_url, render_site_page, requester,
+                          resolve_site, site_url)
 from . import site_leaderboard
 
 __all__ = [
@@ -65,6 +72,7 @@ __all__ = [
     "TO_PARAM",
     "MINE_PARAM",
     "FLIGHT_PARAM",
+    "CLIP_READY_SECONDS",
     "FLIGHT_MARGIN",
     "DOWNLOAD_CHUNK",
     "DOWNLOAD_MEDIA_TYPE",
@@ -93,6 +101,7 @@ __all__ = [
     "live_name",
     "view",
     "record_view",
+    "clip_offered",
     "add_route",
     "detail_route",
     "download_route",
@@ -124,9 +133,15 @@ TO_PARAM = "to"
 #: the "my tacviews" switch — one GET flag, so the narrowed list is a link and a bookmark.
 MINE_PARAM = "mine"
 
-#: the download route's optional flight selector: a Tacview object id, the aircraft row the clip is
+#: The download route's optional flight selector: a Tacview object id, the aircraft row the clip is
 #: cut for. Absent, the route hands over the whole recording.
 FLIGHT_PARAM = "flight"
+
+#: A recording whose frame span is no longer than this is trimmed whole quickly enough that its
+#: per-flight clip is offered whether or not it carries a checkpoint. A clip costs a prefix scan of
+#: the file's text at the measured ~42 MB/s, so 600 s of recording is roughly 25 MB — a couple of
+#: seconds at worst, too cheap to hide.
+CLIP_READY_SECONDS = 600.0
 
 # The transfer itself — the file path guard, the node windows, the archive probe, the trim and the
 # download names — lives in ``core.tacview.transfer``: this page and the machine route call the one
@@ -401,14 +416,40 @@ def _title_html(title: str) -> Markup:
     return Markup(escaped.replace("_", "_<wbr>").replace("/", "/<wbr>"))
 
 
+def clip_offered(entry: dict, checkpoints_indexed: bool) -> bool:
+    """Whether one recording's per-flight clip is cheap enough to offer on its page.
+
+    A clip trims from the recording's first frame unless it can resume at a stored checkpoint, so it
+    is offered when the recording carries one (:data:`site_reads.replay_recording`'s
+    ``has_checkpoint``), when the recording is short enough to be scanned whole quickly
+    (:data:`CLIP_READY_SECONDS`), or when the checkpoint table holds no row at all — the feature is
+    off or nothing is indexed yet, and the page then offers every clip exactly as before. A recording
+    whose frame span was never measured (``NULL`` or ``0``) is not short: only a measured span
+    decides.
+    """
+    if entry.get("has_checkpoint"):
+        return True
+    if not checkpoints_indexed:
+        return True
+    span = entry.get("duration")
+    if span is None:
+        return False
+    try:
+        seconds = float(span)
+    except (TypeError, ValueError):
+        return False
+    return 0 < seconds <= CLIP_READY_SECONDS
+
+
 def record_view(answer: dict | None, resolved: Any) -> dict:
     """One recording's page model from the read's own answer, or the not-found state."""
     if not answer or not answer.get("recording"):
         return {"found": False, "unavailable": False, "sentence": NOT_FOUND, "aircraft": [],
-                "back_href": site_url(resolved, REPLAYS_PATH)}
+                "offer_clip": True, "back_href": site_url(resolved, REPLAYS_PATH)}
     entry = dict(answer.get("recording") or {})
     ident = entry.get("id")
     download = recording_download_url(resolved, ident)
+    offer_clip = clip_offered(entry, bool(answer.get("checkpoints_indexed")))
     aircraft = []
     for track in answer.get("aircraft") or ():
         object_id = track.get("object_id")
@@ -422,7 +463,8 @@ def record_view(answer: dict | None, resolved: Any) -> dict:
             "left": _offset_label(track.get("deleted_offset")),
             "joined_utc": _utc_label(entry.get("recording_time"), track.get("created_offset")),
             "left_utc": _utc_label(entry.get("recording_time"), track.get("deleted_offset")),
-            "download_href": f"{download}?{FLIGHT_PARAM}={object_id}" if download else "",
+            "download_href": (f"{download}?{FLIGHT_PARAM}={object_id}"
+                              if download and offer_clip else ""),
         })
     return {
         "found": True,
@@ -442,6 +484,7 @@ def record_view(answer: dict | None, resolved: Any) -> dict:
         "recorder": entry.get("data_recorder") or "",
         "aircraft": aircraft,
         "pilot_options": sorted({track["pilot"] for track in aircraft if track["pilot"]}),
+        "offer_clip": offer_clip,
         "download_href": recording_download_url(resolved, ident),
         "back_href": site_url(resolved, REPLAYS_PATH),
     }
@@ -685,7 +728,8 @@ def download_route(router: APIRouter, site: Any) -> str:
         try:
             prepared = await prepare(holder, full, flight=track, chunk=DOWNLOAD_CHUNK, seed=seed)
         except TransferBusy as exc:
-            log.warning("Replays: recording %s cannot be handed over yet (%s).", recording_id, exc)
+            log.warning("Replays: recording %s cannot be handed over yet (%s); asked by %s.",
+                        recording_id, exc, requester(request))
             return Response(status_code=503, content=BUSY,
                             media_type="text/plain; charset=utf-8",
                             headers={"Retry-After": "30"})

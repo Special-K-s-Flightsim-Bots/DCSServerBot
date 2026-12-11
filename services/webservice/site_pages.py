@@ -79,6 +79,8 @@ __all__ = [
     "remember_draft",
     "reset_drafts",
     "THEME_SHEET_PATH",
+    "ROBOTS_PATH",
+    "robots_text",
     "EMBED_PARAM",
     "EMBED_VALUE",
     "EMBED_PRIVATE_PATHS",
@@ -133,6 +135,9 @@ __all__ = [
     "sign_out_context",
     "signed_in",
     "site_url",
+    "REQUESTER_MAX",
+    "printable",
+    "requester",
     "theme_sheet_url",
     "trap_sheet_url",
 ]
@@ -277,6 +282,34 @@ ME_PATH = "/me"
 #: answers a PDF for the SIGNED-IN viewer only — the page's own identity, never a UCID from the URL.
 ME_AAR_PATH: str = f"{ME_PATH}/aar"
 
+#: The longest User-Agent this module prints. A browser sends 100-200 characters, a scanner sends a
+#: megabyte of "evidence"; the log line only needs enough of it to tell one client from another.
+REQUESTER_MAX = 120
+
+
+def printable(value: Any, limit: int = REQUESTER_MAX) -> str:
+    """*value* as ONE line of printable ASCII, at most *limit* characters.
+
+    Every character outside ``0x20..0x7e`` — a CR, an LF, a tab, a non-ASCII glyph — becomes a
+    space, runs of spaces collapse, and the result is cut to *limit*. A caller-supplied string can
+    therefore neither break the log line nor carry a control sequence into it.
+    """
+    text = "".join(char if " " <= char <= "~" else " " for char in str(value))
+    return " ".join(text.split())[:limit]
+
+
+def requester(request: Request) -> str:
+    """Who asked: the SOCKET address and the User-Agent, one safe line.
+
+    The address is ``request.client.host`` and never a forwarded header — a header is
+    caller-controlled, so it would name whatever the caller chose (see ``_client_ip`` in
+    :mod:`services.webservice.setup.app`). An unanswered client or a missing UA prints ``unknown``.
+    """
+    address = printable(getattr(getattr(request, "client", None), "host", "") or "unknown")
+    agent = printable(request.headers.get("user-agent") or "unknown").replace('"', "'")
+    return f'{address} "{agent}"'
+
+
 # ---------------------------------------------------------------- a framed document (embed)
 
 #: the query parameter that asks for a page WITHOUT the site's chrome: top bar, menu, footer and
@@ -416,6 +449,20 @@ def page_offered(page_id: str) -> bool:
 
 #: the path (inside the site) of the site's palette sheet, served as CSS.
 THEME_SHEET_PATH = "/theme.css"
+
+#: the path (inside the site) of the site's crawler policy, served as ``text/plain``. It disallows
+#: :data:`REPLAYS_PATH` — and everything below it — because one recording page draws one download
+#: link per aircraft, and a crawler that follows them all opens one clip trim per row.
+ROBOTS_PATH = "/robots.txt"
+
+
+def robots_text(site: Any) -> str:
+    """The site's crawler policy: every agent, the site's OWN replay prefix disallowed.
+
+    The prefix is built by :func:`site_url`, so a site under ``/group1`` disallows
+    ``/group1/replays`` and never the root site's address.
+    """
+    return f"User-agent: *\nDisallow: {site_url(site, REPLAYS_PATH)}\n"
 
 #: the path (inside the site) of a declared ``branding.logo``, served as an image.
 LOGO_PATH = "/logo.png"
@@ -1651,6 +1698,21 @@ def _add_avatar_route(router: APIRouter, site: Any) -> str:
     return route_path
 
 
+def _add_robots_route(router: APIRouter, site: Any) -> str:
+    """Serve the site's crawler policy at :data:`ROBOTS_PATH` — one route per served site.
+
+    Plain text, never a template: the body is :func:`robots_text`'s one line pair, so a crawler
+    reads it without a render and no locale can change it. Registered for a SERVED site only: a
+    switched-off site answers 404 at its prefix like every other unregistered address there.
+    """
+    async def robots_txt() -> Response:
+        return Response(robots_text(site), media_type="text/plain; charset=utf-8")
+
+    route_path = site_url(site, ROBOTS_PATH)
+    router.add_api_route(route_path, robots_txt, methods=["GET"], name=f"site-robots-{site.key}")
+    return route_path
+
+
 def _add_language_route(router: APIRouter, site: Any) -> str | None:
     """Serve a site's language switch at ``<site root>/language``, or register none.
 
@@ -1775,6 +1837,9 @@ def _build_router(catalog) -> tuple[APIRouter, dict[str, str]] | None:
         avatar_path = _add_avatar_route(router, site)
         capabilities[avatar_path] = permissions.PUBLIC
         if served:
+            # the crawler policy: one plain-text answer per served site, disallowing its own
+            # replay prefix so a recording's per-aircraft download links are not followed
+            capabilities[_add_robots_route(router, site)] = permissions.PUBLIC
             # the site's own language switch; the root site keeps the installation's fixed /language
             switch_path = _add_language_route(router, site)
             if switch_path is not None:

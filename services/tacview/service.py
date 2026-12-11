@@ -10,7 +10,8 @@ boundary, in the same flush as the recording's row.
 
 The service decides which instances are indexed, from its own configuration, so a stopped instance
 is scanned as well: it never needs a ``Server`` object. The tables belong to the Tacview plugin;
-this service only reads and writes them, and reports once when they are missing.
+this service only reads and writes them, and scans nothing until that plugin's own migration has
+committed (``Service.plugin_ready``).
 """
 
 from __future__ import annotations
@@ -178,6 +179,8 @@ class SyncResult:
     written: int = 0
     removed: int = 0
     failed: int = 0
+    #: Recordings this pass stored a checkpoint set for; ``0`` when the instance records none.
+    checkpoints: int = 0
     #: Recordings the pass did not get to before its budget ran out; the next pass continues.
     pending: int = 0
 
@@ -223,6 +226,9 @@ class Store(Protocol):
                          skip: Sequence[str] = ()) -> list[BackfillRow]: ...
 
     async def attach(self, recording_id: int, ucids: Mapping[str, str]) -> None: ...
+
+    async def uncheckpointed(self, node_name: str, root: str,
+                             minimum_seconds: float) -> list[str]: ...
 
 
 #: A pilot name at a moment T: ``players_hist`` keeps the OLD name with ``time = last_seen``, so the
@@ -273,6 +279,15 @@ _CHECKPOINTS_INSERT_SQL = """
 INSERT INTO tacview_checkpoints
     (recording_id, offset_seconds, marker, state, source_size, source_fingerprint)
 VALUES (%s, %s, %s, %s, %s, %s)
+"""
+
+#: The stored recordings of this root whose checkpoint set is empty although they are long enough to
+#: carry one: indexed before the checkpoint table existed, or with the feature switched off.
+_UNCHECKPOINTED_SQL = """
+SELECT r.path FROM tacview_recordings r
+ WHERE r.node_name = %s AND r.root = %s
+   AND r.duration >= %s
+   AND NOT EXISTS (SELECT 1 FROM tacview_checkpoints c WHERE c.recording_id = r.id)
 """
 
 
@@ -366,13 +381,16 @@ class IndexStore:
                                       for checkpoint in checkpoints])
 
     async def _checkpoints_present(self) -> bool:
-        """Whether the plugin's checkpoint table exists. Probed once per store, so one pass asks once."""
+        """Whether the plugin's checkpoint table exists. Probed once per store, so one pass asks once.
+
+        The service scans nothing until the Tacview plugin's migration has committed, so a pass
+        never runs against a missing table; the probe is the guard for a table dropped underneath a
+        running pass, and it is silent.
+        """
         if self._checkpoints_ready is None:
             cursor = await self._conn.execute(_CHECKPOINTS_SQL)
             row = await cursor.fetchone()
             self._checkpoints_ready = bool(row and row[0])
-            if not self._checkpoints_ready:
-                _note_missing_checkpoints()
         return self._checkpoints_ready
 
     async def _rename_onto(self, node_name: str, root: str, server_name: str | None,
@@ -465,6 +483,23 @@ class IndexStore:
                 UPDATE tacview_aircraft SET player_ucid = %s
                  WHERE recording_id = %s AND player_ucid IS NULL AND pilot = %s
             """, [(ucid, recording_id, name) for name, ucid in ucids.items()])
+
+    async def uncheckpointed(self, node_name: str, root: str,
+                             minimum_seconds: float) -> list[str]:
+        """The stored paths of this root that carry no checkpoint row, but are long enough to.
+
+        ``minimum_seconds`` is one checkpoint interval. A recording shorter than that never reaches
+        an interval boundary, so it can carry no checkpoint however often it is read: offering it
+        would re-read it on every pass for ever, and it is left out here instead.
+
+        A database without ``tacview_checkpoints`` answers nothing, exactly like a library that has
+        no checkpoint to store.
+        """
+        if not await self._checkpoints_present():
+            return []
+        cursor = await self._conn.execute(_UNCHECKPOINTED_SQL,
+                                         (node_name, root, minimum_seconds))
+        return [row[0] for row in await cursor.fetchall()]
 
 
 # --------------------------------------------------------------------------- #
@@ -778,19 +813,6 @@ def _note_missing_players() -> None:
              "Pilot names are indexed; the UCID is left empty until those tables exist.")
 
 
-#: Whether the absent checkpoint table was already reported. One line per process, not per pass.
-_checkpoints_missing_logged = False
-
-
-def _note_missing_checkpoints() -> None:
-    global _checkpoints_missing_logged
-    if _checkpoints_missing_logged:
-        return
-    _checkpoints_missing_logged = True
-    log.warning("Tacview index: tacview_checkpoints is missing (the Tacview plugin migrates it to "
-                "3.2). Recordings are indexed; no checkpoint is stored until it exists.")
-
-
 async def resolve_ucids(store: Store, row: RecordingRow) -> dict[str, str]:
     """The name→ucid map of one recording, resolved at the moment it was recorded.
 
@@ -822,6 +844,7 @@ async def backfill(store: Store, node_name: str, root: str,
 
 
 async def sync(store: Store, root: str | Path, *, node_name: str, server_name: str | None,
+               checkpoint_minutes: int = 0,
                read: Callable[[FileInfo, str | Path], RecordingRow] = read_recording,
                unreadable: dict[tuple[str, str], tuple[int, float]] | None = None,
                now: float | None = None,
@@ -833,6 +856,11 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
     ``root`` is recorded with every row, so rows of two export directories on one node stay apart.
     The pilot names of each parsed recording are resolved to UCIDs before it is written, and the
     recordings already indexed without one are re-resolved from their stored names.
+
+    ``checkpoint_minutes`` above zero also re-reads the stored recordings of this root that carry no
+    checkpoint: the read itself is what stores their checkpoint set, so each of them is read ONCE
+    and skipped from the next pass on. ``0`` re-reads none of them — an instance that records no
+    checkpoint would pay a full pass over its library for no row.
 
     ``unreadable`` remembers a file that could not be read by its ``(size, mtime)``, so a broken export
     is reported once and skipped until it changes instead of warning on every pass.
@@ -856,17 +884,25 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
     moment = time.time() if now is None else now
     present = list_directory(root)
     known = await store.known(node_name, root)
+    #: the stored recordings of this root that carry no checkpoint: read once by this pass, because
+    #: the read stores their checkpoint set and the next pass finds them complete
+    uncheckpointed: set[str] = set()
+    if checkpoint_minutes > 0:
+        uncheckpointed = set(await store.uncheckpointed(node_name, root,
+                                                        checkpoint_minutes * 60.0))
     rows: list[RecordingRow] = []
     failed = 0
     total = len(present)
     pending = 0
     reads = 0
     written = 0
+    stored = 0
     has_ucids = await store.ucids_available()
     #: the files this pass intends to parse; the rest are already indexed and are skipped below
     needs_read = [info.path for info in present
                   if known.get(info.path) != (info.size, info.mtime)
-                  or _stale_siblings(known, info)]
+                  or _stale_siblings(known, info)
+                  or info.path in uncheckpointed]
     backlog = len(needs_read)
     if has_ucids:
         # a file this pass parses again gets its UCIDs from its own contents, so the backfill skips
@@ -884,7 +920,7 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
         A pass over gigabytes of ACMI can be cancelled by the watchdog or by a shutdown; the rows
         already read must survive that, which they only do if they are committed as they go.
         """
-        nonlocal rows
+        nonlocal rows, stored
         if not rows:
             return 0
         if has_ucids:
@@ -892,6 +928,8 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
                 ucids = await resolve_ucids(store, pending_row)
                 for aircraft in pending_row.aircraft:
                     aircraft.player_ucid = ucids.get(aircraft.pilot)
+        if checkpoint_minutes > 0:
+            stored += sum(1 for pending_row in rows if pending_row.checkpoints)
         count = len(rows)
         renamed.update(await write_rows(store, node_name, root, server_name, rows, known))
         rows = []
@@ -905,7 +943,9 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
         # counting the files it walked past would report work that never happened.
         if progress and backlog >= PROGRESS_EVERY and index % PROGRESS_EVERY == 0:
             progress(index, total)
-        if known.get(info.path) == (info.size, info.mtime) and not _stale_siblings(known, info):
+        if known.get(info.path) == (info.size, info.mtime) \
+                and not _stale_siblings(known, info) \
+                and info.path not in uncheckpointed:
             continue
         if seen.get((root, info.path)) == (info.size, info.mtime):
             continue
@@ -942,7 +982,7 @@ async def sync(store: Store, root: str | Path, *, node_name: str, server_name: s
     if commit is not None:
         await commit()
     return SyncResult(scanned=len(present), written=written, removed=removed, failed=failed,
-                      pending=pending)
+                      checkpoints=stored, pending=pending)
 
 
 # --------------------------------------------------------------------------- #
@@ -1045,7 +1085,7 @@ def due(configured: Sequence[Root], next_due: Mapping[str, float], now: float) -
 # The service
 
 
-@ServiceRegistry.register(depends_on=[ServiceBus])
+@ServiceRegistry.register(plugin="tacview", depends_on=[ServiceBus])
 class TacviewService(Service):
 
     def __init__(self, node):
@@ -1065,6 +1105,8 @@ class TacviewService(Service):
         self._first_seen: set[str] = set()
         #: Whether the scheduler has ticked at all, for the one "scheduler running" line per start.
         self._ticked = False
+        #: Whether the waiting-for-the-migration line was already logged, so it appears once per wait.
+        self._waiting_logged = False
         #: set when no site offers the replays page: nothing is scanned and nothing scheduled.
         self._idle = False
 
@@ -1115,6 +1157,8 @@ class TacviewService(Service):
         if not self.locals:
             return
         try:
+            if not await self._migrated():
+                return
             configured = roots(self.locals, self.node.name, self.node.locals, self.node.instances)
             if not configured:
                 if not self._empty_logged:
@@ -1145,6 +1189,53 @@ class TacviewService(Service):
         except Exception:
             log.exception("Tacview index tick failed; the next tick runs as scheduled.")
 
+    async def _migrated(self) -> bool:
+        """The gate: nothing is scanned until the plugin that owns the tables has migrated.
+
+        Asked on every tick, not once, because the migration can commit between two of them: the
+        first pass then begins the minute it does, with no restart. One DEBUG line names both
+        versions the first time the service waits, so a waiting index never looks broken. A
+        database that cannot be read yet answers "not yet" the same way.
+        """
+        try:
+            if await self.plugin_ready():
+                self._waiting_logged = False
+                return True
+        except Exception as ex:
+            self._note_waiting(f"the database could not be read yet ({ex})")
+            return False
+        declared, installed = await self._versions()
+        self._note_waiting(f"the plugin declares {declared or 'no version'}, the database has "
+                           f"{installed or 'no row'}")
+        return False
+
+    def _note_waiting(self, state: str) -> None:
+        """Log the wait once, and stay silent on every later tick of the same wait."""
+        if self._waiting_logged:
+            return
+        self._waiting_logged = True
+        plugin = ServiceRegistry._plugins.get(self.__class__)
+        log.debug(f"Tacview index is waiting for the {plugin} plugin to migrate: {state}. "
+                  f"Nothing is scanned until the two versions match.")
+
+    async def _versions(self) -> tuple[str | None, str | None]:
+        """The plugin's declared version and the row the database holds, for the waiting line."""
+        from core.plugin import declared_version
+
+        plugin = ServiceRegistry._plugins.get(self.__class__)
+        declared = declared_version(plugin) if plugin else None
+        installed = None
+        try:
+            async with self.apool.connection() as conn:
+                cursor = await conn.execute('SELECT version FROM plugins WHERE plugin = %s',
+                                            (plugin,))
+                row = await cursor.fetchone()
+            if row:
+                installed = row[0]
+        except Exception:
+            pass
+        return declared, installed
+
     async def scan(self, root: Root) -> SyncResult:
         try:
             if not await self._tables_present():
@@ -1158,6 +1249,7 @@ class TacviewService(Service):
                 empty = zero_byte_recordings(root.path) if first else []
                 result = await sync(IndexStore(conn), root.path, node_name=self.node.name,
                                     server_name=root.server_name, unreadable=self._unreadable,
+                                    checkpoint_minutes=root.checkpoint_minutes,
                                     read=partial(read_recording,
                                                  checkpoint_minutes=root.checkpoint_minutes),
                                     progress=self._progress(root), budget=PASS_BUDGET,
@@ -1215,6 +1307,10 @@ class TacviewService(Service):
         if active:
             log.info(f"Tacview index for {root.path}: {result.written} written, "
                      f"{result.removed} removed, {result.failed} failed.")
+        if result.checkpoints:
+            # ONE line per pass, whichever slice of the directory it covered
+            log.info(f"Tacview index: checkpoints stored for {result.checkpoints} recording(s) "
+                     f"under {root.path}.")
         if result.pending:
             log.info(f"Tacview index: {result.pending} of {result.scanned} recording(s) under "
                      f"{root.path} are still to be read - continuing on the next pass.")

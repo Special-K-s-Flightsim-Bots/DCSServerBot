@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import psycopg
+import re
 import shutil
 import sqlparse
 import sys
@@ -39,10 +40,31 @@ if TYPE_CHECKING:
 
 BACKUP_FOLDER = 'config/backup/{}'
 
+#: Seconds a schema statement may wait for a lock before the migration fails and names the holder.
+MIGRATION_LOCK_TIMEOUT_S = 10
+
+#: Waiting sessions plus the granted locks that conflict with them, read in one statement.
+_LOCK_HOLDERS_SQL = """
+SELECT a.pid, a.usename, a.state, a.wait_event_type, a.wait_event, l.relation::regclass
+  FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+ WHERE NOT l.granted
+ UNION ALL
+SELECT a.pid, a.usename, a.state, a.wait_event_type, a.wait_event, l.relation::regclass
+  FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+ WHERE l.granted AND l.relation IN (
+           SELECT relation FROM pg_locks WHERE NOT granted AND relation IS NOT NULL)
+"""
+
+#: What pg_locks alone shows a role that cannot read pg_stat_activity.
+_LOCK_HOLDERS_MINIMAL_SQL = """
+SELECT pid, relation::regclass FROM pg_locks WHERE NOT granted
+"""
+
 __all__ = [
     "BACKUP_FOLDER",
     "command",
     "Command",
+    "declared_version",
     "Group",
     "Plugin",
     "PluginError",
@@ -51,6 +73,35 @@ __all__ = [
     "PluginConfigurationError",
     "PluginInstallationError"
 ]
+
+
+#: The ``__version__`` assignment of a plugin's ``version.py``, the plain file, not the module.
+_VERSION_LINE = re.compile(r"""^__version__\s*=\s*['"]([^'"]+)['"]""", re.MULTILINE)
+
+#: Declared version per plugin name. A miss is not cached: a plugin that appears is then found.
+_declared_versions: dict[str, str] = {}
+
+
+def declared_version(name: str) -> str | None:
+    """The version ``plugins/<name>/version.py`` declares, or ``None`` for an unknown plugin.
+
+    Read from the FILE rather than from ``sys.modules['plugins.<name>']``: services start before the
+    plugins are imported, so the module does not exist yet when a service asks what its plugin
+    declares. One regex per name, then cached.
+    """
+    cached = _declared_versions.get(name)
+    if cached is not None:
+        return cached
+    path = Path(__file__).resolve().parents[1] / 'plugins' / name / 'version.py'
+    try:
+        text = path.read_text(encoding='utf-8')
+    except OSError:
+        return None
+    match = _VERSION_LINE.search(text)
+    if match is None:
+        return None
+    _declared_versions[name] = match.group(1)
+    return match.group(1)
 
 
 def command(
@@ -383,6 +434,76 @@ class Plugin(commands.Cog, Generic[TEventListener], metaclass=PluginMeta):
         if analysed:
             self.log.debug("Analysed %d relations (%s)", len(analysed), ", ".join(analysed))
 
+    async def _lock_holders(self, conn: psycopg.AsyncConnection) -> list[str]:
+        """The sessions blocking the migration as ``pid/user/state/relation`` lines, best effort.
+
+        The failed transaction is rolled back first: no statement runs in an aborted transaction. A
+        role that cannot read ``pg_stat_activity`` falls back to the pid and relation ``pg_locks``
+        alone reports. Nothing here raises — a broken diagnostic must never hide the migration error
+        it annotates. At most two lines are returned.
+        """
+        try:
+            await conn.rollback()
+        except Exception:
+            pass
+        for statement in (_LOCK_HOLDERS_SQL, _LOCK_HOLDERS_MINIMAL_SQL):
+            try:
+                cursor = await conn.execute(statement)
+                rows = await cursor.fetchall()
+            except Exception:
+                continue
+            holders: list[str] = []
+            for row in rows:
+                if len(row) >= 6:
+                    pid, user, state = row[0], row[1], row[2]
+                    relation = row[5]
+                    holders.append(
+                        f'pid {pid}, user {user}, state {state}, relation {relation}')
+                else:
+                    pid, relation = row[0], row[-1]
+                    holders.append(f'pid {pid}, relation {relation}')
+                if len(holders) == 2:
+                    break
+            return holders
+        return []
+
+    async def _migration_failed(self, conn: psycopg.AsyncConnection, path: str, statement: str) -> None:
+        """Log the ERROR that a lock-timeout failure deserves, naming the statement and the holder."""
+        first_line = ' '.join(statement.strip().splitlines()[0].split())
+        message = (
+            f'Migration of plugin "{self.plugin_name}" failed on {path}: the statement starting '
+            f'"{first_line}" waited more than {MIGRATION_LOCK_TIMEOUT_S}s for a lock. '
+            f'Another session holds a lock on a table that statement needs; the migration retries '
+            f'on the next start, the version stays un-advanced until then.'
+        )
+        holders = await self._lock_holders(conn)
+        if holders:
+            message += ' Blocking now: ' + '; '.join(holders) + '.'
+        else:
+            message += ' No blocking session was readable from the server.'
+        self.log.error(message)
+
+    async def _apply_sql_file(self, conn: psycopg.AsyncConnection, execute, path: str, text: str) -> None:
+        """Run every statement of *text* (the file at *path*) under a bounded lock wait.
+
+        *execute* runs one SQL string — the connection or a cursor on it. ``SET LOCAL`` comes first,
+        so every statement of the file inherits the timeout from the transaction. A ``lock_timeout``
+        failure logs the plugin, the file, the statement and the holder, then re-raises: a file that
+        did not complete must not record its version.
+        """
+        statements = [stmt.strip() for stmt in sqlparse.split(text, encoding='utf-8') if stmt.strip()]
+        if not statements:
+            return
+        await execute(f"SET LOCAL lock_timeout = '{MIGRATION_LOCK_TIMEOUT_S}s'")
+        for statement in statements:
+            statement = statement.rstrip()
+            self.log.debug(statement)
+            try:
+                await execute(statement)
+            except psycopg.errors.LockNotAvailable:
+                await self._migration_failed(conn, path, statement)
+                raise
+
     async def _init_db(self) -> bool:
         async with self.apool.connection() as conn:
             async with conn.cursor() as cursor:
@@ -392,13 +513,8 @@ class Plugin(commands.Cog, Generic[TEventListener], metaclass=PluginMeta):
                     tables_file = f'./plugins/{self.plugin_name}/db/tables.sql'
                     if os.path.exists(tables_file):
                         async with aiofiles.open(tables_file, mode='r') as tables_sql:
-                            for query in [
-                                stmt.strip()
-                                for stmt in sqlparse.split(await tables_sql.read(), encoding='utf-8')
-                                if stmt.strip()
-                            ]:
-                                self.log.debug(query.rstrip())
-                                await cursor.execute(query.rstrip())
+                            await self._apply_sql_file(conn, cursor.execute, tables_file,
+                                                       await tables_sql.read())
                     await cursor.execute("""
                         INSERT INTO plugins (plugin, version) VALUES (%s, %s) 
                         ON CONFLICT (plugin) DO NOTHING
@@ -414,13 +530,8 @@ class Plugin(commands.Cog, Generic[TEventListener], metaclass=PluginMeta):
                         updates_file = f'./plugins/{self.plugin_name}/db/update_v{installed}.sql'
                         if os.path.exists(updates_file):
                             async with aiofiles.open(updates_file, mode='r') as updates_sql:
-                                for query in [
-                                    stmt.strip()
-                                    for stmt in sqlparse.split(await updates_sql.read(), encoding='utf-8')
-                                    if stmt.strip()
-                                ]:
-                                    self.log.debug(query.rstrip())
-                                    await conn.execute(query.rstrip())
+                                await self._apply_sql_file(conn, conn.execute, updates_file,
+                                                           await updates_sql.read())
                             ver, rev = installed.split('.')
                             installed = ver + '.' + str(int(rev) + 1)
                         elif int(self.plugin_version[0]) == 3 and int(installed[0]) < 3:

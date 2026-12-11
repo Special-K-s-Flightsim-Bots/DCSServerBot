@@ -163,6 +163,24 @@ def restore_console_mount():
         mount._PREFIX = saved
 
 
+@pytest.fixture(autouse=True)
+def site_pool(bus):
+    """Install the stub bus's pool as the webservice's own, which is where every site page reads.
+
+    ``site_pages.pool()`` answers ``db_pool._pool`` — never the ServiceBus — so without this seam
+    the pages see ``None``, render their empty state and issue no statement at all. The module
+    pool is global, so it is restored here or it leaks into every later suite in the process.
+    """
+    from services.webservice import db_pool
+
+    previous = db_pool._pool
+    db_pool._pool = bus.apool
+    try:
+        yield bus.apool
+    finally:
+        db_pool._pool = previous
+
+
 @pytest.fixture
 def config_dir(tmp_path):
     (tmp_path / "servers.yaml").write_text(SERVERS_YAML, encoding="utf-8")

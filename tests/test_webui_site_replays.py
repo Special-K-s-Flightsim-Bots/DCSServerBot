@@ -26,12 +26,14 @@ double that reads a REAL file with the master's own ``seek`` arithmetic.
 from __future__ import annotations
 
 import html
+import logging
 import re
 import types
 import zipfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import httpx
 import pytest
 
 from conftest import asgi_client, create_app, install_shell
@@ -155,11 +157,13 @@ class _Connection:
 class StubPool:
     """A pool that answers the replay reads for the servers the request is scoped to."""
 
-    def __init__(self, recordings=None, tables=None):
+    def __init__(self, recordings=None, tables=None, checkpoints=None):
         self.calls: list[tuple[str, dict]] = []
         self.recordings: list[dict] = list(RECORDINGS if recordings is None else recordings)
         self.tables: set[str] = set({"tacview_recordings", "players", "players_hist"}
                                     if tables is None else tables)
+        #: recording id -> the checkpoint rows it carries; empty is "nothing indexed here yet"
+        self.checkpoints: set[int] = set(checkpoints or ())
 
     def connection(self):
         return _Connection(self)
@@ -246,8 +250,18 @@ class StubPool:
         if "r.id = %(recording_id)s" in statement:
             picked = [row for row in self._scoped(params)
                       if row["id"] == params.get("recording_id")]
-            return [{**_columns(row, statement), "aircraft": len(row["aircraft"])}
-                    for row in picked]
+            # the checkpoint columns are the detail read's own; a table that does not exist answers
+            # both FALSE on the read's side, so the double never hands over a column it cannot answer
+            indexed = "tacview_checkpoints" in self.tables
+            rows: list[dict] = []
+            for row in picked:
+                entry = {**_columns(row, statement), "aircraft": len(row["aircraft"])}
+                if "AS has_checkpoint" in statement:
+                    entry["has_checkpoint"] = bool(indexed and row["id"] in self.checkpoints)
+                if "AS checkpoints_indexed" in statement:
+                    entry["checkpoints_indexed"] = bool(indexed and self.checkpoints)
+                rows.append(entry)
+            return rows
         if "WHERE p.discord_id = %(discord_id)s" in statement:
             return [{"ucid": ucid, "name": "Pilot"} for ucid, link in LINKS.items()
                     if link == params.get("discord_id")]
@@ -730,6 +744,116 @@ async def test_each_aircraft_row_offers_its_own_flight_download(bus, config_dir)
         "the whole-recording download is gone"
 
 
+@pytest.mark.asyncio
+async def test_every_download_link_disowns_a_following_crawler(bus, config_dir):
+    """Every link that STARTS a transfer carries ``rel="nofollow"``: one recording page draws one
+    per aircraft, and a crawler that follows them all opens one trim per row."""
+    app, _ = build(config_dir)
+    text = html.unescape((await _page(app, f"{site_pages.REPLAYS_PATH}/2")).text)
+    anchors = re.findall(r'<a\b[^>]*href="[^"]*/download[^"]*"[^>]*>', text)
+    assert len(anchors) == len(RECORDINGS[1]["aircraft"]) + 1, \
+        f"the page does not draw one download link per flight plus the file: {anchors}"
+    assert [anchor for anchor in anchors if 'rel="nofollow"' not in anchor] == [], \
+        "a download link a crawler would follow"
+
+
+# --------------------------------------------------------------------------- the clip's offer
+#: The sentence the page prints when it does not offer a per-flight clip. It is the template's own
+#: ``{% trans %}`` msgid, so this constant is a second spelling of it — the pin is what keeps the two
+#: together.
+NO_CLIP_SENTENCE = ("This recording is too long to trim one flight out of it quickly, so only the "
+                    "whole file is offered here. Download it above and trim it in Tacview.")
+
+
+def _checkpointed(bus, *recording_ids: int) -> None:
+    """Give the stub a checkpoint table holding a row for each of *recording_ids*."""
+    bus.apool.tables.add("tacview_checkpoints")
+    bus.apool.checkpoints = set(recording_ids)
+
+
+def _flight_links(text: str) -> list[str]:
+    """Every per-flight clip address the page draws."""
+    return re.findall(rf"{re.escape(site_pages.REPLAYS_PATH)}/\d+/download\?"
+                      rf"{re.escape(site_replays.FLIGHT_PARAM)}=\d+", html.unescape(text))
+
+
+@pytest.mark.asyncio
+async def test_a_long_recording_without_a_checkpoint_is_not_offered_its_clip(bus, config_dir):
+    """The clip is drawn only when it is cheap: this recording is long and carries no checkpoint, so
+    its page offers the whole file alone (and says why)."""
+    _checkpointed(bus, 1)     # the table holds a row — for another recording, not this one
+    app, _ = build(config_dir)
+    page = await _page(app, f"{site_pages.REPLAYS_PATH}/2")
+
+    assert page.status_code == 200
+    assert _flight_links(page.text) == [], "the page offered a clip it cannot trim cheaply"
+    assert page.text.count(NO_CLIP_SENTENCE) == 1, \
+        "the page hid the clip and said nothing (or said it once per row) about it"
+    assert f'href="{site_pages.REPLAYS_PATH}/2/download"' in html.unescape(page.text), \
+        "the whole-recording download is gone"
+    rows = page.text.split('class="tbl"', 1)[-1].split("</table>", 1)[0]
+    assert rows.count(f'href="{site_pages.REPLAYS_PATH}/2/download"') == \
+        len(RECORDINGS[1]["aircraft"]), "a flight row lost its whole-file action"
+
+
+@pytest.mark.asyncio
+async def test_the_same_recording_is_offered_its_clip_once_it_carries_a_checkpoint(bus, config_dir):
+    """A stored checkpoint is what makes the clip cheap, and the very same recording then links it."""
+    _checkpointed(bus, 1, 2)
+    app, _ = build(config_dir)
+    page = await _page(app, f"{site_pages.REPLAYS_PATH}/2")
+
+    links = _flight_links(page.text)
+    for track in RECORDINGS[1]["aircraft"]:
+        assert f"{site_pages.REPLAYS_PATH}/2/download?{site_replays.FLIGHT_PARAM}=" \
+               f"{track['object_id']}" in links
+    assert NO_CLIP_SENTENCE not in page.text
+
+
+@pytest.mark.asyncio
+async def test_a_short_recording_is_offered_its_clip_without_a_checkpoint(bus, config_dir):
+    """A recording no longer than ``CLIP_READY_SECONDS`` is scanned whole quickly, so its clip is
+    offered even with no checkpoint at all — the boundary value included."""
+    _checkpointed(bus, 1)
+    bus.apool.recordings = [dict(RECORDINGS[1], duration=site_replays.CLIP_READY_SECONDS)]
+    app, _ = build(config_dir)
+    page = await _page(app, f"{site_pages.REPLAYS_PATH}/2")
+
+    assert len(_flight_links(page.text)) == len(RECORDINGS[1]["aircraft"])
+    assert NO_CLIP_SENTENCE not in page.text
+
+
+@pytest.mark.asyncio
+async def test_an_empty_checkpoint_table_still_offers_every_clip(bus, config_dir):
+    """A checkpoint table with no row at all means checkpoints are off or nothing is indexed yet:
+    the page keeps offering every clip exactly as it does before the feature."""
+    _checkpointed(bus)        # present, and empty
+    app, _ = build(config_dir)
+    page = await _page(app, f"{site_pages.REPLAYS_PATH}/2")
+
+    assert len(_flight_links(page.text)) == len(RECORDINGS[1]["aircraft"])
+    assert NO_CLIP_SENTENCE not in page.text
+
+
+@pytest.mark.asyncio
+async def test_a_clip_url_a_visitor_holds_still_answers_on_a_checkpoint_free_recording(
+        bus, config_dir, tmp_path):
+    """The OFFER is what narrows; the ROUTE is not gated. A ``?flight=`` address already in
+    circulation answers its clip on a checkpoint-free recording exactly as before."""
+    _checkpointed(bus, 1)
+    root, _acmi = _export(tmp_path)
+    bus.apool.recordings = [_with_flight(root)]
+    bus.node.all_nodes = {"NODE-1": FakeNode()}
+    app, _ = build(config_dir)
+    async with asgi_client(app) as http:
+        response = await http.get(f"{site_pages.REPLAYS_PATH}/2/download?"
+                                  f"{site_replays.FLIGHT_PARAM}={FLIGHT_OBJECT_ID}")
+
+    assert response.status_code == 200, \
+        f"a held clip address answered {response.status_code} on a checkpoint-free recording"
+    assert response.content, "the route answered 200 with an empty body"
+
+
 # --------------------------------------------------------------------------- the download
 
 @pytest.mark.asyncio
@@ -1010,6 +1134,114 @@ async def test_without_a_flight_the_whole_recording_still_downloads(bus, config_
     assert response.status_code == 200
     assert response.content == acmi.read_bytes()
     assert response.headers["content-disposition"] == 'attachment; filename="rec-2.acmi"'
+
+
+# --------------------------------------------------------------------------- a busy refusal
+
+
+def _busy_transfer(message: str = "16 transfers are already waiting for a clip slot"):
+    """A ``prepare`` that refuses the way a saturated clip surface does."""
+    async def prepare(*_args, **_kwargs):
+        raise site_replays.TransferBusy(message)
+
+    return prepare
+
+
+async def _refusal_lines(bus, config_dir, monkeypatch, caplog, tmp_path, *,
+                         address=("198.51.100.24", 41234), agent=""):
+    """Ask for one flight clip from *address* with *agent*, and answer the warning it logged."""
+    root = tmp_path / "export"
+    (root / "2024-06").mkdir(parents=True, exist_ok=True)
+    write_acmi(root / "2024-06" / "rec-2.acmi")
+    bus.apool.recordings = [_with_flight(root)]
+    bus.node.all_nodes = {"NODE-1": FakeNode()}
+    monkeypatch.setattr(site_replays, "prepare", _busy_transfer())
+    caplog.clear()
+    app, _ = build(config_dir)
+    headers = {"User-Agent": agent} if agent else {}
+    transport = httpx.ASGITransport(app=app, client=address)
+    async with httpx.AsyncClient(transport=transport, base_url="https://testserver") as http:
+        response = await http.get(f"{site_pages.REPLAYS_PATH}/2/download?"
+                                  f"{site_replays.FLIGHT_PARAM}={FLIGHT_OBJECT_ID}",
+                                  headers=headers)
+    assert response.status_code == 503, f"a busy clip surface answered {response.status_code}"
+    assert response.text == site_replays.BUSY
+    lines = [record.getMessage() for record in caplog.records
+             if "cannot be handed over yet" in record.getMessage()]
+    assert len(lines) == 1, f"the refusal was not logged once: {lines}"
+    return lines[0]
+
+
+@pytest.mark.asyncio
+async def test_a_busy_clip_refusal_names_the_socket_address_and_the_agent(bus, config_dir,
+                                                                         monkeypatch, caplog,
+                                                                         tmp_path):
+    """One line then says WHO asked: the socket address and the UA, so a queue of sixteen names a
+    source instead of a mystery."""
+    caplog.set_level(logging.WARNING)
+    line = await _refusal_lines(bus, config_dir, monkeypatch, caplog, tmp_path,
+                                agent="TacviewCrawler/1.0 (+https://example.invalid)")
+    assert "198.51.100.24" in line, f"the refusal named no client: {line}"
+    assert "TacviewCrawler/1.0" in line, f"the refusal named no agent: {line}"
+    assert "16 transfers are already waiting" in line
+
+
+@pytest.mark.asyncio
+async def test_a_hostile_agent_is_one_truncated_printable_line(bus, config_dir, monkeypatch,
+                                                               caplog, tmp_path):
+    """A UA carrying CRLF or a wall of text cannot forge a log line or flood it: it comes out as ONE
+    printable line, cut to :data:`site_pages.REQUESTER_MAX` characters."""
+    caplog.set_level(logging.WARNING)
+    agent = 'Mozilla/5.0\r\nWARNING forged line\r\n\t"quoted"' + "A" * 400 + "\r\n"
+    line = await _refusal_lines(bus, config_dir, monkeypatch, caplog, tmp_path, agent=agent)
+
+    assert "\n" not in line and "\r" not in line, f"the refusal broke the log's line: {line!r}"
+    printed = re.search(r'"([^"]*)"', line)
+    assert printed is not None, f"the refusal carries no quoted agent: {line!r}"
+    assert len(printed.group(1)) <= site_pages.REQUESTER_MAX
+    assert printed.group(1).startswith("Mozilla/5.0 WARNING forged line"), \
+        f"the UA's own text was dropped, not sanitised: {printed.group(1)!r}"
+    assert "AAAA" in printed.group(1), "the UA was emptied instead of truncated"
+    assert all(" " <= char <= "~" for char in line), f"a non-printable character survived: {line!r}"
+
+
+def test_a_agents_non_ascii_and_control_bytes_become_printable():
+    """The sanitiser's own pin: raw header bytes outside printable ASCII become spaces, on one line."""
+    from starlette.requests import Request
+
+    scope = {"type": "http", "method": "GET", "path": "/", "scheme": "https",
+             "server": ("testserver", 443), "query_string": b"", "client": ("203.0.113.9", 1),
+             "headers": [(b"user-agent", "B\u00fctcher/2.0\x00\x1b[31m\r\n".encode("latin-1"))]}
+    line = site_pages.requester(Request(scope))
+    assert line == '203.0.113.9 "B tcher/2.0 [31m"', line
+    assert all(" " <= char <= "~" for char in line), f"a non-printable character survived: {line!r}"
+
+
+@pytest.mark.asyncio
+async def test_two_clients_asking_at_once_are_told_apart(bus, config_dir, monkeypatch, caplog,
+                                                         tmp_path):
+    """The address is the SOCKET's, never a forwarded header: a caller cannot rename itself."""
+    caplog.set_level(logging.WARNING)
+    first = await _refusal_lines(bus, config_dir, monkeypatch, caplog, tmp_path,
+                                 address=("198.51.100.24", 41234), agent="one/1.0")
+    second = await _refusal_lines(bus, config_dir, monkeypatch, caplog, tmp_path,
+                                  address=("203.0.113.9", 51234), agent="two/2.0")
+    assert first != second
+    assert "198.51.100.24" in first and "203.0.113.9" not in first
+    assert "203.0.113.9" in second and "198.51.100.24" not in second
+
+
+def test_a_forwarded_header_is_never_the_named_client():
+    """``_client_ip``'s rule, held here: the socket address is the only trustworthy one."""
+    from starlette.requests import Request
+
+    scope = {"type": "http", "method": "GET", "path": "/", "headers": [
+        (b"x-forwarded-for", b"10.6.6.6"), (b"x-real-ip", b"10.6.6.6"),
+        (b"user-agent", b"spoof/1.0")], "client": ("203.0.113.9", 51234),
+        "server": ("testserver", 443), "scheme": "https", "query_string": b""}
+    line = site_pages.requester(Request(scope))
+    assert line.startswith("203.0.113.9 "), f"a header named the client: {line}"
+    assert "10.6.6.6" not in line
 
 
 def test_a_flight_name_cannot_carry_a_path_or_a_quote():

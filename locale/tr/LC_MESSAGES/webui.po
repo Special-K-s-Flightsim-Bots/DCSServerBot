@@ -15599,3 +15599,7 @@ msgstr "Bu sunucuda çalışan bir görev yok"
 
 msgid "The recording's file is no longer available on the node that holds it."
 msgstr "Bu kaydın dosyası, onu barındıran düğümde artık kullanılamıyor."
+
+#: services/webservice/templates/site_replays_record.html:107
+msgid "This recording is too long to trim one flight out of it quickly, so only the whole file is offered here. Download it above and trim it in Tacview."
+msgstr "Bu kayıt, tek bir uçuşu hızlıca kesmek için çok uzun; bu yüzden burada yalnızca dosyanın tamamı sunulur. Yukarıdan indirip Tacview'de kesin."
