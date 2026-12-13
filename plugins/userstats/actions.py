@@ -2207,7 +2207,7 @@ async def get_player_sorties(ctx: Any, ucid: str, server_name: str = "",
                 "events": boundary_events,
                 "start_time": datetime(1970, 1, 1),
                 "end_time": datetime(2100, 1, 1),
-                "server_name": "",
+                "server_name": server,
             })
             total = 0
             pending_takeoff = None
