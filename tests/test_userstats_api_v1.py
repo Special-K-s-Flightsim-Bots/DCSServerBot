@@ -449,6 +449,7 @@ DECLARED = [
     ("GET", "/players/{ucid}/traps", "get_player_traps"),
     ("GET", "/players/{ucid}/events", "get_player_events"),
     ("GET", "/players/{ucid}/refuelings", "get_player_refuelings"),
+    ("GET", "/players/{ucid}/sorties", "get_player_sorties"),
     ("GET", "/players/{ucid}/server", "get_player_server"),
     ("GET", "/leaderboard", "get_leaderboard"),
     ("GET", "/squadrons", "list_squadrons"),
@@ -467,6 +468,9 @@ FACTS = {
     f"/api/v1/players/{UCID}/traps": {"ucid", "traps", "limit", "offset"},
     f"/api/v1/players/{UCID}/events": {"ucid", "events", "limit", "offset"},
     f"/api/v1/players/{UCID}/refuelings": {"ucid", "refuelings"},
+    f"/api/v1/players/{UCID}/sorties": {"ucid", "sorties", "limit", "offset",
+                                        "total", "filtered_total",
+                                        "server_name", "start_time", "end_time"},
     f"/api/v1/players/{UCID}/server": {"ucid", "server"},
 }
 

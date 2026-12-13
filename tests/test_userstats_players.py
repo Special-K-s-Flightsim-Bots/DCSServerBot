@@ -55,6 +55,7 @@ DECLARED = [
     ("GET", "/players/{ucid}/traps", "get_player_traps"),
     ("GET", "/players/{ucid}/events", "get_player_events"),
     ("GET", "/players/{ucid}/refuelings", "get_player_refuelings"),
+    ("GET", "/players/{ucid}/sorties", "get_player_sorties"),
     ("GET", "/players/{ucid}/server", "get_player_server"),
 ]
 

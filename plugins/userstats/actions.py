@@ -38,7 +38,7 @@ import logging
 import re
 import types
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -1493,12 +1493,14 @@ CREDITS_MESSAGE = "Player credits."
 TRAPS_MESSAGE = "Player carrier passes."
 EVENTS_MESSAGE = "Player combat log."
 REFUELINGS_MESSAGE = "Player refuellings."
+SORTIES_MESSAGE = "Player sorties."
 SERVER_MESSAGE = "The server the player is on."
 NO_CAMPAIGN = "No campaign named '{campaign}'."
 NO_RUNNING_CAMPAIGN = "No campaign is running."
 CAMPAIGNS_UNAVAILABLE = "This installation runs no campaigns."
 EVENTS_UNAVAILABLE = "This installation records no mission events."
 REFUELINGS_UNAVAILABLE = "This installation records no refuellings."
+SORTIES_UNAVAILABLE = "This installation records no sorties."
 #: A date filter that cannot be read at all: a malformed REQUEST (400), never a not-found.
 STAMP_REFUSAL = "'{name}' must be an ISO date or timestamp, such as 2026-12-01 or " \
                 "2026-12-01T20:00:00."
@@ -1638,6 +1640,43 @@ SELECT init_type AS module,
  GROUP BY 1, 2
  ORDER BY 3 DESC, 1, 2
  LIMIT %(limit)s
+"""
+
+#: One player's completed sorties: only an actual takeoff followed by one of the four terminal
+#: events is a sortie. The payload's associated rows are selected separately so the reconstruction
+#: can attach all combat and refueling activity to the right flight.
+_PLAYER_SORTIE_BOUNDARIES_SQL = """
+SELECT ms.id, ms.mission_id, ms.event, ms.init_id, ms.init_side, ms.init_type,
+       ms.init_cat, ms.target_id, ms.target_side, ms.target_type, ms.target_cat,
+       ms.weapon, ms.place, ms.comment, ms.time,
+       m.mission_name, m.mission_theatre, m.server_name
+  FROM missionstats ms
+  JOIN missions m ON m.id = ms.mission_id
+ WHERE ms.init_id = %(ucid)s
+   AND ms.event = ANY(%(events)s)
+   AND ms.time >= %(start_time)s::timestamp
+   AND ms.time < %(end_time)s::timestamp
+   AND (%(server_name)s = '' OR m.server_name = %(server_name)s)
+ ORDER BY ms.time, ms.id
+"""
+
+_PLAYER_SORTIE_EVENTS_SQL = """
+SELECT ms.id, ms.mission_id, ms.event, ms.init_id, ms.init_side, ms.init_type,
+       ms.init_cat, ms.target_id, ms.target_side, ms.target_type, ms.target_cat,
+       ms.weapon, ms.place, ms.comment, ms.time
+  FROM missionstats ms
+ WHERE ms.mission_id = ANY(%(mission_ids)s)
+   AND (ms.init_id = %(ucid)s OR ms.target_id = %(ucid)s)
+ ORDER BY ms.time, ms.id
+"""
+
+_PLAYER_SORTIE_REFUELINGS_SQL = """
+SELECT rs.id, rs.mission_id, rs.init_type, rs.tanker, rs.fuel_taken,
+       rs.transfer_complete, rs.transfer_time, rs.time
+  FROM refuelingstats rs
+ WHERE rs.init_id = %(ucid)s
+   AND rs.mission_id = ANY(%(mission_ids)s)
+ ORDER BY rs.time, rs.id
 """
 
 
@@ -2098,6 +2137,224 @@ async def get_player_refuelings(ctx: Any, ucid: str, module: str = "",
                         "avg_time": _figure(row.get("avg_time")) or 0,
                         "completed_transfers": _figure(row.get("completed")) or 0}
                        for row in rows],
+    })
+
+
+@action(kind="read")
+async def get_player_sorties(ctx: Any, ucid: str, server_name: str = "",
+                             start_time: str = "", end_time: str = "",
+                             limit: int = PLAYER_PAGE_LIMIT, offset: int = 0) -> ActionResult:
+    """One player's completed sorties and the combat/refueling activity inside each flight.
+
+    A sortie starts at ``S_EVENT_TAKEOFF`` and is complete only when ``S_EVENT_LAND``,
+    ``S_EVENT_CRASH``, ``S_EVENT_EJECT``/``S_EVENT_EJECTION`` or ``S_EVENT_DISCONNECT`` follows.
+    The default time window is the UTC current month. ``server_name`` is optional; ``limit`` and
+    ``offset`` apply after the flights are reconstructed, newest first.
+    """
+    wanted = _text(ucid).strip()
+    size, start = _page(limit, offset)
+    server = _text(server_name).strip()
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    try:
+        since = _at_stamp(start_time)
+    except ValueError:
+        return ActionResult(success=False, message=STAMP_REFUSAL.format(name="start_time"))
+    try:
+        until = _at_stamp(end_time)
+    except ValueError:
+        return ActionResult(success=False, message=STAMP_REFUSAL.format(name="end_time"))
+
+    if since is None:
+        since = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if until is None:
+        if since.month == 12:
+            until = since.replace(year=since.year + 1, month=1)
+        else:
+            until = since.replace(month=since.month + 1)
+    if since.tzinfo is not None:
+        since = since.astimezone(timezone.utc).replace(tzinfo=None)
+    if until.tzinfo is not None:
+        until = until.astimezone(timezone.utc).replace(tzinfo=None)
+
+    pool = _pool(ctx)
+    if pool is None:
+        return ActionResult(success=False, message=DB_UNAVAILABLE)
+
+    ending_events = {
+        "S_EVENT_LAND": "landing",
+        "S_EVENT_CRASH": "crash",
+        "S_EVENT_EJECT": "eject",
+        "S_EVENT_EJECTION": "eject",
+        "S_EVENT_DISCONNECT": "disconnect",
+    }
+    boundary_events = ["S_EVENT_TAKEOFF", *ending_events]
+
+    try:
+        async with pool.connection() as conn:
+            refusal = await _player_refusal(conn, wanted)
+            if refusal is not None:
+                return refusal
+            boundaries = await _fetch_all(conn, _PLAYER_SORTIE_BOUNDARIES_SQL, {
+                "ucid": wanted,
+                "events": boundary_events,
+                "start_time": since,
+                "end_time": until,
+                "server_name": server,
+            })
+            historical_boundaries = await _fetch_all(conn, _PLAYER_SORTIE_BOUNDARIES_SQL, {
+                "ucid": wanted,
+                "events": boundary_events,
+                "start_time": datetime(1970, 1, 1),
+                "end_time": datetime(2100, 1, 1),
+                "server_name": "",
+            })
+            total = 0
+            pending_takeoff = None
+            pending_mission = None
+            for historical_row in historical_boundaries:
+                if historical_row.get("mission_id") != pending_mission:
+                    pending_mission = historical_row.get("mission_id")
+                    pending_takeoff = None
+                if historical_row.get("event") == "S_EVENT_TAKEOFF":
+                    pending_takeoff = historical_row
+                elif pending_takeoff is not None and historical_row.get("event") in ending_events:
+                    total += 1
+                    pending_takeoff = None
+
+            if not boundaries:
+                return ActionResult(success=True, message=SORTIES_MESSAGE, data={
+                    "ucid": wanted,
+                    "sorties": [],
+                    "limit": size,
+                    "offset": start,
+                    "server_name": server,
+                    "start_time": since.isoformat(),
+                    "end_time": until.isoformat(),
+                    "total": total,
+                    "filtered_total": 0,
+                })
+
+            mission_ids = list(dict.fromkeys(
+                row["mission_id"] for row in boundaries if row.get("mission_id") is not None))
+            associated_events = await _fetch_all(conn, _PLAYER_SORTIE_EVENTS_SQL, {
+                "ucid": wanted,
+                "mission_ids": mission_ids,
+            })
+            try:
+                refuelings = await _fetch_all(conn, _PLAYER_SORTIE_REFUELINGS_SQL, {
+                    "ucid": wanted,
+                    "mission_ids": mission_ids,
+                })
+            except UndefinedTable:
+                refuelings = []
+    except UndefinedTable:
+        return ActionResult(success=False, message=SORTIES_UNAVAILABLE)
+    except Exception:
+        log.exception("get_player_sorties failed")
+        return ActionResult(success=False, message=READ_FAILED)
+
+    pending = None
+    current_mission = None
+    sorties = []
+    for row in boundaries:
+        if row.get("mission_id") != current_mission:
+            pending = None
+            current_mission = row.get("mission_id")
+        if row.get("event") == "S_EVENT_TAKEOFF":
+            pending = row
+            continue
+        if pending is None:
+            continue
+
+        takeoff = pending
+        start_time_value = takeoff.get("time")
+        end_time_value = row.get("time")
+        if not isinstance(start_time_value, datetime) or not isinstance(end_time_value, datetime):
+            pending = None
+            continue
+
+        duration = max(0.0, (end_time_value - start_time_value).total_seconds())
+        mission_id = takeoff.get("mission_id")
+        events = [
+            {
+                "id": event.get("id"),
+                "mission_id": event.get("mission_id"),
+                "event": event.get("event") or "",
+                "init_id": event.get("init_id"),
+                "init_side": event.get("init_side"),
+                "init_type": event.get("init_type"),
+                "init_cat": event.get("init_cat"),
+                "target_id": event.get("target_id"),
+                "target_side": event.get("target_side"),
+                "target_type": event.get("target_type"),
+                "target_cat": event.get("target_cat"),
+                "weapon": event.get("weapon") or "",
+                "place": event.get("place"),
+                "comment": event.get("comment"),
+                "time": _stamp(event.get("time")),
+            }
+            for event in associated_events
+            if event.get("mission_id") == mission_id
+            and isinstance(event.get("time"), datetime)
+            and start_time_value <= event["time"] <= end_time_value
+        ]
+        kills = [
+            event for event in events
+            if event["event"] == "S_EVENT_KILL" and event["init_id"] == wanted
+        ]
+        flight_refuelings = [
+            {
+                "id": entry.get("id"),
+                "mission_id": entry.get("mission_id"),
+                "aircraft": entry.get("init_type"),
+                "tanker": entry.get("tanker"),
+                "fuel_taken": _figure(entry.get("fuel_taken")),
+                "transfer_complete": entry.get("transfer_complete"),
+                "transfer_time": _figure(entry.get("transfer_time")),
+                "time": _stamp(entry.get("time")),
+            }
+            for entry in refuelings
+            if entry.get("mission_id") == mission_id
+            and isinstance(entry.get("time"), datetime)
+            and start_time_value <= entry["time"] <= end_time_value
+        ]
+        aircraft = takeoff.get("init_type")
+        sorties.append({
+            "mission_id": mission_id,
+            "mission_name": takeoff.get("mission_name") or "",
+            "server_name": takeoff.get("server_name") or "",
+            "theatre": takeoff.get("mission_theatre") or "",
+            "aircraft": aircraft,
+            "plane": aircraft,
+            "side": takeoff.get("init_side"),
+            "takeoff_time": _stamp(start_time_value),
+            "end_time": _stamp(end_time_value),
+            "departure": takeoff.get("place"),
+            "arrival": row.get("place"),
+            "outcome": ending_events[row["event"]],
+            "duration_seconds": duration,
+            "kill_count": len(kills),
+            "kills": kills,
+            "refueling_count": len(flight_refuelings),
+            "refuelings": flight_refuelings,
+            "events": events,
+        })
+        pending = None
+
+    sorties.sort(key=lambda sortie: sortie["takeoff_time"] or "", reverse=True)
+    filtered_total = len(sorties)
+    page = sorties[start:start + size]
+    return ActionResult(success=True, message=SORTIES_MESSAGE, data={
+        "ucid": wanted,
+        "sorties": page,
+        "limit": size,
+        "offset": start,
+        "server_name": server,
+        "start_time": since.isoformat(),
+        "end_time": until.isoformat(),
+        "total": total,
+        "filtered_total": filtered_total,
     })
 
 
