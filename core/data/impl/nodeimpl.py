@@ -28,6 +28,7 @@ else:
     from core.process.linux.cpu import get_cpu_name
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from core import utils, Status, Port, PortType
 from core.const import SAVED_GAMES
@@ -357,6 +358,59 @@ async def send_audit(node, message: str, *, actor: str | None = None) -> None:
         log.warning(f"- Could not write the audit entry '{message}': {ex}")
 
 
+#: The database pool's connection-acquisition wait, in seconds, when the node's locals say nothing.
+#: Above psycopg's ``connect_timeout`` (10 s) and below the ServiceBus watchdog (60 s): a stalled
+#: database has to time out as a pool wait and be reported as one, not as a hung event listener.
+POOL_TIMEOUT_DEFAULT = 20.0
+#: The wait a node marked ``slow_system`` never goes below.
+POOL_TIMEOUT_SLOW = 30.0
+#: The accepted range for a configured ``pool_timeout``: above ``connect_timeout``, and the ceiling
+#: stays under the 60 s watchdog.
+POOL_TIMEOUT_MIN = 15.0
+POOL_TIMEOUT_MAX = 45.0
+
+
+def pool_timeout(locals_: dict | None) -> float:
+    """The pool's acquisition wait for a node's *locals*, in seconds.
+
+    ``pool_timeout`` sets it. :data:`POOL_TIMEOUT_DEFAULT` stands in for an absent or non-numeric
+    value, the result is clamped to :data:`POOL_TIMEOUT_MIN` .. :data:`POOL_TIMEOUT_MAX`, and a
+    ``slow_system`` node is lifted to at least :data:`POOL_TIMEOUT_SLOW`.
+    """
+    locals_ = locals_ or {}
+    try:
+        timeout = float(locals_.get('pool_timeout', POOL_TIMEOUT_DEFAULT))
+    except (TypeError, ValueError):
+        timeout = POOL_TIMEOUT_DEFAULT
+    timeout = min(max(timeout, POOL_TIMEOUT_MIN), POOL_TIMEOUT_MAX)
+    if locals_.get('slow_system', False):
+        timeout = max(timeout, POOL_TIMEOUT_SLOW)
+    return timeout
+
+
+#: The thread-name prefix of the default executor installed when ``executor_threads`` is set, so
+#: its threads are recognisable in a stack dump (``dcssb_0``, not ``asyncio_0``).
+EXECUTOR_THREAD_PREFIX = 'dcssb'
+
+
+def install_default_executor(database: dict | None) -> int | None:
+    """Size asyncio's DEFAULT executor from a node's ``database`` block.
+
+    asyncio has ONE default executor per loop and every ``asyncio.to_thread`` call in the process
+    shares it — database work included. ``database.executor_threads`` sets its thread count; that is
+    the ONLY thing this touch does. Without the key, nothing is installed and the interpreter's
+    ``min(32, cpu_count + 4)`` executor stays in place, exactly as before the key existed.
+
+    Returns the installed size, or ``None`` when the operator did not ask for one.
+    """
+    threads = (database or {}).get('executor_threads')
+    if not threads:
+        return None
+    asyncio.get_running_loop().set_default_executor(
+        ThreadPoolExecutor(max_workers=int(threads), thread_name_prefix=EXECUTOR_THREAD_PREFIX))
+    return int(threads)
+
+
 class NodeImpl(Node):
 
     def __init__(self, name: str, config_dir: str = 'config', restarted: bool = False):
@@ -477,6 +531,11 @@ class NodeImpl(Node):
 
         # read locals
         self.locals = self.read_locals()
+
+        # asyncio has ONE default executor per loop and every asyncio.to_thread call in this process
+        # shares it (plugin install below already uses one). Size it before anything can lazily
+        # create the interpreter's own; with no executor_threads configured, this touches nothing.
+        install_default_executor(self.locals.get("database", self.config.get('database')))
 
         # check GIT and branch
         self._check_branch_version()
@@ -817,13 +876,17 @@ class NodeImpl(Node):
         pool_max = self.locals.get("database", self.config.get('database')).get('pool_max', 20)
         max_idle = self.locals.get("database", self.config.get('database')).get('max_idle', 10 * 60.0)
         max_waiting = self.locals.get("database", self.config.get('database')).get('max_waiting', 0)
-        num_workers = pool_max // 2
-        timeout = 180.0 if self.locals.get('slow_system', False) else 90.0
+        num_workers = self.locals.get("database", self.config.get('database')).get('num_workers')
+        if num_workers is None:
+            # Unchanged default: half the pool's maximum size.
+            num_workers = pool_max // 2
+        timeout = pool_timeout(self.locals)
         self.log.debug("- Initializing database pools ...")
         self.pool = ConnectionPool(lpool_url, name="SyncPool", min_size=2, max_size=10,
                                    check=ConnectionPool.check_connection, max_idle=max_idle, timeout=timeout,
                                    open=False,
                                    kwargs={
+                                       'application_name': f"DCSSB:{self.name}/SyncPool",
                                        'connect_timeout': 10,
                                        'keepalives': 1,
                                        'keepalives_idle': 30,
@@ -838,6 +901,7 @@ class NodeImpl(Node):
             check=AsyncConnectionPool.check_connection, max_idle=max_idle, timeout=timeout,
             num_workers=num_workers, max_waiting=max_waiting, open=False,
             kwargs = {
+                'application_name': f"DCSSB:{self.name}/AsyncPool",
                 'connect_timeout': 10,
                 'keepalives': 1,
                 'keepalives_idle': 30,
@@ -855,6 +919,7 @@ class NodeImpl(Node):
                 conninfo=cpool_url, name="ClusterPool", min_size=2, max_size=4,
                 check=AsyncConnectionPool.check_connection, max_idle=max_idle, timeout=timeout, open=False,
                 kwargs={
+                    'application_name': f"DCSSB:{self.name}/ClusterPool",
                     'connect_timeout': 10,
                     'keepalives': 1,
                     'keepalives_idle': 30,

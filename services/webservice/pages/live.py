@@ -585,7 +585,7 @@ async def _tick_fragments(request: Request, environment) -> dict[str, str]:
     """
     state, allowed = _viewer(request)
     view = dashboard_page.view_state_for(request, state)
-    console = dashboard_page.console_context(state, request, view, log_allowed=allowed)
+    console = await dashboard_page.console_context_for(request, state, view, log_allowed=allowed)
     load = (await dashboard_page.load_context(request, state)
             if console["tab"] == dashboard_page.LOAD_TAB else None)
     return fragments(environment, state, view, console,
@@ -720,7 +720,7 @@ def add_routes(router: APIRouter) -> APIRouter:
         environment = _environment(request)
         state, allowed = _viewer(request)
         view = dashboard_page.view_state_for(request, state)
-        console = dashboard_page.console_context(state, request, view, log_allowed=allowed)
+        console = await dashboard_page.console_context_for(request, state, view, log_allowed=allowed)
         # The console chrome is built from THIS request too, exactly like the SSE renderer: the
         # polling fallback reads this endpoint with the URL the page handed it (``?tab=…&level=…``),
         # and without the request the state panel would come back on the DEFAULT tab — the reader's

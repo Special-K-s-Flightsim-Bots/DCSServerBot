@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-11 20:43+0100\n"
+"POT-Creation-Date: 2026-12-13 15:38+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: tr\n"
@@ -200,7 +200,7 @@ msgid "Allow beta versions of DCS-SRS to be installed."
 msgstr "DCS-SRS beta sürümlerinin kurulmasına izin ver."
 
 #. nodes_schema:regex;(.+).auto_affinity.reuse_cores
-#: schemas/nodes_schema.yaml:167
+#: schemas/nodes_schema.yaml:174
 msgid "Allow bounded core reuse when minimums cannot be met."
 msgstr "Minimum değerler karşılanamadığında sınırlı çekirdek yeniden kullanımına izin ver."
 
@@ -271,7 +271,7 @@ msgid "Allow remote control of Tacview."
 msgstr "Tacview'un uzaktan kontrol edilmesine izin ver."
 
 #. nodes_schema:regex;(.+).auto_affinity.steal_load_threshold
-#: schemas/nodes_schema.yaml:188
+#: schemas/nodes_schema.yaml:195
 msgid "Allow stealing cores from idle processes above this load."
 msgstr "Bu yük seviyesinin üzerinde boşta duran işlemlerden çekirdek alınmasına izin ver."
 
@@ -301,12 +301,12 @@ msgid "Allowed slot changes within the observation window."
 msgstr "Gözlem süresi içinde izin verilen slot değişikliği sayısı."
 
 #. nodes_schema:regex;(.+).DCS.allow_unsafe_api.[0]
-#: schemas/nodes_schema.yaml:367
+#: schemas/nodes_schema.yaml:393
 msgid "Allowed unsafe API feature."
 msgstr "İzin verilen güvenli olmayan API özelliği."
 
 #. nodes_schema:regex;(.+).restrict_owner
-#: schemas/nodes_schema.yaml:78
+#: schemas/nodes_schema.yaml:85
 msgid "Also block restricted commands for the bot owner."
 msgstr "Kısıtlanmış komutları bot sahibi için de engelle."
 
@@ -365,6 +365,11 @@ msgstr "Amazon Polly metin okuma (TTS) sağlayıcısı ayarları."
 msgid "Ambient air temperature in degrees Celsius."
 msgstr "Santigrat derece cinsinden ortam hava sıcaklığı."
 
+#. tickets_schema:schema;tickets_discord_schema.ping
+#: plugins/tickets/schemas/tickets_schema.yaml:97
+msgid "An extra role mentioned when a ticket is opened (empty mentions none)."
+msgstr "Talep açıldığında bahsedilen ek rol (boş hiç kimseyi anmaz)."
+
 #. skyeye_schema:schema;skyeye_config.threat-monitoring
 #: extensions/skyeye/schemas/skyeye_schema.yaml:186
 msgid "Announce airborne threats to the players."
@@ -376,17 +381,17 @@ msgid "Announcement body text."
 msgstr "Duyuru gövde metni."
 
 #. nodes_schema:regex;(.+).DCS.announce.description
-#: schemas/nodes_schema.yaml:296
+#: schemas/nodes_schema.yaml:322
 msgid "Announcement embed description."
 msgstr "Duyuru gömülü mesaj (embed) açıklaması."
 
 #. nodes_schema:regex;(.+).DCS.announce.footer
-#: schemas/nodes_schema.yaml:302
+#: schemas/nodes_schema.yaml:328
 msgid "Announcement embed footer text."
 msgstr "Duyuru gömülü mesaj (embed) altbilgi metni."
 
 #. nodes_schema:regex;(.+).DCS.announce.title
-#: schemas/nodes_schema.yaml:290
+#: schemas/nodes_schema.yaml:316
 msgid "Announcement embed title."
 msgstr "Duyuru gömülü mesaj (embed) başlığı."
 
@@ -433,6 +438,7 @@ msgstr "Bu düğümün her örneği için geçerlidir."
 #. slotblocking_schema:schema;element_schema
 #. srs_schema:schema;element_schema
 #. tacview_schema:schema;element_schema
+#. tickets_schema:schema;tickets_element_schema
 #. tournament_schema:schema;element_schema
 #. ups_schema:schema;element_schema
 #. userstats_schema:schema;element_schema
@@ -450,7 +456,8 @@ msgstr "Bu düğümün her örneği için geçerlidir."
 #: plugins/punishment/schemas/punishment_schema.yaml:14
 #: plugins/scheduler/schemas/scheduler_schema.yaml:195
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:14 plugins/srs/schemas/srs_schema.yaml:14
-#: plugins/tacview/schemas/tacview_schema.yaml:14 plugins/tournament/schemas/tournament_schema.yaml:14
+#: plugins/tacview/schemas/tacview_schema.yaml:14 plugins/tickets/schemas/tickets_schema.yaml:159
+#: plugins/tournament/schemas/tournament_schema.yaml:14
 #: plugins/userstats/schemas/userstats_schema.yaml:61 plugins/voting/schemas/voting_schema.yaml:14
 #: services/cleanup/schemas/cleanup_schema.yaml:14 services/cron/schemas/cron_schema.yaml:14
 #: services/firewall/schemas/firewall_schema.yaml:14
@@ -483,6 +490,7 @@ msgstr "Tüm örnekler (instance) için geçerlidir."
 #. slotblocking_schema:schema;instance_schema
 #. srs_schema:schema;instance_schema
 #. tacview_schema:schema;instance_schema
+#. tickets_schema:schema;tickets_instance_schema
 #. tournament_schema:schema;instance_schema
 #. ups_schema:schema;instance_schema
 #. userstats_schema:schema;instance_schema
@@ -497,7 +505,8 @@ msgstr "Tüm örnekler (instance) için geçerlidir."
 #: plugins/pretense/schemas/pretense_schema.yaml:5 plugins/punishment/schemas/punishment_schema.yaml:5
 #: plugins/scheduler/schemas/scheduler_schema.yaml:186
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:5 plugins/srs/schemas/srs_schema.yaml:5
-#: plugins/tacview/schemas/tacview_schema.yaml:5 plugins/tournament/schemas/tournament_schema.yaml:5
+#: plugins/tacview/schemas/tacview_schema.yaml:5 plugins/tickets/schemas/tickets_schema.yaml:190
+#: plugins/tournament/schemas/tournament_schema.yaml:5
 #: plugins/userstats/schemas/userstats_schema.yaml:52 plugins/voting/schemas/voting_schema.yaml:5
 #: services/cleanup/schemas/cleanup_schema.yaml:5 services/cron/schemas/cron_schema.yaml:5
 #: services/firewall/schemas/firewall_schema.yaml:5
@@ -582,7 +591,7 @@ msgid "Auto-activate a filed plan when the pilot takes off."
 msgstr "Pilot kalkış yaptığında doldurulmuş uçuş planını otomatik olarak etkinleştir."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan
-#: schemas/nodes_schema.yaml:444
+#: schemas/nodes_schema.yaml:470
 msgid "Auto-add new mission files found in the missions folder."
 msgstr "Görevler klasöründe bulunan yeni görev dosyalarını otomatik olarak ekle."
 
@@ -664,7 +673,7 @@ msgid "Auto-update DCS Olympus when a new version is available online."
 msgstr "Çevrimiçi yeni bir sürüm çıktığında DCS Olympus'u otomatik olarak güncelle."
 
 #. nodes_schema:regex;(.+).DCS.autoupdate
-#: schemas/nodes_schema.yaml:266
+#: schemas/nodes_schema.yaml:292
 msgid "Auto-update DCS on this node when a new version is available."
 msgstr "Yeni bir sürüm çıktığında bu oturumdaki (node) DCS'i otomatik olarak güncelle."
 
@@ -689,7 +698,7 @@ msgid "Auto-update LotAtc on this instance when a new version is available."
 msgstr "Yeni bir sürüm çıktığında bu örnekteki (instance) LotAtc'yi otomatik olarak güncelle."
 
 #. nodes_schema:regex;(.+).auto_affinity
-#: schemas/nodes_schema.yaml:124
+#: schemas/nodes_schema.yaml:131
 msgid "Automatic CPU affinity assignment for DCS servers."
 msgstr "DCS sunucuları için otomatik CPU çekirdek ataması (affinity)."
 
@@ -755,6 +764,11 @@ msgstr "Üstbilgi, oturumlar veya günlük (log) panelinin arka plan stili."
 #: services/dashboard/schemas/dashboard_schema.yaml:39
 msgid "Background style of the servers panel."
 msgstr "Sunucular panelinin arka plan stili."
+
+#. nodes_schema:regex;(.+).database.num_workers
+#: schemas/nodes_schema.yaml:264
+msgid "Background worker threads of the async pool; unset derives half of pool_max."
+msgstr ""
 
 #. backup_schema:backups.servers
 #: services/backup/schemas/backup_schema.yaml:86
@@ -842,7 +856,7 @@ msgid "Bind address for the Olympus backend service."
 msgstr "Olympus arka uç (backend) hizmeti için bağlanma adresi."
 
 #. nodes_schema:regex;(.+).restrict_commands
-#: schemas/nodes_schema.yaml:73
+#: schemas/nodes_schema.yaml:80
 msgid "Block commands that can affect server integrity."
 msgstr "Sunucu bütünlüğünü etkileyebilecek komutları engelle."
 
@@ -921,6 +935,11 @@ msgstr "Olympus Node.js işlemine uygulanan CPU çekirdek ataması (affinity)."
 #: plugins/punishment/schemas/punishment_schema.yaml:37
 msgid "CSAR timeout in seconds for landing away from an airfield."
 msgstr "Bir havaalanı dışına iniş için saniye cinsinden CSAR zaman aşımı süresi."
+
+#. nodes_schema:regex;(.+).database.max_waiting
+#: schemas/nodes_schema.yaml:258
+msgid "Callers allowed to queue for a pool connection before new ones are refused; 0 means unlimited."
+msgstr ""
 
 #. skyeye_schema:schema;skyeye_config.callsign
 #. skyeye_schema:schema;skyeye_config.callsigns.[0]
@@ -1128,6 +1147,16 @@ msgstr "Sunucu başladığında mevcut bakım işaretini temizle."
 msgid "Client id of your Discord application."
 msgstr "Discord uygulamanızın istemci kimliği (Client ID)."
 
+#. tickets_schema:schema;tickets_auto_close_schema.enabled
+#: plugins/tickets/schemas/tickets_schema.yaml:140
+msgid "Close a ticket nobody answered for `after_days`. Off keeps every ticket waiting for ever."
+msgstr ""
+
+#. tickets_schema:schema;tickets_auto_close_schema
+#: plugins/tickets/schemas/tickets_schema.yaml:131
+msgid "Closing a ticket that has gone quiet, without anybody pressing Close."
+msgstr ""
+
 #. realweather_schema:schema;instance_realweather_schema.options.weather.clouds.base
 #: extensions/realweather/schemas/realweather_schema.yaml:670
 msgid "Cloud base altitude limits."
@@ -1179,7 +1208,7 @@ msgid "Cloud token for telemetry and statistics upload."
 msgstr "Telemetri ve istatistik yüklemesi için bulut belirteci (token)."
 
 #. nodes_schema:regex;(.+).cluster
-#: schemas/nodes_schema.yaml:83
+#: schemas/nodes_schema.yaml:90
 msgid "Cluster settings; only needed in multi-node installations."
 msgstr "Küme (cluster) ayarları; yalnızca çok oturumlü (multi-node) kurulumlarda gereklidir."
 
@@ -1292,7 +1321,7 @@ msgid "Connections the web frontend's own pool keeps open."
 msgstr ""
 
 #. nodes_schema:regex;(.+).auto_affinity.steal_streak
-#: schemas/nodes_schema.yaml:202
+#: schemas/nodes_schema.yaml:209
 msgid "Consecutive high-load checks needed before stealing cores."
 msgstr "Çekirdek almadan önce gereken ardışık yüksek yük kontrolü sayısı."
 
@@ -1319,7 +1348,7 @@ msgid "Core affinity assigned to the Sneaker process."
 msgstr "Sneaker sürecine atanan çekirdek benzeşimi."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.quality
-#: schemas/nodes_schema.yaml:507
+#: schemas/nodes_schema.yaml:533
 msgid "Core quality for this instance (higher is better)."
 msgstr "Bu örnek (instance) için çekirdek kalitesi (yüksek olması daha iyidir)."
 
@@ -1354,7 +1383,7 @@ msgid "Core quality; 0 = low (E-cores), 1 = normal, 2 = high."
 msgstr "Çekirdek kalitesi; 0 = düşük (E-çekirdekleri), 1 = normal, 2 = yüksek."
 
 #. nodes_schema:regex;(.+).auto_affinity.excluded_cores
-#: schemas/nodes_schema.yaml:141
+#: schemas/nodes_schema.yaml:148
 msgid "Cores excluded from auto-affinity (list or range string)."
 msgstr ""
 "Otomatik çekirdek atamasından (auto-affinity) hariç tutulan çekirdekler (liste veya aralık "
@@ -1453,12 +1482,12 @@ msgid "Customizations squadrons can buy, keyed by preset name."
 msgstr "Filoların satın alabileceği, ön ayar (preset) adına göre anahtarlanmış özelleştirmeler."
 
 #. nodes_schema:regex;(.+).DCS.password
-#: schemas/nodes_schema.yaml:353
+#: schemas/nodes_schema.yaml:379
 msgid "DCS account password, stored as a secret by the bot."
 msgstr "Bot tarafından gizli bilgi (secret) olarak saklanan DCS hesap parolası."
 
 #. nodes_schema:regex;(.+).DCS.user
-#: schemas/nodes_schema.yaml:347
+#: schemas/nodes_schema.yaml:373
 msgid "DCS account username, only needed in special setups."
 msgstr "Yalnızca özel kurulumlarda ihtiyaç duyulan DCS hesap kullanıcı adı."
 
@@ -1468,7 +1497,7 @@ msgid "DCS atmosphere preset index (0 standard, 1 tropical)."
 msgstr "DCS atmosfer ön ayar dizini (0 standart, 1 tropikal)."
 
 #. nodes_schema:regex;(.+).DCS.allow_dostring_in
-#: schemas/nodes_schema.yaml:372
+#: schemas/nodes_schema.yaml:398
 msgid "DCS environments in which loadstring is allowed."
 msgstr "loadstring kullanımına izin verilen DCS ortamları."
 
@@ -1483,17 +1512,17 @@ msgid "DCS gRPC password, set automatically (deprecated)."
 msgstr "Otomatik olarak ayarlanan DCS gRPC parolası (kullanımdan kaldırıldı)."
 
 #. nodes_schema:regex;(.+).DCS
-#: schemas/nodes_schema.yaml:249
+#: schemas/nodes_schema.yaml:275
 msgid "DCS installation and update settings for this node."
 msgstr "Bu oturum (node) için DCS kurulum ve güncelleme ayarları."
 
 #. nodes_schema:regex;(.+).instances
-#: schemas/nodes_schema.yaml:389
+#: schemas/nodes_schema.yaml:415
 msgid "DCS instances running on this node."
 msgstr "Bu oturumda (node) çalışan DCS örnekleri (instances)."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).dcs_port
-#: schemas/nodes_schema.yaml:420
+#: schemas/nodes_schema.yaml:446
 msgid "DCS port of this instance."
 msgstr "Bu örneğin (instance) DCS portu."
 
@@ -1521,7 +1550,7 @@ msgid "Database connection and pooling configuration."
 msgstr "Veritabanı bağlantısı ve havuzlama (pooling) yapılandırması."
 
 #. nodes_schema:regex;(.+).database
-#: schemas/nodes_schema.yaml:207
+#: schemas/nodes_schema.yaml:214
 msgid "Database connection settings for this node."
 msgstr "Bu oturum (node) için veritabanı bağlantı ayarları."
 
@@ -1673,7 +1702,7 @@ msgid "Delivery detection radius in meters."
 msgstr "Metre cinsinden teslimat algılama yarıçapı."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).affinity
-#: schemas/nodes_schema.yaml:480
+#: schemas/nodes_schema.yaml:506
 msgid "Deprecated CPU affinity for DCS_Server.exe; use auto_affinity."
 msgstr ""
 "DCS_Server.exe için kullanımdan kaldırılmış CPU çekirdek ataması (affinity); bunun yerine "
@@ -1705,7 +1734,7 @@ msgid "Deprecated; use the times setting with timezone UTC."
 msgstr "Kullanımdan kaldırıldı; bunun yerine UTC saat dilimiyle times ayarını kullanın."
 
 #. nodes_schema:regex;(.+).DCS.desanitize
-#: schemas/nodes_schema.yaml:336
+#: schemas/nodes_schema.yaml:362
 msgid "Desanitize MissionScripting.lua after each update."
 msgstr "Her güncellemeden sonra MissionScripting.lua dosyasındaki kısıtlamaları kaldır (desanitize)."
 
@@ -1826,7 +1855,7 @@ msgid "Directory where Tacview is installed."
 msgstr "Tacview'un kurulu olduğu dizin."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).missions_dir
-#: schemas/nodes_schema.yaml:434
+#: schemas/nodes_schema.yaml:460
 msgid "Directory where the bot scans for missions."
 msgstr "Botun görevleri taradığı dizin."
 
@@ -1863,7 +1892,7 @@ msgid "Discord OAuth login; the second door into the console."
 msgstr "Discord OAuth girişi; konsola açılan ikinci kapı."
 
 #. nodes_schema:regex;(.+).DCS.announce
-#: schemas/nodes_schema.yaml:271
+#: schemas/nodes_schema.yaml:297
 msgid "Discord announcement posted after a DCS update."
 msgstr "Bir DCS güncellemesinden sonra gönderilen Discord duyurusu."
 
@@ -1898,7 +1927,7 @@ msgid "Discord channel ID or name for the reports."
 msgstr "Raporlar için Discord kanal kimliği veya adı."
 
 #. nodes_schema:regex;(.+).DCS.announce.channel
-#: schemas/nodes_schema.yaml:284
+#: schemas/nodes_schema.yaml:310
 msgid "Discord channel ID that receives the update announcement."
 msgstr "Güncelleme duyurusunun gönderileceği Discord kanal kimliği."
 
@@ -2316,7 +2345,7 @@ msgid "Enable Tacview flight data recording."
 msgstr "Tacview uçuş verisi kaydını etkinleştir."
 
 #. nodes_schema:regex;(.+).auto_affinity.enabled
-#: schemas/nodes_schema.yaml:135
+#: schemas/nodes_schema.yaml:142
 msgid "Enable automatic CPU affinity for this node."
 msgstr "Bu oturum (node) için otomatik CPU çekirdek atamasını (affinity) etkinleştir."
 
@@ -2498,7 +2527,7 @@ msgid "Enforce ATC frequencies and raise no_atc_usage events."
 msgstr "ATC frekanslarını zorunlu kıl ve no_atc_usage olaylarını tetikle."
 
 #. nodes_schema:regex;(.+).DCS.allow_dostring_in.[0]
-#: schemas/nodes_schema.yaml:381
+#: schemas/nodes_schema.yaml:407
 msgid "Environment that may use loadstring."
 msgstr "loadstring kullanabilen ortam."
 
@@ -2898,7 +2927,7 @@ msgid "Group sent in the authentication header."
 msgstr "Kimlik doğrulama üstbilgisinde (header) gönderilen grup."
 
 #. nodes_schema:regex;(.+).auto_affinity.growth_load_threshold
-#: schemas/nodes_schema.yaml:181
+#: schemas/nodes_schema.yaml:188
 msgid "Grow a process only above this load per assigned core."
 msgstr "Bir işlemi yalnızca atanmış çekirdek başına bu yükün üzerindeyken genişlet."
 
@@ -3014,6 +3043,36 @@ msgstr "Alınmamış bir görevin süresinin dolmasına kalan saat."
 msgid "Hours to cache downloaded OpenAIP navigation data."
 msgstr "İndirilen OpenAIP seyrüsefer verilerinin önbellekte tutulacağı saat süresi."
 
+#. tickets_schema:schema;tickets_attachments_schema.max_file_mb
+#: plugins/tickets/schemas/tickets_schema.yaml:119
+msgid "How large a single attachment may be, in MB."
+msgstr ""
+
+#. tickets_schema:schema;tickets_element_schema.retention_days
+#: plugins/tickets/schemas/tickets_schema.yaml:177
+msgid ""
+"How long a closed ticket is kept, in days (0 keeps it for ever). A ticket past its window is "
+"deleted with its thread, its files and its views; its audit entry is what remains."
+msgstr ""
+
+#. tickets_schema:schema;tickets_auto_close_schema.after_days
+#: plugins/tickets/schemas/tickets_schema.yaml:146
+msgid ""
+"How long a ticket may stay quiet before it closes itself, in days. The silence is measured from "
+"the last message somebody wrote in the thread, or from the moment the ticket was opened when "
+"nobody has written in it."
+msgstr ""
+
+#. tickets_schema:schema;tickets_auto_close_schema.warn_days
+#: plugins/tickets/schemas/tickets_schema.yaml:152
+msgid "How many days before the close the reporter is warned once in the thread (0 = no warning)."
+msgstr ""
+
+#. tickets_schema:schema;tickets_attachments_schema.max_files
+#: plugins/tickets/schemas/tickets_schema.yaml:125
+msgid "How many files one ticket may hold at the same time."
+msgstr ""
+
 #. anticheat_schema:schema;element_schema.flush_seconds
 #: plugins/anticheat/schemas/anticheat_schema.yaml:37
 msgid "How many seconds of samples are shipped to the bot in one message."
@@ -3051,7 +3110,7 @@ msgstr "Mesajın nasıl gösterileceği; sohbette veya açılır pencere (popup)
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_observer
 #. servers_schema:regex;(.+).autoscan_observer
-#: schemas/nodes_schema.yaml:450 schemas/servers_schema.yaml:508
+#: schemas/nodes_schema.yaml:476 schemas/servers_schema.yaml:508
 msgid ""
 "How the missions folder is watched. auto uses polling when the folder is a network share (UNC, "
 "mapped drive or a junction into one) and file notifications otherwise."
@@ -3270,7 +3329,7 @@ msgid "Kill message; may hold {points} and {victim}."
 msgstr "Vurma (kill) mesajı; {points} ve {victim} değişkenlerini içerebilir."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).max_hung_minutes
-#: schemas/nodes_schema.yaml:474
+#: schemas/nodes_schema.yaml:500
 msgid "Kill the server after this many minutes of unresponsiveness."
 msgstr "Bu kadar dakika yanıt vermediğinde sunucuyu sonlandır."
 
@@ -3324,7 +3383,7 @@ msgid "Let the bot create and manage your Windows firewall rules."
 msgstr "Botun Windows güvenlik duvarı kurallarınızı oluşturmasına ve yönetmesine izin ver."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).mission_rewrite
-#: schemas/nodes_schema.yaml:439
+#: schemas/nodes_schema.yaml:465
 msgid "Let the bot rewrite missions on the fly without a restart."
 msgstr "Botun yeniden başlatmaya gerek kalmadan görevleri anında yeniden yazmasına izin ver."
 
@@ -3454,12 +3513,12 @@ msgid "Maps time ranges to 7-character day patterns."
 msgstr "Zaman aralıklarını 7 karakterli gün desenleriyle eşleştirir."
 
 #. nodes_schema:regex;(.+).cluster.preferred_master
-#: schemas/nodes_schema.yaml:91
+#: schemas/nodes_schema.yaml:98
 msgid "Mark this node as the preferred cluster master."
 msgstr "Bu oturumu (node) tercih edilen küme yöneticisi (cluster master) olarak işaretle."
 
 #. nodes_schema:regex;(.+).auto_affinity.max_core_sharing
-#: schemas/nodes_schema.yaml:174
+#: schemas/nodes_schema.yaml:181
 msgid "Max managed processes allowed to share one logical CPU."
 msgstr "Tek bir mantıksal CPU'yu paylaşmasına izin verilen maksimum yönetilen işlem sayısı."
 
@@ -3496,12 +3555,12 @@ msgid "Maximum concurrent tasks a single player may hold."
 msgstr "Tek bir oyuncunun aynı anda alabileceği maksimum görev sayısı."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.max_cores
-#: schemas/nodes_schema.yaml:501
+#: schemas/nodes_schema.yaml:527
 msgid "Maximum cores for this instance."
 msgstr "Bu sunucu örneği için maksimum çekirdek sayısı."
 
 #. nodes_schema:regex;(.+).auto_affinity.max_cores
-#: schemas/nodes_schema.yaml:154
+#: schemas/nodes_schema.yaml:161
 msgid "Maximum cores reserved for the bot itself."
 msgstr "Botun kendisi için ayrılan maksimum çekirdek sayısı."
 
@@ -3516,7 +3575,7 @@ msgid "Maximum credit points a squadron can hold."
 msgstr "Bir filonun tutabileceği maksimum kredi puanı."
 
 #. nodes_schema:regex;(.+).database.pool_max
-#: schemas/nodes_schema.yaml:232
+#: schemas/nodes_schema.yaml:239
 msgid "Maximum database connections allowed in the pool."
 msgstr "Havuzda izin verilen maksimum veritabanı bağlantısı sayısı."
 
@@ -3541,7 +3600,7 @@ msgid "Maximum idle time for database connections."
 msgstr "Veritabanı bağlantıları için maksimum boşta kalma süresi."
 
 #. nodes_schema:regex;(.+).database.max_idle
-#: schemas/nodes_schema.yaml:244
+#: schemas/nodes_schema.yaml:251
 msgid "Maximum idle time of a pooled database connection."
 msgstr "Havuzdaki bir veritabanı bağlantısının maksimum boşta kalma süresi."
 
@@ -3815,17 +3874,17 @@ msgid "Minimum cloud density (0-10)."
 msgstr "Minimum bulut yoğunluğu (0-10)."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.min_cores
-#: schemas/nodes_schema.yaml:495
+#: schemas/nodes_schema.yaml:521
 msgid "Minimum cores for this instance."
 msgstr "Bu sunucu örneği için minimum çekirdek sayısı."
 
 #. nodes_schema:regex;(.+).auto_affinity.min_cores
-#: schemas/nodes_schema.yaml:148
+#: schemas/nodes_schema.yaml:155
 msgid "Minimum cores reserved for the bot itself."
 msgstr "Botun kendisi için ayrılan minimum çekirdek sayısı."
 
 #. nodes_schema:regex;(.+).database.pool_min
-#: schemas/nodes_schema.yaml:226
+#: schemas/nodes_schema.yaml:233
 msgid "Minimum database connections kept in the pool."
 msgstr "Havuzda tutulan minimum veritabanı bağlantısı sayısı."
 
@@ -4361,7 +4420,7 @@ msgid "Numeric score used to rank this landing grade."
 msgstr "Bu iniş derecesini sıralamak için kullanılan sayısal puan."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).priority
-#: schemas/nodes_schema.yaml:513
+#: schemas/nodes_schema.yaml:539
 msgid "OS process priority for DCS_Server.exe."
 msgstr "DCS_Server.exe için işletim sistemi işlem önceliği."
 
@@ -4405,6 +4464,13 @@ msgstr "Kullanımdan kaldırıldı: Transponder portu artık SRS eklentisinden a
 msgid "Obsolete: transponder usage is taken from the SRS extension."
 msgstr "Kullanımdan kaldırıldı: Transponder kullanımı artık SRS eklentisinden alınmaktadır."
 
+#. tickets_schema:schema;tickets_type_schema.banned_only
+#: plugins/tickets/schemas/tickets_schema.yaml:33
+msgid ""
+"Offer this type only to a reporter whose linked player holds an active ban. A reporter with no "
+"linked player, and the console, are always offered it."
+msgstr ""
+
 #. realweather_schema:schema;instance_realweather_schema.options.date.offset
 #: extensions/realweather/schemas/realweather_schema.yaml:535
 msgid "Offset applied to the mission date, e.g. 10d."
@@ -4444,6 +4510,11 @@ msgstr "Tek bir hatırlatma bloğu veya farklı gecikmeler için blok listesi."
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:71
 msgid "One restriction entry."
 msgstr "Tek bir kısıtlama girdisi."
+
+#. tickets_schema:schema;tickets_type_schema
+#: plugins/tickets/schemas/tickets_schema.yaml:4
+msgid "One selectable kind of ticket."
+msgstr "Seçilebilir bir talep türü."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.welcome
 #: services/webservice/schemas/webservice_schema.yaml:346
@@ -4742,7 +4813,7 @@ msgid "Path of a file or directory copied into the mission."
 msgstr "Göreve kopyalanan dosya veya dizinin yolu."
 
 #. nodes_schema:regex;(.+).DCS.installation
-#: schemas/nodes_schema.yaml:261
+#: schemas/nodes_schema.yaml:287
 msgid "Path to the DCS World installation on this node."
 msgstr "Bu oturumdaki (node) DCS World kurulumunun yolu."
 
@@ -4777,7 +4848,7 @@ msgid "Path to the elements to iterate over (the reference)."
 msgstr "Üzerinde döngü kurulacak öğelerin yolu (referans)."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).home
-#: schemas/nodes_schema.yaml:427
+#: schemas/nodes_schema.yaml:453
 msgid "Path to the instance's Saved Games directory."
 msgstr "Sunucu örneğinin Saved Games dizininin yolu."
 
@@ -4864,7 +4935,7 @@ msgid "Per-event chat messages and sounds sent during a match."
 msgstr "Bir maç sırasında olay başına gönderilen sohbet mesajları ve sesler."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity
-#: schemas/nodes_schema.yaml:485
+#: schemas/nodes_schema.yaml:511
 msgid "Per-instance CPU affinity overrides."
 msgstr "Sunucu örneği bazlı CPU çekirdek ataması (affinity) geçersiz kılmaları."
 
@@ -5079,7 +5150,7 @@ msgid "Port for the Tacview remote control."
 msgstr "Tacview uzaktan kontrol portu."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).webgui_port
-#: schemas/nodes_schema.yaml:413
+#: schemas/nodes_schema.yaml:439
 msgid "Port of the DCS WebGUI for this instance."
 msgstr "Bu sunucu örneği için DCS WebGUI portu."
 
@@ -5114,7 +5185,7 @@ msgid "Port the bot listens on for node-to-node connections."
 msgstr "Botun oturumlar arası (node-to-node) bağlantılar için dinlediği port."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).bot_port
-#: schemas/nodes_schema.yaml:406
+#: schemas/nodes_schema.yaml:432
 msgid "Port the bot uses to communicate with this instance."
 msgstr "Botun bu sunucu örneğiyle iletişim kurmak için kullandığı port."
 
@@ -5127,6 +5198,13 @@ msgstr "Düzenli aralıklarla otomatik bir resim paylaş."
 #: plugins/userstats/schemas/userstats_schema.yaml:33
 msgid "Post the mission highscore when the mission ends."
 msgstr "Görev sona erdiğinde görev yüksek skor tablosunu paylaş."
+
+#. tickets_schema:schema;tickets_discord_schema.enabled
+#: plugins/tickets/schemas/tickets_schema.yaml:71
+msgid "Post tickets into Discord channels as well as the website. Off keeps the desk website-only."
+msgstr ""
+"Talepleri web sitesinin yanı sıra Discord kanallarına da gönder. Kapalı, masayı yalnızca web "
+"sitesinde bırakır."
 
 #. flightplan_schema:schema;element_schema.publish_on_file
 #: plugins/flightplan/schemas/flightplan_schema.yaml:65
@@ -5164,7 +5242,7 @@ msgid "PostgreSQL bin directory holding pg_dump."
 msgstr "pg_dump aracını barındıran PostgreSQL bin dizini."
 
 #. nodes_schema:regex;(.+).database.url
-#: schemas/nodes_schema.yaml:220
+#: schemas/nodes_schema.yaml:227
 msgid "PostgreSQL connection URL used by this node."
 msgstr "Bu oturum (node) tarafından kullanılan PostgreSQL bağlantı URL'si."
 
@@ -5235,12 +5313,12 @@ msgid "Presets players can choose from in a voting."
 msgstr "Oyuncuların oylamada seçebileceği ön ayarlar (preset)."
 
 #. nodes_schema:regex;(.+).cluster.no_master
-#: schemas/nodes_schema.yaml:96
+#: schemas/nodes_schema.yaml:103
 msgid "Prevent this node from ever becoming the master."
 msgstr "Bu oturumun (node) ana oturum (master) olmasını her zaman engelle."
 
 #. nodes_schema:regex;(.+).auto_affinity.idle_load_threshold
-#: schemas/nodes_schema.yaml:195
+#: schemas/nodes_schema.yaml:202
 msgid "Processes below this load per core may be treated as idle."
 msgstr "Çekirdek başına bu yükün altındaki işlemler boşta (idle) olarak kabul edilebilir."
 
@@ -5450,7 +5528,7 @@ msgid "Replicate the SkyEye console log into the bot log."
 msgstr "SkyEye konsol günlüğünü bot günlüğüne (log) kopyala."
 
 #. nodes_schema:regex;(.+).nodestats
-#: schemas/nodes_schema.yaml:68
+#: schemas/nodes_schema.yaml:75
 msgid "Report node statistics such as pool and event queue sizes."
 msgstr "Havuz ve olay kuyruğu boyutları gibi oturum (node) istatistiklerini raporla."
 
@@ -5466,7 +5544,7 @@ msgid "Reporting-framework report rendered instead of a message."
 msgstr "Mesaj yerine oluşturulan raporlama çerçevesi (reporting-framework) raporu."
 
 #. nodes_schema:regex;(.+).auto_affinity.quality
-#: schemas/nodes_schema.yaml:161
+#: schemas/nodes_schema.yaml:168
 msgid "Requested core quality (0 = efficiency, 1 = performance)."
 msgstr "İstenen çekirdek kalitesi (0 = verimlilik, 1 = performans)."
 
@@ -5537,7 +5615,7 @@ msgstr ""
 "günlük onu bir kez anar ve sonraki kayıt onu dışarıda bırakır."
 
 #. nodes_schema:regex;(.+).database.max_reties
-#: schemas/nodes_schema.yaml:238
+#: schemas/nodes_schema.yaml:245
 msgid "Retries to connect to the database on startup."
 msgstr "Başlangıçta veritabanına bağlanma yeniden deneme sayısı."
 
@@ -5593,7 +5671,7 @@ msgstr "Bu hesaba verilen ve başlangıçta doğrulanan rol adları."
 
 #. lotatc_schema:schema;node_lotatc_schema.announce.mention.[0]
 #. nodes_schema:regex;(.+).DCS.announce.mention.[0]
-#: extensions/lotatc/schemas/lotatc_schema.yaml:74 schemas/nodes_schema.yaml:314
+#: extensions/lotatc/schemas/lotatc_schema.yaml:74 schemas/nodes_schema.yaml:340
 msgid "Role or user name to mention."
 msgstr "Etiketlenecek rol veya kullanıcı adı."
 
@@ -5663,7 +5741,7 @@ msgid "Roles or users mentioned in the announcement."
 msgstr "Duyuruda etiketlenen roller veya kullanıcılar."
 
 #. nodes_schema:regex;(.+).DCS.announce.mention
-#: schemas/nodes_schema.yaml:307
+#: schemas/nodes_schema.yaml:333
 msgid "Roles or users to mention in the announcement."
 msgstr "Duyuruda etiketlenecek roller veya kullanıcılar."
 
@@ -5784,7 +5862,7 @@ msgstr "Intent olmadan üye çözümlemesinin önbellekte tutulacağı saniye s�
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_stable_timeout
 #. servers_schema:regex;(.+).autoscan_stable_timeout
-#: schemas/nodes_schema.yaml:462 schemas/servers_schema.yaml:520
+#: schemas/nodes_schema.yaml:488 schemas/servers_schema.yaml:520
 msgid "Seconds a new mission file may keep growing before autoscan gives up on it."
 msgstr "Yeni bir görev dosyasının autoscan ondan vazgeçmeden önce büyümeye devam edebileceği saniye."
 
@@ -5850,7 +5928,7 @@ msgid "Seconds before a restart at which players are warned."
 msgstr "Yeniden başlatmadan kaç saniye önce oyuncuların uyarılacağı."
 
 #. nodes_schema:regex;(.+).cluster.unregister_grace
-#: schemas/nodes_schema.yaml:114
+#: schemas/nodes_schema.yaml:121
 msgid "Seconds before an unreachable node is removed from the cluster."
 msgstr "Ulaşılamayan bir oturumun (node) kümeden çıkarılmadan önce beklenecek saniye süresi."
 
@@ -5880,13 +5958,13 @@ msgid "Seconds between delivery proximity checks."
 msgstr "Teslimat yakınlık kontrolleri arasındaki saniye süresi."
 
 #. nodes_schema:regex;(.+).cluster.heartbeat
-#: schemas/nodes_schema.yaml:102
+#: schemas/nodes_schema.yaml:109
 msgid "Seconds between master and agent heartbeats."
 msgstr "Master ve agent yaşam sinyalleri (heartbeat) arasındaki saniye süresi."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_poll_interval
 #. servers_schema:regex;(.+).autoscan_poll_interval
-#: schemas/nodes_schema.yaml:456 schemas/servers_schema.yaml:514
+#: schemas/nodes_schema.yaml:482 schemas/servers_schema.yaml:514
 msgid "Seconds between polls of the missions folder (polling observer only)."
 msgstr "Görevler klasörünün yoklanması arasındaki saniye (yalnızca yoklamalı observer)."
 
@@ -5987,6 +6065,13 @@ msgstr "Mesajı göstermeden önce beklenecek saniye süresi."
 msgid "Seconds to wait before running the command."
 msgstr "Komutu çalıştırmadan önce beklenecek saniye süresi."
 
+#. nodes_schema:regex;(.+).pool_timeout
+#: schemas/nodes_schema.yaml:70
+msgid ""
+"Seconds to wait for a pooled database connection; above connect_timeout, below the ServiceBus "
+"watchdog."
+msgstr ""
+
 #. punishment_schema:schema;element_schema.repair_timeout
 #: plugins/punishment/schemas/punishment_schema.yaml:43
 msgid "Seconds to wait for repair after ejecting without being hit."
@@ -5998,7 +6083,7 @@ msgid "Seconds within which un-attributed births have to land to count as one in
 msgstr ""
 
 #. nodes_schema:regex;(.+).cluster.heartbeat_timeout
-#: schemas/nodes_schema.yaml:108
+#: schemas/nodes_schema.yaml:115
 msgid "Seconds without a heartbeat before a node is considered dead."
 msgstr ""
 "Bir oturumun (node) çevrimdışı kabul edilmesi için yaşam sinyali (heartbeat) alınmadan geçecek "
@@ -6097,7 +6182,7 @@ msgid "Set by the site's avatar upload; not meant to be edited by hand."
 msgstr "Sitenin avatar yüklemesiyle ayarlanır; elle düzenlenmemelidir."
 
 #. nodes_schema:regex;(.+).cluster.cloud_drive
-#: schemas/nodes_schema.yaml:119
+#: schemas/nodes_schema.yaml:126
 msgid "Set if DCS is installed on a cloud drive or NAS."
 msgstr "DCS bir bulut sürücüsüne veya NAS cihazına kuruluysa etkinleştirin."
 
@@ -6312,6 +6397,13 @@ msgstr "Bu ön ayarın uygulandığı tek harita (terrain)."
 msgid "Single-character prefix used for legacy chat commands."
 msgstr "Eski sohbet komutları için kullanılan tek karakterli önek."
 
+#. nodes_schema:regex;(.+).database.executor_threads
+#: schemas/nodes_schema.yaml:270
+msgid ""
+"Size of asyncio's default executor, shared by every asyncio.to_thread blocking call in the "
+"process, not only database work; unset keeps the interpreter's min(32, cpu_count + 4)."
+msgstr ""
+
 #. servers_schema:regex;(.+).no_coalition_chat
 #: schemas/servers_schema.yaml:729
 msgid "Skip replicating red and blue chats to Discord."
@@ -6374,7 +6466,7 @@ msgid "Squadron grouping settings used for group statistics."
 msgstr "Grup istatistikleri için kullanılan filo gruplandırma ayarları."
 
 #. nodes_schema:regex;(.+).DCS.minimized
-#: schemas/nodes_schema.yaml:341
+#: schemas/nodes_schema.yaml:367
 msgid "Start DCS servers minimized."
 msgstr "DCS sunucularını simge durumuna küçültülmüş olarak başlat."
 
@@ -6574,6 +6666,16 @@ msgid ""
 "only on blue tracks; a red track is its type alone."
 msgstr ""
 
+#. tickets_schema:schema;tickets_discord_schema.category
+#: plugins/tickets/schemas/tickets_schema.yaml:81
+msgid "The category a ticket's own channel is created in (-1 creates it at the top level)."
+msgstr "Bir talebin kendi kanalının oluşturulduğu kategori (-1 en üst düzeyde oluşturur)."
+
+#. tickets_schema:schema;tickets_discord_schema.panel_channel
+#: plugins/tickets/schemas/tickets_schema.yaml:76
+msgid "The channel the ticket panel is posted in (-1 disables the panel)."
+msgstr "Talep panelinin gönderildiği kanal (-1 paneli kapatır)."
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.community
 #: services/webservice/schemas/webservice_schema.yaml:485
 msgid "The community readouts band of the overview."
@@ -6593,6 +6695,13 @@ msgstr ""
 #: services/backup/schemas/backup_schema.yaml:18
 msgid "The database, servers and bot backup jobs."
 msgstr "Veritabanı, sunucular ve bot yedekleme görevleri."
+
+#. tickets_schema:schema;tickets_attachments_schema.dir
+#: plugins/tickets/schemas/tickets_schema.yaml:113
+msgid ""
+"The directory the uploaded files are kept in, one folder per ticket. A relative path is resolved "
+"against the installation folder."
+msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.footer_links
 #: services/webservice/schemas/webservice_schema.yaml:378
@@ -6616,6 +6725,21 @@ msgstr ""
 "Sitenin topluluk türü; hangi rakamların öne çıkacağını ve tablonun hangi ölçütle açılacağını "
 "belirler."
 
+#. tickets_schema:schema;tickets_limits_schema
+#: plugins/tickets/schemas/tickets_schema.yaml:39
+msgid "The length bounds of a ticket's two text fields, in characters."
+msgstr "Bir talebin iki metin alanının uzunluk sınırları, karakter olarak."
+
+#. tickets_schema:schema;tickets_limits_schema.subject
+#: plugins/tickets/schemas/tickets_schema.yaml:48
+msgid "The maximum length of a ticket's subject."
+msgstr "Bir talebin konusunun en fazla uzunluğu."
+
+#. tickets_schema:schema;tickets_limits_schema.body
+#: plugins/tickets/schemas/tickets_schema.yaml:54
+msgid "The maximum length of one ticket message."
+msgstr "Bir talep mesajının en fazla uzunluğu."
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.aircraft
 #: services/webservice/schemas/webservice_schema.yaml:500
 msgid "The most-flown aircraft panel."
@@ -6631,10 +6755,20 @@ msgstr "Eklenti için gösterilen ad."
 msgid "The name the map prints for this DCS type."
 msgstr "Haritanın bu DCS türü için gösterdiği ad."
 
+#. tickets_schema:schema;tickets_discord_schema
+#: plugins/tickets/schemas/tickets_schema.yaml:60
+msgid "The optional Discord half of the ticket desk."
+msgstr "Talep masasının isteğe bağlı Discord tarafı."
+
 #. radar_schema:schema;element_schema.viewers.gci.red
 #: services/radar/schemas/radar_schema.yaml:173
 msgid "The red-side controller grant, the mirror of ``blue``."
 msgstr ""
+
+#. tickets_schema:schema;tickets_discord_schema.access_roles
+#: plugins/tickets/schemas/tickets_schema.yaml:86
+msgid "The roles that may read and close a ticket in Discord."
+msgstr "Discord'da bir talebi okuyup kapatabilecek roller."
 
 #. radar_schema:schema;element_schema.viewers.f10_fallback
 #: services/radar/schemas/radar_schema.yaml:117
@@ -6646,15 +6780,35 @@ msgstr ""
 msgid "The season panel (hours and sorties per week)."
 msgstr "Sezon paneli (haftalık saat ve sorti)."
 
+#. tickets_schema:schema;tickets_type_schema.help
+#: plugins/tickets/schemas/tickets_schema.yaml:28
+msgid "The sentence shown under the type in the picker."
+msgstr "Seçicide türün altında gösterilen cümle."
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.squadrons
 #: services/webservice/schemas/webservice_schema.yaml:510
 msgid "The squadrons section; needs the CreditSystem plugin."
 msgstr "Filo bölümü; CreditSystem eklentisini gerektirir."
 
+#. tickets_schema:schema;tickets_type_schema.id
+#: plugins/tickets/schemas/tickets_schema.yaml:15
+msgid "The stored key of the type, frozen on the ticket row."
+msgstr "Türün saklanan anahtarı, talebe sabitlenir."
+
+#. tickets_schema:schema;tickets_element_schema.types
+#: plugins/tickets/schemas/tickets_schema.yaml:164
+msgid "The ticket types this installation offers."
+msgstr "Bu kurulumun sunduğu talep türleri."
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.standings
 #: services/webservice/schemas/webservice_schema.yaml:495
 msgid "The top-pilots standings table."
 msgstr "En iyi pilotlar sıralama tablosu."
+
+#. tickets_schema:schema;tickets_type_schema.label
+#: plugins/tickets/schemas/tickets_schema.yaml:22
+msgid "The type's name, shown in the picker."
+msgstr "Türün seçicide görünen adı."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.footer_links.[0].label
 #: services/webservice/schemas/webservice_schema.yaml:388
@@ -6687,7 +6841,7 @@ msgid "Time period covered, e.g. day, month or a campaign name."
 msgstr "Kapsanan zaman dilimi, örn. gün, ay veya bir sefer (campaign) adı."
 
 #. nodes_schema:regex;(.+).DCS.update_window
-#: schemas/nodes_schema.yaml:319
+#: schemas/nodes_schema.yaml:345
 msgid "Time windows in which DCS updates are allowed."
 msgstr "DCS güncellemelerine izin verilen zaman aralıkları."
 
@@ -6715,7 +6869,7 @@ msgid "Timezone used for all schedule times (default is local)."
 msgstr "Tüm zamanlama saatleri için kullanılan saat dilimi (varsayılan yerel saattir)."
 
 #. nodes_schema:regex;(.+).DCS.update_window.timezone
-#: schemas/nodes_schema.yaml:330
+#: schemas/nodes_schema.yaml:356
 msgid "Timezone used to interpret the update windows."
 msgstr "Güncelleme zaman aralıklarını yorumlamak için kullanılan saat dilimi."
 
@@ -6900,7 +7054,7 @@ msgid ""
 msgstr ""
 
 #. nodes_schema:regex;(.+).DCS.allow_unsafe_api
-#: schemas/nodes_schema.yaml:358
+#: schemas/nodes_schema.yaml:384
 msgid "Unsafe DCS API features allowed for scripts."
 msgstr "Betikler (scripts) için izin verilen güvenli olmayan DCS API özellikleri."
 
@@ -7049,7 +7203,7 @@ msgid "Username sent in the authentication header."
 msgstr "Kimlik doğrulama üstbilgisinde gönderilen kullanıcı adı."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).server_user
-#: schemas/nodes_schema.yaml:468
+#: schemas/nodes_schema.yaml:494
 msgid "Username shown as the sender of server-side messages."
 msgstr "Sunucu taraflı mesajların göndericisi olarak gösterilen kullanıcı adı."
 
@@ -7257,6 +7411,11 @@ msgstr "Veritabanı yedeklemesinin ne zaman çalışacağı."
 #: services/backup/schemas/backup_schema.yaml:113
 msgid "When the server backup runs."
 msgstr "Sunucu yedeklemesinin ne zaman çalışacağı."
+
+#. tickets_schema:schema;tickets_attachments_schema
+#: plugins/tickets/schemas/tickets_schema.yaml:103
+msgid "Where a ticket's files are stored, and how much one ticket may carry."
+msgstr ""
 
 #. tacview_schema:schema;element_schema.upload
 #: plugins/tacview/schemas/tacview_schema.yaml:19
@@ -7568,6 +7727,9 @@ msgstr ""
 
 #~ msgid "Enable the Sneaker extension for this instance."
 #~ msgstr "Bu sunucu örneği için SRS eklentisini etkinleştir."
+
+#~ msgid "How long a closed ticket is kept, in days (0 keeps it for ever)."
+#~ msgstr "Kapatılmış bir talebin ne kadar süre saklanacağı, gün olarak (0 sonsuza kadar saklar)."
 
 #~ msgid "Leaderboard metric ids the site offers."
 #~ msgstr "Sitenin sunduğu sıralama ölçütü kimlikleri."

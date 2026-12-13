@@ -329,3 +329,201 @@ def test_every_add_row_control_shape_is_pushed_into_the_right_hand_column(sheet)
         r"\.st-add-item\s*>\s*\.st-swform\s*,\s*\.st-add-item\s*>\s*\.st-sw\s*\{([^}]*)\}", sheet)
     assert rule, "the add row aligns its control for the FORM shape only"
     assert "margin-left: auto" in rule.group(1), rule.group(1).strip()
+
+
+# --------------------------------------- 7. the phone width: the rail as a drawer, at the root
+#: The breakpoint this sheet already uses for its own narrow rules (`.cfg-plugin`, `.cfg-form`), so
+#: the console gains no second word for "narrow".
+NARROW = "@media (max-width: 760px) {"
+
+#: ``--nav-h``: the brand row and the desktop bar. The tokens resolve to it at desktop.
+NAV_H = 58
+
+#: ``(selector, the tokenised declaration, the literal it replaces)`` for every height that used to
+#: type the bar out by hand. At desktop ``--top-h`` is ``--nav-h`` and ``--rail-h`` is 0, so each one
+#: must still compute to the shipped number it carried: 58 + 0 + 262 = 320, and so on.
+REGION_HEIGHTS = (
+    (".console.log-right .log-col .log", "calc(100vh - var(--top-h) - var(--rail-h) - 262px)", 320),
+    (".log-card.expanded .log", "calc(100vh - var(--top-h) - var(--rail-h) - 242px)", 300),
+    (".logs-page .log-card .log", "calc(100vh - var(--top-h) - var(--rail-h) - 202px)", 260),
+    (".tbl", "calc(100vh - var(--top-h) - var(--rail-h) - 362px)", 420),
+)
+
+
+def _narrow(sheet: str, must: str) -> str:
+    """The first ``@media (max-width: 760px)`` block that contains *must*, brace-matched."""
+    start = 0
+    while True:
+        start = sheet.index(NARROW, start)
+        depth, end = 0, len(sheet)
+        for index, char in enumerate(sheet[start:], start):
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    end = index + 1
+                    break
+        else:
+            raise AssertionError("the narrow block never closes")
+        block = sheet[start:end]
+        if must in block:
+            return block
+        start = end
+
+
+def test_the_bar_height_tokens_are_declared_once_on_the_root(sheet):
+    """``--top-h``/``--rail-h`` are geometry tokens declared ONCE, and the phone value is not one.
+
+    The defect this pins is the reason the phone value is re-declared on ``body.shell``: a token set
+    on ``html`` (or repeated on ``:root`` inside the narrower query) outranks the shell's own, so the
+    drawer would be positioned against a bar that is not the bar. Two declarations, and neither of
+    them on ``html``.
+    """
+    root = _rule(sheet, ":root")
+    assert re.search(r"--top-h:\s*var\(--nav-h\)", root), \
+        "`--top-h` is not `var(--nav-h)` on :root (the desktop bar's own height)"
+    assert re.search(r"--rail-h:\s*0px", root), \
+        "`--rail-h` is not 0px on :root (nothing in the rail's flow at desktop)"
+    declarations = re.findall(r"--top-h\s*:", sheet)
+    assert len(declarations) == 2, (
+        f"`--top-h` is declared {len(declarations)}x — expected :root and the phone block's "
+        "`body.shell` only")
+    assert not re.search(r"html[^{]*\{[^}]*--top-h\s*:", sheet), \
+        "`--top-h` is declared on `html`, which outranks the shell's own value inside the query"
+
+
+def test_every_region_height_still_computes_to_its_shipped_desktop_value(sheet):
+    """The tokenised offsets are the SAME numbers at desktop: the arithmetic, not the spelling."""
+    for selector, expected, literal in REGION_HEIGHTS:
+        declared = re.search(r"max-height:\s*([^;]+);", _rule(sheet, selector))
+        assert declared, f"`{selector}` declares no max-height"
+        value = declared.group(1).strip()
+        assert value == expected, f"`{selector}` reads `{value}`, not `{expected}`"
+        remainder = int(re.search(r"-\s*(\d+)px\)$", value).group(1))
+        assert NAV_H + 0 + remainder == literal, (
+            f"`{selector}` computes to {NAV_H + remainder}px; it shipped at {literal}px")
+
+
+def test_the_language_menu_opens_below_the_whole_bar(sheet):
+    """Both placements read ``--top-h``: on a phone the menu must clear the bar's second row."""
+    plain = _rule(sheet, ".langmenu:popover-open")
+    top = re.search(r"top:\s*([^;]+);", plain)
+    assert top and top.group(1).strip() == "calc(var(--top-h) + 8px)", \
+        f"the popover's fallback placement reads `{top.group(1).strip() if top else None}`"
+    assert "anchor(bottom, calc(var(--top-h) + 8px))" in sheet, \
+        "the anchored placement still reads `--nav-h` — it would open over the phone bar's row 2"
+
+
+def test_the_phone_block_restates_the_frame_and_the_two_row_bar(sheet):
+    """The one column, the wrapped bar and the five clusters' row order, all inside 760px."""
+    block = _narrow(sheet, "body.shell")
+    assert re.search(r"body\.shell\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)", block), \
+        "the phone frame is still the two-column grid"
+    assert re.search(r"body\.shell\s*\{[^}]*--top-h:\s*94px", block), \
+        "the phone block does not restate the bar's height on `body.shell`"
+    assert ".bar-break" in block and "flex: 0 0 100%" in block, "the bar states no row break"
+    for cluster in (".crumb", "#status-pills", ".who", ".langpick", ".theme"):
+        assert re.search(rf"{re.escape(cluster)}\s*\{{[^}}]*order:", block), \
+            f"the phone bar places no `{cluster}`"
+
+
+def test_the_phone_block_makes_the_rail_a_drawer(sheet):
+    """Off canvas, hidden, over the page, from under the bar — and a dimmed page behind it."""
+    block = _narrow(sheet, "body.shell")
+    panel = re.search(r"body\.shell > \.side\s*\{([^}]*)\}", block)
+    assert panel, "the phone block does not take the rail out of the flow"
+    for declaration in ("position: fixed", "top: var(--top-h)", "bottom: 0", "left: 0",
+                        "transform: translateX(-100%)", "visibility: hidden", "z-index: 21"):
+        assert declaration in panel.group(1), f"the drawer's panel does not declare `{declaration}`"
+    assert re.search(r"body\.shell\.side-open > \.side\s*\{[^}]*transform: none", block), \
+        "no rule brings the panel back on screen"
+    scrim = re.search(r"\.rail-scrim\s*\{([^}]*)\}", block)
+    assert scrim, "the phone block draws no scrim"
+    for declaration in ("display: block", "inset: var(--top-h) 0 0 0", "pointer-events: none",
+                        "background: var(--scrim)"):
+        assert declaration in scrim.group(1), f"the scrim does not declare `{declaration}`"
+    assert "body.shell.side-open .rail-scrim" in block, "the scrim never follows the panel's state"
+
+
+def test_a_banner_link_wears_the_banners_ink_not_the_generic_link_colour(sheet):
+    """An advisory item that links takes the banner's own colour — it is part of the sentence.
+
+    The console's generic ``a`` rule paints ``var(--link)``; inside the amber advisory box that read as
+    a stray blue link. The banner's tone states the item's text colour (``--text``/``--text-2``), so the
+    link inherits it, is not underlined at rest, and underlines on hover and on keyboard focus. It also
+    may shrink inside the item's row, so the rest of the sentence does not wrap onto a line of its own.
+    """
+    # the generic link colour is still the sheet's link ink — the distinction below is real
+    assert re.search(r"color:\s*var\(--link\)", _rule(sheet, "a")), \
+        "the sheet's generic `a` rule no longer paints `var(--link)`"
+    body = _rule(sheet, ".banner a")
+    assert "color: inherit" in body, f"a banner link does not take the banner's ink: {body.strip()}"
+    assert "var(--link)" not in body, "a banner link is painted the generic link colour"
+    assert "text-decoration: none" in body, "a banner link is underlined at rest"
+    assert "min-width: 0" in body and "flex: 0 1 auto" in body, \
+        "a banner link cannot shrink inside its item's row"
+    states = re.search(_selector_pattern(".banner a:hover, .banner a:focus-visible")
+                       + r"\s*\{([^}]*)\}", sheet)
+    assert states, "a banner link neither underlines on hover nor on keyboard focus"
+    assert "text-decoration: underline" in states.group(1)
+
+
+def test_a_phone_table_takes_its_natural_width_and_the_trail_keeps_wrapping(sheet):
+    """At the phone width the table stops giving up its columns; the trail's sentence still wraps.
+
+    ``table`` is ``width: 100%``, so in a 402px card every column is squeezed and a mission name wraps
+    to three lines. The phone block gives the table its natural width and lets ``.tbl`` — already
+    ``overflow: auto`` — carry the scroll. The ONE exception is the audit trail, whose Event cell is a
+    sentence bounded at 500 characters: at its natural width one entry would be a 3,000px line to read
+    by panning, so that table keeps its shipped ``width: 100%`` and wraps, with ``td.when`` /
+    ``.col-node`` / ``.col-actor`` holding the three token columns beside it on one line.
+
+    Both declarations are asserted INSIDE the query and nowhere else: written outside it they would
+    re-lay-out the 1440 and 900 pages the same measurement pins.
+    """
+    block = _narrow(sheet, ".tbl table")
+    natural = re.search(r"\.tbl table\s*\{([^}]*)\}", block)
+    assert natural, "the phone block declares no `.tbl table` rule"
+    assert re.search(r"min-width:\s*max-content", natural.group(1)), (
+        f"`.tbl table` is `{natural.group(1).strip()}` — the columns still give up their width")
+    trail = re.search(r"\.tbl table:has\(td\.col-node\)\s*\{([^}]*)\}", block)
+    assert trail, "the phone block exempts no prose table: the trail's Event would be one 3,000px line"
+    assert re.search(r"min-width:\s*auto", trail.group(1)), (
+        f"the trail exemption is `{trail.group(1).strip()}` — it does not restore the shipped width")
+    # and the two declarations live in the query only
+    assert len(re.findall(r"\.tbl table\s*\{", sheet)) == 1, \
+        "`.tbl table` is declared outside the phone block too — the desktop tables change with it"
+    assert len(re.findall(r"min-width:\s*max-content", sheet)) == 1, \
+        "`min-width: max-content` is declared outside the phone block"
+
+
+def test_the_phone_block_adds_no_second_no_wrap_behaviour_to_a_cell(sheet):
+    """The breakpoint names no ``white-space`` on a table, a cell or a header.
+
+    The sheet already decides which columns may not wrap — ``td.when`` / ``th.when`` and
+    ``td.col-node`` / ``td.col-actor`` / their ``th`` twins, all above the breakpoint. A second
+    no-wrap declaration inside the query would be a competing answer to the same question, and the
+    natural width the block gives the table is what makes those columns one line without one.
+    """
+    block = _narrow(sheet, ".tbl table")
+    for selector, body in re.findall(r"([^{}]+)\{([^}]*)\}", block):
+        if re.search(r"(^|[\s,>])(table|td|th)\b", selector):
+            assert "white-space" not in body, (
+                f"`{selector.strip()}` declares a white-space inside the phone block: {body.strip()}")
+
+
+def test_the_drawer_furniture_is_inert_above_the_breakpoint(sheet):
+    """The three elements the drawer adds are `display: none`, declared BEFORE the media block.
+
+    The order is the mechanism: a `display: none` written AFTER the query would tie with the block's
+    own rule and win by source order, hiding the control inside the phone layout too.
+    """
+    block_at = sheet.index(_narrow(sheet, "body.shell"))
+    for selector in (".rail-toggle", ".bar-break", ".rail-scrim"):
+        rule = re.search(_selector_pattern(selector) + r"\s*\{([^}]*)\}", sheet)
+        assert rule, f"the sheet declares no `{selector}` rule"
+        assert "display: none" in rule.group(1), f"`{selector}` is not inert above the breakpoint"
+        assert rule.start() < block_at, (
+            f"`{selector}` is declared after the phone block — its `display: none` would win inside "
+            "the query and hide the control at 430px")

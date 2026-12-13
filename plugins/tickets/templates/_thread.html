@@ -1,0 +1,32 @@
+{#-
+  The thread's messages, on their own so one render serves the page and the live tick.
+
+  The page includes this file inside `#ticket-thread` and `/api/tickets/{id}/thread` renders it on
+  every tick, so the markup a reader sees at load and the markup a later frame carries are the SAME
+  file: the entry blocks, the note enclosure and the file rows cannot drift apart.
+
+  It carries the messages and nothing else. The composer, the note switch, the attachments picker
+  and the close panel are NOT here, because they sit outside the refreshed region — a swap must
+  never be able to eat a draft or reset a switch.
+-#}
+{% for message in messages %}
+{% if message.hidden %}
+<div class="st-warn">
+  <div><b>{{ _(text.note_tag) }}</b></div>
+  <div class="sub">{{ message.author }} · {{ message.when }}</div>
+  <p>{{ message.body }}</p>
+  {% include "tickets/_files.html" %}
+</div>
+{% else %}
+<div class="player-entry">
+  <div class="player-entry-hd">
+    <b>{{ message.author }}</b>
+    <span class="tag">{{ _(message.kind_word) }}</span>
+    <span class="sub">{{ _(message.door) }}</span>
+    <span class="sub">{{ message.when }}</span>
+  </div>
+  <p>{{ message.body }}</p>
+  {% include "tickets/_files.html" %}
+</div>
+{% endif %}
+{% endfor %}

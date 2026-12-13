@@ -392,7 +392,12 @@ class ServiceRegistry(Generic[T]):
         for svc_type in stop_order:
             svc = cls.get(svc_type)
             if svc and svc.is_running():
-                await svc.stop()
+                try:
+                    await svc.stop()
+                except Exception as ex:
+                    # Attempts every stop: one failure is logged and the order continues.
+                    cls._log.error(f"  => Service {svc_type.__name__} NOT stopped: {ex}",
+                                   exc_info=True)
 
         cls._singletons.clear()
         cls._proxies.clear()

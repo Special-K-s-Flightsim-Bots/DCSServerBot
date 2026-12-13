@@ -20,3 +20,12 @@ DEFAULT:
       period: 5         # for at least 5 minutes (default: 5)
       message: "Server {server} RAM usage is {ram} GB, exceeding the maximum of {max_ram} GB for more than {period} minutes."
       mentioning: true  # and mention the admins (default: true)
+    Pool:               # Database pool health. Cannot be disabled. Undeclared here, defaults are taken.
+      warn_minutes: 3   # Warn, if a pool reports 0 available connections for 3 consecutive minutes (default: 3)
+      alert_wait_ms: 5000  # Alert, if requests waited more than 5000 ms for a connection in one minute, or a PoolTimeout happened (default: 5000)
+      message: "{pool} on {node} is out of database connections: {available} free, {queued} requests waiting, {wait_ms} ms longest wait over {duration}\nDo this: {action}"
+      # The message is optional. Placeholders: {node} {pool} {available} {queued} {wait_ms} {duration}
+      # {happened} {action} {verdict}. {action} is the exact edit, in the form "file > key: old -> new".
+      # Without a message, the bot renders both lines itself: the diagnosis it made on its own
+      # connection, then the one edit that fixes it.
+

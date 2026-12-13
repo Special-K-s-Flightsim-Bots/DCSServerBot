@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.datastructures import MutableHeaders
 
@@ -119,8 +119,13 @@ __all__ = [
     "HERO_WELCOME",
     "identity",
     "logo_url",
+    "NAV_BADGES_SCOPE",
+    "nav_badge",
+    "nav_badges_for",
     "nav_items",
     "page_modules",
+    "set_nav_badge",
+    "wants_document",
     "player_url",
     "pool",
     "public_site_href",
@@ -128,6 +133,7 @@ __all__ = [
     "register",
     "rebuild",
     "render_site_page",
+    "render_environment",
     "resolve_site",
     "safe_return",
     "server_url",
@@ -172,6 +178,9 @@ NAV_PATHS: dict[str, str] = {
     "replays": "/replays",
     # the live map; its stream and its baked tiles live below this prefix
     "radar": "/radar",
+    # the reporter's own ticket desk; the form and one thread live below this prefix. The label
+    # reads "Support" and the address is the plain word, which the legacy REST surface does not claim
+    "tickets": "/tickets",
 }
 
 #: nav page id -> the English msgid its entry renders (translated at render through the request's
@@ -185,12 +194,13 @@ NAV_LABELS: dict[str, str] = {
     "players": i18n._("Pilots"),
     "replays": i18n._("Tacview"),
     "radar": i18n._("Radar"),
+    "tickets": i18n._("Support"),
 }
 
 #: the nav page ids whose page THIS build serves. An id absent here is not offered, whatever the
 #: site's ``nav:`` list says.
 SERVED_NAV_IDS: tuple[str, ...] = ("overview", "leaderboard", "carrier", "players", "squadrons",
-                                   "servers", "replays", "radar")
+                                   "servers", "replays", "radar", "tickets")
 
 #: The number of menu entries from which the top bar takes a SECOND row, at every width.
 #:
@@ -231,21 +241,43 @@ DETAIL_PATHS: tuple[str, ...] = (
     f"{NAV_PATHS['replays']}/{{recording_id}}/download",
     # the replay library's pilot filter: the JSON the library page's own box asks as it is typed
     f"{NAV_PATHS['replays']}/pilots.json",
+    # the ticket desk: the new-ticket FORM (a literal segment, so it is declared as it stands) and one
+    # thread, whose id is the ``tk_tickets`` primary key. Both are registered by
+    # ``pages/site_tickets``; the form's address is named in the route table BEFORE the id route, or
+    # the id segment would swallow it.
+    f"{NAV_PATHS['tickets']}/new",
+    f"{NAV_PATHS['tickets']}/{{ticket_id}}",
+    # ONE thread's live fragment: the messages and their count, as a JSON target map. Declared below
+    # the thread it refreshes, and registered by ``pages/site_tickets.thread_route``.
+    f"{NAV_PATHS['tickets']}/{{ticket_id}}/thread",
+    # ONE attachment of one thread: the message and the file's place in that message's list, never
+    # a path — the route reads the ticket's own file rows and serves the stored name they carry
+    f"{NAV_PATHS['tickets']}/{{ticket_id}}/files/{{message_id}}/{{ordinal}}",
+    # the Support entry's FIGURE, alone: the signed-in viewer's own unread count as JSON, asked by the
+    # menu's script on the site's cadence. A literal segment, so it is declared as it stands, and
+    # registered BEFORE the id route (``pages/site_tickets.unread_route`` from ``add_route``) or the
+    # id segment would swallow it.
+    f"{NAV_PATHS['tickets']}/unread",
 )
 
 
 def detail_urls(ucid: str = "u-somebody", trap_id: str = "1", squadron_id: str = "u-somebody",
-                recording_id: str = "1") -> tuple[str, ...]:
+                recording_id: str = "1", ticket_id: str = "u-somebody",
+                message_id: str = "u-somebody", ordinal: str = "u-somebody") -> tuple[str, ...]:
     """Every :data:`DETAIL_PATHS` address with the sample segment its route accepts.
 
     ``trap_id`` is an ``int`` on the route, so it takes a number where the others take a UCID;
-    ``recording_id`` is the replay library's own integer. The radar's two siblings are appended here
+    ``recording_id`` is the replay library's own integer and ``ticket_id`` one ticket's, both taken
+    by their routes as TEXT and converted by the read (a non-numeric segment answers the page's
+    not-found state rather than the framework's 422). A thread's attachment takes the message and
+    its ordinal the same way. The radar's two siblings are appended here
     with the same sample segments: its stream takes no segment and its tiles take the manifest's
     ``(level, tx, ty)``, all integers.
     """
     radar = NAV_PATHS["radar"]
     return tuple(path.format(ucid=ucid, trap_id=trap_id, squadron_id=squadron_id,
-                             recording_id=recording_id)
+                             recording_id=recording_id, ticket_id=ticket_id,
+                             message_id=message_id, ordinal=ordinal)
                  for path in DETAIL_PATHS) + (
         f"{radar}/stream",
         f"{radar}/tiles/1/1/1",
@@ -413,7 +445,7 @@ FLEET_LIVE_PATH = "/fleet.json"
 #: page id -> the plugin whose data the page renders. A page named here is offered only while that
 #: plugin is loaded: no menu entry, no row in the console's list and no page switch. An id absent
 #: from this map is part of the site itself and is always offered.
-PLUGIN_PAGES: dict[str, str] = {"carrier": "greenieboard"}
+PLUGIN_PAGES: dict[str, str] = {"carrier": "greenieboard", "tickets": "tickets"}
 
 #: The plugins this installation runs, as the bot last reported them. ``None`` means no caller has
 #: said — a web process with no bot in it, a test, a standalone render — and every page is offered
@@ -582,6 +614,105 @@ def nav_items(context: Any, active: str = "") -> list[dict]:
             "active": page_id == active,
         })
     return entries
+
+
+# ------------------------------------------------------------- the menu's own figures
+#
+# A MENU BADGE IS A FIGURE, NOT A SECOND PAGE. One entry may carry a count beside its name (the
+# ticket desk's unanswered answers), and the figure belongs to the REQUEST: it is the caller's, so it
+# cannot be baked into the installed catalogue, cached across visitors or drawn by a script. The
+# shell therefore renders what the request holds (:func:`nav_badges_for`), and the request holds what
+# the page modules answered (:func:`nav_badge` — ONE hook, run before the route).
+
+#: the request-scope key the menu badges ride on: ``{nav page id: count}``.
+NAV_BADGES_SCOPE = "site.nav_badges"
+
+
+def nav_badges_for(request: Request) -> dict[str, int]:
+    """The menu badges of THIS request — ``{nav page id: count}``, empty when there are none.
+
+    Read by :func:`render_site_page` and printed by the shell, so no template ever asks a page for a
+    figure it did not compute. A mapping that is not one (a caller's own scope value) is empty.
+    """
+    found = request.scope.get(NAV_BADGES_SCOPE)
+    return dict(found) if isinstance(found, Mapping) else {}
+
+
+def set_nav_badge(request: Request, page_id: str, count: Any) -> None:
+    """Record *count* beside menu entry *page_id* for the rest of this request, replacing it.
+
+    THE CORRECTION DOOR. :func:`nav_badge` runs BEFORE the route, so an ordinary page's figure is the
+    state at the moment it was opened — right for every page that only reads. A route whose own read
+    CHANGES the answer (the ticket desk, whose thread read is what marks a ticket as seen) corrects
+    the figure from inside the route, or the menu would still count the answer the page is showing.
+
+    A count that is not a positive integer REMOVES the entry: zero and "not counted" render alike,
+    because a ``0`` beside a menu entry is noise and there is no third way to draw it.
+    """
+    badges = nav_badges_for(request)
+    try:
+        value = int(count or 0)
+    except (TypeError, ValueError):
+        value = 0
+    if value > 0:
+        badges[str(page_id)] = value
+    else:
+        badges.pop(str(page_id), None)
+    if badges:
+        request.scope[NAV_BADGES_SCOPE] = badges
+    else:
+        request.scope.pop(NAV_BADGES_SCOPE, None)
+
+
+def wants_document(request: Request) -> bool:
+    """Whether this request is asking for a PAGE — the gate :func:`nav_badge` computes behind.
+
+    A menu figure costs one read per page render, which is the price of drawing it server-side. A
+    live figure, a baked tile, an event stream and a file download are none of them a page with a
+    menu, and each says so in its own ``Accept``: only a document request (a navigation sends
+    ``text/html``; a client that states nothing sends ``*``/``*``) pays for the figure.
+    """
+    accept = str(request.headers.get("accept") or "").lower()
+    return "text/html" in accept or "*/*" in accept
+
+
+async def nav_badge(request: Request) -> None:
+    """Fill this request's menu figures from the page modules that declare one.
+
+    THE HOOK. A page module MAY declare ``async def nav_badges(request, site) -> dict[str, int]``:
+    the menu entry's id and the figure to print beside it, or ``{}`` for none. Looked up HERE, by
+    attribute, so a page that has no figure states nothing and a page that gains one needs no
+    change in the shell — the same reason the modules are discovered by ``NAV_ID``/``add_route``.
+
+    It runs before the route, so the figure a page prints is the one in force as it opened, and a
+    route that changes it corrects it with :func:`set_nav_badge`.
+
+    A hook that raises is NO figure and one WARNING: a menu number must never turn a page into an
+    error, and a silently absent badge is a bug worth a line in the log.
+    """
+    if not wants_document(request):
+        return
+    try:
+        site = site_owning_path(request.app, request.url.path)
+    except Exception:  # noqa: BLE001 - an unresolvable site has no menu to draw
+        return
+    if site is None:
+        return
+    for module in page_modules():
+        hook = getattr(module, "nav_badges", None)
+        if hook is None:
+            continue
+        try:
+            answered = await hook(request, site)
+        except Exception:  # noqa: BLE001 - see the docstring
+            log.warning("Sites: the menu figure of '%s' could not be computed; the entry renders "
+                        "without one.", getattr(module, "NAV_ID", getattr(module, "__name__", "")),
+                        exc_info=True)
+            continue
+        if not isinstance(answered, Mapping):
+            continue
+        for page_id, count in answered.items():
+            set_nav_badge(request, str(page_id), count)
 
 
 def public_site_href(app: Any) -> str | None:
@@ -1010,6 +1141,19 @@ def node(name: Any) -> Any:
     return found.get(str(name or ""))
 
 
+def render_environment(request: Request, resolved: Any):
+    """The Jinja environment a document of *resolved* renders with — the language IN FORCE.
+
+    Precedence is the visitor's stored ``dcssb_lang`` cookie first and the site's declared ``lang``
+    second, resolved once (:func:`~services.webservice.i18n.resolve_site_language`). ONE site of the
+    tree that renders a fragment of a page (:mod:`services.webservice.pages.site_tickets`) takes its
+    environment from here, so the fragment and the page it updates cannot be in two languages.
+    """
+    registrar = getattr(getattr(request.app, "state", None), "webui_registrar", None)
+    return i18n.environment_for_language(
+        registrar, i18n.resolve_site_language(request, getattr(resolved, "lang", None)))
+
+
 def render_site_page(request: Request, site: Any, template: str, *, active: str = "",
                      resolved: Any = None, search_value: str = "", status_code: int = 200,
                      who: Any = ..., demo: bool = False, inline_sheet: bool = False,
@@ -1033,9 +1177,8 @@ def render_site_page(request: Request, site: Any, template: str, *, active: str 
     """
     if resolved is None:
         resolved = resolve_site(request, site)
-    registrar = getattr(getattr(request.app, "state", None), "webui_registrar", None)
     language = i18n.resolve_site_language(request, resolved.lang)
-    environment = i18n.environment_for_language(registrar, language)
+    environment = render_environment(request, resolved)
     if who is ...:
         who = identity(request)
     config_dir = getattr(getattr(getattr(request, "app", None), "state", None),
@@ -1064,6 +1207,9 @@ def render_site_page(request: Request, site: Any, template: str, *, active: str 
         "home_href": site_url(resolved),
         "logo_href": logo_url(resolved, config_dir),
         "nav": menu,
+        # the figures the menu entries carry beside their names — the caller's OWN, resolved for this
+        # request (``nav_badge``), so the shell prints one and never asks for it
+        "nav_badges": nav_badges_for(request),
         # The bar's own layout decision, taken from the menu this render actually carries: a menu of
         # :data:`MENU_SPLIT_AT` entries or more cannot share the first row with the brand, the search
         # and the cluster, so the shell moves it to a row of its own.
@@ -1087,6 +1233,9 @@ def render_site_page(request: Request, site: Any, template: str, *, active: str 
         values.update(
             home_href="#",
             nav=[{**entry, "href": "#", "active": False} for entry in values["nav"]],
+            # a mock carries no figure beside its entries either: the count is the caller's own and
+            # nothing in a preview belongs to them
+            nav_badges={},
             search_href="#",
             search_json_href="#",
             theme_sheet=_demo_sheet(resolved, config_dir),
@@ -1293,10 +1442,10 @@ def page_modules() -> tuple[Any, ...]:
     """
     from .pages import (site_carrier, site_leaderboard, site_me, site_overview, site_player,
                         site_players)
-    from .pages import site_replays, site_radar, site_servers, site_squads
+    from .pages import site_replays, site_radar, site_servers, site_squads, site_tickets
 
     return (site_overview, site_leaderboard, site_squads, site_carrier, site_servers, site_player,
-            site_players, site_me, site_replays, site_radar)
+            site_players, site_me, site_replays, site_radar, site_tickets)
 
 
 #: the template the preview route renders: ``site_base.html``'s shell with the overview's hero for
@@ -1762,10 +1911,14 @@ def _build_router(catalog) -> tuple[APIRouter, dict[str, str]] | None:
     """
     if not catalog:
         return None
-    from .pages import site_carrier, site_me, site_players, site_radar, site_replays, site_servers, site_squads
+    from .pages import (site_carrier, site_me, site_players, site_radar, site_replays,
+                        site_servers, site_squads, site_tickets)
 
     modules = page_modules()
-    router = APIRouter()
+    # EVERY site route runs the menu's own figures FIRST (:func:`nav_badge`): the hook is declared by
+    # the page that owns a figure, and a router-level dependency is what makes "before the route" true
+    # for the whole tree without each page module remembering to ask.
+    router = APIRouter(dependencies=[Depends(nav_badge)])
     capabilities: dict[str, str] = {}
     for site in catalog.sites:
         served = bool(getattr(site, "enabled", True))
@@ -1813,6 +1966,18 @@ def _build_router(catalog) -> tuple[APIRouter, dict[str, str]] | None:
             # the page whose figures it republishes
             live_path = site_servers.live_route(gated, site)
             capabilities[live_path] = permissions.PUBLIC
+            # the ticket desk: the form and its submit, then ONE thread, its composer and ONE file of
+            # that thread. Declared ``public`` like every other site page — each route answers the
+            # sign-in door itself for a visitor with no identity, and the form's address is registered
+            # BEFORE the id route so ``/tickets/new`` is never read as a ticket id. The page states its
+            # own address → capability map (``site_tickets.capabilities``) and the registrar merges it
+            # here, so a route added to that page cannot be declared anywhere but with it.
+            site_tickets.new_route(gated, site)
+            site_tickets.detail_route(gated, site)
+            site_tickets.thread_route(gated, site)
+            site_tickets.reply_route(gated, site)
+            site_tickets.files_route(gated, site)
+            capabilities.update(site_tickets.capabilities(site))
             # the top bar's suggestions: a JSON sibling of the search page, registered here so it
             # is declared ``public`` exactly like the page whose read it reuses.
             search_path = site_players.search_route(gated, site)

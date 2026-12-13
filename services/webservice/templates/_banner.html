@@ -18,9 +18,11 @@
   tests and never drawn).
 
   It is part of the STATE panel (not a swap target of its own), so a live refresh updates it with
-  the rest of the state. No write control, no link: it reports, it does not act.
+  the rest of the state. No write control and no form: it reports, it does not act. An item MAY
+  carry `href` (the ticket advisory's link to the inbox) — that is the only item that does, and it
+  is rendered as a link only when present, so every other sentence is byte-for-byte what it was.
 -#}
 <div class="banner {{ console.banner.tone }}" role="status">
 {% if console.banner.ok %}<span class="banner-calm"><span class="dot run" aria-hidden="true"></span>{{ _(console.banner.calm) }}</span>
-{% else %}<ul class="banner-list">{% for item in console.banner.alerts %}<li class="banner-item"><span class="dot {{ item.dot }}" aria-hidden="true"></span>{{ _(item.msgid) % item.params }}</li>{% endfor %}</ul>
+{% else %}<ul class="banner-list">{% for item in console.banner.alerts %}<li class="banner-item"><span class="dot {{ item.dot }}" aria-hidden="true"></span>{% if item.get('href') %}<a href="{{ item.href }}">{{ _(item.msgid) % item.params }}</a>{% else %}{{ _(item.msgid) % item.params }}{% endif %}</li>{% endfor %}</ul>
 {% endif %}</div>

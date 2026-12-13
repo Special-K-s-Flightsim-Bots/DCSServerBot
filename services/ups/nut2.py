@@ -119,12 +119,21 @@ class PyNUTClient(object):
             raise PyNUTError("Socket error.")
 
     def _read_until(self, string):
-        """ Wrapper for _srv_handler read_until method."""
+        """ Wrapper for _srv_handler read_until method.
+
+        Returns the decoded reply. A lost connection raises PyNUTError, never
+        ``None``: every caller parses the reply directly.
+        """
         try:
-            return self._srv_handler.read_until(string.encode('ascii'),
-                                                self._timeout).decode()
-        except (EOFError, BrokenPipeError):
-            _LOGGER.error("NUT2 problem reading from server.")
+            result = self._srv_handler.read_until(string.encode('ascii'),
+                                                  self._timeout)
+        except (EOFError, BrokenPipeError) as ex:
+            raise PyNUTError("NUT2 connection to %s lost while reading %r: %s"
+                             % (self._host, string, ex)) from ex
+        if result is None:
+            raise PyNUTError("NUT2 connection to %s returned no reply for %r"
+                             % (self._host, string))
+        return result.decode()
 
     def _write(self, string):
         """ Wrapper for _srv_handler write method."""
@@ -172,7 +181,11 @@ class PyNUTClient(object):
         ups_dict = {}
         for line in result.split("\n"):
             if line.startswith("UPS"):
-                ups, desc = line[len("UPS "):-len('"')].split('"')[:2]
+                if line.count('"') < 2:
+                    raise PyNUTError(
+                        "NUT2 malformed LIST UPS reply from %s: line %r in %r"
+                        % (self._host, line, result[:300]))
+                ups, desc = line[len("UPS "):].split('"')[:2]
                 ups_dict[ups.strip()] = desc.strip()
 
         if not self._persistent:
@@ -197,12 +210,16 @@ class PyNUTClient(object):
             raise PyNUTError(result.replace("\n", ""))
 
         result = self._read_until("END LIST VAR %s\n" % ups)
-        offset = len("VAR %s " % ups)
+        prefix = "VAR %s " % ups
         end_offset = 0 - (len("END LIST VAR %s\n" % ups) + 1)
 
         ups_vars = {}
         for current in result[:end_offset].split("\n"):
-            var, data = current[offset:].split('"')[:2]
+            if not current.startswith(prefix) or current.count('"') < 2:
+                raise PyNUTError(
+                    "NUT2 malformed LIST VAR reply from %s: line %r in %r"
+                    % (self._host, current, result[:300]))
+            var, data = current[len(prefix):].split('"')[:2]
             ups_vars[var.strip()] = data
 
         if not self._persistent:

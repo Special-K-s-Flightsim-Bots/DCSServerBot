@@ -107,6 +107,7 @@ async def start(node: Any, config: dict | None = None) -> None:
         return
     settings = resolved(config)
     kwargs = dict(CONNECT_KWARGS)
+    kwargs["application_name"] = f"DCSSB:{getattr(node, 'name', 'node')}/{POOL_NAME}"
     kwargs["options"] = f"-c statement_timeout={settings['statement_timeout']}"
     pool = AsyncConnectionPool(
         conninfo=conninfo, name=POOL_NAME,

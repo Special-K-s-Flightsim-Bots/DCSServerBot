@@ -1,0 +1,118 @@
+{% extends "site_base.html" %}
+{#-
+  One ticket, at the REPORTER's door: the thread, and the composer — or, once it is closed, the
+  closure band that replaces it. The transcript IS this page: after close, the action serves the
+  frozen snapshot through the same audience filter, so the reader cannot tell which record answered
+  and a hidden staff note is absent from both (nothing here filters; the absence is upstream).
+
+  The state is stated at the loudest place the page has, ONCE: while the ticket is not closed the head
+  carries its chip — brass for open, sage for accepted — and a closed one carries the band instead.
+  The band prints the staff member's closing words when the record carries them, and the desk's own
+  sentence when it carries none (the model answered which of the two, `closure.resolution` or
+  `closure.note`), so a withheld closure never leaves an empty quotation behind.
+  Two controls are drawn only where they act — a closed ticket is never given a dead textarea to
+  express a policy — and the composer posts MULTIPART, so the files it carries ride the same reply.
+
+  An attachment is one row inside its own message: the original name, a human size and a download. A
+  file a close removed keeps its name and loses its link, and the sentence about that is printed once,
+  under the thread, rather than beside every row.
+
+  Two elements are the live answer's own targets, and each is a slot drawn from ONE partial:
+  `#tk-band` (empty while the ticket is open, the closure band once it is closed) and `#tk-compose`
+  (the composer, or the settled notice and the way to file again). A close that lands while the reader
+  is looking writes both in place, so the band arrives and the form goes with it.
+
+  Every value is a field of the model `pages/site_tickets.py` composed; a refusal is the action's own
+  sentence and is printed as it arrives.
+-#}
+{% block title %}{{ model.subject }} — {{ site.branding.title }}{% endblock %}
+{% block head %}{% if model.found %}<script src="/static/filepick.js?v={{ asset_version }}" defer></script><script src="/static/site-tickets-thread.js?v={{ asset_version }}" defer></script>{% endif %}{% endblock %}
+{% block content %}
+{% if not model.found %}
+<div class="stage-area"><div class="in">
+  <header class="phead">
+    <div>
+      <div class="lbl hot">{% trans %}Support{% endtrans %}</div>
+      <h1>{% if model.signed_out %}{{ _(model.signed_out_sentence) }}{% else %}{{ _(model.sentence) }}{% endif %}</h1>
+    </div>
+  </header>
+</div></div>
+<div class="seam"><div class="in"><div class="ticks" aria-hidden="true"></div></div></div>
+<main class="in">
+  <section class="sect">
+    <section class="panel">
+      <div class="bd">
+        {% if model.signed_out %}
+        {#- THE DOOR, IN THE LIST PAGE'S OWN SHAPE: a visitor with no identity is not looking at a
+            missing ticket, and is owed the way in rather than a not-found sentence. -#}
+        <p class="note">{{ _(model.signed_out_sentence) }} {{ _(model.signed_out_note) }}</p>
+        {% if model.sign_in_href %}
+        <p><a class="btn btn-solid" href="{{ model.sign_in_href }}">{% trans %}Sign in{% endtrans %}</a></p>
+        {% endif %}
+        {% else %}
+        <p class="note">{{ _(model.sentence) }}</p>
+        <p><a class="btn" href="{{ model.list_href }}">{% trans %}All my tickets{% endtrans %}</a></p>
+        {% endif %}
+      </div>
+    </section>
+  </section>
+</main>
+{% else %}
+<div class="stage-area"><div class="in">
+  <header class="phead">
+    <div>
+      <div class="lbl hot">{% trans id=model.id %}Tickets · #{{ id }}{% endtrans %}</div>
+      <h1>{{ model.subject }}</h1>
+      {% if model.open %}<div class="tags"><span class="{{ model.chip }}">{{ _(model.state) }}</span></div>{% endif %}
+    </div>
+  </header>
+</div></div>
+<div class="seam"><div class="in"><div class="ticks" aria-hidden="true"></div></div></div>
+
+{#- THE SETTLED BAND'S SLOT, drawn empty while the ticket is still open: the band is
+    `_site_tickets_closure.html`, the same render the live answer sends as `tk-band`, so a close
+    landing under a reader's eyes draws what a fresh load draws. -#}
+<div id="tk-band">{% if model.closed %}{% include "_site_tickets_closure.html" %}{% endif %}</div>
+
+
+<main class="in">
+  <a class="back" href="{{ model.list_href }}">{{ _(model.all_label) }}</a>
+  <section class="sect">
+    <div class="grid">
+      <section class="panel c8">
+        <div class="hd"><h2>{{ _(model.title) }}</h2><span class="meta" id="tk-count">{% include "_site_tickets_count.html" %}</span></div>
+        <div class="bd">
+          {% if model.refusal %}<p class="note refused" role="alert">{{ model.refusal }}</p>{% endif %}
+          {#- THE LIVE REGION: the messages, refreshed in place from `model.thread_href`. `data-state`
+              is the ticket's own word, so a settled ticket is never polled — the band above already
+              says so. The composer is OUTSIDE this element, which is what keeps a draft safe. -#}
+          <div id="tk-thread" data-thread="{{ model.thread_href }}" data-state="{{ model.state_of }}">
+            {% include "_site_tickets_thread.html" %}
+          </div>
+          {#- THE COMPOSER'S SLOT: the reply form, or — once closed — the notice and the way to file
+              again. `_site_tickets_compose.html` is the one render, so the live answer that reports
+              a close swaps this whole block for the settled one and no textarea is left behind. -#}
+          <div id="tk-compose">{% include "_site_tickets_compose.html" %}</div>
+
+        </div>
+      </section>
+
+      <aside class="panel c4">
+        <div class="hd"><h2>{{ _(model.facts_label) }}</h2></div>
+        <div class="bd">
+          <table class="tbl">
+            <tbody>
+              <tr><td class="quiet">{% trans %}Type{% endtrans %}</td><td>{{ model.facts.type }}</td></tr>
+              <tr><td class="quiet">{{ _(model.filed_label) }}</td><td><span class="mono">{{ model.facts.filed }}</span></td></tr>
+              {% if model.accepted %}
+              <tr><td class="quiet">{{ _(model.acceptance.label) }}</td><td>{{ model.acceptance.by }} <span class="mono">{{ model.acceptance.when }}</span></td></tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+{% endif %}
+{% endblock %}

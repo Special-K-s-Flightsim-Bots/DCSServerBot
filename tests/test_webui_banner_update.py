@@ -17,11 +17,13 @@ from pathlib import Path
 
 import pytest
 
-from conftest import asgi_client
-from services.webservice import dcs_update, readmodels
+from conftest import asgi_client, permissions
+from core.actions import ActionResult
+from core import actions as core_actions
+from services.webservice import dcs_update, i18n, readmodels
 from services.webservice.pages import dashboard as dashboard_page
 from services.webservice.scope import Scope
-from test_webui_dashboard import BOT_YAML, Status, _build, _login, node, server
+from test_webui_dashboard import BOT_YAML, Status, _build, _hash, _login, node, server
 
 WEBSERVICE = Path(dashboard_page.__file__).parent.parent
 SHELL = (WEBSERVICE / "static" / "shell.css").read_text(encoding="utf-8")
@@ -329,6 +331,216 @@ async def test_the_four_fault_classes_are_item_for_item_unchanged(config_dir, tm
          "text": "2 ERROR line(s) in the visible log"},
     ]
     assert banner["tone"] == "alert" and banner["ok"] is False and banner["count"] == 4
+
+
+# ---------------------------------------------------------------- the ticket advisory line
+
+def grant_inbox(monkeypatch) -> None:
+    """Declare the inbox capability the tickets page declares: both staff roles, scope-granted.
+
+    Declared here (not imported from the plugin) so this file stays free of the plugin's modules; the
+    pair is the plugin's own ``STAFF_ROLES``, and a process that already holds the declaration keeps
+    it — ``declare_capability`` refuses a second, different one.
+    """
+    if dashboard_page.TICKET_CAPABILITY not in permissions.CAPABILITIES:
+        permissions.declare_capability(dashboard_page.TICKET_CAPABILITY,
+                                       dashboard_page.DASHBOARD_ROLES, scope_grants=True)
+
+
+def install_unread(monkeypatch, *, rows=(), calls=None, raises=None):
+    """Register the plugin's ``ticket_unread`` read as a double, counting the calls made to it."""
+    async def _read(ctx):
+        if calls is not None:
+            calls.append(ctx)
+        if raises is not None:
+            raise raises
+        return ActionResult(success=True, message="", data={"tickets": list(rows)})
+
+    monkeypatch.setitem(core_actions._ACTIONS, dashboard_page.TICKET_UNREAD_ACTION, _read)
+    monkeypatch.setitem(core_actions._ACTION_KINDS, dashboard_page.TICKET_UNREAD_ACTION, "read")
+
+
+def rows(count: int) -> list[dict]:
+    """*count* unread ticket rows — the read answers the whole rows, the banner only counts them."""
+    return [{"id": index, "subject": f"Ticket {index}"} for index in range(1, count + 1)]
+
+
+def healthy_cluster():
+    """One online node and one running server: no fault of any class."""
+    current(MASTER)
+    return cluster(MASTER, blocks=declared(MASTER, automatic=(MASTER,)),
+                   servers=[server(name="Training", status=Status.RUNNING, node=MASTER)])
+
+
+@pytest.mark.asyncio
+async def test_a_waiting_answer_is_an_advisory_line_carrying_its_count_and_the_inbox(
+        config_dir, monkeypatch):
+    """Rows from the read become ONE amber line: the count, and a link to the inbox.
+
+    The line is the LAST item and its tone is the advisory one — a ticket nobody has read yet is not
+    a machine that is wrong.
+    """
+    grant_inbox(monkeypatch)
+    calls: list = []
+    install_unread(monkeypatch, rows=rows(3), calls=calls)
+    source = healthy_cluster()
+    app, _registrar = _build(config_dir)
+    app.state.webui_source_provider = lambda: source
+
+    banner = dashboard_page.attention(readmodels.overview(source),
+                                      tickets={"count": 3, "href": "/tickets"})
+    assert kinds(banner) == ["tickets"]
+    assert banner["tone"] == "advisory", "a waiting answer is an advisory, never a fault"
+    assert banner["ok"] is False, "something IS listed, so the calm line must not render"
+    assert banner["alerts"][0]["params"] == {"count": 3}
+    assert banner["alerts"][0]["href"] == "/tickets"
+    assert "3 ticket(s)" in banner["alerts"][0]["text"]
+
+    rendered = banner_of(await page_html(app))
+    assert rendered.startswith('<div class="banner advisory" role="status">'), rendered[:120]
+    assert 'href="/tickets"' in rendered, "the line links the inbox"
+    assert "3 ticket(s) with a new answer in your queues" in rendered
+    assert calls, "the read was made for a viewer who may open the inbox"
+
+    # the sentence is TRANSLATED per request — same msgid, the reader's language
+    async with asgi_client(app) as client:
+        await _login(client)
+        client.cookies.set(i18n.COOKIE_NAME, "de")
+        german = await client.get(dashboard_page.DASHBOARD_PATH)
+    assert "3 Ticket(s) mit einer neuen Antwort in deinen Warteschlangen" in german.text
+    assert 'href="/tickets"' in banner_of(german.text)
+
+
+@pytest.mark.asyncio
+async def test_an_empty_read_and_an_absent_plugin_leave_the_banner_calm(config_dir, monkeypatch):
+    """No rows, and no action at all: no line, no zero, and the calm sentence still renders."""
+    grant_inbox(monkeypatch)
+    calls: list = []
+    install_unread(monkeypatch, rows=(), calls=calls)
+    source = healthy_cluster()
+    app, _registrar = _build(config_dir)
+    app.state.webui_source_provider = lambda: source
+
+    # the read answers nothing: called, and silent
+    rendered = banner_of(await page_html(app))
+    assert calls, "the read is made for a viewer who may open the inbox"
+    assert rendered.startswith('<div class="banner calm" role="status">'), rendered[:120]
+    assert dashboard_page.CALM_MESSAGE in rendered
+    assert "ticket" not in rendered and 'href="/tickets"' not in rendered
+
+    # the plugin is NOT deployed: the action is unregistered, so the read is not attempted
+    monkeypatch.delitem(core_actions._ACTIONS, dashboard_page.TICKET_UNREAD_ACTION, raising=False)
+    calls.clear()
+    assert "tickets" not in kinds(dashboard_page.attention(readmodels.overview(source),
+                                                           tickets=None))
+    rendered = banner_of(await page_html(app))
+    assert calls == [], "no action, no call"
+    assert dashboard_page.CALM_MESSAGE in rendered
+
+
+@pytest.mark.asyncio
+async def test_a_read_that_raises_costs_a_line_and_never_the_page(config_dir, monkeypatch):
+    """An exploding read renders the calm banner: the overview must answer 200 without it."""
+    grant_inbox(monkeypatch)
+    calls: list = []
+    install_unread(monkeypatch, calls=calls, raises=RuntimeError("the ticket tables are gone"))
+    source = healthy_cluster()
+    app, _registrar = _build(config_dir)
+    app.state.webui_source_provider = lambda: source
+
+    html = await page_html(app)
+    assert calls, "the read was attempted"
+    rendered = banner_of(html)
+    assert rendered.startswith('<div class="banner calm" role="status">'), rendered[:120]
+    assert dashboard_page.CALM_MESSAGE in rendered
+
+
+@pytest.mark.asyncio
+async def test_a_fault_still_leads_the_ticket_line_and_still_reddens_the_banner(
+        config_dir, monkeypatch):
+    """A down server AND waiting answers: red, the fault first, the ticket line after it."""
+    grant_inbox(monkeypatch)
+    install_unread(monkeypatch, rows=rows(2))
+    down = server(name="Maverick Ops", status=Status.SHUTDOWN, node=MASTER)
+    source = cluster(MASTER, blocks=declared(MASTER, automatic=(MASTER,)),
+                     servers=[down, server(name="Training", status=Status.RUNNING, node=MASTER)])
+    app, _registrar = _build(config_dir)
+    app.state.webui_source_provider = lambda: source
+
+    banner = dashboard_page.attention(readmodels.overview(source),
+                                      tickets={"count": 2, "href": "/tickets"})
+    assert banner["tone"] == "alert", "a fault is listed, so the box keeps its red"
+    assert kinds(banner) == ["dead", "tickets"], "the advisory is APPENDED LAST"
+
+    rendered = banner_of(await page_html(app))
+    assert rendered.startswith('<div class="banner alert" role="status">'), rendered[:120]
+    assert rendered.index("Maverick Ops") < rendered.index("2 ticket(s)"), \
+        "the fault line must render ahead of the advisory one"
+
+
+@pytest.mark.asyncio
+async def test_a_viewer_who_may_not_open_the_inbox_gets_no_line_and_no_read(
+        config_dir, monkeypatch):
+    """The capability gates the READ, not only the markup: a DCS Admin narrowed out never calls it."""
+    grant_inbox(monkeypatch)
+    calls: list = []
+    install_unread(monkeypatch, rows=rows(4), calls=calls)
+    source = healthy_cluster()
+    app, _registrar = _build(config_dir, users=[
+        {"username": "specialk", "password_hash": _hash(), "roles": ["Admin"]},
+        {"username": "mod1", "password_hash": _hash(), "roles": ["DCS Admin"]},
+    ])
+    app.state.webui_source_provider = lambda: source
+    # the inbox is Admin-only in this installation, with no scope grant. Narrowed AFTER the shell is
+    # installed, because installing it re-applies the declared capabilities from their base.
+    monkeypatch.setitem(permissions.CAPABILITIES, dashboard_page.TICKET_CAPABILITY, ("Admin",))
+    monkeypatch.setitem(permissions.SCOPE_GRANTS, dashboard_page.TICKET_CAPABILITY, False)
+
+    async with asgi_client(app) as client:
+        await _login(client, "mod1")
+        response = await client.get(dashboard_page.DASHBOARD_PATH)
+    assert response.status_code == 200, "the console itself is still served"
+    assert calls == [], "the read must not be made for a viewer who may not open the inbox"
+    assert "ticket" not in banner_of(response.text)
+    assert dashboard_page.CALM_MESSAGE in banner_of(response.text)
+
+    # the same process, the same read, a viewer who holds the capability: the line is there
+    async with asgi_client(app) as client:
+        await _login(client, "specialk")
+        response = await client.get(dashboard_page.DASHBOARD_PATH)
+    assert calls and 'href="/tickets"' in banner_of(response.text)
+
+
+@pytest.mark.asyncio
+async def test_a_refreshed_frame_carries_the_line_too(config_dir, monkeypatch):
+    """The OVERVIEW streams: the line must come back with the refreshed state, not freeze at paint.
+
+    Driven through the polling fallback's own endpoint — the fragment the stream sends on every tick
+    is the same one — so the banner inside it is the banner a tick renders.
+    """
+    from services.webservice.pages import live as live_page
+
+    grant_inbox(monkeypatch)
+    calls: list = []
+    install_unread(monkeypatch, rows=rows(2), calls=calls)
+    source = healthy_cluster()
+    app, _registrar = _build(config_dir)
+    app.state.webui_source_provider = lambda: source
+
+    async with asgi_client(app) as client:
+        await _login(client)
+        first = await client.get(live_page.DASHBOARD_FRAGMENTS_PATH)
+        assert first.status_code == 200, first.text
+        assert "2 ticket(s)" in first.json()[live_page.STATE_TARGET]
+        # the reader works the queue: the next tick states the smaller figure
+        install_unread(monkeypatch, rows=rows(1), calls=calls)
+        second = await client.get(live_page.DASHBOARD_FRAGMENTS_PATH)
+        assert "1 ticket(s)" in second.json()[live_page.STATE_TARGET]
+        # the queue is cleared: the next tick drops the line entirely
+        install_unread(monkeypatch, rows=(), calls=calls)
+        third = await client.get(live_page.DASHBOARD_FRAGMENTS_PATH)
+        panel = third.json()[live_page.STATE_TARGET]
+        assert "ticket(s)" not in panel and dashboard_page.CALM_MESSAGE in panel
 
 
 # ---------------------------------------------------------------- the stylesheet

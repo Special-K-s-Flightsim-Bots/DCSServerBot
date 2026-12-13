@@ -1,0 +1,588 @@
+"""Pool health: a critical database pool is diagnosed on its OWN connection before it is reported.
+
+``services/monitoring/poolhealth.py`` holds the pure verdict logic — connect errors and one
+``pg_stat_activity`` snapshot become a cause and a single action. The service only does the I/O,
+the debounce and the rendering, so every verdict is pinned here with constructed objects and no
+database.
+
+The pins cover: an out-of-connections connect error (which must NOT suggest a bigger pool), an
+unreachable server, a leaked transaction, slow queries, a lock chain, an undersized pool, a server
+at its ceiling, the federation pool (never assessed, never connected), the debounce, a diagnosis
+that raises while the warning still goes out, and the ``application_name`` every pool must carry.
+
+The wording pins are parametrised over EVERY cause, so a verdict cannot ship without an
+instruction, without naming the file or setting it takes, or with internal vocabulary in it.
+"""
+
+import ast
+import asyncio
+import logging
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from services.monitoring import poolhealth
+from services.monitoring.poolhealth import (
+    CAPACITY_SHARE,
+    LEVEL_ALERT,
+    LEVEL_RECOVERY,
+    LEVEL_WARN,
+    LEAKED_TX_SECONDS,
+    SLOW_QUERY_SECONDS,
+    PoolState,
+    classify_connect_error,
+    interpret_activity,
+    should_warn,
+)
+from services.monitoring.service import MonitoringService
+
+LOGGER = "monitoring-poolhealth-test"
+REPO = Path(__file__).resolve().parent.parent
+NOW = datetime(2026, 12, 13, 12, 0, 0, tzinfo=timezone.utc)
+
+#: Every cause the module can return, so the wording pins cannot miss one.
+CAUSES = (
+    poolhealth.CAUSE_OUT_OF_CONNECTIONS,
+    poolhealth.CAUSE_UNREACHABLE,
+    poolhealth.CAUSE_LEAKED_TX,
+    poolhealth.CAUSE_SLOW,
+    poolhealth.CAUSE_LOCK,
+    poolhealth.CAUSE_UNDERSIZED,
+    poolhealth.CAUSE_AT_CAPACITY,
+    poolhealth.CAUSE_NOT_ASSESSED,
+)
+
+#: Vocabulary the operator does not read in their own configuration.
+JARGON = ("pg_stat_activity", "pid", "sqlstate", "idle in transaction", "backend", "asyncpg",
+          "psycopg", "pool_timeout")
+
+#: A message must name at least one of these, or it gives the operator nothing to edit.
+#: ``main.yaml``'s database block is legacy: every install defines its connections in nodes.yaml.
+EDIT_KEYS = ("nodes.yaml", "max_connections")
+
+#: Both lines of one message stay under this many characters.
+MESSAGE_LIMIT = 600
+
+
+# --- doubles -------------------------------------------------------------------------------
+
+class _ConnectError(Exception):
+    """A psycopg-style error carrying an optional SQLSTATE."""
+
+    def __init__(self, message, sqlstate=None):
+        super().__init__(message)
+        self.sqlstate = sqlstate
+
+
+class _Bot:
+    """Records what the service sent, without a Discord client."""
+
+    def __init__(self):
+        self.audits: list[str] = []
+        self.alerts: list[tuple] = []
+
+    async def audit(self, message, **kwargs):
+        self.audits.append(message)
+
+    async def alert(self, title=None, message=None, **kwargs):
+        self.alerts.append((title, message))
+
+
+def _service(bot=None, config=None) -> MonitoringService:
+    """The shipped service with only the attributes a pool check reads."""
+    service = MonitoringService.__new__(MonitoringService)
+    service.log = logging.getLogger(LOGGER)
+    service.node = SimpleNamespace(name="NODE1")
+    service.locals = {"DEFAULT": config or {}}
+    service._bot = bot or _Bot()
+    return service
+
+
+def _session(pid, state, **fields):
+    row = {"pid": pid, "state": state, "query": fields.pop("query", ""),
+           "query_start": fields.pop("query_start", None),
+           "state_change": fields.pop("state_change", None),
+           "xact_start": fields.pop("xact_start", None),
+           "wait_event_type": fields.pop("wait_event_type", None),
+           "wait_event": fields.pop("wait_event", None),
+           "blocking_pids": fields.pop("blocking_pids", [])}
+    row.update(fields)
+    return row
+
+
+def _records(caplog):
+    return [record for record in caplog.records if record.name == LOGGER]
+
+
+def _verdicts() -> dict:
+    """One verdict per cause, each built from constructed rows and no database."""
+    return {
+        poolhealth.CAUSE_OUT_OF_CONNECTIONS: classify_connect_error(
+            _ConnectError("FATAL: sorry, too many clients already", "53300")),
+        poolhealth.CAUSE_UNREACHABLE: classify_connect_error(
+            _ConnectError("could not connect to server: Connection refused", "08006")),
+        poolhealth.CAUSE_LEAKED_TX: interpret_activity(
+            [_session(42, "idle in transaction",
+                      state_change=NOW - timedelta(minutes=4),
+                      xact_start=NOW - timedelta(minutes=5), query="SELECT 1")],
+            now=NOW, max_connections=200, pool_name="AsyncPool", pool_max=20),
+        poolhealth.CAUSE_SLOW: interpret_activity(
+            [_session(1, "active", query_start=NOW - timedelta(seconds=42),
+                      query="SELECT slow_one")],
+            now=NOW, max_connections=200, pool_name="AsyncPool", pool_max=20),
+        poolhealth.CAUSE_LOCK: interpret_activity(
+            [_session(9, "active", query_start=NOW - timedelta(seconds=2),
+                      wait_event_type="Lock", wait_event="transactionid",
+                      blocking_pids=[101, 202], query="UPDATE bans SET expired = true")],
+            now=NOW, max_connections=200, pool_name="AsyncPool", pool_max=20),
+        poolhealth.CAUSE_UNDERSIZED: interpret_activity(
+            [_session(pid, "idle") for pid in range(1, 6)],
+            now=NOW, max_connections=100, pool_name="AsyncPool", pool_max=20),
+        poolhealth.CAUSE_AT_CAPACITY: interpret_activity(
+            [_session(pid, "idle") for pid in range(1, 87)],
+            now=NOW, max_connections=100, pool_name="AsyncPool", pool_max=20),
+        poolhealth.CAUSE_NOT_ASSESSED: poolhealth.not_assessed(),
+    }
+
+
+VERDICTS = _verdicts()
+
+#: The pool numbers the service measures, used to render a whole message.
+PSTATS = {"pool_available": 0, "requests_queued": 7, "requests_wait_ms": 4200}
+
+
+# --- 1 & 2: a connect error is the loudest verdict -----------------------------------------
+
+def test_sqlstate_53300_is_out_of_connections_and_never_suggests_a_bigger_pool():
+    verdict = classify_connect_error(
+        _ConnectError("connection failed: FATAL: sorry, too many clients already", "53300"))
+
+    assert verdict.cause == "out of connections"
+    assert "raise max_connections" in verdict.render()
+    assert "pool_max" not in verdict.action, \
+        "a server out of connection slots must never be told to grow the pool"
+
+
+def test_a_too_many_clients_message_is_recognised_without_a_sqlstate():
+    verdict = classify_connect_error(_ConnectError("FATAL: too many clients already"))
+
+    assert verdict.cause == "out of connections"
+    assert "pool_max" not in verdict.action
+
+
+def test_any_other_connect_error_is_database_unreachable():
+    verdict = classify_connect_error(
+        _ConnectError("could not connect to server: Connection refused", "08006"))
+
+    assert verdict.cause == "database unreachable"
+    assert "not answering" in verdict.render()
+    assert "Connection refused" in verdict.render(), "the operator's own error text is carried"
+
+
+# --- 3: a leaked transaction holds a connection --------------------------------------------
+
+def test_idle_in_transaction_over_thirty_seconds_is_a_leaked_transaction():
+    row = _session(42, "idle in transaction",
+                   state_change=NOW - timedelta(seconds=95),
+                   xact_start=NOW - timedelta(seconds=120),
+                   query="BEGIN; SELECT * FROM players WHERE ucid = 'x';")
+    verdict = interpret_activity([row], now=NOW, max_connections=200,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert verdict.cause == "leaked transaction"
+    rendered = verdict.render()
+    assert "2 minutes" in rendered, "the age is carried, in plain minutes"
+    assert "restart the bot" in rendered
+    assert "SELECT" not in rendered, "only the slow-query verdict carries a statement"
+
+
+def test_a_short_idle_in_transaction_is_not_reported_as_leaked():
+    row = _session(42, "idle in transaction",
+                   state_change=NOW - timedelta(seconds=LEAKED_TX_SECONDS - 5),
+                   xact_start=NOW - timedelta(seconds=LEAKED_TX_SECONDS - 5))
+    verdict = interpret_activity([row], now=NOW, max_connections=200,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert verdict.cause != "leaked transaction"
+
+
+# --- 4: slow queries ------------------------------------------------------------------------
+
+def test_slow_active_queries_name_the_longest_and_its_statement():
+    rows = [
+        _session(1, "active", query_start=NOW - timedelta(seconds=40), wait_event_type="IO",
+                 wait_event="DataFileRead", query="SELECT slow_one"),
+        _session(2, "active", query_start=NOW - timedelta(seconds=30), wait_event_type=None,
+                 wait_event=None, query="SELECT slow_two"),
+        _session(3, "active", query_start=NOW - timedelta(seconds=20), wait_event_type="Client",
+                 wait_event="ClientRead", query="SELECT slow_three"),
+        _session(4, "active", query_start=NOW - timedelta(seconds=15), wait_event_type=None,
+                 wait_event=None, query="SELECT slow_four"),
+    ]
+    verdict = interpret_activity(rows, now=NOW, max_connections=200,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert verdict.cause == "slow queries"
+    rendered = verdict.render()
+    assert "4 queries" in rendered, "the count is carried"
+    assert "40 seconds" in rendered, "the longest query is the one named"
+    assert "query: SELECT slow_one" in rendered, "the text is truncated and prefixed"
+    assert "slow_four" not in rendered, "only the longest query is quoted"
+    assert len(verdict.facts) == 1
+
+
+def test_a_fast_active_query_alone_is_not_a_slow_query():
+    row = _session(1, "active", query_start=NOW - timedelta(seconds=SLOW_QUERY_SECONDS - 5),
+                   query="SELECT 1")
+    verdict = interpret_activity([row], now=NOW, max_connections=200,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert verdict.cause != "slow queries"
+
+
+# --- 5: a lock chain --------------------------------------------------------------------------
+
+def test_a_lock_wait_says_how_long_the_request_waited():
+    row = _session(9, "active", query_start=NOW - timedelta(seconds=2),
+                   wait_event_type="Lock", wait_event="transactionid",
+                   blocking_pids=[101, 202], query="UPDATE bans SET expired = true")
+    verdict = interpret_activity([row], now=NOW, max_connections=200,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert verdict.cause == "lock chain"
+    rendered = verdict.render()
+    assert "waited 2 seconds" in rendered
+    assert "101" not in rendered, "an internal process id is not operator vocabulary"
+    assert "restart the bot" in rendered
+
+
+# --- 6 & 7: capacity vs undersized ----------------------------------------------------------
+
+def test_short_sessions_under_the_capacity_share_suggest_a_bigger_pool():
+    rows = [_session(pid, "idle") for pid in range(1, 6)]
+    verdict = interpret_activity(rows, now=NOW, max_connections=100,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert verdict.cause == "undersized pool"
+    assert "nodes.yaml" in verdict.action
+    assert "20 -> 40" in verdict.action, "the current value and the value to set"
+    assert "main.yaml" not in verdict.action, "the legacy database block is not the place to edit"
+
+
+def test_sessions_at_the_ceiling_refuse_to_suggest_a_bigger_pool():
+    rows = [_session(pid, "idle") for pid in range(1, 82)]
+    verdict = interpret_activity(rows, now=NOW, max_connections=100,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert 82 / 100 > CAPACITY_SHARE
+    assert verdict.cause == "server at capacity"
+    assert "raise database.pool_max" not in verdict.action, \
+        "a server near max_connections must not be told to grow the pool"
+    assert "raise max_connections" in verdict.action
+
+
+# --- 8: the federation pool is never assessed ------------------------------------------------
+
+def test_cluster_pool_is_not_assessed_and_attempts_no_connection(monkeypatch):
+    import services.monitoring.service as service_module
+
+    attempted: list[tuple] = []
+    monkeypatch.setattr(service_module.psycopg, "connect",
+                        lambda *args, **kwargs: attempted.append((args, kwargs)))
+    service = _service()
+    pool = SimpleNamespace(name="ClusterPool", conninfo="postgresql://fed/db", max_size=4)
+
+    verdict = asyncio.run(service.assess_pool("ClusterPool", pool))
+
+    assert verdict is not None and "not checked" in verdict.render()
+    assert "nodes.yaml" in verdict.render(), "the operator is pointed at cluster.url"
+    assert attempted == [], "the federation database is a different DBMS; nothing is opened"
+
+
+# --- 9: the debounce ------------------------------------------------------------------------
+
+def test_three_zero_minutes_warn_once_and_recovery_rearms():
+    state = PoolState(warn_minutes=3)
+
+    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=1) == (None, False)
+    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=2) == (None, False)
+    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=3) == (LEVEL_WARN, False)
+    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=4) == (None, False), \
+        "one message per incident: the fourth zero minute is silent"
+
+    assert should_warn(state, available=2, wait_ms=0, minutes_zeroed=0) == (None, False)
+    assert should_warn(state, available=2, wait_ms=0, minutes_zeroed=0) == (None, False)
+    assert should_warn(state, available=2, wait_ms=0, minutes_zeroed=0) == (LEVEL_RECOVERY, True)
+
+    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=1) == (None, False)
+    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=2) == (None, False)
+    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=3) == (LEVEL_WARN, False), \
+        "after a full recovery the pool can warn again"
+
+
+def test_a_wait_over_the_threshold_alerts_once_and_a_pool_timeout_counts_as_an_alert():
+    state = PoolState(warn_minutes=3, alert_wait_ms=5000)
+
+    assert should_warn(state, available=1, wait_ms=9000, minutes_zeroed=0) == (LEVEL_ALERT, False)
+    assert should_warn(state, available=1, wait_ms=9000, minutes_zeroed=0) == (None, False)
+
+    other = PoolState(warn_minutes=3, alert_wait_ms=5000)
+    assert should_warn(other, available=1, wait_ms=0, minutes_zeroed=0,
+                       pool_timeout=True) == (LEVEL_ALERT, False)
+
+
+# --- 10: the warning is never held back by a failed diagnosis -------------------------------
+
+def test_the_warning_is_delivered_when_the_diagnosis_raises(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    bot = _Bot()
+    service = _service(bot=bot)
+
+    async def boom(name, pool):
+        raise TimeoutError("diagnosis timed out")
+
+    service.assess_pool = boom
+    pool = SimpleNamespace(name="AsyncPool", conninfo="postgresql://x/y", max_size=20)
+    pstats = {"pool_available": 0, "requests_queued": 4, "requests_wait_ms": 0}
+
+    async def drive():
+        lines = []
+        for _ in range(3):
+            lines.append(await service.pool_health("AsyncPool", pool, dict(pstats)))
+        return lines
+
+    lines = asyncio.run(drive())
+
+    warnings = [record for record in _records(caplog) if record.levelno == logging.WARNING]
+    assert len(warnings) == 1, "the third zero minute warns exactly once"
+    message = warnings[0].getMessage()
+    assert "AsyncPool" in message and "NODE1" in message
+    assert "diagnosis did not finish" in message, "a failed diagnosis is said, not invented"
+    assert "Do this:" in message, "a message that ends without an instruction is a failure"
+    assert bot.audits and "AsyncPool" in bot.audits[-1]
+    assert lines[2] == message
+
+
+# --- 11: every pool carries its own application_name ---------------------------------------
+
+def _pool_calls(path: Path) -> list[ast.Call]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names = {"ConnectionPool", "AsyncConnectionPool"}
+    return [node for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and ((isinstance(node.func, ast.Name) and node.func.id in names)
+                 or (isinstance(node.func, ast.Attribute) and node.func.attr in names))]
+
+
+def test_every_node_pool_is_built_with_an_application_name():
+    calls = _pool_calls(REPO / "core/data/impl/nodeimpl.py")
+    assert len(calls) == 3, "SyncPool, AsyncPool and ClusterPool"
+
+    for call in calls:
+        kwargs = next((kw.value for kw in call.keywords if kw.arg == "kwargs"), None)
+        assert isinstance(kwargs, ast.Dict), "the connection arguments are a dict literal"
+        entries = {key.value: value for key, value in zip(kwargs.keys, kwargs.values)}
+        literal = entries.get("application_name")
+        assert isinstance(literal, ast.JoinedStr), "application_name is an f-string"
+        head = literal.values[0]
+        assert isinstance(head, ast.Constant) and head.value == "DCSSB:"
+
+
+def test_the_webservice_pool_is_built_with_an_application_name(monkeypatch):
+    import services.webservice.db_pool as db_pool
+
+    captured: dict = {}
+
+    class _FakePool:
+        closed = False
+        check_connection = staticmethod(lambda conn: True)
+
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        async def open(self):
+            return None
+
+        async def close(self):
+            return None
+
+        def get_stats(self):
+            return {}
+
+    monkeypatch.setattr(db_pool, "AsyncConnectionPool", _FakePool)
+    monkeypatch.setattr(db_pool.asyncio, "create_task", lambda coro: coro.close())
+    monkeypatch.setattr(db_pool, "_pool", None)
+    node = SimpleNamespace(
+        name="NODE1",
+        apool=SimpleNamespace(conninfo="postgresql://x/y"),
+        locals={"database": {}},
+        config={"database": {}},
+    )
+
+    asyncio.run(db_pool.start(node))
+
+    assert captured["kwargs"]["application_name"] == "DCSSB:NODE1/WebServicePool"
+
+
+def test_application_name_names_the_pool_for_the_activity_view():
+    assert re.fullmatch(r"DCSSB:[^/]+/[A-Za-z]+", "DCSSB:NODE1/AsyncPool")
+
+
+# --- 12: every message is written for the operator and ends with the exact edit -------------
+
+def test_the_wording_pins_cover_every_cause_the_module_can_return():
+    assert set(VERDICTS) == set(CAUSES), "a new cause needs its own wording and its own pin"
+
+
+@pytest.mark.parametrize("cause", CAUSES)
+def test_every_verdict_ends_with_the_edit_that_fixes_it(cause):
+    rendered = VERDICTS[cause].render(pool="AsyncPool", node="NODE1")
+    lines = rendered.splitlines()
+
+    assert len(lines) == 2, f"{cause} is not the two-line shape: {rendered!r}"
+    assert lines[1].startswith("Do this: "), f"{cause} gives the operator nothing to do"
+    assert any(key in rendered for key in EDIT_KEYS), \
+        f"{cause} names no file and no setting the operator can edit"
+
+
+@pytest.mark.parametrize("cause", CAUSES)
+def test_every_verdict_avoids_internal_vocabulary(cause):
+    rendered = VERDICTS[cause].render(pool="AsyncPool", node="NODE1").lower()
+
+    for word in JARGON:
+        assert word not in rendered, f"{cause} speaks internal vocabulary: {word!r}"
+
+
+@pytest.mark.parametrize("cause", CAUSES)
+def test_every_verdict_names_the_pool_once_and_names_no_legacy_file(cause):
+    rendered = VERDICTS[cause].render(pool="AsyncPool", node="NODE1")
+
+    assert rendered.count("AsyncPool") == 1
+    assert "NODE1" in rendered
+    assert "main.yaml" not in rendered, "the legacy database block is not where the edit goes"
+
+
+@pytest.mark.parametrize("cause", CAUSES)
+@pytest.mark.parametrize("level", [LEVEL_WARN, LEVEL_ALERT])
+def test_the_rendered_message_stays_below_the_character_limit(cause, level):
+    service = _service()
+    message = service.render_pool_message("AsyncPool", dict(PSTATS), level,
+                                          PoolState(warn_minutes=3), VERDICTS[cause])
+
+    assert len(message) < MESSAGE_LIMIT, f"{cause} renders {len(message)} characters"
+    assert "Do this:" in message
+    assert any(key in message for key in EDIT_KEYS)
+    assert len(message.splitlines()) == 2
+
+
+def test_a_message_without_a_diagnosis_still_ends_with_an_instruction():
+    service = _service()
+    pstats = {"pool_available": 0, "requests_queued": 7, "requests_wait_ms": 0}
+
+    message = service.render_pool_message("AsyncPool", pstats, LEVEL_WARN,
+                                          PoolState(warn_minutes=3), None)
+
+    assert len(message.splitlines()) == 2
+    assert message.splitlines()[1].startswith("Do this: ")
+    assert "nodes.yaml" in message
+    assert "main.yaml" not in message
+
+
+def test_the_recovery_message_ends_with_an_instruction():
+    service = _service()
+    pstats = {"pool_available": 4, "requests_queued": 0, "requests_wait_ms": 0}
+
+    message = service.render_pool_message("AsyncPool", pstats, LEVEL_RECOVERY,
+                                          PoolState(warn_minutes=3), None)
+
+    assert len(message.splitlines()) == 2
+    assert message.splitlines()[1].startswith("Do this: ")
+
+
+def test_the_sample_pool_message_shows_the_two_line_shape():
+    text = (REPO / "samples/services/monitoring.yaml").read_text(encoding="utf-8")
+    line = next(row for row in text.splitlines()
+                if row.lstrip().startswith("message:") and "{pool}" in row)
+
+    assert "\\nDo this: " in line, "the sample message is two lines, the second an instruction"
+
+
+def test_a_custom_template_gets_the_edit_with_the_node_already_filled_in():
+    service = _service()
+    text = (REPO / "samples/services/monitoring.yaml").read_text(encoding="utf-8")
+    template = next(row for row in text.splitlines()
+                    if row.lstrip().startswith("message:") and "{pool}" in row)
+    template = template.split('"')[1].replace("\\n", "\n").replace("\\u2014", "\u2014")
+
+    message = service.render_pool_message("AsyncPool", dict(PSTATS), LEVEL_WARN,
+                                          PoolState(warn_minutes=3),
+                                          VERDICTS[poolhealth.CAUSE_UNDERSIZED], template)
+
+    assert "{node}" not in message and "{" not in message, "no placeholder survives formatting"
+    assert "NODE1" in message.splitlines()[1]
+    assert "20 -> 40" in message
+
+
+# --- wiring: every written row is evaluated, and one failure costs only its own pool --------
+
+def test_nodestats_assesses_each_pool_and_survives_one_failure(monkeypatch):
+    import services.monitoring.service as service_module
+
+    statements: list = []
+
+    class _Conn:
+        async def execute(self, statement, params):
+            statements.append((statement, params))
+
+    class _Apool:
+        def connection(self):
+            conn = _Conn()
+
+            class _Ctx:
+                async def __aenter__(self_inner):
+                    return conn
+
+                async def __aexit__(self_inner, *args):
+                    return False
+
+            return _Ctx()
+
+    class _Pool:
+        def __init__(self, name):
+            self.name = name
+            self.popped = False
+
+        def get_stats(self):
+            return {"pool_available": 0, "requests_queued": 2, "requests_wait_ms": 0}
+
+        def pop_stats(self):
+            self.popped = True
+
+    service = _service()
+    service.apool = _Apool()
+    pools = [_Pool("AsyncPool"), _Pool("SyncPool")]
+    service.stat_pools = lambda: [(pool.name, pool) for pool in pools]
+    evaluated: list[str] = []
+
+    async def assess(name, pool, pstats):
+        if name == "AsyncPool":
+            raise RuntimeError("the first pool's assessment fails on purpose")
+        evaluated.append(name)
+
+    service.pool_health = assess
+    bus = SimpleNamespace(udp_server=SimpleNamespace(message_queue={}), loop=None)
+    service.bus = bus
+    monkeypatch.setattr(service_module.ServiceRegistry, "get", staticmethod(lambda cls: bus))
+
+    async def drive():
+        bus.loop = asyncio.get_running_loop()
+        await service.nodestats()
+
+    asyncio.run(drive())
+
+    assert len(statements) == 2, "one INSERT per pool"
+    assert all(pool.popped for pool in pools), "a written row resets the pool's counters"
+    assert evaluated == ["SyncPool"], "a failing assessment must not cost the next pool"

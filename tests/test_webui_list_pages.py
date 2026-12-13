@@ -316,6 +316,8 @@ def test_the_four_pages_and_the_dashboard_render_one_table_component():
                              "stylesheet",
         "site_replays_record.html": "the public site's one-recording page — outside the console's "
                                     "shell and stylesheet",
+        "site_tickets.html": "the public site's ticket desk — outside the console's shell and "
+                             "stylesheet, and its one table is the reporter's own list",
     }
     elsewhere = [path.name for path in sorted(TEMPLATES.glob("*.html"))
                  if path.name != "_table.html" and "<thead" in path.read_text(encoding="utf-8")]
@@ -442,9 +444,12 @@ async def test_a_page_with_no_action_carries_no_write_control(config_dir, module
         assert 'method="get"' in form or 'action="/auth/logout"' in form, form
     # The language pill is CHROME, not a write: it is the popover's trigger and must be a
     # <button> (the `popovertarget` attribute only answers on a button), so it is excluded here by
-    # class — every OTHER button on the page is still held to the two control labels below.
+    # class — every OTHER button on the page is still held to the two control labels below. The
+    # shell's phone-width menu control (`.rail-toggle`) is chrome for the same reason: it is drawn by
+    # `base.html` on every page and it writes nothing.
     labels = {label.strip() for label in
-              re.findall(r'<button(?![^>]*class="langchip")[^>]*>(.*?)</button>', html, re.S)}
+              re.findall(r'<button(?![^>]*class="[^"]*(?:langchip|rail-toggle))[^>]*>(.*?)</button>',
+                         html, re.S)}
     assert labels <= {"Search", "Sign out"}, f"unexpected control(s): {labels}"
     for verb in ("Pause", "Resume", "Restart", "Stop", "Start", "Kick", "Ban", "Message",
                  "Upload", "Install", "Uninstall", "Shutdown", "Update"):

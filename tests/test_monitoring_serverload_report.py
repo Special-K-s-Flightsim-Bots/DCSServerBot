@@ -9,7 +9,8 @@ WHAT THIS SUITE PINS
 * no drawn panel plots the players count on its own: where players is drawn, a second series
   shares the panel;
 * only the players count ticks as integers; the CPU percentage axis is fitted by its own call and
-  takes fractional ticks, so a node view whose summed CPU exceeds 100 is drawn in full;
+  ticked at a step that resolves that range — whole percents over a few of them, fractions below
+  one — so a node view whose summed CPU exceeds 100 is drawn in full;
 * each twin panel paints its two y labels in the colour of the line it belongs to, carries no
   legend box and no third axis;
 * the second series of the disk and the network panel is dashed and unfilled, so it stands clear of
@@ -404,21 +405,40 @@ def test_the_only_integer_axis_is_the_players_count():
 
 
 @pytest.mark.asyncio
-async def test_the_cpu_axis_is_fitted_by_its_own_call_and_ticks_fractionally(server_load):
-    """The CPU twin axis is fitted to its own peak and keeps fractional ticks."""
+@pytest.mark.parametrize('peak', [2.17, 0.37])
+async def test_the_cpu_axis_is_fitted_by_its_own_call_and_its_ticks_resolve_that_range(
+        server_load, peak):
+    """The CPU twin axis is fitted to its own peak, and its ticks resolve that range.
+
+    A percentage axis spanning a couple of percent is legitimately ticked at whole percents, and
+    one spanning a fraction of a percent at fractions of one: which step the locator picks is
+    matplotlib's choice for the panel's height, so the pin states what the ticks must DO — stay
+    inside the fitted range, split it into at least two bands, and reach its top — instead of
+    naming a step. A *peak* below one is the case a locator forced to integers cannot tick at all.
+    """
     ServerLoad, answers = server_load
-    answers['rows'] = samples(cpu=2.17)
+    answers['rows'] = samples(cpu=peak)
     await graph_for(env()).render()
 
     right = twin_of(ServerLoad.figure_axes, ServerLoad.axes_drawn, ServerLoad.axes_drawn[0],
                     'CPU %')
     plotted = np.asarray(right.lines[0].get_ydata(), dtype=float)
-    assert right.get_ylim() == pytest.approx((0.0, float(np.nanmax(plotted)) * 1.12)), (
-        right.get_ylim())
+    top = float(np.nanmax(plotted)) * 1.12
+    assert top == pytest.approx(peak * 1.12), top
+    assert right.get_ylim() == pytest.approx((0.0, top)), right.get_ylim()
+
     locator = right.yaxis.get_major_locator()
     assert not getattr(locator, '_integer', False), locator
-    ticks = np.asarray(right.get_yticks(), dtype=float)
-    assert ticks.size and not np.allclose(ticks, np.round(ticks)), ticks
+
+    ticks = np.unique(np.asarray(right.get_yticks(), dtype=float))
+    inside = ticks[(ticks >= 0.0) & (ticks <= top)]
+    assert inside.size >= 2, (inside, ticks)
+    interval = float(np.min(np.diff(inside)))
+    assert interval > 0.0, ticks
+    # a step no finer than half the range would leave one band: the ticks would not describe it
+    assert interval <= top / 2.0, (interval, top, ticks)
+    # and the ticks must reach the top: those stuck at the low end say nothing about the peak
+    assert inside[-1] >= top - interval, (inside, top, ticks)
 
 
 @pytest.mark.asyncio

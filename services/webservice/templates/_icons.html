@@ -208,6 +208,12 @@
   silhouette — and the trailing link's `external` is a box with an arrow leaving its open corner, not
   `layers`, the Public site page's stacked sheets. `tests/test_webui_nav_groups.py` pins the rule.
 
+  `menu` is NOT a rail entry: it is the phone-width menu control's glyph (`base.html`'s
+  `.rail-toggle`, which opens the rail as a drawer). It draws three strokes of EQUAL length on purpose
+  — `lines` (Audit's) draws a short third stroke and is on screen at the same moment the drawer is
+  open. It lives in this sprite because it is chrome, drawn with the same 24px grid and
+  `currentColor`.
+
   `ban` draws the ROW set's own ban mark (`GLYPHS` above) rather than a second, slightly different
   circle-and-slash: one console, one ban drawing.
 -#}
@@ -221,6 +227,7 @@
   'layers': '<path d="M12 3.4 20.4 8 12 12.6 3.6 8z"/><path d="M3.6 12.4 12 17l8.4-4.6"/><path d="M3.6 16.6 12 21.2l8.4-4.6"/>',
   'chart': '<path d="M3.5 20.5h17"/><path d="M7 20.5V12"/><path d="M12 20.5V5"/><path d="M17 20.5v-6"/>',
   'lines': '<path d="M4.5 6.5h15"/><path d="M4.5 12h15"/><path d="M4.5 17.5h9"/>',
+  'menu': '<path d="M4.5 6.5h15"/><path d="M4.5 12h15"/><path d="M4.5 17.5h15"/>',
   'sliders': '<path d="M4 8.5h16"/><circle cx="9" cy="8.5" r="2.2"/><path d="M4 15.5h16"/><circle cx="15" cy="15.5" r="2.2"/>',
   'key': '<circle cx="8" cy="12" r="3.4"/><path d="M11.4 12H20.5"/><path d="M17 12v3.2"/><path d="M20 12v2.4"/>',
   'cog': '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.2v2.6M12 18.2v2.6M3.2 12h2.6M18.2 12h2.6M5.8 5.8l1.9 1.9M16.3 16.3l1.9 1.9M18.2 5.8l-1.9 1.9M7.7 16.3l-1.9 1.9"/>',

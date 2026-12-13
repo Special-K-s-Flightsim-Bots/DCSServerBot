@@ -535,7 +535,6 @@ class Firewall(Plugin):
     @tasks.loop(hours=12.0)
     async def cleanup(self):
         async with self.apool.connection() as conn:
-            await conn.execute("DELETE FROM serverstats WHERE time < (CURRENT_TIMESTAMP - interval '1 month')")
             await conn.execute("DELETE FROM port_traffic WHERE time < (CURRENT_TIMESTAMP - interval '1 month')")
 
 

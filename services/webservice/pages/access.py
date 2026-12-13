@@ -160,6 +160,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "nodes.upgrade", "nodes.dcs_update", "nodes.settings", "instances.view",
         "mods.view", "mods.manage",
         "squadrons.view", "squadrons.write",
+        "tickets.view", "tickets.close",
     )),
     (i18n._("Setup"), (
         "settings.view", "settings.write", "settings.file.view", "settings.file.write",
@@ -252,6 +253,8 @@ DESCRIPTIONS: dict[str, str] = {
     "presets.write": i18n._("edit the MizEdit presets"),
     "squadrons.view": i18n._("the squadron list and its command posts"),
     "squadrons.write": i18n._("create a squadron and set its CO, its XO and its lock"),
+    "tickets.view": i18n._("the ticket inbox and one ticket, for the queues you hold"),
+    "tickets.close": i18n._("close a ticket and freeze its transcript"),
     CAPABILITY_VIEW: i18n._("this page"),
     CAPABILITY_WRITE: i18n._("changes on this page"),
 }

@@ -45,5 +45,15 @@ class HealthcheckView(View):
 
     @discord.ui.button(label='Cancel', style=ButtonStyle.red)
     async def cancel(self, interaction: discord.Interaction, _: Button):
-        await interaction.response.defer()
+        """Dismiss the panel: an ephemeral message is deleted, anything else loses its buttons."""
+        message = interaction.message
+        ephemeral = bool(message is not None and message.flags.ephemeral)
+        if ephemeral:
+            await interaction.response.defer()
+            try:
+                await interaction.delete_original_response()
+            except discord.HTTPException:
+                await interaction.edit_original_response(view=None)
+        else:
+            await interaction.response.edit_message(view=None)
         self.stop()

@@ -1,0 +1,6 @@
+{#-
+  The thread panel's message count — the live region's second target, so the figure beside the panel's
+  title cannot disagree with the messages the region is showing. Rendered from the same model as the
+  thread itself (`model.count`), by the page AND by the fragment route.
+-#}
+{% trans count=model.count %}{{ count }} message(s){% endtrans %}

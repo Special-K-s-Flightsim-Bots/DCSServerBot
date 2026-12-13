@@ -1,0 +1,3 @@
+# config/plugins/monitoring.yaml
+DEFAULT:  # The DEFAULT section is valid for all your nodes and servers
+  stats_retention_days: 30  # Days of serverstats (server load) and nodestats (node load) rows to keep. Default: 30

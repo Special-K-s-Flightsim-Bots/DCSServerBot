@@ -6159,3 +6159,73 @@ async def capture_airbase(ctx: Any, server_name: str, airbase_name: str,
                   "coalition": coalition})
     return await _audited(ctx, result, server)
 
+
+# ── The ban state of ONE player ─────────────────────────────────────────────
+#
+# ``bans`` is this plugin's table, so the state is read HERE and asked for by qualname
+# (``player_bans``) from the surfaces that need it — the ticket desk decides whether to offer a ban
+# appeal on it. Bounded by nature: a player holds one row per server at most, plus a bot-wide one.
+
+
+def _stamp_text(value: Any) -> str | None:
+    """A timestamp column as ISO text for a result payload, or ``None`` when the column is empty."""
+    if value is None:
+        return None
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+#: The ACTIVE bans of one ucid: any server, the expired rows excluded by the statement itself.
+#: ``banned_until`` is a naive UTC stamp (the column's own default is ``now() AT TIME ZONE 'utc'``),
+#: which is why the clock is compared in the same zone.
+_ACTIVE_BANS_SQL = """
+SELECT server_name, reason, banned_until
+  FROM bans
+ WHERE ucid = %(ucid)s
+   AND banned_until > (now() AT TIME ZONE 'utc')
+ ORDER BY banned_until
+"""
+
+#: The refusal a machine caller of the ban read meets: the state is asked for by a PERSON's surface,
+#: and a caller with no person behind it has nobody to answer about.
+BANS_PERSON_ONLY = "The ban state of a player is only available to a signed-in person."
+
+#: The refusal of a ucid that is not a ucid — checked before any statement is built.
+BANS_BAD_UCID = "'{}' is not a valid UCID."
+
+
+@action(kind="read")
+async def player_bans(ctx: Any, ucid: str) -> ActionResult:
+    """The ACTIVE bans of ONE player, as the surface asking needs them.
+
+    Args:
+        ucid: The player key to read.
+
+    A ban is ACTIVE while its ``banned_until`` is in the future — ``bans`` keeps the row until it is
+    lifted, so the stamp is the only thing separating a live ban from an expired one. ``data`` is
+    ``{"banned": bool, "bans": [{"server", "reason", "until"}]}``: ``server`` is ``None`` for a
+    bot-wide ban and the server's name for a per-server one, ``until`` the expiry as ISO text.
+
+    NOT scoped by the caller and not a console read: the question is about the PLAYER, and the caller
+    is a surface answering that player. What it never does is answer ``banned: False`` when it could
+    not tell — a machine caller, a caller with no pool, a malformed ucid and an unreadable table are
+    each a typed REFUSAL, so a caller can distinguish "not banned" from "could not read".
+    """
+    if ctx.transport not in (TRANSPORT_WEB, TRANSPORT_DISCORD):
+        return ActionResult(success=False, message=BANS_PERSON_ONLY)
+    wanted = (ucid or "").strip()
+    if not _PLAYER_UCID_SHAPE.fullmatch(wanted):
+        return ActionResult(success=False, message=BANS_BAD_UCID.format(wanted[:64]))
+    pool = _player_pool(ctx)
+    if pool is None:
+        return ActionResult(success=False, message=PLAYERS_UNAVAILABLE)
+    try:
+        async with pool.connection() as conn:
+            rows = await _fetch_all(conn, _ACTIVE_BANS_SQL, {"ucid": wanted})
+    except Exception as ex:
+        log.exception("player_bans failed")
+        return ActionResult(success=False, message=f"The ban state could not be read: {ex}")
+    return ActionResult(success=True, message="", data={
+        "banned": bool(rows),
+        "bans": [{"server": (str(row["server_name"]) if row.get("server_name") else None),
+                  "reason": str(row.get("reason") or ""),
+                  "until": _stamp_text(row.get("banned_until"))} for row in rows]})

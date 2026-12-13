@@ -20,3 +20,5 @@ CREATE TABLE IF NOT EXISTS serverstats (
 );
 CREATE INDEX IF NOT EXISTS idx_serverstats_server_name ON serverstats(server_name);
 CREATE INDEX IF NOT EXISTS idx_serverstats_server_time ON serverstats(time);
+ALTER TABLE serverstats SET (autovacuum_vacuum_scale_factor = 0.05,
+                             autovacuum_analyze_scale_factor = 0.02);

@@ -8,6 +8,7 @@ searches server-side with a GET."""
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -76,7 +77,51 @@ async def test_the_login_page_renders_no_chip(config_dir):
     assert 'class="signout"' not in response.text
 
 
-# ------------------------------------------------------- 2. the attention banner
+# --------------------------------------- 6. the phone-width menu control is the shell's chrome
+
+TEMPLATES = Path(dashboard_page.__file__).parent.parent / "templates"
+
+
+def test_the_menu_control_is_drawn_by_the_shell():
+    """The drawer's control belongs to ``base.html``, so every page that extends the shell has it."""
+    source = (TEMPLATES / "base.html").read_text(encoding="utf-8")
+    assert source.count("data-rail-toggle") == 1, "the control is drawn more than once"
+    assert 'aria-controls="rail"' in source, "the control does not name the rail it opens"
+    assert 'aria-expanded="false"' in source, "the closed control carries no state"
+    assert '<aside class="side" id="rail">' in source, "the rail has no id for `aria-controls`"
+    assert '<div class="rail-scrim"' in source, "the drawer draws no scrim"
+    assert '<div class="bar-break"' in source, "the phone bar has no row break"
+    assert 'src="/static/rail.js' in source, "the drawer's script is not on the page"
+    assert "rail-noscript.css" in source, "the no-script fallback is not linked"
+    for path in TEMPLATES.glob("*.html"):
+        if path.name == "base.html":
+            continue
+        assert "data-rail-toggle" not in path.read_text(encoding="utf-8"), \
+            f"{path.name} draws the shell's menu control a second time"
+
+
+@pytest.mark.asyncio
+async def test_every_console_page_renders_the_menu_control(config_dir):
+    """Chrome is chrome: every page the console registers draws the control (floor on the count)."""
+    app, registrar = _build(config_dir)
+    app.state.webui_source_provider = lambda: readmodels.EmptySource()
+    pages = [item.url for item in registrar.nav]
+    assert len(pages) >= 8, f"floor: the console registers only {len(pages)} pages"
+    drawn, refused = [], []
+    async with asgi_client(app) as client:
+        await _login(client)
+        for url in pages:
+            response = await client.get(url)
+            if response.status_code != 200:
+                refused.append((url, response.status_code))
+                continue
+            assert "data-rail-toggle" in response.text, f"{url} renders no menu control"
+            assert 'id="rail"' in response.text, f"{url} renders no rail to open"
+            drawn.append(url)
+    assert len(drawn) >= 8, f"only {len(drawn)} pages rendered: refused={refused}"
+
+
+# --------------------------------------- 7. the attention banner
 
 @pytest.mark.asyncio
 async def test_a_clean_cluster_renders_the_calm_banner(config_dir, tmp_path):

@@ -1,0 +1,193 @@
+{% extends "site_base.html" %}
+{#-
+  The public site's ticket desk — the REPORTER's door. ONE template, two shapes, because the list
+  and the form share the page's chrome and the site ships no stylesheet rule of its own for either:
+
+  * ``kind == "form"`` — the new-ticket form: the type picker (each type's help under it), the
+    subject, the message, and the three questions the Discord modal also asks (in-game name, when,
+    and the server as a picker of this site's own servers), plus the aside that says what happens
+    next. The type picker is drawn from ``.field`` rows: the shipped sheet has no radio-card
+    component, and this page adds NO rule to ``site.css`` — brass-bordered radio CARD rows are the one
+    shape this page could not express.
+  * ``kind == "list"`` — the reporter's own tickets, ONE selection at a time: the working list (open
+    and accepted, the default), all three, or closed alone. The selection is the site's own chip row
+    (``.controls`` / ``.ctlrows`` / ``.ctlrow`` / ``.seg`` with ``<a class="on" aria-current="true">``,
+    the same control the leaderboard and the recordings page draw) and each chip is a LINK on the
+    list's own address, so a refresh and a back button keep it — no form, no script. Signed out, the
+    page is the door and one sentence (the aside stays beside it, so it does not read as a refusal);
+    a page whose plugin is not loaded, or whose menu does not tick it, is the site's not-found state.
+
+  Every value is a field of the model `pages/site_tickets.py` composed; nothing here is typed by
+  hand. A refusal is the action's OWN sentence (``model.refusal``), already translated by the plugin's
+  domain, so it is printed as it arrives and never re-wrapped in ``_``.
+-#}
+{% block title %}{{ _(model.title) }} — {{ site.branding.title }}{% endblock %}
+{% block head %}<script src="/static/filepick.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% block content %}
+{% if model.kind == "form" %}
+<div class="stage-area"><div class="in">
+  <header class="phead">
+    <div>
+      <div class="lbl hot">{% trans %}Support{% endtrans %}</div>
+      <h1>{{ _(model.title) }}</h1>
+      <p class="sub">{{ _(model.next_what) }}</p>
+    </div>
+  </header>
+</div></div>
+<div class="seam"><div class="in"><div class="ticks" aria-hidden="true"></div></div></div>
+
+<main class="in">
+  <a class="back" href="{{ model.cancel_href }}">{{ _(model.all_label) }}</a>
+  <section class="sect">
+    <div class="grid">
+      <section class="panel c8">
+        <div class="hd"><h2>{{ _(model.type_label) }}</h2><span class="meta">{{ _(model.type_hint) }}</span></div>
+        <div class="bd">
+          {% if model.refusal %}<p class="note refused" role="alert">{{ model.refusal }}</p>{% endif %}
+          <form class="sq-form" method="post" action="" enctype="multipart/form-data">
+            <input type="hidden" name="{{ model.csrf_field }}" value="{{ model.csrf_token }}">
+            {% if model.no_types %}
+            <p class="note">{% trans %}No ticket type is configured, so a ticket cannot be filed.{% endtrans %}</p>
+            {% elif model.withheld_only %}
+            <p class="note">{% trans %}The ban appeal is the only ticket type here, and it is offered to banned players.{% endtrans %}</p>
+            {% else %}
+            <div class="stack">
+              {% for entry in model.types %}
+              <div class="field">
+                <label for="tk-type-{{ entry.id }}"><input type="radio" id="tk-type-{{ entry.id }}"
+                  name="ticket_type" value="{{ entry.id }}"{% if entry.on %} checked{% endif %}>
+                  <b>{{ entry.label }}</b></label>
+                {% if entry.help %}<p class="note plain">{{ entry.help }}</p>{% endif %}
+              </div>
+              {% endfor %}
+            </div>
+            <p class="note plain">{{ _(model.who_note) }}</p>
+            <label class="lbl" for="tk-subject">{{ _(model.subject_label) }}</label>
+            <input class="field" type="text" id="tk-subject" name="subject" value="{{ model.subject }}">
+            <label class="lbl" for="tk-body">{{ _(model.body_label) }}</label>
+            <textarea class="sq-msg" id="tk-body" name="body" maxlength="{{ model.body_cap }}">{{ model.body }}</textarea>
+            {#- THE FILE FIELD, AS THE SITE'S OWN CONTROL. A raw `<input type="file">` makes the browser
+                draw ITS button in ITS language; so the REAL input stays in the DOM, focusable and
+                announced, but CLIPPED out of sight (never `display:none`, never `aria-hidden`), and the
+                `<label for=...>` beside it is the control the reader presses — wearing the site's own
+                `.btn`. `/static/filepick.js` writes the chosen names into the span; `data-files-chosen`
+                is the SITE's sentence for several files, so the words are the page's and translated
+                with it. With no script the field still picks and submits. -#}
+            <span class="lbl">{{ _(model.attach_label) }}</span>
+            <span class="filefield" data-file-pick
+                  data-files-chosen="{% trans n='{n}' %}%(n)s files chosen{% endtrans %}">
+              <input class="filefield-input" type="file" id="tk-files" name="{{ model.file_field }}"
+                     multiple aria-label="{{ _(model.attach_label) }}">
+              <label class="btn" for="tk-files">{% trans %}Choose files…{% endtrans %}</label>
+              <span class="filefield-name" data-file-name aria-live="polite"></span>
+            </span>
+            {% if model.name_linked %}
+            {#- A LINKED REPORTER IS NOT ASKED FOR THEIR OWN NAME: the roster already names their
+                player, so the field is the label and the value as a fact, and the write still
+                receives it through the hidden input below. -#}
+            <span class="lbl">{{ _(model.name_label) }}</span>
+            <p class="note plain" id="tk-name-fact">{{ model.in_game_name }}</p>
+            <input type="hidden" name="in_game_name" value="{{ model.in_game_name }}">
+            {% else %}
+            <label class="lbl" for="tk-name">{{ _(model.name_label) }}</label>
+            <input class="field" type="text" id="tk-name" name="in_game_name"
+                   value="{{ model.in_game_name }}" maxlength="{{ model.name_max }}"
+                   placeholder="{{ _(model.name_placeholder) }}">
+            {% endif %}
+            <label class="lbl" for="tk-when">{{ _(model.when_label) }}</label>
+            <input class="field" type="text" id="tk-when" name="when"
+                   value="{{ model.when }}" maxlength="{{ model.when_max }}"
+                   placeholder="{{ _(model.when_placeholder) }}">
+            {% if not model.no_servers %}
+            <label class="lbl" for="tk-server">{{ _(model.server_label) }}</label>
+            <select class="field" id="tk-server" name="server">
+              {% for option in model.servers %}<option value="{{ option.name }}"{% if option.on %} selected{% endif %}>{{ option.name }}</option>{% endfor %}
+            </select>
+            {% endif %}
+            <div class="sq-actions">
+              <button class="btn btn-solid" type="submit">{{ _(model.send_label) }}</button>
+              <a class="btn" href="{{ model.cancel_href }}">{% trans %}Cancel{% endtrans %}</a>
+            </div>
+            {% endif %}
+          </form>
+        </div>
+      </section>
+
+      <aside class="panel c4">
+        <div class="hd"><h2>{% trans %}What happens next{% endtrans %}</h2></div>
+        <div class="bd">
+          <p class="note">{{ _(model.next_what) }}</p>
+          <p class="note plain">{{ _(model.next_who) }}</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+{% else %}
+<div class="stage-area"><div class="in">
+  <header class="phead">
+    <div>
+      <div class="lbl hot">{% trans %}Support{% endtrans %}</div>
+      <h1>{{ _(model.title) }}</h1>
+      <p class="sub">{{ _(model.lead) }}</p>
+    </div>
+  </header>
+</div></div>
+<div class="seam"><div class="in"><div class="ticks" aria-hidden="true"></div></div></div>
+
+<main class="in">
+  {% if model.signed_in and not model.blocked %}
+  <div class="controls">
+    <div class="ctlrows">
+      <div class="ctlrow">
+        <span class="ctl-lbl">{{ _(model.filter_label) }}</span>
+        <div class="seg">
+        {% for option in model.filters %}<a href="{{ option.href }}"{% if option.on %} class="on" aria-current="true"{% endif %}>{{ _(option.label) }}</a>{% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+  <section class="sect">
+    <section class="panel">
+      <div class="hd"><h2>{{ _(model.title) }}</h2>
+        {% if model.signed_in and not model.blocked and not model.empty %}<span class="meta"><a class="btn btn-solid" href="{{ model.open_href }}">{{ _(model.open_href_label) }}</a></span>{% endif %}</div>
+      <div class="bd">
+        {% if model.blocked %}
+        <p class="note">{{ _(model.sentence) }}</p>
+        {% elif not model.signed_in %}
+        <p class="note">{{ _(model.signed_out_sentence) }} {{ _(model.signed_out_note) }}</p>
+        {% if model.sign_in_href %}
+        <p><a class="btn btn-solid" href="{{ model.sign_in_href }}">{% trans %}Sign in{% endtrans %}</a></p>
+        {% endif %}
+        {% elif model.empty %}
+        <p class="note">{{ _(model.sentence) }}</p>
+        <p><a class="btn btn-solid" href="{{ model.open_href }}">{{ _(model.open_href_label) }}</a></p>
+        {% else %}
+        <table class="tbl">
+          <thead><tr>
+            <th>{{ _(model.labels.ticket) }}</th>
+            <th class="mk-type-col">{{ _(model.labels.type) }}</th>
+            <th>{{ _(model.labels.state) }}</th>
+            <th class="r">{{ _(model.labels.last) }}</th>
+          </tr></thead>
+          <tbody>
+            {% for row in model.rows %}
+            <tr{% if row.open %} class="hot"{% endif %}>
+              <td><a class="nm" href="{{ row.href }}">#{{ row.id }} <span class="sub">{{ row.subject }}</span><span class="sub mk-type" aria-hidden="true">{{ row.type }}</span></a></td>
+              <td class="mk-type-col">{{ row.type }}</td>
+              <td><span class="state"><span class="dot {{ row.mark }}" aria-hidden="true"></span> {{ _(row.state) }}</span></td>
+              <td class="r"><span class="mono">{{ row.when }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+      </div>
+    </section>
+    {% if model.signed_in and not model.blocked %}<p class="note plain">{{ _(model.note) }}</p>{% endif %}
+  </section>
+</main>
+{% endif %}
+{% endblock %}

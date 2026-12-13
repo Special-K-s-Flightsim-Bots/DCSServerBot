@@ -157,7 +157,9 @@ def _declared_paths() -> list[str]:
               site_pages.SERVER_PATH + "/u-somebody",
               site_pages.SEARCH_JSON_PATH, site_pages.FLEET_LIVE_PATH,
               site_pages.LOGO_PATH, site_pages.THEME_SHEET_PATH,
-              site_pages.AVATAR_PATH, site_pages.CHROME_PREVIEW_PATH]
+              site_pages.AVATAR_PATH, site_pages.CHROME_PREVIEW_PATH,
+              # the crawler policy: registered for every SERVED site, so the census must know it
+              site_pages.ROBOTS_PATH]
     # the addresses registered below a nav page are declared in their own table, with the segment the
     # page appends left as a named field
     pages += list(site_pages.detail_urls())

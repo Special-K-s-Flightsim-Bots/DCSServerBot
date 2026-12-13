@@ -47,7 +47,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from core.actions import action_registry, read_action
+from core.actions import action_available, action_registry, read_action
 
 from .. import i18n, mount, permissions, readmodels, session
 from ..auth import routes as auth_routes
@@ -70,6 +70,8 @@ __all__ = [
     "reset_load_cache",
     "TONE_CALM", "TONE_ALERT", "TONE_ADVISORY", "ADVISORY_KINDS",
     "UPDATE_AUTO_MSGID", "UPDATE_MANUAL_MSGID",
+    "TICKET_KIND", "TICKET_UNREAD_ACTION", "TICKET_CAPABILITY", "TICKET_INBOX_PATH",
+    "TICKET_UNREAD_MSGID", "may_read_tickets", "ticket_advisory", "console_context_for",
     "capabilities", "nav_items", "add_routes", "identity_card", "identity_summary",
     "sign_out_context", "log_level", "view_params", "carry_params", "link_params", "view_state_for",
     "normalise_tab", "tab_from", "tab_capability", "allowed_tabs",
@@ -247,9 +249,24 @@ TONE_ALERT = "alert"
 TONE_ADVISORY = "advisory"
 
 #: The classes that are NOT a fault. A waiting DCS update needs nobody: either the node installs it
-#: inside its window or somebody presses the control at their convenience. It is therefore listed
-#: with its own dot on the amber tone, never counted among the faults that redden the banner.
-ADVISORY_KINDS: tuple[str, ...] = ("update",)
+#: inside its window or somebody presses the control at their convenience. So does a ticket holding a
+#: new answer: the reader was not told, that is the whole point of the line, and no machine is sick.
+#: Both are listed with their own dot on the amber tone, never counted among the faults.
+ADVISORY_KINDS: tuple[str, ...] = ("update", "tickets")
+
+#: THE TICKET ADVISORY's four names. Spelled here rather than imported from the tickets plugin: this
+#: module must render in a process where that plugin is absent, and importing its page module would
+#: be a cycle. Each mirrors a declaration the plugin owns — ``ticket_unread`` is the ONE read that
+#: answers "a new answer is waiting", ``tickets.view`` is the capability its inbox route declares,
+#: and ``/tickets`` is its inbox path.
+TICKET_KIND = "tickets"
+TICKET_UNREAD_ACTION = "ticket_unread"
+TICKET_CAPABILITY = "tickets.view"
+TICKET_INBOX_PATH = "/tickets"
+
+#: The line itself: the count and where it is read. ``%(count)d`` is the gettext form, because the
+#: template renders it through the request's ``_`` and interpolates after.
+TICKET_UNREAD_MSGID = i18n._("%(count)d ticket(s) with a new answer in your queues")
 
 #: The waiting-update sentence, one per AUTO-UPDATE MODE, because the consequence differs: ON means
 #: the node will do it itself inside its window, OFF means a control has to be pressed. Both carry
@@ -402,7 +419,7 @@ def _translated(msgid: str, **params) -> dict:
     return {"msgid": msgid, "params": params, "text": msgid % params}
 
 
-def attention(state: readmodels.Overview) -> dict:
+def attention(state: readmodels.Overview, *, tickets: Mapping | None = None) -> dict:
     """What needs the reader, in WORDS, derived from fields the read models already carry.
 
     Four FAULT checks and no new data: ``NodeView.online`` (a node not heartbeating),
@@ -410,11 +427,18 @@ def attention(state: readmodels.Overview) -> dict:
     tail). An empty list is the healthy state and renders the CALM line — the page never shows a
     colour without its word, and never asserts a problem it cannot name.
 
-    Then ONE advisory class, APPENDED LAST so it can never displace a fault line: the nodes whose
-    cached DCS answer says a newer build exists (``NodeView.dcs.available is True`` — the CACHE the
-    node row's chip reads, never a node call). It is emitted as ONE item per auto-update MODE
-    present, because the consequence differs: an auto-updating node installs the build itself inside
-    its window, while a node with the switch off waits for somebody to press the control.
+    Then the advisory classes, APPENDED LAST so they can never displace a fault line: the nodes
+    whose cached DCS answer says a newer build exists (``NodeView.dcs.available is True`` — the
+    CACHE the node row's chip reads, never a node call), emitted as ONE item per auto-update MODE
+    present because the consequence differs; and — after those — *tickets*, the viewer's waiting
+    answers (:func:`ticket_advisory`), which is the LAST line of all because nothing about it is
+    urgent.
+
+    *tickets* is ``{"count": int, "href": str}`` or ``None``: the caller has already made the read
+    and applied its own gates (see :func:`ticket_advisory`), and ``None`` — or a count of zero — is
+    the state in which this function knows nothing about tickets and says nothing. Its item carries
+    ``href`` as well as the ``_translated`` record, and that is the only item that does: the fault
+    lines are statements, this one is a door.
 
     ``tone`` is the box's colour and is NOT ``ok``: ``calm`` when nothing is listed, ``alert`` when
     at least one fault is listed, ``advisory`` when the only items are advisories. ``ok`` keeps its
@@ -450,6 +474,12 @@ def attention(state: readmodels.Overview) -> dict:
             if group:
                 items.append({"kind": "update", "dot": "update",
                               **_translated(msgid, count=len(group), names=_names(group))})
+    # the ticket advisory, LAST of all: an answer waiting for a person can wait one line longer
+    count = int((tickets or {}).get("count") or 0)
+    href = readmodels.text((tickets or {}).get("href"))
+    if count > 0 and href:
+        items.append({"kind": TICKET_KIND, "dot": "update",
+                      **_translated(TICKET_UNREAD_MSGID, count=count), "href": href})
     faults = [item for item in items if item["kind"] not in ADVISORY_KINDS]
     if not items:
         tone = TONE_CALM
@@ -537,6 +567,64 @@ def _auto_update_on(node_name: str, declared: dict | None = None) -> bool:
         if readmodels.text(name).casefold() == wanted:
             return bool((block or {}).get("autoupdate"))
     return False
+
+
+# ------------------------------------------------------------------------ the ticket advisory
+#
+# A staff member is NOT pinged when a ticket receives an answer, so the overview says it without
+# being told. The line is fed by the tickets plugin's OWN read (``ticket_unread``) — never a second
+# query written here — and it is subject to three gates, each of which answers "say nothing":
+# the viewer may not open the inbox, the plugin is not deployed, or the read did not answer.
+
+def may_read_tickets(roles, *, manager: bool = False) -> bool:
+    """Whether a role set may open the ticket inbox — the capability the tickets page declares.
+
+    One predicate, read through :func:`services.webservice.permissions.allows` (the same call the
+    access gate makes for the inbox route), so "the line is rendered" and "the door opens" cannot
+    disagree. An installation that never declared ``tickets.view`` (no plugin) answers ``False``:
+    deny by default, and the read is then not made at all.
+    """
+    return permissions.allows(TICKET_CAPABILITY, roles, manager=manager)
+
+
+async def ticket_advisory(request: Request) -> dict | None:
+    """The viewer's waiting answers as ``{"count", "href"}``, or ``None`` — never a zero, never a raise.
+
+    ``None`` is the answer for EVERY silent case, and they are deliberately one answer: a viewer
+    without the inbox capability (the read is not even called), a process where the plugin's action
+    is not registered, a read that failed or raised, and an empty result. The overview is the
+    console's front page: a plugin's trouble must cost it a line, never the page.
+
+    The link is built with :func:`services.webservice.mount.url`, so a public site owning ``/`` moves
+    it with the console instead of asking the site for ``/tickets``.
+
+    The COUNT is the number of rows the read answered — the same figure the inbox's own "new" line
+    prints, because it is the same call. The read caps its rows (``LIMIT 50`` in the plugin's
+    query), so a queue with more than that many waiting answers states the cap, exactly as the
+    inbox does.
+    """
+    from . import actions as actions_page  # local: ``pages.actions`` reaches this module
+
+    try:
+        roles = permissions.role_names_for(request)
+        manager = permissions.manages_console(request)
+        if not may_read_tickets(roles, manager=manager):
+            return None
+        if not action_available(TICKET_UNREAD_ACTION):
+            return None
+        result = await read_action(TICKET_UNREAD_ACTION, actions_page.context_for(request))
+        data = getattr(result, "data", None)
+        if not (getattr(result, "success", False) and isinstance(data, Mapping)):
+            return None
+        rows = data.get("tickets")
+        count = len(rows) if isinstance(rows, (list, tuple)) else 0
+        if count <= 0:
+            return None
+        return {"count": count, "href": mount.url(TICKET_INBOX_PATH, app=getattr(request, "app", None))}
+    except Exception:
+        log.warning("Admin web UI: the ticket advisory could not be read; the overview renders "
+                    "without it.", exc_info=True)
+        return None
 
 
 def _tab_count(state: readmodels.Overview, key: str):
@@ -1283,12 +1371,18 @@ def _spark(values, *, width: float = LOAD_SPARK_WIDTH, height: float = LOAD_SPAR
 
 
 def load_node_rows(payload_nodes, scope: dict) -> list[dict]:
-    """The per-node table: one row per node in the payload, DASHES and "offline" when it has no rows.
+    """The per-node table: one row per (node, pool) in the payload, DASHES and "offline" when a
+    node has no rows.
 
-    A node with no rows in the window has ``None`` in every figure — never ``0``. Printing zeros
-    would read as an idle node; the row says ``offline`` and shows dashes instead.
+    A node that wrote several database pools gets one row per pool: the node's name and the pool's
+    name on each row, that pool's figures in the columns. A node that wrote one pool — or whose
+    payload predates the pool column — gets a single row with no pool label. The sparkline is the
+    node's, so it is drawn on the node's first row only. A node with no rows in the window has
+    ``None`` in every figure — never ``0``. Printing zeros would read as an idle node; the row says
+    ``offline`` and shows dashes instead.
     """
     rows = []
+    lead_nodes: set[str] = set()
     for entry in payload_nodes or ():
         if not isinstance(entry, Mapping):
             continue
@@ -1296,8 +1390,13 @@ def load_node_rows(payload_nodes, scope: dict) -> list[dict]:
                    ("pool_available", "requests_queued", "requests_wait_ms", "dcs_queue",
                     "asyncio_queue")}
         online = any(_value(value) is not None for value in figures.values())
+        name = readmodels.text(entry.get("node"))
+        lead = name not in lead_nodes
+        lead_nodes.add(name)
         rows.append({
-            "name": readmodels.text(entry.get("node")),
+            "name": name,
+            "pool_name": readmodels.text(entry.get("pool")),
+            "lead": lead,
             "online": online,
             "state": STATE_ONLINE if online else STATE_OFFLINE,
             "pool": _load_number(figures["pool_available"]),
@@ -1306,7 +1405,7 @@ def load_node_rows(payload_nodes, scope: dict) -> list[dict]:
                      else f"{_load_number(figures['requests_wait_ms'])} ms"),
             "dcs_queue": _load_number(figures["dcs_queue"]),
             "asyncio_queue": _load_number(figures["asyncio_queue"]),
-            "spark": _spark(entry.get("spark") or []),
+            "spark": _spark(entry.get("spark") or []) if lead else [],
         })
     return rows
 
@@ -1393,7 +1492,7 @@ def load_view(payload: Mapping | None, *, scale: str, scope: dict, groups: list[
     key = f"{scope['token']}|{window['scale']}|{graph}"
     nodes = load_node_rows((payload or {}).get("nodes"), scope)
     for row in nodes:
-        row["master"] = row["name"] in masters
+        row["master"] = row["lead"] and row["name"] in masters
     return {
         "scale": scale,
         "path": _dash(),
@@ -1512,9 +1611,26 @@ def log_view(state: readmodels.Overview, params, carry: dict | None = None,
     }
 
 
+async def console_context_for(request: Request, state: readmodels.Overview, view=None, *,
+                              log_allowed: bool | None = None, roles=None,
+                              manager: bool | None = None) -> dict:
+    """THE console context of one request — :func:`console_context` with its read already made.
+
+    The banner's ticket line is the one part of this context that needs an AWAIT, so it is resolved
+    here and handed to the sync builder: every renderer of the console (the dashboard route, the
+    live stream's tick, the polling fallback) enters through THIS function, which is what makes the
+    line present on the page AND on every refreshed frame instead of only at first paint.
+
+    A caller that has no request has no identity to gate the read on and uses
+    :func:`console_context` directly.
+    """
+    return console_context(state, request, view, log_allowed=log_allowed, roles=roles,
+                           manager=manager, tickets=await ticket_advisory(request))
+
+
 def console_context(state: readmodels.Overview, request: Request | None = None,
                     view=None, *, log_allowed: bool | None = None, roles=None,
-                    manager: bool | None = None) -> dict:
+                    manager: bool | None = None, tickets: Mapping | None = None) -> dict:
     """EVERYTHING the console chrome reads, in one value: the banner, the tabs and the log card.
 
     Built from the request so the tab and the level the page rendered are the ones the tabs and the
@@ -1531,6 +1647,11 @@ def console_context(state: readmodels.Overview, request: Request | None = None,
     overrides the decision for a caller that already resolved it (the live renderer resolves the
     roles once per connection), and it defaults to the ADMIN view when there is no request at all:
     a standalone render has no identity to resolve, and every request-serving caller passes one.
+
+    ``tickets`` is the banner's ticket line, ALREADY read and gated by the caller
+    (:func:`console_context_for` awaits it; ``None`` says the line is silent). It is an argument
+    rather than a second read here because this function is sync: a caller that could not make the
+    read passes nothing and the banner simply has one advisory less.
 
     ``roles`` are the request's role names and ``manager`` is the third kind of identity (an
     identity whose scope holds a server's ``managed_by``), each resolved ONCE here — the tab scope
@@ -1557,7 +1678,7 @@ def console_context(state: readmodels.Overview, request: Request | None = None,
     return {
         "tab": tab,
         "tabs": tab_views(state, tab, carry, roles=roles, manager=manager),
-        "banner": attention(state),
+        "banner": attention(state, tickets=tickets),
         "empty": empty_messages(state),
         "search_action": _dash(),
         "search_clear": f"{_dash()}?tab=players",
@@ -1652,8 +1773,8 @@ def add_routes(router: APIRouter) -> APIRouter:
         state = readmodels.overview(source_for_viewer(request_source(request), may_read_log=allowed),
                                     level=log_level(request))
         view = view_state_for(request, state)
-        console = console_context(state, request, view, log_allowed=allowed, roles=roles,
-                                 manager=manager)
+        console = await console_context_for(request, state, view, log_allowed=allowed,
+                                           roles=roles, manager=manager)
         # THE ONE-SHOT NOTICE of a write: the Dashboard renders the same server/player/node strips
         # the list pages do, so a write pressed here redirects back here (Defect 1) and its
         # outcome has to be shown here too — otherwise the notice would sit in the session and pop on

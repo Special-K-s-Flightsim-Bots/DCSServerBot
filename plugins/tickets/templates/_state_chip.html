@@ -1,0 +1,7 @@
+{#-
+  The ticket's state chip, on its own so the live tick and the page draw the SAME element.
+
+  The page renders it inside the heading of `#ticket-state`; a tick that finds the record settled
+  re-renders it, so a ticket closed by another staff member reads Closed without a reload.
+-#}
+<span class="{{ state_tag }}">{{ _(state_word) }}</span>

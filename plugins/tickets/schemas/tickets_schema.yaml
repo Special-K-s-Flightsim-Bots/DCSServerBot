@@ -1,0 +1,204 @@
+schema;tickets_type_schema:
+  type: map
+  nullable: false
+  desc: One selectable kind of ticket.
+  example: |
+    - id: bug
+      label: Bug report
+      help: Something is broken or behaves wrong.
+  mapping:
+    id:
+      type: str
+      nullable: false
+      required: true
+      range: {min: 1, max: 40}
+      desc: The stored key of the type, frozen on the ticket row.
+      example: "bug"
+    label:
+      type: str
+      nullable: false
+      required: true
+      range: {min: 1, max: 80}
+      desc: The type's name, shown in the picker.
+      example: "Bug report"
+    help:
+      type: str
+      nullable: true
+      range: {max: 300}
+      desc: The sentence shown under the type in the picker.
+      example: "Something is broken or behaves wrong."
+    banned_only:
+      type: bool
+      nullable: true
+      desc: Offer this type only to a reporter whose linked player holds an active ban. A reporter with no linked player, and the console, are always offered it.
+      example: "true"
+
+schema;tickets_limits_schema:
+  type: map
+  nullable: false
+  desc: The length bounds of a ticket's two text fields, in characters.
+  example: |
+    subject: 120
+    body: 4000
+  mapping:
+    subject:
+      type: int
+      nullable: false
+      range: {min: 10, max: 400}
+      desc: The maximum length of a ticket's subject.
+      example: "120"
+    body:
+      type: int
+      nullable: false
+      range: {min: 100, max: 20000}
+      desc: The maximum length of one ticket message.
+      example: "4000"
+
+schema;tickets_discord_schema:
+  type: map
+  nullable: false
+  desc: The optional Discord half of the ticket desk.
+  example: |
+    enabled: false
+    panel_channel: -1
+    category: -1
+    access_roles: ["Admin", "DCS Admin"]
+    ping: ""
+  mapping:
+    enabled:
+      type: bool
+      nullable: false
+      desc: Post tickets into Discord channels as well as the website. Off keeps the desk website-only.
+      example: "false"
+    panel_channel:
+      type: int
+      nullable: false
+      desc: The channel the ticket panel is posted in (-1 disables the panel).
+      example: "-1"
+    category:
+      type: int
+      nullable: false
+      desc: The category a ticket's own channel is created in (-1 creates it at the top level).
+      example: "-1"
+    access_roles:
+      type: seq
+      nullable: false
+      desc: The roles that may read and close a ticket in Discord.
+      example: |
+        - Admin
+        - DCS Admin
+      sequence:
+        - type: str
+          nullable: false
+          range: {min: 1}
+    ping:
+      type: str
+      nullable: true
+      desc: An extra role mentioned when a ticket is opened (empty mentions none).
+      example: ""
+
+schema;tickets_attachments_schema:
+  type: map
+  nullable: false
+  desc: Where a ticket's files are stored, and how much one ticket may carry.
+  example: |
+    dir: config/tickets/attachments
+    max_file_mb: 25
+    max_files: 10
+  mapping:
+    dir:
+      type: str
+      nullable: false
+      range: {min: 1}
+      desc: The directory the uploaded files are kept in, one folder per ticket. A relative path is resolved against the installation folder.
+      example: "config/tickets/attachments"
+    max_file_mb:
+      type: int
+      nullable: false
+      range: {min: 1, max: 100}
+      desc: How large a single attachment may be, in MB.
+      example: "25"
+    max_files:
+      type: int
+      nullable: false
+      range: {min: 1, max: 50}
+      desc: How many files one ticket may hold at the same time.
+      example: "10"
+
+schema;tickets_auto_close_schema:
+  type: map
+  nullable: false
+  desc: Closing a ticket that has gone quiet, without anybody pressing Close.
+  example: |
+    enabled: false
+    after_days: 7
+    warn_days: 2
+  mapping:
+    enabled:
+      type: bool
+      nullable: false
+      desc: Close a ticket nobody answered for `after_days`. Off keeps every ticket waiting for ever.
+      example: "false"
+    after_days:
+      type: int
+      nullable: false
+      range: {min: 1, max: 3650}
+      desc: How long a ticket may stay quiet before it closes itself, in days. The silence is measured from the last message somebody wrote in the thread, or from the moment the ticket was opened when nobody has written in it.
+      example: "7"
+    warn_days:
+      type: int
+      nullable: false
+      range: {min: 0, max: 3650}
+      desc: How many days before the close the reporter is warned once in the thread (0 = no warning).
+      example: "2"
+
+schema;tickets_element_schema:
+  type: map
+  func: is_element
+  nullable: false
+  desc: Applies to every instance.
+  mapping:
+    types:
+      type: seq
+      nullable: false
+      desc: The ticket types this installation offers.
+      example: |
+        - id: bug
+          label: Bug report
+          help: Something is broken or behaves wrong.
+      sequence:
+        - include: 'tickets_type_schema'
+    limits:
+      include: 'tickets_limits_schema'
+    retention_days:
+      type: int
+      nullable: false
+      range: {min: 0, max: 3650}
+      desc: How long a closed ticket is kept, in days (0 keeps it for ever). A ticket past its window is deleted with its thread, its files and its views; its audit entry is what remains.
+      example: "0"
+    auto_close:
+      include: 'tickets_auto_close_schema'
+    attachments:
+      include: 'tickets_attachments_schema'
+    discord:
+      include: 'tickets_discord_schema'
+
+schema;tickets_instance_schema:
+  type: map
+  func: is_node
+  nullable: false
+  desc: Applies to one instance only.
+  mapping:
+    regex;(.+):
+      include: 'tickets_element_schema'
+
+type: map
+func: check_main_structure
+nullable: false
+mapping:
+  DEFAULT:
+    include: 'tickets_element_schema'
+  commands:
+    include: 'commands_schema'
+  regex;(.+):
+    include: 'tickets_element_schema'

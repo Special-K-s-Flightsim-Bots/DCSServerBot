@@ -842,6 +842,18 @@ class ServiceBus(Service):
             return [self._deserialize(v) for v in obj]
         return obj
 
+    @staticmethod
+    def _unknown_target_text(data: dict) -> str:
+        """Name the object/service and server an RPC asked for and this node does not hold."""
+        server_name = data.get('server_name', data.get('server'))
+        if data.get('object'):
+            target = f"object '{data['object']}'"
+            if server_name:
+                target += f" / server '{server_name}'"
+        else:
+            target = f"service '{data.get('service')}'"
+        return f"RPC for unknown {target} (method '{data.get('method')}')"
+
     async def handle_rpc(self, data: dict):
         # handle synchronous responses
         if 'return' in data and 'channel' in data and str(data['channel']).startswith('sync-'):
@@ -873,6 +885,14 @@ class ServiceBus(Service):
             obj = ServiceRegistry.get(data['service'])
         if not obj:
             self.log.debug('RPC command received for unknown object/service.')
+            if str(data.get('channel', '')).startswith('sync-'):
+                await self.send_to_node({
+                    "command": "rpc",
+                    "method": data.get('method'),
+                    "channel": data['channel'],
+                    "return": None,
+                    "exception": utils.exception_to_dict(LookupError(self._unknown_target_text(data)))
+                }, node=data.get('node'))
             return
         try:
             rc = await self.rpc(obj, data)

@@ -26,8 +26,8 @@
       "type": "Graph",
       "params":
       {
-        "width": 30,
-        "height": 18,
+        "width": 20,
+        "height": 20,
         "cols": 1,
         "rows": 5,
         "elements":
@@ -43,6 +43,14 @@
               ]
             }
          ]
+      }
+    },
+    {
+      "type": "SQLTable",
+      "params":
+      {
+        "sql": "SELECT pool AS \"Pool\", MIN(pool_available) AS \"Min connections\", MAX(requests_wait_ms) AS \"Max wait ms\" FROM nodestats WHERE node = %(node)s AND time > ((NOW() AT TIME ZONE 'UTC') - ('1 ' || %(period)s)::interval) GROUP BY pool ORDER BY pool",
+        "no_data": "No per-pool statistics available."
       }
     }
   ],

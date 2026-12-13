@@ -1,0 +1,51 @@
+/* The phone-width rail's no-script fallback, loaded only inside <noscript> in the shell's <head>.
+ *
+ * The drawer is moved by `rail.js`, so with scripting off the panel cannot be opened — and a console
+ * whose only navigation cannot be opened is worse than one with no phone layout at all. This sheet
+ * puts the rail back into the flow: the bar first, the rail as a bounded band under it, the page
+ * below. The entries wrap into rows instead of scrolling sideways, so every one stays reachable.
+ *
+ * It only exists inside the same 760px breakpoint the drawer uses; above it the rail is a column and
+ * nothing here applies.
+ */
+@media (max-width: 760px) {
+
+  /* THE FRAME: three rows — bar, rail band, page. `display: contents` on `.main` makes its two
+   * children the shell's own grid items, so the aside can sit between the bar and the page. */
+  body.shell {
+    --rail-h: 50vh;
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .main { display: contents; }
+  .shell-bar, .top { grid-row: 1; }
+  body.shell > .side { grid-row: 2; }
+  .wrap { grid-row: 3; }
+
+  /* the rail, back in the flow, bounded and scrolling */
+  body.shell > .side {
+    position: static;
+    transform: none;
+    visibility: visible;
+    width: auto;
+    max-width: none;
+    max-height: var(--rail-h);
+    overflow: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    box-shadow: none;
+  }
+  /* the entries wrap into rows instead of one long column: the band is as wide as the phone */
+  body.shell > .side .nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 8px;
+  }
+  body.shell > .side .nav a { flex: 0 0 auto; white-space: nowrap; padding: 7px 10px; }
+  body.shell > .side .nav .grp { flex: 0 0 100%; padding: 8px 2px 3px; }
+  body.shell > .side .brand { border-bottom: 0; }
+
+  /* the two controls that would open the panel do not exist without a script */
+  .rail-toggle, .rail-scrim { display: none; }
+}

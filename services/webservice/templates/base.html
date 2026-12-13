@@ -29,6 +29,10 @@
       `.brand img.brand-logo` in shell.css for why the pages never serve the 2.1 MB master.  #}
   <link rel="icon" type="image/png" href="/static/logo-256.png">
   <link rel="stylesheet" href="/static/shell.css?v={{ asset_version }}">
+  {#  THE DRAWER'S NO-SCRIPT FALLBACK, loaded only when scripting is off: the rail is moved by
+      `rail.js`, so without it the console's only navigation could not be opened. The sheet puts the
+      rail back into the flow under the bar; every entry stays reachable.  #}
+  <noscript><link rel="stylesheet" href="/static/rail-noscript.css?v={{ asset_version }}"></noscript>
   {#  THE STARTED APPLY'S ONE SELF-RELOAD: the notice a started reload/restart leaves carries
       `pending`, and the page it lands on reloads ONCE so the operator sees the fresh state. It is a
       META REFRESH rather than a script, so it works with JavaScript off; the notice block also offers
@@ -42,7 +46,9 @@
       defined at the top of the body so every `<use href="#i-…">` below resolves against this one
       copy. It is zero-sized and `aria-hidden` — it draws nothing itself.  #}
   {{ icons.nav_sprite() }}
-  <aside class="side">
+  {#  THE RAIL — `id="rail"` is the target the phone-width menu control names in
+      `aria-controls`, so the drawer's panel and its button are one pair in the accessibility tree.  #}
+  <aside class="side" id="rail">
     <div class="brand">
       {#  THE BRAND MARK IS THE PROJECT'S ICON-ONLY MARK, referenced as a plain static request (never
           inline base64, which would ride in every page and defeat the cache): the jet and the amber
@@ -91,6 +97,14 @@
   </aside>
   <div class="main">
     <header class="shell-bar top">
+      {#  THE PHONE-WIDTH MENU CONTROL — the rail's drawer door. It is CHROME, drawn by the shell on
+          every page, and it is `display: none` above the 760px breakpoint, so a desktop layout cannot
+          carry it. The drawing is the sprite's `menu` symbol; the word is the accessible name (a glyph
+          alone names nothing to a screen reader) and `aria-expanded` states the panel's state.  #}
+      <button class="btn rail-toggle" type="button" data-rail-toggle
+              aria-controls="rail" aria-expanded="false" aria-label="{{ _('Menu') }}">
+        <svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg>
+      </button>
       {#  THE BREADCRUMB IS PARTS, NOT A COMPOSED STRING: each chrome word is the page's own wrapped
           label (reused, never a duplicate msgid) rendered through the request's `_`, and an optional
           target NAME (a server, a node, a mission) is printed VERBATIM — operator data is never
@@ -100,6 +114,11 @@
       {% include "_language.html" %}
       {% include "_theme.html" %}
       <span id="status-pills">{% include "_pills.html" %}</span>
+      {#  THE ROW BREAK — the phone-width bar wraps to two rows here: orientation and the counts above,
+          the identity and language cluster below. It is a 0px element with `flex-basis: 100%` because a
+          wrapping flex row has no other way to state where it breaks, and it is `display: none` above
+          the breakpoint.  #}
+      <div class="bar-break" aria-hidden="true"></div>
       {% if user is defined and user %}
       {#  The user chip: the display name the backend resolved (NEVER the subject — for the Discord
           backend that is a numeric id), with the avatar when one survived `safe_avatar_url` and the
@@ -150,12 +169,21 @@
       {% block content %}{% endblock %}
     </main>
   </div>
+  {#  THE DRAWER'S SCRIM — the dimmed page behind the phone-width rail panel. It is a child of
+      `body.shell` (the panel's own sibling, not part of the content column), and it is
+      `display: none` above the breakpoint. A press anywhere on it closes the panel (`rail.js`).  #}
+  <div class="rail-scrim" aria-hidden="true"></div>
   {# The SERVED MESSAGE MAP: the console's JavaScript strings, in THIS request's language, rendered
      by the server (``/i18n/messages.js``, gated like every route). It is included BEFORE every
      script that reads it — a deferred script runs in document order — so ``window.DCSSB_MESSAGES``
      and ``window.dcssbMsg`` exist by the time the row strip, the dialog and the log follower run.
      The JS itself carries no user-visible string and no translation logic. #}
   <script src="/i18n/messages.js" defer></script>
+  {#  THE PHONE-WIDTH RAIL'S DRAWER — the one script that moves the panel: it toggles `side-open` on
+      the shell and `aria-expanded` on the button, closes on Escape and on a press of the scrim or of
+      any entry, and moves focus in on open and back to the button on close. It is loaded on EVERY page
+      (the control is chrome) and no-ops where the control is absent.  #}
+  <script src="/static/rail.js?v={{ asset_version }}" defer></script>
   {# The ONE submit interceptor: every write form the console submits in the background
      — the confirmation dialog's destructive form AND the row strip's direct controls — is handled
      by this one script, which is loaded on EVERY page (the dialog extends this template too). It is

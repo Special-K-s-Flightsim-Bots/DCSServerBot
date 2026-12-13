@@ -555,16 +555,63 @@ async def server_load(pool: Any, *, node: str | None = None, period_clause: str 
 # ── Node statistics ────────────────────────────────────────────────────────
 
 
-async def node_stats(pool: Any, *, node: str,
-                     period: str = NODE_STATS_DEFAULT_PERIOD) -> list[dict]:
-    """Per minute: pool availability, queued requests, wait time and both queues, for one node."""
+async def node_stats(pool: Any, *, node: str, period: str = NODE_STATS_DEFAULT_PERIOD,
+                     pool_name: str | None = None) -> list[dict]:
+    """Per minute: pool availability, queued requests, wait time and both queues, for one node.
+
+    ``pool_name`` restricts the read to that pool's rows. Without it the rows are reduced to one
+    sample per minute across every pool the node wrote: ``pool_available`` is the MINIMUM of the
+    minute's pools (the worst pool's free connections), the queue and wait figures their maximum,
+    and the two node-wide columns are the same on every pool row. A node that wrote a single pool
+    reads exactly as before.
+    """
+    if pool_name:
+        sql = """
+            SELECT date_trunc('minute', time) AS time, pool_available, requests_queued,
+                   requests_wait_ms, dcs_queue, asyncio_queue
+            FROM nodestats
+            WHERE time > ((NOW() AT TIME ZONE 'UTC') - ('1 ' || %(period)s)::interval)
+            AND node = %(node)s
+            AND pool = %(pool)s
+            ORDER BY 1
+        """
+        params = {"period": node_period(period), "node": node, "pool": pool_name}
+        return await _rows(pool, sql, params)
     sql = """
-        SELECT date_trunc('minute', time) AS time, pool_available, requests_queued, requests_wait_ms,
-               dcs_queue, asyncio_queue
+        SELECT date_trunc('minute', time) AS time,
+               MIN(pool_available) AS pool_available,
+               MAX(requests_queued) AS requests_queued,
+               MAX(requests_wait_ms) AS requests_wait_ms,
+               MAX(dcs_queue) AS dcs_queue,
+               MAX(asyncio_queue) AS asyncio_queue
         FROM nodestats
         WHERE time > ((NOW() AT TIME ZONE 'UTC') - ('1 ' || %(period)s)::interval)
         AND node = %(node)s
+        GROUP BY 1
         ORDER BY 1
+    """
+    return await _rows(pool, sql, {"period": node_period(period), "node": node})
+
+
+async def node_stats_by_pool(pool: Any, *, node: str,
+                             period: str = NODE_STATS_DEFAULT_PERIOD) -> list[dict]:
+    """Per minute and per pool: one row per pool the node wrote, its ``pool`` column intact.
+
+    Same columns and minute grid as :func:`node_stats`, plus the pool name, so the figure can draw
+    one line per pool. A minute a pool did not write simply has no row for that pool.
+    """
+    sql = """
+        SELECT date_trunc('minute', time) AS time, pool,
+               MAX(pool_available) AS pool_available,
+               MAX(requests_queued) AS requests_queued,
+               MAX(requests_wait_ms) AS requests_wait_ms,
+               MAX(dcs_queue) AS dcs_queue,
+               MAX(asyncio_queue) AS asyncio_queue
+        FROM nodestats
+        WHERE time > ((NOW() AT TIME ZONE 'UTC') - ('1 ' || %(period)s)::interval)
+        AND node = %(node)s
+        GROUP BY 1, 2
+        ORDER BY 1, 2
     """
     return await _rows(pool, sql, {"period": node_period(period), "node": node})
 
@@ -719,6 +766,7 @@ async def load_series(pool: Any, *, node: str | None = None, server_name: str | 
         ),
         win AS (
             SELECT node,
+                   pool,
                    ROUND(AVG(pool_available)) AS pool_available,
                    ROUND(AVG(requests_queued)) AS requests_queued,
                    ROUND(AVG(requests_wait_ms)) AS requests_wait_ms,
@@ -728,13 +776,13 @@ async def load_series(pool: Any, *, node: str | None = None, server_name: str | 
             WHERE time >= %(start)s
             AND time < %(end)s + make_interval(secs => %(bucket_seconds)s)
             {node_filter}
-            GROUP BY node
+            GROUP BY node, pool
         )
-        SELECT r.node AS node, w.pool_available, w.requests_queued, w.requests_wait_ms,
-               w.dcs_queue, w.asyncio_queue
+        SELECT r.node AS node, w.pool AS pool, w.pool_available, w.requests_queued,
+               w.requests_wait_ms, w.dcs_queue, w.asyncio_queue
         FROM roster r
         LEFT JOIN win w ON w.node = r.node
-        ORDER BY r.node
+        ORDER BY r.node, w.pool
     """
     now_bucket = _bucket("(now() AT TIME ZONE 'utc')")
     spark_sql = f"""
@@ -792,6 +840,7 @@ async def load_series(pool: Any, *, node: str | None = None, server_name: str | 
                     "fps": row.get("fps"),
                     "ping": row.get("ping")} for row in series],
         "nodes": [{"node": row.get("node"),
+                   "pool": row.get("pool"),
                    "pool_available": row.get("pool_available"),
                    "requests_queued": row.get("requests_queued"),
                    "requests_wait_ms": row.get("requests_wait_ms"),

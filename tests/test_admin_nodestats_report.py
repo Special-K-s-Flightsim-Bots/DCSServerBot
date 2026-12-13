@@ -2,8 +2,9 @@
 
 WHAT THIS SUITE PINS
 --------------------
-* the figure carries five axes, one per measured series, and every axis plots exactly one line — a
-  twin axis would add a sixth axes (and a second line), so the count is the whole assertion;
+* the figure carries five axes, one per measured series; the pool panel plots one line per pool in
+  the window, every other axis plots exactly one line — a twin axis would add a sixth axes (and a
+  second line), so the axes count is the whole assertion;
 * each panel draws its series in its own colour, the five colours of the report's palette, so two
   panels never look alike;
 * the grid is horizontal only: no vertical gridline is drawn, every horizontal one is visible and
@@ -12,8 +13,15 @@ WHAT THIS SUITE PINS
   and a flat-zero count panel reads 0..1 with integer ticks rather than 0.00..0.04;
 * a threshold the window's values never reach still lies inside the axes, so its reference line is
   visible over a quiet period;
-* the pool panel carries the configured maximum as a dashed reference, the wait panel carries the
-  500 ms line, and the unthresholded panels annotate their own peak;
+* the pool panel draws four pools in the Okabe-Ito colourblind-safe colours, paired one-to-one with
+  four distinct linestyles (solid, dashed, dash-dot, dotted), so two pools are separable with no
+  colour perception at all — the four colours are pinned as literals, so a "nicer palette" edit
+  fails this suite;
+* four pools are a 2x2 legend block (``ncol == 2``, never an orphan row) that lies inside the axes
+  and above the highest plotted value, whatever the panel's real size; two pools keep ``ncol == 2``;
+* each pool's ceiling is a ``max N seen`` reference that is dotted, muted and translucent
+  (alpha < 0.6), so it can never be mistaken for a pool line; the wait panel carries the 500 ms line
+  and the unthresholded panels annotate their own peak;
 * a minute the node did not write is a NaN inside the plotted y-data, so the line breaks over the
   gap instead of being drawn straight across it — and the NaN sits between the neighbouring
   samples, never at either end;
@@ -67,8 +75,28 @@ LOGGER_NAME = 'report-test'
 DARK = {'fig': '#0e1114', 'ax': '#12161a', 'grid': '#242b31', 'text': '#c9d3dc', 'muted': '#7d8892'}
 LIGHT = {'fig': '#ffffff', 'ax': '#ffffff', 'grid': '#dfe4e9', 'text': '#2b3138', 'muted': '#6b757e'}
 
-#: One line colour per panel, in the order the report stacks them.
-LINE_COLOURS = ('#4cc38a', '#e5b567', '#e08a5b', '#5aa2e0', '#b07be0')
+#: One line colour per panel, in the order the report stacks them. The pool panel's colour is the
+#: first of the pool palette: with one pool in the window it is that pool's own colour.
+LINE_COLOURS = ('#0072B2', '#e5b567', '#e08a5b', '#5aa2e0', '#b07be0')
+
+#: The Okabe-Ito colourblind-safe colour of each known pool, as literals: a palette edit fails here.
+POOL_COLOURS = {
+    'AsyncPool': '#0072B2',
+    'SyncPool': '#E69F00',
+    'ClusterPool': '#009E73',
+    'WebServicePool': '#D55E00',
+}
+
+#: The pattern each of those pools is drawn in, in the same order: pattern alone separates two pools.
+POOL_STYLES = {
+    'AsyncPool': '-',
+    'SyncPool': '--',
+    'ClusterPool': '-.',
+    'WebServicePool': ':',
+}
+
+#: The alpha of a pool's ``max N seen`` reference: translucent, so it never reads as a pool line.
+REFERENCE_ALPHA = 0.45
 
 
 def repo_root() -> Path:
@@ -116,6 +144,12 @@ def node_stats(monkeypatch):
     async def fake(pool, *, node, period):
         return answers['rows']
 
+    async def fake_by_pool(pool, *, node, period):
+        # the per-pool read: an explicit answer wins, otherwise every node-wide row is one pool's
+        if 'pools' in answers:
+            return answers['pools']
+        return [dict(row, pool='AsyncPool') for row in answers['rows']]
+
     class Recorded(report_module.NodeStats):
         """The real element, plus a snapshot taken while its figure still exists."""
 
@@ -131,6 +165,7 @@ def node_stats(monkeypatch):
 
     monkeypatch.setattr(report_module, 'NodeStats', Recorded)
     monkeypatch.setattr(report_module.stats_read, 'node_stats', fake)
+    monkeypatch.setattr(report_module.stats_read, 'node_stats_by_pool', fake_by_pool, raising=False)
     return Recorded, answers
 
 
@@ -171,6 +206,53 @@ def quiet_rows() -> list[dict]:
             for index, moment in enumerate(minutes(datetime(2026, 12, 9, 8, 0), 60))]
 
 
+def two_pool_rows() -> tuple[list[dict], list[dict]]:
+    """The node-wide read and the per-pool rows: a dry SyncPool at 0 beside an AsyncPool at 8."""
+    moments = minutes(datetime(2026, 12, 9, 8, 0), 10)
+    node_wide = [row_written_at(moment, pool_available=0) for moment in moments]
+    per_pool = ([dict(row_written_at(moment, pool_available=0), pool='SyncPool')
+                 for moment in moments]
+                + [dict(row_written_at(moment, pool_available=8), pool='AsyncPool')
+                   for moment in moments])
+    return node_wide, per_pool
+
+
+def pool_rows(spec: dict[str, int], count: int = 10) -> tuple[list[dict], list[dict]]:
+    """The node-wide read and one series per pool, each at its own availability in the window."""
+    moments = minutes(datetime(2026, 12, 9, 8, 0), count)
+    node_wide = [row_written_at(moment, pool_available=min(spec.values())) for moment in moments]
+    per_pool = [dict(row_written_at(moment, pool_available=value), pool=name)
+                for name, value in spec.items() for moment in moments]
+    return node_wide, per_pool
+
+
+def four_pool_rows() -> tuple[list[dict], list[dict]]:
+    """Every known pool in one window, at four different availabilities so the lines differ."""
+    return pool_rows({'AsyncPool': 30, 'SyncPool': 12, 'ClusterPool': 5, 'WebServicePool': 1})
+
+
+def legend_entries(ax) -> dict[str, Any]:
+    """Label -> the pool line it names, in the order the block reads (the drawing order)."""
+    legend = ax.get_legend()
+    assert legend is not None, "the pool panel carries no legend"
+    labels = [text.get_text() for text in legend.get_texts()]
+    assert len(labels) == len(ax.lines), f"{len(labels)} entries for {len(ax.lines)} lines"
+    return dict(zip(labels, ax.lines))
+
+
+def legend_box(ax) -> Any:
+    """The legend's window extent in the axes' own fraction, measured on the drawn canvas."""
+    ax.get_figure().canvas.draw()
+    legend = ax.get_legend()
+    assert legend is not None, "the pool panel carries no legend"
+    return legend.get_window_extent().transformed(ax.transAxes.inverted())
+
+
+def peak_of(ax) -> float:
+    """The highest value any pool line on *ax* reaches."""
+    return max(float(np.nanmax(np.asarray(line.get_ydata(), dtype=float))) for line in ax.lines)
+
+
 def texts_of(ax) -> list[str]:
     return [text.get_text() for text in ax.texts]
 
@@ -191,15 +273,23 @@ def corner_pixel(data: bytes) -> tuple[int, int, int]:
 
 @pytest.mark.asyncio
 async def test_the_figure_has_five_panels_with_one_line_each(node_stats):
-    """A twin axis is a SECOND axes on the same figure, so five axes is five single-series panels."""
+    """The pool panel draws one line per pool present in the window; the other four draw one line.
+
+    A twin axis is a SECOND axes on the same figure, so five axes is still five panels; the pool
+    panel is the only one allowed more than one line, and it carries one per pool.
+    """
     NodeStats, answers = node_stats
-    answers['rows'] = gapped_rows()
+    answers['rows'], answers['pools'] = two_pool_rows()
     await graph_for(env()).render()
 
     figure_axes = NodeStats.figure_axes
     assert len(figure_axes) == 5, f"the figure carries {len(figure_axes)} axes"
-    for index, ax in enumerate(figure_axes):
-        assert len(ax.lines) == 1, f"panel {index} plots {len(ax.lines)} lines on one axis"
+    # two pools in the window: SyncPool and AsyncPool, one line each
+    assert len(figure_axes[0].lines) == 2, \
+        f"the pool panel plots {len(figure_axes[0].lines)} lines for two pools"
+    for index in range(1, 5):
+        assert len(figure_axes[index].lines) == 1, \
+            f"panel {index} plots {len(figure_axes[index].lines)} lines on one axis"
 
 
 def test_the_report_definition_declares_one_row_per_panel():
@@ -414,13 +504,15 @@ async def test_a_threshold_outside_the_data_range_is_inside_the_axes(node_stats)
 
 @pytest.mark.asyncio
 async def test_the_threshold_panels_are_noted_and_the_others_show_their_peak(node_stats):
-    """Pool is read against its maximum, wait against 500 ms; the rest annotate their own peak."""
+    """The pool panel notes each pool's measured ceiling; wait notes 500 ms; the rest their peak."""
     NodeStats, answers = node_stats
     answers['rows'] = gapped_rows()
     await graph_for(env()).render()
 
     texts = [texts_of(ax) for ax in NodeStats.figure_axes]
-    assert f'max {POOL_MAX_SIZE}' in texts[0], texts[0]
+    # the measured ceiling of the one pool in the window, never the configured maximum
+    assert 'max 35 seen' in texts[0], texts[0]
+    assert f'max {POOL_MAX_SIZE}' not in texts[0], texts[0]
     assert '>500 ms hurts' in texts[2], texts[2]
     for index in (1, 3, 4):
         peaks = [text for text in texts[index] if text.startswith('peak ')]
@@ -430,25 +522,146 @@ async def test_the_threshold_panels_are_noted_and_the_others_show_their_peak(nod
 
 
 @pytest.mark.asyncio
-async def test_the_thresholds_are_drawn_as_a_dashed_muted_line(node_stats):
-    """The note is worthless without the line it labels: 500 ms must be a line on the panel."""
+async def test_the_wait_threshold_is_a_dashed_muted_line(node_stats):
+    """The note is worthless without the line it labels: 500 ms must be a line on the panel.
+
+    The pool panel's ceiling is per pool and is pinned separately: it is dotted and translucent so
+    it is never read as a pool line.
+    """
     NodeStats, answers = node_stats
     answers['rows'] = gapped_rows()
     await graph_for(env()).render()
 
-    for index, expected in ((0, float(POOL_MAX_SIZE)), (2, 500.0)):
-        ax = NodeStats.figure_axes[index]
-        references = [collection for collection in ax.collections
-                      if isinstance(collection, LineCollection)]
-        assert len(references) == 1, f"panel {index} carries {len(references)} reference lines"
-        reference = references[0]
-        assert reference.get_colors()[0] == pytest.approx(to_rgba(DARK['muted'])), index
-        assert reference.get_linewidth()[0] == pytest.approx(1.0), index
-        # a dashed line: the on/off pattern is (0, [3.7, 1.6]) at this line width
+    ax = NodeStats.figure_axes[2]
+    references = [collection for collection in ax.collections
+                  if isinstance(collection, LineCollection)]
+    assert len(references) == 1, f"the wait panel carries {len(references)} reference lines"
+    reference = references[0]
+    assert reference.get_colors()[0] == pytest.approx(to_rgba(DARK['muted']))
+    assert reference.get_linewidth()[0] == pytest.approx(1.0)
+    # a dashed line: the on/off pattern is (0, [3.7, 1.6]) at this line width
+    offset, pattern = reference.get_linestyle()[0]
+    assert offset == 0 and pattern
+    vertices = np.asarray(reference.get_paths()[0].vertices, dtype=float)
+    assert vertices[:, 1].max() == pytest.approx(500.0)
+
+
+# ═══════════════════════════════════════════════════ 6b. the pool panel, readable without colour
+
+
+@pytest.mark.asyncio
+async def test_four_pools_are_a_two_column_legend_inside_the_axes(node_stats):
+    """Four pools must not wrap to three-then-one: that orphan row reads as a legend below the axes.
+
+    The block is measured on the drawn canvas, so the panel's real size decides it: it has to lie
+    inside the axes AND above the highest plotted value.
+    """
+    NodeStats, answers = node_stats
+    answers['rows'], answers['pools'] = four_pool_rows()
+    await graph_for(env()).render()
+
+    pool_ax = NodeStats.figure_axes[0]
+    assert len(pool_ax.lines) == 4, f"the pool panel draws {len(pool_ax.lines)} lines for four pools"
+    legend = pool_ax.get_legend()
+    assert legend is not None, "the pool panel carries no legend"
+    labels = [text.get_text() for text in legend.get_texts()]
+    assert labels == ['AsyncPool', 'ClusterPool', 'SyncPool', 'WebServicePool'], labels
+    assert legend._ncols == 2, f"four pools wrap to {legend._ncols} columns"
+
+    box = legend_box(pool_ax)
+    assert box.x0 >= 0 and box.x1 <= 1, f"the legend runs outside the axes horizontally: {box}"
+    assert box.y0 >= 0 and box.y1 <= 1, f"the legend runs outside the axes: {box}"
+    peak = peak_of(pool_ax)
+    top = pool_ax.get_ylim()[1]
+    assert box.y0 * top > peak, \
+        f"the legend sits on the lines: its bottom is {box.y0 * top:.2f}, the peak {peak}"
+
+
+@pytest.mark.asyncio
+async def test_the_four_pool_lines_carry_four_distinct_linestyles(node_stats):
+    """Colour alone is not enough: the pattern is what separates two pools for a colourblind reader."""
+    NodeStats, answers = node_stats
+    answers['rows'], answers['pools'] = four_pool_rows()
+    await graph_for(env()).render()
+
+    pool_ax = NodeStats.figure_axes[0]
+    entries = legend_entries(pool_ax)
+    assert set(entries) == set(POOL_STYLES), entries
+    drawn = {name: entries[name].get_linestyle() for name in POOL_STYLES}
+    assert drawn == POOL_STYLES, drawn
+    assert len(set(drawn.values())) == 4, drawn
+    # the legend sample shows that same pattern beside the label, not only the colour
+    samples = pool_ax.get_legend().legend_handles
+    assert len(samples) == len(POOL_STYLES), samples
+    for (name, line), sample in zip(entries.items(), samples):
+        assert sample.get_linestyle() == line.get_linestyle(), name
+        assert sample.get_color() == line.get_color(), name
+
+
+@pytest.mark.asyncio
+async def test_the_four_pool_colours_are_the_colourblind_safe_set(node_stats):
+    """The palette is pinned as literals: SyncPool and WebServicePool were indistinguishable blue."""
+    NodeStats, answers = node_stats
+    answers['rows'], answers['pools'] = four_pool_rows()
+    await graph_for(env()).render()
+
+    pool_ax = NodeStats.figure_axes[0]
+    entries = legend_entries(pool_ax)
+    drawn = {name: entries[name].get_color() for name in POOL_COLOURS}
+    assert drawn == POOL_COLOURS, drawn
+    assert len(set(drawn.values())) == 4, drawn
+
+
+@pytest.mark.asyncio
+async def test_two_pools_keep_a_two_column_legend(node_stats):
+    """CONTROL: a two-pool window still draws two lines, two entries, and stays at two columns."""
+    NodeStats, answers = node_stats
+    answers['rows'], answers['pools'] = two_pool_rows()
+    await graph_for(env()).render()
+
+    pool_ax = NodeStats.figure_axes[0]
+    assert len(pool_ax.lines) == 2, f"the pool panel draws {len(pool_ax.lines)} lines"
+    legend = pool_ax.get_legend()
+    assert legend is not None
+    labels = [text.get_text() for text in legend.get_texts()]
+    assert labels == ['AsyncPool', 'SyncPool'], labels
+    assert legend._ncols == 2, legend._ncols
+    assert legend.get_frame_on() is False, "the legend carries a frame"
+    for text in legend.get_texts():
+        assert text.get_fontsize() >= NodeStats.TICK_SIZE, text.get_fontsize()
+    box = legend_box(pool_ax)
+    assert box.y0 >= 0 and box.y1 <= 1, box
+
+
+@pytest.mark.asyncio
+async def test_every_max_seen_reference_is_a_dotted_muted_line(node_stats):
+    """The ceiling is a reference, not a fifth pool: dotted, muted, and translucent under 0.6."""
+    NodeStats, answers = node_stats
+    answers['rows'], answers['pools'] = pool_rows(
+        {'AsyncPool': 30, 'SyncPool': 12, 'ClusterPool': 5, 'WebServicePool': 1})
+    await graph_for(env()).render()
+
+    pool_ax = NodeStats.figure_axes[0]
+    references = [collection for collection in pool_ax.collections
+                  if isinstance(collection, LineCollection)]
+    assert len(references) == 4, f"the pool panel carries {len(references)} reference lines"
+
+    for reference in references:
+        ink = reference.get_colors()[0]
+        assert ink[:3] == pytest.approx(to_rgba(DARK['muted'])[:3]), ink
+        assert ink[3] < 0.6, f"the reference is drawn at alpha {ink[3]}"
+        assert ink[3] == pytest.approx(REFERENCE_ALPHA), ink
         offset, pattern = reference.get_linestyle()[0]
-        assert offset == 0 and pattern, index
-        vertices = np.asarray(reference.get_paths()[0].vertices, dtype=float)
-        assert vertices[:, 1].max() == pytest.approx(expected), index
+        assert offset == 0 and pattern, reference.get_linestyle()
+        # dotted: the first on-stroke is a single pixel, not the pools' 3.7 or 6.4 dash
+        assert pattern[0] == pytest.approx(1.0), pattern
+        assert reference.get_linewidth()[0] == pytest.approx(1.0)
+
+    # the note beside it carries the same muted, translucent ink
+    notes = [text for text in pool_ax.texts if text.get_text().startswith('max ')]
+    assert len(notes) == 4, texts_of(pool_ax)
+    for note in notes:
+        assert to_rgba(note.get_color())[3] < 0.6, note.get_color()
 
 
 # ═══════════════════════════════════════════════════ 7. a hole is a band, not just a break

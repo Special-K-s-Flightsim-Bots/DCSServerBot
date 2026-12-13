@@ -36,13 +36,46 @@ class UPSService(Service):
             )
             return client.list_vars(config['device'])
 
-        config = self.get_config()
-        if not config:
-            return
-
+        # The whole tick is guarded: anything it raises is logged with its traceback and the
+        # tick ends normally, so the next minute still runs. CancelledError is a BaseException
+        # and deliberately not caught here — shutdown depends on it reaching the loop.
         try:
-            ups_status = await asyncio.to_thread(get_ups_status)
-            if ups_status['ups.status'] in ['OB', 'LB', 'B']:
+            config = self.get_config()
+            if not config:
+                return
+
+            try:
+                ups_status = await asyncio.to_thread(get_ups_status)
+            except PyNUTError as ex:
+                self.log.error(f"Error connecting to UPS on {config['host']}:{config.get('port', 3493)}: {ex}")
+                return
+            except Exception as ex:
+                self.log.exception(f"Error obtaining UPS status from {config['host']}:"
+                                   f"{config.get('port', 3493)}: {type(ex).__name__}: {ex}")
+                return
+
+            # A missing key is a protocol violation; a present-but-empty value is a valid
+            # reply whose power state is simply unknown. The two are not the same branch.
+            if 'ups.status' not in ups_status:
+                self.log.error(f"UPS reply from {config['host']}:{config.get('port', 3493)} "
+                               f"carries no 'ups.status': {ups_status!r}")
+                return
+
+            # ups.status is a whitespace-separated list of symbols ('OB DISCHRG', 'OL CHRG').
+            status = str(ups_status['ups.status'] or '').strip()
+            if not status:
+                # Unknown state: on_battery keeps its previous value and no popup is sent, so an
+                # unknown reply can never be read as "mains is back". Warned once per episode.
+                if not getattr(self, '_status_unknown_logged', False):
+                    self.log.warning(
+                        f"UPS on {config['host']}:{config.get('port', 3493)} reports an empty "
+                        f"'ups.status': power state is unknown, power-failure detection is "
+                        f"inactive for this UPS.")
+                    self._status_unknown_logged = True
+                return
+            self._status_unknown_logged = False
+
+            if any(token in ('OB', 'LB', 'B') for token in status.split()):
                 self.on_battery = True
                 thresholds = {
                     "warn": 90,
@@ -74,5 +107,6 @@ class UPSService(Service):
                             Coalition.ALL,
                             "Power is back, happy flying!")
                         )
-        except PyNUTError as ex:
-            self.log.error(f"Error connecting to UPS on {config['host']}:{config['port']}: {ex}")
+        except Exception as ex:
+            self.log.exception(f"Error handling UPS status in the monitoring tick:"
+                               f" {type(ex).__name__}: {ex}")

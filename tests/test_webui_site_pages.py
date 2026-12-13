@@ -997,7 +997,7 @@ def test_the_players_page_is_the_search_path_the_nav_declares():
     assert site_pages.SEARCH_PATH == site_pages.NAV_PATHS["players"]
     assert site_pages.page_modules()[1] is site_leaderboard
     assert set(site_pages.SERVED_NAV_IDS) == {"overview", "leaderboard", "squadrons", "servers",
-                                              "carrier", "players", "replays", "radar"}
+                                              "carrier", "players", "replays", "radar", "tickets"}
 
 
 # ----------------------------------------------------------------------------- the sign-in control

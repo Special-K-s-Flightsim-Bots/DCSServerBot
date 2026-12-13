@@ -1,0 +1,56 @@
+{#-
+  The ticket desk's inbox: the QUEUE (open and accepted together) or another status, one search box
+  above the rows, narrowed by three link filters.
+
+  THE OPENING VIEW IS THE QUEUE — a ticket that has been answered is still work, so it does not leave
+  the page a staffer watches. The status chips on the rows render keep the single-status filters
+  reachable (open / accepted / closed / all).
+
+  THE SEARCH IS A GET FORM on this page's path (the console's own `.search` band, the same markup the
+  players and bans pages carry): it asks the read for the term, is linkable, and works with
+  JavaScript off. The type and site filters ride along as hidden fields so a search never drops them.
+
+  THE TABLE IS THE CONSOLE'S OWN MARKUP (the `_table.html` idiom: `card > hd`, a row of chips, then
+  `tbl sbar` with a `thead`/`tbody`), drawn here because a ticket row is not one of the read model's
+  table views. It adds no stylesheet rule: the chips are `.tag` links, the unread mark is a filled
+  square against a hollow one (a shape and a column head, never colour alone), and the count sits in
+  the chip row as a `.tag`.
+
+  THE ROWS LIVE IN `_rows.html`, INSIDE `#ticket-rows`: the page and the live tick render that one
+  file (`/api/tickets/rows`), so a ticket that gains an answer shows its mark without a reload and
+  the two renders cannot drift. The script that swaps them is the console's own `/static/shell.js`,
+  which `base.html` loads from the `live` context this page passes — and which carries the polling
+  fallback for a browser that cannot hold a stream.
+
+  EVERY STRING IS A MSGID THE PAGE MODULE DECLARES — this directory is outside the extractor's
+  configuration, so a literal wrapped here would never reach a catalog. A chip whose label the
+  OPERATOR wrote (a configured type, a site) is printed verbatim.
+-#}
+{% extends "base.html" %}
+{% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
+{% block content %}
+
+<div class="page-head">
+  <h1>{{ _(page_title) }}</h1>
+  <div class="sub">{{ _(lead) }}</div>
+</div>
+
+{% include "_notice.html" %}
+
+<div class="card">
+  <div class="hd"><h3>{{ _(text.heading) }}</h3><div class="spacer"></div>
+    <span class="tag">{{ say(new_count) }}</span></div>
+
+  <form class="search" method="get" action="{{ search.action }}" role="search">
+    <label for="ticket-search">{{ _(text.search_label) }}</label>
+    <input type="search" id="ticket-search" name="{{ search.field }}" value="{{ search.query }}">
+    {% for key, value in search.keep.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <button type="submit">{{ _(text.search_go) }}</button>
+  </form>
+
+  <div id="{{ rows_target }}">
+    {% include "tickets/_rows.html" %}
+  </div>
+</div>
+
+{% endblock %}

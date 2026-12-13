@@ -24,10 +24,12 @@ from core.services.registry import ServiceRegistry
 from collections import Counter
 from datetime import datetime, timezone
 from discord.ext import tasks
-from typing import cast
+from psycopg.rows import dict_row
+from typing import Any, cast
 
 from ..servicebus import ServiceBus
 from ..bot import BotService
+from . import poolhealth
 
 __all__ = [
     "MonitoringService"
@@ -42,6 +44,27 @@ TASK_CENSUS_EVERY = 60.0
 TASK_CENSUS_TOP = 10
 #: Name used for a task whose coroutine exposes no ``__qualname__``.
 TASK_CENSUS_UNKNOWN = '<unknown>'
+
+#: Hard ceiling on the pool diagnosis, independent of ``connect_timeout``.
+DIAGNOSIS_TIMEOUT = 5.0
+
+#: One ``pg_stat_activity`` snapshot of this database, with the blockers of every session.
+#: ``blocking_pids`` is filled by the query so the pure interpreter never opens a connection.
+ACTIVITY_SQL = """
+    SELECT pid,
+           application_name,
+           state,
+           query_start,
+           xact_start,
+           state_change,
+           wait_event_type,
+           wait_event,
+           query,
+           pg_blocking_pids(pid) AS blocking_pids
+      FROM pg_stat_activity
+     WHERE datname = current_database()
+       AND pid <> pg_backend_pid()
+"""
 
 
 def coroutine_counts(tasks) -> Counter:
@@ -77,6 +100,7 @@ class MonitoringService(Service):
         self._census_last_count = 0
         self._census_high = 0
         self._census_above = False
+        self._pool_states: dict[str, poolhealth.PoolState] = {}
 
     @property
     def bot(self) -> BotService:
@@ -312,24 +336,216 @@ class MonitoringService(Service):
 
     async def nodestats(self):
         bus = ServiceRegistry.get(ServiceBus)
+        dcs_queue = sum(x.qsize() for x in bus.udp_server.message_queue.values())
+        asyncio_queue = len(asyncio.all_tasks(self.bus.loop))
+        # the rows to evaluate, collected while the write connection is held and evaluated after
+        # it is given back: the diagnosis opens its own connection and may take a few seconds
+        written: list[tuple[str, Any, dict]] = []
         try:
-            pstats: dict = self.apool.get_stats()
             async with self.apool.connection() as conn:
-                await conn.execute("""
-                    INSERT INTO nodestats (
-                        node, pool_available, requests_queued, requests_wait_ms, dcs_queue, asyncio_queue
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s)
-                """, (self.node.name,
-                      pstats.get('pool_available', 0),
-                      pstats.get('requests_queued', 0),
-                      pstats.get('requests_wait_ms', 0),
-                      sum(x.qsize() for x in bus.udp_server.message_queue.values()),
-                      len(asyncio.all_tasks(self.bus.loop))
-                ))
-            self.apool.pop_stats()
+                for name, pool in self.stat_pools():
+                    try:
+                        pstats: dict = pool.get_stats()
+                        await conn.execute("""
+                            INSERT INTO nodestats (
+                                node, pool, pool_available, requests_queued, requests_wait_ms,
+                                dcs_queue, asyncio_queue
+                            )
+                            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        """, (self.node.name,
+                              name,
+                              pstats.get('pool_available', 0),
+                              pstats.get('requests_queued', 0),
+                              pstats.get('requests_wait_ms', 0),
+                              dcs_queue,
+                              asyncio_queue
+                        ))
+                        pool.pop_stats()
+                        written.append((name, pool, pstats))
+                    except psycopg.Error:
+                        # a database fault is not one pool's own: it costs the minute, as before
+                        raise
+                    except Exception as ex:
+                        self.log.warning(f"Could not write the nodestats row of pool {name}: {ex}")
         except psycopg_pool.PoolClosed:
             pass
+        for name, pool, pstats in written:
+            # the row is written; a pool that has been critical long enough earns a message
+            try:
+                await self.pool_health(name, pool, pstats)
+            except Exception as ex:  # noqa: BLE001 - one pool must not cost the others
+                self.log.warning(f"Could not assess pool {name}: {ex}")
+
+    def pool_thresholds(self) -> dict[str, Any]:
+        """The ``thresholds.Pool`` block with the code defaults filled in, exactly like ``Drive``."""
+        block = self.get_config().get('thresholds', {}).get('Pool', {}) or {}
+        return {
+            'warn_minutes': int(block.get('warn_minutes', poolhealth.DEFAULT_WARN_MINUTES)),
+            'alert_wait_ms': int(block.get('alert_wait_ms', poolhealth.DEFAULT_ALERT_WAIT_MS)),
+            'message': block.get('message'),
+        }
+
+    def _pool_state(self, name: str) -> poolhealth.PoolState:
+        """The per ``(node, pool)`` debounce state, created on first sight and re-read from config."""
+        states = self.__dict__.setdefault('_pool_states', {})
+        state = states.setdefault(name, poolhealth.PoolState())
+        thresholds = self.pool_thresholds()
+        state.warn_minutes = thresholds['warn_minutes']
+        state.alert_wait_ms = thresholds['alert_wait_ms']
+        return state
+
+    async def pool_health(self, name: str, pool: Any, pstats: dict) -> str | None:
+        """Evaluate one pool's freshly written minute: warn, alert, note recovery, or stay silent.
+
+        The diagnosis runs only for a minute that earns a message, on its own connection, and can
+        never hold the message back: a failed or timed-out diagnosis leaves the measured line in
+        place and appends nothing.
+        """
+        available = int(pstats.get('pool_available', 0) or 0)
+        wait_ms = int(pstats.get('requests_wait_ms', 0) or 0)
+        pool_timeout = bool(pstats.get('requests_errors'))
+        state = self._pool_state(name)
+        state.zeroed = state.zeroed + 1 if available == 0 else 0
+        level, _ = poolhealth.should_warn(state, available=available, wait_ms=wait_ms,
+                                          minutes_zeroed=state.zeroed, pool_timeout=pool_timeout)
+        if level is None:
+            return None
+        verdict = None
+        if level in (poolhealth.LEVEL_WARN, poolhealth.LEVEL_ALERT):
+            try:
+                verdict = await self.assess_pool(name, pool)
+            except Exception as ex:  # noqa: BLE001 - a failed diagnosis must not mute the warning
+                self.log.debug(f"The diagnosis of pool {name} raised: {ex}")
+                verdict = None
+        message = self.render_pool_message(name, pstats, level, state, verdict,
+                                           self.pool_thresholds()['message'])
+        await self._emit_pool_message(level, name, message)
+        return message
+
+    async def assess_pool(self, name: str, pool: Any) -> poolhealth.Verdict | None:
+        """Diagnose a critical pool on an INDEPENDENT connection, never borrowing from it.
+
+        The federation pool is not assessed: its database can be a different DBMS on a different
+        server. A pool with no conninfo, or a diagnosis that raises or times out, answers ``None``.
+        """
+        if name == 'ClusterPool' or getattr(pool, 'name', None) == 'ClusterPool':
+            return poolhealth.not_assessed()
+        conninfo = getattr(pool, 'conninfo', None)
+        if not conninfo:
+            return None
+        pool_max = getattr(pool, 'max_size', None)
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(self._diagnose_sync, conninfo, name, pool_max),
+                timeout=DIAGNOSIS_TIMEOUT)
+        except Exception as ex:  # noqa: BLE001 - the diagnosis is best effort, always
+            self.log.debug(f"The diagnosis of pool {name} did not finish: {ex}")
+            return None
+
+    def _diagnose_sync(self, conninfo: str, name: str, pool_max: int | None) -> poolhealth.Verdict:
+        """Open one connection from *conninfo*, read ``pg_stat_activity`` once, interpret it.
+
+        A refused connection is a verdict of its own: the server that cannot hand out a slot is
+        already the answer, and no query can run.
+        """
+        try:
+            conn = psycopg.connect(conninfo, connect_timeout=5)
+        except Exception as exc:  # noqa: BLE001 - a connect error IS the verdict
+            return poolhealth.classify_connect_error(exc)
+        try:
+            conn.autocommit = True
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute("SELECT current_setting('max_connections')::int AS max_connections")
+                row = cur.fetchone()
+                max_connections = row.get('max_connections') if row else None
+                cur.execute(ACTIVITY_SQL)
+                rows = [dict(session) for session in cur.fetchall()]
+        finally:
+            conn.close()
+        return poolhealth.interpret_activity(
+            rows, now=datetime.now(timezone.utc), max_connections=max_connections,
+            pool_name=name, pool_max=pool_max)
+
+    def render_pool_message(self, name: str, pstats: dict, level: str,
+                            state: poolhealth.PoolState,
+                            verdict: poolhealth.Verdict | None,
+                            template: str | None = None) -> str:
+        """Two lines: what happened, with the measured numbers, then ``Do this: <edit>``.
+
+        Every path — warn, alert, recovery and a diagnosis that did not finish — ends with an
+        instruction: a message that stops at the numbers leaves the operator with nothing to do.
+        """
+        available = int(pstats.get('pool_available', 0) or 0)
+        queued = int(pstats.get('requests_queued', 0) or 0)
+        wait_ms = int(pstats.get('requests_wait_ms', 0) or 0)
+        duration = (f"{state.warn_minutes} min" if level == poolhealth.LEVEL_WARN else '1 min')
+        observed = (f"{available} free, {queued} requests waiting, longest wait {wait_ms} ms "
+                    f"over {duration}")
+        if level == poolhealth.LEVEL_RECOVERY:
+            happened = f"The pool has connections again: {available} free"
+            facts: tuple[str, ...] = ()
+            action = 'nothing \u2014 this message closes the incident.'
+            observed = None
+        elif verdict is not None:
+            happened, facts, action = verdict.happened, verdict.facts, verdict.action
+        else:
+            happened = 'The pool ran out of connections and the diagnosis did not finish'
+            facts = ()
+            action = ('check that the Postgres service answers on this machine; nothing in '
+                      'nodes.yaml is wrong if it does.')
+        body = poolhealth.Verdict(verdict.cause if verdict else level, happened, action, facts)
+        message = body.render(pool=name, node=self.node.name, observed=observed)
+        if template:
+            return template.format(
+                node=self.node.name, pool=name, available=available, queued=queued,
+                wait_ms=wait_ms, duration=duration, happened=happened,
+                action=action.replace(poolhealth.NODE_PLACEHOLDER, self.node.name),
+                verdict=message)
+        return message
+
+    async def _emit_pool_message(self, level: str, name: str, message: str) -> None:
+        """Deliver one pool message at the level it earned: warn/alert mirror ``drive_check``."""
+        if level == poolhealth.LEVEL_ALERT:
+            self.log.error(message)
+            await self.bot.alert(
+                title=f"Database pool {name} on node {self.node.name} is critical!",
+                message=message)
+        elif level == poolhealth.LEVEL_WARN:
+            self.log.warning(message)
+            await self.bot.audit(message)
+        else:
+            self.log.info(message)
+            await self.bot.audit(message)
+
+    def stat_pools(self) -> list[tuple[str, Any]]:
+        """The ``(name, pool)`` pairs present on this node, each written as its own row.
+
+        A pool the node does not hold is absent, never a zero row: a single-database install has no
+        ``cpool`` and a process without the webservice has no ``WebServicePool``.
+        """
+        present: list[tuple[str, Any]] = []
+        seen: list[Any] = []
+        for attr, fallback in (('pool', 'SyncPool'), ('apool', 'AsyncPool'),
+                               ('cpool', 'ClusterPool')):
+            pool = getattr(self.node, attr, None)
+            if pool is None or any(pool is known for known in seen):
+                continue
+            seen.append(pool)
+            present.append((getattr(pool, 'name', None) or fallback, pool))
+        # the webservice's own pool lives in this process; ``pool()`` is ``None`` when it does not run
+        try:
+            from services.webservice import db_pool
+        except ImportError:  # no webservice module in this process: a pool the node does not run
+            db_pool = None
+        if db_pool is not None:
+            try:
+                web = db_pool.pool()
+            except Exception as ex:  # noqa: BLE001 - a fault here must not cost the other pools' rows
+                self.log.debug(f"The webservice pool is not available: {ex}")
+                web = None
+            if web is not None and not any(web is known for known in seen):
+                present.append((getattr(web, 'name', None) or db_pool.POOL_NAME, web))
+        return present
 
     def task_census(self, tasks=None, now: float | None = None) -> str | None:
         """Name the coroutines behind an abnormal live-task count.
