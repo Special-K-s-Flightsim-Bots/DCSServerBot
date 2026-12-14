@@ -450,10 +450,10 @@ class PunishmentEventListener(EventListener["Punishment"]):
             delta_time = time.monotonic() - shot_time
             if delta_time < config.get('reslot_window', 60):
                 # the kill will be given to the opponent
-                asyncio.create_task(self._give_kill(server, evt.copy()))
+                asyncio.create_task(self._give_kill(server, evt.copy(), initiator.ucid))
             elif evt['eventName'] == 'S_EVENT_HIT' and delta_time < config.get('survival_window', 300):
                 # reslotting of a damaged plane will be treated as a kill
-                asyncio.create_task(self._give_kill(server, evt.copy()))
+                asyncio.create_task(self._give_kill(server, evt.copy(), initiator.ucid))
             else:
                 return
             # mark the event for a potential penalty
@@ -468,7 +468,7 @@ class PunishmentEventListener(EventListener["Punishment"]):
     def _schedule_give_kill(self, server: Server, victim_ucid: str, s_event: dict, delay: int = 10) -> None:
         def fire() -> None:
             self.awaiting_task.pop(victim_ucid, None)
-            asyncio.create_task(self._give_kill(server, s_event.copy()))
+            asyncio.create_task(self._give_kill(server, s_event.copy(), victim_ucid))
 
         old = self.awaiting_task.pop(victim_ucid, None)
         if old:
@@ -481,7 +481,7 @@ class PunishmentEventListener(EventListener["Punishment"]):
         if handle:
             handle.cancel()
 
-    async def _give_kill(self, server: Server, s_event: dict) -> None:
+    async def _give_kill(self, server: Server, s_event: dict, victim_ucid: str | None = None) -> None:
         # clear fields that are no longer relevant on an isolated copy
         s_event = s_event.copy()
         s_event['initiator'] = s_event['initiator'].copy()
@@ -499,7 +499,11 @@ class PunishmentEventListener(EventListener["Punishment"]):
         asyncio.create_task(self.bus.send_to_node(s_event.copy()))
 
         initiator = server.get_player(name=s_event.get('initiator', {}).get('name'))
-        target = server.get_player(name=s_event.get('target', {}).get('name'))
+        # the victim is known by ucid: a net id is reissued and a callsign can be re-used by a
+        # later pilot, so neither identifies him once he has left the server
+        target = server.get_player(ucid=victim_ucid) if victim_ucid else None
+        if victim_ucid and not target:
+            self.log.debug(f"Punishment: victim {victim_ucid} left the server, kill is credited without one.")
 
         # remove the pending task if there is one
         if target:
@@ -539,13 +543,15 @@ class PunishmentEventListener(EventListener["Punishment"]):
             }
         ))
 
-        # inform the players
+        # inform the players (the event still names a participant whose record may be gone)
+        init_name = initiator.name if initiator is not None else s_event.get('initiator', {}).get('name')
+        target_name = target.name if target is not None else s_event.get('target', {}).get('name')
         message = "{} {} in {} killed {} {} in {} with {}.".format(
             init_side.name,
-            ('player ' + initiator.name) if initiator is not None else 'AI',
+            ('player ' + init_name) if init_name else 'AI',
             init_type,
             target_side.name,
-            ('player ' + target.name) if target is not None else 'AI',
+            ('player ' + target_name) if target_name else 'AI',
             target_type,
             weapon
         )
@@ -770,10 +776,10 @@ class PunishmentEventListener(EventListener["Punishment"]):
             # reslotting will be punished
             asyncio.create_task(self._check_punishment(evt.copy()))
             # and the kill will be given to the opponent
-            asyncio.create_task(self._give_kill(server, s_event.copy()))
+            asyncio.create_task(self._give_kill(server, s_event.copy(), player.ucid))
         elif s_event['eventName'] == 'S_EVENT_HIT' and delta_time < config.get('survival_window', 300):
             # reslotting of a damaged plane will be treated as a kill
-            asyncio.create_task(self._give_kill(server, s_event.copy()))
+            asyncio.create_task(self._give_kill(server, s_event.copy(), player.ucid))
 
     @event(name="onPlayerChangeSlot")
     async def onPlayerChangeSlot(self, server: Server, data: dict) -> None:
