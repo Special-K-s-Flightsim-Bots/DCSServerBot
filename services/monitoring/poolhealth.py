@@ -36,8 +36,10 @@ __all__ = [
     "LEVEL_WARN",
     "LEVEL_ALERT",
     "LEVEL_RECOVERY",
+    "LEVEL_NOTE",
     "DEFAULT_WARN_MINUTES",
     "DEFAULT_ALERT_WAIT_MS",
+    "no_wait_action",
 ]
 
 #: A session idle inside a transaction for longer than this holds a connection the pool cannot use.
@@ -82,6 +84,8 @@ ACTION_NOT_ASSESSED = (
 LEVEL_WARN = "warn"
 LEVEL_ALERT = "alert"
 LEVEL_RECOVERY = "recovery"
+#: Not a message level: the pool was full and nobody waited, so the minute is logged, not sent.
+LEVEL_NOTE = "note"
 
 #: Default ``thresholds.Pool`` values; a config block overrides them.
 DEFAULT_WARN_MINUTES = 3
@@ -112,6 +116,21 @@ def slow_action(pool_max: int | None) -> str:
                    " > database.pool_max only buys headroom.")
 
 
+def no_wait_action(pool_max: int | None) -> str:
+    """The advice for a pool that was full and delayed nobody: nothing to fix, a size to consider.
+
+    A pool whose connections all come back in under a millisecond is at a healthy maximum, so the
+    edit is offered as a choice for a growing load, never as a fix for a fault.
+    """
+    if pool_max:
+        edit = (f"if you expect this load to grow, in nodes.yaml set {NODE_PLACEHOLDER} > "
+                f"database.pool_max: {pool_max} -> {pool_max * 2}")
+    else:
+        edit = (f"if you expect this load to grow, raise nodes.yaml > {NODE_PLACEHOLDER} > "
+                "database.pool_max")
+    return f"nothing needs to change now: no request waited for a connection. {edit}."
+
+
 @dataclass(frozen=True)
 class Verdict:
     """What is wrong with one pool, in the operator's words, and the one edit that fixes it."""
@@ -126,15 +145,16 @@ class Verdict:
         """Two lines: what happened (with its numbers and facts), then ``Do this: <edit>``.
 
         *pool* and *node* close the first line and fill the node into the edit; *observed* is the
-        pool's own measurement, carried between the facts and the location. Both are optional so a
-        caller that only logs the verdict still gets a complete sentence and its instruction.
+        pool's own measurement and leads the first line, so the numbers in the operator's own pool
+        are the subject and the server-wide figure in *facts* is only its context. Both are
+        optional so a caller that only logs the verdict still gets a complete sentence and its
+        instruction.
         """
         head = self.happened
         if self.facts:
             head = f"{head} ({'; '.join(self.facts)})"
-        segments = [head]
-        if observed:
-            segments.append(observed)
+        segments = [observed] if observed else []
+        segments.append(head)
         if pool and node:
             segments.append(f"{pool} on {node}")
         elif pool or node:
@@ -150,7 +170,9 @@ class PoolState:
 
     ``warn_minutes`` and ``alert_wait_ms`` are the resolved ``thresholds.Pool`` values. ``zeroed``
     counts the consecutive minutes the pool reported no available connection; ``recovered`` counts
-    the consecutive minutes it has had one since the incident was reported.
+    the consecutive minutes it has had one since the incident was reported. ``waited`` records that
+    a caller waited for a connection during the current empty stint; ``noted`` records that the
+    empty-without-a-wait case has already been logged for this incident.
     """
 
     warn_minutes: int = DEFAULT_WARN_MINUTES
@@ -159,6 +181,8 @@ class PoolState:
     level: str | None = None
     zeroed: int = 0
     recovered: int = 0
+    waited: bool = False
+    noted: bool = False
 
 
 def not_assessed() -> Verdict:
@@ -305,13 +329,16 @@ def _capacity(sessions: list[Any], *, max_connections: int | None,
     # An unreadable ceiling is treated as "at the ceiling": never recommend a bigger pool blind.
     share = used / ceiling if ceiling > 0 else 1.0
     ceiling_text = f"{ceiling}" if ceiling else "an unknown number of"
-    size = f"the pool is sized {pool_max}" if pool_max else "the pool is too small"
+    # the server's own figure is context for the advice, never the subject of the sentence
+    context = ((f"the database itself has {used} of {ceiling_text} connections in use",)
+               if ceiling else ())
     if share < CAPACITY_SHARE:
         return Verdict(
             CAUSE_UNDERSIZED,
-            f"Not enough database connections for the load: {used} of {ceiling_text} database "
-            f"connections are in use but {size}",
-            raise_pool_action(pool_max))
+            "The pool is smaller than this load: requests waited for a connection while every "
+            "connection in the pool was in use",
+            raise_pool_action(pool_max),
+            context)
     return Verdict(
         CAUSE_AT_CAPACITY,
         f"The database is nearly out of connection slots: {used} of {ceiling_text} connections "
@@ -345,10 +372,14 @@ def should_warn(state: PoolState, *, available: int, wait_ms: float, minutes_zer
     """Decide whether this minute earns a message, and whether the incident is over.
 
     Returns ``(level, rearm)``. ``level`` is one of ``LEVEL_WARN``, ``LEVEL_ALERT``,
-    ``LEVEL_RECOVERY`` or ``None``; ``rearm`` says the pool has recovered for ``warn_minutes`` and
-    a new incident may be reported. ``minutes_zeroed`` is the caller's count of consecutive
-    minutes at zero available connections; ``state`` is mutated as the incident evolves so one
-    message is sent per incident, re-armed only after ``warn_minutes`` of recovery.
+    ``LEVEL_RECOVERY``, ``LEVEL_NOTE`` or ``None``; ``rearm`` says the pool has recovered for
+    ``warn_minutes`` and a new incident may be reported. ``minutes_zeroed`` is the caller's count of
+    consecutive minutes at zero available connections; ``state`` is mutated as the incident evolves
+    so one message is sent per incident, re-armed only after ``warn_minutes`` of recovery.
+
+    A full pool is not by itself a fault: ``LEVEL_WARN`` needs one of the empty minutes in which a
+    caller waited. A pool that stays full without delaying anybody is ``LEVEL_NOTE``, once per
+    incident, and its numbers are logged rather than pushed.
     """
     escalating = wait_ms > state.alert_wait_ms or pool_timeout
     if escalating:
@@ -360,14 +391,21 @@ def should_warn(state: PoolState, *, available: int, wait_ms: float, minutes_zer
         return LEVEL_ALERT, False
     if available == 0:
         state.recovered = 0
+        if wait_ms > 0:
+            state.waited = True
         if state.warned:
             return None, False
         if minutes_zeroed >= state.warn_minutes:
-            state.warned = True
-            state.level = LEVEL_WARN
-            return LEVEL_WARN, False
+            if state.waited:
+                state.warned = True
+                state.level = LEVEL_WARN
+                return LEVEL_WARN, False
+            if not state.noted:
+                state.noted = True
+                return LEVEL_NOTE, False
         return None, False
     # the pool has connections again
+    state.waited = False
     if not state.warned:
         return None, False
     state.recovered += 1
@@ -375,5 +413,6 @@ def should_warn(state: PoolState, *, available: int, wait_ms: float, minutes_zer
         state.warned = False
         state.level = None
         state.recovered = 0
+        state.noted = False
         return LEVEL_RECOVERY, True
     return None, False
