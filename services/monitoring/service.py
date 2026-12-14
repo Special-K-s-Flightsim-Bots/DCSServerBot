@@ -399,7 +399,8 @@ class MonitoringService(Service):
 
         The diagnosis runs only for a minute that earns a message, on its own connection, and can
         never hold the message back: a failed or timed-out diagnosis leaves the measured line in
-        place and appends nothing.
+        place and appends nothing. A minute that is full but delayed nobody is logged at INFO once
+        per incident and never pushed.
         """
         available = int(pstats.get('pool_available', 0) or 0)
         wait_ms = int(pstats.get('requests_wait_ms', 0) or 0)
@@ -410,6 +411,13 @@ class MonitoringService(Service):
                                           minutes_zeroed=state.zeroed, pool_timeout=pool_timeout)
         if level is None:
             return None
+        if level == poolhealth.LEVEL_NOTE:
+            self.log.info(
+                f"The pool {name} on node {self.node.name} had no free connection for "
+                f"{state.warn_minutes} min ({int(pstats.get('requests_queued', 0) or 0)} requests "
+                f"waiting, longest wait {wait_ms} ms), but no request waited for one: no action "
+                f"needed")
+            return None
         verdict = None
         if level in (poolhealth.LEVEL_WARN, poolhealth.LEVEL_ALERT):
             try:
@@ -418,7 +426,8 @@ class MonitoringService(Service):
                 self.log.debug(f"The diagnosis of pool {name} raised: {ex}")
                 verdict = None
         message = self.render_pool_message(name, pstats, level, state, verdict,
-                                           self.pool_thresholds()['message'])
+                                           self.pool_thresholds()['message'],
+                                           pool_max=getattr(pool, 'max_size', None))
         await self._emit_pool_message(level, name, message)
         return message
 
@@ -466,26 +475,51 @@ class MonitoringService(Service):
             rows, now=datetime.now(timezone.utc), max_connections=max_connections,
             pool_name=name, pool_max=pool_max)
 
+    def pool_observed(self, available: int, queued: int, wait_ms: int, duration: str,
+                      pool_max: int | None = None) -> str:
+        """This pool's own measurement, as the subject of the message: held, queued, waited."""
+        if available == 0:
+            if pool_max:
+                head = f"The pool was full ({pool_max} of {pool_max} connections in use)"
+            else:
+                head = "The pool was full (no connection was free)"
+        elif pool_max:
+            head = f"The pool had {available} of {pool_max} connections free"
+        else:
+            head = f"The pool had {available} connections free"
+        requests = 'request' if queued == 1 else 'requests'
+        return (f"{head} with {queued} {requests} waiting, longest wait {wait_ms} ms, "
+                f"over {duration}")
+
     def render_pool_message(self, name: str, pstats: dict, level: str,
                             state: poolhealth.PoolState,
                             verdict: poolhealth.Verdict | None,
-                            template: str | None = None) -> str:
+                            template: str | None = None,
+                            pool_max: int | None = None) -> str:
         """Two lines: what happened, with the measured numbers, then ``Do this: <edit>``.
 
-        Every path — warn, alert, recovery and a diagnosis that did not finish — ends with an
-        instruction: a message that stops at the numbers leaves the operator with nothing to do.
+        The pool's own numbers lead and the server-wide figure in the verdict's facts follows as
+        its context. A minute in which no request waited is never told to grow the pool: the size
+        is offered for a growing load, not demanded as a repair. Every path — warn, alert,
+        recovery and a diagnosis that did not finish — ends with an instruction: a message that
+        stops at the numbers leaves the operator with nothing to do.
         """
         available = int(pstats.get('pool_available', 0) or 0)
         queued = int(pstats.get('requests_queued', 0) or 0)
         wait_ms = int(pstats.get('requests_wait_ms', 0) or 0)
+        pool_timeout = bool(pstats.get('requests_errors'))
         duration = (f"{state.warn_minutes} min" if level == poolhealth.LEVEL_WARN else '1 min')
-        observed = (f"{available} free, {queued} requests waiting, longest wait {wait_ms} ms "
-                    f"over {duration}")
+        observed = self.pool_observed(available, queued, wait_ms, duration, pool_max)
+        delayed = wait_ms > 0 or pool_timeout
         if level == poolhealth.LEVEL_RECOVERY:
             happened = f"The pool has connections again: {available} free"
             facts: tuple[str, ...] = ()
             action = 'nothing \u2014 this message closes the incident.'
             observed = None
+        elif not delayed:
+            happened = "The pool ran at its maximum and no request had to wait for a connection"
+            facts = ()
+            action = poolhealth.no_wait_action(pool_max)
         elif verdict is not None:
             happened, facts, action = verdict.happened, verdict.facts, verdict.action
         else:

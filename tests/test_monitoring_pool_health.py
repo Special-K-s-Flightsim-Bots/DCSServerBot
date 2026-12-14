@@ -7,8 +7,9 @@ database.
 
 The pins cover: an out-of-connections connect error (which must NOT suggest a bigger pool), an
 unreachable server, a leaked transaction, slow queries, a lock chain, an undersized pool, a server
-at its ceiling, the federation pool (never assessed, never connected), the debounce, a diagnosis
-that raises while the warning still goes out, and the ``application_name`` every pool must carry.
+at its ceiling, the federation pool (never assessed, never connected), the debounce, a pool that is
+full without delaying anybody (a note, never a warning), a diagnosis that raises while the warning
+still goes out, and the ``application_name`` every pool must carry.
 
 The wording pins are parametrised over EVERY cause, so a verdict cannot ship without an
 instruction, without naming the file or setting it takes, or with internal vocabulary in it.
@@ -28,6 +29,7 @@ from services.monitoring import poolhealth
 from services.monitoring.poolhealth import (
     CAPACITY_SHARE,
     LEVEL_ALERT,
+    LEVEL_NOTE,
     LEVEL_RECOVERY,
     LEVEL_WARN,
     LEAKED_TX_SECONDS,
@@ -115,6 +117,11 @@ def _session(pid, state, **fields):
 
 def _records(caplog):
     return [record for record in caplog.records if record.name == LOGGER]
+
+
+def _level_records(caplog, levelno):
+    """The records this module logged at exactly *levelno*."""
+    return [record for record in _records(caplog) if record.levelno == levelno]
 
 
 def _verdicts() -> dict:
@@ -304,22 +311,22 @@ def test_cluster_pool_is_not_assessed_and_attempts_no_connection(monkeypatch):
 
 # --- 9: the debounce ------------------------------------------------------------------------
 
-def test_three_zero_minutes_warn_once_and_recovery_rearms():
+def test_three_zero_minutes_with_a_wait_warn_once_and_recovery_rearms():
     state = PoolState(warn_minutes=3)
 
     assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=1) == (None, False)
-    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=2) == (None, False)
-    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=3) == (LEVEL_WARN, False)
-    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=4) == (None, False), \
+    assert should_warn(state, available=0, wait_ms=40, minutes_zeroed=2) == (None, False)
+    assert should_warn(state, available=0, wait_ms=40, minutes_zeroed=3) == (LEVEL_WARN, False)
+    assert should_warn(state, available=0, wait_ms=40, minutes_zeroed=4) == (None, False), \
         "one message per incident: the fourth zero minute is silent"
 
     assert should_warn(state, available=2, wait_ms=0, minutes_zeroed=0) == (None, False)
     assert should_warn(state, available=2, wait_ms=0, minutes_zeroed=0) == (None, False)
     assert should_warn(state, available=2, wait_ms=0, minutes_zeroed=0) == (LEVEL_RECOVERY, True)
 
-    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=1) == (None, False)
-    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=2) == (None, False)
-    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=3) == (LEVEL_WARN, False), \
+    assert should_warn(state, available=0, wait_ms=40, minutes_zeroed=1) == (None, False)
+    assert should_warn(state, available=0, wait_ms=40, minutes_zeroed=2) == (None, False)
+    assert should_warn(state, available=0, wait_ms=40, minutes_zeroed=3) == (LEVEL_WARN, False), \
         "after a full recovery the pool can warn again"
 
 
@@ -346,7 +353,7 @@ def test_the_warning_is_delivered_when_the_diagnosis_raises(caplog):
 
     service.assess_pool = boom
     pool = SimpleNamespace(name="AsyncPool", conninfo="postgresql://x/y", max_size=20)
-    pstats = {"pool_available": 0, "requests_queued": 4, "requests_wait_ms": 0}
+    pstats = {"pool_available": 0, "requests_queued": 4, "requests_wait_ms": 40}
 
     async def drive():
         lines = []
@@ -586,3 +593,140 @@ def test_nodestats_assesses_each_pool_and_survives_one_failure(monkeypatch):
     assert len(statements) == 2, "one INSERT per pool"
     assert all(pool.popped for pool in pools), "a written row resets the pool's counters"
     assert evaluated == ["SyncPool"], "a failing assessment must not cost the next pool"
+
+
+# --- 13: a full pool that delayed nobody is not an alarm -----------------------------------
+
+#: The live install the false alarm came from: 31 sessions of 200 allowed, one pool sized 10.
+OWNER_POOL_MAX = 10
+OWNER_PSTATS = {"pool_available": 0, "requests_queued": 2, "requests_wait_ms": 0}
+
+
+def _owner_diagnosis():
+    """The capacity comparison as the owner's server would produce it: 31 sessions of 200."""
+    return interpret_activity([_session(pid, "idle") for pid in range(1, 32)],
+                              now=NOW, max_connections=200, pool_name="AsyncPool",
+                              pool_max=OWNER_POOL_MAX)
+
+
+def _drive(service, minutes, pstats):
+    """Feed the service *minutes* consecutive minutes of *pstats* and collect what it returned."""
+    diagnosis = _owner_diagnosis()
+
+    async def assess(name, pool):
+        return diagnosis
+
+    service.assess_pool = assess
+
+    async def run():
+        pool = SimpleNamespace(name="AsyncPool", conninfo="postgresql://x/y",
+                               max_size=OWNER_POOL_MAX)
+        return [await service.pool_health("AsyncPool", pool, dict(pstats))
+                for _ in range(minutes)]
+
+    return asyncio.run(run())
+
+
+def test_a_wait_in_any_empty_minute_earns_the_warning():
+    state = PoolState(warn_minutes=3)
+
+    assert should_warn(state, available=0, wait_ms=40, minutes_zeroed=1) == (None, False)
+    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=2) == (None, False)
+    assert should_warn(state, available=0, wait_ms=0, minutes_zeroed=3) == (LEVEL_WARN, False), \
+        "one minute with a wait already proves a caller was delayed"
+
+
+def test_zero_wait_never_warns_however_long_the_pool_is_full():
+    state = PoolState(warn_minutes=3)
+
+    levels = [should_warn(state, available=0, wait_ms=0, minutes_zeroed=n)[0]
+              for n in range(1, 7)]
+
+    assert LEVEL_WARN not in levels, "a pool handing connections back in under a millisecond is healthy"
+    assert levels.count(LEVEL_NOTE) == 1, "the empty-with-no-wait case is said once, at INFO"
+
+
+def test_the_owner_case_full_for_three_minutes_with_no_wait_is_silent(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    bot = _Bot()
+    service = _service(bot=bot)
+
+    lines = _drive(service, 3, OWNER_PSTATS)
+
+    assert lines == [None, None, None], "nothing was delayed, so the owner gets no message"
+    assert _level_records(caplog, logging.WARNING) == []
+    assert _level_records(caplog, logging.ERROR) == []
+    assert bot.alerts == [] and bot.audits == [], "a false alarm never reaches Discord"
+
+
+def test_a_forty_millisecond_wait_warns_and_leads_with_the_pools_own_numbers(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    bot = _Bot()
+    service = _service(bot=bot)
+
+    lines = _drive(service, 3, dict(OWNER_PSTATS, requests_wait_ms=40))
+
+    warnings = _level_records(caplog, logging.WARNING)
+    assert len(warnings) == 1, "the third minute with a wait warns exactly once"
+    message = warnings[0].getMessage()
+    assert lines[2] == message
+    assert bot.audits[-1] == message
+
+    first = message.splitlines()[0]
+    assert first.startswith(
+        "The pool was full (10 of 10 connections in use) with 2 requests waiting, "
+        "longest wait 40 ms, over 3 min"), first
+    subject = first.split(" \u2014 ")[0]
+    assert "31 of 200" not in subject, "the server's session count is never the subject"
+    assert "but the pool is sized" not in message
+    assert "Not enough" not in message
+    assert "the database itself has 31 of 200 connections in use" in message, \
+        "the server's figure survives as the context of the advice"
+    assert "10 -> 20" in message.splitlines()[1]
+
+
+def test_a_wait_over_the_alert_threshold_still_alerts(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    bot = _Bot()
+    service = _service(bot=bot)
+
+    _drive(service, 1, dict(OWNER_PSTATS, requests_wait_ms=6000))
+
+    alerts = _level_records(caplog, logging.ERROR)
+    assert len(alerts) == 1
+    assert len(bot.alerts) == 1
+    assert bot.alerts[0][1].startswith(
+        "The pool was full (10 of 10 connections in use) with 2 requests waiting, "
+        "longest wait 6000 ms, over 1 min"), bot.alerts[0][1]
+
+
+def test_a_full_pool_that_delays_nobody_is_noted_once_per_incident(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    service = _service(bot=_Bot())
+
+    lines = _drive(service, 5, OWNER_PSTATS)
+
+    assert lines == [None] * 5, "a note is logged, never returned as a message"
+    notes = _level_records(caplog, logging.INFO)
+    assert len(notes) == 1, "one INFO line per incident, not one per minute"
+    assert "AsyncPool" in notes[0].getMessage()
+    assert _level_records(caplog, logging.WARNING) == []
+
+
+def test_the_undersized_case_offers_a_size_and_never_calls_the_pool_not_enough_when_nothing_waited():
+    service = _service()
+
+    message = service.render_pool_message("AsyncPool", dict(OWNER_PSTATS), LEVEL_WARN,
+                                          PoolState(warn_minutes=3),
+                                          VERDICTS[poolhealth.CAUSE_UNDERSIZED],
+                                          pool_max=OWNER_POOL_MAX)
+
+    assert len(message.splitlines()) == 2
+    assert "Do this:" in message
+    assert "nodes.yaml" in message
+    assert "10 -> 20" in message, "the value to set is still there"
+    lowered = message.lower()
+    assert "not enough" not in lowered
+    assert "too small" not in lowered
+    assert "nothing needs to change" in lowered, "a full pool that delayed nobody demands no change"
+
