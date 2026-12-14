@@ -730,3 +730,292 @@ def test_the_undersized_case_offers_a_size_and_never_calls_the_pool_not_enough_w
     assert "too small" not in lowered
     assert "nothing needs to change" in lowered, "a full pool that delayed nobody demands no change"
 
+
+# --- 14: the ceiling is the role's limit, not max_connections ------------------------------
+
+#: The live install: a managed server that allows 40 connections while max_connections reads 1706.
+ROLE_LIMIT = 40
+CLOUD_MAX_CONNECTIONS = 1706
+OWNER_NODES = 2
+
+
+def _few_sessions(count=5):
+    """Enough sessions to see the database, too few to be near any ceiling."""
+    return [_session(pid, "idle") for pid in range(1, count + 1)]
+
+
+def _rendered(verdict):
+    return verdict.render(pool="AsyncPool", node="NODE1")
+
+
+def test_a_role_limit_below_max_connections_is_the_ceiling_and_the_sentence_names_it():
+    verdict = interpret_activity(_few_sessions(), now=NOW, max_connections=CLOUD_MAX_CONNECTIONS,
+                                 role_limit=ROLE_LIMIT, node_count=OWNER_NODES,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert verdict.cause == poolhealth.CAUSE_UNDERSIZED
+    rendered = _rendered(verdict)
+    assert "the server allows 40 connections: your role's limit" in rendered, \
+        "the ceiling's source is named when it is not max_connections"
+    assert "1706" not in rendered, "the figure the owner never hits is not used"
+    assert "20 -> 40" not in verdict.action, "40 is the whole database, not this pool"
+    assert "-> 18" in verdict.action, "two nodes share 40 - 3 reserved, so 18 each"
+
+
+def test_an_unlimited_role_leaves_max_connections_in_charge():
+    assert poolhealth.resolve_ceiling(200, -1) == (200, poolhealth.CEILING_MAX_CONNECTIONS)
+    assert poolhealth.resolve_ceiling(200, 500) == (200, poolhealth.CEILING_MAX_CONNECTIONS), \
+        "a role limit above max_connections is not the tighter of the two"
+
+    verdict = interpret_activity(_few_sessions(), now=NOW, max_connections=200,
+                                 role_limit=-1, node_count=1,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert verdict.cause == poolhealth.CAUSE_UNDERSIZED
+    assert "your role's limit" not in verdict.action
+    assert "20 -> 40" in verdict.action
+
+
+def test_a_configured_connection_ceiling_beats_both_and_the_sentence_names_the_config():
+    verdict = interpret_activity(_few_sessions(), now=NOW, max_connections=CLOUD_MAX_CONNECTIONS,
+                                 role_limit=200, connection_ceiling=ROLE_LIMIT,
+                                 node_count=OWNER_NODES,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert poolhealth.resolve_ceiling(CLOUD_MAX_CONNECTIONS, 200, ROLE_LIMIT) == \
+        (ROLE_LIMIT, poolhealth.CEILING_CONFIG)
+    rendered = _rendered(verdict)
+    assert "connection_ceiling from config" in rendered
+    assert "your role's limit" not in rendered, "the config override is the only source named"
+    assert "1706" not in rendered
+    assert "-> 18" in verdict.action
+
+
+def test_three_nodes_sharing_the_ceiling_are_told_the_per_node_figure():
+    assert poolhealth.per_node_budget(ROLE_LIMIT, 3) == 12
+
+    verdict = interpret_activity(_few_sessions(), now=NOW, max_connections=CLOUD_MAX_CONNECTIONS,
+                                 role_limit=ROLE_LIMIT, node_count=3,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    action = verdict.action
+    assert "shared by 3 nodes" in action, "how many nodes share the connections is said"
+    assert re.findall(r"database\.pool_max: \d+ -> (\d+)", action) == ["12"], \
+        f"the only value offered is the one that fits: {action!r}"
+    assert "40" in action and "3 kept free" in action
+
+
+def test_the_owner_case_renders_two_lines_under_the_message_budget():
+    service = _service()
+    verdict = interpret_activity(_few_sessions(), now=NOW, max_connections=CLOUD_MAX_CONNECTIONS,
+                                 role_limit=ROLE_LIMIT, node_count=3,
+                                 pool_name="AsyncPool", pool_max=20)
+    pstats = {"pool_available": 0, "requests_queued": 21, "requests_wait_ms": 10007}
+
+    message = service.render_pool_message("AsyncPool", pstats, LEVEL_WARN,
+                                          PoolState(warn_minutes=3), verdict, pool_max=20)
+
+    assert len(message.splitlines()) == 2
+    assert len(message) < MESSAGE_LIMIT, f"the owner's case renders {len(message)} characters"
+    assert "Do this:" in message
+
+
+def test_a_pool_that_fits_its_share_gets_no_ceiling_advice():
+    assert poolhealth.per_node_budget(120, 3) == 39
+
+    verdict = interpret_activity(_few_sessions(), now=NOW, max_connections=120,
+                                 node_count=3, pool_name="AsyncPool", pool_max=10)
+
+    assert verdict.cause == poolhealth.CAUSE_UNDERSIZED
+    assert "10 -> 20" in verdict.action, "a raise that still fits is still offered"
+    lowered = verdict.action.lower()
+    for word in ("budget", "share", "kept free", "connection_ceiling", "your role's limit"):
+        assert word not in lowered, f"a pool inside its budget is not lectured about the ceiling: {word!r}"
+
+
+def test_the_pool_thresholds_read_the_connection_ceiling_from_config():
+    service = _service(config={"thresholds": {"Pool": {"connection_ceiling": "40"}}})
+
+    assert service.pool_thresholds()["connection_ceiling"] == ROLE_LIMIT
+
+
+def test_the_connection_ceiling_defaults_to_the_read_ceiling_when_the_config_is_silent():
+    service = _service(config={"thresholds": {"Pool": {"warn_minutes": 5}}})
+
+    assert service.pool_thresholds()["connection_ceiling"] is None
+
+
+def test_the_diagnosis_reads_the_role_limit_in_the_same_pass(monkeypatch):
+    import services.monitoring.service as service_module
+
+    statements: list[str] = []
+
+    class _Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, statement, params=None):
+            self.statement = " ".join(statement.split())
+            statements.append(self.statement)
+
+        def fetchone(self):
+            if "rolconnlimit" in self.statement:
+                return {"max_connections": CLOUD_MAX_CONNECTIONS, "role_connection_limit": ROLE_LIMIT}
+            return None
+
+        def fetchall(self):
+            return _few_sessions()
+
+    class _Conn:
+        autocommit = False
+
+        def cursor(self, **kwargs):
+            return _Cursor()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(service_module.psycopg, "connect", lambda *args, **kwargs: _Conn())
+    service = _service()
+
+    verdict = service._diagnose_sync("postgresql://x/y", "AsyncPool", 20, None, OWNER_NODES)
+
+    assert len(statements) == 2, "one connection pass: the ceiling and the activity"
+    assert "rolconnlimit" in statements[0] and "max_connections" in statements[0]
+    assert "pg_stat_activity" in statements[1]
+    assert "your role's limit" in _rendered(verdict)
+
+
+def test_the_diagnosis_falls_back_to_max_connections_when_the_role_limit_cannot_be_read(monkeypatch):
+    import services.monitoring.service as service_module
+
+    statements: list[str] = []
+
+    class _Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, statement, params=None):
+            self.statement = " ".join(statement.split())
+            statements.append(self.statement)
+            if "rolconnlimit" in self.statement:
+                raise service_module.psycopg.Error("permission denied for table pg_roles")
+
+        def fetchone(self):
+            return {"max_connections": 200}
+
+        def fetchall(self):
+            return _few_sessions()
+
+    class _Conn:
+        autocommit = False
+
+        def cursor(self, **kwargs):
+            return _Cursor()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(service_module.psycopg, "connect", lambda *args, **kwargs: _Conn())
+    service = _service()
+
+    verdict = service._diagnose_sync("postgresql://x/y", "AsyncPool", 20, None, 1)
+
+    assert "pg_stat_activity" in statements[-1], "the activity is still read after the fallback"
+    assert verdict.cause == poolhealth.CAUSE_UNDERSIZED
+    assert "20 -> 40" in verdict.action
+    assert "your role's limit" not in _rendered(verdict)
+
+
+# --- 15: the action matches the ceiling's source, and the budget is named -------------------
+
+#: The owner's own reading: 39 of the role's 40 connections, a pool sized 20.
+OWNER_USED = 39
+
+
+def _at_capacity(*, max_connections=None, role_limit=None, connection_ceiling=None,
+                 node_count=1, pool_max=20, used=OWNER_USED):
+    """The owner's case as the diagnosis builds it, from a chosen ceiling source."""
+    rows = [_session(pid, "idle") for pid in range(1, used + 1)]
+    return interpret_activity(rows, now=NOW, max_connections=max_connections,
+                              role_limit=role_limit, connection_ceiling=connection_ceiling,
+                              node_count=node_count, pool_name="AsyncPool", pool_max=pool_max)
+
+
+def test_a_role_ceiling_sends_the_operator_to_the_role_not_to_a_config_key():
+    verdict = _at_capacity(max_connections=CLOUD_MAX_CONNECTIONS, role_limit=ROLE_LIMIT,
+                           node_count=OWNER_NODES)
+
+    assert verdict.cause == poolhealth.CAUSE_AT_CAPACITY
+    action = verdict.action
+    assert "raise your database user's connection limit (currently 40)" in action
+    assert "provider" in action, "the plan a managed server enforces is named too"
+    assert "connection_ceiling" not in action, \
+        "the owner never set that key; naming it sends them to a lever that does not exist"
+    assert "max_connections" not in action
+
+
+def test_a_max_connections_ceiling_names_max_connections_and_its_restart():
+    verdict = _at_capacity(max_connections=100, used=85)
+
+    assert verdict.cause == poolhealth.CAUSE_AT_CAPACITY
+    action = verdict.action
+    assert "raise max_connections in your Postgres configuration (currently 100)" in action
+    assert "restart the database service" in action
+    assert "connection_ceiling" not in action
+    assert "your database user's" not in action
+
+
+def test_a_configured_ceiling_names_the_connection_ceiling_key():
+    verdict = _at_capacity(max_connections=CLOUD_MAX_CONNECTIONS, role_limit=200,
+                           connection_ceiling=ROLE_LIMIT)
+
+    assert verdict.cause == poolhealth.CAUSE_AT_CAPACITY
+    action = verdict.action
+    assert "raise thresholds.Pool.connection_ceiling (currently 40)" in action
+    assert "max_connections" not in action
+    assert "your database user's" not in action
+
+
+@pytest.mark.parametrize("nodes, budget", [(2, 18), (3, 12)])
+def test_the_lowering_half_names_the_budget_and_how_many_nodes_share_the_ceiling(nodes, budget):
+    verdict = _at_capacity(max_connections=CLOUD_MAX_CONNECTIONS, role_limit=ROLE_LIMIT,
+                           node_count=nodes)
+
+    action = verdict.action
+    assert re.findall(r"database\.pool_max: \d+ -> (\d+)", action) == [str(budget)], \
+        f"{nodes} nodes share 40 - 3 reserved, so the only value offered is {budget}: {action!r}"
+    assert f"shared by {nodes} nodes" in action
+    assert action.endswith("A bigger bot pool makes this worse.")
+
+
+def test_an_unreadable_node_count_invents_no_per_node_figure():
+    verdict = _at_capacity(max_connections=CLOUD_MAX_CONNECTIONS, role_limit=ROLE_LIMIT,
+                           node_count=None)
+
+    action = verdict.action
+    assert "share" in action, "the ceiling is still said to be shared, with no number"
+    assert re.search(r"\d+\s+nodes?", action) is None, f"a node count was invented: {action!r}"
+    assert "keep nodes.yaml > {node} > database.pool_max at 20" in action
+    assert "no single pool may hold more than 37" in action, \
+        f"the whole ceiling's spare is the only honest figure: {action!r}"
+
+
+def test_an_undersized_pool_beyond_its_share_is_given_the_budget_not_a_doubling():
+    verdict = _at_capacity(max_connections=CLOUD_MAX_CONNECTIONS, role_limit=ROLE_LIMIT,
+                           node_count=3, pool_max=12, used=5)
+
+    assert poolhealth.per_node_budget(ROLE_LIMIT, 3) == 12
+    assert 2 * 12 > poolhealth.per_node_budget(ROLE_LIMIT, 3), \
+        "2x the pool no longer fits one node's share of 40"
+    assert verdict.cause == poolhealth.CAUSE_UNDERSIZED
+    assert "12 -> 24" not in verdict.action
+    assert "this pool's share is 12" in verdict.action, "the budget is named instead of a raise"
+    assert "shared by 3 nodes" in verdict.action
+

@@ -23,6 +23,12 @@ DEFAULT:
     Pool:               # Database pool health. Cannot be disabled. Undeclared here, defaults are taken.
       warn_minutes: 3   # Warn, if a pool reports 0 available connections for 3 consecutive minutes (default: 3)
       alert_wait_ms: 5000  # Alert, if requests waited more than 5000 ms for a connection in one minute, or a PoolTimeout happened (default: 5000)
+      # connection_ceiling: 40  # Optional. The number of connections your database really allows, for a plan or pooler
+      #                         # that caps them outside Postgres: what the provider enforces can never be read from
+      #                         # the server. When set it wins over max_connections and the role's own limit.
+      #                         # Unset (the default): the ceiling is the tighter of max_connections and the
+      #                         # connection limit of your Postgres role. The advice splits it across the nodes of
+      #                         # nodes.yaml, keeping 3 connections free for psql and admin.
       message: "{pool} on {node} is out of database connections: {available} free, {queued} requests waiting, {wait_ms} ms longest wait over {duration}\nDo this: {action}"
       # The message is optional. Placeholders: {node} {pool} {available} {queued} {wait_ms} {duration}
       # {happened} {action} {verdict}. {action} is the exact edit, in the form "file > key: old -> new".

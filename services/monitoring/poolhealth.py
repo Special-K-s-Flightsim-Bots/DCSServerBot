@@ -11,7 +11,10 @@ Every verdict therefore ends with an instruction the operator can act on.
 
 Priority order while interpreting activity: a leaked session (a connection held by an unfinished
 request) outranks slow queries, which outrank a lock chain, which outranks the capacity comparison.
-The first cause that matches is the cause worth fixing.
+The first cause that matches is the cause worth fixing. The capacity comparison runs against the
+ceiling that actually applies — the tighter of ``max_connections`` and the role's own limit, or the
+operator's ``connection_ceiling`` — and the advice is one node's share of it, never the whole
+ceiling.
 
 The wording is written for the bot operator, who edits ``nodes.yaml`` and the Postgres
 configuration — never for the developer who reads this module.
@@ -29,16 +32,23 @@ __all__ = [
     "interpret_activity",
     "should_warn",
     "not_assessed",
+    "raise_pool_action",
+    "resolve_ceiling",
+    "per_node_budget",
     "LEAKED_TX_SECONDS",
     "SLOW_QUERY_SECONDS",
     "CAPACITY_SHARE",
     "STATEMENT_CHARS",
+    "CONNECTIONS_RESERVED",
     "LEVEL_WARN",
     "LEVEL_ALERT",
     "LEVEL_RECOVERY",
     "LEVEL_NOTE",
     "DEFAULT_WARN_MINUTES",
     "DEFAULT_ALERT_WAIT_MS",
+    "CEILING_MAX_CONNECTIONS",
+    "CEILING_ROLE",
+    "CEILING_CONFIG",
     "no_wait_action",
 ]
 
@@ -46,10 +56,21 @@ __all__ = [
 LEAKED_TX_SECONDS = 30
 #: An active query longer than this is slow enough to explain an empty pool.
 SLOW_QUERY_SECONDS = 10
-#: At or above this share of ``max_connections`` a bigger pool only steals slots from others.
+#: At or above this share of the ceiling a bigger pool only steals slots from others.
 CAPACITY_SHARE = 0.70
 #: Characters of a statement a message carries, so one line stays one line.
 STATEMENT_CHARS = 160
+
+#: Connections the server keeps for psql, admin work and the monitoring itself before any pool.
+CONNECTIONS_RESERVED = 3
+
+#: The ceiling came from ``max_connections``: the server's own figure.
+CEILING_MAX_CONNECTIONS = "max_connections"
+#: The ceiling came from the role's own ``rolconnlimit``, which is what a managed server enforces.
+CEILING_ROLE = "role"
+#: The ceiling came from ``thresholds.Pool.connection_ceiling``: a cap enforced outside Postgres.
+CEILING_CONFIG = "config"
+
 
 CAUSE_OUT_OF_CONNECTIONS = "out of connections"
 CAUSE_UNREACHABLE = "database unreachable"
@@ -92,17 +113,119 @@ DEFAULT_WARN_MINUTES = 3
 DEFAULT_ALERT_WAIT_MS = 5000
 
 
-def raise_pool_action(pool_max: int | None) -> str:
-    """The edit for a pool that is smaller than the load: raise it, with the value to set.
+def resolve_ceiling(max_connections: Any = None, role_limit: Any = None,
+                    connection_ceiling: Any = None) -> tuple[int, str]:
+    """The connection ceiling in force and where it was read from, as ``(value, source)``.
 
-    ``pool_max`` is the pool's current size; a message that cannot read it names the key alone.
+    ``connection_ceiling`` (config) wins outright: a pooler can cap a role below anything Postgres
+    reports, and the operator knows their own plan. Otherwise the tighter of ``max_connections`` and
+    the role's ``rolconnlimit`` counts — a managed server hands out the role's limit, not the
+    server's. An unlimited role (-1, no read, an unusable value) leaves ``max_connections`` in
+    charge; ``0`` with ``CEILING_MAX_CONNECTIONS`` means nothing could be read at all.
     """
+    try:
+        if connection_ceiling is not None and int(connection_ceiling) > 0:
+            return int(connection_ceiling), CEILING_CONFIG
+    except (TypeError, ValueError):
+        pass
+    try:
+        limit = int(max_connections) if max_connections else 0
+    except (TypeError, ValueError):
+        limit = 0
+    try:
+        role = int(role_limit) if role_limit else 0
+    except (TypeError, ValueError):
+        role = 0
+    if role > 0 and (limit <= 0 or role < limit):
+        return role, CEILING_ROLE
+    return limit, CEILING_MAX_CONNECTIONS
+
+
+def per_node_budget(ceiling: int, node_count: int = 1) -> int:
+    """The connections one node's pool may hold: the ceiling less the reserve, split by the nodes.
+
+    Every node draws from the same ceiling, so a pool bigger than this competes with its siblings.
+    ``0`` means the ceiling is unknown and no budget can be named.
+    """
+    try:
+        limit = int(ceiling)
+        nodes = max(1, int(node_count or 1))
+    except (TypeError, ValueError):
+        return 0
+    if limit <= 0:
+        return 0
+    return max(1, (limit - CONNECTIONS_RESERVED) // nodes)
+
+
+def _ceiling_source(source: str, ceiling: int) -> str:
+    """The ceiling's provenance in the operator's words; empty when it is ``max_connections``.
+
+    Postgres' own figure needs no introduction. A role limit and a configured cap do: they explain
+    why a pool the operator sized from ``max_connections`` does not fit.
+    """
+    if source == CEILING_ROLE:
+        return f"the server allows {ceiling} connections: your role's limit"
+    if source == CEILING_CONFIG:
+        return f"{ceiling} connections allowed by connection_ceiling from config"
+    return ""
+
+
+def _ceiling_short(source: str) -> str:
+    """The provenance as a parenthesis for the action line, empty for ``max_connections``."""
+    if source == CEILING_ROLE:
+        return " (your role's limit)"
+    if source == CEILING_CONFIG:
+        return " (connection_ceiling from config)"
+    return ""
+
+
+def _nodes_known(node_count: Any) -> int | None:
+    """How many nodes share the ceiling, or ``None`` when the count could not be read."""
+    try:
+        nodes = int(node_count)
+    except (TypeError, ValueError):
+        return None
+    return nodes if nodes > 0 else None
+
+
+def _ceiling_share(ceiling: int, source: str, node_count: Any, budget: int) -> str:
+    """How the ceiling is divided between the nodes, in the operator's words.
+
+    A known node count states it and names one pool's share. An unreadable count keeps the same
+    sentence without a number: a made-up node count would produce a made-up budget.
+    """
+    provenance = _ceiling_short(source)
+    nodes = _nodes_known(node_count)
+    if nodes is None:
+        return (f"the nodes share the {ceiling} connections{provenance} and "
+                f"{CONNECTIONS_RESERVED} are kept free for psql and admin, so no single pool may "
+                f"hold more than {budget}")
+    return (f"{ceiling} connections{provenance} are shared by {nodes} "
+            f"{'node' if nodes == 1 else 'nodes'}, so this pool's share is {budget} "
+            f"({CONNECTIONS_RESERVED} kept free for psql and admin)")
+
+
+def raise_pool_action(pool_max: int | None, *, ceiling: int = 0,
+                      source: str = CEILING_MAX_CONNECTIONS, node_count: Any = 1) -> str:
+    """The edit for a pool smaller than its load, sized to the connections actually left over.
+
+    ``pool_max`` is the pool's current size. The ceiling and the number of nodes sharing it decide
+    the largest honest pool: a raise is offered only while its value still fits that budget. When it
+    does not, the budget is the value to set, and a bigger pool is said to need a bigger ceiling
+    first — the pool is not the thing to raise.
+    """
+    budget = per_node_budget(ceiling, node_count)
+    if pool_max and budget:
+        if budget >= pool_max * 2:
+            return (f"in nodes.yaml set {NODE_PLACEHOLDER} > database.pool_max: {pool_max} -> "
+                    f"{pool_max * 2}.")
+        return (f"in nodes.yaml set {NODE_PLACEHOLDER} > database.pool_max: {pool_max} -> "
+                f"{budget}. {_ceiling_share(ceiling, source, node_count, budget)}: a bigger pool "
+                f"needs a bigger connection limit.")
     if pool_max:
-        edit = (f"in nodes.yaml set {NODE_PLACEHOLDER} > database.pool_max: {pool_max} -> "
-                f"{pool_max * 2}")
-    else:
-        edit = f"in nodes.yaml set {NODE_PLACEHOLDER} > database.pool_max to a bigger value"
-    return f"{edit}. Keep all nodes' pools together below about 70 % of the database's max_connections."
+        return (f"in nodes.yaml set {NODE_PLACEHOLDER} > database.pool_max: {pool_max} -> "
+                f"{pool_max * 2}, once the database's connection limit allows it.")
+    return f"in nodes.yaml set {NODE_PLACEHOLDER} > database.pool_max to a bigger value"
 
 
 def slow_action(pool_max: int | None) -> str:
@@ -322,41 +445,91 @@ def _lock_chain(sessions: list[Any], now: datetime) -> Verdict | None:
         ACTION_LOCK)
 
 
+def _lower_clause(pool_max: int | None, *, ceiling: int, source: str, node_count: Any,
+                  budget: int) -> str:
+    """The half of an action that resizes the pool: the value to set and why that value."""
+    edit = "nodes.yaml > " + NODE_PLACEHOLDER + " > database.pool_max"
+    if not budget:
+        when = f" (currently {pool_max})" if pool_max else ""
+        return f"lower {edit} to one node's share of the ceiling{when}"
+    if pool_max and budget < pool_max:
+        text = f"lower {edit}: {pool_max} -> {budget}"
+    elif pool_max:
+        text = f"keep {edit} at {pool_max}"
+    else:
+        text = f"set {edit} to {budget} or less"
+    return f"{text}, because {_ceiling_share(ceiling, source, node_count, budget)}"
+
+
+def _capacity_action(ceiling: int, source: str, pool_max: int | None,
+                     node_count: Any) -> str:
+    """The edit for a database with no slots left: raise the limit that is actually in force.
+
+    Recommending ``max_connections`` to a role-limited owner is the advice that costs them their
+    database, so the sentence names the source the ceiling came from and nothing else — a key the
+    operator never set cannot be raised. The alternative is the same in every variant, carries the
+    value that fits the budget, and warns that a bigger pool makes it worse.
+    """
+    measured = f" (currently {ceiling})" if ceiling else ""
+    if source == CEILING_ROLE:
+        raise_part = (f"raise your database user's connection limit{measured} or your database "
+                      "provider's connection plan, ")
+    elif source == CEILING_CONFIG:
+        raise_part = (f"raise thresholds.Pool.connection_ceiling{measured} if your plan allows "
+                      "it, ")
+    else:
+        raise_part = (f"raise max_connections in your Postgres configuration{measured} and restart "
+                      "the database service, ")
+    lower = _lower_clause(pool_max, ceiling=ceiling, source=source, node_count=node_count,
+                          budget=per_node_budget(ceiling, node_count or 1))
+    return f"{raise_part}or {lower}. A bigger bot pool makes this worse."
+
+
 def _capacity(sessions: list[Any], *, max_connections: int | None,
-              pool_max: int | None) -> Verdict:
+              pool_max: int | None, role_limit: int | None = None,
+              connection_ceiling: int | None = None, node_count: int = 1) -> Verdict:
     used = len(sessions)
-    ceiling = int(max_connections) if max_connections else 0
+    ceiling, source = resolve_ceiling(max_connections, role_limit, connection_ceiling)
     # An unreadable ceiling is treated as "at the ceiling": never recommend a bigger pool blind.
     share = used / ceiling if ceiling > 0 else 1.0
     ceiling_text = f"{ceiling}" if ceiling else "an unknown number of"
     # the server's own figure is context for the advice, never the subject of the sentence
-    context = ((f"the database itself has {used} of {ceiling_text} connections in use",)
-               if ceiling else ())
+    facts: tuple[str, ...] = ()
+    if ceiling:
+        facts = (f"the database itself has {used} of {ceiling_text} connections in use",)
+        provenance = _ceiling_source(source, ceiling)
+        if provenance:
+            facts += (provenance,)
     if share < CAPACITY_SHARE:
         return Verdict(
             CAUSE_UNDERSIZED,
             "The pool is smaller than this load: requests waited for a connection while every "
             "connection in the pool was in use",
-            raise_pool_action(pool_max),
-            context)
+            raise_pool_action(pool_max, ceiling=ceiling, source=source, node_count=node_count),
+            facts)
     return Verdict(
         CAUSE_AT_CAPACITY,
         f"The database is nearly out of connection slots: {used} of {ceiling_text} connections "
         "are in use, so the pool has no room to grow",
-        f"raise max_connections in your Postgres configuration ({used} of {ceiling_text} used) "
-        "and restart the database service, or lower nodes.yaml > " + NODE_PLACEHOLDER + " > "
-        "database.pool_max. A bigger bot pool makes this worse.")
+        _capacity_action(ceiling, source, pool_max, node_count))
 
 
 def interpret_activity(rows: Iterable[Any], *, now: datetime, max_connections: int | None,
                        pool_name: str, pool_max: int | None = None,
-                       exclude_pid: Any = None) -> Verdict:
+                       exclude_pid: Any = None, role_limit: int | None = None,
+                       connection_ceiling: int | None = None,
+                       node_count: int = 1) -> Verdict:
     """Read one ``pg_stat_activity`` snapshot and name the cause, in priority order.
 
     *rows* are mappings (or objects) carrying ``pid``, ``state``, ``query``, ``query_start``,
     ``state_change``, ``xact_start``, ``wait_event_type``, ``wait_event`` and ``blocking_pids``
     (``pg_blocking_pids(pid)``, filled by the caller's own query). *exclude_pid* drops the
     diagnostic's own session when the caller did not already filter it out.
+
+    The comparison runs against the ceiling that actually applies — see :func:`resolve_ceiling` —
+    and the advice is a per-node budget, because every node's pool draws from the same
+    connections: *role_limit* is the session's ``rolconnlimit``, *connection_ceiling* the operator's
+    override, *node_count* how many nodes share the database.
     """
     sessions = [row for row in rows if _pid(row) != exclude_pid]
     for verdict in (_leaked_transaction(sessions, now),
@@ -364,7 +537,9 @@ def interpret_activity(rows: Iterable[Any], *, now: datetime, max_connections: i
                     _lock_chain(sessions, now)):
         if verdict is not None:
             return verdict
-    return _capacity(sessions, max_connections=max_connections, pool_max=pool_max)
+    return _capacity(sessions, max_connections=max_connections, pool_max=pool_max,
+                     role_limit=role_limit, connection_ceiling=connection_ceiling,
+                     node_count=node_count)
 
 
 def should_warn(state: PoolState, *, available: int, wait_ms: float, minutes_zeroed: int,

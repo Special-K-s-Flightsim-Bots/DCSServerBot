@@ -21,6 +21,7 @@ if sys.platform == 'win32':
 from core import Status, Server, ServerImpl, Autoexec, utils, InstanceImpl, ServerMaintenanceManager
 from core.services.base import Service
 from core.services.registry import ServiceRegistry
+from core.utils.validators import get_node_data
 from collections import Counter
 from datetime import datetime, timezone
 from discord.ext import tasks
@@ -65,6 +66,28 @@ ACTIVITY_SQL = """
      WHERE datname = current_database()
        AND pid <> pg_backend_pid()
 """
+
+#: The ceiling in force, read in the same pass as the activity: the server's ``max_connections``
+#: and the role's own ``rolconnlimit``. A managed server hands out the role's limit, which can be
+#: orders of magnitude below ``max_connections`` — that is the number the owner actually hits.
+CEILING_SQL = """
+    SELECT current_setting('max_connections')::int AS max_connections,
+           (SELECT rolconnlimit
+              FROM pg_roles
+             WHERE rolname = current_user) AS role_connection_limit
+"""
+
+#: The ceiling when the role's own limit cannot be read: ``max_connections`` alone.
+MAX_CONNECTIONS_SQL = "SELECT current_setting('max_connections')::int AS max_connections"
+
+
+def optional_int(value: Any) -> int | None:
+    """*value* as a positive integer, or ``None``: an unusable override is ignored, never guessed."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
 
 
 def coroutine_counts(tasks) -> Counter:
@@ -377,13 +400,31 @@ class MonitoringService(Service):
                 self.log.warning(f"Could not assess pool {name}: {ex}")
 
     def pool_thresholds(self) -> dict[str, Any]:
-        """The ``thresholds.Pool`` block with the code defaults filled in, exactly like ``Drive``."""
+        """The ``thresholds.Pool`` block with the code defaults filled in, exactly like ``Drive``.
+
+        ``connection_ceiling`` stays ``None`` when the operator sets none: the diagnosis then reads
+        the ceiling from the database itself.
+        """
         block = self.get_config().get('thresholds', {}).get('Pool', {}) or {}
         return {
             'warn_minutes': int(block.get('warn_minutes', poolhealth.DEFAULT_WARN_MINUTES)),
             'alert_wait_ms': int(block.get('alert_wait_ms', poolhealth.DEFAULT_ALERT_WAIT_MS)),
+            'connection_ceiling': optional_int(block.get('connection_ceiling')),
             'message': block.get('message'),
         }
+
+    def node_count(self) -> int:
+        """How many nodes share the database's connections: the ``nodes.yaml`` list, else just one.
+
+        A pool's advice is a share of one ceiling, so the split needs the number of nodes drawing
+        from it. An unreadable configuration counts this node alone: a budget of one node's pool is
+        still honest, a budget that pretends no other node exists would not be.
+        """
+        try:
+            return max(1, len(get_node_data().nodes))
+        except Exception:  # noqa: BLE001 - a config oddity must not cost the diagnosis
+            return 1
+
 
     def _pool_state(self, name: str) -> poolhealth.PoolState:
         """The per ``(node, pool)`` debounce state, created on first sight and re-read from config."""
@@ -443,19 +484,25 @@ class MonitoringService(Service):
         if not conninfo:
             return None
         pool_max = getattr(pool, 'max_size', None)
+        thresholds = self.pool_thresholds()
         try:
             return await asyncio.wait_for(
-                asyncio.to_thread(self._diagnose_sync, conninfo, name, pool_max),
+                asyncio.to_thread(self._diagnose_sync, conninfo, name, pool_max,
+                                  thresholds['connection_ceiling'], self.node_count()),
                 timeout=DIAGNOSIS_TIMEOUT)
         except Exception as ex:  # noqa: BLE001 - the diagnosis is best effort, always
             self.log.debug(f"The diagnosis of pool {name} did not finish: {ex}")
             return None
 
-    def _diagnose_sync(self, conninfo: str, name: str, pool_max: int | None) -> poolhealth.Verdict:
-        """Open one connection from *conninfo*, read ``pg_stat_activity`` once, interpret it.
+    def _diagnose_sync(self, conninfo: str, name: str, pool_max: int | None,
+                       connection_ceiling: int | None = None,
+                       node_count: int = 1) -> poolhealth.Verdict:
+        """Open one connection from *conninfo*, read the ceiling and ``pg_stat_activity``, interpret.
 
         A refused connection is a verdict of its own: the server that cannot hand out a slot is
-        already the answer, and no query can run.
+        already the answer, and no query can run. The ceiling and the activity are read on the one
+        connection this method opens — the role's limit falling back to ``max_connections`` — so a
+        diagnosis never costs a second slot of the ceiling it is judging.
         """
         try:
             conn = psycopg.connect(conninfo, connect_timeout=5)
@@ -464,16 +511,24 @@ class MonitoringService(Service):
         try:
             conn.autocommit = True
             with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute("SELECT current_setting('max_connections')::int AS max_connections")
-                row = cur.fetchone()
-                max_connections = row.get('max_connections') if row else None
+                try:
+                    cur.execute(CEILING_SQL)
+                    row = cur.fetchone()
+                except psycopg.Error:
+                    # a role limit that cannot be read leaves max_connections in charge
+                    cur.execute(MAX_CONNECTIONS_SQL)
+                    row = cur.fetchone()
+                row = row or {}
+                max_connections = row.get('max_connections')
+                role_limit = row.get('role_connection_limit')
                 cur.execute(ACTIVITY_SQL)
                 rows = [dict(session) for session in cur.fetchall()]
         finally:
             conn.close()
         return poolhealth.interpret_activity(
             rows, now=datetime.now(timezone.utc), max_connections=max_connections,
-            pool_name=name, pool_max=pool_max)
+            role_limit=role_limit, connection_ceiling=connection_ceiling,
+            node_count=node_count, pool_name=name, pool_max=pool_max)
 
     def pool_observed(self, available: int, queued: int, wait_ms: int, duration: str,
                       pool_max: int | None = None) -> str:
