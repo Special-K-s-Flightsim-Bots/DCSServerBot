@@ -33,11 +33,12 @@ can be operated by someone who has no Discord account at all.
 
 1. Install [Python 3.11 - 3.14](https://www.python.org/downloads/) and
    [PostgreSQL](https://www.postgresql.org/download/).
-2. Get the code: `git clone https://github.com/Special-K-s-Flightsim-Bots/DCSServerBot.git`
-3. Create a bot at <https://discord.com/developers> and copy its token.
-4. Run `run.cmd` (Windows) or `./run.sh` (Linux) — a setup tour opens in your browser and writes the
+2. Download [git for Windows](https://git-scm.com/install/windows).
+3. Get the code: `git clone https://github.com/Special-K-s-Flightsim-Bots/DCSServerBot.git`
+4. Create a bot at <https://discord.com/developers> and copy its token.
+5. Run `run.cmd` (Windows) or `./run.sh` (Linux) — a setup tour opens in your browser and writes the
    configuration for you.
-5. Point it at your missions and start it.
+6. Point it at your missions and start it.
 
 **[→ Full installation guide](https://special-k-s-flightsim-bots.github.io/DCSServerBot/install/)**
 
