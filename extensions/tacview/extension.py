@@ -522,6 +522,10 @@ class Tacview(InstallableExtension):
                 await outfile.writelines(lines)
         # load the configuration
         self.locals = self.load_config()
+        options = self.server.options['plugins']
+        if self.set_option(options, 'tacviewModuleEnabled', self.config.get('enabled', True)):
+            self.server.options['plugins'] = options
+        self.locals = options['Tacview']
         self.log.info(f"  => {self.name} {self.version} installed into instance {self.server.instance.name}.")
         return True
 
