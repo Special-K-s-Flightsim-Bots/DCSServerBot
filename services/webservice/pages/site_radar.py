@@ -43,7 +43,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 
-from core import ServiceRegistry
+from core import ServiceRegistry, Status
 from .. import i18n, sites, site_pages, site_reads
 from ..site_pages import NAV_PATHS, identity, pool, render_site_page, resolve_site, site_url
 from services.radar import bullseye as radar_bullseye
@@ -118,6 +118,12 @@ NO_SERVICE = i18n._("The radar service is not running on this node, so no map ti
 #: the strip's sentence when the selected server is not running a mission: nothing is missing and
 #: nothing is being built, there is simply nothing to draw yet
 NO_MISSION = i18n._("No mission is running on this server")
+#: the message band over a paused mission's map, and the sentence for a server that is not running
+PAUSED_SENTENCE = i18n._("The server is paused")
+NOT_RUNNING = i18n._("The server is not running")
+
+#: the mission clock's absent-value spelling: no mission or no clock must never read 00:00:00
+ABSENT = "\u2014"
 
 #: one tile is 256 px, immutably cached for a year: the bake never rewrites an address in place.
 #: A day, not a year: tiles are regenerated when a theatre is re-baked, and an immutable
@@ -248,21 +254,50 @@ def server_cells(resolved: Any) -> list[dict]:
     return cells
 
 
+def _status_of(server: Any) -> str:
+    """The server's status as a lower-case word, or ``""`` when the server carries none."""
+    status = getattr(server, "status", None) if server is not None else None
+    if status is None:
+        return ""
+    name = getattr(status, "name", None)
+    if isinstance(name, str) and name:
+        return name.strip().lower()
+    if isinstance(status, Status):
+        return status.name.lower()
+    return str(getattr(status, "value", status)).strip().lower()
+
+
+def _current_clock(server: Any) -> str:
+    """The radar service's current telemetry clock for *server*, or ``""`` when it has none."""
+    service = _radar_service()
+    reader = getattr(service, "current_clock", None) if service is not None else None
+    if reader is None:
+        return ""
+    try:
+        return str(reader(server) or "")
+    except Exception:  # noqa: BLE001 - a clock read is never a page fault
+        log.debug("radar: the page could not read the telemetry clock", exc_info=True)
+        return ""
+
+
 def mission_cell(server: Any) -> dict:
     """The strip's mission: its name, theatre and the zulu clock, from the live mission.
 
     The clock is the mission's CLOCK, not its elapsed time: ``mission_time`` counts seconds since
     the start, so ``date + start_time + mission_time`` is the moment in the mission's own day. The
-    server page reads it through the same helper — one spelling of the clock in both places.
+    server page reads it through the same helper — one spelling of the clock in both places — but
+    the radar page prefers the telemetry's own clock when the service has it.
     """
     mission = getattr(server, "current_mission", None) if server is not None else None
     if mission is None:
-        return {"name": "", "theatre": "", "clock": "00:00:00", "players": 0}
-    clock = site_reads.mission_clock(mission).get("time") or "00:00:00"
+        return {"name": "", "theatre": "", "clock": ABSENT, "players": 0}
+    clock = _current_clock(server)
+    if not clock:
+        clock = site_reads.mission_clock(mission).get("time") or ""
     return {
         "name": str(getattr(mission, "name", "") or ""),
         "theatre": str(getattr(mission, "map", "") or ""),
-        "clock": clock,
+        "clock": clock or ABSENT,
         "players": len(getattr(server, "players", {}) or {}),
     }
 
@@ -355,10 +390,23 @@ def page_model(resolved: Any, server: Any, rule: fog.Filter, manifest: dict, roo
     state = tile_state(root, manifest)
     service_on = _radar_service() is not None
     mission = mission_cell(server)
+    mission_obj = getattr(server, "current_mission", None) if server is not None else None
+    has_mission = mission_obj is not None and bool(str(mission.get("name") or "").strip())
+    status = _status_of(server)
+    paused_mission = has_mission and status == "paused"
+    running = status in ("", "running")
+    map_visible = has_mission and (running or paused_mission)
+    paused_sentence = PAUSED_SENTENCE if paused_mission else ""
     # a server with no mission is not a server whose tiles are being built: saying so sends the
     # reader looking for a bake that has nothing to do with what they are waiting for
-    if server is not None and not str(mission.get("name") or "").strip():
-        state, sentence = "none", NO_MISSION
+    if not map_visible:
+        state = "none"
+        if not has_mission:
+            sentence = NO_MISSION if running else NOT_RUNNING
+        else:
+            sentence = NOT_RUNNING
+    elif paused_mission:
+        sentence = PAUSED_SENTENCE
     elif state == "ready":
         sentence = ""
     elif not service_on:
@@ -367,6 +415,8 @@ def page_model(resolved: Any, server: Any, rule: fog.Filter, manifest: dict, roo
         sentence = NO_TILES
     else:
         sentence = NO_MANIFEST
+    if not map_visible:
+        mission = dict(mission, clock=ABSENT)
     return {
         "servers": server_cells(resolved),
         "mission": mission,
@@ -380,6 +430,8 @@ def page_model(resolved: Any, server: Any, rule: fog.Filter, manifest: dict, roo
         "tiles_state": state,
         "service_on": service_on,
         "no_tiles_sentence": sentence,
+        "map_visible": map_visible,
+        "paused_sentence": paused_sentence,
         "stream_href": _for_server(site_url(resolved, STREAM_PATH), server),
         "tiles_href": _for_server(site_url(resolved, f"{RADAR_PATH}/tiles"), server),
         "server_param": SERVER_PARAM,
@@ -401,8 +453,15 @@ async def frame_payload(app: Any, resolved: Any, server: Any, rule: fog.Filter, 
             log.debug("Radar: frame_for failed for %s; sending an empty frame.",
                       getattr(server, "name", ""), exc_info=True)
             payload = empty_payload(OFFLINE, keyframe=keyframe)
-    # the clock rides on every frame so a refresh, a reconnect or a throttled tab cannot drift
-    payload["clock"] = site_reads.mission_clock(mission).get("time") or ""
+    # the clock rides on every frame so a refresh, a reconnect or a throttled tab cannot drift;
+    # the telemetry's own clock wins and the 1-minute mission clock is only the fallback
+    clock = str(payload.get("clock") or "")
+    if mission is None:
+        clock = ""
+    elif not clock:
+        clock = site_reads.mission_clock(mission).get("time") or ""
+    payload["clock"] = clock
+    payload["mission"] = mission is not None
     # ... and so does the theatre: the tiles under the tracks belong to the first paint's manifest,
     # so a mission loaded on another map is a different picture, not a moved one. The page reloads
     # itself when this stops matching what it booted with.
@@ -502,9 +561,10 @@ def _switch_on(resolved: Any) -> bool:
 
 def _not_found(request: Request, site: Any, resolved: Any) -> HTMLResponse:
     """The site's not-found answer for a radar address this connection will not be served."""
-    model = {"servers": [], "mission": {"name": "", "theatre": "", "clock": "00:00:00", "players": 0},
+    model = {"servers": [], "mission": {"name": "", "theatre": "", "clock": ABSENT, "players": 0},
              "fog": fog.LABELS[fog.MAP], "server": "", "extent": {}, "has_tiles": False,
-             "no_tiles_sentence": NO_TILES, "stream_href": site_url(resolved, STREAM_PATH),
+             "no_tiles_sentence": NO_TILES, "map_visible": False, "paused_sentence": "",
+             "stream_href": site_url(resolved, STREAM_PATH),
              "tiles_href": site_url(resolved, f"{RADAR_PATH}/tiles"), "server_param": SERVER_PARAM}
     return render_site_page(request, site, TEMPLATE, active=NAV_ID, resolved=resolved,
                             model=model, status_code=404)

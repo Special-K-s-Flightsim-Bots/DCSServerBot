@@ -40,10 +40,10 @@ plugin's actions exist in a process only if that process imported its `actions.p
 | `scheduler` | 6 | 2 | 8 |
 | `tacview` | 0 | 4 | 4 |
 | `tickets` | 4 | 7 | 11 |
-| `userstats` | 8 | 24 | 32 |
-| **all** | **74** | **82** | **156** |
+| `userstats` | 8 | 25 | 33 |
+| **all** | **74** | **83** | **157** |
 
-Ten plugin modules declare every one of the 156 actions, and `plugins/mission/actions.py` holds 61
+Ten plugin modules declare every one of the 157 actions, and `plugins/mission/actions.py` holds 61
 of them. The counts above are asserted against the live registry by
 `tests/test_docs_action_counts.py`: a new `@action` breaks that test instead of drifting away from
 this table.

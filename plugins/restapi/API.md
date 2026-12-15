@@ -5,7 +5,7 @@ This documentation is automatically generated from the mounted route table (`plu
 > [!WARNING]
 > The legacy surface (`/instance/...`, `/airbase`, `/stats`, ...) is **deprecated**. It is kept because clients exist that call it, and it will shrink rather than grow; new work belongs on `/api/v1`.
 
-118 routes: 69 on `/api/v1`, 49 legacy.
+119 routes: 70 on `/api/v1`, 49 legacy.
 
 ## Table of Contents
 
@@ -30,7 +30,7 @@ This documentation is automatically generated from the mounted route table (`plu
 
 A row declares no parameters: `{name}` segments of the path are path parameters, every other parameter of a `GET` is a query parameter, and every other parameter of a write is a JSON body field. An answer is the envelope `{"status", "message", "code", **data}`: `status` is `ok` or `error`, `code` is present only when the action seam itself refused or failed, and the action's own fields ride beside them.
 
-69 routes: 66 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry (a file, an image, a multipart body). Both kinds are marked `v1` in the Surface column; the groups that hold only legacy rows follow them.
+70 routes: 67 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry (a file, an image, a multipart body). Both kinds are marked `v1` in the Surface column; the groups that hold only legacy rows follow them.
 
 Who may call a route is `max(the risk class's floor, the configured policy)`: a `read` row needs nothing on a network the operator left open, every other mounted class needs an API key on every network, and a configured policy can raise a floor but never lower one.
 
@@ -61,6 +61,7 @@ Who may call a route is `max(the risk class's floor, the configured policy)`: a 
 | /api/v1/players/{ucid}/progress | GET | v1 | ucid: string, [period: string] | One player's flights over time, with the return rate and K/D — over the fleet, not one server. |
 | /api/v1/players/{ucid}/refuelings | GET | v1 | ucid: string, [module: string], [tanker: string] | One player's air-to-air refuellings per airframe and tanker. |
 | /api/v1/players/{ucid}/server | GET | v1 | ucid: string | The server one player is flying on right now. |
+| /api/v1/players/{ucid}/sorties | GET | v1 | ucid: string, [server_name: string], [start_time: string], [end_time: string], [limit: int], [offset: int] | One player's completed sorties, newest first, reconstructed from the event stream. |
 | /api/v1/players/{ucid}/squadrons | GET | v1 | ucid: string | The squadrons one player is on. |
 | /api/v1/players/{ucid}/standing | GET | v1 | ucid: string, [period: string] | Where one player stands in the fleet's K/D cohort, with the band cuts — over the fleet, not one server. |
 | /api/v1/players/{ucid}/stats | GET | v1 | ucid: string, [period: string], [server_name: string] | One player's statistics over a period, over the fleet or one server. |
@@ -1772,6 +1773,27 @@ Who may call a route is `max(the risk class's floor, the configured policy)`: a 
 | Name | Type | In | Required | Default | Description |
 |------|------|----|----------|---------|-------------|
 | `ucid` | `string` | path | **Yes** | - | Ucid |
+
+**Response:** `ActionResultEnvelope`
+
+---
+
+### `GET` `/api/v1/players/{ucid}/sorties`
+
+**Surface:** v1
+
+**Summary:** One player's completed sorties, newest first, reconstructed from the event stream.
+
+#### Parameters
+
+| Name | Type | In | Required | Default | Description |
+|------|------|----|----------|---------|-------------|
+| `ucid` | `string` | path | **Yes** | - | Ucid |
+| `server_name` | `string` | query | No | `''` | Server Name |
+| `start_time` | `string` | query | No | `''` | Start Time |
+| `end_time` | `string` | query | No | `''` | End Time |
+| `limit` | `int` | query | No | `25` | Limit |
+| `offset` | `int` | query | No | `0` | Offset |
 
 **Response:** `ActionResultEnvelope`
 

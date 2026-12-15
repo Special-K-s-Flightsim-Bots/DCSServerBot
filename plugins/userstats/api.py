@@ -67,6 +67,10 @@ ROWS: tuple[Endpoint, ...] = (
              summary="One player's flights over time, with the return rate and K/D — over the "
                      "fleet, not one server.",
              tags=("Statistics",)),
+    Endpoint("GET", "/players/{ucid}/sorties", "get_player_sorties", Risk.PERSONAL,
+             summary="One player's completed sorties, newest first, reconstructed from the "
+                     "event stream.",
+             tags=("Statistics",)),
     Endpoint("GET", "/players/{ucid}/modules", "get_player_modules", Risk.PERSONAL,
              summary="One player's rows per airframe over a period.",
              tags=("Statistics",)),

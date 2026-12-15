@@ -29,6 +29,7 @@ import time
 
 from contextlib import suppress
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Mapping
 
@@ -55,6 +56,7 @@ __all__ = [
     "DEFAULT_TYPE_NAMES",
     "IDLE",
     "LIVE",
+    "PAUSED",
     "RADAR_OFF",
     "TACVIEW_OFF",
     "OFFLINE",
@@ -106,6 +108,7 @@ LIVE = "live"
 UNREACHABLE = "unreachable"
 STALE = "stale"
 OFFLINE = "offline"
+PAUSED = "paused"
 CLOSED = "closed"
 IDLE = "idle"
 #: Two different switches read as the same silence on the page, and "tacview off" beside a server
@@ -600,6 +603,9 @@ class Reader:
             "g": [],
             "w": [],
         }
+        clock = self.clock_text()
+        if clock:
+            payload["clock"] = clock
         bases = aerodrome_payloads(store)
         if full:
             payload["u"] = [track_payload(track, trail=True,
@@ -625,6 +631,14 @@ class Reader:
                                 if object_id not in self._published_weapons]
         self._remember()
         return payload
+
+    def clock_text(self) -> str:
+        """The live mission clock from the telemetry time axis, or ``""`` before the first header."""
+        if self.header is None or getattr(self.header, "reference_time", None) is None:
+            return ""
+        offset = float(getattr(self.store, "last_offset", 0.0) or 0.0)
+        moment = self.header.reference_time + timedelta(seconds=round(offset))
+        return moment.strftime("%H:%M:%S")
 
     def _remember(self) -> None:
         """Record what this payload carried, so the next delta is measured against it."""
@@ -890,6 +904,9 @@ class RadarService(Service):
             return IDLE
         server = getattr(instance, "server", None)
         if server is None or getattr(server, "status", None) != Status.RUNNING:
+            if (server is not None and getattr(server, "status", None) == Status.PAUSED
+                    and getattr(server, "current_mission", None) is not None):
+                return PAUSED
             return OFFLINE
         if not telemetry_enabled(telemetry_options(instance)):
             # the mission's own Tacview module / real-time telemetry switch is off
@@ -942,6 +959,21 @@ class RadarService(Service):
             return empty_payload(self._reasons.get(reader_key(server), OFFLINE),
                                  keyframe=keyframe)
         return reader.snapshot(keyframe=keyframe)
+
+    def current_clock(self, server: Any = None) -> str:
+        """The telemetry clock of *server*'s current picture, or ``""`` when there is none yet."""
+        if server is None:
+            return ""
+        key = reader_key(server)
+        reader = self._readers.get(key)
+        if reader is not None:
+            clock = reader.clock_text()
+            if clock:
+                return clock
+        held = self._frames.get(key)
+        if held is not None:
+            return str((getattr(held, "payload", None) or {}).get("clock") or "")
+        return ""
 
     # -- publishing --------------------------------------------------------- #
 

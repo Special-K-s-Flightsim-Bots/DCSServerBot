@@ -51,6 +51,13 @@
       <span class="v" id="clock">{{ model.mission.clock }}</span>
       <span class="k">{% trans %}Mission time{% endtrans %}</span>
     </div>
+    <button class="sc-fs-btn" id="fs-btn" type="button"
+            aria-label="{% trans %}Fullscreen{% endtrans %}"
+            title="{% trans %}Fullscreen{% endtrans %}"
+            data-exit-label="{% trans %}Exit fullscreen{% endtrans %}">
+      <svg class="ico-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      <svg class="ico-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+    </button>
   </div>
 </div>
 
@@ -66,10 +73,17 @@
         "server_param": model.server_param,
         "has_tiles": model.has_tiles,
         "no_tiles": model.no_tiles_sentence,
+        "map_visible": model.map_visible,
+        "no_mission": _('No mission is running on this server'),
+        "not_running": _('The server is not running'),
       } | tojson | forceescape }}">
+{% if model.map_visible %}
   <canvas class="sc-map" id="map"></canvas>
   <svg class="sc-ov" id="overlay" viewBox="0 0 1920 900" preserveAspectRatio="none" aria-hidden="true"></svg>
-  <div class="sc-empty" id="empty"{% if model.has_tiles %} hidden{% endif %}>
+  <div class="sc-empty sc-band" id="paused-band"{% if not model.paused_sentence %} hidden{% endif %}>
+    <p id="paused-sentence">{{ model.paused_sentence or _('The server is paused') }}</p>
+  </div>
+  <div class="sc-empty" id="empty"{% if model.has_tiles or model.paused_sentence %} hidden{% endif %}>
     <p id="empty-sentence">{{ model.no_tiles_sentence or _('Base map tiles are being built - they appear here once ready') }}</p>
   </div>
 
@@ -113,7 +127,6 @@
       </div>
     </div>
   </section>
-
   <div class="sc-card" id="card" hidden></div>
 
   <div class="sc-scale" id="scale"></div>
@@ -140,6 +153,12 @@
       <button id="zin" aria-label="{% trans %}Zoom in{% endtrans %}">+</button>
     </div>
   </div>
+{% else %}
+  <div class="sc-card" id="card" hidden></div>
+  <div class="sc-empty sc-nomap" id="empty">
+    <p id="empty-sentence">{{ model.no_tiles_sentence }}</p>
+  </div>
+{% endif %}
 </main>
 
 <footer class="sc-status">

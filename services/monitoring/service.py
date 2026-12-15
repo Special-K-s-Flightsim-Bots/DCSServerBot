@@ -504,25 +504,23 @@ class MonitoringService(Service):
 
         The diagnosis runs only for a minute that earns a message, on its own connection, and can
         never hold the message back: a failed or timed-out diagnosis leaves the measured line in
-        place and appends nothing. A minute that is full but delayed nobody is logged at INFO once
-        per incident and never pushed.
+        place and appends nothing. A minute that is full but delayed nobody, or a queued burst whose
+        mean wait stays below the alert threshold, is logged at INFO once per episode and never
+        pushed.
         """
         available = int(pstats.get('pool_available', 0) or 0)
-        wait_ms = int(pstats.get('requests_wait_ms', 0) or 0)
+        queued = int(pstats.get('requests_queued', 0) or 0)
+        wait_total_ms = int(pstats.get('requests_wait_ms', 0) or 0)
         pool_timeout = bool(pstats.get('requests_errors'))
         state = self._pool_state(name)
         state.zeroed = state.zeroed + 1 if available == 0 else 0
-        level, _ = poolhealth.should_warn(state, available=available, wait_ms=wait_ms,
-                                          minutes_zeroed=state.zeroed, pool_timeout=pool_timeout)
+        level, _ = poolhealth.should_warn(state, available=available, wait_ms=wait_total_ms,
+                                          queued=queued, minutes_zeroed=state.zeroed,
+                                          pool_timeout=pool_timeout)
         if level is None:
             return None
         if level == poolhealth.LEVEL_NOTE:
-            self.log.info(
-                f"The pool {name} on node {self.node.name} had no free connection for "
-                f"{state.warn_minutes} consecutive minutes ({poolhealth.WARN_THRESHOLD_KEY}), "
-                f"but no request waited for one "
-                f"({int(pstats.get('requests_queued', 0) or 0)} requests waiting, longest wait "
-                f"{wait_ms} ms): no action needed")
+            await self._emit_pool_note(name, pool, pstats, state)
             return None
         verdict = None
         if level in (poolhealth.LEVEL_WARN, poolhealth.LEVEL_ALERT):
@@ -600,26 +598,53 @@ class MonitoringService(Service):
             node_count=node_count, pool_name=name, pool_max=pool_max,
             other_pools=other_pools)
 
-    def pool_observed(self, available: int, queued: int, reason: str,
+    def pool_observed(self, available: int, queued: int, wait_total_ms: int, reason: str,
                       pool_max: int | None = None) -> str:
         """This pool's own measurement, as the subject of the message: held, queued, then *reason*.
 
-        *reason* is the clause naming the rule that fired and its threshold, built by
-        :func:`poolhealth.level_reason`; empty when no rule fired for this minute, and then the
-        message claims no threshold at all.
+        *queued* counts the requests that had to wait during the minute; *wait_total_ms* is their
+        combined wait. With queued requests the line carries both numbers and the mean per request,
+        and never reports the idle connections at the sampling instant as evidence about the burst.
+        A minute with no queued request keeps the free-connection sentence. *reason* is the clause
+        naming the rule that fired and its threshold, built by :func:`poolhealth.level_reason`;
+        empty when no rule fired for this minute, and then the message claims no threshold at all.
         """
-        if available == 0:
-            if pool_max:
-                head = f"The pool was full ({pool_max} of {pool_max} connections in use)"
-            else:
-                head = "The pool was full (no connection was free)"
-        elif pool_max:
-            head = f"The pool had {available} of {pool_max} connections free"
+        if queued > 0:
+            total_s = wait_total_ms / 1000.0
+            mean_s = poolhealth.mean_wait_ms(wait_total_ms, queued) / 1000.0
+            hosts = f"The pool has {pool_max} connections" if pool_max else "The pool"
+            requests = 'request had' if queued == 1 else 'requests had'
+            measured = (f"{hosts} and {queued} {requests} to wait for a connection in the last "
+                        f"minute ({total_s:.1f} s in total, {mean_s:.2f} s each on average)")
         else:
-            head = f"The pool had {available} connections free"
-        requests = 'request' if queued == 1 else 'requests'
-        measured = f"{head} with {queued} {requests} waiting"
+            if available == 0:
+                if pool_max:
+                    head = f"The pool was full ({pool_max} of {pool_max} connections in use)"
+                else:
+                    head = "The pool was full (no connection was free)"
+            elif pool_max:
+                head = f"The pool had {available} of {pool_max} connections free"
+            else:
+                head = f"The pool had {available} connections free"
+            measured = f"{head}, no requests had to wait"
         return f"{measured}, {reason}" if reason else measured
+
+    async def _emit_pool_note(self, name: str, pool: Any, pstats: dict,
+                              state: poolhealth.PoolState) -> None:
+        """Log a minute that earns no pushed message: a queued burst or a full pool nobody waited on."""
+        available = int(pstats.get('pool_available', 0) or 0)
+        queued = int(pstats.get('requests_queued', 0) or 0)
+        wait_total_ms = int(pstats.get('requests_wait_ms', 0) or 0)
+        pool_max = getattr(pool, 'max_size', None)
+        if queued > 0 and wait_total_ms > 0:
+            observed = self.pool_observed(available, queued, wait_total_ms, "", pool_max)
+            self.log.info(f"{observed} \u2014 {name} on {self.node.name}: no action needed")
+            return
+        self.log.info(
+            f"The pool {name} on node {self.node.name} had no free connection for "
+            f"{state.warn_minutes} consecutive minutes ({poolhealth.WARN_THRESHOLD_KEY}), "
+            f"but no request waited for one "
+            f"({queued} requests waiting, 0 s in total): no action needed")
 
     def render_pool_message(self, name: str, pstats: dict, level: str,
                             state: poolhealth.PoolState,
@@ -630,45 +655,57 @@ class MonitoringService(Service):
 
         The pool's own numbers lead and the rule that fired follows them, named with the threshold
         the operator set — an alert from one sample, a warning from a dwell — so a message that
-        arrives after one minute is not a puzzle next to a configured three. The server-wide figure
-        in the verdict's facts follows as context. A minute in which no request waited is never
-        told to grow the pool: the size is offered for a growing load, not demanded as a repair.
-        Every path — warn, alert, recovery and a diagnosis that did not finish — ends with an
-        instruction: a message that stops at the numbers leaves the operator with nothing to do.
+        arrives after one minute is not a puzzle next to a configured three. The wait is carried as
+        the minute's total and the mean per queued request, never as a longest wait. The server-wide
+        figure in the verdict's facts follows as context. A minute in which no request waited is
+        never told to grow the pool: the size is offered for a growing load, not demanded as a
+        repair. Every path — warn, alert, recovery and a diagnosis that did not finish — ends with
+        an instruction: a message that stops at the numbers leaves the operator with nothing to do.
         """
         available = int(pstats.get('pool_available', 0) or 0)
         queued = int(pstats.get('requests_queued', 0) or 0)
-        wait_ms = int(pstats.get('requests_wait_ms', 0) or 0)
+        wait_total_ms = int(pstats.get('requests_wait_ms', 0) or 0)
+        mean_wait = poolhealth.mean_wait_ms(wait_total_ms, queued)
         pool_timeout = bool(pstats.get('requests_errors'))
         thresholds = {'warn_minutes': state.warn_minutes, 'alert_wait_ms': state.alert_wait_ms}
-        reason = poolhealth.level_reason(level, wait_ms=wait_ms, pool_timeout=pool_timeout,
-                                         **thresholds)
+        reason = poolhealth.level_reason(level, wait_ms=wait_total_ms, queued=queued,
+                                         pool_timeout=pool_timeout, **thresholds)
         duration = poolhealth.level_duration(level, state.warn_minutes)
         trigger = poolhealth.level_trigger(level, **thresholds)
-        observed = self.pool_observed(available, queued, reason, pool_max)
-        delayed = wait_ms > 0 or pool_timeout
+        observed = self.pool_observed(available, queued, wait_total_ms, reason, pool_max)
+        delayed = wait_total_ms > 0 or pool_timeout
         if level == poolhealth.LEVEL_RECOVERY:
-            happened = f"The pool has connections again: {available} free"
+            if queued > 0:
+                happened = "The pool has connections again"
+            else:
+                happened = f"The pool has connections again: {available} free"
             facts: tuple[str, ...] = ()
             action = 'nothing \u2014 this message closes the incident.'
             observed = None
         elif not delayed:
-            happened = "The pool ran at its maximum and no request had to wait for a connection"
+            if queued > 0:
+                happened = ("The pool ran at its maximum and no request was held up for a "
+                            "measurable time")
+            else:
+                happened = "The pool ran at its maximum and no request had to wait for a connection"
             facts = ()
-            action = poolhealth.no_wait_action(pool_max)
+            action = poolhealth.no_wait_action(pool_max, name)
         elif verdict is not None:
             happened, facts, action = verdict.happened, verdict.facts, verdict.action
         else:
             happened = 'The pool ran out of connections and the diagnosis did not finish'
             facts = ()
-            action = ('check that the Postgres service answers on this machine; nothing in '
-                      'nodes.yaml is wrong if it does.')
+            action = ('check that the Postgres service answers on this machine; the pool\'s own '
+                      'configuration is fine if it does.')
         body = poolhealth.Verdict(verdict.cause if verdict else level, happened, action, facts)
         message = body.render(pool=name, node=self.node.name, observed=observed)
         if template:
             return template.format(
                 node=self.node.name, pool=name, available=available, queued=queued,
-                wait_ms=wait_ms, duration=duration, trigger=trigger, reason=reason,
+                wait_ms=wait_total_ms, wait_total_ms=wait_total_ms,
+                mean_wait_ms=int(round(mean_wait)),
+                duration=duration, trigger=trigger, reason=reason,
+                observed=observed or "",
                 happened=happened,
                 action=action.replace(poolhealth.NODE_PLACEHOLDER, self.node.name),
                 verdict=message)

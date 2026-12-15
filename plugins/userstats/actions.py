@@ -1106,6 +1106,7 @@ PROFILE_MESSAGE = "Player profile."
 PLAYER_STATS_MESSAGE = "Player statistics."
 STANDING_MESSAGE = "Player standing."
 PROGRESS_MESSAGE = "Player progress."
+SORTIES_MESSAGE = "Player sorties."
 SELECTOR_REQUIRED = (f"A search needs one of {', '.join(PLAYER_SELECTORS)}: this table holds every "
                      "player the installation ever saw.")
 AT_REFUSAL = ("at must be a date the name applied on, as an ISO date (YYYY-MM-DD) or timestamp.")
@@ -1486,6 +1487,9 @@ PLAYER_PAGE_MAX = 200
 #: ``offset`` cannot make the database walk the whole ordered set before ``LIMIT`` applies.
 PLAYER_PAGE_OFFSET_MAX = 10_000
 
+#: The ceiling on the event rows fetched to decorate one served page of sorties.
+SORTIE_LOG_MAX = 5_000
+
 MODULES_MESSAGE = "Player module statistics."
 WEAPONS_MESSAGE = "Player weapon employment."
 SQUADRONS_MESSAGE = "Player squadrons."
@@ -1620,6 +1624,71 @@ SELECT ms.mission_id, ms.event, ms.init_id, ms.init_side, ms.init_type, ms.init_
    AND (%(type)s = '' OR ms.init_type = %(type)s)
  ORDER BY ms.time DESC
  LIMIT %(limit)s OFFSET %(offset)s
+"""
+
+#: One pilot's sortie boundary rows, in the order the reconstruction needs them (``ms.id``, not
+#: ``time``: two events can share a timestamp and the reconstruction is a state machine over the
+#: stream), scoped to the site's servers and the optional time window.
+_SORTIE_EVENTS_SQL = """
+SELECT ms.mission_id, ms.event, ms.init_type, ms.init_side, ms.place, ms.time,
+       m.mission_name, m.mission_theatre, m.server_name
+  FROM missionstats ms
+  JOIN missions m ON m.id = ms.mission_id
+ WHERE ms.init_id = %(ucid)s
+   AND ms.event = ANY(%(events)s::text[])
+   AND m.server_name = ANY(%(servers)s::text[])
+   AND (%(start_time)s::timestamp IS NULL OR ms.time >= %(start_time)s::timestamp)
+   AND (%(end_time)s::timestamp IS NULL OR ms.time <= %(end_time)s::timestamp)
+ ORDER BY ms.id
+"""
+
+#: One pilot's kills, with the AAR/site kill predicate, for the kill attribution.
+_SORTIE_KILLS_SQL = """
+SELECT ms.mission_id, ms.time, ms.init_type, ms.target_id, ms.target_side, ms.target_type,
+       ms.target_cat, ms.weapon
+  FROM missionstats ms
+  JOIN missions m ON m.id = ms.mission_id
+ WHERE ms.init_id = %(ucid)s
+   AND ms.init_id IS DISTINCT FROM ms.target_id
+   AND ms.event = 'S_EVENT_KILL'
+   AND ms.weapon != ms.init_type
+   AND ms.target_cat IS NOT NULL
+   AND ms.target_side != '0'
+   AND m.server_name = ANY(%(servers)s::text[])
+   AND (%(start_time)s::timestamp IS NULL OR ms.time >= %(start_time)s::timestamp)
+   AND (%(end_time)s::timestamp IS NULL OR ms.time <= %(end_time)s::timestamp)
+ ORDER BY ms.time
+"""
+
+#: One pilot's refuelling rows over the same scope and window.
+_SORTIE_REFUELINGS_SQL = """
+SELECT r.mission_id, r.init_type, r.tanker, r.fuel_taken, r.transfer_complete, r.transfer_time,
+       r.time
+  FROM refuelingstats r
+  JOIN missions m ON m.id = r.mission_id
+ WHERE r.init_id = %(ucid)s
+   AND m.server_name = ANY(%(servers)s::text[])
+   AND (%(start_time)s::timestamp IS NULL OR r.time >= %(start_time)s::timestamp)
+   AND (%(end_time)s::timestamp IS NULL OR r.time <= %(end_time)s::timestamp)
+ ORDER BY r.time
+"""
+
+#: One pilot's event rows (init or target) for the per-sortie log, bounded to the served page: the
+#: page's mission ids, the page's time window and an explicit row cap. Python assigns each row to
+#: the flight whose window contains it.
+_SORTIE_LOG_SQL = """
+SELECT ms.mission_id, ms.event, ms.init_id, ms.init_side, ms.init_type, ms.init_cat,
+       ms.target_id, ms.target_side, ms.target_type, ms.target_cat,
+       ms.weapon, ms.place, ms.comment, ms.time
+  FROM missionstats ms
+  JOIN missions m ON m.id = ms.mission_id
+ WHERE (ms.init_id = %(ucid)s OR ms.target_id = %(ucid)s)
+   AND m.server_name = ANY(%(servers)s::text[])
+   AND ms.mission_id = ANY(%(mission_ids)s::int[])
+   AND (%(start_time)s::timestamp IS NULL OR ms.time >= %(start_time)s::timestamp)
+   AND (%(end_time)s::timestamp IS NULL OR ms.time <= %(end_time)s::timestamp)
+ ORDER BY ms.time, ms.id
+ LIMIT %(limit)s
 """
 
 #: The legacy ``/refuelings`` read: one pilot's air-to-air transfers, grouped by airframe and tanker.
@@ -2098,6 +2167,174 @@ async def get_player_refuelings(ctx: Any, ucid: str, module: str = "",
                         "avg_time": _figure(row.get("avg_time")) or 0,
                         "completed_transfers": _figure(row.get("completed")) or 0}
                        for row in rows],
+    })
+
+
+@action(kind="read")
+async def get_player_sorties(ctx: Any, ucid: str, server_name: str = "", start_time: str = "",
+                             end_time: str = "", limit: int = PLAYER_PAGE_LIMIT,
+                             offset: int = 0) -> ActionResult:
+    """One player's completed sorties, newest first — the ``/players/{ucid}/sorties`` read.
+
+    Sorties are reconstructed from the event stream with
+    ``plugins.missionstats.aar.reconstruct_sorties`` — the same function the AAR PDF and the site's
+    progress read use — and every reconstructed flight is returned, including ``Incomplete`` ones,
+    so this read and ``/progress`` count the same sorties for one pilot. Ramp-sitters that never
+    got airborne are not sorties. ``outcome`` is ``Sortie.outcome`` verbatim.
+
+    ``start_time`` and ``end_time`` are ISO dates or timestamps and are optional — empty means
+    unbounded. ``server_name`` narrows the scope to one server; empty means every server the mission
+    history names. ``limit`` is clamped to :data:`PLAYER_PAGE_MAX` and ``offset`` to
+    :data:`PLAYER_PAGE_OFFSET_MAX`; the answer states both, and paging runs in Python after the
+    reconstruction, newest ``takeoff_time`` first.
+
+    Each sortie carries ``mission_id``, ``mission_name``, ``theatre``, ``server``, ``plane``,
+    ``side``, ``takeoff_time``, ``end_time``, ``duration``, ``departure``, ``arrival``,
+    ``airstart``, ``outcome``, ``lost``, ``recovered``, ``kill_count``, ``kills``, ``refuelings``
+    and ``events``. Kills use the AAR/site kill predicate; ``kill_count`` is ``len(kills)`` for
+    every sortie, ``Incomplete`` flights included. Refuelings are the ``/refuelings`` vocabulary
+    rows inside the flight window; events are the ``/players/{ucid}/events`` rows (init or target)
+    inside the flight window, fetched only for the served page's missions and window.
+
+    Returns ``{ucid, sorties, limit, offset, server_name, start_time, end_time, filtered_total}``
+    where ``filtered_total`` is the number of reconstructed sorties before paging (no all-time
+    ``total`` is computed). A database without the ``missionstats`` table answers
+    :data:`EVENTS_UNAVAILABLE`; a database without ``refuelingstats`` still answers with empty
+    refuelings. An unreadable date is :data:`STAMP_REFUSAL`; an unknown UCID is the surface's
+    not-found answer (``code: not_found``).
+    """
+    from plugins.missionstats import aar
+
+    wanted = _text(ucid).strip()
+    try:
+        since = _at_stamp(start_time)
+    except ValueError:
+        return ActionResult(success=False, message=STAMP_REFUSAL.format(name="start_time"))
+    try:
+        until = _at_stamp(end_time)
+    except ValueError:
+        return ActionResult(success=False, message=STAMP_REFUSAL.format(name="end_time"))
+    size, start = _page(limit, offset)
+    site, pool, refusal = await _site_scope(ctx, server_name)
+    if refusal is not None:
+        return refusal
+    servers = sorted(site.servers)
+    params = {"ucid": wanted, "servers": servers, "start_time": since, "end_time": until,
+              "events": list(aar.SORTIE_EVENTS)}
+    try:
+        async with pool.connection() as conn:
+            refusal = await _player_refusal(conn, wanted)
+            if refusal is not None:
+                return refusal
+            rows = await _fetch_all(conn, _SORTIE_EVENTS_SQL, params)
+            kills = await _fetch_all(conn, _SORTIE_KILLS_SQL, params)
+            try:
+                refuelings = await _fetch_all(conn, _SORTIE_REFUELINGS_SQL, params)
+            except UndefinedTable:
+                refuelings = []
+            sorties, _aborted = aar.reconstruct_sorties(rows)
+            sorties.sort(key=lambda s: (s.start or datetime.min, s.mission_id), reverse=True)
+            page_sorties = sorties[start:start + size]
+            log_rows = []
+            if page_sorties:
+                page_starts = [s.start for s in page_sorties if s.start is not None]
+                page_ends = [s.end for s in page_sorties]
+                page_start = min(page_starts) if page_starts else since
+                page_end = (max(page_ends) if all(end is not None for end in page_ends)
+                            else until)
+                log_rows = await _fetch_all(conn, _SORTIE_LOG_SQL, {
+                    "ucid": wanted, "servers": servers,
+                    "mission_ids": sorted({s.mission_id for s in page_sorties}),
+                    "start_time": page_start, "end_time": page_end,
+                    "limit": SORTIE_LOG_MAX})
+    except UndefinedTable:
+        return ActionResult(success=False, message=EVENTS_UNAVAILABLE)
+    except Exception:
+        log.exception("get_player_sorties failed")
+        return ActionResult(success=False, message=READ_FAILED)
+
+    def in_flight(sortie: Any, moment: Any) -> bool:
+        if not isinstance(moment, datetime) or sortie.start is None:
+            return False
+        if moment < sortie.start:
+            return False
+        return sortie.end is None or moment <= sortie.end
+
+    def event_row(row: dict) -> dict:
+        return {"mission_id": row.get("mission_id"),
+                "event": row.get("event") or "",
+                "init_id": row.get("init_id"),
+                "init_side": row.get("init_side"),
+                "init_type": row.get("init_type"),
+                "init_cat": row.get("init_cat"),
+                "target_id": row.get("target_id"),
+                "target_side": row.get("target_side"),
+                "target_type": row.get("target_type"),
+                "target_cat": row.get("target_cat"),
+                "weapon": row.get("weapon") or "",
+                "place": row.get("place") or "",
+                "comment": row.get("comment") or "",
+                "time": _stamp(row.get("time"))}
+
+    def refueling_row(row: dict) -> dict:
+        complete = row.get("transfer_complete")
+        return {"init_type": row.get("init_type") or "",
+                "tanker": row.get("tanker") or "",
+                "fuel_taken": _figure(row.get("fuel_taken")),
+                "transfer_complete": True if complete is None else bool(complete),
+                "transfer_time": _figure(row.get("transfer_time")),
+                "time": _stamp(row.get("time"))}
+
+    entries = []
+    for sortie in page_sorties:
+        own_kills = [row for row in kills
+                     if row.get("mission_id") == sortie.mission_id
+                     and in_flight(sortie, row.get("time"))]
+        flight_refuelings = [row for row in refuelings
+                             if row.get("mission_id") == sortie.mission_id
+                             and in_flight(sortie, row.get("time"))]
+        flight_events = [row for row in log_rows
+                         if row.get("mission_id") == sortie.mission_id
+                         and in_flight(sortie, row.get("time"))]
+        entries.append({
+            "mission_id": sortie.mission_id,
+            "mission_name": sortie.mission_name,
+            "theatre": sortie.theatre,
+            "server": sortie.server,
+            "plane": sortie.plane,
+            "side": sortie.side,
+            "takeoff_time": _stamp(sortie.start),
+            "end_time": _stamp(sortie.end),
+            "duration": sortie.duration,
+            "departure": sortie.departure,
+            "arrival": sortie.arrival,
+            "airstart": sortie.airstart,
+            "outcome": sortie.outcome,
+            "lost": sortie.lost,
+            "recovered": sortie.recovered,
+            "kill_count": len(own_kills),
+            "kills": [{"mission_id": row.get("mission_id"),
+                       "time": _stamp(row.get("time")),
+                       "init_type": row.get("init_type"),
+                       "target_id": row.get("target_id"),
+                       "target_side": row.get("target_side"),
+                       "target_type": row.get("target_type"),
+                       "target_cat": row.get("target_cat"),
+                       "weapon": row.get("weapon") or ""} for row in own_kills],
+            "refuelings": [refueling_row(row) for row in flight_refuelings],
+            "events": [event_row(row) for row in flight_events],
+        })
+
+    resolved = next(iter(site.servers), "") if _text(server_name).strip() else ""
+    return ActionResult(success=True, message=SORTIES_MESSAGE, data={
+        "ucid": wanted,
+        "sorties": entries,
+        "limit": size,
+        "offset": start,
+        "server_name": resolved,
+        "start_time": _text(start_time).strip(),
+        "end_time": _text(end_time).strip(),
+        "filtered_total": len(sorties),
     })
 
 

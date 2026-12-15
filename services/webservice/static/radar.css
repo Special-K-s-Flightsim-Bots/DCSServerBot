@@ -55,6 +55,13 @@ body.pub {
   overflow: hidden;
 }
 
+/* The map owns the viewport: the site footer sits directly under the status strip. */
+body.pub .foot { margin-top: 0; }
+
+/* Fullscreen: the site shell leaves the page so the radar bar, scope and status strip fill it. */
+body.pub.fs-active .top,
+body.pub.fs-active .foot { display: none; }
+
 /* ================================================================ scope bar */
 .sc-bar {
   flex: 0 0 auto; height: 54px;
@@ -113,6 +120,20 @@ body.pub {
 .sc-clock .k { font-size: 9.5px; letter-spacing: .13em; text-transform: uppercase;
   color: var(--text-3); line-height: 1.2; }
 .sc-clock .k b { display: block; color: var(--text-3); font-weight: 500; }
+
+.sc-fs-btn {
+  flex: 0 0 auto; width: 32px; height: 32px; padding: 0;
+  display: grid; place-items: center; cursor: pointer;
+  color: var(--text-2); background: var(--scope-glass);
+  border: 1px solid var(--line-2); border-radius: var(--radius-s);
+}
+.sc-fs-btn:hover { color: var(--text); border-color: var(--line-hover); }
+.sc-fs-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sc-fs-btn[hidden] { display: none; }
+.sc-fs-btn svg { width: 15px; height: 15px; }
+.sc-fs-btn .ico-exit { display: none; }
+body.pub.fs-active .sc-fs-btn .ico-enter { display: none; }
+body.pub.fs-active .sc-fs-btn .ico-exit { display: block; }
 
 /* ================================================================ the scope */
 .sc-scope {
@@ -332,6 +353,14 @@ body.pub {
 .sc-ov .trk.act .lb1 { stroke-width: 3.2px; }
 .sc-ov .trk.act .vv { opacity: 1; stroke-width: 1.5; }
 
+/* the measurement line: a dashed ink the eye can follow on the dark scope */
+.sc-ov .lnkline { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 6 4; }
+.sc-ov .lnkend { fill: none; stroke: var(--text); stroke-width: 1.4; }
+.sc-ov .lnklab { fill: var(--text); font: 10.5px var(--font-mono); letter-spacing: .02em;
+  paint-order: stroke; stroke: var(--scope-halo); stroke-width: 2.8px; stroke-linejoin: round; }
+.sc-ov .lnkrubber { fill: none; stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 5 4;
+  opacity: .8; }
+
 .sc-ov .pl { font: 10px system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
   fill: var(--text-3); opacity: .8; paint-order: stroke; stroke: var(--scope-halo);
   stroke-width: 2.6px; stroke-linejoin: round; }
@@ -362,6 +391,13 @@ body.pub {
   color: var(--text-3); font-size: 13px; letter-spacing: .04em; pointer-events: none; }
 .sc-empty[hidden] { display: none; }
 .sc-empty p { margin: 0; max-width: 320px; text-align: center; line-height: 1.5; }
+.sc-empty.sc-band { z-index: 15; }
+.sc-empty.sc-band p {
+  color: var(--text); background: var(--scope-glass-2); border: 1px solid var(--line-2, #3a4658);
+  border-radius: var(--radius-s); padding: 10px 16px; max-width: 360px; opacity: 1;
+  font-size: 13px; letter-spacing: .04em; line-height: 1.5;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .05);
+}
 
 /* ================================================================ responsive */
 @media (max-width: 1100px) {

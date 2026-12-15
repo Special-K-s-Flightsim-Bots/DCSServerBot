@@ -69,7 +69,7 @@ EDIT_KEYS = ("nodes.yaml", "max_connections")
 #: fired and its value ("thresholds.Pool.warn_minutes" is 30 characters on its own), and the budget
 #: it prints carries the sum of every pool the node runs, which the budget was raised for; the
 #: Discord limit it guards is 2000.
-MESSAGE_LIMIT = 800
+MESSAGE_LIMIT = 900
 
 
 # --- doubles -------------------------------------------------------------------------------
@@ -677,8 +677,9 @@ def test_a_forty_millisecond_wait_warns_and_leads_with_the_pools_own_numbers(cap
 
     first = message.splitlines()[0]
     assert first.startswith(
-        "The pool was full (10 of 10 connections in use) with 2 requests waiting, "
-        "for 3 consecutive minutes (thresholds.Pool.warn_minutes), longest wait 40 ms"), first
+        "The pool has 10 connections and 2 requests had to wait for a connection in the last "
+        "minute (0.0 s in total, 0.02 s each on average), for 3 consecutive minutes "
+        "(thresholds.Pool.warn_minutes), mean wait 20 ms per queued request"), first
     subject = first.split(" \u2014 ")[0]
     assert "31 of 200" not in subject, "the server's session count is never the subject"
     assert "but the pool is sized" not in message
@@ -693,15 +694,15 @@ def test_a_wait_over_the_alert_threshold_still_alerts(caplog):
     bot = _Bot()
     service = _service(bot=bot)
 
-    _drive(service, 1, dict(OWNER_PSTATS, requests_wait_ms=6000))
+    _drive(service, 1, dict(OWNER_PSTATS, requests_wait_ms=12000))
 
     alerts = _level_records(caplog, logging.ERROR)
     assert len(alerts) == 1
     assert len(bot.alerts) == 1
     assert bot.alerts[0][1].startswith(
-        "The pool was full (10 of 10 connections in use) with 2 requests waiting, "
-        "longest wait 6000 ms in the last minute, above "
-        "thresholds.Pool.alert_wait_ms (5000)"), bot.alerts[0][1]
+        "The pool has 10 connections and 2 requests had to wait for a connection in the last "
+        "minute (12.0 s in total, 6.00 s each on average), mean wait 6000 ms per queued request "
+        "in the last minute, above thresholds.Pool.alert_wait_ms (5000)"), bot.alerts[0][1]
 
 
 def test_a_full_pool_that_delays_nobody_is_noted_once_per_incident(caplog):
@@ -1043,7 +1044,7 @@ def test_an_undersized_pool_beyond_its_share_is_given_the_budget_not_a_doubling(
 
 #: The owner's single sample: above the alert threshold, far below the warn dwell.
 OWNER_WAIT_MS = 12956
-OWNER_ALERT_PSTATS = {"pool_available": 0, "requests_queued": 19,
+OWNER_ALERT_PSTATS = {"pool_available": 0, "requests_queued": 2,
                       "requests_wait_ms": OWNER_WAIT_MS}
 OWNER_ALERT_WARN_MINUTES = 3
 
@@ -1073,8 +1074,8 @@ def test_the_alert_names_alert_wait_ms_and_its_value_and_claims_no_dwell():
 
     assert "thresholds.Pool.alert_wait_ms (5000)" in first, \
         f"the rule that fired is not named with its value: {first!r}"
-    assert f"longest wait {OWNER_WAIT_MS} ms in the last minute" in first, \
-        "the sample the rule fired on is named, as one minute's measurement"
+    assert f"mean wait {OWNER_WAIT_MS // 2} ms per queued request in the last minute" in first, \
+        "the sample the rule fired on is named as a per-request mean over one minute"
     assert "over 1 min" not in lowered, "one minute is not a duration that had to be met"
     assert "over 3 min" not in lowered and "3 consecutive minutes" not in lowered, \
         "no dwell is claimed for a level that never needed one"
@@ -1139,7 +1140,7 @@ def test_a_pool_timeout_alert_says_the_request_gave_up_and_names_no_wait(caplog)
 
 
 def test_the_no_wait_message_borrows_no_trigger_wording():
-    message = _render(LEVEL_WARN, {"pool_available": 0, "requests_queued": 2,
+    message = _render(LEVEL_WARN, {"pool_available": 0, "requests_queued": 0,
                                    "requests_wait_ms": 0},
                       VERDICTS[poolhealth.CAUSE_UNDERSIZED])
 
@@ -1173,9 +1174,10 @@ def test_the_shipped_sample_template_names_the_trigger_for_the_owners_case():
     assert "{" not in message, "the shipped template renders without a KeyError"
     first = message.splitlines()[0]
     assert first.startswith(
-        "AsyncPool on NODE1 is out of database connections: 0 free, 19 requests waiting, "
-        f"longest wait {OWNER_WAIT_MS} ms in the last minute, above "
-        "thresholds.Pool.alert_wait_ms (5000)"), first
+        "AsyncPool on NODE1 is out of database connections: The pool has 10 connections and "
+        "2 requests had to wait for a connection in the last minute (13.0 s in total, "
+        "6.48 s each on average), mean wait 6478 ms per queued request in the last minute, "
+        "above thresholds.Pool.alert_wait_ms (5000)"), first
     assert "3 consecutive minutes" not in first, "the warn dwell is not borrowed by an alert"
 
 
@@ -1373,5 +1375,162 @@ def test_the_webservice_pool_is_counted_only_while_it_runs_in_this_process(monke
 
     monkeypatch.setattr(db_pool, "pool", lambda: SimpleNamespace(max_size=5))
     assert service.node_pools().web == 5
+
+
+# --- 19: requests_wait_ms is a minute SUM, not a longest wait ------------------------------
+#
+# psycopg_pool adds every queued request's wait into requests_wait_ms over the minute and counts
+# the requests that waited in requests_queued. The message carries both and derives the mean;
+# the alert compares that mean with alert_wait_ms. The owner's WebServicePool (max 8) waited
+# 29666 ms across 70 requests: 29.7 s in total, 0.42 s each on average, far below the 5000 ms
+# per-request threshold.
+
+#: The owner's exact burst: 70 requests queued for 29.666 s in total, 8 free at the sampling instant.
+OWNER_BURST_PSTATS = {"pool_available": 8, "requests_queued": 70, "requests_wait_ms": 29666}
+
+
+def test_wait_total_is_reported_as_a_total_and_a_mean_never_as_a_longest_wait():
+    service = _service()
+    verdict = interpret_activity([_session(pid, "idle") for pid in range(1, 24)],
+                                 now=NOW, max_connections=200,
+                                 pool_name="WebServicePool", pool_max=8)
+
+    message = service.render_pool_message("WebServicePool", dict(OWNER_BURST_PSTATS),
+                                          LEVEL_ALERT, PoolState(warn_minutes=3),
+                                          verdict, pool_max=8)
+
+    assert "29.7 s in total, 0.42 s each on average" in message, message
+    assert "70 requests had to wait for a connection in the last minute" in message, message
+    assert "longest wait" not in message.lower(), message
+
+
+def test_the_shipped_template_also_reports_the_sum_and_the_mean_not_a_longest_wait():
+    message = _render(LEVEL_ALERT, OWNER_BURST_PSTATS, _owner_diagnosis(),
+                      _shipped_template(), pool_max=8)
+
+    assert "29.7 s in total, 0.42 s each on average" in message, message
+    assert "longest wait" not in message.lower(), message
+
+
+def test_the_alert_compares_the_mean_wait_per_queued_request():
+    state = PoolState(warn_minutes=3, alert_wait_ms=5000)
+    level, _ = should_warn(state, available=8, wait_ms=29666, queued=70, minutes_zeroed=0)
+    assert level != LEVEL_ALERT, "70 requests waiting 0.42 s each is not a 5 s per-request alert"
+    assert level == LEVEL_NOTE, "the burst is still reported, at note level"
+
+    other = PoolState(warn_minutes=3, alert_wait_ms=5000)
+    assert should_warn(other, available=8, wait_ms=12000, queued=2,
+                       minutes_zeroed=0) == (LEVEL_ALERT, False), \
+        "2 requests waiting 6 s each is above the per-request threshold"
+
+    timeout = PoolState(warn_minutes=3, alert_wait_ms=5000)
+    assert should_warn(timeout, available=8, wait_ms=0, queued=0,
+                       minutes_zeroed=0, pool_timeout=True) == (LEVEL_ALERT, False)
+
+
+def test_a_burst_below_the_mean_threshold_is_noted_once_and_never_alerted(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    bot = _Bot()
+    service = _service(bot=bot)
+    service.node = SimpleNamespace(name="Legion")
+    diagnosis = _owner_diagnosis()
+
+    async def assess(name, pool):
+        return diagnosis
+
+    service.assess_pool = assess
+
+    async def run():
+        pool = SimpleNamespace(name="WebServicePool", conninfo="postgresql://x/y", max_size=8)
+        return [await service.pool_health("WebServicePool", pool, dict(OWNER_BURST_PSTATS))
+                for _ in range(2)]
+
+    lines = asyncio.run(run())
+
+    assert lines == [None, None], "a burst under the mean threshold is logged, never pushed"
+    assert bot.alerts == [] and bot.audits == []
+    assert _level_records(caplog, logging.ERROR) == []
+    notes = _level_records(caplog, logging.INFO)
+    assert len(notes) == 1, "one note per burst, not one per minute"
+    note = notes[0].getMessage()
+    assert "29.7 s in total, 0.42 s each on average" in note, note
+    assert "longest wait" not in note.lower(), note
+
+
+def test_a_minute_with_queued_requests_never_claims_connections_are_free():
+    service = _service()
+    text = service.pool_observed(8, 70, 29666, "", 8)
+
+    assert "connections free" not in text, text
+    assert "had 8 of 8 connections free" not in text, text
+    assert "The pool has 8 connections and 70 requests had to wait" in text, text
+    assert "29.7 s in total, 0.42 s each on average" in text, text
+
+
+def test_a_minute_with_no_queued_requests_keeps_the_free_connection_sentence():
+    service = _service()
+    text = service.pool_observed(5, 0, 0, "", 8)
+
+    assert "5 of 8 connections free" in text, text
+
+
+def test_webservice_pool_advice_names_its_own_config_file_and_key():
+    verdict = interpret_activity(_few_sessions(), now=NOW, max_connections=200,
+                                 pool_name="WebServicePool", pool_max=8)
+
+    assert verdict.cause == poolhealth.CAUSE_UNDERSIZED
+    assert "services/webservice.yaml" in verdict.action, verdict.action
+    assert "db_pool_max: 8 -> 16" in verdict.action, verdict.action
+    assert "nodes.yaml" not in verdict.action, verdict.action
+
+
+def test_async_pool_advice_keeps_nodes_yaml():
+    verdict = interpret_activity(_few_sessions(), now=NOW, max_connections=200,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert verdict.cause == poolhealth.CAUSE_UNDERSIZED
+    assert "nodes.yaml" in verdict.action, verdict.action
+    assert "database.pool_max: 20 -> 40" in verdict.action, verdict.action
+
+
+def test_cluster_pool_advice_names_main_yaml():
+    verdict = interpret_activity(_few_sessions(), now=NOW, max_connections=200,
+                                 pool_name="ClusterPool", pool_max=10)
+
+    assert verdict.cause == poolhealth.CAUSE_UNDERSIZED
+    assert "main.yaml" in verdict.action, verdict.action
+    assert "database.pool_max: 10 -> 20" in verdict.action, verdict.action
+    assert "nodes.yaml" not in verdict.action, verdict.action
+
+
+def test_an_unknown_pool_advice_falls_back_to_generic_phrasing():
+    verdict = interpret_activity(_few_sessions(), now=NOW, max_connections=200,
+                                 pool_name="MysteryPool", pool_max=10)
+
+    assert verdict.cause == poolhealth.CAUSE_UNDERSIZED
+    assert "raise the pool that owns" in verdict.action, verdict.action
+    assert "nodes.yaml" not in verdict.action, verdict.action
+
+
+def test_the_webservice_owner_case_renders_both_numbers_and_its_own_file():
+    service = _service()
+    service.node = SimpleNamespace(name="Legion")
+    verdict = interpret_activity([_session(pid, "idle") for pid in range(1, 24)],
+                                 now=NOW, max_connections=200,
+                                 pool_name="WebServicePool", pool_max=8)
+
+    message = service.render_pool_message("WebServicePool", dict(OWNER_BURST_PSTATS),
+                                          LEVEL_ALERT, PoolState(warn_minutes=3),
+                                          verdict, pool_max=8)
+
+    first, second = message.splitlines()
+    assert "The pool has 8 connections and 70 requests had to wait" in first, first
+    assert "29.7 s in total, 0.42 s each on average" in first, first
+    assert "the database itself has 23 of 200 connections in use" in first, first
+    assert "connections free" not in message, message
+    assert "longest wait" not in message.lower(), message
+    assert "WebServicePool on Legion" in first, first
+    assert "services/webservice.yaml" in second and "db_pool_max: 8 -> 16" in second, second
+    assert "nodes.yaml" not in second, second
 
 

@@ -200,7 +200,7 @@ The following commands are available through the API. For detailed parameter def
 
 ## RestAPI v1
 
-`/api/v1` serves 69 routes — 66 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry. The parameters, the response envelope, the credential floors and the schema of every answer are documented in [API.md](API.md#machine-api-v1).
+`/api/v1` serves 70 routes — 67 declared endpoint rows and 3 hand-written routes for the answers a row cannot carry. The parameters, the response envelope, the credential floors and the schema of every answer are documented in [API.md](API.md#machine-api-v1).
 
 | Group | Method | Path | Parameters | Description |
 |-------|--------|------|------------|-------------|
@@ -248,6 +248,7 @@ The following commands are available through the API. For detailed parameter def
 | Statistics | GET | /api/v1/players/{ucid}/progress | ucid: string, [period: string] | One player's flights over time, with the return rate and K/D — over the fleet, not one server. |
 | Statistics | GET | /api/v1/players/{ucid}/refuelings | ucid: string, [module: string], [tanker: string] | One player's air-to-air refuellings per airframe and tanker. |
 | Statistics | GET | /api/v1/players/{ucid}/server | ucid: string | The server one player is flying on right now. |
+| Statistics | GET | /api/v1/players/{ucid}/sorties | ucid: string, [server_name: string], [start_time: string], [end_time: string], [limit: int], [offset: int] | One player's completed sorties, newest first, reconstructed from the event stream. |
 | Statistics | GET | /api/v1/players/{ucid}/squadrons | ucid: string | The squadrons one player is on. |
 | Statistics | GET | /api/v1/players/{ucid}/standing | ucid: string, [period: string] | Where one player stands in the fleet's K/D cohort, with the band cuts — over the fleet, not one server. |
 | Statistics | GET | /api/v1/players/{ucid}/stats | ucid: string, [period: string], [server_name: string] | One player's statistics over a period, over the fleet or one server. |

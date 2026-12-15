@@ -19,6 +19,9 @@
   var ovEl = document.getElementById('overlay');
   var cardEl = document.getElementById('card');
   var emptyEl = document.getElementById('empty');
+  var pausedEl = document.getElementById('paused-band');
+  var hasMap = !!(mapEl && ovEl);
+  var mapLost = false;
 
   var CO = { blue: '#58a6ff', red: '#f85149', neutral: '#8b98a8', violet: '#b083f0' };
   // the colour IS the side: naming it FRIENDLY/HOSTILE claims a coalition the reader may not be in
@@ -318,7 +321,8 @@
    * there yet; a tile that 404s mid-bake (the map is cut level by level) reveals it as well, so a
    * half-built map never looks like a broken one. */
   function showPendingBase() {
-    if (!emptyEl) return;
+    if (!emptyEl || !hasMap) return;
+    if (pausedEl && !pausedEl.hidden) return;
     var line = emptyEl.querySelector('p');
     if (line && line.textContent.trim()) emptyEl.hidden = false;
   }
@@ -356,7 +360,7 @@
   }
 
   function paintBase() {
-    if (!mctx || !imgW || !BOOT.has_tiles) return;
+    if (!mctx || !imgW || !BOOT.has_tiles || !hasMap) return;
     var level = tileLevel();
     var baseTile = tilePx * Math.pow(2, maxLevel - level);   // one tile of `level` in base pixels
     var size = worldW / Math.pow(2, level);                  // metres one tile of `level` covers
@@ -508,7 +512,7 @@
   }
 
   function render() {
-    if (!imgW) return;
+    if (!hasMap || !imgW) return;
     paintBase();
     ovEl.innerHTML = graticule() + places() + airfields() + bullseyes() + tracks() +
                      linkLayer() + rubber();
@@ -642,6 +646,7 @@
   var REASON_TEXT = {
     'radar off': 'radar service off in radar.yaml',
     'tacview off': 'tacview export off in the mission',
+    'paused': 'The server is paused',
     'offline': 'server not running',
     'idle': 'telemetry read on another node',
     'closed': 'reader stopped',
@@ -688,6 +693,10 @@
       st.querySelector('.word').textContent = 'CONNECTED';
       st.querySelector('.sub').textContent = state.hz
         ? 'tacview live \u00b7 ' + state.hz.toFixed(1) + ' Hz' : 'tacview live';
+    } else if (state.stream === 'paused') {
+      dot.className = 'dot pause';
+      st.querySelector('.word').textContent = 'PAUSED';
+      st.querySelector('.sub').textContent = REASON_TEXT['paused'];
     } else {
       /* The reason is the point: "tacview off" beside a server whose Tacview is on is an answer
        * nobody can act on, so each stop says which switch or which end is the quiet one. */
@@ -700,6 +709,42 @@
   }
 
   /* ------------------------------------------------------------------ frames */
+
+  /* A map page whose mission ended (or whose server stopped) moves to the message state the
+   * server would have rendered on a fresh load: the map and its furniture leave the DOM, the
+   * empty notice carries the state's own sentence, and the clock reads an em dash. */
+  function leaveMap(frame) {
+    mapLost = true;
+    hasMap = false;
+    TRACKS = [];
+    WEAPONS = [];
+    state.hover = null;
+    state.pinned = null;
+    link = null;
+    linkDrag = null;
+    tileImgs = {};
+    if (pendingPaint) {
+      window.cancelAnimationFrame(pendingPaint);
+      pendingPaint = 0;
+    }
+    var doomed = scopeEl.querySelectorAll('#map, #overlay, #paused-band, #card, .sc-panel, ' +
+                                           '.sc-scale, .sc-north, .sc-boxzoom');
+    doomed.forEach(function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
+    mapEl = null;
+    mctx = null;
+    ovEl = null;
+    cardEl = null;
+    pausedEl = null;
+    missionSec = null;
+    if (clockEl) clockEl.textContent = ABSENT;
+    if (emptyEl) {
+      emptyEl.className = 'sc-empty sc-nomap';
+      emptyEl.hidden = false;
+      var line = emptyEl.querySelector('p');
+      if (line) line.textContent = frame.st === 'offline' ? BOOT.not_running : BOOT.no_mission;
+    }
+    updateReadouts();
+  }
 
   function applyFrame(frame) {
     if (!frame) return;
@@ -731,6 +776,14 @@
     });
     state.live = (frame.st === 'live');
     state.stream = String(frame.st || '');
+    if (pausedEl) pausedEl.hidden = (frame.st !== 'paused');
+    // a map page whose mission ended or whose server stopped leaves the map for the message
+    // state; the DOM is flipped once because the page's boot model cannot be re-fetched in place
+    if (BOOT.map_visible !== false && !mapLost && frame.mission === false &&
+        frame.st !== 'live' && frame.st !== 'paused') {
+      leaveMap(frame);
+      return;
+    }
     // a mission on another theatre is another map, its own tiles and its own manifest: the boot
     // payload cannot be re-fitted around it, so the page reloads rather than drawing old tiles
     // under new tracks
@@ -739,8 +792,22 @@
       location.reload();
       return;
     }
+    // a page booted without a map (no mission or not running) loads itself once the first live
+    // mission frame arrives, so a mission starting while the page is open appears by itself; a
+    // page that lost its map to the message state reloads the same way when a live mission returns
+    if ((BOOT.map_visible === false || mapLost) && frame.st === 'live' && frame.mission !== false) {
+      if (!window.__scopeReloading) {
+        window.__scopeReloading = true;
+        location.reload();
+      }
+      return;
+    }
     var at = clockSeconds(frame.clock);
-    if (at !== null) missionSec = at;
+    if (at !== null) {
+      if (missionSec === null || at >= missionSec || wipe) missionSec = at;
+    } else {
+      missionSec = null;
+    }
     render();
   }
 
@@ -820,7 +887,7 @@
     var r = scopeEl.getBoundingClientRect();
     var x0 = Math.min(b.x0, b.x1) - r.left, x1 = Math.max(b.x0, b.x1) - r.left;
     var y0 = Math.min(b.y0, b.y1) - r.top, y1 = Math.max(b.y0, b.y1) - r.top;
-    if (x1 - x0 < 10 || y1 - y0 < 10) return;          // a stray shift-click is not a box
+    if (x1 - x0 < 10 || y1 - y0 < 10) return false;    // a stray shift-click is not a box
     var a = unproject(x0, y0), c = unproject(x1, y1);
     var p1 = project(a.x, a.z), p2 = project(c.x, c.z);
     var w = Math.max(Math.abs(p2.x - p1.x), 1), h = Math.max(Math.abs(p2.y - p1.y), 1);
@@ -831,6 +898,7 @@
     state.placed = true;
     clampCam();
     render();
+    return true;
   }
 
   scopeEl.addEventListener('mousedown', function (e) {
@@ -886,7 +954,13 @@
     hoverAt(e.clientX, e.clientY);
   });
   window.addEventListener('mouseup', function (e) {
-    if (boxZoom) { var box = boxZoom; boxZoom = null; zoomToBox(box); return; }
+    if (boxZoom) {
+      var box = boxZoom;
+      boxZoom = null;
+      // the release of a real box zoom dispatches a click; that click is not a map click
+      if (zoomToBox(box)) suppressClick = true;
+      return;
+    }
     if (linkDrag) {
       var held = linkDrag;
       linkDrag = null;
@@ -905,7 +979,12 @@
       }
       return;
     }
-    if (drag) { drag = null; scopeEl.classList.remove('drag'); }
+    if (drag) {
+      // a pan release still dispatches a click; it is not a click on open map
+      if (drag.moved) suppressClick = true;
+      drag = null;
+      scopeEl.classList.remove('drag');
+    }
   });
 
   /* HOVER BY POSITION, NOT BY EVENT: showing a card re-renders the overlay, which replaces the very
@@ -923,9 +1002,9 @@
     render();
   }
 
-  ovEl.addEventListener('click', function (e) {
-    // the click a link drag's release produces is not a pin
-    if (suppressClick) { suppressClick = false; return; }
+  if (ovEl) ovEl.addEventListener('click', function (e) {
+    // the click a drag release produces is not a pin, and the scope must not read it as a map click
+    if (suppressClick) { suppressClick = false; e.stopPropagation(); return; }
     var hit = e.target.closest ? e.target.closest('.hit') : null;
     if (!hit) return;
     var id = hit.getAttribute('data-id');
@@ -973,9 +1052,12 @@
     e.preventDefault(); clampCam(); render();
   });
 
-  document.getElementById('zin').addEventListener('click', function () { setScale(cam.s * 1.3); });
-  document.getElementById('zout').addEventListener('click', function () { setScale(cam.s / 1.3); });
-  document.getElementById('zfit').addEventListener('click', function () {
+  var zinEl = document.getElementById('zin');
+  var zoutEl = document.getElementById('zout');
+  var zfitEl = document.getElementById('zfit');
+  if (zinEl) zinEl.addEventListener('click', function () { setScale(cam.s * 1.3); });
+  if (zoutEl) zoutEl.addEventListener('click', function () { setScale(cam.s / 1.3); });
+  if (zfitEl) zfitEl.addEventListener('click', function () {
     var c = fitCentre();
     centreOn(c.x, c.z, minScale());
   });
@@ -1056,6 +1138,54 @@
     location.href = url.toString();
   });
 
+  /* ------------------------------------------------------------------ fullscreen */
+
+  /* The button toggles browser fullscreen on the page root. The body class is applied in the
+   * fullscreenchange handler, not on click, so Esc and browser-initiated exits restore the site
+   * chrome and the button's label too. Without the API the button is hidden. */
+  var fsBtn = document.getElementById('fs-btn');
+  function fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+  function paintFullscreen() {
+    var active = fullscreenElement() === document.documentElement;
+    document.body.classList.toggle('fs-active', active);
+    if (!fsBtn) return;
+    var label = active ? fsBtn.getAttribute('data-exit-label')
+                       : fsBtn.getAttribute('data-enter-label');
+    if (label) {
+      fsBtn.setAttribute('aria-label', label);
+      fsBtn.setAttribute('title', label);
+    }
+    fsBtn.setAttribute('aria-pressed', String(active));
+  }
+  function requestFullscreen() {
+    var root = document.documentElement;
+    if (root.requestFullscreen) return root.requestFullscreen();
+    if (root.webkitRequestFullscreen) return root.webkitRequestFullscreen();
+    return null;
+  }
+  function exitFullscreen() {
+    if (document.exitFullscreen) return document.exitFullscreen();
+    if (document.webkitExitFullscreen) return document.webkitExitFullscreen();
+    return null;
+  }
+  if (fsBtn) {
+    if (!(document.documentElement.requestFullscreen ||
+          document.documentElement.webkitRequestFullscreen)) {
+      fsBtn.hidden = true;
+    } else {
+      fsBtn.setAttribute('data-enter-label', fsBtn.getAttribute('aria-label'));
+      fsBtn.addEventListener('click', function () {
+        var result = fullscreenElement() ? exitFullscreen() : requestFullscreen();
+        if (result && result.catch) result.catch(paintFullscreen);
+      });
+      document.addEventListener('fullscreenchange', paintFullscreen);
+      document.addEventListener('webkitfullscreenchange', paintFullscreen);
+      paintFullscreen();
+    }
+  }
+
   /* ------------------------------------------------------------------ clock */
 
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -1089,15 +1219,26 @@
   }
 
   var clockEl = document.getElementById('clock');
-  var missionSec = clockSeconds(clockEl.textContent) || 0;
+  var missionSec = clockSeconds(clockEl.textContent);
+
+  /* Local ticking is only honest while a live feed is fresh: the node stamps the telemetry clock
+   * on each frame, so a stale or non-live feed keeps the last value frozen rather than drifting. */
+  function feedLive() {
+    return state.stream === 'live' && state.at > 0 &&
+           (Date.now() - state.at) / 1000 <= STALE_AFTER;
+  }
+
+  function clockText(seconds) {
+    return pad(Math.floor(seconds / 3600)) + ':' +
+           pad(Math.floor(seconds / 60) % 60) + ':' + pad(seconds % 60);
+  }
 
   function tick() {
-    if (state.connected) {
+    if (feedLive() && missionSec !== null) {
       missionSec = (missionSec + 1) % 86400;
-      updateReadouts();
     }
-    clockEl.textContent = pad(Math.floor(missionSec / 3600)) + ':' +
-                          pad(Math.floor(missionSec / 60) % 60) + ':' + pad(missionSec % 60);
+    clockEl.textContent = missionSec === null ? ABSENT : clockText(missionSec);
+    updateReadouts();
     render();
   }
 
@@ -1168,7 +1309,8 @@
       mapEl.style.width = vw + 'px';
       mapEl.style.height = vh + 'px';
     }
-    ovEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
+    if (ovEl) ovEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
+    if (!hasMap) return;
     // the first layout is the first honest size: fitting before it fits a zero-sized screen and
     // leaves the camera at a zoom nobody asked for
     if (!state.placed && vw > 0 && vh > 0) {
@@ -1181,17 +1323,23 @@
     render();
   }
 
-  window.addEventListener('resize', resize);
-  // a flex child can still be 0x0 when this script runs: observe the scope so the camera is fitted
-  // to the size the map actually got, not to a zero-sized screen
-  if (window.ResizeObserver) new window.ResizeObserver(function () { resize(); }).observe(scopeEl);
-  resize();
+  var resizeObserver = null;
+  if (hasMap) {
+    window.addEventListener('resize', resize);
+    // a flex child can still be 0x0 when this script runs: observe the scope so the camera is fitted
+    // to the size the map actually got, not to a zero-sized screen
+    if (window.ResizeObserver) {
+      resizeObserver = new window.ResizeObserver(function () { resize(); });
+      resizeObserver.observe(scopeEl);
+    }
+    resize();
 
-  // initial camera: the whole theatre, never the world square around it
-  (function () {
-    var c = fitCentre();
-    centreOn(c.x, c.z, minScale());
-  })();
+    // initial camera: the whole theatre, never the world square around it
+    (function () {
+      var c = fitCentre();
+      centreOn(c.x, c.z, minScale());
+    })();
+  }
 
   if (!BOOT.has_tiles) { showPendingBase(); }
 

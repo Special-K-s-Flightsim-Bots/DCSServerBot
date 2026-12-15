@@ -48,6 +48,7 @@ DECLARED = [
     ("GET", "/players/{ucid}/stats", "get_player_stats"),
     ("GET", "/players/{ucid}/standing", "get_player_standing"),
     ("GET", "/players/{ucid}/progress", "get_player_progress"),
+    ("GET", "/players/{ucid}/sorties", "get_player_sorties"),
     ("GET", "/players/{ucid}/modules", "get_player_modules"),
     ("GET", "/players/{ucid}/weapons", "get_player_weapons"),
     ("GET", "/players/{ucid}/squadrons", "get_player_squadrons"),

@@ -274,6 +274,28 @@ def facts_answers() -> Any:
         bound = params if isinstance(params, dict) else {}
         if "FROM players WHERE ucid" in sql:
             return [{"exists": 1}] if bound.get("ucid") == UCID else []
+        if "ms.event = ANY(%(events)s::text[])" in sql:
+            t0 = datetime.datetime(2026, 12, 1, 20, 0)
+            common = {"mission_id": 1, "init_type": "FA-18C_hornet", "init_side": "2",
+                      "mission_name": "Mission A", "mission_theatre": "Caucasus",
+                      "server_name": "SER-1"}
+            return [dict(common, event="S_EVENT_BIRTH", place="", time=t0),
+                    dict(common, event="S_EVENT_LAND", place="Batumi",
+                         time=t0 + datetime.timedelta(hours=1))]
+        if "target_cat IS NOT NULL" in sql and "S_EVENT_KILL" in sql:
+            return [{"mission_id": 1, "time": datetime.datetime(2026, 12, 1, 20, 15),
+                     "init_type": "FA-18C_hornet", "target_id": "x", "target_side": "1",
+                     "target_type": "MiG-29A", "target_cat": "Airplanes", "weapon": "AIM-120C"}]
+        if "FROM refuelingstats r" in sql:
+            return [{"mission_id": 1, "init_type": "FA-18C_hornet", "tanker": "KC-135",
+                     "fuel_taken": 8500, "transfer_complete": True, "transfer_time": 30.5,
+                     "time": datetime.datetime(2026, 12, 1, 20, 20)}]
+        if "ms.init_id = %(ucid)s OR ms.target_id" in sql:
+            return [{"mission_id": 1, "event": "S_EVENT_LAND", "init_id": UCID,
+                     "init_side": "2", "init_type": "FA-18C_hornet", "init_cat": "Airplanes",
+                     "target_id": None, "target_side": None, "target_type": None,
+                     "target_cat": None, "weapon": "", "place": "Batumi", "comment": "",
+                     "time": datetime.datetime(2026, 12, 1, 21, 0)}]
         if "JOIN players p ON p.ucid = s.player_ucid" in sql:
             return [dict(row) for row in BOARD]
         if "FROM statistics s" in sql:
@@ -442,6 +464,7 @@ DECLARED = [
     ("GET", "/players/{ucid}/stats", "get_player_stats"),
     ("GET", "/players/{ucid}/standing", "get_player_standing"),
     ("GET", "/players/{ucid}/progress", "get_player_progress"),
+    ("GET", "/players/{ucid}/sorties", "get_player_sorties"),
     ("GET", "/players/{ucid}/modules", "get_player_modules"),
     ("GET", "/players/{ucid}/weapons", "get_player_weapons"),
     ("GET", "/players/{ucid}/squadrons", "get_player_squadrons"),
@@ -467,6 +490,8 @@ FACTS = {
     f"/api/v1/players/{UCID}/traps": {"ucid", "traps", "limit", "offset"},
     f"/api/v1/players/{UCID}/events": {"ucid", "events", "limit", "offset"},
     f"/api/v1/players/{UCID}/refuelings": {"ucid", "refuelings"},
+    f"/api/v1/players/{UCID}/sorties": {"ucid", "sorties", "limit", "offset", "server_name",
+                                        "start_time", "end_time", "filtered_total"},
     f"/api/v1/players/{UCID}/server": {"ucid", "server"},
 }
 
@@ -1815,4 +1840,384 @@ async def test_a_blank_ucid_is_refused_on_both_pilot_reads_before_any_read(rows)
         assert body["status"] == "error", path
         assert body["message"] == "A UCID is required.", path
     assert pool.statements == [], f"a blank UCID still ran SQL: {pool.queries()}"
+
+
+# ------------------------------------------------------- 9. the sorties read
+
+def sorties_answers(events, kills=(), refuelings=(), log_rows=()):
+    """``answer(statement, params) -> rows`` for the sorties read, seeded per statement."""
+
+    def visible(kill: dict) -> bool:
+        return (kill["init_id"] != kill.get("target_id")
+                and kill["weapon"] != kill["init_type"]
+                and kill["target_cat"] is not None
+                and kill["target_side"] != "0")
+
+    def answer(statement: str, params: Any) -> list:
+        sql = " ".join(statement.split())
+        if "DISTINCT server_name FROM missions" in sql:
+            return [("SER-1",), ("SER-2",)]
+        if "FROM players WHERE ucid" in sql:
+            return [{"exists": 1}]
+        if "ms.event = ANY(%(events)s::text[])" in sql:
+            return list(events)
+        if "S_EVENT_KILL" in sql and "target_cat IS NOT NULL" in sql:
+            return [kill for kill in kills if visible(kill)]
+        if "FROM refuelingstats r" in sql:
+            return list(refuelings)
+        if "ms.init_id = %(ucid)s OR ms.target_id" in sql:
+            return list(log_rows)
+        return []
+
+    return answer
+
+
+SORTIE_BASE = {"mission_id": 7, "init_type": "F-16C_50", "init_side": "2",
+               "mission_name": "Mission A", "mission_theatre": "Caucasus",
+               "server_name": "SER-1"}
+SORTIE_T0 = datetime.datetime(2026, 12, 1, 20, 0)
+SORTIE_PATH = f"/api/v1/players/{UCID}/sorties"
+
+
+def sortie_event(event: str, place: str = "", minutes: int = 0) -> dict:
+    return dict(SORTIE_BASE, event=event, place=place,
+                time=SORTIE_T0 + datetime.timedelta(minutes=minutes))
+
+
+@pytest.mark.asyncio
+async def test_a_sorties_air_start_then_landing_is_one_rtb_sortie(rows):
+    pool = PoolDouble(answer=sorties_answers([
+        sortie_event("S_EVENT_BIRTH", place=""),
+        sortie_event("S_EVENT_LAND", place="Batumi", minutes=60),
+    ]))
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        response = await client.get(SORTIE_PATH, headers={"X-API-Key": API_KEY})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["filtered_total"] == 1
+    assert len(body["sorties"]) == 1
+    sortie = body["sorties"][0]
+    assert sortie["outcome"] == "RTB"
+    assert sortie["airstart"] is True
+    assert sortie["takeoff_time"] == "2026-12-01T20:00:00"
+    assert sortie["arrival"] == "Batumi"
+
+
+@pytest.mark.asyncio
+async def test_a_sorties_takeoff_then_unit_lost_is_shot_down(rows):
+    pool = PoolDouble(answer=sorties_answers([
+        sortie_event("S_EVENT_TAKEOFF", place="Batumi"),
+        sortie_event("S_EVENT_UNIT_LOST", minutes=30),
+    ]))
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        response = await client.get(SORTIE_PATH, headers={"X-API-Key": API_KEY})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["filtered_total"] == 1
+    assert body["sorties"][0]["outcome"] == "Shot down / lost"
+    assert body["sorties"][0]["lost"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_sorties_ramp_sitter_is_not_a_sortie(rows):
+    pool = PoolDouble(answer=sorties_answers([sortie_event("S_EVENT_BIRTH", place="Batumi")]))
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        response = await client.get(SORTIE_PATH, headers={"X-API-Key": API_KEY})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["sorties"] == []
+    assert body["filtered_total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_sorties_kill_predicate_drops_own_weapon_and_neutral_targets(rows):
+    kills = [
+        {"mission_id": 7, "time": SORTIE_T0 + datetime.timedelta(minutes=15),
+         "init_id": UCID, "init_type": "F-16C_50", "weapon": "AIM-120C",
+         "target_id": "enemy", "target_side": "1", "target_type": "MiG-29A",
+         "target_cat": "Airplanes"},
+        {"mission_id": 7, "time": SORTIE_T0 + datetime.timedelta(minutes=20),
+         "init_id": UCID, "init_type": "F-16C_50", "weapon": "F-16C_50",
+         "target_id": "enemy", "target_side": "1", "target_type": "MiG-29A",
+         "target_cat": "Airplanes"},
+        {"mission_id": 7, "time": SORTIE_T0 + datetime.timedelta(minutes=25),
+         "init_id": UCID, "init_type": "F-16C_50", "weapon": "AIM-120C",
+         "target_id": "neutral", "target_side": "0", "target_type": "Civ",
+         "target_cat": "Airplanes"},
+    ]
+    pool = PoolDouble(answer=sorties_answers([
+        sortie_event("S_EVENT_TAKEOFF", place="Batumi"),
+        sortie_event("S_EVENT_LAND", place="Batumi", minutes=60),
+    ], kills=kills))
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        response = await client.get(SORTIE_PATH, headers={"X-API-Key": API_KEY})
+
+    assert response.status_code == 200, response.text
+    sortie = response.json()["sorties"][0]
+    assert sortie["kill_count"] == 1
+    assert len(sortie["kills"]) == 1
+    assert sortie["kills"][0]["weapon"] == "AIM-120C"
+    kill_sql = [sql for sql in pool.queries()
+                if "S_EVENT_KILL" in sql and "target_cat IS NOT NULL" in sql]
+    assert len(kill_sql) == 1
+    assert "weapon != ms.init_type" in kill_sql[0]
+    assert "target_side != '0'" in kill_sql[0]
+
+
+@pytest.mark.asyncio
+async def test_a_sorties_read_runs_no_all_history_scan_and_no_1970_2100_bounds(rows):
+    pool = PoolDouble(answer=sorties_answers([
+        sortie_event("S_EVENT_TAKEOFF", place="Batumi"),
+        sortie_event("S_EVENT_LAND", place="Batumi", minutes=60),
+    ]))
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        response = await client.get(SORTIE_PATH, headers={"X-API-Key": API_KEY})
+
+    assert response.status_code == 200, response.text
+    statements = pool.queries()
+    joined = " ".join(statements)
+    assert "1970" not in joined and "2100" not in joined
+    missionstats = [sql for sql in statements if "FROM missionstats" in sql]
+    assert len(missionstats) == 3, (
+        "one boundary query, one kill query and one log query — no second history scan: "
+        + str(missionstats))
+    for sql in missionstats:
+        assert "%(start_time)s::timestamp IS NULL OR" in sql
+        assert "%(end_time)s::timestamp IS NULL OR" in sql
+    refuel = [sql for sql in statements if "FROM refuelingstats" in sql]
+    assert len(refuel) == 1
+    assert "%(start_time)s::timestamp IS NULL OR" in refuel[0]
+    assert "%(end_time)s::timestamp IS NULL OR" in refuel[0]
+
+
+# ------------------------------------------ sorties read: the advertised contract
+
+EVENT_KEYS = {"mission_id", "event", "init_id", "init_side", "init_type", "init_cat",
+              "target_id", "target_side", "target_type", "target_cat", "weapon", "place",
+              "comment", "time"}
+
+
+@pytest.mark.asyncio
+async def test_a_sorties_read_without_missionstats_is_events_unavailable_not_empty(rows):
+    def answer(statement: str, params: Any) -> list:
+        if "FROM missionstats" in " ".join(statement.split()):
+            raise UndefinedTable()
+        return sorties_answers([])(statement, params)
+
+    pool = PoolDouble(answer=answer)
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        response = await client.get(SORTIE_PATH, headers={"X-API-Key": API_KEY})
+
+    assert response.status_code == 400, response.text
+    body = response.json()
+    assert body["status"] == "error"
+    assert body["message"] == "This installation records no mission events."
+    assert "sorties" not in body, "the refusal carries no empty payload"
+
+
+@pytest.mark.asyncio
+async def test_a_sorties_read_refuses_unreadable_stamps(rows):
+    pool = PoolDouble(answer=sorties_answers([]))
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        start = await client.get(SORTIE_PATH, params={"start_time": "not-a-date"},
+                                 headers={"X-API-Key": API_KEY})
+        end = await client.get(SORTIE_PATH, params={"end_time": "not-a-date"},
+                               headers={"X-API-Key": API_KEY})
+
+    for response, name in ((start, "start_time"), (end, "end_time")):
+        assert response.status_code == 400, response.text
+        body = response.json()
+        assert body["status"] == "error"
+        assert body["message"] == (f"'{name}' must be an ISO date or timestamp, such as "
+                                   "2026-12-01 or 2026-12-01T20:00:00.")
+    assert pool.statements == [], f"an unreadable stamp still ran SQL: {pool.queries()}"
+
+
+@pytest.mark.asyncio
+async def test_a_sorties_read_answers_not_found_for_an_unknown_ucid(rows):
+    ghost = "f" * 32
+    base = sorties_answers([])
+
+    def answer(statement: str, params: Any) -> list:
+        if "FROM players WHERE ucid" in " ".join(statement.split()):
+            return []
+        return base(statement, params)
+
+    pool = PoolDouble(answer=answer)
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        response = await client.get(SORTIE_PATH.replace(UCID, ghost),
+                                    headers={"X-API-Key": API_KEY})
+
+    assert response.status_code == 404, response.text
+    body = response.json()
+    assert body["status"] == "error"
+    assert body["code"] == "not_found"
+    assert body["message"] == f"No player with UCID {ghost}."
+
+
+@pytest.mark.asyncio
+async def test_a_sorties_page_is_clamped_through_page_and_echoed(rows):
+    pool = PoolDouble(answer=sorties_answers([
+        sortie_event("S_EVENT_TAKEOFF", place="Batumi"),
+        sortie_event("S_EVENT_LAND", place="Batumi", minutes=60),
+    ]))
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        wide = await client.get(SORTIE_PATH, params={"limit": 5000, "offset": -9},
+                                headers={"X-API-Key": API_KEY})
+        tiny = await client.get(SORTIE_PATH, params={"limit": 0, "offset": 999999},
+                                headers={"X-API-Key": API_KEY})
+
+    assert wide.status_code == 200, wide.text
+    assert wide.json()["limit"] == 200, "the page ceiling is 200 whatever the caller asks"
+    assert wide.json()["offset"] == 0, "a negative offset starts at the first row"
+
+    assert tiny.status_code == 200, tiny.text
+    tiny_body = tiny.json()
+    assert tiny_body["limit"] == 1, "a page of zero rows is not an answer"
+    assert tiny_body["offset"] == 10_000, "the furthest offset is 10 000"
+    assert tiny_body["sorties"] == []
+    assert tiny_body["filtered_total"] == 1, "paging happens after the reconstruction count"
+
+
+@pytest.mark.asyncio
+async def test_an_incomplete_sortie_keeps_its_kills_and_kill_count(rows):
+    kill = {"mission_id": 7, "time": SORTIE_T0 + datetime.timedelta(minutes=15),
+            "init_id": UCID, "init_type": "F-16C_50", "weapon": "AIM-120C",
+            "target_id": "enemy", "target_side": "1", "target_type": "MiG-29A",
+            "target_cat": "Airplanes"}
+    pool = PoolDouble(answer=sorties_answers([
+        sortie_event("S_EVENT_TAKEOFF", place="Batumi"),
+    ], kills=[kill]))
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        response = await client.get(SORTIE_PATH, headers={"X-API-Key": API_KEY})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["filtered_total"] == 1
+    sortie = body["sorties"][0]
+    assert sortie["outcome"] == "Incomplete"
+    assert sortie["end_time"] is None
+    assert sortie["kill_count"] == 1, "an Incomplete flight keeps the kills scored after start"
+    assert len(sortie["kills"]) == 1
+    assert sortie["kill_count"] == len(sortie["kills"])
+
+
+@pytest.mark.asyncio
+async def test_a_sorties_read_without_refuelingstats_answers_empty_refuelings(rows):
+    base = sorties_answers([
+        sortie_event("S_EVENT_TAKEOFF", place="Batumi"),
+        sortie_event("S_EVENT_LAND", place="Batumi", minutes=60),
+    ])
+
+    def answer(statement: str, params: Any) -> list:
+        if "FROM refuelingstats" in " ".join(statement.split()):
+            raise UndefinedTable()
+        return base(statement, params)
+
+    pool = PoolDouble(answer=answer)
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        response = await client.get(SORTIE_PATH, headers={"X-API-Key": API_KEY})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["filtered_total"] == 1
+    assert body["sorties"][0]["refuelings"] == []
+
+
+@pytest.mark.asyncio
+async def test_sortie_events_match_the_events_read_and_carry_no_id(rows):
+    log_row = {"id": 987, "mission_id": 7, "event": "S_EVENT_SHOT", "init_id": UCID,
+               "init_side": "2", "init_type": "F-16C_50", "init_cat": "Airplanes",
+               "target_id": None, "target_side": None, "target_type": None, "target_cat": None,
+               "weapon": "AIM-120C", "place": "", "comment": "",
+               "time": SORTIE_T0 + datetime.timedelta(minutes=10)}
+    pool = PoolDouble(answer=sorties_answers([
+        sortie_event("S_EVENT_TAKEOFF", place="Batumi"),
+        sortie_event("S_EVENT_LAND", place="Batumi", minutes=60),
+    ], log_rows=[log_row]))
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        response = await client.get(SORTIE_PATH, headers={"X-API-Key": API_KEY})
+
+    assert response.status_code == 200, response.text
+    events = response.json()["sorties"][0]["events"]
+    assert len(events) == 1
+    assert "id" not in events[0], "the sortie log row must match /players/{ucid}/events"
+    assert set(events[0]) == EVENT_KEYS
+    assert events[0]["event"] == "S_EVENT_SHOT"
+
+
+@pytest.mark.asyncio
+async def test_the_event_log_query_is_bounded_to_the_served_pages_missions(rows):
+    from plugins.userstats import actions as userstats_actions
+
+    events = []
+    for i in range(30):
+        mission_id = 100 + i
+        base = dict(SORTIE_BASE, mission_id=mission_id)
+        start = SORTIE_T0 + datetime.timedelta(hours=i)
+        events.append(dict(base, event="S_EVENT_TAKEOFF", place="Batumi", time=start))
+        events.append(dict(base, event="S_EVENT_LAND", place="Batumi",
+                           time=start + datetime.timedelta(minutes=30)))
+    pool = PoolDouble(answer=sorties_answers(events))
+    app = mounted(rows, pool)
+
+    async with asgi_client(app) as client:
+        first = await client.get(SORTIE_PATH, headers={"X-API-Key": API_KEY})
+        seen = len(pool.statements)
+        second = await client.get(SORTIE_PATH, params={"offset": 25},
+                                  headers={"X-API-Key": API_KEY})
+
+    assert first.status_code == 200, first.text
+    first_body = first.json()
+    assert first_body["filtered_total"] == 30
+    assert len(first_body["sorties"]) == 25
+
+    def log_statements(slice_: list) -> list:
+        return [(statement, params) for statement, params in slice_
+                if "mission_id = ANY(%(mission_ids)s::int[])" in " ".join(statement.split())]
+
+    page_one = log_statements(pool.statements[:seen])
+    assert len(page_one) == 1, f"one bounded log query for the page: {pool.queries()}"
+    sql, bound = page_one[0]
+    assert "ms.mission_id = ANY(%(mission_ids)s::int[])" in " ".join(sql.split())
+    assert "LIMIT %(limit)s" in " ".join(sql.split())
+    assert bound["mission_ids"] == sorted({100 + i for i in range(5, 30)})
+    assert all(mission_id >= 105 for mission_id in bound["mission_ids"]), \
+        "only the first page's mission ids are bound"
+    assert bound["limit"] == userstats_actions.SORTIE_LOG_MAX
+
+    assert second.status_code == 200, second.text
+    second_body = second.json()
+    assert second_body["filtered_total"] == 30
+    assert len(second_body["sorties"]) == 5
+    page_two = log_statements(pool.statements[seen:])
+    assert len(page_two) == 1
+    assert page_two[0][1]["mission_ids"] == sorted({100 + i for i in range(0, 5)})
 

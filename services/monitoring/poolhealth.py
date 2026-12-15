@@ -37,6 +37,7 @@ __all__ = [
     "classify_connect_error",
     "interpret_activity",
     "should_warn",
+    "mean_wait_ms",
     "not_assessed",
     "raise_pool_action",
     "resolve_ceiling",
@@ -110,8 +111,81 @@ NODE_PLACEHOLDER = "{node}"
 POOL_KEYS = {
     "SyncPool": "nodes.yaml > " + NODE_PLACEHOLDER + " > database.pool_max_sync",
     "ClusterPool": "main.yaml > database.pool_max",
-    "WebServicePool": "db_pool_max in services/webservice.yaml",
+    "WebServicePool": "services/webservice.yaml > db_pool_max",
 }
+
+#: The pool's own settings: ``(file, key, needs_node_placeholder)``. Empty for a pool this
+#: module does not know, so the advice falls back to a generic sentence instead of guessing.
+POOL_TARGETS = {
+    "AsyncPool": ("nodes.yaml", "database.pool_max", True),
+    "SyncPool": ("nodes.yaml", "database.pool_max_sync", True),
+    "WebServicePool": ("config/services/webservice.yaml", "db_pool_max", False),
+    "ClusterPool": ("main.yaml", "database.pool_max", False),
+}
+
+
+def _pool_target(pool_name: str | None) -> tuple[str, str, bool] | None:
+    """The file and key that size *pool_name*, or ``None`` for an unknown pool."""
+    return POOL_TARGETS.get(pool_name or "")
+
+
+def _raise_label(pool_name: str | None) -> str:
+    """How the advice names the setting it resizes: ``{node} > database.pool_max``."""
+    target = _pool_target(pool_name)
+    if target is None:
+        return f"the pool that owns the name {pool_name or 'this pool'}"
+    file, key, needs_node = target
+    if needs_node:
+        return f"{NODE_PLACEHOLDER} > {key}"
+    return key
+
+
+def _edit_lead(pool_name: str | None) -> str | None:
+    """``in <file> set <setting>`` for a known pool, ``None`` for an unknown one."""
+    target = _pool_target(pool_name)
+    if target is None:
+        return None
+    file, key, needs_node = target
+    if needs_node:
+        return f"in {file} set {NODE_PLACEHOLDER} > {key}"
+    return f"in {file} set {key}"
+
+
+def _unknown_pool_action(pool_name: str | None, pool_max: int | None) -> str:
+    """The generic edit for a pool this module has no configuration path for."""
+    currently = f" (currently {pool_max})" if pool_max else ""
+    return (f"raise the pool that owns this name ({pool_name or 'this pool'}){currently} in its "
+            f"own configuration.")
+
+
+def mean_wait_ms(wait_ms: Any, queued: Any) -> float:
+    """The average wait per queued request: the minute's total wait divided by requests queued.
+
+    ``requests_wait_ms`` is a SUM over the minute and ``requests_queued`` counts the requests that
+    had to wait; with nobody queued there is no per-request wait to report.
+    """
+    try:
+        total = float(wait_ms or 0)
+    except (TypeError, ValueError):
+        total = 0.0
+    try:
+        count = int(queued or 0)
+    except (TypeError, ValueError):
+        count = 0
+    return total / count if count > 0 else 0.0
+
+
+def _queued_count(wait_ms: Any, queued: Any) -> int:
+    """The queued count, inferring one request when a caller supplied only a wait."""
+    if queued is None:
+        try:
+            return 1 if float(wait_ms or 0) > 0 else 0
+        except (TypeError, ValueError):
+            return 0
+    try:
+        return int(queued or 0)
+    except (TypeError, ValueError):
+        return 0
 
 #: The edit for a server that is out of connection slots: no bot setting reaches it.
 ACTION_OUT_OF_CONNECTIONS = (
@@ -335,66 +409,73 @@ def _shrink_clause(pools: NodePools) -> str:
     return " and ".join(f"{POOL_KEYS[name]} ({int(size)})" for name, size in pools.items())
 
 
-def _no_room_action(share: NodeBudget, source: str) -> str:
-    """The edit when the node's other pools alone fill its share: never a bigger async pool."""
-    return (f"{NODE_PLACEHOLDER} > database.pool_max has no room: {_ceiling_share(share, source)}. "
+def _no_room_action(share: NodeBudget, source: str, pool_name: str | None = None) -> str:
+    """The edit when the node's other pools alone fill its share: never a bigger pool."""
+    label = _raise_label(pool_name)
+    return (f"{label} has no room: {_ceiling_share(share, source)}. "
             f"Shrink {_shrink_clause(share.pools)} first.")
 
 
 def raise_pool_action(pool_max: int | None, *, ceiling: int = 0,
                       source: str = CEILING_MAX_CONNECTIONS, node_count: Any = 1,
-                      pools: NodePools | None = None) -> str:
+                      pools: NodePools | None = None,
+                      pool_name: str | None = "AsyncPool") -> str:
     """The edit for a pool smaller than its load, sized to the connections actually left over.
 
     ``pool_max`` is the pool's current size. The ceiling, the number of nodes sharing it and the
     pools each node already runs decide the largest honest async pool: a raise is offered only
     while its value still fits what those pools leave. When they leave nothing, the edit says so
-    and sends the operator to shrink them — a bigger async pool cannot fit.
+    and sends the operator to shrink them — a bigger async pool cannot fit. The edit names the
+    file that actually sizes *pool_name*; an unknown pool gets a generic instruction and never
+    ``nodes.yaml`` by default.
     """
+    lead = _edit_lead(pool_name)
+    if lead is None:
+        return _unknown_pool_action(pool_name, pool_max)
     share = node_budget(ceiling, node_count, pools)
     if pool_max and share.budget:
         if share.offer <= 0:
-            return _no_room_action(share, source)
+            return _no_room_action(share, source, pool_name)
         if share.offer >= pool_max * 2:
-            return (f"in nodes.yaml set {NODE_PLACEHOLDER} > database.pool_max: {pool_max} -> "
-                    f"{pool_max * 2}.")
-        return (f"in nodes.yaml set {NODE_PLACEHOLDER} > database.pool_max: {pool_max} -> "
-                f"{share.offer}. {_ceiling_share(share, source)}: a bigger pool needs a bigger "
-                f"connection limit.")
+            return f"{lead}: {pool_max} -> {pool_max * 2}."
+        return (f"{lead}: {pool_max} -> {share.offer}. {_ceiling_share(share, source)}: a bigger "
+                f"pool needs a bigger connection limit.")
     if pool_max:
-        return (f"in nodes.yaml set {NODE_PLACEHOLDER} > database.pool_max: {pool_max} -> "
-                f"{pool_max * 2}, once the database's connection limit allows it.")
+        return (f"{lead}: {pool_max} -> {pool_max * 2}, once the database's connection limit "
+                f"allows it.")
     if share.budget:
         if share.offer <= 0:
-            return _no_room_action(share, source)
-        return (f"in nodes.yaml set {NODE_PLACEHOLDER} > database.pool_max to {share.offer} or "
-                f"less. {_ceiling_share(share, source)}.")
-    return f"in nodes.yaml set {NODE_PLACEHOLDER} > database.pool_max to a bigger value"
+            return _no_room_action(share, source, pool_name)
+        return f"{lead} to {share.offer} or less. {_ceiling_share(share, source)}."
+    return f"{lead} to a bigger value"
 
 
-def slow_action(pool_max: int | None) -> str:
+def slow_action(pool_max: int | None, pool_name: str | None = "AsyncPool") -> str:
     """The edit for slow queries: a bigger pool only buys headroom, the queries are the problem."""
-    head = ("nothing in nodes.yaml is wrong. If it repeats at the same time every day it is a "
+    lead = _edit_lead(pool_name)
+    head = ("nothing in the pool's size is wrong. If it repeats at the same time every day it is a "
             "scheduled job; ")
+    if lead is None:
+        return head + _unknown_pool_action(pool_name, pool_max).rstrip(".")
     if pool_max:
-        return head + (f"raising nodes.yaml > {NODE_PLACEHOLDER} > database.pool_max: {pool_max} -> "
-                       f"{pool_max * 2} only buys headroom.")
-    return head + ("raising nodes.yaml > " + NODE_PLACEHOLDER +
-                   " > database.pool_max only buys headroom.")
+        return head + f"raising {lead} {pool_max} -> {pool_max * 2} only buys headroom."
+    return head + f"raising {lead} only buys headroom."
 
 
-def no_wait_action(pool_max: int | None) -> str:
+def no_wait_action(pool_max: int | None, pool_name: str | None = "AsyncPool") -> str:
     """The advice for a pool that was full and delayed nobody: nothing to fix, a size to consider.
 
     A pool whose connections all come back in under a millisecond is at a healthy maximum, so the
     edit is offered as a choice for a growing load, never as a fix for a fault.
     """
+    lead = _edit_lead(pool_name)
+    if lead is None:
+        return (f"nothing needs to change now: no request had to wait for a connection. "
+                f"{_unknown_pool_action(pool_name, pool_max)}")
     if pool_max:
-        edit = (f"if you expect this load to grow, in nodes.yaml set {NODE_PLACEHOLDER} > "
-                f"database.pool_max: {pool_max} -> {pool_max * 2}")
+        edit = f"if you expect this load to grow, {lead}: {pool_max} -> {pool_max * 2}"
     else:
-        edit = (f"if you expect this load to grow, raise nodes.yaml > {NODE_PLACEHOLDER} > "
-                "database.pool_max")
+        edit = f"if you expect this load to grow, {lead}"
     return f"nothing needs to change now: no request waited for a connection. {edit}."
 
 
@@ -450,6 +531,7 @@ class PoolState:
     recovered: int = 0
     waited: bool = False
     noted: bool = False
+    burst_noted: bool = False
 
 
 def not_assessed() -> Verdict:
@@ -565,7 +647,8 @@ def _leaked_transaction(sessions: list[Any], now: datetime) -> Verdict | None:
 
 
 def _slow_queries(sessions: list[Any], now: datetime,
-                  pool_max: int | None = None) -> Verdict | None:
+                  pool_max: int | None = None,
+                  pool_name: str | None = "AsyncPool") -> Verdict | None:
     slow: list[tuple[float, Any]] = []
     for row in sessions:
         if _state(row) != "active":
@@ -582,7 +665,7 @@ def _slow_queries(sessions: list[Any], now: datetime,
         f"The database was slow, not full: {len(slow)} "
         f"{'query' if len(slow) == 1 else 'queries'} ran longer than {SLOW_QUERY_SECONDS} seconds, "
         f"the longest {age:.0f} seconds, so the pool had nothing free",
-        slow_action(pool_max),
+        slow_action(pool_max, pool_name),
         (f"query: {_short(_field(row, 'query'), 80)}",))
 
 
@@ -600,15 +683,20 @@ def _lock_chain(sessions: list[Any], now: datetime) -> Verdict | None:
 
 
 def _lower_clause(pool_max: int | None, *, ceiling: int, source: str, node_count: Any,
-                  pools: NodePools | None) -> str:
+                  pools: NodePools | None,
+                  pool_name: str | None = "AsyncPool") -> str:
     """The half of an action that resizes the pool: the value to set and why that value."""
-    edit = "nodes.yaml > " + NODE_PLACEHOLDER + " > database.pool_max"
+    target = _pool_target(pool_name)
+    if target is None:
+        return _unknown_pool_action(pool_name, pool_max).rstrip(".")
+    file, key, needs_node = target
+    edit = f"{file} > {NODE_PLACEHOLDER} > {key}" if needs_node else f"{file} > {key}"
     share = node_budget(ceiling, node_count, pools)
     if not share.budget:
         when = f" (currently {pool_max})" if pool_max else ""
         return f"lower {edit} to one node's share of the ceiling{when}"
     if share.offer <= 0:
-        return (f"there is no database.pool_max value that fits, because "
+        return (f"there is no {key} value that fits, because "
                 f"{_ceiling_share(share, source)}. Shrink {_shrink_clause(share.pools)} first")
     if pool_max and share.offer < pool_max:
         text = f"lower {edit}: {pool_max} -> {share.offer}"
@@ -620,7 +708,8 @@ def _lower_clause(pool_max: int | None, *, ceiling: int, source: str, node_count
 
 
 def _capacity_action(ceiling: int, source: str, pool_max: int | None,
-                     node_count: Any, pools: NodePools | None = None) -> str:
+                     node_count: Any, pools: NodePools | None = None,
+                     pool_name: str | None = "AsyncPool") -> str:
     """The edit for a database with no slots left: raise the limit that is actually in force.
 
     Recommending ``max_connections`` to a role-limited owner is the advice that costs them their
@@ -639,14 +728,15 @@ def _capacity_action(ceiling: int, source: str, pool_max: int | None,
         raise_part = (f"raise max_connections in your Postgres configuration{measured} and restart "
                       "the database service, ")
     lower = _lower_clause(pool_max, ceiling=ceiling, source=source, node_count=node_count,
-                          pools=pools)
+                          pools=pools, pool_name=pool_name)
     return f"{raise_part}or {lower}. A bigger bot pool makes this worse."
 
 
 def _capacity(sessions: list[Any], *, max_connections: int | None,
               pool_max: int | None, role_limit: int | None = None,
               connection_ceiling: int | None = None, node_count: int = 1,
-              other_pools: NodePools | None = None) -> Verdict:
+              other_pools: NodePools | None = None,
+              pool_name: str | None = "AsyncPool") -> Verdict:
     used = len(sessions)
     ceiling, source = resolve_ceiling(max_connections, role_limit, connection_ceiling)
     # An unreadable ceiling is treated as "at the ceiling": never recommend a bigger pool blind.
@@ -665,13 +755,13 @@ def _capacity(sessions: list[Any], *, max_connections: int | None,
             "The pool is smaller than this load: requests waited for a connection while every "
             "connection in the pool was in use",
             raise_pool_action(pool_max, ceiling=ceiling, source=source, node_count=node_count,
-                              pools=other_pools),
+                              pools=other_pools, pool_name=pool_name),
             facts)
     return Verdict(
         CAUSE_AT_CAPACITY,
         f"The database is nearly out of connection slots: {used} of {ceiling_text} connections "
         "are in use, so the pool has no room to grow",
-        _capacity_action(ceiling, source, pool_max, node_count, other_pools))
+        _capacity_action(ceiling, source, pool_max, node_count, other_pools, pool_name))
 
 
 def interpret_activity(rows: Iterable[Any], *, now: datetime, max_connections: int | None,
@@ -695,16 +785,17 @@ def interpret_activity(rows: Iterable[Any], *, now: datetime, max_connections: i
     """
     sessions = [row for row in rows if _pid(row) != exclude_pid]
     for verdict in (_leaked_transaction(sessions, now),
-                    _slow_queries(sessions, now, pool_max),
+                    _slow_queries(sessions, now, pool_max, pool_name),
                     _lock_chain(sessions, now)):
         if verdict is not None:
             return verdict
     return _capacity(sessions, max_connections=max_connections, pool_max=pool_max,
                      role_limit=role_limit, connection_ceiling=connection_ceiling,
-                     node_count=node_count, other_pools=other_pools)
+                     node_count=node_count, other_pools=other_pools, pool_name=pool_name)
 
 
 def should_warn(state: PoolState, *, available: int, wait_ms: float, minutes_zeroed: int,
+                queued: int | None = None,
                 pool_timeout: bool = False) -> tuple[str | None, bool]:
     """Decide whether this minute earns a message, and whether the incident is over.
 
@@ -714,17 +805,24 @@ def should_warn(state: PoolState, *, available: int, wait_ms: float, minutes_zer
     consecutive minutes at zero available connections; ``state`` is mutated as the incident evolves
     so one message is sent per incident, re-armed only after ``warn_minutes`` of recovery.
 
-    A full pool is not by itself a fault: ``LEVEL_WARN`` needs one of the empty minutes in which a
-    caller waited. A pool that stays full without delaying anybody is ``LEVEL_NOTE``, once per
-    incident, and its numbers are logged rather than pushed.
+    ``wait_ms`` is the minute's total wait and ``queued`` the requests that had to wait; the alert
+    compares their mean (``wait_ms / queued``) with ``alert_wait_ms``. A burst whose mean stays
+    below the per-request threshold is reported once as ``LEVEL_NOTE`` (logged, never pushed): the
+    total can be large only because many requests each waited a few milliseconds. A full pool is
+    not by itself a fault: ``LEVEL_WARN`` needs one of the empty minutes in which a caller waited.
+    A pool that stays full without delaying anybody is ``LEVEL_NOTE``, once per incident, and its
+    numbers are logged rather than pushed.
     """
-    escalating = wait_ms > state.alert_wait_ms or pool_timeout
+    queued_count = _queued_count(wait_ms, queued)
+    average_wait = mean_wait_ms(wait_ms, queued_count)
+    escalating = (queued_count > 0 and average_wait > state.alert_wait_ms) or pool_timeout
     if escalating:
         if state.warned and state.level == LEVEL_ALERT:
             return None, False
         state.warned = True
         state.level = LEVEL_ALERT
         state.recovered = 0
+        state.burst_noted = True
         return LEVEL_ALERT, False
     if available == 0:
         state.recovered = 0
@@ -741,7 +839,13 @@ def should_warn(state: PoolState, *, available: int, wait_ms: float, minutes_zer
                 state.noted = True
                 return LEVEL_NOTE, False
         return None, False
-    # the pool has connections again
+    # the pool has connections at the sampling instant: a queued burst is reported once as a note
+    if queued_count > 0 and wait_ms > 0 and not state.warned:
+        if not state.burst_noted:
+            state.burst_noted = True
+            return LEVEL_NOTE, False
+    elif queued_count == 0 or wait_ms <= 0:
+        state.burst_noted = False
     state.waited = False
     if not state.warned:
         return None, False
@@ -751,6 +855,7 @@ def should_warn(state: PoolState, *, available: int, wait_ms: float, minutes_zer
         state.level = None
         state.recovered = 0
         state.noted = False
+        state.burst_noted = False
         return LEVEL_RECOVERY, True
     return None, False
 
@@ -772,9 +877,10 @@ def level_trigger(level: str, *, warn_minutes: int = DEFAULT_WARN_MINUTES,
 def level_duration(level: str, warn_minutes: int = DEFAULT_WARN_MINUTES) -> str:
     """How long the rule had to hold: one sample for an alert, a dwell for a warning.
 
-    An alert is earned by the FIRST minute whose longest wait passes ``alert_wait_ms``, so its
-    duration names that single minute and no wording may suggest several minutes were needed. A
-    warning is earned only by ``warn_minutes`` consecutive empty minutes, so it states that dwell.
+    An alert is earned by the FIRST minute whose mean wait per queued request passes
+    ``alert_wait_ms``, so its duration names that single minute and no wording may suggest several
+    minutes were needed. A warning is earned only by ``warn_minutes`` consecutive empty minutes, so
+    it states that dwell.
     """
     if level == LEVEL_ALERT:
         return "the last minute"
@@ -783,28 +889,33 @@ def level_duration(level: str, warn_minutes: int = DEFAULT_WARN_MINUTES) -> str:
     return "this incident"
 
 
-def level_reason(level: str, *, wait_ms: float = 0, pool_timeout: bool = False,
+def level_reason(level: str, *, wait_ms: float = 0, queued: int | None = None,
+                 pool_timeout: bool = False,
                  warn_minutes: int = DEFAULT_WARN_MINUTES,
                  alert_wait_ms: int = DEFAULT_ALERT_WAIT_MS) -> str:
     """The rule that fired, in one clause: its measurement and the threshold that was crossed.
 
-    An alert names one sample — the minute whose longest wait passed ``alert_wait_ms``, or a
-    request that gave up waiting outright, which alerts with no wait at all. A warning names its
+    ``wait_ms`` is the minute's total wait and ``queued`` the requests that had to wait; the
+    reported quantity is their mean per queued request, because ``alert_wait_ms`` is a per-request
+    threshold. An alert names one sample — the minute whose mean wait passed ``alert_wait_ms``, or
+    a request that gave up waiting outright, which alerts with no wait at all. A warning names its
     dwell. A level whose rule did not fire returns an empty clause: naming a threshold that never
     applied is worse than naming none.
     """
+    queued_count = _queued_count(wait_ms, queued)
+    average_wait = mean_wait_ms(wait_ms, queued_count)
     if level == LEVEL_ALERT:
-        if wait_ms > alert_wait_ms:
-            return (f"longest wait {int(wait_ms)} ms in the last minute, above "
-                    f"{ALERT_THRESHOLD_KEY} ({alert_wait_ms})")
+        if queued_count > 0 and average_wait > alert_wait_ms:
+            return (f"mean wait {int(round(average_wait))} ms per queued request in the last "
+                    f"minute, above {ALERT_THRESHOLD_KEY} ({alert_wait_ms})")
         if pool_timeout:
             return ("a request gave up waiting for a connection: the pool timed out, which "
                     "alerts without any wait")
         return ""
     if level == LEVEL_WARN:
-        if wait_ms > 0:
+        if queued_count > 0 and average_wait > 0:
             return (f"for {warn_minutes} consecutive minutes ({WARN_THRESHOLD_KEY}), "
-                    f"longest wait {int(wait_ms)} ms")
+                    f"mean wait {int(round(average_wait))} ms per queued request")
         return f"for {warn_minutes} consecutive minutes ({WARN_THRESHOLD_KEY})"
     return ""
 
