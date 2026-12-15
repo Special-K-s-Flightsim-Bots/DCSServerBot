@@ -11,9 +11,12 @@ The decision table (per request)
 --------------------------------
 ``network`` comes from the peer address: loopback is ``local``, an address inside
 ``security.trusted`` is ``trusted``, anything else — including a request with no peer at all — is
-``remote``. The requirement is ``endpoints.<key>.security[network]``, else
-``security.default[network]``, else ``jwt``; a requirement that is not one of the four level
-words falls back to ``jwt`` with a warning rather than opening the endpoint.
+``remote``. A loopback peer is ``local`` only when the request carries no forwarding header: a
+request with one is classified from the forwarded address instead, so a same-host reverse proxy
+cannot turn external callers into ``local``. The requirement is
+``endpoints.<key>.security[network]``, else ``security.default[network]``, else ``jwt``; a
+requirement that is not one of the four level words falls back to ``jwt`` with a warning rather
+than opening the endpoint.
 
 =====================  ===========================================================
 requirement            answer
@@ -80,8 +83,72 @@ DEFAULT_SECURITY = {"local": "none", "trusted": "api_key", "remote": "jwt"}
 #: ``security.trusted`` when the config states none — the historical fallback
 DEFAULT_TRUSTED = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
 
+#: Asymmetric JWT algorithms accepted for a JWKS signing key. The allow-list is intersected with
+#: the key's own ``algorithm_name``; a symmetric entry (HS256/HS384/HS512) is never accepted.
+ALLOWED_JWT_ALGORITHMS = ("RS256", "RS384", "RS512", "PS256", "PS384", "PS512",
+                          "ES256", "ES384", "ES512", "EdDSA")
+
+#: Headers whose presence marks a request as proxy-forwarded. A loopback peer carrying any of them
+#: is not classified ``local``: the request is classified from the forwarded address instead.
+FORWARDING_HEADERS: tuple[str, ...] = (
+    "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host", "forwarded",
+    "cf-connecting-ip", "x-real-ip",
+)
+
+#: The headers, in precedence order, whose head names the forwarded client.
+FORWARDED_CLIENT_HEADERS: tuple[str, ...] = ("cf-connecting-ip", "x-forwarded-for", "x-real-ip")
+
 #: the sentinel that tells "the config states no ``default`` block" from a block that is empty
 _UNSET = object()
+
+
+def _is_loopback_host(host: str | None) -> bool:
+    """Whether *host* parses as a loopback address."""
+    if not host:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def has_forwarding_header(request: Request) -> bool:
+    """Whether the request carries any proxy-forwarding header (names only, never a value)."""
+    return any(header in request.headers for header in FORWARDING_HEADERS)
+
+
+def forwarded_client(request: Request) -> str | None:
+    """The client address a forwarding header names, or ``None`` when it names none.
+
+    The value is caller-controlled and read only as an address: an unparseable value answers
+    ``None``. A bracketed IPv6 literal (with an optional port) is parsed without the brackets.
+    """
+    for header in FORWARDED_CLIENT_HEADERS:
+        value = request.headers.get(header)
+        if not value:
+            continue
+        candidate = value.split(",", 1)[0].strip()
+        if candidate.startswith("[") and "]" in candidate:
+            candidate = candidate[1:].split("]", 1)[0]
+        elif candidate.count(":") == 1 and candidate.rsplit(":", 1)[1].isdigit():
+            candidate = candidate.rsplit(":", 1)[0]
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            continue
+    return None
+
+
+def request_client(request: Request) -> str | None:
+    """The client address for per-client bookkeeping (the login throttle).
+
+    A request whose peer is loopback and that carries a forwarding header is keyed by the
+    forwarded address; every other request is keyed by the peer the server reports.
+    """
+    host = request.client.host if request.client else None
+    if _is_loopback_host(host) and has_forwarding_header(request):
+        return forwarded_client(request)
+    return host
 
 #: The scheme names the OpenAPI document uses for the two credentials a caller may present.
 API_KEY_SCHEME_NAME = "ApiKeyHeader"
@@ -268,6 +335,17 @@ class ApiAuthPolicy:
             return "trusted"
         return "remote"
 
+    def network_for_request(self, request: Request) -> str:
+        """The scope of a request, never treating a proxy-rewritten loopback peer as ``local``.
+
+        A loopback peer carrying a forwarding header is classified from the forwarded address; a
+        loopback peer with no forwarding header is a direct caller and stays ``local``.
+        """
+        host = request.client.host if request.client else None
+        if _is_loopback_host(host) and has_forwarding_header(request):
+            return self.network_for(forwarded_client(request))
+        return self.network_for(host)
+
     # ------------------------------------------------------------------ the endpoint config
 
     def endpoint_config(self, key: str) -> Mapping[str, Any]:
@@ -327,7 +405,7 @@ class ApiVerifier:
         """
         credentials: HTTPAuthorizationCredentials | None = await self._bearer(request)
         provided_api_key: str | None = await self._api_key_header(request)
-        network = self.policy.network_for(request.client.host if request.client else None)
+        network = self.policy.network_for_request(request)
         # the scheme word is case-insensitive (RFC 7235); FastAPI hands it through untouched
         bearer = (credentials.credentials
                   if credentials is not None and credentials.scheme.lower() == "bearer" else None)
@@ -383,15 +461,22 @@ class ApiVerifier:
                 self.log.error("RestAPI: No signing key provided!")
                 return None
 
+            algorithm = getattr(signing_key, "algorithm_name", None)
+            if algorithm not in ALLOWED_JWT_ALGORITHMS:
+                self.log.error("RestAPI: refusing a JWKS signing key with an unsupported "
+                               "algorithm!")
+                return None
+
             data = jwt.decode(
                 token,
                 signing_key.key,
-                algorithms=[signing_key.algorithm_name],
+                algorithms=[algorithm],
                 audience="dcssb",
                 leeway=10,
+                options={"require": ["exp"]},
             )
 
-            if data.get("key") != self.policy.jwt_key:
+            if not _claim_matches(data.get("key"), self.policy.jwt_key):
                 self.log.error("RestAPI: Signing key does not match!")
                 return None
 
@@ -415,7 +500,7 @@ class ApiVerifier:
         key = _config_key(path)
 
         async def auth(request: Request) -> None:
-            network = self.policy.network_for(request.client.host if request.client else None)
+            network = self.policy.network_for_request(request)
             required = self.level_for(path=key, network=network)
 
             if required is Level.DISABLED:
@@ -449,7 +534,7 @@ class ApiVerifier:
             raise ValueError("a disabled endpoint is not registered, so it has no floor")
 
         async def auth(request: Request) -> None:
-            network = self.policy.network_for(request.client.host if request.client else None)
+            network = self.policy.network_for_request(request)
             request.state.auth_scope = network
             request.state.required_auth_level = floor.wire
 
@@ -467,6 +552,16 @@ class ApiVerifier:
                 raise HTTPException(status_code=403, detail="Invalid authentication level")
 
         return auth
+
+
+def _claim_matches(claim: Any, expected: Any) -> bool:
+    """Constant-time comparison of the JWT ``key`` claim with the configured shared key."""
+    if not isinstance(claim, str) or not isinstance(expected, str):
+        return False
+    try:
+        return hmac.compare_digest(claim, expected)
+    except TypeError:
+        return False
 
 
 def _config_key(path: str) -> str:

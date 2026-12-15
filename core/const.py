@@ -17,6 +17,10 @@ __all__ = [
     "TRAFFIC_LIGHTS",
     "SAVED_GAMES",
     "DEFAULT_TAG",
+    "DEFAULT_POOL_MAX",
+    "DEFAULT_POOL_MAX_SYNC",
+    "POOL_SIZE_FLOOR",
+    "derived_pool_max_sync",
     "SEND_ONLY_CHANNEL_PERMISSIONS",
     "SEND_ONLY_WITH_EMBEDS_PERMISSIONS",
     "DEFAULT_CHANNEL_PERMISSIONS",
@@ -72,6 +76,19 @@ if not os.path.exists(SAVED_GAMES) and sys.platform == 'win32':
     )[0]
 
 DEFAULT_TAG = 'DEFAULT'
+
+# The async pool's size when `database.pool_max` is unset.
+DEFAULT_POOL_MAX = 20
+# Ceiling for the sync pool, not its size: the size is derived from `database.pool_max`, because the
+# sync pool may not be wider than the async pool whose calls it shadows.
+DEFAULT_POOL_MAX_SYNC = 10
+#: Smallest size a derived pool keeps, so a small `pool_max` still leaves a usable pool.
+POOL_SIZE_FLOOR = 2
+
+
+def derived_pool_max_sync(pool_max: int) -> int:
+    """The sync pool's size when `database.pool_max_sync` is unset: ``max(2, min(10, pool_max))``."""
+    return max(POOL_SIZE_FLOOR, min(DEFAULT_POOL_MAX_SYNC, int(pool_max)))
 
 SEND_ONLY_CHANNEL_PERMISSIONS = {
     "view_channel",

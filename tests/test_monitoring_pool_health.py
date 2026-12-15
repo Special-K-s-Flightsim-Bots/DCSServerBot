@@ -65,8 +65,11 @@ JARGON = ("pg_stat_activity", "pid", "sqlstate", "idle in transaction", "backend
 #: ``main.yaml``'s database block is legacy: every install defines its connections in nodes.yaml.
 EDIT_KEYS = ("nodes.yaml", "max_connections")
 
-#: Both lines of one message stay under this many characters.
-MESSAGE_LIMIT = 600
+#: Both lines of one message stay under this many characters. A message names the config key that
+#: fired and its value ("thresholds.Pool.warn_minutes" is 30 characters on its own), and the budget
+#: it prints carries the sum of every pool the node runs, which the budget was raised for; the
+#: Discord limit it guards is 2000.
+MESSAGE_LIMIT = 800
 
 
 # --- doubles -------------------------------------------------------------------------------
@@ -675,7 +678,7 @@ def test_a_forty_millisecond_wait_warns_and_leads_with_the_pools_own_numbers(cap
     first = message.splitlines()[0]
     assert first.startswith(
         "The pool was full (10 of 10 connections in use) with 2 requests waiting, "
-        "longest wait 40 ms, over 3 min"), first
+        "for 3 consecutive minutes (thresholds.Pool.warn_minutes), longest wait 40 ms"), first
     subject = first.split(" \u2014 ")[0]
     assert "31 of 200" not in subject, "the server's session count is never the subject"
     assert "but the pool is sized" not in message
@@ -697,7 +700,8 @@ def test_a_wait_over_the_alert_threshold_still_alerts(caplog):
     assert len(bot.alerts) == 1
     assert bot.alerts[0][1].startswith(
         "The pool was full (10 of 10 connections in use) with 2 requests waiting, "
-        "longest wait 6000 ms, over 1 min"), bot.alerts[0][1]
+        "longest wait 6000 ms in the last minute, above "
+        "thresholds.Pool.alert_wait_ms (5000)"), bot.alerts[0][1]
 
 
 def test_a_full_pool_that_delays_nobody_is_noted_once_per_incident(caplog):
@@ -759,7 +763,10 @@ def test_a_role_limit_below_max_connections_is_the_ceiling_and_the_sentence_name
         "the ceiling's source is named when it is not max_connections"
     assert "1706" not in rendered, "the figure the owner never hits is not used"
     assert "20 -> 40" not in verdict.action, "40 is the whole database, not this pool"
-    assert "-> 18" in verdict.action, "two nodes share 40 - 3 reserved, so 18 each"
+    assert "one node may hold 18" in verdict.action, "two nodes share 40 - 3 reserved, so 18 each"
+    assert "SyncPool 10 + WebServicePool 8" in verdict.action, \
+        "the other pools that fill those 18 are named"
+    assert "nodes.yaml" in verdict.action, "the edit names the file"
 
 
 def test_an_unlimited_role_leaves_max_connections_in_charge():
@@ -788,7 +795,7 @@ def test_a_configured_connection_ceiling_beats_both_and_the_sentence_names_the_c
     assert "connection_ceiling from config" in rendered
     assert "your role's limit" not in rendered, "the config override is the only source named"
     assert "1706" not in rendered
-    assert "-> 18" in verdict.action
+    assert "one node may hold 18" in verdict.action
 
 
 def test_three_nodes_sharing_the_ceiling_are_told_the_per_node_figure():
@@ -800,9 +807,11 @@ def test_three_nodes_sharing_the_ceiling_are_told_the_per_node_figure():
 
     action = verdict.action
     assert "shared by 3 nodes" in action, "how many nodes share the connections is said"
-    assert re.findall(r"database\.pool_max: \d+ -> (\d+)", action) == ["12"], \
-        f"the only value offered is the one that fits: {action!r}"
+    assert "one node may hold 12" in action, \
+        f"the figure the reader can check is the node's share: {action!r}"
     assert "40" in action and "3 kept free" in action
+    assert not re.search(r"database\.pool_max: \d+ -> \d+", action), \
+        f"nothing is left for the async pool, so no value is offered: {action!r}"
 
 
 def test_the_owner_case_renders_two_lines_under_the_message_budget():
@@ -940,12 +949,13 @@ OWNER_USED = 39
 
 
 def _at_capacity(*, max_connections=None, role_limit=None, connection_ceiling=None,
-                 node_count=1, pool_max=20, used=OWNER_USED):
+                 node_count=1, pool_max=20, used=OWNER_USED, other_pools=None):
     """The owner's case as the diagnosis builds it, from a chosen ceiling source."""
     rows = [_session(pid, "idle") for pid in range(1, used + 1)]
     return interpret_activity(rows, now=NOW, max_connections=max_connections,
                               role_limit=role_limit, connection_ceiling=connection_ceiling,
-                              node_count=node_count, pool_name="AsyncPool", pool_max=pool_max)
+                              node_count=node_count, pool_name="AsyncPool", pool_max=pool_max,
+                              other_pools=other_pools)
 
 
 def test_a_role_ceiling_sends_the_operator_to_the_role_not_to_a_config_key():
@@ -983,14 +993,15 @@ def test_a_configured_ceiling_names_the_connection_ceiling_key():
     assert "your database user's" not in action
 
 
-@pytest.mark.parametrize("nodes, budget", [(2, 18), (3, 12)])
-def test_the_lowering_half_names_the_budget_and_how_many_nodes_share_the_ceiling(nodes, budget):
+@pytest.mark.parametrize(("nodes", "offer"), [(2, 8), (3, 2)])
+def test_the_lowering_half_names_the_budget_and_how_many_nodes_share_the_ceiling(nodes, offer):
+    """Two nodes share 40 - 3 reserved; SyncPool 10 leaves 18 - 10 = 8, three nodes 12 - 10 = 2."""
     verdict = _at_capacity(max_connections=CLOUD_MAX_CONNECTIONS, role_limit=ROLE_LIMIT,
-                           node_count=nodes)
+                           node_count=nodes, other_pools=poolhealth.NodePools(sync=10, web=0))
 
     action = verdict.action
-    assert re.findall(r"database\.pool_max: \d+ -> (\d+)", action) == [str(budget)], \
-        f"{nodes} nodes share 40 - 3 reserved, so the only value offered is {budget}: {action!r}"
+    assert re.findall(r"database\.pool_max: \d+ -> (\d+)", action) == [str(offer)], \
+        f"{nodes} nodes share 40 - 3 reserved and SyncPool takes 10 of it: {action!r}"
     assert f"shared by {nodes} nodes" in action
     assert action.endswith("A bigger bot pool makes this worse.")
 
@@ -1002,9 +1013,11 @@ def test_an_unreadable_node_count_invents_no_per_node_figure():
     action = verdict.action
     assert "share" in action, "the ceiling is still said to be shared, with no number"
     assert re.search(r"\d+\s+nodes?", action) is None, f"a node count was invented: {action!r}"
-    assert "keep nodes.yaml > {node} > database.pool_max at 20" in action
+    assert "nodes.yaml > {node} > database.pool_max: 20 -> 19" in action, \
+        f"the whole ceiling's spare less the other pools is 19: {action!r}"
     assert "no single pool may hold more than 37" in action, \
         f"the whole ceiling's spare is the only honest figure: {action!r}"
+    assert "SyncPool 10 + WebServicePool 8" in action
 
 
 def test_an_undersized_pool_beyond_its_share_is_given_the_budget_not_a_doubling():
@@ -1016,6 +1029,349 @@ def test_an_undersized_pool_beyond_its_share_is_given_the_budget_not_a_doubling(
         "2x the pool no longer fits one node's share of 40"
     assert verdict.cause == poolhealth.CAUSE_UNDERSIZED
     assert "12 -> 24" not in verdict.action
-    assert "this pool's share is 12" in verdict.action, "the budget is named instead of a raise"
+    assert "one node may hold 12" in verdict.action, "the budget is named instead of a raise"
     assert "shared by 3 nodes" in verdict.action
+    assert "Shrink nodes.yaml > {node} > database.pool_max_sync" in verdict.action, \
+        "the pools that fill those 12 are the ones to shrink"
+
+
+# --- 16: the message names the rule that fired, and its own threshold -----------------------
+#
+# warn_minutes 3 next to a message that arrives after ONE minute is only explicable when the
+# message says which rule fired: alert_wait_ms passed in that single minute, so no dwell was ever
+# due. Our own case: warn_minutes 3, the default 5000 ms alert threshold, one 12956 ms sample.
+
+#: The owner's single sample: above the alert threshold, far below the warn dwell.
+OWNER_WAIT_MS = 12956
+OWNER_ALERT_PSTATS = {"pool_available": 0, "requests_queued": 19,
+                      "requests_wait_ms": OWNER_WAIT_MS}
+OWNER_ALERT_WARN_MINUTES = 3
+
+
+def _render(level, pstats, verdict, template=None, *, warn_minutes=OWNER_ALERT_WARN_MINUTES,
+            alert_wait_ms=poolhealth.DEFAULT_ALERT_WAIT_MS,
+            pool_max=OWNER_POOL_MAX) -> str:
+    """One message rendered by the shipped service, with the resolved thresholds in the state."""
+    service = _service()
+    state = PoolState(warn_minutes=warn_minutes, alert_wait_ms=alert_wait_ms)
+    return service.render_pool_message("AsyncPool", dict(pstats), level, state, verdict,
+                                       template, pool_max=pool_max)
+
+
+def _shipped_template() -> str:
+    """The pool message the sample configuration ships, as the loader reads it."""
+    text = (REPO / "samples/services/monitoring.yaml").read_text(encoding="utf-8")
+    row = next(line for line in text.splitlines()
+               if line.lstrip().startswith("message:") and "{pool}" in line)
+    return row.split('"')[1].replace("\\n", "\n")
+
+
+def test_the_alert_names_alert_wait_ms_and_its_value_and_claims_no_dwell():
+    message = _render(LEVEL_ALERT, OWNER_ALERT_PSTATS, _owner_diagnosis())
+    first = message.splitlines()[0]
+    lowered = message.lower()
+
+    assert "thresholds.Pool.alert_wait_ms (5000)" in first, \
+        f"the rule that fired is not named with its value: {first!r}"
+    assert f"longest wait {OWNER_WAIT_MS} ms in the last minute" in first, \
+        "the sample the rule fired on is named, as one minute's measurement"
+    assert "over 1 min" not in lowered, "one minute is not a duration that had to be met"
+    assert "over 3 min" not in lowered and "3 consecutive minutes" not in lowered, \
+        "no dwell is claimed for a level that never needed one"
+    assert "warn_minutes" not in message, \
+        "the warning's key did not fire here and must not be named as the reason"
+
+
+def test_the_alert_after_the_owners_first_minute_arrives_naming_the_threshold(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    bot = _Bot()
+    service = _service(bot=bot)
+
+    lines = _drive(service, 1, dict(OWNER_PSTATS, requests_wait_ms=OWNER_WAIT_MS))
+
+    assert lines[0] is not None, "one minute above alert_wait_ms alerts at once"
+    message = _level_records(caplog, logging.ERROR)[0].getMessage()
+    assert lines[0] == message and bot.alerts[0][1] == message
+    assert "thresholds.Pool.alert_wait_ms (5000)" in message
+    assert "over 1 min" not in message.lower()
+
+
+def test_the_warning_names_warn_minutes_and_the_dwell_it_actually_waited_for(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    service = _service(bot=_Bot())
+
+    _drive(service, 3, dict(OWNER_PSTATS, requests_wait_ms=40))
+
+    message = _level_records(caplog, logging.WARNING)[0].getMessage()
+    assert "for 3 consecutive minutes (thresholds.Pool.warn_minutes)" in message, \
+        f"the dwell and its key are not named: {message!r}"
+    assert "alert_wait_ms" not in message, "no alert rule fired in a warning message"
+
+
+def test_a_warning_from_an_empty_final_minute_still_names_the_dwell(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    service = _service(bot=_Bot())
+
+    _drive(service, 3, OWNER_PSTATS)
+
+    notes = _level_records(caplog, logging.INFO)
+    assert notes, "the no-wait incident is logged at INFO"
+    assert "thresholds.Pool.warn_minutes" in notes[0].getMessage()
+    assert _level_records(caplog, logging.WARNING) == []
+
+
+def test_a_pool_timeout_alert_says_the_request_gave_up_and_names_no_wait(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    service = _service(bot=_Bot())
+
+    lines = _drive(service, 1, dict(OWNER_PSTATS, requests_wait_ms=0, requests_errors=1))
+
+    assert lines[0] is not None, "a PoolTimeout alerts with no wait and no dwell"
+    message = lines[0]
+    wait_alert = _render(LEVEL_ALERT, OWNER_ALERT_PSTATS, _owner_diagnosis())
+
+    assert message.splitlines()[0] != wait_alert.splitlines()[0], \
+        "a timeout and a long wait are different events and read differently"
+    assert "a request gave up waiting for a connection" in message
+    assert "timed out" in message, "the timeout is named"
+    assert "longest wait" not in message, "no caller waited, so no wait figure is claimed"
+    assert "over 1 min" not in message.lower()
+
+
+def test_the_no_wait_message_borrows_no_trigger_wording():
+    message = _render(LEVEL_WARN, {"pool_available": 0, "requests_queued": 2,
+                                   "requests_wait_ms": 0},
+                      VERDICTS[poolhealth.CAUSE_UNDERSIZED])
+
+    assert "The pool ran at its maximum and no request had to wait for a connection" in message
+    assert "longest wait" not in message, "nobody waited, so no wait is claimed"
+    assert "alert_wait_ms" not in message
+
+
+def test_a_customised_template_with_only_the_old_placeholders_still_renders():
+    old = ("{pool} on {node} is out of database connections: {available} free, {queued} "
+           "requests waiting, {wait_ms} ms longest wait over {duration}\n"
+           "Do this: {action}\n{happened} / {verdict}")
+
+    warned = _render(LEVEL_WARN, dict(OWNER_PSTATS, requests_wait_ms=40),
+                     _owner_diagnosis(), old)
+    alerted = _render(LEVEL_ALERT, OWNER_ALERT_PSTATS, _owner_diagnosis(), old)
+
+    assert "{" not in warned and "{" not in alerted, "no placeholder may survive formatting"
+    assert warned.splitlines()[1].startswith("Do this: ")
+    assert "AsyncPool" in warned and "NODE1" in warned
+    assert f"{OWNER_WAIT_MS}" in alerted
+    assert "over 3 consecutive minutes" in warned, \
+        "{duration} still fills, and now names the dwell a warning waited for"
+    assert "over the last minute" in alerted, \
+        "{duration} still fills for an alert, and names the one minute it was measured over"
+
+
+def test_the_shipped_sample_template_names_the_trigger_for_the_owners_case():
+    message = _render(LEVEL_ALERT, OWNER_ALERT_PSTATS, _owner_diagnosis(), _shipped_template())
+
+    assert "{" not in message, "the shipped template renders without a KeyError"
+    first = message.splitlines()[0]
+    assert first.startswith(
+        "AsyncPool on NODE1 is out of database connections: 0 free, 19 requests waiting, "
+        f"longest wait {OWNER_WAIT_MS} ms in the last minute, above "
+        "thresholds.Pool.alert_wait_ms (5000)"), first
+    assert "3 consecutive minutes" not in first, "the warn dwell is not borrowed by an alert"
+
+
+def test_the_shipped_sample_template_names_the_dwell_for_a_warning():
+    message = _render(LEVEL_WARN, dict(OWNER_PSTATS, requests_wait_ms=40),
+                      _owner_diagnosis(), _shipped_template())
+
+    first = message.splitlines()[0]
+    assert "for 3 consecutive minutes (thresholds.Pool.warn_minutes)" in first, first
+    assert "alert_wait_ms" not in first
+
+
+# --- 17: the budget counts every pool the node runs, not just database.pool_max --------------
+#
+# A node does not hold one pool. The at-capacity advice divided 40 - 3 by the node count and told
+# the owner to set pool_max 18 — while his node also ran SyncPool 10 and WebServicePool 8, so one
+# node alone asked for 40 and two nodes for 80. The budget is the node's, and pool_max only gets
+# what the other pools leave of it.
+
+#: The owner's node: SyncPool 10 and the webservice's pool 8, no federation.
+OWNER_POOLS = poolhealth.NodePools(sync=10, cluster=0, web=8)
+#: A node whose other pools are small enough to leave room for the async pool.
+ROOMY_POOLS = poolhealth.NodePools(sync=4, cluster=0, web=4)
+
+
+def test_the_budget_subtracts_every_other_pool_from_the_nodes_share():
+    budget = poolhealth.node_budget(ROLE_LIMIT, OWNER_NODES, OWNER_POOLS)
+
+    assert budget.budget == 18, "40 - 3 reserved, shared by 2 nodes"
+    assert budget.pools.total() == 18, "SyncPool 10 + WebServicePool 8"
+    assert budget.offer == 0, "the other pools alone fill the node's share"
+
+
+def test_a_smaller_set_of_other_pools_leaves_that_much_for_the_async_pool():
+    budget = poolhealth.node_budget(ROLE_LIMIT, OWNER_NODES, ROOMY_POOLS)
+
+    assert budget.budget == 18
+    assert budget.pools.total() == 8
+    assert budget.offer == 10, "18 node budget - SyncPool 4 - WebServicePool 4"
+
+
+def test_the_cluster_pool_is_counted_only_when_federation_is_configured():
+    federated = poolhealth.NodePools(sync=10, cluster=10, web=8)
+    plain = poolhealth.NodePools(sync=10, cluster=0, web=8)
+
+    assert "ClusterPool 10" in federated.sentence()
+    assert "ClusterPool" not in plain.sentence()
+    assert federated.total() == plain.total() + 10
+    assert poolhealth.node_budget(40, 2, federated).offer < 0, \
+        "40 - 3 shared by 2 nodes is 18, and the federated node's other pools ask for 28"
+    assert poolhealth.node_budget(40, 2, plain).offer == 0
+
+
+def test_an_offer_of_zero_says_the_other_pools_fill_the_budget_and_never_grows_pool_max():
+    verdict = _at_capacity(max_connections=CLOUD_MAX_CONNECTIONS, role_limit=ROLE_LIMIT,
+                           node_count=OWNER_NODES)
+
+    assert verdict.cause == poolhealth.CAUSE_AT_CAPACITY
+    action = verdict.action
+    assert "SyncPool 10" in action and "WebServicePool 8" in action, \
+        f"the pools that fill the budget are not named: {action!r}"
+    assert "database.pool_max_sync" in action, "the operator is told which key shrinks them"
+    assert re.search(r"database\.pool_max: \d+ -> \d+", action) is None, \
+        f"no pool_max value can fit; offering one is the wrong advice: {action!r}"
+    assert action.endswith("A bigger bot pool makes this worse.")
+
+
+def test_an_undersized_pool_is_not_told_to_grow_when_the_other_pools_fill_the_share():
+    verdict = interpret_activity(_few_sessions(), now=NOW, max_connections=CLOUD_MAX_CONNECTIONS,
+                                 role_limit=ROLE_LIMIT, node_count=OWNER_NODES,
+                                 pool_name="AsyncPool", pool_max=20)
+
+    assert verdict.cause == poolhealth.CAUSE_UNDERSIZED
+    action = verdict.action
+    assert re.search(r"database\.pool_max: \d+ -> \d+", action) is None, \
+        f"there is no room for a bigger async pool: {action!r}"
+    assert "20 -> 40" not in action
+    assert "SyncPool 10" in action and "WebServicePool 8" in action
+    assert "shrink" in action.lower(), "the operator is sent to the pools that hold the budget"
+
+
+def test_a_pool_inside_what_the_other_pools_leave_is_raised_to_the_offer():
+    verdict = _at_capacity(max_connections=CLOUD_MAX_CONNECTIONS, role_limit=ROLE_LIMIT,
+                           node_count=OWNER_NODES, pool_max=20, used=OWNER_USED,
+                           other_pools=ROOMY_POOLS)
+    raised = interpret_activity(_few_sessions(), now=NOW, max_connections=CLOUD_MAX_CONNECTIONS,
+                                role_limit=ROLE_LIMIT, node_count=OWNER_NODES,
+                                pool_name="AsyncPool", pool_max=20, other_pools=ROOMY_POOLS)
+
+    assert re.findall(r"database\.pool_max: \d+ -> (\d+)", verdict.action) == ["10"]
+    assert re.findall(r"database\.pool_max: \d+ -> (\d+)", raised.action) == ["10"], \
+        "18 - SyncPool 4 - WebServicePool 4 = 10, the only value the ceiling leaves"
+
+
+@pytest.mark.parametrize("pools", [OWNER_POOLS, ROOMY_POOLS])
+def test_every_printed_budget_carries_the_sum_it_came_from(pools):
+    at_capacity = _at_capacity(max_connections=CLOUD_MAX_CONNECTIONS, role_limit=ROLE_LIMIT,
+                               node_count=OWNER_NODES, pool_max=20, other_pools=pools)
+    undersized = interpret_activity(_few_sessions(), now=NOW, max_connections=CLOUD_MAX_CONNECTIONS,
+                                    role_limit=ROLE_LIMIT, node_count=OWNER_NODES,
+                                    pool_name="AsyncPool", pool_max=20, other_pools=pools)
+
+    for action in (at_capacity.action, undersized.action):
+        assert "sync" in action.lower(), f"the sum's terms are missing: {action!r}"
+        assert pools.sentence() in action, \
+            f"a budget the reader cannot reproduce is how the first wrong advice passed: {action!r}"
+
+
+def test_the_owners_at_capacity_message_fits_the_budget_with_the_sum():
+    """The live failure: ceiling 40, 2 nodes, his sizes (async 18, sync 10, web 8)."""
+    verdict = _at_capacity(max_connections=CLOUD_MAX_CONNECTIONS, role_limit=ROLE_LIMIT,
+                           node_count=OWNER_NODES, pool_max=18, other_pools=OWNER_POOLS)
+    message = _render(LEVEL_ALERT, OWNER_ALERT_PSTATS, verdict, pool_max=18)
+
+    assert len(message) < MESSAGE_LIMIT, f"the owner's case renders {len(message)} characters"
+    assert "the node's pools (SyncPool 10 + WebServicePool 8) already hold 18" in message
+    assert "database.pool_max_sync" in message
+    assert re.search(r"database\.pool_max: \d+ -> \d+", message) is None, \
+        f"nothing fits, so no value is offered: {message!r}"
+
+
+def test_a_role_connection_limit_is_recognised_and_named_as_the_users_limit():
+    verdict = classify_connect_error(_ConnectError(
+        'connection failed: FATAL: too many connections for role "ual5s0rli7om9b"'))
+
+    assert verdict.cause == poolhealth.CAUSE_OUT_OF_CONNECTIONS
+    rendered = verdict.render()
+    assert "your database user's" in verdict.action, verdict.action
+    assert "raise max_connections" not in verdict.action, \
+        "a role limit is not the server's max_connections"
+    for pool in ("SyncPool", "AsyncPool", "ClusterPool", "webservice"):
+        assert pool in verdict.action, f"{pool} draws from the same limit: {verdict.action!r}"
+    assert "ual5s0rli7om9b" in rendered, "the operator's own error text is carried"
+
+
+def test_the_webservice_pool_default_matches_the_pool_the_service_builds():
+    from services.webservice import db_pool
+
+    assert poolhealth.DEFAULT_POOL_MAX_WEB == db_pool.DEFAULT_MAX
+    assert poolhealth.DEFAULT_POOL_MAX_SYNC == 10
+
+
+# --- 18: the service reads the same sizes the node runs ------------------------------------
+
+def test_the_service_reads_the_sync_size_from_the_node_and_the_cluster_from_main_yaml():
+    service = _service()
+    service.node = SimpleNamespace(
+        name="NODE1",
+        locals={"database": {"pool_max": 20, "pool_max_sync": 6}},
+        config={"database": {"pool_max": 10}})
+    service._federated = lambda: True
+    service._webservice_pool_max = lambda: 7
+
+    pools = service.node_pools()
+
+    assert (pools.sync, pools.cluster, pools.web) == (6, 10, 7)
+
+
+def test_the_node_defaults_apply_when_the_keys_are_unset():
+    service = _service()
+    service.node = SimpleNamespace(name="NODE1", locals={}, config={})
+    service._federated = lambda: False
+    service._webservice_pool_max = lambda: 0
+
+    pools = service.node_pools()
+
+    assert (pools.sync, pools.cluster, pools.web) == (10, 0, 0), \
+        "an installation that never set the keys keeps 10 and no cluster pool"
+
+
+def test_federation_is_decided_by_comparing_the_local_and_the_cluster_database():
+    service = _service()
+    service.node = SimpleNamespace(
+        name="NODE1", locals={}, config={},
+        get_database_urls=lambda: ("postgresql://h/dcssb", "postgresql://h/dcssb_nodes"))
+    service._webservice_pool_max = lambda: 0
+
+    assert service._federated() is True
+    assert service.node_pools().cluster == poolhealth.DEFAULT_POOL_MAX
+
+    service.node.get_database_urls = lambda: ("postgresql://h/dcssb", "postgresql://h/dcssb")
+    assert service._federated() is False
+    assert service.node_pools().cluster == 0
+
+
+def test_the_webservice_pool_is_counted_only_while_it_runs_in_this_process(monkeypatch):
+    import services.webservice.db_pool as db_pool
+
+    service = _service()
+    service.node = SimpleNamespace(name="NODE1", locals={}, config={})
+    service._federated = lambda: False
+
+    monkeypatch.setattr(db_pool, "pool", lambda: None)
+    assert service.node_pools().web == 0, "no webservice pool, no connection to count"
+
+    monkeypatch.setattr(db_pool, "pool", lambda: SimpleNamespace(max_size=5))
+    assert service.node_pools().web == 5
+
 

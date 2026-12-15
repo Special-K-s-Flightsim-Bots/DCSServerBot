@@ -18,17 +18,19 @@ grammar as the expert block, the same ``:root``-only rule, the same route. Anyth
 an expert block does; :data:`PRESETS` only says which files ship, in what order, under which label
 and with which colour scheme.
 
-AN UPLOADED SHEET IS SERVED AS WRITTEN. It is the operator's own CSS, answered byte for byte: no
-validation, no wrapping, no rewriting. So it may carry ``@font-face``, ``url()`` and component rules,
-and the visitor's browser loads whatever it names from this installation's own origin. The expert
-block is the validated path; the upload is the escape hatch for a sheet that already exists.
+AN UPLOADED SHEET IS SERVED AS WRITTEN AFTER THE CONTENT POLICY. The file is the operator's own
+CSS, answered byte for byte: no wrapping, no rewriting. It is a full stylesheet, so it may carry
+component rules and selectors; what it may NOT carry is the shared :func:`_policy_refusal` set —
+an at-rule (an ``@import`` or ``@font-face``), a fetch (``url(``), a legacy script vector,
+``!important`` or markup — the same policy the expert block applies. The expert block is stricter
+still: it is the body of one ``:root`` rule, so only custom-property declarations are accepted.
 
-WHAT THE VALIDATOR PREVENTS. The expert text is served from the installation's own origin as CSS,
-so it is code-adjacent content. Two things keep it to values: the server wraps the text in
-``:root { ... }`` (a selector cannot be expressed at all — the text is never in selector position),
-and :func:`validate` refuses everything the wrapper cannot: a misplaced declaration, a fetch
-(``url(``), an import or any other at-rule, a legacy script vector, ``!important``, and the
-characters that would close the rule the wrapper opened.
+WHAT THE VALIDATOR PREVENTS. The uploaded text is served from the installation's own origin as CSS,
+so it is code-adjacent content. :func:`validate` and :func:`validate_sheet` both call
+:func:`_policy_refusal`, one shared list: no fetch (``url(``), no import or other at-rule, no
+legacy script vector, no ``!important``, no markup. The expert path additionally wraps the text in
+``:root { ... }`` (a selector cannot be expressed at all) and refuses the characters that would
+close that rule.
 """
 from __future__ import annotations
 
@@ -62,6 +64,7 @@ __all__ = [
     "scheme",
     "sheet_text",
     "validate",
+    "validate_sheet",
 ]
 
 log = logging.getLogger(__name__)
@@ -136,13 +139,66 @@ _SCRIPT_VECTORS: tuple[tuple[str, str], ...] = (
     ("behavior:", "behavior: is not accepted: a legacy script vector"),
 )
 
-#: characters that close the rule the server wraps the text in, or that only make sense in a
-#: document: a brace, a backslash, an angle bracket, a comment marker.
-_FORBIDDEN_CHARS: tuple[str, ...] = ("{", "}", "\\", "<", ">", "/*", "*/")
+#: characters that close the rule the server wraps the expert text in, or that only make sense in a
+#: document: a brace, a backslash, a comment marker.
+_FORBIDDEN_CHARS: tuple[str, ...] = ("{", "}", "\\", "/*", "*/")
 
 
 def _line_refusal(number: int, reason: str, column: int | None = None) -> Refusal:
     return Refusal(line=number, column=column, message=f"Line {number} — {reason}.")
+
+
+def _policy_refusal(line: str, lowered: str, number: int) -> Refusal | None:
+    """The constructs neither an expert block nor an uploaded sheet may carry.
+
+    One shared list for both paths: a token sheet and an uploaded stylesheet are served from the
+    installation's own origin as CSS, so an at-rule, a fetch, a script vector, ``!important`` or
+    markup is refused with the same sentence on either path.
+    """
+    if "@" in line:
+        return _line_refusal(number,
+                             "an at-rule is not accepted: a sheet declares properties, it "
+                             "imports nothing")
+    if "url(" in lowered:
+        return _line_refusal(number,
+                             "url() is not accepted: a sheet declares values, it fetches no "
+                             "files")
+    for needle, reason in _SCRIPT_VECTORS:
+        if needle in lowered:
+            return _line_refusal(number, reason)
+    if "!important" in lowered:
+        return _line_refusal(number,
+                             "!important is not accepted: a token sheet never needs one, and "
+                             "it would win over the palette the site promised")
+    if "<" in line or ">" in line:
+        return _line_refusal(number,
+                             "'<' and '>' are not accepted: a value is a value, never "
+                             "markup")
+    return None
+
+
+def validate_sheet(text: Any) -> Refusal | None:
+    """*text* as an uploaded stylesheet: ``None`` when accepted, the :class:`Refusal` naming why.
+
+    An uploaded sheet is a full stylesheet, so a selector and its braces are accepted; what it
+    shares with :func:`validate` is :func:`_policy_refusal`. The bound is :data:`MAX_SHEET_LENGTH`.
+    """
+    if text is None:
+        return None
+    if not isinstance(text, str):
+        return Refusal(line=None, column=None, message="The sheet must be text.")
+    if len(text) > MAX_SHEET_LENGTH:
+        return Refusal(line=None, column=None,
+                       message=f"The sheet is {len(text)} characters; at most "
+                               f"{MAX_SHEET_LENGTH} are accepted.")
+    for number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line:
+            continue
+        refusal = _policy_refusal(line, line.lower(), number)
+        if refusal is not None:
+            return refusal
+    return None
 
 
 def validate(text: Any) -> Refusal | None:
@@ -168,11 +224,7 @@ def validate(text: Any) -> Refusal | None:
         if not line:
             continue
         lowered = line.lower()
-        if "@" in line:
-            return _line_refusal(number,
-                                 "an at-rule is not accepted: a sheet declares properties, it "
-                                 "imports nothing")
-        if not line.startswith("--"):
+        if "@" not in line and not line.startswith("--"):
             if "{" in line or "}" in line:
                 return _line_refusal(number,
                                      "a component selector is not accepted: only custom "
@@ -180,23 +232,11 @@ def validate(text: Any) -> Refusal | None:
             return _line_refusal(number,
                                  "only a custom property may be declared here, and its name "
                                  "starts with '--'")
-        if "url(" in lowered:
-            return _line_refusal(number,
-                                 "url() is not accepted: a sheet declares values, it fetches no "
-                                 "files")
-        for needle, reason in _SCRIPT_VECTORS:
-            if needle in lowered:
-                return _line_refusal(number, reason)
-        if "!important" in lowered:
-            return _line_refusal(number,
-                                 "!important is not accepted: a token sheet never needs one, and "
-                                 "it would win over the palette the site promised")
+        refusal = _policy_refusal(line, lowered, number)
+        if refusal is not None:
+            return refusal
         for needle in _FORBIDDEN_CHARS:
             if needle in line:
-                if needle in ("<", ">"):
-                    return _line_refusal(number,
-                                         "'<' and '>' are not accepted: a value is a value, never "
-                                         "markup")
                 return _line_refusal(number,
                                      f"'{needle}' is not accepted: it would close or escape the "
                                      f"rule this text is wrapped in")
@@ -267,9 +307,10 @@ def compose(theme: Any, config_dir=None) -> str:
     More than one source is a refusal, not a priority: the model already refuses it at parse, and
     answering one of them here would make the page and the file disagree without saying so.
 
-    A source that cannot be served — a sheet whose file is gone or is not UTF-8, an expert block that
-    fails :func:`validate` — falls back to the default palette with one warning. A public page must
-    not answer 500 over a config edit, and the operator's live check already reported the text.
+    A source that cannot be served — a sheet whose file is gone, is not UTF-8 or fails
+    :func:`validate_sheet`, an expert block that fails :func:`validate` — falls back to the default
+    palette with one warning. A public page must not answer 500 over a config edit, and the
+    operator's live check already reported the text.
 
     *config_dir* is the bot's configuration directory: the only place an uploaded sheet is looked
     for. Without it a declared sheet cannot be read, which falls back like any other unreadable one.
@@ -285,11 +326,17 @@ def compose(theme: Any, config_dir=None) -> str:
     source = declared[0]
     if source == "sheet":
         try:
-            return sheet_text(theme, config_dir)
+            text = sheet_text(theme, config_dir)
         except (OSError, ValueError, UnicodeDecodeError) as ex:
             log.warning("Theme: the uploaded sheet '%s' could not be read (%s); serving the "
                         "default palette.", getattr(theme, "sheet", None), ex)
             return preset_sheet(DEFAULT_PRESET)
+        refusal = validate_sheet(text)
+        if refusal is not None:
+            log.warning("Theme: the uploaded sheet '%s' was not served (%s); serving the "
+                        "default palette.", getattr(theme, "sheet", None), refusal.message)
+            return preset_sheet(DEFAULT_PRESET)
+        return text
     if source == "expert":
         refusal = validate(theme.expert)
         if refusal is not None:

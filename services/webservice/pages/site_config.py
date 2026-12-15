@@ -685,11 +685,12 @@ SITE_SHEET_REFUSED_FORM = SITE_AVATAR_REFUSED_FORM
 # ------------------------------------- §5 · the sheet's row in the palette block
 SITE_SHEET = i18n._("Your own sheet")
 SITE_SHEET_DESC = i18n._("A .css file the site serves as its palette, stored with the site's assets.")
-#: SAID PLAINLY: no validation, and what follows from that. The sheet is the operator's own CSS.
-SITE_SHEET_NOTE = i18n._("The sheet is served exactly as you wrote it — nothing is checked. It may "
-                         "carry @font-face, url() and component rules, and the browser loads what "
-                         "it names from this installation's own origin. The expert sheet below is "
-                         "the validated path.")
+#: SAID PLAINLY: the sheet is checked at the door, and what is refused. The sheet is the operator's
+#: own CSS and is served as written once the check passes.
+SITE_SHEET_NOTE = i18n._("The sheet is served exactly as you wrote it, after a check: at-rules "
+                         "such as @import or @font-face, url() and external fetches, script "
+                         "vectors, !important and markup are refused. It may carry component "
+                         "rules and selectors. The expert sheet below is the validated path.")
 SITE_SHEET_STORED = i18n._("The site serves the uploaded file %(name)s.")
 SITE_SHEET_NONE = i18n._("No sheet uploaded. The site serves the palette the header above states.")
 SITE_SHEET_UPLOAD_LABEL = i18n._("Upload a sheet")
@@ -3382,8 +3383,10 @@ def add_routes(router: APIRouter) -> APIRouter:
         The body is bounded before it is read; the uploaded NAME is read only for its suffix, because
         the stored leaf is :data:`services.webservice.sites.SHEET_LEAF` — no operator-supplied name
         ever reaches a path. The bytes must decode as UTF-8: a sheet is text by contract, and a file
-        that is not is refused rather than served with replacement characters. The CONTENT is not
-        checked at all: whatever CSS the operator uploaded is what the site serves.
+        that is not is refused rather than served with replacement characters. The CONTENT passes
+        :func:`services.webservice.theme_css.validate_sheet` before anything is staged: an
+        ``@import``, a ``url(``, a script vector, ``!important`` or markup is refused with the
+        validator's own sentence, and no file is staged or replaced.
 
         The file is staged beside its target and renamed into place, then ``theme.sheet`` goes
         through the same document the save writes; a config write that does not land puts the
@@ -3437,9 +3440,12 @@ def add_routes(router: APIRouter) -> APIRouter:
         if len(payload) > sites.MAX_SHEET_LENGTH:
             return _refuse(request, SITE_SHEET_REFUSED_BYTES, limit=_sheet_byte_limit())
         try:
-            payload.decode("utf-8")
+            sheet_content = payload.decode("utf-8")
         except UnicodeDecodeError:
             return _refuse(request, SITE_SHEET_REFUSED_ENCODING)
+        refusal = theme_css.validate_sheet(sheet_content)
+        if refusal is not None:
+            return _refuse(request, refusal.message)
 
         revision = readmodels.text(form.get(settings_page.SETTINGS_REVISION_FIELD)) or None
         # THE PREVIOUS BYTES ARE WHAT A FAILED CONFIG WRITE PUTS BACK: a sheet that exists but cannot

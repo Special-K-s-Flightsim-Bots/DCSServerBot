@@ -17,7 +17,8 @@ DEFAULT:
   security:
     # Defines which source networks are treated as "trusted".
     # Trusted requests can use separate endpoint auth rules from remote requests.
-    # Loopback is always "local" and does not need to be listed here.
+    # A direct loopback peer is "local" and does not need to be listed here; a request
+    # carrying a forwarding header is classified from its forwarded address, never as local.
     trusted:
       - 10.0.0.0/8
       - 172.16.0.0/12
@@ -26,7 +27,9 @@ DEFAULT:
     
     # optional fallback if an endpoint has no explicit rule
     default:
-      local: none           # We do not need any auth when we connect through the loopback interface
+      local: none           # No auth for a direct loopback caller with no forwarding header.
+                            # Behind a reverse proxy on the same host use api_key (or jwt):
+                            # a proxied request is never classified local.
       trusted: api_key      # We need an API key if we connect through trusted networks
       remote: jwt           # We need a JWT if we connect through the internet
       # remote: disabled    # You can also disable connections from specific networks like so.

@@ -99,7 +99,7 @@ mapping:
         type: int
         range: {min: 5}
         nullable: false
-        desc: Maximum number of database connections allowed in the pool.
+        desc: "Maximum number of database connections allowed in the pool. When this block's url points at a different database than the node's (a federated install), this IS the maximum of the federation (ClusterPool) pool that connects to it; the pool does not exist when both urls name the same database."
         example: "10"
       max_reties:
         type: int

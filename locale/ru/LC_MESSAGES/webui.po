@@ -12793,8 +12793,8 @@ msgid "A .css file the site serves as its palette, stored with the site's assets
 msgstr "Файл .css, который сайт отдаёт как свою палитру; хранится вместе с ресурсами сайта."
 
 #: services/webservice/pages/site_config.py
-msgid "The sheet is served exactly as you wrote it — nothing is checked. It may carry @font-face, url() and component rules, and the browser loads what it names from this installation's own origin. The expert sheet below is the validated path."
-msgstr "Лист отдаётся ровно так, как вы его написали — ничего не проверяется. Он может содержать @font-face, url() и правила компонентов, и браузер загружает то, что он называет, с собственного источника этой установки. Экспертный лист ниже — проверенный путь."
+msgid "The sheet is served exactly as you wrote it, after a check: at-rules such as @import or @font-face, url() and external fetches, script vectors, !important and markup are refused. It may carry component rules and selectors. The expert sheet below is the validated path."
+msgstr "Лист отдаётся ровно так, как вы его написали, после проверки: at-правила, такие как @import или @font-face, url() и внешние загрузки, скриптовые векторы, !important и разметка отклоняются. Он может содержать правила компонентов и селекторы. Экспертный лист ниже — проверенный путь."
 
 #: services/webservice/pages/site_config.py
 msgid "The site serves the uploaded file %(name)s."

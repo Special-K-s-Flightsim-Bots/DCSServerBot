@@ -6,7 +6,7 @@ database:
   url:
     postgres://dcsserverbot:SECRET@localhost:5432/dcsserverbot?sslmode=prefer # The bot will auto-move the database password from here to a secret place and replace it with SECRET.
   pool_min: 5           # min size of the DB pool, default is 5
-  pool_max: 10          # max size of the DB pool, default is 10
+  pool_max: 10          # max size of the DB pool, default is 10. When this url is a different database than the node's (a federated install), this number is also the max of the federation (ClusterPool) pool that connects to it.
 logging:
   loglevel: DEBUG           # loglevel, default is DEBUG
   logrotate_count: 5        # Number of logfiles to keep after rotation. Default is 5.

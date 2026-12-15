@@ -238,6 +238,12 @@ mapping:
             nullable: false
             desc: Maximum database connections allowed in the pool.
             example: "10"
+          pool_max_sync:
+            type: int
+            range: {min: 1}
+            nullable: true
+            desc: "Maximum connections of this node's synchronous pool, which draws from the same connection limit as the async pool. 2-4 is enough for a normal install: the pool serves short single-statement reads and never holds a connection across other work. Unset it is derived from pool_max as min(10, pool_max), so it is never wider than the async pool it shadows."
+            example: "10"
           max_reties:
             type: int
             range: {min: 1}

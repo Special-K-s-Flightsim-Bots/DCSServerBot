@@ -11242,8 +11242,8 @@ msgid "A .css file the site serves as its palette, stored with the site's assets
 msgstr "一个 .css 文件，站点将它作为配色使用，并与站点的资源一起存放。"
 
 #: services/webservice/pages/site_config.py
-msgid "The sheet is served exactly as you wrote it — nothing is checked. It may carry @font-face, url() and component rules, and the browser loads what it names from this installation's own origin. The expert sheet below is the validated path."
-msgstr "样式表完全按你写的内容提供——不做任何校验。它可以包含 @font-face、url() 与组件规则，浏览器会从本安装自己的源加载它指定的内容。下方的专家样式表是经过校验的路径。"
+msgid "The sheet is served exactly as you wrote it, after a check: at-rules such as @import or @font-face, url() and external fetches, script vectors, !important and markup are refused. It may carry component rules and selectors. The expert sheet below is the validated path."
+msgstr "样式表经过校验后完全按你写的内容提供：@import 或 @font-face 等 at 规则、url() 与外部获取、脚本向量、!important 以及标记都会被拒绝。它可以包含组件规则与选择器。下方的专家样式表是经过校验的路径。"
 
 #: services/webservice/pages/site_config.py
 msgid "The site serves the uploaded file %(name)s."

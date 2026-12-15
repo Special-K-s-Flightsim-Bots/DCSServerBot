@@ -37,13 +37,15 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
+from starlette.datastructures import MutableHeaders
 
 from . import (auth, contributors, i18n, mount, permissions, redirects, session, sites, templating,
                theme)
 from .auth import routes as auth_routes
 from .registry import Registrar
 
-__all__ = ["SHELL_ASSET_PATH", "SHELL_STATIC_DIR", "REFUSED_STATUSES", "create_app", "install_shell",
+__all__ = ["SHELL_ASSET_PATH", "SHELL_STATIC_DIR", "REFUSED_STATUSES", "DEFAULT_CSP",
+           "SecurityHeadersMiddleware", "install_security_headers", "create_app", "install_shell",
            "frontend_enabled", "install_refusal_handlers", "refusal_response", "refusal_page",
            "retryable_page"]
 
@@ -63,6 +65,50 @@ SHELL_STATIC_DIR = Path(__file__).parent / "static"
 REFUSED_STATUSES: tuple[int, ...] = (403, 404, permissions.RETRYABLE_STATUS)
 
 _STATE_ATTR = "webui_registrar"
+_SECURITY_HEADERS_ATTR = "webui_security_headers"
+
+#: The framing policy for every response that does not carry a CSP of its own.
+DEFAULT_CSP = "frame-ancestors 'none'"
+
+
+class SecurityHeadersMiddleware:
+    """ASGI middleware: baseline security headers on every HTTP response.
+
+    Sets ``X-Content-Type-Options: nosniff`` and ``Referrer-Policy: same-origin`` when absent,
+    and ``Content-Security-Policy: frame-ancestors 'none'`` only when the response carries no CSP
+    at all. A per-site CSP set by ``SiteFrameGuard`` is preserved; ``X-Frame-Options`` is never
+    added because it cannot express a per-site origin list.
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope: dict, receive, send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message: dict) -> None:
+            if message.get("type") == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                if "x-content-type-options" not in headers:
+                    headers["X-Content-Type-Options"] = "nosniff"
+                if "referrer-policy" not in headers:
+                    headers["Referrer-Policy"] = "same-origin"
+                if "content-security-policy" not in headers:
+                    headers["Content-Security-Policy"] = DEFAULT_CSP
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+def install_security_headers(app: FastAPI) -> bool:
+    """Install :class:`SecurityHeadersMiddleware` on *app* once. Returns whether it was installed."""
+    if getattr(getattr(app, "state", None), _SECURITY_HEADERS_ATTR, False):
+        return False
+    app.add_middleware(SecurityHeadersMiddleware)
+    setattr(app.state, _SECURITY_HEADERS_ATTR, True)
+    return True
 
 
 def frontend_enabled(config: dict | None) -> bool:
@@ -162,6 +208,11 @@ def install_shell(app: FastAPI, node=None, config: dict | None = None) -> Regist
     # and the console keeps ``/``.
     from . import site_pages as site_pages_module
     site_pages_module.register(registrar, catalog)
+    # Starlette wraps the most recently added middleware outermost: installing after the site guard
+    # and the slash redirect puts the baseline headers around every response they produce, while
+    # ``SiteFrameGuard``'s per-site CSP still wins because the middleware never replaces an
+    # existing ``Content-Security-Policy``.
+    install_security_headers(app)
     # The WRITE surface, under its own owner (see pages/actions.py): registered right after the
     # shell's pages so a path collision is refused loudly here rather than silently winning later.
     from .pages import actions as actions_page

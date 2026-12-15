@@ -2666,8 +2666,10 @@ def declare() -> None:
     # one server reaches the surface — the same grant the player and watch surfaces carry. The write
     # itself is FLEET-WIDE: it changes the points of the whole installation, no server is picked, and
     # each action resolves its OWN reference server (``plugins.punishment.actions._reference_server``)
-    # for the NOT NULL ``pu_events.server_name`` and the ladder it reads. The trap: the scope does NOT
-    # narrow the change, so a manager of one server moves points across every tenant boundary.
+    # for the NOT NULL ``pu_events.server_name`` and the ladder it reads. The scope grant does not
+    # widen the TARGET: both actions refuse a UCID the console's player read does not show the caller
+    # (``plugins.punishment.actions._target_in_scope``, the bound the player pages run), so a manager
+    # of one server moves points of their own players and nobody else's.
     for action in PENALTY_ACTIONS:
         permissions.declare_capability(action.capability, WRITE_ROLES, scope_grants=True)
     # the node writes: Admin only, and NO scope grant — see NODE_ROLES for why (a manager's scope is

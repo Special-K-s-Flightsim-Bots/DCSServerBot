@@ -13329,8 +13329,8 @@ msgid "A .css file the site serves as its palette, stored with the site's assets
 msgstr "Sitenin paleti olarak sunduğu, sitenin varlıklarıyla birlikte saklanan bir .css dosyası."
 
 #: services/webservice/pages/site_config.py
-msgid "The sheet is served exactly as you wrote it — nothing is checked. It may carry @font-face, url() and component rules, and the browser loads what it names from this installation's own origin. The expert sheet below is the validated path."
-msgstr "Stil sayfası tam olarak yazdığınız gibi sunulur — hiçbir şey denetlenmez. @font-face, url() ve bileşen kuralları içerebilir ve tarayıcı adını verdiği şeyleri bu kurulumun kendi kaynağından yükler. Aşağıdaki uzman stil sayfası doğrulanan yoldur."
+msgid "The sheet is served exactly as you wrote it, after a check: at-rules such as @import or @font-face, url() and external fetches, script vectors, !important and markup are refused. It may carry component rules and selectors. The expert sheet below is the validated path."
+msgstr "Stil sayfası bir denetimden sonra tam olarak yazdığınız gibi sunulur: @import veya @font-face gibi at kuralları, url() ve dış getirmeler, betik vektörleri, !important ve işaretleme reddedilir. Bileşen kuralları ve seçiciler içerebilir. Aşağıdaki uzman stil sayfası doğrulanan yoldur."
 
 #: services/webservice/pages/site_config.py
 msgid "The site serves the uploaded file %(name)s."

@@ -38,6 +38,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from markupsafe import escape
 
 from core.utils import configwrite
 
@@ -1343,7 +1344,7 @@ def _scope_note(request: Request, scope: dict) -> str:
     template = (SCOPE_NOTE_DEFAULT if scope.get("kind") == "default"
                 else SCOPE_NOTE_OVERRIDE)
     if "%(scope)s" in template:
-        return i18n.translate(request, template, scope=scope.get("label", ""))
+        return i18n.translate(request, template, scope=escape(scope.get("label", "")))
     return i18n.translate(request, template)
 
 

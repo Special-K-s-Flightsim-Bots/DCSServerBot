@@ -592,12 +592,12 @@
     cardEl.innerHTML =
       '<div class="bar"></div>' +
       '<div class="hd">' +
-        (tag ? '<div class="co"><i></i>' + tag + '</div>' : '') +
-        '<div class="cs">' + (t.cs || t.group || t.type || '') + '</div>' +
+        (tag ? '<div class="co"><i></i>' + escapeText(tag) + '</div>' : '') +
+        '<div class="cs">' + escapeText(t.cs || t.group || t.type || '') + '</div>' +
         ((t.cs || t.group) && t.type
-          ? '<div class="ty">' + t.type + '</div>' : '') + '</div>' +
+          ? '<div class="ty">' + escapeText(t.type) + '</div>' : '') + '</div>' +
       '<div class="gr">' +
-        (pilotOf(t) ? '<div class="k">Pilot</div><div class="v dim">' + pilotOf(t) + '</div>' : '') +
+        (pilotOf(t) ? '<div class="k">Pilot</div><div class="v dim">' + escapeText(pilotOf(t)) + '</div>' : '') +
         '<div class="k">Hdg</div><div class="v">' + hdgText(t) + '</div>' +
         (parked ? '' : '<div class="k">GS</div><div class="v">' + speedText(t) + '</div>') +
         (flies ? '<div class="k">Alt</div><div class="v">' + altText(t) + '</div>' : '') +

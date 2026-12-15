@@ -29,9 +29,12 @@ DEFAULT:
       #                         # Unset (the default): the ceiling is the tighter of max_connections and the
       #                         # connection limit of your Postgres role. The advice splits it across the nodes of
       #                         # nodes.yaml, keeping 3 connections free for psql and admin.
-      message: "{pool} on {node} is out of database connections: {available} free, {queued} requests waiting, {wait_ms} ms longest wait over {duration}\nDo this: {action}"
-      # The message is optional. Placeholders: {node} {pool} {available} {queued} {wait_ms} {duration}
-      # {happened} {action} {verdict}. {action} is the exact edit, in the form "file > key: old -> new".
+      message: "{pool} on {node} is out of database connections: {available} free, {queued} requests waiting, {reason}\nDo this: {action}"
+      # The message is optional. Placeholders: {node} {pool} {available} {queued} {wait_ms}
+      # {reason} {trigger} {duration} {happened} {action} {verdict}. {reason} is the rule that fired,
+      # named with the threshold it used, e.g. "longest wait 12956 ms in the last minute, above
+      # thresholds.Pool.alert_wait_ms (5000)" — an alert needs one sample, a warning needs
+      # {duration} ("3 consecutive minutes"). {trigger} is that threshold alone. {action} is the
+      # exact edit, in the form "file > key: old -> new".
       # Without a message, the bot renders both lines itself: the diagnosis it made on its own
       # connection, then the one edit that fixes it.
-

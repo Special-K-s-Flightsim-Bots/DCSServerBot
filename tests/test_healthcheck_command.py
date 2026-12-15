@@ -27,10 +27,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 def _node(name: str = "Legion", pool_min: int = 5, pool_max: int = 10,
           pool_timeout: float | None = None, executor_threads: int | None = None,
-          federated: bool = False) -> hc.NodeDatabase:
+          federated: bool = False, cluster_pool_max: int = 10) -> hc.NodeDatabase:
     return hc.NodeDatabase(node=name, pool_min=pool_min, pool_max=pool_max,
                            pool_timeout=pool_timeout, executor_threads=executor_threads,
-                           federated=federated)
+                           federated=federated, cluster_pool_max=cluster_pool_max)
 
 
 def _stats(pools: dict | None = None, waits: tuple[int, ...] = ()) -> hc.NodeStats:
@@ -150,7 +150,8 @@ def test_five_nodes_at_pool_max_40_against_a_hundred_connections_warns_with_the_
     finding = hc.connection_headroom(nodes, max_connections=100)
 
     assert finding.status == hc.STATUS_WARN, finding.sentence
-    for number in ("5 nodes", "40", "200", "100"):
+    # every pool the node runs, not just its async pool: 40 + 10 + 8 = 58 per node, 290 in total
+    for number in ("5 nodes", "40", "58 per node", "290", "100"):
         assert number in finding.sentence, (number, finding.sentence)
     # both edits: the bot's own key and the server's ceiling
     assert "database.pool_max" in finding.sentence
@@ -166,6 +167,41 @@ def test_the_arithmetic_passes_under_the_share_and_is_unknown_without_a_ceiling(
     unknown = hc.connection_headroom(nodes, max_connections=None)
     assert unknown.status == hc.STATUS_UNKNOWN
     assert "max_connections" in unknown.sentence
+
+
+def test_the_headroom_check_sums_every_pool_the_node_runs():
+    """One node holds more than its async pool: the sum has to name all of them."""
+    nodes = [_node(name="Legion", pool_max=10), _node(name="Arena", pool_max=10)]
+
+    finding = hc.connection_headroom(nodes, max_connections=200)
+
+    assert finding.status == hc.STATUS_PASS, finding.sentence
+    assert "SyncPool 10" in finding.sentence and "WebServicePool 8" in finding.sentence, \
+        f"the other pools are missing from the sum: {finding.sentence!r}"
+    assert "28 per node" in finding.sentence and "56" in finding.sentence, \
+        f"2 nodes at 10 + 10 + 8 each ask for 56: {finding.sentence!r}"
+
+
+def test_the_headroom_warning_uses_the_whole_node_sum_and_the_share_it_leaves():
+    nodes = [_node(name=f"n{i}", pool_max=10) for i in range(5)]
+
+    finding = hc.connection_headroom(nodes, max_connections=100)
+
+    assert finding.status == hc.STATUS_WARN, finding.sentence
+    assert "140 of the 100" in finding.sentence, finding.sentence
+    assert "database.pool_max: 10 -> 1" in finding.sentence, \
+        f"one node's share is (100 - 3) // 5 = 19, minus the other pools' 18: {finding.sentence!r}"
+
+
+def test_a_federated_node_counts_its_cluster_pool_and_a_plain_one_does_not():
+    plain = hc.connection_headroom([_node(name="Legion", pool_max=10)], max_connections=200)
+    federated = hc.connection_headroom(
+        [_node(name="Legion", pool_max=10, federated=True, cluster_pool_max=10)],
+        max_connections=200)
+
+    assert "ClusterPool" not in plain.sentence
+    assert "ClusterPool 10" in federated.sentence
+    assert "38 per node" in federated.sentence, federated.sentence
 
 
 # ------------------------------------------------------- pin 3: an unreachable database

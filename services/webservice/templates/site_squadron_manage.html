@@ -40,6 +40,7 @@
               <td class="r">
                 {% if row.status == "pending" %}
                 <form method="post" action="" class="sq-decide">
+                  <input type="hidden" name="{{ model.csrf_field }}" value="{{ model.csrf_token }}">
                   <input type="hidden" name="application_id" value="{{ row.id }}">
                   <button class="btn" type="submit" name="decision" value="approve">{% trans %}Approve{% endtrans %}</button>
                   <button class="btn quiet" type="submit" name="decision" value="decline">{% trans %}Decline{% endtrans %}</button>

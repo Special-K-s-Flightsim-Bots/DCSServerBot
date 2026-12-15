@@ -53,6 +53,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from markupsafe import escape
 
 from core.actions import action_available, call_action
 from core.utils import configwrite
@@ -1648,7 +1649,7 @@ def node_page_context(request: Request, node_name: str, tab_index: int = 0) -> d
                            if child.key != "extensions"]
         ext_container = _instance_extensions(element, key or node_name, instance)
         ext_base = (key or node_name, "instances", instance, "extensions")
-        scope_note = i18n.translate(request, NODE_PAGE_SCOPE_INSTANCE, scope=instance)
+        scope_note = i18n.translate(request, NODE_PAGE_SCOPE_INSTANCE, scope=escape(instance))
         configured = _configured_extensions(document, key, instance)
         scope_value = NODE_PAGE_SCOPE_INSTANCE_PREFIX + instance
 

@@ -31,7 +31,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from core import utils, Status, Port, PortType
-from core.const import SAVED_GAMES
+from core.const import (SAVED_GAMES, DEFAULT_POOL_MAX, POOL_SIZE_FLOOR, derived_pool_max_sync)
 from core.data.maintenance import ServerMaintenanceManager
 from core.data.resources import ResourceRegistry, scope_of
 from core.data.node import UPDATE_SERVERS_UP, UPDATE_STOOD_BY
@@ -73,7 +73,8 @@ from ruamel.yaml.error import MarkedYAMLError
 
 __all__ = [
     "NodeImpl",
-    "DEFAULT_PLUGINS"
+    "DEFAULT_PLUGINS",
+    "cluster_pool_sizes",
 ]
 
 
@@ -391,6 +392,21 @@ def pool_timeout(locals_: dict | None) -> float:
 #: The thread-name prefix of the default executor installed when ``executor_threads`` is set, so
 #: its threads are recognisable in a stack dump (``dcssb_0``, not ``asyncio_0``).
 EXECUTOR_THREAD_PREFIX = 'dcssb'
+
+
+def cluster_pool_sizes(database: dict | None) -> tuple[int, int]:
+    """The cluster pool's ``(min_size, max_size)``, read from main.yaml's ``database`` block.
+
+    That block configures the cluster database when its url differs from the node's, so its
+    ``pool_max`` IS the cluster pool's max and its ``pool_min`` its min — ``DEFAULT_POOL_MAX`` /
+    :data:`POOL_SIZE_FLOOR` only when the block sets neither, and the min never above the max.
+    """
+    block = database or {}
+    max_size = block.get('pool_max')
+    max_size = DEFAULT_POOL_MAX if max_size is None else int(max_size)
+    min_size = block.get('pool_min')
+    min_size = POOL_SIZE_FLOOR if min_size is None else int(min_size)
+    return min(min_size, max_size), max_size
 
 
 def install_default_executor(database: dict | None) -> int | None:
@@ -872,17 +888,24 @@ class NodeImpl(Node):
 
         self.log.info(f"- Connection to PostgreSQL {version} established.")
 
-        pool_min = self.locals.get("database", self.config.get('database')).get('pool_min', 10)
-        pool_max = self.locals.get("database", self.config.get('database')).get('pool_max', 20)
-        max_idle = self.locals.get("database", self.config.get('database')).get('max_idle', 10 * 60.0)
-        max_waiting = self.locals.get("database", self.config.get('database')).get('max_waiting', 0)
-        num_workers = self.locals.get("database", self.config.get('database')).get('num_workers')
+        database = self.locals.get("database", self.config.get('database')) or {}
+        cluster_database = self.config.get('database') or {}
+        pool_min = database.get('pool_min', 10)
+        pool_max = database.get('pool_max', DEFAULT_POOL_MAX)
+        # Unset (or an explicit null) derives the size from pool_max; a set key wins unchanged.
+        pool_max_sync = database.get('pool_max_sync')
+        pool_max_sync = derived_pool_max_sync(pool_max) if pool_max_sync is None else pool_max_sync
+        # The cluster pool connects to main.yaml's database url, so that block sizes it.
+        cluster_pool_min, cluster_pool_max = cluster_pool_sizes(cluster_database)
+        max_idle = database.get('max_idle', 10 * 60.0)
+        max_waiting = database.get('max_waiting', 0)
+        num_workers = database.get('num_workers')
         if num_workers is None:
             # Unchanged default: half the pool's maximum size.
             num_workers = pool_max // 2
         timeout = pool_timeout(self.locals)
         self.log.debug("- Initializing database pools ...")
-        self.pool = ConnectionPool(lpool_url, name="SyncPool", min_size=2, max_size=10,
+        self.pool = ConnectionPool(lpool_url, name="SyncPool", min_size=2, max_size=pool_max_sync,
                                    check=ConnectionPool.check_connection, max_idle=max_idle, timeout=timeout,
                                    open=False,
                                    kwargs={
@@ -916,7 +939,8 @@ class NodeImpl(Node):
             self.log.info("- Federation detected.")
             # create the fast cluster pool
             self.cpool = AsyncConnectionPool(
-                conninfo=cpool_url, name="ClusterPool", min_size=2, max_size=4,
+                conninfo=cpool_url, name="ClusterPool", min_size=cluster_pool_min,
+                max_size=cluster_pool_max,
                 check=AsyncConnectionPool.check_connection, max_idle=max_idle, timeout=timeout, open=False,
                 kwargs={
                     'application_name': f"DCSSB:{self.name}/ClusterPool",

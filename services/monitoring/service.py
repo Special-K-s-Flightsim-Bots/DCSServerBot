@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from discord.ext import tasks
 from psycopg.rows import dict_row
 from typing import Any, cast
+from urllib.parse import urlparse
 
 from ..servicebus import ServiceBus
 from ..bot import BotService
@@ -48,6 +49,14 @@ TASK_CENSUS_UNKNOWN = '<unknown>'
 
 #: Hard ceiling on the pool diagnosis, independent of ``connect_timeout``.
 DIAGNOSIS_TIMEOUT = 5.0
+
+
+def _as_int(value: Any, default: int) -> int:
+    """*value* as an int, or *default* for anything that is not a number."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 #: One ``pg_stat_activity`` snapshot of this database, with the blockers of every session.
 #: ``blocking_pids`` is filled by the query so the pure interpreter never opens a connection.
@@ -425,6 +434,61 @@ class MonitoringService(Service):
         except Exception:  # noqa: BLE001 - a config oddity must not cost the diagnosis
             return 1
 
+    def node_pools(self) -> poolhealth.NodePools:
+        """The pools this node runs beside its async pool, at the sizes it is configured with.
+
+        ``SyncPool`` is read from the node's own ``database`` block; ``ClusterPool`` is read from
+        ``main.yaml``'s block, because that block names the cluster database it connects to — its
+        ``pool_max`` IS the cluster pool's size — and it is counted only when this node has its own
+        cluster database. The webservice's pool is read from the pool that is actually running in
+        this process, because a service that is not started holds no connections.
+        """
+        node_database = {}
+        main_database = {}
+        try:
+            config = self.node.config or {}
+            if not isinstance(config, dict):
+                config = {}
+            node_database = self.node.locals.get("database", config.get("database")) or {}
+        except Exception:  # noqa: BLE001 - an unreadable config falls back to the code's sizes
+            node_database = {}
+        try:
+            config = self.node.config or {}
+            if not isinstance(config, dict):
+                config = {}
+            main_database = config.get("database") or {}
+        except Exception:  # noqa: BLE001 - an unreadable config falls back to the code's sizes
+            main_database = {}
+        cluster = 0
+        if self._federated():
+            # main.yaml's database block IS the cluster database's configuration: its pool_max is
+            # the cluster pool's max, exactly as the node's block sizes the async pool.
+            cluster = _as_int(main_database.get('pool_max'), poolhealth.DEFAULT_POOL_MAX)
+        return poolhealth.NodePools.for_pool_max(
+            _as_int(node_database.get('pool_max'), poolhealth.DEFAULT_POOL_MAX),
+            sync=node_database.get('pool_max_sync'),
+            cluster=cluster,
+            web=self._webservice_pool_max())
+
+    def _federated(self) -> bool:
+        """Whether this node's local and cluster databases are two different databases."""
+        try:
+            local_url, cluster_url = self.node.get_database_urls()
+        except Exception:  # noqa: BLE001 - the cluster pool is only known from the node
+            return False
+        return urlparse(local_url).path != urlparse(cluster_url).path
+
+    def _webservice_pool_max(self) -> int:
+        """The webservice pool's size when it runs in this process, else ``0``."""
+        try:
+            from services.webservice import db_pool
+        except Exception:  # noqa: BLE001 - an installation without the webservice counts no pool
+            return 0
+        live = db_pool.pool()
+        if live is None:
+            return 0
+        return _as_int(getattr(live, 'max_size', None), poolhealth.DEFAULT_POOL_MAX_WEB)
+
 
     def _pool_state(self, name: str) -> poolhealth.PoolState:
         """The per ``(node, pool)`` debounce state, created on first sight and re-read from config."""
@@ -455,9 +519,10 @@ class MonitoringService(Service):
         if level == poolhealth.LEVEL_NOTE:
             self.log.info(
                 f"The pool {name} on node {self.node.name} had no free connection for "
-                f"{state.warn_minutes} min ({int(pstats.get('requests_queued', 0) or 0)} requests "
-                f"waiting, longest wait {wait_ms} ms), but no request waited for one: no action "
-                f"needed")
+                f"{state.warn_minutes} consecutive minutes ({poolhealth.WARN_THRESHOLD_KEY}), "
+                f"but no request waited for one "
+                f"({int(pstats.get('requests_queued', 0) or 0)} requests waiting, longest wait "
+                f"{wait_ms} ms): no action needed")
             return None
         verdict = None
         if level in (poolhealth.LEVEL_WARN, poolhealth.LEVEL_ALERT):
@@ -485,10 +550,13 @@ class MonitoringService(Service):
             return None
         pool_max = getattr(pool, 'max_size', None)
         thresholds = self.pool_thresholds()
+        # read on the loop: the sizes come from this node's config and the running webservice pool
+        other_pools = self.node_pools()
         try:
             return await asyncio.wait_for(
                 asyncio.to_thread(self._diagnose_sync, conninfo, name, pool_max,
-                                  thresholds['connection_ceiling'], self.node_count()),
+                                  thresholds['connection_ceiling'], self.node_count(),
+                                  other_pools),
                 timeout=DIAGNOSIS_TIMEOUT)
         except Exception as ex:  # noqa: BLE001 - the diagnosis is best effort, always
             self.log.debug(f"The diagnosis of pool {name} did not finish: {ex}")
@@ -496,7 +564,8 @@ class MonitoringService(Service):
 
     def _diagnose_sync(self, conninfo: str, name: str, pool_max: int | None,
                        connection_ceiling: int | None = None,
-                       node_count: int = 1) -> poolhealth.Verdict:
+                       node_count: int = 1,
+                       other_pools: poolhealth.NodePools | None = None) -> poolhealth.Verdict:
         """Open one connection from *conninfo*, read the ceiling and ``pg_stat_activity``, interpret.
 
         A refused connection is a verdict of its own: the server that cannot hand out a slot is
@@ -528,11 +597,17 @@ class MonitoringService(Service):
         return poolhealth.interpret_activity(
             rows, now=datetime.now(timezone.utc), max_connections=max_connections,
             role_limit=role_limit, connection_ceiling=connection_ceiling,
-            node_count=node_count, pool_name=name, pool_max=pool_max)
+            node_count=node_count, pool_name=name, pool_max=pool_max,
+            other_pools=other_pools)
 
-    def pool_observed(self, available: int, queued: int, wait_ms: int, duration: str,
+    def pool_observed(self, available: int, queued: int, reason: str,
                       pool_max: int | None = None) -> str:
-        """This pool's own measurement, as the subject of the message: held, queued, waited."""
+        """This pool's own measurement, as the subject of the message: held, queued, then *reason*.
+
+        *reason* is the clause naming the rule that fired and its threshold, built by
+        :func:`poolhealth.level_reason`; empty when no rule fired for this minute, and then the
+        message claims no threshold at all.
+        """
         if available == 0:
             if pool_max:
                 head = f"The pool was full ({pool_max} of {pool_max} connections in use)"
@@ -543,8 +618,8 @@ class MonitoringService(Service):
         else:
             head = f"The pool had {available} connections free"
         requests = 'request' if queued == 1 else 'requests'
-        return (f"{head} with {queued} {requests} waiting, longest wait {wait_ms} ms, "
-                f"over {duration}")
+        measured = f"{head} with {queued} {requests} waiting"
+        return f"{measured}, {reason}" if reason else measured
 
     def render_pool_message(self, name: str, pstats: dict, level: str,
                             state: poolhealth.PoolState,
@@ -553,18 +628,24 @@ class MonitoringService(Service):
                             pool_max: int | None = None) -> str:
         """Two lines: what happened, with the measured numbers, then ``Do this: <edit>``.
 
-        The pool's own numbers lead and the server-wide figure in the verdict's facts follows as
-        its context. A minute in which no request waited is never told to grow the pool: the size
-        is offered for a growing load, not demanded as a repair. Every path — warn, alert,
-        recovery and a diagnosis that did not finish — ends with an instruction: a message that
-        stops at the numbers leaves the operator with nothing to do.
+        The pool's own numbers lead and the rule that fired follows them, named with the threshold
+        the operator set — an alert from one sample, a warning from a dwell — so a message that
+        arrives after one minute is not a puzzle next to a configured three. The server-wide figure
+        in the verdict's facts follows as context. A minute in which no request waited is never
+        told to grow the pool: the size is offered for a growing load, not demanded as a repair.
+        Every path — warn, alert, recovery and a diagnosis that did not finish — ends with an
+        instruction: a message that stops at the numbers leaves the operator with nothing to do.
         """
         available = int(pstats.get('pool_available', 0) or 0)
         queued = int(pstats.get('requests_queued', 0) or 0)
         wait_ms = int(pstats.get('requests_wait_ms', 0) or 0)
         pool_timeout = bool(pstats.get('requests_errors'))
-        duration = (f"{state.warn_minutes} min" if level == poolhealth.LEVEL_WARN else '1 min')
-        observed = self.pool_observed(available, queued, wait_ms, duration, pool_max)
+        thresholds = {'warn_minutes': state.warn_minutes, 'alert_wait_ms': state.alert_wait_ms}
+        reason = poolhealth.level_reason(level, wait_ms=wait_ms, pool_timeout=pool_timeout,
+                                         **thresholds)
+        duration = poolhealth.level_duration(level, state.warn_minutes)
+        trigger = poolhealth.level_trigger(level, **thresholds)
+        observed = self.pool_observed(available, queued, reason, pool_max)
         delayed = wait_ms > 0 or pool_timeout
         if level == poolhealth.LEVEL_RECOVERY:
             happened = f"The pool has connections again: {available} free"
@@ -587,7 +668,8 @@ class MonitoringService(Service):
         if template:
             return template.format(
                 node=self.node.name, pool=name, available=available, queued=queued,
-                wait_ms=wait_ms, duration=duration, happened=happened,
+                wait_ms=wait_ms, duration=duration, trigger=trigger, reason=reason,
+                happened=happened,
                 action=action.replace(poolhealth.NODE_PLACEHOLDER, self.node.name),
                 verdict=message)
         return message

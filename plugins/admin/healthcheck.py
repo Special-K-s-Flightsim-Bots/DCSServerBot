@@ -27,6 +27,7 @@ from urllib.parse import urlparse
 import discord
 
 from core import utils
+from core.const import DEFAULT_TAG, DEFAULT_POOL_MAX_SYNC
 
 __all__ = [
     "Finding",
@@ -60,6 +61,7 @@ __all__ = [
     "gather",
     "read_node_blocks",
     "node_database",
+    "read_webservice_pool_max",
 ]
 
 STATUS_PASS = "pass"
@@ -83,6 +85,11 @@ POOL_TIMEOUT_DEFAULT = 20.0
 #: ``NodeImpl.init_db``'s fallbacks for a node whose ``database`` block omits the sizes.
 POOL_MIN_DEFAULT = 10
 POOL_MAX_DEFAULT = 20
+#: The two pools every node runs beside its async pool, at the sizes the schema defaults to. The
+#: cluster pool is sized by main.yaml's own ``database.pool_max``, so it shares ``POOL_MAX_DEFAULT``.
+POOL_SYNC_DEFAULT = DEFAULT_POOL_MAX_SYNC
+#: The webservice's own pool at the size its schema defaults to.
+POOL_WEB_DEFAULT = 8
 
 #: A pool counts as visible when one ``nodestats`` row is younger than this.
 COVERAGE_MINUTES = 10
@@ -145,7 +152,9 @@ class NodeDatabase:
 
     ``pool_timeout`` is the RAW value from the file (``None`` when the node sets none), because the
     check judges what an operator typed, not the value the engine clamps it to. ``federated`` says
-    whether this node's ``database.url`` points at another database than the cluster's.
+    whether this node's ``database.url`` points at another database than the cluster's. The three
+    other sizes are the pools that node runs beside its async pool: ``SyncPool`` from the node's
+    block, ``ClusterPool`` (federated only) from main.yaml's block and the webservice's own pool.
     """
 
     node: str
@@ -154,6 +163,22 @@ class NodeDatabase:
     pool_timeout: float | None = None
     executor_threads: int | None = None
     federated: bool = False
+    pool_max_sync: int = POOL_SYNC_DEFAULT
+    cluster_pool_max: int = POOL_MAX_DEFAULT
+    web_pool_max: int = POOL_WEB_DEFAULT
+
+    @property
+    def pools(self):
+        """The pools this node runs beside ``database.pool_max``, as ``poolhealth.NodePools``."""
+        from services.monitoring import poolhealth
+
+        return poolhealth.NodePools(sync=self.pool_max_sync,
+                                    cluster=self.cluster_pool_max if self.federated else 0,
+                                    web=self.web_pool_max)
+
+    def async_total(self) -> int:
+        """Every connection this node's pools may hold between them."""
+        return int(self.pool_max) + self.pools.total()
 
 
 @dataclass(frozen=True)
@@ -190,7 +215,15 @@ class CheckSpec:
 
 def connection_headroom(nodes: Sequence[NodeDatabase], max_connections: int | None,
                         reason: str | None = None) -> Finding:
-    """The pools of every node against the connections the server hands out."""
+    """Every pool of every node against the connections the server hands out.
+
+    A node does not hold one pool: its async pool is joined by ``SyncPool``, ``ClusterPool`` on a
+    federated node and the webservice's own pool, and all of them draw from the same ceiling. The
+    sum therefore counts every one of them, and the edit is what a single node's share leaves after
+    those pools — the same arithmetic the pool diagnosis uses.
+    """
+    from services.monitoring import poolhealth
+
     if not nodes:
         return Finding(STATUS_UNKNOWN, TITLE_CONNECTIONS,
                        "nodes.yaml lists no node, so there is nothing to compare with the database.")
@@ -200,24 +233,46 @@ def connection_headroom(nodes: Sequence[NodeDatabase], max_connections: int | No
                        f"max_connections could not be read from the database (checked now){detail}, "
                        f"so the pools cannot be compared against it.")
     ceiling = int(max_connections)
-    total = sum(int(x.pool_max) for x in nodes)
+    totals = [(node, node.async_total()) for node in nodes]
+    total = sum(value for _, value in totals)
     share = total / ceiling
     percent = f"{share * 100:.0f} %"
+    biggest, per_node = max(totals, key=lambda item: item[1])
+    summed = biggest.pools.sentence()
+    sum_text = (f"AsyncPool {biggest.pool_max} + {summed} = {per_node} per node" if summed
+                else f"AsyncPool {biggest.pool_max} = {per_node} per node")
+    counted = f"{len(nodes)} node{'s' if len(nodes) == 1 else 's'}' pools"
     if share < CAPACITY_SHARE:
         return Finding(STATUS_PASS, TITLE_CONNECTIONS,
-                       f"The {len(nodes)} nodes' pools ask for {total} of the {ceiling} connections "
-                       f"the database allows ({percent}), which leaves the server its headroom.")
-    biggest = max(nodes, key=lambda x: x.pool_max)
-    lower = int(ceiling * CAPACITY_SHARE / len(nodes))
+                       f"The {counted} ({sum_text}) ask for {total} of the "
+                       f"{ceiling} connections the database allows ({percent}), which leaves the "
+                       f"server its headroom.")
+    share_per_node = poolhealth.node_budget(ceiling, len(nodes), biggest.pools)
     wanted = int(-(-total // CAPACITY_SHARE))
+    other_connections = biggest.async_total() - int(biggest.pool_max)
+    if share_per_node.offer > 0:
+        edit = (f"in nodes.yaml set {biggest.node} > database.pool_max: {biggest.pool_max} -> "
+                f"{share_per_node.offer} (all {len(nodes)} nodes then ask for "
+                f"{(other_connections + share_per_node.offer) * len(nodes)})")
+    else:
+        edit = (f"the pools that already run ({summed}) fill one node's share of "
+                f"{share_per_node.budget}: shrink them with "
+                + " and ".join(f"{key} ({int(size)})"
+                               for key, size in _pool_keys(biggest.pools, biggest.node)))
     return Finding(
         STATUS_WARN, TITLE_CONNECTIONS,
-        f"The {len(nodes)} nodes' pools (pool_max {biggest.pool_max} each) ask for {total} of the "
-        f"{ceiling} connections the database allows ({percent}), which leaves no room for another "
-        f"client.\nDo this: in nodes.yaml set {biggest.node} > database.pool_max: "
-        f"{biggest.pool_max} -> {lower} (all {len(nodes)} nodes then ask for "
-        f"{lower * len(nodes)}), or raise max_connections in your Postgres configuration to at "
-        f"least {wanted} and restart the database service.")
+        f"The {counted} ({sum_text}) ask for {total} of the {ceiling} connections "
+        f"the database allows ({percent}), which leaves no room for another client.\nDo this: "
+        f"{edit}, or raise max_connections in your Postgres configuration to at least {wanted} "
+        f"and restart the database service.")
+
+
+def _pool_keys(pools, node: str) -> list[tuple[str, int]]:
+    """The config keys that shrink *pools* on *node*, each with the size it currently sets."""
+    from services.monitoring import poolhealth
+
+    return [(poolhealth.POOL_KEYS[name].replace(poolhealth.NODE_PLACEHOLDER, node), size)
+            for name, size in pools.items()]
 
 
 def pool_sanity(node: NodeDatabase) -> Finding:
@@ -514,16 +569,50 @@ def read_node_blocks(config_dir: str | os.PathLike | None) -> dict[str, dict]:
 
 
 def node_database(name: str, block: Mapping[str, Any],
-                  cluster_url: str | None = None) -> NodeDatabase:
-    """One node's ``NodeDatabase``: the sizes, the raw wait, and whether it is federated."""
+                  cluster_url: str | None = None,
+                  web_pool_max: int = POOL_WEB_DEFAULT,
+                  cluster_database: Mapping[str, Any] | None = None) -> NodeDatabase:
+    """One node's ``NodeDatabase``: the sizes, the raw wait, and whether it is federated.
+
+    ``SyncPool`` comes from the node's block; ``ClusterPool`` comes from the main.yaml database
+    block passed as *cluster_database*, whose ``pool_max`` IS that pool's size.
+    """
     database = block.get('database') if isinstance(block.get('database'), Mapping) else {}
+    main = cluster_database if isinstance(cluster_database, Mapping) else {}
     return NodeDatabase(
         node=name,
         pool_min=_as_int(database.get('pool_min'), POOL_MIN_DEFAULT),
         pool_max=_as_int(database.get('pool_max'), POOL_MAX_DEFAULT),
         pool_timeout=_as_float(block.get('pool_timeout')),
         executor_threads=_as_int(database.get('executor_threads'), None),
-        federated=bool(cluster_url) and _dbname(database.get('url')) != _dbname(cluster_url))
+        federated=bool(cluster_url) and _dbname(database.get('url')) != _dbname(cluster_url),
+        pool_max_sync=_int_or(database.get('pool_max_sync'), POOL_SYNC_DEFAULT),
+        cluster_pool_max=_int_or(main.get('pool_max'), POOL_MAX_DEFAULT),
+        web_pool_max=web_pool_max)
+
+
+def read_webservice_pool_max(config_dir: str | os.PathLike | None) -> int:
+    """``db_pool_max`` of ``services/webservice.yaml``, or ``0`` when this install has no webservice.
+
+    The pool the check counts is the one the service itself would build: the same file, the same key
+    and the same default (``services/webservice/db_pool.py``). An installation that never installed
+    the service runs no such pool and adds no connection.
+    """
+    path = Path(os.path.join(str(config_dir or ''), 'services', 'webservice.yaml'))
+    try:
+        text = path.read_text(encoding='utf-8')
+    except OSError:
+        return 0
+    try:
+        from ruamel.yaml import YAML
+
+        data = YAML(typ='safe').load(text)
+    except Exception:  # noqa: BLE001 - an unparsable file is the service's own problem
+        return POOL_WEB_DEFAULT
+    if not isinstance(data, Mapping):
+        return 0
+    block = data.get(DEFAULT_TAG) if isinstance(data.get(DEFAULT_TAG), Mapping) else data
+    return _int_or(block.get('db_pool_max'), POOL_WEB_DEFAULT)
 
 
 @dataclass
@@ -562,8 +651,11 @@ async def gather(node: Any, node_name: str | None = None, *,
                         f"nodes.yaml of this installation could not be read (checked now), so no "
                         f"configuration check could run"
                         + (f" for node {node_name}" if node_name else "") + ".")]
-    cluster_url = _cluster_url(node)
-    databases = [node_database(name, block, cluster_url) for name, block in blocks.items()]
+    main_database = _main_database(node)
+    cluster_url = main_database.get('url')
+    web_pool_max = read_webservice_pool_max(getattr(node, 'config_dir', None))
+    databases = [node_database(name, block, cluster_url, web_pool_max, main_database)
+                 for name, block in blocks.items()]
 
     observation = await _observe(node, connect)
 
@@ -666,12 +758,13 @@ def declared_versions() -> dict[str, str | None]:
     return versions
 
 
-def _cluster_url(node: Any) -> str | None:
+def _main_database(node: Any) -> Mapping[str, Any]:
+    """main.yaml's ``database`` block: where the cluster database url and its pool size live."""
     config = getattr(node, 'config', None)
     if not isinstance(config, Mapping):
-        return None
+        return {}
     database = config.get('database')
-    return database.get('url') if isinstance(database, Mapping) else None
+    return database if isinstance(database, Mapping) else {}
 
 
 def _dbname(url: Any) -> str | None:
@@ -684,6 +777,14 @@ def _dbname(url: Any) -> str | None:
 
 
 def _as_int(value: Any, default: int | None) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _int_or(value: Any, default: int) -> int:
+    """*value* as an int, or *default* — for a field that always carries a number."""
     try:
         return int(value)
     except (TypeError, ValueError):

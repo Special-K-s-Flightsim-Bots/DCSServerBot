@@ -28,6 +28,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NODES_SCHEMA = REPO_ROOT / "schemas" / "nodes_schema.yaml"
 NODES_SAMPLE = REPO_ROOT / "samples" / "nodes.yaml"
+MAIN_SAMPLE = REPO_ROOT / "samples" / "main.yaml"
 
 #: The schema files the bot's own loader hands pykwalify for ``nodes.yaml``.
 SCHEMA_FILES = ([str(NODES_SCHEMA)]
@@ -40,6 +41,8 @@ DATABASE_HEAD = HEAD + ("  database:\n"
 
 MASTER_URL = "postgresql://dcssb:***@localhost:5432/dcssb"
 CLUSTER_URL = "postgresql://dcssb:***@localhost:5432/dcssb_nodes"
+#: The cluster pool's size is main.yaml's own ``database.pool_max``, so no such key may exist here.
+REMOVED_KEY = "pool_max" + "_cluster"
 
 
 def _database_mapping() -> dict:
@@ -148,12 +151,17 @@ def test_a_node_without_the_keys_still_validates(tmp_path):
 # ---------------------------------------------------------------- wired into the pool
 
 class _SyncPool:
+    """Records the kwargs of every sync pool the node builds, keyed by pool name."""
+
+    seen: dict[str, dict] = {}
+
     @staticmethod
     def check_connection(conn) -> bool:
         return True
 
     def __init__(self, *args, **kwargs):
         self.kwargs = kwargs
+        _SyncPool.seen[kwargs["name"]] = kwargs
 
     def open(self) -> None:
         return None
@@ -205,27 +213,28 @@ def _quiet_log():
                                     for level in ("debug", "info", "warning", "error", "exception")})
 
 
-def _node(locals_: dict) -> types.SimpleNamespace:
+def _node(locals_: dict, config: dict | None = None) -> types.SimpleNamespace:
     return types.SimpleNamespace(
         name="Legion",
         locals=locals_,
-        config={"database": {"url": MASTER_URL}},
+        config=config or {"database": {"url": MASTER_URL}},
         log=_quiet_log(),
         get_database_urls=lambda: (CLUSTER_URL, MASTER_URL),
         _check_postgres_version=_no_check,
     )
 
 
-def _build_pools(monkeypatch, locals_: dict) -> dict[str, dict]:
-    """Run ``NodeImpl.init_db`` with *locals_* and answer the async pools' constructor kwargs."""
+def _build_pools(monkeypatch, locals_: dict, config: dict | None = None) -> dict[str, dict]:
+    """Run ``NodeImpl.init_db`` with *locals_* and answer the pools' constructor kwargs."""
     _AsyncPool.seen = {}
+    _SyncPool.seen = {}
     monkeypatch.setattr(nodeimpl.psycopg.AsyncConnection, "connect", _connect)
     monkeypatch.setattr(nodeimpl, "ConnectionPool", _SyncPool)
     monkeypatch.setattr(nodeimpl, "AsyncConnectionPool", _AsyncPool)
     nodeimpl._sync_pools.clear()
-    asyncio.run(nodeimpl.NodeImpl.init_db(_node(locals_)))
+    asyncio.run(nodeimpl.NodeImpl.init_db(_node(locals_, config)))
     nodeimpl._sync_pools.clear()
-    return dict(_AsyncPool.seen)
+    return {**_SyncPool.seen, **_AsyncPool.seen}
 
 
 # ---------------------------------------------------------------- num_workers
@@ -324,6 +333,78 @@ def test_the_pool_timeout_ladder_still_resolves_from_the_node_level(monkeypatch)
     assert "pool_timeout" not in _database_mapping()
     pools = _build_pools(monkeypatch, {"database": {"url": MASTER_URL}, "pool_timeout": 25.0})
     assert pools["AsyncPool"]["timeout"] == 25.0
+
+
+# ------------------------------------------------- the other pools' sizes are configurable
+
+def test_the_schema_declares_pool_max_sync_beside_pool_max_and_no_cluster_size():
+    block = _database_mapping()
+    assert "pool_max_sync" in block, "the closed database mapping does not declare pool_max_sync"
+    assert str(block["pool_max_sync"].get("desc", "")).strip(), "pool_max_sync carries no description"
+    assert REMOVED_KEY not in block, "the cluster pool is sized by main.yaml's own pool_max"
+
+
+def test_pool_max_sync_is_a_nullable_int_from_one_with_no_injected_default():
+    """Unset must stay unset: the size is derived from ``pool_max`` by the node, not the schema."""
+    rule = _database_mapping()["pool_max_sync"]
+
+    assert rule["type"] == "int"
+    assert rule["nullable"] is True
+    assert rule.get("default") is None, "pool_max_sync must carry no default; its size is derived"
+    assert rule["range"] == {"min": 1}
+
+
+@pytest.mark.parametrize("value", [1, 40])
+def test_a_node_declaring_pool_max_sync_validates(value, tmp_path):
+    _validate(DATABASE_HEAD + f"    pool_max_sync: {value}\n", tmp_path)
+
+
+def test_the_schema_refuses_a_pool_max_sync_the_code_would_not_use(tmp_path):
+    from pykwalify.errors import SchemaError
+
+    with pytest.raises(SchemaError) as raised:
+        _validate(DATABASE_HEAD + "    pool_max_sync: 0\n", tmp_path)
+    assert "pool_max_sync" in str(raised.value)
+    assert "less than min limit" in str(raised.value), \
+        f"0 was refused for another reason: {raised.value}"
+
+
+def test_the_node_builds_the_sync_pool_from_pool_max_sync_and_derives_ten(monkeypatch):
+    assert _build_pools(monkeypatch, {"database": {"url": MASTER_URL}})["SyncPool"]["max_size"] == 10
+    assert _build_pools(monkeypatch,
+                        {"database": {"url": MASTER_URL, "pool_max_sync": 6}})["SyncPool"]["max_size"] == 6
+
+
+def test_the_node_builds_the_cluster_pool_from_main_yamls_own_pool_max(monkeypatch):
+    from core.const import DEFAULT_POOL_MAX
+
+    default = _build_pools(monkeypatch, {"database": {"url": MASTER_URL}})
+    configured = _build_pools(
+        monkeypatch, {"database": {"url": MASTER_URL}},
+        config={"database": {"url": CLUSTER_URL, "pool_max": 7}})
+
+    assert "ClusterPool" in default, "the harness is federated, so the cluster pool exists"
+    assert default["ClusterPool"]["max_size"] == DEFAULT_POOL_MAX
+    assert configured["ClusterPool"]["max_size"] == 7
+
+
+def test_the_shipped_samples_document_the_two_pool_sizes(tmp_path):
+    nodes_text = NODES_SAMPLE.read_text(encoding="utf-8")
+    main_text = MAIN_SAMPLE.read_text(encoding="utf-8")
+
+    sync = [line for line in nodes_text.splitlines()
+            if line.lstrip().lstrip("#").lstrip().startswith("pool_max_sync:")]
+    assert sync, "samples/nodes.yaml no longer documents pool_max_sync"
+    assert REMOVED_KEY not in nodes_text, \
+        "samples/nodes.yaml must not document a cluster pool size"
+    assert REMOVED_KEY not in main_text, \
+        "samples/main.yaml must not document a cluster pool size of its own"
+    cluster = [line for line in main_text.splitlines()
+               if line.lstrip().startswith("pool_max:")]
+    assert cluster, "samples/main.yaml no longer documents pool_max"
+    assert "clusterpool" in " ".join(cluster).lower(), \
+        "samples/main.yaml has to say that its pool_max also sizes the federation pool"
+    _validate(nodes_text, tmp_path)
 
 
 # ---------------------------------------------------------------- sample + catalogs

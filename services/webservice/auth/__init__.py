@@ -147,6 +147,9 @@ class Identity:
     display_name: str = ""
     avatar_url: str = ""
     scope: Scope = field(default_factory=Scope.unresolved)
+    #: short fingerprint of the credential this identity was resolved from (password backends
+    #: only); stored in the session reference so a password change revokes the session
+    session_fingerprint: str = ""
 
     @property
     def shown_name(self) -> str:
@@ -166,8 +169,10 @@ def session_identity_ref(request: Request) -> dict | None:
 
 def set_session_identity(request: Request, identity: Identity) -> None:
     """Record *who* signed in. Roles are resolved from configuration on every later request."""
-    request.session[SESSION_IDENTITY_KEY] = {"backend": identity.backend,
-                                             "subject": identity.subject}
+    ref = {"backend": identity.backend, "subject": identity.subject}
+    if identity.session_fingerprint:
+        ref["fingerprint"] = identity.session_fingerprint
+    request.session[SESSION_IDENTITY_KEY] = ref
 
 
 def clear_session_identity(request: Request) -> None:
