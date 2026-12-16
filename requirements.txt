@@ -18,15 +18,15 @@ charset-normalizer==3.5.3
 click==8.5.1
 comtypes==1.5.0 ; sys_platform == 'win32'
 contourpy==1.3.3
-croniter==7.0.0
-cryptography==50.0.2
+croniter==8.0.0
+cryptography==51.0.1
 cycler==0.12.1
 deprecation==2.1.0
 discord-py==2.7.1
 docopt==0.6.2
 et-xmlfile==2.0.0
-eyed3==0.9.10
-fastapi==0.165.2
+eyed3==0.9.11
+fastapi==0.168.1
 filetype==1.2.0
 fonttools==4.69.1
 frozenlist==1.8.0
@@ -36,7 +36,7 @@ gitpython==3.2.1
 h11==0.16.0
 httpcore2==2.18.1 ; sys_platform != 'emscripten'
 httpx2==2.18.1
-idna==3.21
+idna==3.22
 itsdangerous==2.2.0
 jinja2==3.1.6
 jinxed==2.1.1 ; sys_platform == 'win32'
@@ -54,26 +54,26 @@ mdurl==0.1.2
 mgrs==1.7.1
 minidump==0.0.24 ; sys_platform == 'win32'
 miniupnpc==2.3.3 ; python_full_version < '3.14'
-multidict==7.2.1
+multidict==7.3.0
 numpy==2.3.5
 openpyxl==3.1.5
 opentelemetry-api==1.46.1
 packaging==26.4
 pandas==3.1.2
-pid==3.0.4
+pid==3.0.5
 pillow==13.0.0
 propcache==0.5.4
 psutil==7.2.2
-psycopg==3.3.9
-psycopg-binary==3.3.9 ; implementation_name != 'pypy'
-psycopg-pool==3.3.3
+psycopg==3.3.10
+psycopg-binary==3.3.10 ; implementation_name != 'pypy'
+psycopg-pool==3.3.4
 pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
 pydantic==2.14.4
 pydantic-core==2.50.5
 pygments==2.21.0
 pyjwt==2.15.1
 pykwalify==1.8.0
-pyparsing==3.3.3
+pyparsing==3.3.4
 python-dateutil==4.0.0
 python-levenshtein==0.27.5
 python-multipart==0.0.33
@@ -90,7 +90,7 @@ seaborn==0.13.2
 six==1.17.0
 smmap==5.0.3
 sqlparse==0.6.1
-sse-starlette==3.7.1
+sse-starlette==4.0.1
 starlette==1.10.0
 telnetlib3==5.0.3
 tomli-w==1.2.0
@@ -99,10 +99,10 @@ truststore==0.10.5 ; sys_platform != 'emscripten'
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 tzdata==2026.6
-tzfpy==2.1.2
+tzfpy==2.2.0
 upnpy==1.1.8 ; python_version >= "3.14"
-urllib3==2.8.0
-uvicorn==0.56.0
+urllib3==2.8.1
+uvicorn==0.57.0
 watchdog==7.1.1
 wcwidth==0.9.6
 yarl==1.25.1
