@@ -52,7 +52,7 @@
      body: its rows carry state a write moves (the busy marker, the state a boot settles on), so the
      list re-renders them on the console's own tick. */
   var TARGETS = ["log-panel", "state-panel", "status-pills", "notice", "load-panel",
-                 "mus-radios", "mus-playlists", "mus-tab-players", "list-tbody"];
+                 "mus-radios", "mus-playlists", "mus-tab-players", "list-tbody", "ticket-rows"];
   var RETRY_MS = 10000;
   /* A 503 means the identity could not be VERIFIED RIGHT NOW (the bot is restarting, it has no
      member list): that passes. Stopping would be wrong — the server KEPT the session — so the

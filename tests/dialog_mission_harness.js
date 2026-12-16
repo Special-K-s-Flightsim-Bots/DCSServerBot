@@ -189,12 +189,15 @@ const line = {
 const modes = ["leave", "file", "custom"].map((value) => ({value: value, checked: value === "leave"}));
 const modeTarget = {getAttribute(name) { return name === "name" ? "weather_mode" : null; }};
 
-//: THE LAUNCH'S MISSION PICK (`pages/actions.MISSION_FIELD`, Startup only): the weather read follows
-//: it, because another mission is another file with another sky. Modelled when the data says the
-//: dialog draws one; the Load dialog draws none and names its mission on the line instead.
+//: THE LAUNCH'S MISSION PICK (`pages/actions.MISSION_FIELD`, Startup and Start): the weather read
+//: follows it, because another mission is another file with another sky. The asset looks for the
+//: dialog's COMBO BOX (a text field carrying `data-combo`) or a plain select, so this double answers
+//: any selector that names the mission field. Modelled when the data says the dialog draws one; the
+//: Load dialog draws none and names its mission on the line instead.
+const MISSION_PICK_SELECTOR = 'select[name="mission"], input[name="mission"][data-combo]';
 const missionPick = {
   value: data.mission_pick_value || "",
-  matches(selector) { return selector === 'select[name="mission"]'; },
+  matches(selector) { return String(selector).indexOf('name="mission"') !== -1; },
   getAttribute(name) { return name === "name" ? "mission" : null; },
 };
 
@@ -235,7 +238,7 @@ const document_ = {
       return modes.filter((mode) => mode.checked)[0] || null;
     }
     if (selector === 'input[type="checkbox"][name="use_orig"]') { return originalBox; }
-    if (selector === 'select[name="mission"]') { return data.mission_pick ? missionPick : null; }
+    if (selector === MISSION_PICK_SELECTOR) { return data.mission_pick ? missionPick : null; }
     if (selector === ".dlg-temp") { return block; }
     if (selector === "[data-mission-line]") { return line; }
     const match = /^\[name="([^"]+)"\]$/.exec(selector);

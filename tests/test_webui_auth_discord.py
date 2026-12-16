@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import base64
+import hashlib
 import json
 import logging
 import types
@@ -1521,3 +1523,60 @@ def test_the_schema_refuses_a_member_ttl_that_is_not_an_integer(tmp_path):
     body = "  auth:\n    discord:\n      enabled: true\n      member_ttl: sixty\n"
     with pytest.raises(SchemaError):
         _validate(f"DEFAULT:\n  debug: false\n  listen: 0.0.0.0\n  port: 9876\n{body}", tmp_path)
+
+
+# --------------------------------------------------------------------------- PKCE
+
+@pytest.mark.asyncio
+async def test_the_authorize_url_carries_a_pkce_challenge_and_the_exchange_sends_its_verifier(
+        config_dir, monkeypatch, stub_bot):
+    captured = {}
+
+    async def exchange_code(client_id, client_secret, code, redirect_uri, *,
+                            code_verifier=None):
+        assert client_id == CLIENT_ID
+        assert client_secret == CLIENT_SECRET
+        assert redirect_uri == REDIRECT_URI
+        captured["code_verifier"] = code_verifier
+        return {"access_token": ACCESS_TOKEN}
+
+    async def fetch_user(access_token):
+        return {"id": str(DISCORD_USER_ID), "username": "specialk"}
+
+    monkeypatch.setattr(discord_oauth, "exchange_code", exchange_code)
+    monkeypatch.setattr(discord_oauth, "fetch_user", fetch_user)
+    app, _ = _build(config_dir, _config(discord=_enabled_discord()))
+    async with asgi_client(app) as client:
+        start = await client.get(f"{discord_oauth.START_PATH}?next=/")
+        assert start.status_code == 302
+        query = parse_qs(urlparse(start.headers["location"]).query)
+        assert query.get("code_challenge_method") == ["S256"]
+        challenge = query.get("code_challenge", [None])[0]
+        assert challenge
+        state = query["state"][0]
+        callback = await client.get(
+            f"{discord_oauth.CALLBACK_PATH}?code={AUTH_CODE}&state={state}")
+        assert callback.status_code == 303, callback.text
+    verifier = captured.get("code_verifier")
+    assert verifier
+    expected = base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+    assert challenge == expected
+
+
+def test_finish_flow_burns_the_pkce_verifier_once_and_refuses_a_missing_one():
+    request = types.SimpleNamespace(session={
+        discord_oauth.STATE_SESSION_KEY: "state-value",
+        discord_oauth.NEXT_SESSION_KEY: "/somewhere",
+        discord_oauth.CODE_VERIFIER_SESSION_KEY: "verifier-value",
+    })
+    assert discord_oauth.finish_flow(request, "state-value") == ("/somewhere",
+                                                                 "verifier-value")
+    assert discord_oauth.CODE_VERIFIER_SESSION_KEY not in request.session
+    assert discord_oauth.finish_flow(request, "state-value") is None
+
+    missing = types.SimpleNamespace(session={
+        discord_oauth.STATE_SESSION_KEY: "state-value",
+        discord_oauth.NEXT_SESSION_KEY: "/somewhere",
+    })
+    assert discord_oauth.finish_flow(missing, "state-value") is None

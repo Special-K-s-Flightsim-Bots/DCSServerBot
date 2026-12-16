@@ -95,7 +95,7 @@
         <div class="sq-join-actions">
         {% if model.join.action == "apply" %}<a class="btn" href="{{ model.join.apply_href }}">{% trans %}Apply to join{% endtrans %}</a>{% endif %}
         {% if model.join.action == "withdraw" %}
-        <form method="post" action="{{ model.join.withdraw_href }}"><button class="btn" type="submit">{% trans %}Withdraw application{% endtrans %}</button></form>{% endif %}
+        <form method="post" action="{{ model.join.withdraw_href }}"><input type="hidden" name="{{ model.csrf_field }}" value="{{ model.csrf_token }}"><button class="btn" type="submit">{% trans %}Withdraw application{% endtrans %}</button></form>{% endif %}
         {% if model.join.action == "manage" %}<a class="btn" href="{{ model.join.manage_href }}">{% trans %}Manage this squadron{% endtrans %}</a>{% endif %}
         {% if model.join.state == "signed-out" %}<a class="btn" href="{{ model.join.sign_in_href }}">{% trans %}Sign in{% endtrans %}</a>{% endif %}
         </div>

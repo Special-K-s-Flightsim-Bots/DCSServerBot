@@ -32,10 +32,10 @@ import re
 from typing import Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from .. import i18n, sites, site_pages, site_reads
+from .. import i18n, session, sites, site_pages, site_reads
 from ..site_pages import (SQUADRON_PATH, identity, render_site_page, resolve_site,
                           site_url)
 from . import site_leaderboard
@@ -464,6 +464,9 @@ def detail_route(router: APIRouter, site: Any) -> str:
         model["join"] = join_panel(resolved, wanted, (command or {}).get("rank"), mine,
                                    bool((command or {}).get("locked")), signed_in=who is not None)
         model["join"]["sign_in_href"] = _sign_in(resolved, request)
+        if model["join"].get("action") == "withdraw":
+            model["csrf_field"] = session.CSRF_FIELD
+            model["csrf_token"] = session.get_csrf_token(request)
         return render_site_page(request, site, DETAIL_TEMPLATE, active=NAV_ID,
                                 resolved=resolved, model=model)
 
@@ -574,7 +577,7 @@ def _inbox_rows(entries: list[dict]) -> list[dict]:
 
 
 def manage_view(entry: dict, rank: str, inbox: list[dict], resolved: Any,
-                squadron_id: int) -> dict:
+                squadron_id: int, csrf_token: str = "") -> dict:
     """The management page's model: the squadron, the viewer's rank and the applications."""
     rows = _inbox_rows(inbox)
     return {
@@ -588,15 +591,19 @@ def manage_view(entry: dict, rank: str, inbox: list[dict], resolved: Any,
         "apply_href": site_url(resolved, f"{SQUADRON_PATH}/{squadron_id}/apply"),
         "pending": sum(1 for row in rows if row["status"] == STATUS_PENDING),
         "rows": rows,
+        "csrf_field": session.CSRF_FIELD,
+        "csrf_token": csrf_token,
     }
 
 
-def apply_view(entry: dict, squadron_id: int, resolved: Any) -> dict:
+def apply_view(entry: dict, squadron_id: int, resolved: Any, csrf_token: str = "") -> dict:
     """The application form's model."""
     return {"name": entry.get("name") or "",
             "squadron_id": squadron_id,
             "back_href": site_url(resolved, f"{SQUADRON_PATH}/{squadron_id}"),
-            "max_chars": APPLICATION_MAX_CHARS}
+            "max_chars": APPLICATION_MAX_CHARS,
+            "csrf_field": session.CSRF_FIELD,
+            "csrf_token": csrf_token}
 
 
 def applicant_label(name: Any, ucid: Any) -> str:
@@ -621,6 +628,18 @@ async def _notify(bot: Any, db: Any, resolved: Any, squadron_id: int, applicatio
         await notify_commanders(bot, squadron_id, application_id, squadron_name, applicant, message)
     except Exception:  # noqa: BLE001 - a Discord outage must never fail an application
         log.warning("could not notify the commanders of squadron %s", squadron_id, exc_info=True)
+
+
+async def _signed_in_token(request: Request) -> None:
+    """The writes' CSRF guard, applied only once the visitor is SIGNED IN.
+
+    ``session.csrf_protect`` alone answers 403 for a request that carries no session at all, while a
+    visitor who is not signed in is owed the sign-in door on a submit rather than a refusal, so the
+    identity is asked first and the shared token check runs only then.
+    """
+    if identity(request) is None:
+        return
+    await session.csrf_protect(request)
 
 
 def apply_route(router: APIRouter, site: Any) -> str:
@@ -653,7 +672,9 @@ def apply_route(router: APIRouter, site: Any) -> str:
                                     status_code=303)
         if request.method == "GET":
             return render_site_page(request, site, APPLY_TEMPLATE, active=NAV_ID,
-                                    resolved=resolved, model=apply_view(answer, wanted, resolved))
+                                    resolved=resolved,
+                                    model=apply_view(answer, wanted, resolved,
+                                                     csrf_token=session.get_csrf_token(request)))
         form = await request.form()
         message = str(form.get("message") or "").strip()[:APPLICATION_MAX_CHARS]
         application_id = await site_reads.apply_to_squadron(db, wanted, ucids[0], message)
@@ -664,8 +685,12 @@ def apply_route(router: APIRouter, site: Any) -> str:
                           applicant_label(applicant, ucids[0]), message)
         return RedirectResponse(site_url(resolved, f"{SQUADRON_PATH}/{wanted}"), status_code=303)
 
-    router.add_api_route(path, site_squadron_apply, methods=["GET", "POST"],
+    router.add_api_route(path, site_squadron_apply, methods=["GET"],
                          response_class=HTMLResponse, name=f"site-squadron-apply-{site.key}")
+    router.add_api_route(path, site_squadron_apply, methods=["POST"],
+                         response_class=HTMLResponse,
+                         dependencies=[Depends(_signed_in_token)],
+                         name=f"site-squadron-apply-post-{site.key}")
     return path
 
 
@@ -689,7 +714,9 @@ def withdraw_route(router: APIRouter, site: Any) -> str:
             await site_reads.withdraw_application(db, wanted, ucids)
         return RedirectResponse(site_url(resolved, f"{SQUADRON_PATH}/{wanted}"), status_code=303)
 
-    router.add_api_route(path, site_squadron_withdraw, methods=["POST"], response_class=HTMLResponse,
+    router.add_api_route(path, site_squadron_withdraw, methods=["POST"],
+                         response_class=HTMLResponse,
+                         dependencies=[Depends(_signed_in_token)],
                          name=f"site-squadron-withdraw-{site.key}")
     return path
 
@@ -732,10 +759,14 @@ def manage_route(router: APIRouter, site: Any) -> str:
         inbox = await site_reads.squadron_application_inbox(db, wanted)
         return render_site_page(request, site, MANAGE_TEMPLATE, active=NAV_ID, resolved=resolved,
                                 model=manage_view(answer, str(command["rank"]), inbox, resolved,
-                                                  wanted))
+                                                  wanted, csrf_token=session.get_csrf_token(request)))
 
-    router.add_api_route(path, site_squadron_manage, methods=["GET", "POST"],
+    router.add_api_route(path, site_squadron_manage, methods=["GET"],
                          response_class=HTMLResponse, name=f"site-squadron-manage-{site.key}")
+    router.add_api_route(path, site_squadron_manage, methods=["POST"],
+                         response_class=HTMLResponse,
+                         dependencies=[Depends(_signed_in_token)],
+                         name=f"site-squadron-manage-post-{site.key}")
     return path
 
 

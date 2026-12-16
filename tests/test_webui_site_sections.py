@@ -177,9 +177,14 @@ def bus():
     previous = ServiceRegistry._singletons.get(ServiceBus)
     stub = StubBus()
     ServiceRegistry._singletons[ServiceBus] = stub
+    # the site reads the WEBSERVICE's pool, so this test serves it from the stub bus's own
+    from services.webservice import db_pool
+    previous_pool = db_pool._pool
+    db_pool._pool = types.SimpleNamespace(connection=lambda: stub.apool.connection())
     try:
         yield stub
     finally:
+        db_pool._pool = previous_pool
         if previous is None:
             ServiceRegistry._singletons.pop(ServiceBus, None)
         else:
@@ -234,7 +239,15 @@ def markup(config_dir, bus, path: str = "/", **root) -> str:
 
 
 def fresh(bus) -> None:
-    """Forget the statements of the previous render: a test may render the page several times."""
+    """Forget the statements of the previous render: a test may render the page several times.
+
+    The reads answer from :data:`services.webservice.site_reads.OVERVIEW_TTLS`' caches, so the
+    cached answers are dropped with the recorded statements: what is asserted next is the reads
+    THIS render runs, not the ones an earlier render already paid for.
+    """
+    from services.webservice import site_reads
+
+    site_reads.forget_overview_reads()
     bus.apool.calls.clear()
 
 

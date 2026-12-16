@@ -348,6 +348,10 @@ server {
     ssl_certificate_key  /etc/letsencrypt/live/bot.example.com/privkey.pem;
     ssl_protocols        TLSv1.2 TLSv1.3;
 
+    # Compress responses in the proxy (the bot sends them uncompressed)
+    gzip on;
+    gzip_types text/plain text/css text/javascript application/javascript application/json application/xml image/svg+xml;
+
     location / {
         proxy_pass          http://127.0.0.1:9876;
         proxy_http_version  1.1;
@@ -360,6 +364,12 @@ server {
     }
 }
 ```
+
+> [!NOTE]
+> **Compression and caching happen in nginx, not in the bot.** DCSServerBot sends its responses
+> uncompressed; the `gzip on;` above is what compresses them for the browser. Static assets already
+> carry a version in their URL (`?v=…`), so nginx may also cache `/static/` without ever serving a
+> stale file.
 
 Test and reload:
 
@@ -440,9 +450,14 @@ The `systemctl enable --now nginx` from 3.2 already makes nginx start at boot. U
    ```
    # /etc/caddy/Caddyfile
    bot.example.com {
+       encode gzip
        reverse_proxy 127.0.0.1:9876
    }
    ```
+
+   Caddy does not compress responses by default — `encode gzip` above switches it on (the bot itself
+   sends them uncompressed). Static assets carry a version in their URL (`?v=…`), so Caddy can cache
+   them safely.
 
 3. Apply it and watch the log:
 

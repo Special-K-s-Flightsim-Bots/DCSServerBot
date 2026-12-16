@@ -22,9 +22,25 @@
 
   The asset path (`/static/…`) is the installation's fixed surface and keeps its address under every
   mount; it is not built from the site's prefix.
+
+  `framed` is the ONE read of `embed`: a caller that predates the variable renders the ordinary page
+  instead of failing the whole document with an undefined name.
 -#}
+{%- set framed = embed is defined and embed -%}
+{#- THE BAR'S LAYOUT, stated once on the document: a menu of `bar_split`-many entries (six or more,
+    decided by the caller from the entries this render actually carries) cannot share the first row
+    with the brand, the search and the identity cluster, so the menu takes a row of its own at every
+    width. A framed document has no bar, so it never states it. A caller that predates the variable
+    renders the bar it always did, instead of failing the document. -#}
+{%- set split_bar = not framed and bar_split is defined and bar_split -%}
+{#- THE LIVE FIGURES. An entry that carries a count updates it in the browser, and it says so in
+    `data-count-url`: the address it asks — the entry's own address plus the segment named HERE — and
+    `data-count`, the figure in force now (absent at zero, so the document never carries a `0`).
+    `static/site-nav-count.js` owns the writing; this template owns nothing but the declaration.
+    `unread` is `site_tickets.UNREAD_PATH`'s own segment. -#}
+{%- set live_counts = {"tickets": "unread"} -%}
 <!DOCTYPE html>
-<html lang="{{ language|default(site.lang, true) }}" data-theme="{{ 'light' if site.theme.light else 'dark' }}">
+<html lang="{{ language|default(site.lang, true) }}" data-theme="{{ 'light' if site.theme.light else 'dark' }}"{% if split_bar %} class="split-menu"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -32,16 +48,35 @@
   <link rel="icon" type="image/png" href="/static/logo-mark.png">
   <link rel="stylesheet" href="/static/site.css?v={{ asset_version }}">
   {% if theme_sheet %}<link rel="stylesheet" href="{{ theme_sheet }}">{% endif %}
+  {#- THE SITE'S OWN CADENCE, loaded before every page script: a tab that keeps a figure current asks
+      its address every ten seconds and pauses while the tab is hidden, and exactly one file owns
+      that loop (`static/site-poll.js`). `defer` keeps the document order, so a page script (which
+      rides `head` below) can rely on it existing. -#}
+  <script src="/static/site-poll.js?v={{ asset_version }}" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body{% block body_attrs %}{% endblock %}>
+<body{% if framed %} class="embed"{% else %}{% block body_attrs %}{% endblock %}{% endif %}>
+{#- ONE class attribute, one owner: a framed document states `embed` (its sheet keys on it and the
+    height post checks it), and every other render leaves the slot to `body_attrs` — a page that
+    declares its own body class (the settings card's preview does) keeps it. `framed` is the one
+    read of `embed`, so a caller that predates the variable renders the normal page instead of
+    failing the whole document. -#}
+{% if not framed %}
 <header class="top"><div class="in">
   <a class="brand" href="{{ home_href }}">
     {% if logo_href %}<img src="{{ logo_href }}" alt="">{% else %}<img class="brand-logo" src="/static/logo-mark.png" alt="">{% endif %}
     <span><b>{{ site.branding.title }}</b><small>{% trans %}Community record{% endtrans %}</small></span>
   </a>
   <nav class="nav" aria-label="{% trans %}Site{% endtrans %}">
-    {% for item in nav %}<a href="{{ item.href }}"{% if item.active %} class="on" aria-current="page"{% endif %}>{{ _(item.label) }}</a>{% endfor %}
+    {#- an entry MAY carry a figure beside its name (the ticket desk's unanswered answers). It is
+        rendered HERE, from what the request resolved (`nav_badges`, `site_pages.nav_badge`), so the
+        number is in the document a browser receives — a visitor with no JavaScript sees it too. A
+        count that is absent or zero draws nothing: a ``0`` beside a menu entry is noise. An entry
+        whose page reports a LIVE figure also names the address it asks (`live_counts`), so the script
+        can keep the number current; that attribute is drawn at zero too, because the answer that is
+        not waiting yet is the one that has to create the badge. An INERT address (`#`, which is what
+        the console's preview render gives every entry) draws no hook: nothing in a mock is fetched. -#}
+    {% for item in nav %}{% set figure = nav_badges.get(item.page) if nav_badges is defined else none %}{% set live = live_counts.get(item.page) if live_counts is defined else none %}{% set hook = live and item.href and item.href != "#" %}<a href="{{ item.href }}"{% if item.active %} class="on" aria-current="page"{% endif %}{% if hook %} data-count-url="{{ item.href }}/{{ live }}"{% if figure %} data-count="{{ figure }}"{% endif %}{% endif %}>{{ _(item.label) }}{% if figure %}<span class="cnt">{{ figure }}</span>{% endif %}</a>{% endfor %}
   </nav>
   <form class="search" method="get" action="{{ search_href }}" role="search" data-search="{{ search_json_href }}">
     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
@@ -60,9 +95,19 @@
   {% if language_control is defined and language_control %}{% with language = language_control %}{% include "_language.html" %}{% endwith %}{% endif %}
   </div>
 </div></header>
+{% endif %}
 
-{% block content %}{% endblock %}
+{% block content %}
+{% if not_found|default(false) %}
+{#- THE SITE'S OWN NOT-FOUND DOCUMENT: the shell a private address answers under embed, with no
+    page model at all. It carries the site's brand and sheet and ONE line, so a frame can never be
+    shown a refusal that would confirm the page exists. The sentence is a msgid the gate passes in
+    (`site_pages.NOT_FOUND_LABEL`), translated here like every other string on a site page. -#}
+<main class="in"><section class="sect"><h1>{{ _(not_found_label) }}</h1></section></main>
+{% endif %}
+{% endblock %}
 
+{% if not framed %}
 <footer class="foot"><div class="in">
   {#- THE PRODUCT'S ATTRIBUTION: one literal line, identical in every language and for every site,
       and no configuration value reaches it — a site adds its own anchors beside it and can neither
@@ -71,8 +116,11 @@
   <span class="sp"></span>
   {% for link in site.branding.footer_links %}<a href="{{ link.href }}"{% if link.href.startswith('http') %} rel="noopener"{% endif %}>{{ link.label }}</a>{% endfor %}
 </div></footer>
+{% endif %}
 <script src="/static/site-search.js?v={{ asset_version }}" defer></script>
+<script src="/static/site-table-filter.js?v={{ asset_version }}" defer></script>
 <script src="/static/site-picker.js?v={{ asset_version }}" defer></script>
 <script src="/static/site-live.js?v={{ asset_version }}" defer></script>
+<script src="/static/site-nav-count.js?v={{ asset_version }}" defer></script>
 </body>
 </html>

@@ -666,3 +666,9 @@ msgstr "Adres {}, ancak oturum çerezi Secure olarak işaretli değil ({}). Bu d
 #: plugins/admin/webadmin.py
 msgid "The cookie's Secure flag matches {} — a sign-in sticks over this address."
 msgstr "Çerezin Secure işareti {} ile uyumlu: bu adres üzerinden oturum açma kalıcı olur."
+
+msgid "Player {} unbanned on {}."
+msgstr "Oyuncu {} için {} sunucusundaki yasak kaldırıldı."
+
+msgid "Player {} was not banned on {}."
+msgstr "Oyuncu {} için {} sunucusunda yasak yoktu."

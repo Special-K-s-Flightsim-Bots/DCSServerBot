@@ -13,7 +13,7 @@
     <div>
       <div class="lbl hot">{% trans %}Pilot search{% endtrans %}</div>
       <h1>{% trans %}Pilots{% endtrans %}</h1>
-      <p class="sub">{% trans %}Type the first letters of a name in the search box above. The search matches the beginning of a pilot's name, not any part of it.{% endtrans %}</p>
+      <p class="sub">{% trans %}Type part of a pilot's name in either search box. The search matches anywhere in the name, not just the beginning.{% endtrans %}</p>
     </div>
     {% if model.searched %}
     <div class="side">
@@ -29,7 +29,16 @@
 <main class="in">
   <section class="sect" style="padding-top:var(--sp-4)">
     <section class="panel">
-      <div class="hd"><h2>{% if model.searched %}{% trans query=model.query %}Pilots whose name contains “{{ query }}”{% endtrans %}{% else %}{% trans %}Find a pilot{% endtrans %}{% endif %}</h2><span class="meta">{% if model.rows %}{% trans first=model.first, last=model.last %}rows {{ first }} – {{ last }}{% endtrans %}{% endif %}</span></div>
+      <div class="hd"><h2>{% if model.searched %}{% trans query=model.query %}Pilots whose name contains “{{ query }}”{% endtrans %}{% else %}{% trans %}Find a pilot{% endtrans %}{% endif %}</h2>
+        {#- THE PAGE'S OWN SEARCH, beside the row range: the top bar carries the same box on every
+            page, and a visitor who came here to find a pilot should not have to look up at it. Same
+            address and same suggestion route as the bar's, so both answer alike; the page idiom's
+            field (`.field`) and a real button, never the bar's magnifier. -#}
+        <form class="pilotfind" method="get" action="{{ search_href }}" role="search" data-search="{{ search_json_href }}">
+          <input class="field" type="search" name="q" value="{{ model.query }}" placeholder="{{ _('Find a pilot') }}" aria-label="{{ _('Find a pilot') }}">
+          <button class="btn" type="submit">{{ _('Search') }}</button>
+        </form>
+        <span class="meta">{% if model.rows %}{% trans first=model.first, last=model.last %}rows {{ first }} – {{ last }}{% endtrans %}{% endif %}</span></div>
       {% if model.unavailable %}
       <p class="note">{% trans %}Statistics are not available yet. They appear as soon as the servers report in.{% endtrans %}</p>
       {% elif model.rows %}

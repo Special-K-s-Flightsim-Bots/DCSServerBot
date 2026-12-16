@@ -165,6 +165,20 @@ def test_a_pick_navigates_to_the_rows_href_and_the_keys_move(states):
 
 
 @requires_node
+def test_a_fill_box_puts_the_name_in_the_box_and_submits_instead_of_navigating(states):
+    """The library's pilot filter: a pick is the box's value and the form's own submit, so the days,
+    the server and "my tacviews" already in force stay in force — and the box never leaves the page."""
+    assert states["fill_offered"]["hidden"] is False, "the fill box offered no suggestions"
+    assert states["fill_offered"]["rows"] == ["Viper", "Viper Two"], \
+        "a suggestion without an href was dropped: a fill box has nothing to navigate to"
+    fill = states["fill"]
+    assert fill["value"] == "Viper", "the pick did not put the name in the box"
+    assert fill["submitted"] == ["Viper"], "the pick did not submit the form with the name"
+    assert fill["navigated"] == 0, "the fill box navigated away instead of submitting"
+    assert fill["hidden_after"] is True, "the popup stayed open after the pick"
+
+
+@requires_node
 def test_enter_with_a_highlighted_row_does_not_submit_the_form(states):
     """Enter takes the highlighted row and is swallowed; with nothing offered it is the submit."""
     assert states["enter"]["prevented"] is True, \

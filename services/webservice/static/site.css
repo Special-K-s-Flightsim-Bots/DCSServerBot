@@ -84,6 +84,8 @@
   --max: 1360px;
   --pad: clamp(20px, 4vw, 48px);
   --pad-y: clamp(44px, 4.6vw, 72px);
+  /* an embedded document sits in the HOST's column, so the host's page owns the margin around it */
+  --embed-pad: 0px;
   --radius: 2px;
   --hair-w: 1px;
   --rule-w: 2px;
@@ -92,7 +94,7 @@
   --top-h: 64px;
   --top-h-sm: 56px;
   --top-gap: var(--sp-4);
-  --nav-gap: clamp(14px, 2vw, 30px);
+  --nav-gap: 14px;  /* the menu's own gap: at 30px a five-entry menu already overran the column */
   --mark-h: 32px;
   /* the product mark's height: the icon-only emblem beside the site title */
   --mark-h-brand: 34px;
@@ -298,7 +300,21 @@ p:last-child { margin-bottom: 0; }
   color: var(--fg-2); padding: var(--sp-2) 0; border-bottom: var(--rule-w) solid transparent;
 }
 .nav a:hover { color: var(--fg); }
-.nav a.on { color: var(--fg); border-bottom-color: var(--brass); }
+/* The ACTIVE entry is a gold-edged tab at every width and in BOTH bar layouts: a site with four
+ * entries gets the same active treatment as one with eight, only without the band below. An
+ * underline alone reads as a hyperlink, not as the place you are. */
+.top .nav a.on {
+  color: var(--fg); background: var(--panel-2);
+  border: var(--rule-w) solid var(--brass-dim); border-radius: var(--radius);
+  padding: var(--sp-1) var(--sp-3);
+}
+/* THE FIGURE BESIDE A MENU ENTRY. One number the caller owns (the ticket desk's unread answers),
+ * drawn in the bar's own smallest type in the accent, with no box: the entries carry no chrome of
+ * their own, so a pill here would read as a control the entry does not have. */
+.nav a .cnt {
+  margin-left: var(--sp-0f); font-size: var(--t-2xs); font-weight: 700;
+  color: var(--brass); vertical-align: super; line-height: 1;
+}
 
 /* the bar's right end is one group: the viewer's identity, the console door and the language pill.
  * It carries its own tighter gap and never shrinks or wraps, so it stays off the nav at every width */
@@ -429,6 +445,22 @@ p:last-child { margin-bottom: 0; }
 .btn-solid:hover { background: var(--brass-hi); border-color: var(--brass-hi); }
 .btn-solid[aria-current="page"] { background: var(--fg); border-color: var(--fg); color: var(--stage); }
 .btn-sm { padding: var(--sp-0t) var(--sp-0v); font-size: var(--t-2xs); }
+
+/* THE TICKET FORMS' FILE FIELD — THE SITE'S BUTTON, NOT THE BROWSER'S. A raw `<input type="file">`
+   is drawn by the browser, its button and its language included; so the REAL input is CLIPPED out of
+   sight while staying in the DOM, focusable and announced (`display:none` or `aria-hidden` would drop
+   both), the `<label for=...>` beside it wears the site's own `.btn` and is the control a reader
+   presses, and the focus ring is drawn on that label while the clipped input holds the focus. The
+   holder is `relative` so the absolutely-positioned input has a containing block and cannot stretch
+   the document's scroll height. `.filefield-name` is where `/static/filepick.js` writes the chosen
+   names. */
+.filefield { position: relative; display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
+.filefield-input { position: absolute; width: var(--hair-w); height: var(--hair-w); padding: 0; margin: calc(var(--hair-w) * -1);
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+.filefield label.btn { cursor: pointer; }
+.filefield-input:focus-visible + label.btn { outline: var(--focus-w) solid var(--brass); outline-offset: var(--hair-w); }
+.filefield-name { min-width: 0; font-size: var(--t-sm); color: var(--fg-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- mockup notice */
 .mock {
@@ -746,6 +778,13 @@ p:last-child { margin-bottom: 0; }
   margin-left: auto; font-family: var(--body); font-size: var(--t-xs);
   letter-spacing: 0; text-transform: none; color: var(--fg-3); text-align: right;
 }
+/* A PANEL'S OWN PILOT SEARCH, in its head: the chip-height field and a real button, the page idiom —
+ * the top bar's magnifier field is never reused for a form that carries a label. The field takes the
+ * free space after the title and the row range follows it, so the head reads title → field → range
+ * instead of splitting the free space in two. */
+.panel > .hd .pilotfind { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
+.panel > .hd .pilotfind + .meta { margin-left: var(--sp-3); }
+.pilotfind .field { width: min(20rem, 60vw); }
 .panel.fill { display: flex; flex-direction: column; }
 .panel.fill .gauge { margin: auto 0; }
 .panel.fill .fig-grid { margin: auto 0; }
@@ -878,6 +917,13 @@ p:last-child { margin-bottom: 0; }
 .tbl tr.podium td { background: var(--hair); }
 .tbl .nm { color: var(--fg); text-decoration: none; font-weight: 600; font-size: var(--t-sm); }
 .tbl .nm:hover { color: var(--brass); text-decoration: underline; }
+/* a pilot name that filters the table down to that pilot: it looks like the name it is, and behaves
+   like the link it acts as */
+.tbl .pilot-go {
+  font: inherit; font-weight: 600; font-size: var(--t-sm); color: var(--fg);
+  background: none; border: 0; padding: 0; margin: 0; text-align: left; cursor: pointer;
+}
+.tbl .pilot-go:hover, .tbl .pilot-go:focus-visible { color: var(--brass); text-decoration: underline; }
 /* a badge in a table cell: the plugin's configured image beside its name. The image is optional —
    a badge with no configured address renders the name alone. */
 .tbl .badge { display: inline-flex; align-items: center; gap: var(--sp-2); }
@@ -1002,6 +1048,9 @@ p:last-child { margin-bottom: 0; }
   font-family: var(--disp); font-weight: 700; text-transform: uppercase;
   font-size: var(--t-phead); line-height: .9; letter-spacing: -.03em;
   margin: var(--sp-3) 0 var(--sp-4);
+  /* a mission name with no space in it (SERVER_1_OPERATION_URBAN_THUNDER) would otherwise run out of
+     its column and print underneath the figure beside it */
+  overflow-wrap: anywhere;
 }
 .phead .sub { color: var(--fg-2); font-size: var(--t-md); max-width: 48ch; margin: 0; line-height: 1.6; }
 .phead .meta {
@@ -1109,6 +1158,38 @@ p:last-child { margin-bottom: 0; }
 .search input:focus { outline: none; }
 .search:focus-within { border-color: var(--brass); outline: var(--focus-w) solid var(--brass); outline-offset: var(--hair-w); }
 .search button { background: none; border: 0; color: var(--fg-2); padding: var(--sp-0x); cursor: pointer; font: inherit; font-size: var(--t-2xs); }
+
+/* A control row's INPUTS wear the chips' box: a date picker, a text field and the button beside them
+   read as one set of controls, at one height. `.search` above belongs to the top bar and is a
+   magnifier whose button carries no label — never reuse it for a form that has one. */
+.field {
+  font-family: var(--body); font-size: var(--t-xs); line-height: 1.3; color: var(--fg);
+  background: var(--panel); border: var(--hair-w) solid var(--line); border-radius: var(--radius);
+  padding: var(--sp-0e) var(--sp-0s); min-height: var(--ctl-h);
+}.field:hover { border-color: var(--line-2); }
+.field:focus-visible {
+  border-color: var(--brass); outline: var(--focus-w) solid var(--brass); outline-offset: var(--hair-w);
+}
+.field::placeholder { color: var(--fg-3); }
+/* the calendar glyph is the browser's own control: keep it, but let the field's colour lead */
+.field::-webkit-calendar-picker-indicator { opacity: .5; cursor: pointer; }
+.field::-webkit-calendar-picker-indicator:hover { opacity: 1; }
+/* the field and its submit: the field takes the room, the button keeps the width its label needs */
+.fieldrow { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
+.fieldrow input[type="search"] { flex: 0 1 26rem; min-width: 12rem; }
+/* a BUTTON inside a control row is a chip, not a page action: the chips, the fields and the buttons
+   share ONE height and lose their block padding, so no input's own line box can push it taller than
+   the chip beside it — a row with three heights reads as three control systems */
+.ctlrow .seg a, .ctlrow .field, .ctlrow .btn {
+  height: var(--ctl-h); padding-top: 0; padding-bottom: 0;
+}
+.ctlrow .btn { font-size: var(--t-xs); font-weight: 600; }
+/* a row's own download: the one word that opens the file, brass like the other links out */
+.tbl .dl {
+  font-family: var(--body); font-size: var(--t-xs); font-weight: 600;
+  color: var(--brass); text-decoration: none; white-space: nowrap;
+}
+.tbl .dl:hover { text-decoration: underline; }
 
 /* the search box's own suggestions: the list hangs under the field, above the page */
 .sr-wrap { position: relative; display: flex; align-items: center; min-width: 0; }
@@ -1250,6 +1331,14 @@ p:last-child { margin-bottom: 0; }
 }
 .note b { color: var(--fg); font-weight: 600; }
 .note.plain { border-left-color: var(--line-2); }
+/* a REFUSAL is not helper text: the action's own sentence arrives in the same muted shape an
+   aside uses, so it is given the band's own ink and a rule that cannot be read as a hint */
+.note.refused {
+  color: var(--fg);
+  border-left-color: var(--brass);
+  background: var(--brass-wash);
+  padding: var(--sp-3) var(--sp-4);
+}
 .stack { display: flex; flex-direction: column; gap: var(--gap); }
 
 /* ---------------------------------------------------------------- footer */
@@ -1266,7 +1355,34 @@ p:last-child { margin-bottom: 0; }
 .foot a:hover { color: var(--fg); }
 .foot .sp { margin-left: auto; }
 
+/* ---------------------------------------------------------------- embedded */
+/* A framed document is ONE band inside the host's own column: the chrome is not rendered at all
+ * (site_base.html decides that, not this sheet), and the stage drops its OUTER padding — the
+ * left/right gutter every band shares, and the viewport-tall band the hero leaves under the top
+ * bar that is no longer there. Everything inside a band keeps its own rhythm. */
+body.embed .in { padding-left: var(--embed-pad); padding-right: var(--embed-pad); }
+body.embed .hero .in { min-height: auto; }
+
 /* ---------------------------------------------------------------- responsive */
+
+/* A LONG MENU TAKES ITS OWN ROW, AT EVERY WIDTH. The menu never shrinks, so a menu of six entries or
+ * more does not fit the first row beside the brand, the search and the identity cluster: eight
+ * entries wanted ~250px more than the page column has and pushed the cluster off the right edge.
+ * The document states the decision (`class="split-menu"`, from the menu's own length); here it costs
+ * a second row and nothing else — measured with eight entries, 107px tall, nothing clipped or
+ * outside the column, and no horizontal scroll at any width. */
+.split-menu { --top-h: var(--top-h-2); }
+.split-menu .top .in { flex-wrap: wrap; height: auto; row-gap: var(--sp-0q);
+                       padding-top: var(--sp-0q); padding-bottom: var(--sp-0q); }
+.split-menu .brand { margin-right: auto; }
+.split-menu .nav { order: 2; flex: 1 0 100%; margin-left: 0; overflow: visible; }
+/* THE MENU ROW IS A BAND. It runs from the column's left padding edge to its right and carries a
+ * hairline over its top, so a row of eight entries stopping at "Radar" has an end instead of a dead
+ * tail running to the window edge. The header's own bottom hairline closes the band underneath. */
+.split-menu .top .nav {
+  background: var(--band); border-top: var(--hair-w) solid var(--line);
+  margin-inline: calc(var(--pad) * -1); padding-inline: var(--pad);
+}
 
 /* Six nav entries plus the brand, the search and the cluster do not share one row on a laptop.
  * The bar wraps HERE, before the rest of the page does: the nav takes the second row, so every
@@ -1316,7 +1432,8 @@ p:last-child { margin-bottom: 0; }
   .brand { margin-right: auto; }
   .brand b { font-size: var(--t-sm); display: block; }
   .brand small { display: none; }
-  .nav { gap: var(--sp-3); overflow-x: auto; scrollbar-width: none; min-width: 0; }
+  .nav { gap: var(--sp-3); overflow-x: auto; scrollbar-width: none; min-width: 0;
+          flex-wrap: wrap; row-gap: var(--sp-0h); }
   .nav::-webkit-scrollbar { display: none; }
   .nav a { font-size: var(--t-xs); white-space: nowrap; }
   .top .nav { order: 2; flex: 1 0 100%; margin-left: 0; }
@@ -1345,6 +1462,9 @@ p:last-child { margin-bottom: 0; }
    * one group. The field drops its button and its floor; the word would take a third of the field */
   :root { --t-xl: 22px; --t-2xl: 30px; --t-3xl: 40px;
           --who-w: var(--who-w-xs); --top-h: var(--top-h-3); --search-min: 110px; }
+  /* a split bar is three rows at this width — the first row, then the menu over two lines — so its
+   * height token has to follow it: the document class is more specific than `:root` alone */
+  :root.split-menu { --top-h: var(--top-h-3); }
   .top .search button { display: none; }
   .hero .in { min-height: min(calc(100svh - var(--top-h) - var(--hero-cut-sm)), var(--hero-cap-sm)); }
   .hero h1 { font-size: var(--t-display-sm); line-height: .92; }
@@ -1888,4 +2008,87 @@ p:last-child { margin-bottom: 0; }
 
 @media (max-width: 900px) {
   .sq-decide { justify-content: flex-start; }
+}
+
+/* ---------------------------------------------------------------- the ticket desk */
+/* The design note writes these selectors under `body.pub`; this sheet's body carries no such class
+ * (it is the site's own sheet and is linked only by site pages), so they are written the way every
+ * other rule in this file is: unprefixed. Class names are the page's own, so nothing else matches. */
+
+/* the whole first cell is ONE link: the id and the subject are both inside the anchor, and one empty
+ * pseudo-element stretches it over the row, so the sheet's own `tr:hover` wash is the affordance */
+.tbl tbody tr { position: relative; }
+.tbl tbody tr > td:first-child > a.nm { display: block; }
+.tbl tbody tr > td:first-child > a.nm::after { content: ""; position: absolute; inset: 0; }
+
+/* the third state: accepted takes the brass the site already uses for "needs a person", so the run
+ * is live → attention → gone. The word is printed beside the mark in every case. */
+.tbl .dot.st-accepted { background: var(--brass); }
+.tag.ok { border-color: var(--sage); color: var(--sage); }
+
+/* an attachment row: the console's shape in this sheet's tokens. `.gone` is the same row after a
+ * close deleted the file — no link is drawn, because there is nothing behind it. */
+.file-rows { list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
+.file-row {
+  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
+  padding: var(--sp-0e) 0; border-top: var(--hair-w) solid var(--line);
+  font-size: var(--t-2xs); color: var(--fg-3);
+}
+.file-row .fn { font-family: var(--mono); font-size: var(--t-2xs); color: var(--fg-2);
+                overflow-wrap: anywhere; }
+.file-row .fs { font-variant-numeric: tabular-nums; }
+.file-row .dl { margin-left: auto; color: var(--fg-2); text-decoration: none; }
+.file-row .dl:hover { color: var(--brass); text-decoration: underline; }
+.file-row .why { margin-left: auto; font-style: italic; }
+.file-row.gone .fn { color: var(--fg-3); }
+/* an IMAGE attachment draws as a picture: the wrapper takes the row's own line and shrinks with it,
+ * so a phone never scrolls sideways, and the caps keep it a thumbnail in BOTH directions — the ratio
+ * is kept, so a tall shot and a wide one both fit. */
+.file-row .file-thumb, .file-row .file-thumb > img {
+  display: block; flex: 1 1 100%; min-width: 0; max-width: 100%; max-height: 14rem;
+  height: auto; object-fit: contain; border-radius: var(--radius);
+}
+
+/* the list at phone width: the type drops under the subject (the console inbox's own shape) and its
+ * column retires, so the ticket column takes the whole surplus. The mobile-only copy is a `.sub`, so
+ * it needs that class's specificity to be hidden above the query. */
+.tbl .sub.mk-type { display: none; }
+@media (max-width: 760px) {
+  .mk-type-col { display: none; }
+  .tbl .sub.mk-type { display: block; }
+  .tbl tbody tr > td:first-child, .tbl thead th:first-child { width: 100%; }
+}
+
+/* the exchange, as bubbles: the reporter's sits left, staff right, and the corner nearest its author
+ * is squared while the other three are round — the side is read from the shape, not only the words */
+.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
+          gap: var(--sp-3); }
+.msg {
+  align-self: flex-start; max-width: min(90%, 64ch); min-width: 0;
+  padding: var(--sp-0u) var(--sp-3) var(--sp-2);
+  background: var(--panel-2);
+  border: var(--hair-w) solid var(--line-2); border-left-width: var(--rule-w);
+  border-radius: var(--radius) var(--sp-3) var(--sp-3) var(--sp-3);
+}
+.msg.staff {
+  align-self: flex-end;
+  border-left-width: var(--hair-w); border-right-width: var(--rule-w);
+  border-radius: var(--sp-3) var(--radius) var(--sp-3) var(--sp-3);
+}
+.msg-hd { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap;
+          margin: 0 0 var(--sp-1); font-size: var(--t-2xs); line-height: 1.4; color: var(--fg-3); }
+.msg-hd .nm { font-size: var(--t-sm); font-weight: 600; color: var(--fg); letter-spacing: 0; }
+/* the door and the time wrap as ONE item, so a phone never leaves the timestamp alone on a line */
+.msg-hd .msg-meta { display: inline-flex; align-items: baseline; gap: var(--sp-2);
+                    white-space: nowrap; }
+.msg-hd .when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.msg-hd .tag { flex: 0 0 auto; }
+.msg-bd { margin: 0; font-size: var(--t-sm); line-height: 1.6; color: var(--fg-2);
+          white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg .file-rows { margin-top: var(--sp-2); }
+/* the phone: the file name takes the row's first line, so the size and the download share the
+ * second one instead of the name being squeezed into four characters a line */
+@media (max-width: 620px) {
+  .msg { max-width: min(86%, 64ch); padding: var(--sp-0t) var(--sp-0u) var(--sp-0f); }
+  .msg .file-row .fn { flex: 1 1 100%; }
 }

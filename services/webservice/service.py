@@ -2,16 +2,20 @@ import asyncio
 import ipaddress
 import logging
 import os
+import time
 import uvicorn
 
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from core import Service, ServiceRegistry, NodeImpl, DEFAULT_TAG, Port, PortType
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 from fastapi.openapi.utils import get_openapi
 from services.servicebus import ServiceBus
+from services.radar.service import RadarService
+from services.webservice import db_pool
 from services.webservice.auth.discord_oauth import secure_client_secret
 from services.webservice.shell import create_app, frontend_enabled, install_shell
+from services.webservice.site_pages import printable
 from starlette.requests import Request
 from typing_extensions import override
 from uvicorn import Config
@@ -22,6 +26,93 @@ from core.utils.yaml_helper import new_yaml
 #: auto-created for the REST API plugin is written with.
 DEFAULT_LISTEN = '0.0.0.0'
 DEFAULT_PORT = 9876
+
+#: The headers, in precedence order, naming the client a request CLAIMS to come from. Both are
+#: caller-controlled: they only MARK the debug access line as describing a forwarded address and
+#: are never read by any policy — ``request.client.host`` stays the only address the busy-refusal
+#: line and ``api_auth`` use.
+CLAIMED_CLIENT_HEADERS: tuple[str, ...] = ("cf-connecting-ip", "x-forwarded-for")
+
+#: The debug access line's marker for the address it prints (see :func:`proxy_marker`).
+PROXIED, DIRECT = "[proxied]", "[direct]"
+
+
+def claimed_client(request: Request) -> str:
+    """The client the request NAMES: ``CF-Connecting-IP``, else the head of ``X-Forwarded-For``.
+
+    ``-`` when neither header carries a value. The answer is sanitised like every other printed
+    header, and it is a LABEL for the access line — never an address anything trusts.
+    """
+    for header in CLAIMED_CLIENT_HEADERS:
+        value = request.headers.get(header)
+        if not value:
+            continue
+        claimed = printable(value.split(",")[0])
+        if claimed:
+            return claimed
+    return "-"
+
+
+def reported_client(request: Request) -> str:
+    """The address the server reports for this request: ``request.client.host``.
+
+    That is the socket peer only when no proxy rewrote it. uvicorn's ``ProxyHeadersMiddleware``
+    (``proxy_headers`` is on by default) REPLACES ``scope["client"]`` with the forwarded address
+    when the connection arrives from a trusted proxy, so behind one this is the VISITOR, not the
+    hop, and no code here can tell the two apart — :func:`proxy_marker` says which it is.
+    """
+    client = getattr(request, "client", None)
+    if client is None:
+        return "-"
+    return printable(getattr(client, "host", "") or "") or "-"
+
+
+def proxy_marker(request: Request) -> str:
+    """``[proxied]`` when the printed address is a forwarded one, ``[direct]`` otherwise.
+
+    Proxied when the request carries a forwarding header, or — the shape a trusted proxy's rewrite
+    leaves behind — when the reported client equals the value the request claims.
+    """
+    claimed = claimed_client(request)
+    reported = reported_client(request)
+    if claimed != "-" or (reported != "-" and reported == claimed):
+        return PROXIED
+    return DIRECT
+
+
+def request_agent(request: Request) -> str:
+    """The User-Agent as one printable line; a double quote becomes ``'`` so it cannot end the field."""
+    return printable(request.headers.get("user-agent") or "-").replace('"', "'")
+
+
+def request_target(request: Request) -> str:
+    """The method's target: path plus ``?query``, as one sanitised field.
+
+    The path is DECODED percent-encoding, so ``%0A`` would arrive as a real newline: printing it
+    through :func:`printable` is what keeps one request on one log line.
+    """
+    path = request.scope.get("path") or request.url.path
+    query = request.url.query
+    return printable(f"{path}?{query}" if query else path)
+
+
+class SignalFreeServer(uvicorn.Server):
+    """A uvicorn server that serves without touching the process signal handlers.
+
+    The bot owns Ctrl+C: the interrupt has to reach ``asyncio_run`` as a ``KeyboardInterrupt``, so
+    this server installs no SIGINT/SIGTERM handler of its own and stops only through
+    :meth:`WebService.stop`, which sets ``should_exit``/``force_exit`` and closes the open streams.
+    """
+
+    @contextmanager
+    def capture_signals(self):
+        """A null ``capture_signals``: no handler is registered and none is restored.
+
+        uvicorn's ``serve()`` wraps ``_serve()`` in this context manager; overriding it to yield
+        leaves the process handlers alone. If a future uvicorn stops calling it, nothing replaces
+        the default ``KeyboardInterrupt`` handler anyway, so the override is merely inert.
+        """
+        yield
 
 
 class DropCancellationRecords(logging.Filter):
@@ -51,7 +142,7 @@ def drop_cancellation_records(logger: logging.Logger | None = None) -> None:
         logger.addFilter(DropCancellationRecords())
 
 
-@ServiceRegistry.register(master_only=True, depends_on=[ServiceBus])
+@ServiceRegistry.register(master_only=True, depends_on=[ServiceBus, RadarService])
 class WebService(Service):
 
     def _secure_client_secret(self) -> bool:
@@ -109,7 +200,7 @@ class WebService(Service):
                 lifespan="off"
             )
             self.config.extra_kwargs = {"backlog": 2048}
-            self.server = uvicorn.Server(config=self.config)
+            self.server = SignalFreeServer(config=self.config)
         else:
             self.app = None
 
@@ -157,10 +248,27 @@ class WebService(Service):
     def add_debug_routes(self, app: FastAPI):
         self.log.warning("WebService: Debug is enabled, you might expose your API functions!")
 
-        # enable debug logging for FastAPI
-        logging.getLogger("fastapi").setLevel(logging.DEBUG)
-        logging.getLogger("uvicorn").setLevel(logging.DEBUG)
-        logging.getLogger("uvicorn.access").setLevel(logging.DEBUG)
+        # ONE access line per request, on THIS service's logger. Not uvicorn's: the Config above sets
+        # ``log_config=None``, and uvicorn then empties ``uvicorn.access``' handlers and turns its
+        # propagation off, so a level on that logger prints nothing at all.
+        #
+        # The middleware is registered only under ``debug``, sits OUTSIDE the access gate (a refused
+        # request is exactly what the line has to show), reads no body and touches no file. Its
+        # logging can never raise into the response: a failure is reported at DEBUG and swallowed.
+        @app.middleware("http")
+        async def log_request(request: Request, call_next):
+            started = time.perf_counter()
+            response = await call_next(request)
+            try:
+                elapsed = round((time.perf_counter() - started) * 1000)
+                self.log.info(f"WebService: {reported_client(request)} "
+                              f"{proxy_marker(request)} "
+                              f"\"{request.method} {request_target(request)}\" -> "
+                              f"{response.status_code} {elapsed}ms ua=\"{request_agent(request)}\"")
+            except Exception:
+                self.log.debug(f"WebService: the debug access line could not be written for "
+                               f"{request.method} {request.scope.get('path', '')}", exc_info=True)
+            return response
 
         def local_networks_only(request: Request):
             if not request.client:
@@ -219,6 +327,11 @@ class WebService(Service):
         if not self.app:
             self.app = self._create_app()
             self.config.app = self.app
+
+        # THE WEB POOL, before a single page can be served: every site and console read draws from
+        # this one, so it exists before the listener does. Idempotent, so a restart after a
+        # master/agent switch reuses the pool it already has.
+        await db_pool.start(self.node, self.get_config())
 
         # run server in the background but guard against SystemExit
         async def run_server():
@@ -369,8 +482,8 @@ class WebService(Service):
         except Exception:
             self.log.exception("WebService: the render warm-up failed; the first page will pay it.")
             return
-        self.log.info(f"WebService: render warm-up done — {parsed} schemas parsed, "
-                      f"{checked} notices checked, {templates} templates compiled in {seconds:.1f}s.")
+        self.log.debug(f"WebService: render warm-up done — {parsed} schemas parsed, "
+                       f"{checked} notices checked, {templates} templates compiled in {seconds:.1f}s.")
 
     async def _audit_scope_when_ready(self) -> None:
         """Run the per-server scope audit once the bot is READY.
@@ -454,6 +567,9 @@ class WebService(Service):
             task.cancel()
         self.dcs_tasks.clear()
         if self.task:
+            # the one line an operator sees when Ctrl+C reaches the bot: the web server stops
+            # through this path, because it registered no handler that would swallow the keystroke
+            self.log.info(f"{self.name}: stopping the web server.")
             self.server.should_exit = True
             # Explicitly trigger the shutdown of the uvicorn server
             if hasattr(self.server, 'force_exit'):
@@ -473,10 +589,13 @@ class WebService(Service):
                 if self.server.started:
                     for server in self.server.servers:
                         server.close()
-                self.server = uvicorn.Server(config=self.config)
+                self.server = SignalFreeServer(config=self.config)
                 self.task = None
                 self.app = None
                 self.ui = None
+        # THE WEB POOL, after the listener is gone: no page can be served between the two, so a
+        # connection is never handed to a request whose pool is being closed.
+        await db_pool.close()
         await super().stop()
 
     @override

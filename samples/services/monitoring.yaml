@@ -20,3 +20,24 @@ DEFAULT:
       period: 5         # for at least 5 minutes (default: 5)
       message: "Server {server} RAM usage is {ram} GB, exceeding the maximum of {max_ram} GB for more than {period} minutes."
       mentioning: true  # and mention the admins (default: true)
+    Pool:               # Database pool health. Cannot be disabled. Undeclared here, defaults are taken.
+      warn_minutes: 3   # Warn, if a pool reports 0 available connections for 3 consecutive minutes (default: 3)
+      alert_wait_ms: 5000  # Alert, if the mean wait per queued request exceeds 5000 ms in one minute, or a PoolTimeout happened (default: 5000)
+      # connection_ceiling: 40  # Optional. The number of connections your database really allows, for a plan or pooler
+      #                         # that caps them outside Postgres: what the provider enforces can never be read from
+      #                         # the server. When set it wins over max_connections and the role's own limit.
+      #                         # Unset (the default): the ceiling is the tighter of max_connections and the
+      #                         # connection limit of your Postgres role. The advice splits it across the nodes of
+      #                         # nodes.yaml, keeping 3 connections free for psql and admin.
+      message: "{pool} on {node} is out of database connections: {observed}\nDo this: {action}"
+      # The message is optional. Placeholders: {node} {pool} {available} {queued} {wait_ms}
+      # {wait_total_ms} {mean_wait_ms} {reason} {trigger} {duration} {observed} {happened}
+      # {action} {verdict}. {observed} is the pool's own measured line: with queued requests it
+      # names the minute's total wait and the mean per queued request ("29.7 s in total, 0.42 s
+      # each on average"); with none it names the free connections. {reason} is the rule that
+      # fired, named with the threshold it used, e.g. "mean wait 6000 ms per queued request in
+      # the last minute, above thresholds.Pool.alert_wait_ms (5000)" — an alert needs one sample,
+      # a warning needs {duration} ("3 consecutive minutes"). {trigger} is that threshold alone.
+      # {action} is the exact edit, in the form "file > key: old -> new".
+      # Without a message, the bot renders both lines itself: the diagnosis it made on its own
+      # connection, then the one edit that fixes it.

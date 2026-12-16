@@ -1,0 +1,76 @@
+{#-
+  The inbox's ROWS, on their own so one render serves the page and the live tick.
+
+  The page includes this block inside `#ticket-rows`, and `/api/tickets/rows` renders it on every
+  tick of the console's own live transport (`/static/shell.js` swaps the element's content), so the
+  markup a reader sees at load and the markup a later frame carries are the same file: the unread
+  marks, the counts and the chips cannot drift apart.
+
+  THE CHIPS ARE GET LINKS, so a filter works with JavaScript off and can be bookmarked. A chip whose
+  label the OPERATOR wrote (a configured type, a site) is printed verbatim, never translated.
+
+  WHILE A SEARCH IS ACTIVE THE STATUS CHIPS ARE NOT DRAWN. The read answers every status it may show,
+  so a status chip in that state would be a link that changes nothing — the search's own line says
+  which rule is in force and offers the way back to the queue.
+
+  THE REPORTER'S NAME IS A LINK WHENEVER AN UCID RESOLVES — the row's own snapshot, or the roster's
+  link for a ticket filed before the reporter linked their account (see the page module's one
+  resolver): the href is the console's own players page, built by the page module, and the row's
+  responsible member rides the meta line under the subject rather than a column of its own.
+-#}
+<p class="sub search-state">
+    {%- if search.query %}
+    <span>{{ say(search.line) }}</span>
+    <a href="{{ search.back }}">{{ _(text.clear_search) }}</a>
+    {%- else %}
+    <span>{{ _(text.status) }}</span>
+    {%- for chip in filters.status %}
+    <a class="tag{{ ' a' if chip.active }}" href="{{ chip.href }}"{% if chip.active %} aria-current="true"{% endif %}>{{ _(chip.label) if chip.translate else chip.label }} <span>{{ chip.count }}</span></a>
+    {%- endfor %}
+    {%- endif %}
+    <span>{{ _(text.type) }}</span>
+    {%- for chip in filters.type %}
+    <a class="tag{{ ' a' if chip.active }}" href="{{ chip.href }}"{% if chip.active %} aria-current="true"{% endif %}>{{ _(chip.label) if chip.translate else chip.label }} <span>{{ chip.count }}</span></a>
+    {%- endfor %}
+    {%- if show_site_filter %}
+    <span>{{ _(text.site) }}</span>
+    {%- for chip in filters.site %}
+    <a class="tag{{ ' a' if chip.active }}" href="{{ chip.href }}"{% if chip.active %} aria-current="true"{% endif %}>{{ chip.label }} <span>{{ chip.count }}</span></a>
+    {%- endfor %}
+    {%- endif %}
+    <span class="tag">{{ say(shown) }}</span>
+  </p>
+
+  {% if rows %}
+  <div class="tbl sbar">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ _(text.new) }}</th>
+          <th scope="col" class="num">#</th>
+          <th scope="col">{{ _(text.ticket) }}</th>
+          {% if has_sites %}<th scope="col">{{ _(text.site_head) }}</th>{% endif %}
+          <th scope="col">{{ _(text.reporter) }}</th>
+          <th scope="col">{{ _(text.state) }}</th>
+          <th scope="col" class="num">{{ _(text.last) }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td>{% if row.unread %}<span title="{{ _(text.unread) }}" aria-label="{{ _(text.unread) }}">&#9632;</span>{% else %}<span title="{{ _(text.read) }}" aria-label="{{ _(text.read) }}">&#9633;</span>{% endif %}</td>
+          <td class="num mono">{{ row.id }}</td>
+          <td>{% if row.unread %}<strong><a href="{{ row.href }}">{{ row.subject }}</a></strong>{% else %}<a href="{{ row.href }}">{{ row.subject }}</a>{% endif %}
+            <div class="sub">{{ row.type_label }}{% if row.responsible %} · {{ _(text.accepted) }} {{ row.responsible }}{% endif %}</div></td>
+          {% if has_sites %}<td>{{ row.site }}</td>{% endif %}
+          <td>{% if row.reporter_href %}<a href="{{ row.reporter_href }}">{{ row.reporter }}</a>{% else %}{{ row.reporter }}{% endif %}</td>
+          <td>{{ _(row.state_word) }}</td>
+          <td class="num mono">{{ row.when }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="bd"><p class="empty">{% if read_failed %}{{ _(text.empty_failed) }}{% elif anything %}{{ _(text.empty_view) }}{% else %}{{ _(text.empty_desk) }}{% endif %}</p></div>
+  {% endif %}

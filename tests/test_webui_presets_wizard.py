@@ -983,7 +983,7 @@ async def test_the_menu_draws_the_rail_in_its_heading_order(config_dir, clean_re
                               "/nodes", "/fleet", "/players", "/bans",
                               "/settings/main/main", "/settings", "/settings/site",
                               "/presets", "/music",
-                              "/access", "/audit"]
+                              "/access", "/users", "/audit"]
 
 
 # --------------------------------------------------------------------------- 2. temperature first

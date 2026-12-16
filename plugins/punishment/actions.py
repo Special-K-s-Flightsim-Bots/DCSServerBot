@@ -11,6 +11,10 @@ THE CHANGE IS FLEET-WIDE, so no server is asked for and neither action takes one
 still needs a server name (``server_name`` is NOT NULL with a foreign key to ``servers``) and the
 ladder is read from that server's config, so ONE reference server is resolved internally — see
 :func:`_reference_server` — and it is never the caller's choice.
+
+THE TARGET IS BOUND TO THE CALLER'S SCOPE: the scope grant admits a MANAGER to the surface, and
+:func:`_target_in_scope` refuses a target the console's player read does not show them, before
+anything is written.
 """
 from __future__ import annotations
 
@@ -48,6 +52,7 @@ REASON_MAX = 80
 
 CONSOLE_ONLY = _("Penalty points can only be changed from the website.")
 CAPABILITY_REFUSAL = _("You need the DCS Admin role to change penalty points.")
+SCOPE_REFUSAL = _("Player '{}' is outside your scope.")
 NO_FLEET_REFUSAL = _("This installation runs no server yet.")
 POINTS_REFUSAL = _("Penalty points must be a whole number between {minimum} and {maximum}.")
 POINTS_ZERO = _("A penalty change of 0 does nothing.")
@@ -96,8 +101,33 @@ def _reason(value: Any) -> str:
 
 
 def _pool(ctx: Any) -> Any:
-    """The database pool this process's node carries, or ``None``."""
-    return getattr(getattr(ctx, "node", None), "apool", None)
+    """The database pool this caller's reads run on, or ``None``."""
+    return getattr(ctx, "read_pool", None)
+
+
+async def _target_in_scope(ctx: Any, pool: Any, ucid: str) -> bool:
+    """Whether *ucid* is a player the caller's scope may reach.
+
+    The console's player read (``plugins.mission.actions``) owns the bound, so this asks IT and
+    restates no scope rule: an unscoped caller reaches every player, a narrowed one reaches only a
+    player whose Discord-link UCID group has presence on one of the caller's own servers — the
+    exact lookup the player pages run before they show a player. A UCID the installation does not
+    know answers ``False``, the same as one outside the scope.
+    """
+    from plugins.mission import actions as player_read
+
+    if player_read._caller_ban_unrestricted(ctx):
+        return True
+    servers = player_read._player_servers(ctx)
+    if servers is not None and not servers:
+        return False
+    async with pool.connection() as conn:
+        row = await player_read._fetch_one(conn, player_read._PLAYER_SQL, {"ucid": ucid})
+        if not row:
+            return False
+        identity = await player_read._player_ucids(conn, row)
+        ucids = [entry["ucid"] for entry in identity if entry.get("ucid")]
+        return await player_read._player_in_scope(conn, ucids, servers)
 
 
 def _publish() -> Any:
@@ -230,6 +260,18 @@ async def punish_player(ctx: Any, ucid: str, points: int, reason: str = REASON_D
     if pool is None:
         return await audit_action(ctx, ActionResult(success=False, message=DB_UNAVAILABLE),
                                   server=target, message=DB_UNAVAILABLE)
+    try:
+        in_scope = await _target_in_scope(ctx, pool, wanted)
+    except Exception:
+        log.exception("punish_player could not resolve the target's scope")
+        return await audit_action(ctx, ActionResult(success=False, message=DB_UNAVAILABLE,
+                                                    data={"ucid": wanted}),
+                                  server=target, message=f"refused ({DB_UNAVAILABLE}) ucid={wanted}")
+    if not in_scope:
+        refusal = SCOPE_REFUSAL.format(wanted)
+        return await audit_action(ctx, ActionResult(success=False, message=refusal,
+                                                    data={"ucid": wanted}),
+                                  server=target, message=f"refused ({refusal}) ucid={wanted}")
     publish = _publish()
     if publish is None:
         return await audit_action(ctx, ActionResult(success=False, message=PLUGIN_OFFLINE),
@@ -292,6 +334,18 @@ async def forgive_player(ctx: Any, ucid: str) -> ActionResult:
     if pool is None:
         return await audit_action(ctx, ActionResult(success=False, message=DB_UNAVAILABLE),
                                   server=target, message=DB_UNAVAILABLE)
+    try:
+        in_scope = await _target_in_scope(ctx, pool, wanted)
+    except Exception:
+        log.exception("forgive_player could not resolve the target's scope")
+        return await audit_action(ctx, ActionResult(success=False, message=DB_UNAVAILABLE,
+                                                    data={"ucid": wanted}),
+                                  server=target, message=f"refused ({DB_UNAVAILABLE}) ucid={wanted}")
+    if not in_scope:
+        refusal = SCOPE_REFUSAL.format(wanted)
+        return await audit_action(ctx, ActionResult(success=False, message=refusal,
+                                                    data={"ucid": wanted}),
+                                  server=target, message=f"refused ({refusal}) ucid={wanted}")
     service = _ban_service(ctx)
     if service is None:
         return await audit_action(ctx, ActionResult(success=False, message=UNBAN_FAILED.format(

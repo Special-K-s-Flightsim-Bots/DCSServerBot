@@ -31,6 +31,7 @@ MyNode:
           tacviewRemoteControlPassword: ''      # default
           tacviewPlaybackDelay: 600             # default 0, should be 600 for performance reasons
           tacviewDataCaptureMode: 8             # As of v1.9.5: default 1, defines at which frame Tacview should update (1 = every frame, 10 = every 10th frame). 
+          alternate_recording: false            # let the bot record the flight itself (default: false)
           target: '<id:112233445566778899>'     # Optional: channel id or directory 
 ```
 __Optional__ parameters (will change options.lua if necessary):</br>
@@ -42,7 +43,16 @@ __Optional__ parameters (will change options.lua if necessary):</br>
 * **tacviewPlaybackDelay** Sets this as the Tacview playback delay.
 * **delete_after** specifies the number of days after which old Tacview files will get deleted by the bot.
 * **show_passwords** specifies whether to show the Tacview passwords in the server embed in your status channel or not.
+* **alternate_recording** lets the bot record the flight itself through Tacview's real-time telemetry (see [Recording](#recording) below).
 * **target** a channel or directory where your tacview files should be uploaded to on mission end.
+
+### Recording
+The bot can write the ACMI itself instead of reading the one DCS exports, in two ways:
+
+* **alternate_recording: true** starts automatically. One recording is written per extension run: the bot connects when the DCS server reaches RUNNING and writes `Tacview-<timestamp>-DCS-Host-<mission>.acmi` into **tacviewExportPath** while the mission runs; the file is closed when the server shuts down. It is independent of **target**: with both set, the live recording is written and DCS's own exported file is still copied or uploaded when the mission ends.
+* `/tacview record_start [filename]` and `/tacview record_stop` start and stop one on a running server. Without a name the file is `recording-Tacview-<timestamp>-<mission>.acmi`; `record_stop` answers with the file written and uploads it to **target** if one is configured.
+
+Both need real-time telemetry to be enabled and reachable — **tacviewRealTimeTelemetryEnabled**, **tacviewRealTimeTelemetryPort** and **tacviewRealTimeTelemetryPassword**.
 
 To delete old tacview files, check out the [Cleanup](../../services/cleanup/README.md) service.
 

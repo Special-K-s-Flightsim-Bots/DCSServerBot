@@ -1,0 +1,31 @@
+# config/plugins/tickets.yaml
+DEFAULT:
+  types:                        # The kinds of ticket the desk offers. `id` is stored on the ticket.
+  - id: bug                     # The stored key of the type, frozen on the ticket row.
+    label: Bug report           # The type's name, shown in the picker.
+    help: Something is broken or behaves wrong.   # The sentence shown under the type.
+  - id: ban
+    label: Unban request
+    help: Please attach the ban reason and the date.
+    banned_only: true           # Offered only to a reporter whose linked player is banned (unlinked reporters and staff always see it).
+  - id: other
+    label: Other
+    help: An account problem, a question, or anything that is not one of the two above.
+  limits:                       # The length bounds of a ticket's two text fields, in characters.
+    subject: 120                # The maximum length of a ticket's subject.
+    body: 4000                  # The maximum length of one ticket message.
+  retention_days: 0             # How long a closed ticket is kept, in days (0 keeps it for ever).
+  auto_close:                   # Closing a ticket that has gone quiet, without anybody pressing Close.
+    enabled: false              # Off: a ticket waits for ever. On: it closes itself after `after_days`.
+    after_days: 7               # How long a ticket may stay quiet before it closes, in days.
+    warn_days: 2                # Warn the thread this many days before the close (0 = no warning).
+  attachments:                  # The files a ticket carries. One folder per ticket is created under `dir`.
+    dir: config/tickets/attachments   # Where the files are kept (relative to the installation folder).
+    max_file_mb: 25             # How large a single attachment may be, in MB (1-100).
+    max_files: 10               # How many files one ticket may hold at the same time (1-50).
+  discord:                      # The optional Discord half. Leave it off if you already run a ticket bot.
+    enabled: false              # Post tickets into Discord channels as well as the website. Off keeps the desk website-only.
+    panel_channel: -1           # The channel the ticket panel is posted in (-1 disables the panel).
+    category: -1                # The category a ticket's own channel is created in (-1 creates it at the top level).
+    access_roles: ["Admin", "DCS Admin"]   # The roles that may read and close a ticket in Discord.
+    ping: ""                    # An extra role mentioned when a ticket is opened (empty mentions none).

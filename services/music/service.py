@@ -848,7 +848,7 @@ class MusicService(Service):
     async def assign_playlist(self, server: Server, radio_name: str, playlist: str) -> str:
         """Point one radio at *playlist* and re-read its song list. Answers ``""`` or a reason.
 
-        The assignment goes through the radio's own ``playlist`` property, which is the ONLY writer
+        The assignment goes through the radio's own ``aset_playlist``, which is the ONLY writer
         of the row and the only place ``songs`` is re-read: writing the row directly would leave a
         playing radio on its old list. A radio with no live object (its server is not registered)
         gets the row alone — it reads it when it starts.
@@ -869,18 +869,18 @@ class MusicService(Service):
             return PLAYLIST_MISSING
         radio = self.radios.get(server.name, {}).get(name)
         if radio is None:
-            with self.pool.connection() as conn:
-                conn.execute("""
-                             INSERT INTO music_radios (server_name, radio_name, playlist_name)
-                             VALUES (%s, %s, %s)
-                             ON CONFLICT (server_name, radio_name) DO UPDATE
-                                 SET playlist_name = excluded.playlist_name
-                             """, (server.name, name, stored))
+            async with self.apool.connection() as conn:
+                await conn.execute("""
+                                   INSERT INTO music_radios (server_name, radio_name, playlist_name)
+                                   VALUES (%s, %s, %s)
+                                   ON CONFLICT (server_name, radio_name) DO UPDATE
+                                       SET playlist_name = excluded.playlist_name
+                                   """, (server.name, name, stored))
             return RADIO_OK
         running = radio.is_running()
         if running:
             await radio.stop()
-        radio.playlist = stored
+        await radio.aset_playlist(stored)
         if running:
             await radio.start()
         return RADIO_OK
@@ -993,6 +993,7 @@ class MusicService(Service):
                 radio: Radio = getattr(sys.modules['services.music.radios'], cfg['type'])(
                     service=self, name=name, server=server
                 )
+                await radio.aload()
                 self.radios[server.name][name] = radio
 
     @proxy
@@ -1061,7 +1062,7 @@ class MusicService(Service):
     async def set_playlist(self, server: Server, radio_name: str, playlist: str):
         radio = self.radios.get(server.name, {}).get(radio_name)
         if radio:
-            radio.playlist = playlist
+            await radio.aset_playlist(playlist)
 
     @proxy
     async def get_songs(self, server: Server, radio_name: str) -> list[str]:

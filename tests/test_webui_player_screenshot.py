@@ -343,3 +343,44 @@ async def test_a_capture_that_cannot_be_read_back_is_reported_not_shown(config_d
     assert actions_page._SCREENSHOT_CAPTURES == {}
     assert "could not be read back" in after
     assert '<div class="shot-back"' not in after
+
+
+@pytest.mark.asyncio
+async def test_the_new_capture_is_chosen_by_the_list_difference_not_by_position(config_dir):
+    """WHICH file is new comes from the list difference, never from the last position.
+
+    A capture an earlier request asked for and wrote LATE is still in DCS's list, and DCS owns the
+    order of it: taking the last entry by position then names that stale file, whose image the server
+    no longer serves — "taken, but could not be read back". Here the new file is FIRST and the stale
+    one LAST, so a positional read picks the wrong one and the difference picks the right one.
+    """
+    cluster, srv, player = fleet()
+    seen: list[str] = []
+
+    async def read_file(url):
+        seen.append(url)
+        return PNG
+
+    srv.node.read_file = read_file
+    stale = "Screen_20261018_115959.png"     # from the request that timed out
+    fresh = "Screen_20261018_120001.png"     # the one this press asked for
+    player.screenshots = [stale]
+
+    async def make():
+        player.calls.append("make")
+        player.screenshots = [fresh, stale]
+
+    player.makeScreenshot = make
+
+    app = build(config_dir, cluster)
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        token = token_of(await open_players(http))
+        reply = await http.post(SHOT, data={"server": "SRS-1", "ucid": UCID, "_csrf_token": token})
+        assert reply.status_code == 303, reply.text
+        await open_players(http)
+
+    assert seen, "the console never read an image back"
+    assert seen[-1].endswith("/screenshots/" + fresh), (
+        f"the console read {seen[-1]!r} — the LAST entry of the list, i.e. the stale capture from an "
+        f"earlier request, not the one that just appeared")

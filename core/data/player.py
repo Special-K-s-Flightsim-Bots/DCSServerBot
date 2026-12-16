@@ -200,10 +200,11 @@ class Player(DataObject):
     async def update(self, data: dict):
         async with self.apool.connection() as conn:
             if 'id' in data:
-                # if the ID has changed (due to reconnect), we need to update the server list
+                # a net id is reissued to the next connection: claim the new one, release the old
+                previous_id = self.id
                 if self.id != data['id']:
                     self.id = data['id']
-                self.server.players_by_id[self.id] = self
+                self.server.register_player_id(self, previous_id)
             if 'active' in data:
                 self.active = data['active']
             if 'name' in data and self.name != data['name']:
@@ -239,6 +240,8 @@ class Player(DataObject):
                 UPDATE players SET last_seen = (now() AT TIME ZONE 'utc') 
                 WHERE ucid = %s
             """, (self.ucid, ))
+        # a callsign belongs to one pilot: drop records of the same name held by other accounts
+        self.server.evict_name_collision(self)
 
     def has_discord_roles(self, roles: list[str | int]) -> bool:
         valid_roles = []

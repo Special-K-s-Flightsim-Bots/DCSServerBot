@@ -539,9 +539,10 @@ class ServerView:
     #: late fields, and empty for a source that carries no ``public_ip``.
     public_ip: str = ""
     #: whether a PASSWORD is required to join (``settings.password`` non-empty). The overview card
-    #: renders a LOCK INDICATOR only — never the password VALUE (the web page has no
-    #: ``show_passwords`` gate to honour, so it errs on the side of never disclosing the cleartext),
-    #: which is why this is a boolean and not the string. ``False`` renders no indicator.
+    #: and the Servers table's status cell render a LOCK INDICATOR only — never the password VALUE
+    #: (the web page has no ``show_passwords`` gate to honour, so it errs on the side of never
+    #: disclosing the cleartext), which is why this is a boolean and not the string. ``False``
+    #: renders no indicator.
     locked: bool = False
     #: the formatted time until the scheduled restart (``utils.format_time``, the same formatter the
     #: embed's per-server block uses), or ``''`` when no restart is scheduled or the server is in

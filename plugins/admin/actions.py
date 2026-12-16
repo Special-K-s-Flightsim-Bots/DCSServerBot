@@ -57,23 +57,29 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from contextlib import suppress
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, TypeVar
+from typing import Any, Callable, Mapping, TypeVar
 
-from core.action_results import ActionResult, NodeControlResult, ServerControlResult
+from core.action_results import ActionResult, NOT_FOUND, NodeControlResult, ServerControlResult
 from core.actions import audit_action, action
 from core.data.maintenance import (PowerOffOutcome, ServerMaintenanceManager, clear_power_record,
                                    power_record, process_started_at, record_power_off)
 from core.data.node import UPDATE_SERVERS_UP, UPDATE_STOOD_BY
 from core.extension import InstallException
 
+from . import logreader
+
 log = logging.getLogger(__name__)
 
 __all__ = ["NODE_OPERATIONS", "NODE_MAINTENANCE_OPERATIONS", "DCS_UPDATE_OPERATION",
            "restart_node", "shutdown_node", "upgrade_node", "take_node_offline",
            "bring_node_online", "add_server", "delete_server", "update_dcs",
-           "enable_extension", "disable_extension"]
+           "enable_extension", "disable_extension",
+           "NODE_LOG_DIR", "NODE_LOG_NAME", "LogFileListResult", "LogReadResult",
+           "list_server_logs", "read_server_log", "list_node_logs", "read_node_log"]
 
 #: the ONE DCS operation's own name — the words ``/dcs update`` uses (``plugins/admin/commands.py``).
 #: Update, rollback and branch switch are ONE operation: ``Node.dcs_update`` takes a branch BESIDE a
@@ -1113,3 +1119,289 @@ async def disable_extension(ctx: Any, server_name: str, extension: str) -> Serve
     return await _audited(ctx, ServerControlResult(
         success=True, message=f"Extension '{extension}' disabled on server '{name}'.",
         server_name=name), server)
+
+
+# ── Log reads: a node's bot log, a server's DCS log ────────────────────────
+# The bytes are read THROUGH THE NODE that holds them (``Node.read_file_window`` /
+# ``Node.list_files``), so the same action serves the master's own files and an agent's. A request
+# never carries a PATH: the ``file`` segment is a NAME matched against a fresh listing of the log's
+# own directory (``logreader.LogReader.resolve``) and never joined to one.
+
+#: where ``run.py`` writes a node's rotating bot log, relative to THAT node's working directory
+NODE_LOG_DIR = "logs"
+NODE_LOG_NAME = "dcssb-{node}.log"
+
+#: a server's DCS log when its LogAnalyser block names none: ``<instance.home>/Logs/dcs.log``
+DCS_LOG_DIR = "Logs"
+DCS_LOG_NAME = "dcs.log"
+
+
+@dataclass
+class LogFileListResult(ActionResult):
+    """Result of a log LISTING: the files one log holds, newest first."""
+    log: str = ""
+    server_name: str = ""
+    node: str = ""
+    files: list[dict] = field(default_factory=list)
+
+
+@dataclass
+class LogReadResult(ActionResult):
+    """Result of a log READ: the entries the filter kept, and the cursor continuing after them."""
+    log: str = ""
+    file: str = ""
+    server_name: str = ""
+    node: str = ""
+    lines: list[dict] = field(default_factory=list)
+    cursor: str = ""
+    utc: bool = True
+    rotated: bool = False
+    gap: bool = False
+    more: bool = False
+    new_file_at: int | None = None
+
+
+def _log_patterns(live: str) -> tuple[str, ...]:
+    """The files a log's directory may hold for it: the live name, and every rotation of it.
+
+    ``dcs.log`` rotates to ``dcs.log.old`` and is copied at shutdown as ``dcs-<stamp>.log``;
+    ``dcssb-<node>.log`` rotates to ``.1`` through ``.5``. One derivation covers both, because the
+    stem keeps its extension: ``dcs.log`` answers ``dcs*.log*``, ``dcssb-x.log`` answers
+    ``dcssb-x*.log*``.
+    """
+    stem, ext = os.path.splitext(live)
+    if not ext:
+        return (f"{live}*",)
+    return (f"{stem}*{ext}*",)
+
+
+def _extension_block(owner: Any, name: str) -> dict:
+    """The ``extensions.<name>`` block of a node or an instance, or ``{}`` when it declares none."""
+    namespace = getattr(owner, "locals", None)
+    if not isinstance(namespace, Mapping):
+        return {}
+    extensions = namespace.get("extensions")
+    if not isinstance(extensions, Mapping):
+        return {}
+    block = extensions.get(name)
+    return dict(block) if isinstance(block, Mapping) else {}
+
+
+def _dcs_log_path(server: Any) -> str:
+    """A server's DCS log path: the LogAnalyser ``log`` setting, else ``<home>/Logs/dcs.log``.
+
+    The same resolution the console's DCS log tab uses (``readmodels/dcslog.dcs_log_path``): the
+    instance block over the node block, then ``expandvars`` so a ``%USERPROFILE%``-style setting
+    works on the node that opens the file. It is INLINED rather than imported because that read
+    model's package reaches the console stack and ``psycopg`` at import time, which a plugin must
+    not put into the bot process.
+    """
+    instance = getattr(server, "instance", None)
+    home = str(getattr(instance, "home", "") or "")
+    default = (os.path.join(home, DCS_LOG_DIR, DCS_LOG_NAME) if home
+               else os.path.join(DCS_LOG_DIR, DCS_LOG_NAME))
+    config = _extension_block(getattr(server, "node", None), "LogAnalyser")
+    config.update(_extension_block(instance, "LogAnalyser"))
+    setting = config.get("log")
+    return os.path.expandvars(str(setting) if setting else default)
+
+
+def _node_name(server: Any) -> str:
+    """The name of the node that holds *server*, or ``""`` when it carries none."""
+    return str(getattr(getattr(server, "node", None), "name", "") or "")
+
+
+def _node_log_utc(node: Any) -> bool:
+    """Whether a node's bot log carries UTC stamps — ``logging.utc`` of its own ``main.yaml``.
+
+    ``run.py`` installs ``time.gmtime`` as the formatter's converter when that key is true (its
+    default), so the flag decides whether a ``since``/``until`` in a request compares as UTC.
+    """
+    config = getattr(node, "config", None)
+    logging_conf = config.get("logging") if isinstance(config, Mapping) else None
+    if not isinstance(logging_conf, Mapping):
+        return True
+    return bool(logging_conf.get("utc", True))
+
+
+def _server_log_source(server: Any) -> logreader.LogSource:
+    """The DCS log of *server*: the configured path's directory, its live file, UTC stamps."""
+    path = _dcs_log_path(server)
+    live = os.path.basename(path) or DCS_LOG_NAME
+    return logreader.LogSource(kind="dcs", key=str(getattr(server, "name", "") or ""),
+                               directory=os.path.dirname(path) or ".",
+                               live=live, patterns=_log_patterns(live),
+                               format=logreader.DCS_FORMAT, utc=True)
+
+
+def _node_log_source(node: Any, node_name: str) -> logreader.LogSource:
+    """The bot log of *node*: ``logs/dcssb-<node>.log``, resolved on that node's own directory."""
+    name = str(getattr(node, "name", "") or node_name)
+    live = NODE_LOG_NAME.format(node=name)
+    return logreader.LogSource(kind="bot", key=name, directory=NODE_LOG_DIR, live=live,
+                               patterns=_log_patterns(live), format=logreader.BOT_FORMAT,
+                               utc=_node_log_utc(node))
+
+
+def _reader(source: logreader.LogSource, node: Any) -> logreader.LogReader:
+    """The reader of *source*, reading through *node*'s own two primitives."""
+    return logreader.LogReader(source, node.read_file_window, node.list_files)
+
+
+def _file_rows(files: list[logreader.LogFile]) -> list[dict]:
+    """The wire row of one listed file."""
+    return [{"name": file.name, "size": file.size, "mtime": file.mtime, "live": file.live}
+            for file in files]
+
+
+async def _list_logs(source: logreader.LogSource, holder: Any, *,
+                     result_cls: Callable[..., _R], **fields: Any) -> _R:
+    """List *source*'s files through *node*; a directory that cannot be read is a refusal.
+
+    The listing itself is the fence: the names it answers are the only names a read may select, and
+    a missing directory is simply no files (the primitive's own contract), never a refusal.
+    """
+    try:
+        files = await _reader(source, holder).list_files()
+    except PermissionError:
+        return result_cls(success=False, message=(
+            f"The log directory '{source.directory}' cannot be read on that node."), **fields)
+    except (TimeoutError, asyncio.TimeoutError):
+        return result_cls(success=False, message=(
+            f"Listing '{source.directory}' timed out on that node."), **fields)
+    rows = _file_rows(files)
+    return result_cls(success=True, message=f"{len(rows)} log file(s).", log=source.kind,
+                      files=rows, data={"log": source.kind, **fields, "files": rows}, **fields)
+
+
+async def _read_log(source: logreader.LogSource, holder: Any, *, file: str,
+                    contains: list[str] | None, level: str | None, since: str | None,
+                    until: str | None, lines: int, tail: bool, cursor: str | None,
+                    result_cls: Callable[..., _R], **fields: Any) -> _R:
+    """Read *file* out of *source* through *node*: filter, then bound, then continue.
+
+    Every request-level mistake is a typed refusal carrying the reader's own sentence: a name the
+    listing does not carry (``LogNotFound`` — a 404, the thing named is absent), a bad cursor, level
+    or time, and verbosity beyond the term budget (``LogRequestError`` — a 400, the request is
+    wrong) never reach the transport as an exception.
+    """
+    try:
+        flt = logreader.build_filter(contains=contains, level=level, since=since, until=until,
+                                     utc=source.utc)
+        result = await _reader(source, holder).read(file, flt=flt, lines=lines, tail=tail,
+                                                    cursor=cursor)
+    except logreader.LogNotFound as ex:
+        return result_cls(success=False, code=NOT_FOUND, message=str(ex), **fields)
+    except logreader.LogRequestError as ex:
+        return result_cls(success=False, message=str(ex), **fields)
+    except PermissionError:
+        return result_cls(success=False, message=(
+            f"Log file '{file}' cannot be read on that node."), **fields)
+    except (TimeoutError, asyncio.TimeoutError):
+        return result_cls(success=False, message=(
+            f"Reading log file '{file}' timed out on that node."), **fields)
+    rows = [{"time": entry.time, "level": entry.level, "text": entry.text}
+            for entry in result.entries]
+    data = {**fields, "file": result.file, "cursor": result.cursor, "utc": result.utc,
+            "rotated": result.rotated, "gap": result.gap, "more": result.more,
+            "new_file_at": result.new_file_at, "scanned_bytes": result.scanned_bytes,
+            "log": source.kind, "lines": rows}
+    return result_cls(success=True, message=f"{len(rows)} line(s) from '{result.file}'.",
+                      log=source.kind, file=result.file, lines=rows, cursor=result.cursor,
+                      utc=result.utc, rotated=result.rotated, gap=result.gap, more=result.more,
+                      new_file_at=result.new_file_at, data=data, **fields)
+
+
+@action(kind="read")
+async def list_server_logs(ctx: Any, server_name: str) -> LogFileListResult:
+    """The DCS log files of one server, newest first."""
+    server = ctx.resolve_server(server_name)
+    if server is None:
+        return LogFileListResult(success=False, code=NOT_FOUND,
+                                 message=f"Server '{server_name}' not found.",
+                                 server_name=server_name)
+    node = getattr(server, "node", None)
+    if node is None:
+        return LogFileListResult(success=False, message=(
+            f"Server '{server_name}' carries no node to read its logs from."),
+            server_name=server_name)
+    name = str(getattr(server, "name", "") or server_name)
+    return await _list_logs(_server_log_source(server), node, result_cls=LogFileListResult,
+                            server_name=name, node=_node_name(server))
+
+
+@action(kind="read")
+async def read_server_log(ctx: Any, server_name: str, file: str,
+                          contains: list[str] | None = None, level: str | None = None,
+                          since: str | None = None, until: str | None = None,
+                          lines: int = logreader.DEFAULT_LINES, tail: bool = True,
+                          cursor: str | None = None) -> LogReadResult:
+    """The entries of one DCS log file of a server, filtered, bounded and resumable.
+
+    Args:
+        file: a file NAME the listing of the server's log directory carries.
+        contains: every term must appear in an entry (case-insensitive); repeat the parameter.
+        level: the minimum level word to keep (debug, info, warning, error, critical).
+        since: keep entries from this moment on — ISO 8601, or an age like 30m, 2h, 1d.
+        until: keep entries up to this moment, same forms as since.
+        lines: how many entries to return, 1 to 2000 (default 200).
+        tail: read the newest entries first (default) rather than from the start of the file.
+        cursor: the opaque cursor a previous read returned; answers only what was written since.
+    """
+    server = ctx.resolve_server(server_name)
+    if server is None:
+        return LogReadResult(success=False, code=NOT_FOUND,
+                             message=f"Server '{server_name}' not found.",
+                             server_name=server_name)
+    node = getattr(server, "node", None)
+    if node is None:
+        return LogReadResult(success=False, message=(
+            f"Server '{server_name}' carries no node to read its logs from."),
+            server_name=server_name)
+    name = str(getattr(server, "name", "") or server_name)
+    return await _read_log(_server_log_source(server), node, file=file, contains=contains,
+                           level=level, since=since, until=until, lines=lines, tail=tail,
+                           cursor=cursor, result_cls=LogReadResult,
+                           server_name=name, node=_node_name(server))
+
+
+@action(kind="read")
+async def list_node_logs(ctx: Any, node_name: str) -> LogFileListResult:
+    """The bot log files of one node, newest first."""
+    node = ctx.resolve_node(node_name)
+    if node is None:
+        return LogFileListResult(success=False, code=NOT_FOUND,
+                                 message=f"Node '{node_name}' is offline or unknown.",
+                                 node=node_name)
+    name = str(getattr(node, "name", "") or node_name)
+    return await _list_logs(_node_log_source(node, node_name), node,
+                            result_cls=LogFileListResult, node=name)
+
+
+@action(kind="read")
+async def read_node_log(ctx: Any, node_name: str, file: str,
+                        contains: list[str] | None = None, level: str | None = None,
+                        since: str | None = None, until: str | None = None,
+                        lines: int = logreader.DEFAULT_LINES, tail: bool = True,
+                        cursor: str | None = None) -> LogReadResult:
+    """The entries of one bot log file of a node, filtered, bounded and resumable.
+
+    Args:
+        file: a file NAME the listing of the node's log directory carries.
+        contains: every term must appear in an entry (case-insensitive); repeat the parameter.
+        level: the minimum level word to keep (debug, info, warning, error, critical).
+        since: keep entries from this moment on — ISO 8601, or an age like 30m, 2h, 1d.
+        until: keep entries up to this moment, same forms as since.
+        lines: how many entries to return, 1 to 2000 (default 200).
+        tail: read the newest entries first (default) rather than from the start of the file.
+        cursor: the opaque cursor a previous read returned; answers only what was written since.
+    """
+    node = ctx.resolve_node(node_name)
+    if node is None:
+        return LogReadResult(success=False, code=NOT_FOUND,
+                             message=f"Node '{node_name}' is offline or unknown.",
+                             node=node_name)
+    return await _read_log(_node_log_source(node, node_name), node, file=file,
+                           contains=contains, level=level, since=since, until=until, lines=lines,
+                           tail=tail, cursor=cursor, result_cls=LogReadResult,
+                           node=str(getattr(node, "name", "") or node_name))

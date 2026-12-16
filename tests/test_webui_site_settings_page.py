@@ -987,15 +987,17 @@ def test_the_identity_line_is_one_row_and_never_overflows(served, tmp_path):
         assert ladder[width]["oneRow"] is True, (
             f"at {width} the line wrapped before it had to: {ladder[width]}")
 
-    # THE NARROWEST CARD TAKES THE NARROW MODEL. The address chip adds the card's own name to the
-    # first line, so a 412 px card (the 700 px viewport) is past the width where the key and the
-    # controls share one line: the controls drop to their own row, as they already do at 560 and 430.
+    # THE NARROWEST CARD TAKES THE NARROW MODEL. Below 760 the rail leaves the flow and becomes a
+    # drawer, so the card is the viewport minus its own padding: at 700 that is 672 px and the
+    # controls still share the line, at 620 (592 px) too — they take their own row once the card
+    # drops under the one-row measure, as it does at 560 (532 px) and 430 (402 px).
     # Nothing is cut and nothing overflows — the field keeps the width the flag and the switch leave.
     assert ladder["700"]["chipsShown"] == 1, f"at 700 the header draws {ladder['700']['chipsShown']} chips"
     assert ladder["700"]["headerOverflow"] <= 0, ladder["700"]
+    assert ladder["700"]["oneRow"] is True, f"at 700 the line wrapped before it had to: {ladder['700']}"
 
     # narrower than that the controls take their own row
-    for width in ("700", "620", "560", "430"):
+    for width in ("560", "430"):
         assert ladder[width]["oneRow"] is False, (
             f"at {width} the controls did not take their own row: {ladder[width]}")
     assert not report["errors"], report["errors"]

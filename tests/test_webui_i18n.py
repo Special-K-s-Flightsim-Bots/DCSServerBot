@@ -115,6 +115,29 @@ def _python_msgids(path: Path) -> set[str]:
     return found
 
 
+def _cfg_mapped_files() -> list[Path]:
+    """The files ``babel.cfg`` maps to an extractor — the fallback reads exactly this set.
+
+    The mapping is the ONE statement of what is translatable (a plugin's own page module is listed
+    there and lives outside ``services/webservice``), so a scanner with its own hard-coded tree would
+    report a wrapped string as "not extracted" the moment a contributor sits outside it.
+    """
+    files: list[Path] = []
+    for line in BABEL_CFG.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line.startswith("[") or "]" not in line:
+            continue
+        section = line[1:line.index("]")]
+        if ":" not in section:
+            continue
+        _method, pattern = (part.strip() for part in section.split(":", 1))
+        # babel's ``**.py`` is "any depth"; pathlib only recurses on a whole ``**`` component, and
+        # Python 3.11 refuses ``**.html`` outright, so translate it and never try the raw pattern
+        for candidate in {pattern.replace("**.", "**/*.")}:
+            files.extend(path for path in sorted(REPO.glob(candidate)) if path.is_file())
+    return files
+
+
 def _extract_without_babel() -> set[str]:
     """A fallback scanner for the forms this slice uses — ``{% trans %}`` and ``_("…")``.
 
@@ -124,7 +147,7 @@ def _extract_without_babel() -> set[str]:
     plural pair) and the Python ``_()`` literals (read through the AST).
     """
     found: set[str] = set()
-    for path in (REPO / "services/webservice").rglob("*"):
+    for path in _cfg_mapped_files():
         if path.suffix == ".html":
             text = _JINJA_COMMENT.sub("", path.read_text("utf-8"))
             for match in _TRANS.finditer(text):
@@ -261,8 +284,6 @@ def test_every_wrapped_string_is_in_the_shipped_catalogs(tmp_path):
                      "Download the bot log of node {node}",
                      "Download log — hand over {node}'s own bot log file as a download",
                      "{label} — an action on {name} is running; this can take a moment",
-                     "Start and Stop live only here: they act on fewer states than Startup and "
-                     "Shutdown, so they do not earn a place in the strip.",
                      "no update check yet",
                      "Live updates: {status}", "Live updates: unavailable",
                      "Every server on every node, in full. A row you may operate carries its "

@@ -1,5 +1,8 @@
 """The server row icon strip: startup / start / stop / restart / shutdown, three confirm dialogs.
 
+The strip carries every POWER control and the server message pair; the overflow menu holds the
+controls that act on something other than the power state (the maintenance flag pair, Delete).
+
 One section per acceptance criterion: the DISCOVERY WIRING (``startup_server`` / ``shutdown_server``
 must be reachable through the web shell's own install, or every control is silently omitted while the
 suite stays green); the STATE TABLE (which status offers which control, on BOTH screens, rendered from
@@ -43,6 +46,9 @@ UNPAUSE = "/actions/server/unpause"
 #: constants so a rename cannot leave a test pointing at a route that no longer exists.
 CHAT = actions_page.SERVER_CHAT_PATH
 POPUP = actions_page.SERVER_POPUP_PATH
+
+#: the MAINTENANCE flag's own route — an action the scheduler plugin declares
+MAINTENANCE_PATH = "/actions/server/maintenance"
 
 #: the dialog paths, built from the constant so a rename cannot leave a test pointing at a route
 #: that no longer exists.
@@ -159,6 +165,27 @@ def offered(html: str) -> set[str]:
     return set(re.findall(r'action="(/actions/server/[^"]+)"', html))
 
 
+@pytest.fixture
+def clean_flag_registry(clean_registry):
+    """``clean_registry`` plus the two action modules whose decorators the 8-control row needs.
+
+    Discovery runs at IMPORT, once per process, so a module an earlier test already imported does not
+    register again after ``_ACTIONS`` is cleared. Dropped here so the row's SEVENTH control —
+    Maintenance, declared in the scheduler's actions — and its EIGHTH — Delete, in the admin
+    plugin's — are genuinely discovered by the install these tests build.
+    """
+    import sys
+
+    modules = ("plugins.scheduler.actions", "plugins.admin.actions")
+    for name in modules:
+        sys.modules.pop(name, None)
+    try:
+        yield
+    finally:
+        for name in modules:
+            sys.modules.pop(name, None)
+
+
 # ------------------------------------------------------------------ 1. the discovery wiring
 
 @pytest.mark.asyncio
@@ -188,8 +215,8 @@ async def test_the_web_shell_discovers_the_server_actions_in_its_own_process(con
     (Status.PAUSED, {UNPAUSE, RESTART + CONFIRM, SHUTDOWN + CONFIRM, STOP + CONFIRM,
                      CHAT + CONFIRM, POPUP + CONFIRM},
      {PAUSE, START, STARTUP + CONFIRM}),
-    (Status.STOPPED, {START}, {PAUSE, UNPAUSE, STARTUP + CONFIRM, RESTART, SHUTDOWN, STOP, CHAT,
-                              POPUP}),
+    (Status.STOPPED, {START + CONFIRM}, {PAUSE, UNPAUSE, STARTUP + CONFIRM, RESTART, SHUTDOWN, STOP,
+                                        CHAT, POPUP}),
     (Status.SHUTDOWN, {STARTUP + CONFIRM}, {PAUSE, UNPAUSE, START, STOP, RESTART, SHUTDOWN, CHAT,
                                             POPUP}),
     (Status.LOADING, {STARTUP + CONFIRM}, {PAUSE, UNPAUSE, START, STOP, RESTART, SHUTDOWN,
@@ -209,7 +236,9 @@ async def test_the_state_decides_the_controls_on_both_screens(config_dir, clean_
     (``build()`` loads the ``mission`` plugin only); the MAINTENANCE flag pair is not discovered and is
     correctly omitted -- its own state table is in ``tests/test_webui_server_maintenance.py``. STARTUP
     POSTS TO ITS DIALOG: the maintenance option rides on Shutdown/Startup, so the SHUTDOWN row's control
-    posts to ``/actions/server/startup/confirm``; both are ABSENT from every other status. THE SERVER
+    posts to ``/actions/server/startup/confirm``; both are ABSENT from every other status. START does the
+    same for its own reason — its dialog carries the mission choice and the password row, the two things
+    a stopped server may change on the way up. THE SERVER
     MESSAGE PAIR (Chat/Popup) joins the RUNNING and PAUSED rows alone: it acts on a server whose
     process can receive the message, and it confirms through its own dialog like the player pair.
     """
@@ -237,25 +266,53 @@ async def test_the_state_decides_the_controls_on_both_screens(config_dir, clean_
 
 @pytest.mark.asyncio
 async def test_a_row_with_one_control_keeps_its_glyph_and_no_trigger(config_dir, clean_registry):
-    """Folding one icon into a one-item menu would add a click for nothing."""
+    """Folding one icon into a one-item menu would add a click for nothing.
+
+    The one control is Start, and it opens its dialog (the mission choice and the password row), so
+    the assertion is on the DIALOG's path — the state table above pins that, and this pins that the
+    single control stays a glyph rather than moving behind the overflow.
+    """
     app = build(config_dir, fleet(Status.STOPPED))
     async with client(app) as http:
         await sign_in(http, "mod1")
         html = await open_page(http)
-    assert f'action="{START}"' in html
+    assert f'action="{START}{CONFIRM}"' in html
     assert "act-btn more" not in html, "a single-control row must not carry the overflow trigger"
 
 
 @pytest.mark.asyncio
-async def test_a_multi_control_row_carries_the_trigger_and_the_menu(config_dir, clean_registry):
-    """The rarer control lives in the row's overflow menu, with its label written out."""
+async def test_a_row_with_nothing_left_over_opens_no_trigger(config_dir, clean_registry):
+    """Stop sits BESIDE Shutdown, so a row with nothing rarer carries no overflow trigger.
+
+    A DCS Admin may not delete a server, so this RUNNING row offers six strip controls and an empty
+    menu — and the component draws no trigger for an empty one.
+    """
     app = build(config_dir, fleet(Status.RUNNING))
     async with client(app) as http:
         await sign_in(http, "mod1")
         html = await open_page(http)
+    assert f'action="{STOP}{CONFIRM}"' in html, "Stop is not on the row"
+    assert "act-btn more" not in html, "a row with nothing in the menu must not carry the trigger"
+
+
+@pytest.mark.asyncio
+async def test_the_menu_carries_the_control_that_did_not_fit(config_dir, clean_flag_registry):
+    """The overflow menu holds the EIGHTH control — Delete — written out; the seventh stays on the row.
+
+    The split is POSITIONAL (``SERVER_STRIP_LIMIT``): a RUNNING, unflagged server offers an Admin
+    EIGHT controls, so the strip carries pause, restart, shutdown, stop, Maintenance, chat and popup,
+    and Delete — last in the declaration order, and the danger control — is what the trigger opens.
+    """
+    app = build(config_dir, fleet(Status.RUNNING), plugins=("mission", "scheduler", "admin"))
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        html = await open_page(http)
     assert 'popovertarget="act-menu-0"' in html
-    assert 'class="mi danger"' in html, "Stop is the menu's item and is drawn destructive"
-    assert ">Stop<" in html and ">Start<" not in html
+    assert 'class="mi danger"' in html, "Delete is the menu's item and is drawn destructive"
+    assert ">Delete<" in html and ">Stop<" not in html
+    assert f'action="{STOP}{CONFIRM}"' in html, "Stop belongs on the strip, not behind the trigger"
+    assert f'action="{MAINTENANCE_PATH}"' in html, \
+        "Maintenance is the seventh control and fits on the strip"
     assert "players are disconnected" in html
 
 
@@ -406,7 +463,10 @@ async def test_a_dcs_member_is_offered_no_control_and_cannot_post(config_dir, cl
         assert "act-strip" not in page.text and "act-btn" not in page.text
         reply = await http.post(STARTUP, data={"server": "SRS-1", "_csrf_token": "x" * 43})
         assert reply.status_code == 403, "the gate refuses before the handler"
-        assert "500" not in reply.text and "Internal Server Error" not in reply.text
+        # the asset version rides every script address as `?v=<digits>`: strip it before a bare
+        # figure search, or a version number reads as the status code the test is looking for
+        assert "500" not in re.sub(r"\?v=\d+", "", reply.text)
+        assert "Internal Server Error" not in reply.text
     assert server.calls == []
     assert recording_bot.calls == []
 
@@ -619,14 +679,22 @@ async def test_the_audit_records_the_success_and_the_action_s_own_refusal(config
 # ------------------------------------------------------------- 8. one implementation, two screens
 
 @pytest.mark.asyncio
-async def test_both_screens_render_the_same_strip(config_dir, clean_registry):
+async def test_both_screens_render_the_same_strip(config_dir, clean_flag_registry):
     """The dashboard's Servers tab and /fleet are two screens of ONE component: the same control
-    paths, the same trigger markup — the partial and the map that fills it are shared."""
-    app = build(config_dir, fleet(Status.RUNNING))
+    paths, the same trigger markup — the partial and the map that fills it are shared.
+
+    An ADMIN is the viewer here because only a row with something in its overflow menu carries the
+    trigger, and a RUNNING unflagged row has one only once it offers all eight of its controls
+    (Delete, the eighth, is the overflow): the point is that both screens draw the same one.
+    """
+    app = build(config_dir, fleet(Status.RUNNING), plugins=("mission", "scheduler", "admin"))
     async with client(app) as http:
-        await sign_in(http, "mod1")
+        await sign_in(http, "specialk")
         pages = await screens(http)
-    assert offered(pages["dashboard"]) == offered(pages["servers"])
+    assert offered(pages["dashboard"]) <= offered(pages["servers"])
+    # the standalone page ALSO carries its PAGE-level control (Add server); the ROWS are one component
+    extra = offered(pages["servers"]) - offered(pages["dashboard"])
+    assert extra == {actions_page.SERVER_ADD_PATH + CONFIRM}, extra
     trigger = '<button class="act-btn more" type="button" popovertarget="act-menu-0"'
     assert trigger in pages["dashboard"] and trigger in pages["servers"]
 

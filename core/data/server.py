@@ -222,12 +222,56 @@ class Server(DataObject, ABC):
     def coalitions(self) -> bool:
         return self.locals.get('coalitions') is not None
 
+    @property
+    def hidden(self) -> bool:
+        """Whether this server stays out of every PUBLIC listing (``hidden: true``, default ``false``).
+
+        Management is unaffected: the console, the Discord commands and the server's own embeds read
+        the server regardless. Set in the merged ``servers.yaml`` block, so ``DEFAULT`` inherits it.
+        """
+        return bool(self.locals.get('hidden', False))
+
     @abstractmethod
     async def get_missions_dir(self) -> str:
         raise NotImplementedError()
 
     def add_player(self, player: Player):
+        """Register *player*: one live record per callsign, one owner per net id."""
+        self.evict_name_collision(player)
         self.players[player.ucid] = player
+        self.register_player_id(player)
+
+    def remove_player(self, player: Player) -> None:
+        """Forget *player* completely: its ucid key and every net id that still points at it."""
+        if self.players.get(player.ucid) is player:
+            self.players.pop(player.ucid, None)
+        for player_id in [pid for pid, other in self.players_by_id.items() if other is player]:
+            self.players_by_id.pop(player_id, None)
+
+    def evict_name_collision(self, player: Player) -> None:
+        """Drop records that still carry *player*'s callsign under another ucid.
+
+        DCS admits one connected player per name, so any other record with that name belongs to
+        a pilot who has already left; left in place it wins :meth:`get_player`'s name lookup and
+        a later event is attributed to somebody who is not flying. Records of *player*'s own
+        ucid are kept so a reconnect updates the same object.
+        """
+        for other in list(self.players.values()):
+            if other is player or other.ucid == player.ucid or other.name != player.name:
+                continue
+            self.log.debug(f"Dropping stale player record {other.name} (ucid={other.ucid}, id={other.id}).")
+            self.remove_player(other)
+
+    def register_player_id(self, player: Player, previous_id: int | None = None) -> None:
+        """Make *player* the owner of its net id, and only of that id.
+
+        A DCS net id is reissued to the next connection, so the key the player held before must
+        not survive — but only when it still maps to this player; if another player has claimed
+        it since, that mapping is the correct one.
+        """
+        if (previous_id is not None and previous_id != player.id
+                and self.players_by_id.get(previous_id) is player):
+            self.players_by_id.pop(previous_id, None)
         self.players_by_id[player.id] = player
 
     def get_player(self, **kwargs) -> Player | None:

@@ -60,6 +60,7 @@ nothing here reads a session, and a signed-in visitor only gets the shell's chip
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import replace
 from typing import Any
@@ -744,24 +745,34 @@ async def read(resolved: Any, pool: Any, sections: Any = None) -> dict:
     sorties figure and the weekly bars count the same flights, off ONE event-table scan. Every other
     read runs ONLY when its section is on, so a switched-off section costs no statement at all and
     not merely no markup.
+
+    THE READS RUN CONCURRENTLY, and only the one real dependency is ordered: the seven reads that
+    either stand alone or take the air-start series are started together in ONE gather after that
+    series has been read. Each still runs only when its section is on, and a section that is off
+    contributes its empty answer without touching the pool at all.
     """
     enabled = set(SECTION_IDS if sections is None else sections)
     starts = await site_reads.sortie_air_starts(resolved, pool)
-    totals = await site_reads.community_totals(resolved, pool, air_starts=starts)
-    activity = (await site_reads.activity_over_time(resolved, pool, ACTIVITY_WINDOW,
-                                                    air_starts=starts)
-                if "season" in enabled else {})
-    board = await site_reads.server_board(resolved, pool)
-    # the standings table prints the pilot and its playtime, never the start count: no aggregate
-    # and no existence probe for one.
-    pilots = (await site_reads.leaderboard(resolved, pool, metric="playtime", period="all",
-                                          air_starts=False)
-              if "standings" in enabled else {})
-    squadrons = await site_reads.squadrons(resolved, pool) if "squadrons" in enabled else []
-    aircraft = await site_reads.top_aircraft(resolved, pool) if "aircraft" in enabled else {}
-    hours = await site_reads.hours_of_day(resolved, pool) if "when_we_fly" in enabled else {}
+    totals, activity, board, pilots, squadrons, aircraft, hours = await asyncio.gather(
+        site_reads.community_totals(resolved, pool, air_starts=starts),
+        (site_reads.activity_over_time(resolved, pool, ACTIVITY_WINDOW, air_starts=starts)
+         if "season" in enabled else _off({})),
+        site_reads.server_board(resolved, pool),
+        # the standings table prints the pilot and its playtime, never the start count: no aggregate
+        # and no existence probe for one.
+        (site_reads.leaderboard(resolved, pool, metric="playtime", period="all", air_starts=False)
+         if "standings" in enabled else _off({})),
+        site_reads.squadrons(resolved, pool) if "squadrons" in enabled else _off([]),
+        site_reads.top_aircraft(resolved, pool) if "aircraft" in enabled else _off({}),
+        site_reads.hours_of_day(resolved, pool) if "when_we_fly" in enabled else _off({}),
+    )
     return {"totals": totals, "activity": activity, "board": board, "pilots": pilots,
             "squadrons": squadrons, "aircraft": aircraft, "hours_of_day": hours}
+
+
+async def _off(answer: Any) -> Any:
+    """A switched-off section's answer: it touches no pool, so the switch costs no statement."""
+    return answer
 
 
 def _empty(scope: str = "", servers: Any = (), sections: Any = None) -> dict:

@@ -31,17 +31,19 @@ plugin's actions exist in a process only if that process imported its `actions.p
 
 | plugin module | write | read | total |
 |---|---|---|---|
-| `admin` | 10 | 0 | 10 |
-| `mission` | 29 | 15 | 44 |
+| `admin` | 10 | 4 | 14 |
+| `mission` | 31 | 30 | 61 |
 | `modmanager` | 4 | 4 | 8 |
 | `monitoring` | 0 | 3 | 3 |
 | `music` | 9 | 4 | 13 |
 | `punishment` | 2 | 0 | 2 |
 | `scheduler` | 6 | 2 | 8 |
-| `userstats` | 8 | 2 | 10 |
-| **all** | **68** | **30** | **98** |
+| `tacview` | 0 | 4 | 4 |
+| `tickets` | 4 | 7 | 11 |
+| `userstats` | 8 | 25 | 33 |
+| **all** | **74** | **83** | **157** |
 
-Eight plugin modules declare every one of the 98 actions, and `plugins/mission/actions.py` holds 44
+Ten plugin modules declare every one of the 157 actions, and `plugins/mission/actions.py` holds 61
 of them. The counts above are asserted against the live registry by
 `tests/test_docs_action_counts.py`: a new `@action` breaks that test instead of drifting away from
 this table.
@@ -73,10 +75,10 @@ per-server scope, and the audit's actor.
 
 | Constructor | Where | Used by | Audit actor |
 |---|---|---|---|
-| `from_interaction` | `core/actions.py:676` | a Discord interaction | the member's display name (`_audit_user`) |
-| `from_service` | `core/actions.py:694` | a `Service` — the MCP service | `[mcp:key/<label>]` when the caller passes `actor=`, else `"MCP"` |
-| `from_plugin` | `core/actions.py:712` | a plugin instance — the legacy REST surface | `"API"` |
-| `from_web` | `core/actions.py:723` | a request of the admin console | `[web:<backend>/<subject>]` |
+| `from_interaction` | `core/actions.py:682` | a Discord interaction | the member's display name (`_audit_user`) |
+| `from_service` | `core/actions.py:700` | a `Service` — the MCP service | `[mcp:key/<label>]` when the caller passes `actor=`, else `"MCP"` |
+| `from_plugin` | `core/actions.py:718` | a plugin instance — the legacy REST surface | `"API"` |
+| `from_web` | `core/actions.py:729` | a request of the admin console | `[web:<backend>/<subject>]` |
 
 `from_web` takes an `identity` that is **duck-typed and never imported**: `core` may not import a
 service package (`tests/test_layering_direction.py`), so the contract is the four attributes the
@@ -89,7 +91,7 @@ ever reads `bus.servers`.
 the verified key's `[mcp:key/<label>]` (`services/mcpservice/tools.py:60`), so the trail names the
 client and not the transport. `None` keeps the transport label `"MCP"`.
 
-`resolve_server(name)` (`core/actions.py:814`) stays the plain, transport-agnostic lookup: exact
+`resolve_server(name)` (`core/actions.py:833`) stays the plain, transport-agnostic lookup: exact
 match, then case-insensitive, then `display_name`. It carries **no** permission step — scope is a
 separate method, below.
 
@@ -122,7 +124,7 @@ construction.
 
 ## 4. `resolve_scoped_server` — three answers, not two
 
-`ActionContext.resolve_scoped_server(name)` (`core/actions.py:876`) returns a `ServerResolution`
+`ActionContext.resolve_scoped_server(name)` (`core/actions.py:895`) returns a `ServerResolution`
 (`:156`) whose `status` is one of:
 
 | status | meaning | what the caller owes |
@@ -138,7 +140,7 @@ caller (Admin, break-glass, a local account that declares no scope) gets the hon
 because there is nothing to hide. The route applies the scope again on every request; the confirm
 page and the rendered control are warnings, never locks.
 
-`_scope_allows` (`core/actions.py:907`) fails **closed**: a missing scope, a scope that raises, or
+`_scope_allows` (`core/actions.py:926`) fails **closed**: a missing scope, a scope that raises, or
 one that cannot be applied all deny.
 
 ---

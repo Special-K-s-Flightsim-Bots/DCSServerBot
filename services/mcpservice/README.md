@@ -79,14 +79,17 @@ agent plans against, so a `read` client is never shown a lifecycle tool that wou
 
 | Level     | Tools                                                                                                           |
 |-----------|------------------------------------------------------------------------------------------------------------------|
-| `read`    | `list_servers`, `get_server_status`, `get_mission_info`, `get_mission_list`                                       |
-| `control` | the four `read` tools plus `start_server`, `startup_server`, `stop_server`, `shutdown_server`, `restart_server`    |
+| `read`    | the fourteen `read` rows: `list_servers`, `get_server_status`, `get_mission_info`, `get_mission_list`, `list_mission_bullseyes`, `get_mission_drawings`, `list_mission_groups`, `get_mission_group`, `list_mission_group_waypoints`, `list_airbases`, `get_airbase`, `get_airbase_atis`, `get_airbase_warehouse`, `convert_coordinates` |
+| `control` | every `read` tool plus the twelve `lifecycle` rows: `start_server`, `startup_server`, `stop_server`, `shutdown_server`, `restart_server`, `pause_mission`, `unpause_mission`, `restart_mission`, `rotate_mission`, `load_mission`, `set_airbase_warehouse_item`, `capture_airbase` |
 
-The two DCS-level tools are the pair a SHUTDOWN instance needs: `startup_server` boots it and
-`shutdown_server` parks it there, where `start_server` / `stop_server` are the process-level pair
-(`STOPPED`). A tool's description states the state it answers for and names the sibling that covers
-the other one, and a refusal names the tool that would work — `Server 'SRS-1' is Shutdown - use
-startup_server.`
+The five server-control tools are one decision table by STATE, which is what their descriptions
+state: `start_server` takes a `STOPPED` instance, `restart_server` a `RUNNING`, `PAUSED` or `STOPPED`
+one, `stop_server` and `shutdown_server` a `RUNNING` or `PAUSED` one, and `startup_server` a
+`SHUTDOWN` one. The two DCS-level tools are the pair a SHUTDOWN instance needs: `startup_server`
+boots it and `shutdown_server` parks it there, where `start_server` / `stop_server` are the
+process-level pair (`STOPPED`). A tool's description names its own states and the sibling that
+covers the ones it refuses, and a refusal names the tool that would work —
+`Server 'SRS-1' is Shutdown - use startup_server.`
 
 Risk classes map to levels: `read` rows are offered to both levels, `lifecycle`, `moderation` and
 `config` rows to `control` only, and `node` and `secret` rows to no level at all. A row can also opt

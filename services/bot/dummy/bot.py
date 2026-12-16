@@ -223,7 +223,8 @@ class DummyBot:
         """Resolve several members at once, from the local role map only.
 
         Mirrors the Discord bot's contract: the answer is keyed by the numeric id and holds just
-        the ids that resolved, so a caller falls back to the stored name for the rest.
+        the ids that resolved, so a caller falls back to the stored name for the rest. There is no
+        REST path here, so ``fetch``, ``concurrency`` and ``budget`` are accepted and unused.
         """
         members: dict[int, DummyMember] = {}
         for user_id in user_ids:

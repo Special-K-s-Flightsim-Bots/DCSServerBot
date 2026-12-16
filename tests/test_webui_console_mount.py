@@ -289,7 +289,7 @@ async def test_with_no_site_the_console_owns_the_root_and_nothing_else_answers(c
 
 
 @pytest.mark.parametrize("page", ["/", "/fleet", "/nodes", "/players", "/settings", "/presets",
-                                  "/bans", "/audit", "/access", "/statistics", "/music"])
+                                  "/bans", "/audit", "/access", "/users", "/statistics", "/music"])
 @pytest.mark.asyncio
 async def test_at_the_site_root_no_page_emits_a_prefixed_url(config_dir, page):
     app, _ = build(config_dir, site=False)

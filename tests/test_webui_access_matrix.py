@@ -397,8 +397,23 @@ async def _signed_in(config_dir, username="specialk"):
     return http
 
 
+def _declare_plugin_pages() -> None:
+    """Declare the capabilities a PLUGIN page contributes, the way the bot does at plugin load.
+
+    The console's own page modules are imported by ``install_shell``; a plugin's page module is
+    imported by ``PluginManager``. A process that never loaded a plugin therefore holds an
+    INCOMPLETE declaration set, and the matrix — which is static data — would report the plugin's
+    rows as "capabilities nobody declares". The import is what makes the two halves comparable.
+    """
+    import importlib
+
+    for path in sorted((REPO_ROOT / "plugins").glob("*/webui.py")):
+        importlib.import_module(f"plugins.{path.parent.name}.webui")
+
+
 def test_the_page_lists_every_capability_with_its_group(app):
     """One row per declared capability, grouped by the console's OWN nav groups."""
+    _declare_plugin_pages()
     assert access_page.GROUPS
     for label, members in access_page.GROUPS:
         assert label in NAV_GROUPS_BY_NAME, label
@@ -413,6 +428,7 @@ def capabilities_has(capability: str) -> bool:
 
 def test_every_declared_capability_has_a_group_and_a_description(app, config_dir):
     """The ratchet: a capability added later must be placed AND explained on the page."""
+    _declare_plugin_pages()
     declared = [name for name in permissions.declared_capabilities()]
     grouped = {name for _, members in access_page.GROUPS for name in members}
     assert declared, "no capability was declared at all — the shell did not install"

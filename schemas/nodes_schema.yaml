@@ -62,6 +62,13 @@ mapping:
         nullable: false
         desc: Set on slower hosts to reduce CPU-heavy background work.
         example: "false"
+      pool_timeout:
+        type: float
+        nullable: false
+        default: 20.0
+        range: {min: 15.0, max: 45.0}
+        desc: Seconds to wait for a pooled database connection; above connect_timeout, below the ServiceBus watchdog.
+        example: "20.0"
       nodestats:
         type: bool
         nullable: false
@@ -231,6 +238,12 @@ mapping:
             nullable: false
             desc: Maximum database connections allowed in the pool.
             example: "10"
+          pool_max_sync:
+            type: int
+            range: {min: 1}
+            nullable: true
+            desc: "Maximum connections of this node's synchronous pool, which draws from the same connection limit as the async pool. 2-4 is enough for a normal install: the pool serves short single-statement reads and never holds a connection across other work. Unset it is derived from pool_max as min(10, pool_max), so it is never wider than the async pool it shadows."
+            example: "10"
           max_reties:
             type: int
             range: {min: 1}
@@ -243,6 +256,25 @@ mapping:
             nullable: false
             desc: Maximum idle time of a pooled database connection.
             example: "300"
+          max_waiting:
+            type: int
+            range: {min: 0}
+            nullable: false
+            default: 0
+            desc: Callers allowed to queue for a pool connection before new ones are refused; 0 means unlimited.
+            example: "0"
+          num_workers:
+            type: int
+            range: {min: 1}
+            nullable: true
+            desc: Background worker threads of the async pool; unset derives half of pool_max.
+            example: "5"
+          executor_threads:
+            type: int
+            range: {min: 1}
+            nullable: true
+            desc: Size of asyncio's default executor, shared by every asyncio.to_thread blocking call in the process, not only database work; unset keeps the interpreter's min(32, cpu_count + 4).
+            example: "8"
       DCS:
         type: map
         nullable: false

@@ -18,11 +18,13 @@ Everything else about the account follows the local backend: it signs in through
 """
 from __future__ import annotations
 
+import hmac
 import logging
 from typing import Any
 
 from . import AuthBackend, Identity, session_identity_ref
-from .local import DEFAULT_ITERATIONS, SCHEME, parse_password_hash, verify_password
+from .local import (DEFAULT_ITERATIONS, SCHEME, parse_password_hash, password_fingerprint,
+                    verify_password)
 from ..scope import Scope
 
 __all__ = ["ROLE", "BreakglassAuthBackend", "breakglass_backend"]
@@ -56,13 +58,26 @@ class BreakglassAuthBackend(AuthBackend):
                         "configuration names %r", request.method, request.url.path,
                         ref.get("subject"), self._username)
             return None
+        stored_fingerprint = ref.get("fingerprint")
+        if stored_fingerprint is not None and (
+                not isinstance(stored_fingerprint, str)
+                or not hmac.compare_digest(stored_fingerprint,
+                                           password_fingerprint(self._password_hash))):
+            log.warning("auth: refusing %s %s - the break-glass session was minted before the "
+                        "stored password changed", request.method, request.url.path)
+            return None
         return self._identity()
 
     def verify_credentials(self, request, username: str, password: str) -> Identity | None:
-        if username != self._username:
-            # no decoy hash here: the local backend already paid that cost for this username
+        candidate = str(username or "").strip()
+        username_matches = hmac.compare_digest(candidate.encode("utf-8"),
+                                               self._username.encode("utf-8"))
+        # The KDF runs for every attempt, matched username or not: the work per attempt does
+        # not depend on the username.
+        password_matches = verify_password(password, self._password_hash)
+        if not username_matches:
             return None
-        if not verify_password(password, self._password_hash):
+        if not password_matches:
             log.warning("auth: refusing a break-glass login - bad password")
             return None
         # the sign-in itself is logged by ``auth.routes``; this line is the notice that the
@@ -80,7 +95,8 @@ class BreakglassAuthBackend(AuthBackend):
         it exists for the day the operators are locked out — a scoped break-glass would defeat that.
         """
         return Identity(subject=self._username, backend=self.name, roles=frozenset({ROLE}),
-                        display_name=self._username, scope=Scope.everything())
+                        display_name=self._username, scope=Scope.everything(),
+                        session_fingerprint=password_fingerprint(self._password_hash))
 
 
 def breakglass_backend(breakglass_config: Any) -> BreakglassAuthBackend | None:

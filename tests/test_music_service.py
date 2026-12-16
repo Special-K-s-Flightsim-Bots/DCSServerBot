@@ -264,6 +264,10 @@ class FakeRadio:
         self.calls.append(("playlist", value))
         self.playlist_value = value
 
+    async def aset_playlist(self, value):
+        self.calls.append(("aset_playlist", value))
+        self.playlist_value = value
+
     @property
     def config(self):
         return dict(self.config_value)
@@ -526,8 +530,19 @@ def test_playlist_exists_answers_in_any_casing():
 
 # --------------------------------------------------------------------------- the playback order
 
-class SyncStore:
-    """The sync ``pool`` the radio reads through: answers the rows and records the statement."""
+class _Rows:
+    def __init__(self, rows):
+        self._rows = list(rows)
+
+    async def fetchall(self):
+        return list(self._rows)
+
+    async def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+
+class AsyncStore:
+    """The async ``apool`` the radio reads through: answers the rows, records the statement."""
 
     def __init__(self, files):
         self.files = list(files)
@@ -536,24 +551,26 @@ class SyncStore:
     def connection(self):
         return self
 
-    def __enter__(self):
+    async def __aenter__(self):
         return self
 
-    def __exit__(self, *exc):
+    async def __aexit__(self, *exc):
         return False
 
-    def execute(self, statement, params=None):
+    async def execute(self, statement, params=None):
         self.statements.append((" ".join(str(statement).split()), params))
-        return [(file,) for file in self.files]
+        return _Rows([(file,) for file in self.files])
 
 
 def test_the_radio_reads_its_playlist_in_song_id_order(monkeypatch):
     """``ORDER BY song_id`` is the whole reorder feature: without it a reorder is not audible."""
-    store = SyncStore(["rock/b.mp3", "rock/a.mp3"])
-    radio = types.SimpleNamespace(pool=store, _playlist="Rock", log=logging.getLogger("test.music"),
+    import asyncio
+
+    store = AsyncStore(["rock/b.mp3", "rock/a.mp3"])
+    radio = types.SimpleNamespace(apool=store, _playlist="Rock", log=logging.getLogger("test.music"),
                                   service=types.SimpleNamespace(music_dir=ROOT))
     monkeypatch.setattr("services.music.radios.base.os.path.isfile", lambda path: True)
-    played = Radio._read_playlist(radio)
+    played = asyncio.run(Radio._read_playlist(radio))
     statement, params = store.statements[0]
     assert "ORDER BY song_id" in statement
     assert params == ("Rock",)
@@ -562,6 +579,8 @@ def test_the_radio_reads_its_playlist_in_song_id_order(monkeypatch):
 
 def test_a_symlinked_track_row_is_skipped_and_dropped_from_the_playlist(tmp_path):
     """The row is joined onto the music directory, so a link out of it must never reach the player."""
+    import asyncio
+
     root = tmp_path / "music"
     (root / "rock").mkdir(parents=True)
     (root / "rock" / "a.mp3").write_bytes(b"")
@@ -571,23 +590,25 @@ def test_a_symlinked_track_row_is_skipped_and_dropped_from_the_playlist(tmp_path
         (root / "link.mp3").symlink_to(outside)
     except (OSError, NotImplementedError):
         pytest.skip("this filesystem carries no symbolic links")
-    store = SyncStore(["rock/a.mp3", "link.mp3"])
-    radio = types.SimpleNamespace(pool=store, _playlist="Rock", log=logging.getLogger("test.music"),
+    store = AsyncStore(["rock/a.mp3", "link.mp3"])
+    radio = types.SimpleNamespace(apool=store, _playlist="Rock", log=logging.getLogger("test.music"),
                                   service=types.SimpleNamespace(music_dir=str(root)))
-    assert Radio._read_playlist(radio) == ["rock/a.mp3"]
+    assert asyncio.run(Radio._read_playlist(radio)) == ["rock/a.mp3"]
     deleted = [params for statement, params in store.statements if statement.startswith("DELETE")]
     assert deleted == [("Rock", "link.mp3")]
 
 
 def test_a_track_row_that_names_a_location_is_skipped(tmp_path):
+    import asyncio
+
     root = tmp_path / "music"
     root.mkdir()
     outside = tmp_path / "secret.mp3"
     outside.write_bytes(b"")
-    store = SyncStore(["../secret.mp3"])
-    radio = types.SimpleNamespace(pool=store, _playlist="Rock", log=logging.getLogger("test.music"),
+    store = AsyncStore(["../secret.mp3"])
+    radio = types.SimpleNamespace(apool=store, _playlist="Rock", log=logging.getLogger("test.music"),
                                   service=types.SimpleNamespace(music_dir=str(root)))
-    assert Radio._read_playlist(radio) == []
+    assert asyncio.run(Radio._read_playlist(radio)) == []
     assert [params for statement, params in store.statements if statement.startswith("DELETE")] == [
         ("Rock", "../secret.mp3")]
 
@@ -712,7 +733,7 @@ def test_assigning_a_playlist_reloads_the_playing_radio():
     built = service(Store({"Rock": ["rock/a.mp3"]}), radios={"SRS-1": {"Radio 1": radio}})
     reason = asyncio.run(built.assign_playlist(server(), "Radio 1", "Rock"))
     assert reason == ""
-    assert radio.calls == ["stop", ("playlist", "Rock"), "start"]
+    assert radio.calls == ["stop", ("aset_playlist", "Rock"), "start"]
 
 
 def test_assigning_a_playlist_to_an_idle_radio_writes_the_row_alone():

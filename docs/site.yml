@@ -46,6 +46,7 @@ plugins:
     - help
     - motd
     - discord
+    - tickets
     - punishment
     - slotblocking
     - voting

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-28 13:19+0100\n"
+"POT-Creation-Date: 2026-12-16 10:26+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -33,6 +33,11 @@ msgstr "Имя настройки MizEdit."
 #: plugins/punishment/schemas/punishment_schema.yaml:233
 msgid "A player UCID."
 msgstr "UCID игрока."
+
+#. radar_schema:schema;element_schema.keyframe_ticks
+#: services/radar/schemas/radar_schema.yaml:38
+msgid "A published frame is a full keyframe (every track and its trail) every N frames."
+msgstr ""
 
 #. scheduler_schema:schema;action_map.times.[0]
 #: plugins/scheduler/schemas/scheduler_schema.yaml:33
@@ -82,13 +87,29 @@ msgstr "Регион AWS, в котором размещён сервис Polly.
 msgid "AWS secret access key used for Amazon Polly."
 msgstr "Секретный ключ доступа AWS для Amazon Polly."
 
+#. firewall_schema:schema;element_schema.ddos_detection.min_abs_bytes_per_sec
+#: services/firewall/schemas/firewall_schema.yaml:144
+msgid ""
+"Absolute floor for the per-port inbound byte rate, on top of the relative rule (a tick must also "
+"clear 2.0x the port's learned mean). A global value overrides the per-kind defaults for every "
+"port (game/extension: 4194304, web: 8388608); a port_overrides entry wins over both. Leave it out"
+" to use the kind defaults."
+msgstr ""
+
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_abs_bytes_per_sec
+#: services/firewall/schemas/firewall_schema.yaml:215
+msgid ""
+"Absolute floor for this port's inbound byte rate, on top of the relative rule (2.0x the port's "
+"learned mean). Wins over the global value and the per-kind default."
+msgstr ""
+
 #. webservice_schema:DEFAULT.auth.local.users.[0].username
-#: services/webservice/schemas/webservice_schema.yaml:597
+#: services/webservice/schemas/webservice_schema.yaml:671
 msgid "Account name of the local console user."
 msgstr "Имя учётной записи локального пользователя консоли."
 
 #. webservice_schema:DEFAULT.auth.local.users
-#: services/webservice/schemas/webservice_schema.yaml:586
+#: services/webservice/schemas/webservice_schema.yaml:660
 msgid "Accounts that may sign in with a username and password."
 msgstr "Учётные записи, которые могут войти по имени пользователя и паролю."
 
@@ -116,6 +137,16 @@ msgstr "Действие, выполняемое сразу для этого с
 #: plugins/punishment/schemas/punishment_schema.yaml:123
 msgid "Actions triggered when a player reaches a point level."
 msgstr "Действия, срабатывающие при достижении игроком порога очков."
+
+#. firewall_schema:schema;element_schema.ddos_detection.bandwidth_interfaces
+#: services/firewall/schemas/firewall_schema.yaml:97
+msgid ""
+"Adapters the node-wide bandwidth signal reads. Empty or absent resolves the adapter that carries "
+"the egress route. A name this node does not have disables the signal."
+msgstr ""
+"Адаптеры, которые читает общеузловой сигнал пропускной способности. Пустое значение или "
+"отсутствие — разрешается адаптер, несущий маршрут выхода. Имя, которого нет на этом узле, "
+"отключает сигнал."
 
 #. discord_schema:schema;element_schema.reaction.bot_trap
 #: plugins/discord/schemas/discord_schema.yaml:122
@@ -151,17 +182,17 @@ msgid "Air pressure generation."
 msgstr "Генерация атмосферного давления."
 
 #. servers_schema:regex;(.+).usage_alarm
-#: schemas/servers_schema.yaml:434
+#: schemas/servers_schema.yaml:441
 msgid "Alert pings when server usage crosses thresholds."
 msgstr "Оповещения, когда загрузка сервера пересекает пороги."
 
 #. servers_schema:regex;(.+).usage_alarm.min_threshold
-#: schemas/servers_schema.yaml:444
+#: schemas/servers_schema.yaml:451
 msgid "Alert when fewer players than this are online."
 msgstr "Оповещать, когда онлайн меньше игроков, чем это."
 
 #. servers_schema:regex;(.+).usage_alarm.max_threshold
-#: schemas/servers_schema.yaml:450
+#: schemas/servers_schema.yaml:457
 msgid "Alert when more players than this are online."
 msgstr "Оповещать, когда онлайн больше игроков, чем это."
 
@@ -171,7 +202,7 @@ msgid "Allow beta versions of DCS-SRS to be installed."
 msgstr "Разрешить установку бета-версий DCS-SRS."
 
 #. nodes_schema:regex;(.+).auto_affinity.reuse_cores
-#: schemas/nodes_schema.yaml:167
+#: schemas/nodes_schema.yaml:174
 msgid "Allow bounded core reuse when minimums cannot be met."
 msgstr "Разрешить ограниченное переиспользование ядер, когда минимумы не достигнуты."
 
@@ -242,7 +273,7 @@ msgid "Allow remote control of Tacview."
 msgstr "Разрешить удалённое управление Tacview."
 
 #. nodes_schema:regex;(.+).auto_affinity.steal_load_threshold
-#: schemas/nodes_schema.yaml:188
+#: schemas/nodes_schema.yaml:195
 msgid "Allow stealing cores from idle processes above this load."
 msgstr "Разрешить отбирать ядра у бездействующих процессов выше этой нагрузки."
 
@@ -267,17 +298,17 @@ msgid "Allowed deviation from the ratio before slots are blocked."
 msgstr "Допустимое отклонение от соотношения до блокировки слотов."
 
 #. servers_schema:regex;(.+).slot_spamming.slot_changes
-#: schemas/servers_schema.yaml:485
+#: schemas/servers_schema.yaml:492
 msgid "Allowed slot changes within the observation window."
 msgstr "Допустимые смены слотов в пределах окна наблюдения."
 
 #. nodes_schema:regex;(.+).DCS.allow_unsafe_api.[0]
-#: schemas/nodes_schema.yaml:367
+#: schemas/nodes_schema.yaml:399
 msgid "Allowed unsafe API feature."
 msgstr "Разрешённая небезопасная функция API."
 
 #. nodes_schema:regex;(.+).restrict_owner
-#: schemas/nodes_schema.yaml:78
+#: schemas/nodes_schema.yaml:85
 msgid "Also block restricted commands for the bot owner."
 msgstr "Также блокировать ограниченные команды для владельца бота."
 
@@ -336,6 +367,11 @@ msgstr "Настройки провайдера синтеза речи Amazon P
 msgid "Ambient air temperature in degrees Celsius."
 msgstr "Температура окружающего воздуха в градусах Цельсия."
 
+#. tickets_schema:schema;tickets_discord_schema.ping
+#: plugins/tickets/schemas/tickets_schema.yaml:97
+msgid "An extra role mentioned when a ticket is opened (empty mentions none)."
+msgstr "Дополнительная роль, упоминаемая при открытии тикета (пусто — никого не упоминать)."
+
 #. skyeye_schema:schema;skyeye_config.threat-monitoring
 #: extensions/skyeye/schemas/skyeye_schema.yaml:186
 msgid "Announce airborne threats to the players."
@@ -347,17 +383,17 @@ msgid "Announcement body text."
 msgstr "Текст объявления."
 
 #. nodes_schema:regex;(.+).DCS.announce.description
-#: schemas/nodes_schema.yaml:296
+#: schemas/nodes_schema.yaml:328
 msgid "Announcement embed description."
 msgstr "Описание эмбеда объявления."
 
 #. nodes_schema:regex;(.+).DCS.announce.footer
-#: schemas/nodes_schema.yaml:302
+#: schemas/nodes_schema.yaml:334
 msgid "Announcement embed footer text."
 msgstr "Текст нижнего колонтитула эмбеда объявления."
 
 #. nodes_schema:regex;(.+).DCS.announce.title
-#: schemas/nodes_schema.yaml:290
+#: schemas/nodes_schema.yaml:322
 msgid "Announcement embed title."
 msgstr "Заголовок эмбеда объявления."
 
@@ -368,12 +404,17 @@ msgid "Announcement title; {} is replaced by the version."
 msgstr "Заголовок объявления; {} заменяется версией."
 
 #. firewall_schema:schema;element_schema.ddos_detection.consecutive_ticks
-#: services/firewall/schemas/firewall_schema.yaml:63
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).consecutive_ticks
+#: services/firewall/schemas/firewall_schema.yaml:63 services/firewall/schemas/firewall_schema.yaml:185
 msgid "Anomalous ticks in a row needed to confirm DDoS start."
 msgstr "Аномальные тики подряд, нужные для подтверждения начала DDoS."
 
+#. radar_schema:schema;element_schema
+#: services/radar/schemas/radar_schema.yaml:14
+msgid "Applies to every instance of this node."
+msgstr "Применяется к каждому экземпляру этого узла."
+
 #. admin_schema:schema;element_schema
-#. anticheat_schema:schema;element_schema
 #. cleanup_schema:schema;element_schema
 #. competitive_schema:schema;element_schema
 #. creditsystem_schema:schema;element_schema
@@ -398,12 +439,12 @@ msgstr "Аномальные тики подряд, нужные для подт
 #. slotblocking_schema:schema;element_schema
 #. srs_schema:schema;element_schema
 #. tacview_schema:schema;element_schema
+#. tickets_schema:schema;tickets_element_schema
 #. tournament_schema:schema;element_schema
 #. ups_schema:schema;element_schema
 #. userstats_schema:schema;element_schema
 #. voting_schema:schema;element_schema
-#: plugins/admin/schemas/admin_schema.yaml:91 plugins/anticheat/schemas/anticheat_schema.yaml:14
-#: plugins/competitive/schemas/competitive_schema.yaml:14
+#: plugins/admin/schemas/admin_schema.yaml:91 plugins/competitive/schemas/competitive_schema.yaml:14
 #: plugins/creditsystem/schemas/creditsystem_schema.yaml:37
 #: plugins/discord/schemas/discord_schema.yaml:4 plugins/flightplan/schemas/flightplan_schema.yaml:45
 #: plugins/funkman/schemas/funkman_schema.yaml:75
@@ -415,18 +456,18 @@ msgstr "Аномальные тики подряд, нужные для подт
 #: plugins/punishment/schemas/punishment_schema.yaml:14
 #: plugins/scheduler/schemas/scheduler_schema.yaml:195
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:14 plugins/srs/schemas/srs_schema.yaml:14
-#: plugins/tacview/schemas/tacview_schema.yaml:14 plugins/tournament/schemas/tournament_schema.yaml:14
+#: plugins/tacview/schemas/tacview_schema.yaml:14 plugins/tickets/schemas/tickets_schema.yaml:159
+#: plugins/tournament/schemas/tournament_schema.yaml:14
 #: plugins/userstats/schemas/userstats_schema.yaml:61 plugins/voting/schemas/voting_schema.yaml:14
 #: services/cleanup/schemas/cleanup_schema.yaml:14 services/cron/schemas/cron_schema.yaml:14
 #: services/firewall/schemas/firewall_schema.yaml:14
 #: services/modmanager/schemas/modmanager_schema.yaml:70
 #: services/monitoring/schemas/monitoring_schema.yaml:14 services/music/schemas/music_schema.yaml:14
-#: services/ups/schemas/ups_schema.yaml:14
+#: services/tacview/schemas/tacview_schema.yaml:14 services/ups/schemas/ups_schema.yaml:14
 msgid "Applies to every instance."
 msgstr "Применяется ко всем инстансам."
 
 #. admin_schema:schema;instance_schema
-#. anticheat_schema:schema;instance_schema
 #. cleanup_schema:schema;instance_schema
 #. competitive_schema:schema;instance_schema
 #. creditsystem_schema:schema;instance_schema
@@ -443,16 +484,17 @@ msgstr "Применяется ко всем инстансам."
 #. music_schema:schema;instance_schema
 #. pretense_schema:schema;instance_schema
 #. punishment_schema:schema;instance_schema
+#. radar_schema:schema;instance_schema
 #. scheduler_schema:schema;instance_schema
 #. slotblocking_schema:schema;instance_schema
 #. srs_schema:schema;instance_schema
 #. tacview_schema:schema;instance_schema
+#. tickets_schema:schema;tickets_instance_schema
 #. tournament_schema:schema;instance_schema
 #. ups_schema:schema;instance_schema
 #. userstats_schema:schema;instance_schema
 #. voting_schema:schema;instance_schema
-#: plugins/admin/schemas/admin_schema.yaml:73 plugins/anticheat/schemas/anticheat_schema.yaml:5
-#: plugins/competitive/schemas/competitive_schema.yaml:5
+#: plugins/admin/schemas/admin_schema.yaml:73 plugins/competitive/schemas/competitive_schema.yaml:5
 #: plugins/creditsystem/schemas/creditsystem_schema.yaml:28
 #: plugins/funkman/schemas/funkman_schema.yaml:5
 #: plugins/greenieboard/schemas/greenieboard_schema.yaml:163
@@ -461,12 +503,14 @@ msgstr "Применяется ко всем инстансам."
 #: plugins/pretense/schemas/pretense_schema.yaml:5 plugins/punishment/schemas/punishment_schema.yaml:5
 #: plugins/scheduler/schemas/scheduler_schema.yaml:186
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:5 plugins/srs/schemas/srs_schema.yaml:5
-#: plugins/tacview/schemas/tacview_schema.yaml:5 plugins/tournament/schemas/tournament_schema.yaml:5
+#: plugins/tacview/schemas/tacview_schema.yaml:5 plugins/tickets/schemas/tickets_schema.yaml:190
+#: plugins/tournament/schemas/tournament_schema.yaml:5
 #: plugins/userstats/schemas/userstats_schema.yaml:52 plugins/voting/schemas/voting_schema.yaml:5
 #: services/cleanup/schemas/cleanup_schema.yaml:5 services/cron/schemas/cron_schema.yaml:5
 #: services/firewall/schemas/firewall_schema.yaml:5
 #: services/modmanager/schemas/modmanager_schema.yaml:61
 #: services/monitoring/schemas/monitoring_schema.yaml:5 services/music/schemas/music_schema.yaml:5
+#: services/radar/schemas/radar_schema.yaml:5 services/tacview/schemas/tacview_schema.yaml:5
 #: services/ups/schemas/ups_schema.yaml:5
 msgid "Applies to one instance only."
 msgstr "Применяется только к одному инстансу."
@@ -500,11 +544,6 @@ msgstr "Аргументы, передаваемые команде или иг�
 #: plugins/commands/schemas/commands_schema.yaml:16
 msgid "Arguments passed to the command; supports placeholders."
 msgstr "Аргументы, передаваемые команде; поддерживает плейсхолдеры."
-
-#. anticheat_schema:schema;element_schema.detectors.g_limit_default
-#: plugins/anticheat/schemas/anticheat_schema.yaml:67
-msgid "Assumed airframe limit in g when no type table entry exists."
-msgstr ""
 
 #. olympus_schema:schema;instance_olympus_schema.frontend.mapLayers.regex;(.+).attribution
 #: extensions/olympus/schemas/olympus_schema.yaml:322
@@ -545,12 +584,12 @@ msgid "Auto-activate a filed plan when the pilot takes off."
 msgstr "Автоматически активировать поданный план при взлёте пилота."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan
-#: schemas/nodes_schema.yaml:444
+#: schemas/nodes_schema.yaml:476
 msgid "Auto-add new mission files found in the missions folder."
 msgstr "Автоматически добавлять новые файлы миссий из папки миссий."
 
 #. servers_schema:regex;(.+).autoadd
-#: schemas/servers_schema.yaml:531
+#: schemas/servers_schema.yaml:538
 msgid "Auto-add uploaded missions to the mission list."
 msgstr "Автоматически добавлять загруженные миссии в список миссий."
 
@@ -560,7 +599,9 @@ msgid "Auto-assign pilots to their squadron when they join a server."
 msgstr "Автоматически назначать пилотов в их эскадрилью при подключении к серверу."
 
 #. firewall_schema:schema;element_schema.ddos_detection.max_conns_per_ip
-#: services/firewall/schemas/firewall_schema.yaml:112
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).max_conns_per_ip
+#: services/firewall/schemas/firewall_schema.yaml:126
+#: services/firewall/schemas/firewall_schema.yaml:209
 msgid "Auto-block an IP with more TCP connections; 0 disables it."
 msgstr "Автоматически блокировать IP с большим числом TCP-соединений; 0 отключает это."
 
@@ -625,7 +666,7 @@ msgid "Auto-update DCS Olympus when a new version is available online."
 msgstr "Автоматически обновлять DCS Olympus при появлении новой версии онлайн."
 
 #. nodes_schema:regex;(.+).DCS.autoupdate
-#: schemas/nodes_schema.yaml:266
+#: schemas/nodes_schema.yaml:298
 msgid "Auto-update DCS on this node when a new version is available."
 msgstr "Автоматически обновлять DCS на этом узле при выходе новой версии."
 
@@ -650,12 +691,12 @@ msgid "Auto-update LotAtc on this instance when a new version is available."
 msgstr "Автоматически обновлять LotAtc на этом инстансе при появлении новой версии."
 
 #. nodes_schema:regex;(.+).auto_affinity
-#: schemas/nodes_schema.yaml:124
+#: schemas/nodes_schema.yaml:131
 msgid "Automatic CPU affinity assignment for DCS servers."
 msgstr "Автоматическое назначение привязки к CPU для серверов DCS."
 
 #. servers_schema:regex;(.+).afk
-#: schemas/servers_schema.yaml:353
+#: schemas/servers_schema.yaml:360
 msgid "Automatic kick of players who sit idle (AFK)."
 msgstr "Автоматический кик игроков, находящихся без действия (AFK)."
 
@@ -708,14 +749,19 @@ msgid "Azure region that hosts the Speech service."
 msgstr "Регион Azure, в котором размещён сервис Speech."
 
 #. dashboard_schema:DEFAULT.regex;(header|nodes|log).background
-#: services/dashboard/schemas/dashboard_schema.yaml:48
+#: services/dashboard/schemas/dashboard_schema.yaml:55
 msgid "Background style of the header, nodes or log panel."
 msgstr "Стиль фона панели заголовка, узлов или лога."
 
 #. dashboard_schema:DEFAULT.servers.background
-#: services/dashboard/schemas/dashboard_schema.yaml:32
+#: services/dashboard/schemas/dashboard_schema.yaml:39
 msgid "Background style of the servers panel."
 msgstr "Стиль фона панели серверов."
+
+#. nodes_schema:regex;(.+).database.num_workers
+#: schemas/nodes_schema.yaml:270
+msgid "Background worker threads of the async pool; unset derives half of pool_max."
+msgstr ""
 
 #. backup_schema:backups.servers
 #: services/backup/schemas/backup_schema.yaml:86
@@ -736,9 +782,8 @@ msgstr "Резервная копия собственной конфигура�
 #. punishment_schema:schema;element_schema.punishments.[0].days
 #: plugins/punishment/schemas/punishment_schema.yaml:101
 #: plugins/punishment/schemas/punishment_schema.yaml:151
-#, fuzzy
 msgid "Ban duration in days when the action is ban — one number, or a ladder for repeat offenders."
-msgstr "Длительность бана в днях, когда действие — ban."
+msgstr "Длительность бана в днях, когда действие — ban: одно число или лестница для повторных нарушителей."
 
 #. cloud_schema:DEFAULT.dcs-ban
 #: plugins/cloud/schemas/cloud_schema.yaml:24
@@ -776,7 +821,8 @@ msgid "Base altitude of the cloud layer in metres."
 msgstr "Базовая высота слоя облаков в метрах."
 
 #. firewall_schema:schema;element_schema.ddos_detection.min_samples
-#: services/firewall/schemas/firewall_schema.yaml:51
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_samples
+#: services/firewall/schemas/firewall_schema.yaml:51 services/firewall/schemas/firewall_schema.yaml:173
 msgid "Baseline samples to collect before detection begins."
 msgstr "Базовые образцы, собираемые перед началом обнаружения."
 
@@ -801,14 +847,9 @@ msgid "Bind address for the Olympus backend service."
 msgstr "Адрес привязки для backend-службы Olympus."
 
 #. nodes_schema:regex;(.+).restrict_commands
-#: schemas/nodes_schema.yaml:73
+#: schemas/nodes_schema.yaml:80
 msgid "Block commands that can affect server integrity."
 msgstr "Блокировать команды, способные нарушить целостность сервера."
-
-#. firewall_schema:schema;element_schema.ddos_detection.node_block
-#: services/firewall/schemas/firewall_schema.yaml:106
-msgid "Block every running server on a node-wide bandwidth attack."
-msgstr "Блокировать каждый работающий сервер при атаке на полосу на уровне узла."
 
 #. servers_schema:regex;(.+).no_join_with_cursename
 #: schemas/servers_schema.yaml:321
@@ -821,7 +862,7 @@ msgid "Block slots until the player has SRS activated."
 msgstr "Блокировать слоты, пока у игрока не активирован SRS."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).theme.expert
-#: services/webservice/schemas/webservice_schema.yaml:378
+#: services/webservice/schemas/webservice_schema.yaml:430
 msgid "Body of one :root rule of token declarations; at most 8 KB."
 msgstr "Тело одного правила :root с объявлениями токенов; не более 8 КБ."
 
@@ -836,12 +877,12 @@ msgid "Body text of the update announcement embed."
 msgstr "Основной текст embed с объявлением об обновлении."
 
 #. dashboard_schema:DEFAULT.regex;(header|nodes|log).border
-#: services/dashboard/schemas/dashboard_schema.yaml:54
+#: services/dashboard/schemas/dashboard_schema.yaml:61
 msgid "Border color of the header, nodes or log panel."
 msgstr "Цвет рамки панели заголовка, узлов или лога."
 
 #. dashboard_schema:DEFAULT.servers.border
-#: services/dashboard/schemas/dashboard_schema.yaml:38
+#: services/dashboard/schemas/dashboard_schema.yaml:45
 msgid "Border color of the servers panel."
 msgstr "Цвет рамки панели серверов."
 
@@ -851,7 +892,7 @@ msgid "Bot directories that are zipped into the backup."
 msgstr "Каталоги бота, архивируемые в резервную копию."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.title
-#: services/webservice/schemas/webservice_schema.yaml:274
+#: services/webservice/schemas/webservice_schema.yaml:326
 msgid "Brand title of the site."
 msgstr "Брендовое название сайта."
 
@@ -861,6 +902,14 @@ msgstr "Брендовое название сайта."
 #: extensions/realweather/schemas/realweather_schema.yaml:361
 msgid "Briefing key the METAR text is inserted into."
 msgstr "Ключ брифинга, в который вставляется текст METAR."
+
+#. radar_schema:schema;element_schema.auto_bake
+#: services/radar/schemas/radar_schema.yaml:212
+msgid ""
+"Build the tiles of every terrain installed on this node when the service starts. The bake runs in"
+" a child process, so the bot keeps serving; a restart continues with the theatres still missing "
+"tiles."
+msgstr ""
 
 #. bot_schema:reports.cjk_font
 #: services/bot/schemas/bot_schema.yaml:131
@@ -877,6 +926,11 @@ msgstr "Привязка к CPU для процесса Olympus Node.js."
 #: plugins/punishment/schemas/punishment_schema.yaml:37
 msgid "CSAR timeout in seconds for landing away from an airfield."
 msgstr "Тайм-аут CSAR в секундах для посадки вдали от аэродрома."
+
+#. nodes_schema:regex;(.+).database.max_waiting
+#: schemas/nodes_schema.yaml:264
+msgid "Callers allowed to queue for a pool connection before new ones are refused; 0 means unlimited."
+msgstr ""
 
 #. skyeye_schema:schema;skyeye_config.callsign
 #. skyeye_schema:schema;skyeye_config.callsigns.[0]
@@ -915,27 +969,27 @@ msgid "Central admin channel for alerts and reports."
 msgstr "Центральный админ-канал для оповещений и отчётов."
 
 #. servers_schema:regex;(.+).channels.blue_events
-#: schemas/servers_schema.yaml:657
+#: schemas/servers_schema.yaml:664
 msgid "Channel for blue coalition game events."
 msgstr "Канал для игровых событий синей коалиции."
 
 #. servers_schema:regex;(.+).channels.events
-#: schemas/servers_schema.yaml:627
+#: schemas/servers_schema.yaml:634
 msgid "Channel for game events, split from chat."
 msgstr "Канал для игровых событий, отдельно от чата."
 
 #. servers_schema:regex;(.+).channels.red_events
-#: schemas/servers_schema.yaml:669
+#: schemas/servers_schema.yaml:676
 msgid "Channel for red coalition game events."
 msgstr "Канал для игровых событий красной коалиции."
 
 #. servers_schema:regex;(.+).channels.blue
-#: schemas/servers_schema.yaml:651
+#: schemas/servers_schema.yaml:658
 msgid "Channel for the blue coalition chat."
 msgstr "Канал для чата синей коалиции."
 
 #. servers_schema:regex;(.+).channels.chat
-#: schemas/servers_schema.yaml:621
+#: schemas/servers_schema.yaml:628
 msgid "Channel for the in-game chat replication."
 msgstr "Канал для дублирования чата в игре."
 
@@ -945,12 +999,12 @@ msgid "Channel for the message; -1 sends it as a DM."
 msgstr "Канал для сообщения; -1 отправляет его в ЛС."
 
 #. servers_schema:regex;(.+).channels.red
-#: schemas/servers_schema.yaml:663
+#: schemas/servers_schema.yaml:670
 msgid "Channel for the red coalition chat."
 msgstr "Канал для чата красной коалиции."
 
 #. servers_schema:regex;(.+).channels.status
-#: schemas/servers_schema.yaml:615
+#: schemas/servers_schema.yaml:622
 msgid "Channel for the server status and player embeds."
 msgstr "Канал для статуса сервера и эмбедов игроков."
 
@@ -997,7 +1051,7 @@ msgid "Channel the squadron board is posted to."
 msgstr "Канал, в который публикуется таблица эскадрильи."
 
 #. servers_schema:regex;(.+).channels.admin
-#: schemas/servers_schema.yaml:633
+#: schemas/servers_schema.yaml:640
 msgid "Channel where admin commands for this server are run."
 msgstr "Канал, где выполняются админ-команды для этого сервера."
 
@@ -1048,22 +1102,22 @@ msgid "Chat message when a song starts; holds {song} and {frequency}."
 msgstr "Сообщение чата при начале песни; содержит {song} и {frequency}."
 
 #. servers_schema:regex;(.+).afk.check_after_landing
-#: schemas/servers_schema.yaml:389
+#: schemas/servers_schema.yaml:396
 msgid "Check for AFK after landing, before the next takeoff."
 msgstr "Проверять AFK после посадки, перед следующим взлётом."
 
 #. servers_schema:regex;(.+).afk.check_on_spawn
-#: schemas/servers_schema.yaml:384
+#: schemas/servers_schema.yaml:391
 msgid "Check for AFK while a player idles on the apron."
 msgstr "Проверять AFK, пока игрок простаивает на стоянке."
 
 #. servers_schema:regex;(.+).afk.check_on_join
-#: schemas/servers_schema.yaml:379
+#: schemas/servers_schema.yaml:386
 msgid "Check for AFK while a player sits in slot selection."
 msgstr "Проверять AFK, пока игрок находится в выборе слота."
 
 #. servers_schema:regex;(.+).validate_missions
-#: schemas/servers_schema.yaml:536
+#: schemas/servers_schema.yaml:543
 msgid "Check that missions can load (maps, modules) before use."
 msgstr "Проверять, что миссии загружаются (карты, модули), перед использованием."
 
@@ -1080,9 +1134,19 @@ msgid "Clear any maintenance flag when the server starts."
 msgstr "Снимать любую отметку обслуживания при запуске сервера."
 
 #. webservice_schema:DEFAULT.auth.discord.client_id
-#: services/webservice/schemas/webservice_schema.yaml:657
+#: services/webservice/schemas/webservice_schema.yaml:731
 msgid "Client id of your Discord application."
 msgstr "ID клиента твоего приложения Discord."
+
+#. tickets_schema:schema;tickets_auto_close_schema.enabled
+#: plugins/tickets/schemas/tickets_schema.yaml:140
+msgid "Close a ticket nobody answered for `after_days`. Off keeps every ticket waiting for ever."
+msgstr ""
+
+#. tickets_schema:schema;tickets_auto_close_schema
+#: plugins/tickets/schemas/tickets_schema.yaml:131
+msgid "Closing a ticket that has gone quiet, without anybody pressing Close."
+msgstr ""
 
 #. realweather_schema:schema;instance_realweather_schema.options.weather.clouds.base
 #: extensions/realweather/schemas/realweather_schema.yaml:670
@@ -1135,7 +1199,7 @@ msgid "Cloud token for telemetry and statistics upload."
 msgstr "Токен облака для загрузки телеметрии и статистики."
 
 #. nodes_schema:regex;(.+).cluster
-#: schemas/nodes_schema.yaml:83
+#: schemas/nodes_schema.yaml:90
 msgid "Cluster settings; only needed in multi-node installations."
 msgstr "Настройки кластера; нужны только при многоузловых установках."
 
@@ -1145,7 +1209,7 @@ msgid "Coalition SkyEye is active on."
 msgstr "Коалиция, на которой активен SkyEye."
 
 #. servers_schema:regex;(.+).coalitions
-#: schemas/servers_schema.yaml:693
+#: schemas/servers_schema.yaml:700
 msgid "Coalition handling for this server."
 msgstr "Обработка коалиций для этого сервера."
 
@@ -1164,11 +1228,6 @@ msgstr "Коалиция, которая получает напоминание
 msgid "Coalition this radio is played for."
 msgstr "Коалиция, для которой воспроизводится это радио."
 
-#. anticheat_schema:schema;element_schema.enabled
-#: plugins/anticheat/schemas/anticheat_schema.yaml:19
-msgid "Collect behavioural evidence on this server. No finding ever sanctions a player."
-msgstr ""
-
 #. greenieboard_schema:schema;default_schema.theme
 #. greenieboard_schema:schema;element_schema.theme
 #: plugins/greenieboard/schemas/greenieboard_schema.yaml:21
@@ -1177,7 +1236,7 @@ msgid "Color theme used to render the board image."
 msgstr "Цветовая тема для отрисовки изображения таблицы."
 
 #. dashboard_schema:DEFAULT.servers
-#: services/dashboard/schemas/dashboard_schema.yaml:17
+#: services/dashboard/schemas/dashboard_schema.yaml:24
 msgid "Colors and options of the servers panel."
 msgstr "Цвета и параметры панели серверов."
 
@@ -1218,6 +1277,11 @@ msgstr "Строка команды, начинающаяся с load, lua, call
 msgid "Compress rotated log files."
 msgstr "Сжимать ротированные файлы журнала."
 
+#. radar_schema:schema;element_schema.stream_clients
+#: services/radar/schemas/radar_schema.yaml:56
+msgid "Concurrent map streams the page accepts."
+msgstr "Одновременные потоки карты, которые принимает страница."
+
 #. competitive_schema:schema;element_schema.win_on
 #: plugins/competitive/schemas/competitive_schema.yaml:36
 msgid "Condition that ends and wins a match."
@@ -1237,13 +1301,18 @@ msgstr ""
 "Режим валидации конфигурации. strict — падать при ошибках валидации, lazy — предупреждать, none —"
 " отключить валидацию."
 
+#. webservice_schema:DEFAULT.db_pool_min
+#: services/webservice/schemas/webservice_schema.yaml:52
+msgid "Connections the web frontend's own pool keeps open."
+msgstr ""
+
 #. nodes_schema:regex;(.+).auto_affinity.steal_streak
-#: schemas/nodes_schema.yaml:202
+#: schemas/nodes_schema.yaml:209
 msgid "Consecutive high-load checks needed before stealing cores."
 msgstr "Последовательных проверок высокой нагрузки до отбора ядер."
 
 #. webservice_schema:DEFAULT.session.same_site
-#: services/webservice/schemas/webservice_schema.yaml:150
+#: services/webservice/schemas/webservice_schema.yaml:202
 msgid "Cookie SameSite policy; keep 'lax' for OAuth logins."
 msgstr "Политика SameSite для cookie; для OAuth-входов оставь 'lax'."
 
@@ -1262,10 +1331,10 @@ msgstr "Привязка к ядрам, назначаемая процессу 
 #. sneaker_schema:schema;node_sneaker_schema.auto_affinity
 #: extensions/sneaker/schemas/sneaker_schema.yaml:44 extensions/sneaker/schemas/sneaker_schema.yaml:103
 msgid "Core affinity assigned to the Sneaker process."
-msgstr "Привязка ядер, назначенная процессу Sneaker."
+msgstr "Привязка к ядрам, назначенная процессу Sneaker."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.quality
-#: schemas/nodes_schema.yaml:507
+#: schemas/nodes_schema.yaml:539
 msgid "Core quality for this instance (higher is better)."
 msgstr "Качество ядра для этого инстанса (выше — лучше)."
 
@@ -1300,7 +1369,7 @@ msgid "Core quality; 0 = low (E-cores), 1 = normal, 2 = high."
 msgstr "Качество ядра; 0 = низкое (E-ядра), 1 = обычное, 2 = высокое."
 
 #. nodes_schema:regex;(.+).auto_affinity.excluded_cores
-#: schemas/nodes_schema.yaml:141
+#: schemas/nodes_schema.yaml:148
 msgid "Cores excluded from auto-affinity (list or range string)."
 msgstr "Ядра, исключённые из авто-привязки (список или диапазон)."
 
@@ -1310,7 +1379,7 @@ msgid "Countdown text; supports the same placeholders."
 msgstr "Текст обратного отсчёта; поддерживает те же плейсхолдеры."
 
 #. servers_schema:regex;(.+).afk.punish
-#: schemas/servers_schema.yaml:368
+#: schemas/servers_schema.yaml:375
 msgid "Create an \"afk\" punishment instead of kicking."
 msgstr "Создавать наказание \"afk\" вместо кика."
 
@@ -1397,12 +1466,12 @@ msgid "Customizations squadrons can buy, keyed by preset name."
 msgstr "Настройки, которые могут купить эскадрильи, с ключом по имени пресета."
 
 #. nodes_schema:regex;(.+).DCS.password
-#: schemas/nodes_schema.yaml:353
+#: schemas/nodes_schema.yaml:385
 msgid "DCS account password, stored as a secret by the bot."
 msgstr "Пароль учётной записи DCS, сохраняется ботом как секрет."
 
 #. nodes_schema:regex;(.+).DCS.user
-#: schemas/nodes_schema.yaml:347
+#: schemas/nodes_schema.yaml:379
 msgid "DCS account username, only needed in special setups."
 msgstr "Имя пользователя учётной записи DCS, нужно только в особых настройках."
 
@@ -1412,7 +1481,7 @@ msgid "DCS atmosphere preset index (0 standard, 1 tropical)."
 msgstr "Индекс пресета атмосферы DCS (0 стандарт, 1 тропики)."
 
 #. nodes_schema:regex;(.+).DCS.allow_dostring_in
-#: schemas/nodes_schema.yaml:372
+#: schemas/nodes_schema.yaml:404
 msgid "DCS environments in which loadstring is allowed."
 msgstr "Среды DCS, в которых разрешён loadstring."
 
@@ -1427,19 +1496,27 @@ msgid "DCS gRPC password, set automatically (deprecated)."
 msgstr "Пароль DCS gRPC, задаётся автоматически (устарело)."
 
 #. nodes_schema:regex;(.+).DCS
-#: schemas/nodes_schema.yaml:249
+#: schemas/nodes_schema.yaml:281
 msgid "DCS installation and update settings for this node."
 msgstr "Настройки установки и обновления DCS для этого узла."
 
 #. nodes_schema:regex;(.+).instances
-#: schemas/nodes_schema.yaml:389
+#: schemas/nodes_schema.yaml:421
 msgid "DCS instances running on this node."
 msgstr "Инстансы DCS, работающие на этом узле."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).dcs_port
-#: schemas/nodes_schema.yaml:420
+#: schemas/nodes_schema.yaml:452
 msgid "DCS port of this instance."
 msgstr "Порт DCS этого инстанса."
+
+#. radar_schema:schema;element_schema.type_names
+#: services/radar/schemas/radar_schema.yaml:86
+msgid ""
+"DCS type name -> the display name the map prints under the symbol. Overrides and extends the "
+"built-in set (FA-18C_hornet -> F/A-18, A-10C_2 -> A-10C, CV_1143_5 -> Kuznetsov). A name with no "
+"alias falls back to the part before \"_\", else its first word."
+msgstr ""
 
 #. mcpservice_schema:DEFAULT.transport
 #: services/mcpservice/schemas/mcpservice_schema.yaml:111
@@ -1457,7 +1534,7 @@ msgid "Database connection and pooling configuration."
 msgstr "Конфигурация подключения к базе данных и пула соединений."
 
 #. nodes_schema:regex;(.+).database
-#: schemas/nodes_schema.yaml:207
+#: schemas/nodes_schema.yaml:214
 msgid "Database connection settings for this node."
 msgstr "Настройки подключения к базе данных для этого узла."
 
@@ -1465,6 +1542,11 @@ msgstr "Настройки подключения к базе данных дл�
 #: services/backup/schemas/backup_schema.yaml:49
 msgid "Database user the backup connects as."
 msgstr "Пользователь БД, под которым подключается резервное копирование."
+
+#. webservice_schema:DEFAULT.players.new_days
+#: services/webservice/schemas/webservice_schema.yaml:144
+msgid "Days a newly seen player is marked and listed as new."
+msgstr "Сколько дней новый игрок помечается и показывается как новый."
 
 #. tempban_schema:schema;tempban_schema.duration
 #: plugins/voting/schemas/tempban_schema.yaml:9
@@ -1486,7 +1568,7 @@ msgid "Days after which this decay weight applies."
 msgstr "Дни, после которых применяется этот вес затухания."
 
 #. webservice_schema:DEFAULT.access.regex;(.+).remove
-#: services/webservice/schemas/webservice_schema.yaml:184
+#: services/webservice/schemas/webservice_schema.yaml:236
 msgid "Declared roles that lose this capability on the website."
 msgstr ""
 
@@ -1536,7 +1618,7 @@ msgid "Default language/culture for synthesized speech."
 msgstr "Язык и региональные стандарты по умолчанию для синтеза речи."
 
 #. webservice_schema:DEFAULT.log_level
-#: services/webservice/schemas/webservice_schema.yaml:53
+#: services/webservice/schemas/webservice_schema.yaml:84
 msgid "Default level filter of the console's log panel."
 msgstr "Фильтр уровня по умолчанию для панели журнала консоли."
 
@@ -1604,22 +1686,22 @@ msgid "Delivery detection radius in meters."
 msgstr "Радиус обнаружения доставки в метрах."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).affinity
-#: schemas/nodes_schema.yaml:480
+#: schemas/nodes_schema.yaml:512
 msgid "Deprecated CPU affinity for DCS_Server.exe; use auto_affinity."
 msgstr "Устаревшая привязка к CPU для DCS_Server.exe; используйте auto_affinity."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).pages
-#: services/webservice/schemas/webservice_schema.yaml:476
+#: services/webservice/schemas/webservice_schema.yaml:528
 msgid "Deprecated and ignored — a page is served where the menu (nav) links to it."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.copyright
-#: services/webservice/schemas/webservice_schema.yaml:318
+#: services/webservice/schemas/webservice_schema.yaml:370
 msgid "Deprecated and ignored — the footer carries the fixed attribution."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.servers
-#: services/webservice/schemas/webservice_schema.yaml:467
+#: services/webservice/schemas/webservice_schema.yaml:519
 msgid "Deprecated and ignored — the server band left the overview; the line may be deleted."
 msgstr ""
 
@@ -1634,7 +1716,7 @@ msgid "Deprecated; use the times setting with timezone UTC."
 msgstr "Устарело; используйте настройку times с часовым поясом UTC."
 
 #. nodes_schema:regex;(.+).DCS.desanitize
-#: schemas/nodes_schema.yaml:336
+#: schemas/nodes_schema.yaml:368
 msgid "Desanitize MissionScripting.lua after each update."
 msgstr "Снимать защиту с MissionScripting.lua после каждого обновления."
 
@@ -1664,7 +1746,7 @@ msgid "Difficulty options.lua settings to apply."
 msgstr "Настройки из Difficulty options.lua для применения."
 
 #. servers_schema:regex;(.+).ignore_dirs
-#: schemas/servers_schema.yaml:518
+#: schemas/servers_schema.yaml:525
 msgid "Directories skipped during mission upload and add."
 msgstr "Каталоги, пропускаемые при загрузке и добавлении миссий."
 
@@ -1685,7 +1767,7 @@ msgid "Directory holding the generated range and trap images."
 msgstr "Каталог с созданными изображениями range и trap."
 
 #. servers_schema:regex;(.+).ignore_dirs.[0]
-#: schemas/servers_schema.yaml:526
+#: schemas/servers_schema.yaml:533
 msgid "Directory name ignored during mission handling."
 msgstr "Имя каталога, игнорируемое при обработке миссий."
 
@@ -1755,7 +1837,7 @@ msgid "Directory where Tacview is installed."
 msgstr "Каталог, в котором установлен Tacview."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).missions_dir
-#: schemas/nodes_schema.yaml:434
+#: schemas/nodes_schema.yaml:466
 msgid "Directory where the bot scans for missions."
 msgstr "Каталог, в котором бот ищет миссии."
 
@@ -1787,12 +1869,12 @@ msgid "Discard flights shorter than this many minutes."
 msgstr "Отбрасывать полёты короче этого числа минут."
 
 #. webservice_schema:DEFAULT.auth.discord
-#: services/webservice/schemas/webservice_schema.yaml:642
+#: services/webservice/schemas/webservice_schema.yaml:716
 msgid "Discord OAuth login; the second door into the console."
 msgstr "Вход через Discord OAuth; вторая дверь в консоль."
 
 #. nodes_schema:regex;(.+).DCS.announce
-#: schemas/nodes_schema.yaml:271
+#: schemas/nodes_schema.yaml:303
 msgid "Discord announcement posted after a DCS update."
 msgstr "Анонс в Discord, публикуемый после обновления DCS."
 
@@ -1827,7 +1909,7 @@ msgid "Discord channel ID or name for the reports."
 msgstr "ID или имя канала Discord для отчётов."
 
 #. nodes_schema:regex;(.+).DCS.announce.channel
-#: schemas/nodes_schema.yaml:284
+#: schemas/nodes_schema.yaml:316
 msgid "Discord channel ID that receives the update announcement."
 msgstr "ID канала Discord, получающего анонс обновления."
 
@@ -1855,7 +1937,7 @@ msgid "Discord channel for the main FunkMan output."
 msgstr "Канал Discord для основного вывода FunkMan."
 
 #. servers_schema:regex;(.+).usage_alarm.channel
-#: schemas/servers_schema.yaml:460
+#: schemas/servers_schema.yaml:467
 msgid "Discord channel for the usage alarm (default admin)."
 msgstr "Канал Discord для оповещения о загрузке (по умолчанию admin)."
 
@@ -1924,7 +2006,7 @@ msgid "Discord channel where the Pretense stats are posted."
 msgstr "Канал Discord, куда публикуется статистика Pretense."
 
 #. servers_schema:regex;(.+).channels
-#: schemas/servers_schema.yaml:605
+#: schemas/servers_schema.yaml:612
 msgid "Discord channels this server uses for its features."
 msgstr "Каналы Discord, которые этот сервер использует для своих функций."
 
@@ -1944,17 +2026,17 @@ msgid "Discord role granted when the achievement is reached."
 msgstr "Роль Discord, выдаваемая при получении достижения."
 
 #. servers_schema:regex;(.+).coalitions.blue_role
-#: schemas/servers_schema.yaml:712
+#: schemas/servers_schema.yaml:719
 msgid "Discord role mapped to the blue coalition."
 msgstr "Роль Discord, сопоставленная синей коалиции."
 
 #. servers_schema:regex;(.+).coalitions.red_role
-#: schemas/servers_schema.yaml:717
+#: schemas/servers_schema.yaml:724
 msgid "Discord role mapped to the red coalition."
 msgstr "Роль Discord, сопоставленная красной коалиции."
 
 #. servers_schema:regex;(.+).managed_by.[0]
-#: schemas/servers_schema.yaml:600
+#: schemas/servers_schema.yaml:607
 msgid "Discord role name allowed to manage this server."
 msgstr "Имя роли Discord, которой разрешено управлять этим сервером."
 
@@ -1965,12 +2047,12 @@ msgid "Discord role name allowed to run the command."
 msgstr "Имя роли Discord, которой разрешено выполнять команду."
 
 #. servers_schema:regex;(.+).discord.[0]
-#: schemas/servers_schema.yaml:588
+#: schemas/servers_schema.yaml:595
 msgid "Discord role name allowed to use this server."
 msgstr "Имя роли Discord, которой разрешено использовать этот сервер."
 
 #. servers_schema:regex;(.+).afk.exemptions.discord.[0]
-#: schemas/servers_schema.yaml:429
+#: schemas/servers_schema.yaml:436
 msgid "Discord role name exempt from AFK kicks."
 msgstr "Имя роли Discord, освобождённой от AFK-киков."
 
@@ -1980,12 +2062,27 @@ msgid "Discord role name this starting balance applies to."
 msgstr "Имя роли Discord, к которой относится этот начальный баланс."
 
 #. servers_schema:regex;(.+).afk.exemptions.discord
-#: schemas/servers_schema.yaml:422
+#: schemas/servers_schema.yaml:429
 msgid "Discord role names exempt from AFK kicks."
 msgstr "Имена ролей Discord, освобождённых от AFK-киков."
 
+#. radar_schema:schema;element_schema.viewers.gci.blue.roles
+#: services/radar/schemas/radar_schema.yaml:159
+msgid "Discord role names that carry the blue grant."
+msgstr "Имена ролей Discord, дающих синее право."
+
+#. radar_schema:schema;element_schema.viewers.gci.roles
+#: services/radar/schemas/radar_schema.yaml:131
+msgid "Discord role names that carry the grant."
+msgstr "Имена ролей Discord, дающих право."
+
+#. radar_schema:schema;element_schema.viewers.gci.red.roles
+#: services/radar/schemas/radar_schema.yaml:180
+msgid "Discord role names that carry the red grant."
+msgstr "Имена ролей Discord, дающих красное право."
+
 #. servers_schema:regex;(.+).usage_alarm.role
-#: schemas/servers_schema.yaml:455
+#: schemas/servers_schema.yaml:462
 msgid "Discord role to ping for the usage alarm."
 msgstr "Роль Discord для упоминания при оповещении о загрузке."
 
@@ -2009,7 +2106,7 @@ msgid "Discord roles a player must have (prefix with ! to exclude)."
 msgstr "Роли Discord, которые должны быть у игрока (префикс ! для исключения)."
 
 #. servers_schema:regex;(.+).managed_by
-#: schemas/servers_schema.yaml:593
+#: schemas/servers_schema.yaml:600
 msgid "Discord roles allowed to manage this server."
 msgstr "Роли Discord, которым разрешено управлять этим сервером."
 
@@ -2025,7 +2122,7 @@ msgid "Discord roles allowed to run this command."
 msgstr "Роли Discord, которым разрешено выполнять эту команду."
 
 #. servers_schema:regex;(.+).discord
-#: schemas/servers_schema.yaml:581
+#: schemas/servers_schema.yaml:588
 msgid "Discord roles allowed to use this server."
 msgstr "Роли Discord, которым разрешено использовать этот сервер."
 
@@ -2119,11 +2216,6 @@ msgstr "Токен вебхука Discord для этих оповещений."
 msgid "Display name of the badge."
 msgstr "Отображаемое имя значка."
 
-#. anticheat_schema:schema;element_schema.weapons.gun_max_range_m
-#: plugins/anticheat/schemas/anticheat_schema.yaml:109
-msgid "Distance beyond which a gun hit is reported as a finding."
-msgstr ""
-
 #. slotblocking_schema:schema;element_schema.balancing.activation_threshold
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:190
 msgid "Do not balance while fewer than this many players are online."
@@ -2167,7 +2259,7 @@ msgid "ElevenLabs text-to-speech provider settings."
 msgstr "Настройки провайдера синтеза речи ElevenLabs."
 
 #. webservice_schema:DEFAULT.auth.breakglass
-#: services/webservice/schemas/webservice_schema.yaml:704
+#: services/webservice/schemas/webservice_schema.yaml:778
 msgid "Emergency Admin credential for a broken identity provider."
 msgstr "Экстренные учётные данные администратора при нерабочем провайдере идентификации."
 
@@ -2212,7 +2304,7 @@ msgid "Enable DDoS detection (needs NPCAP on Windows)."
 msgstr "Включить обнаружение DDoS (требуется NPCAP в Windows)."
 
 #. webservice_schema:DEFAULT.auth.discord.enabled
-#: services/webservice/schemas/webservice_schema.yaml:652
+#: services/webservice/schemas/webservice_schema.yaml:726
 msgid "Enable Discord OAuth login."
 msgstr "Включить вход через Discord OAuth."
 
@@ -2230,7 +2322,7 @@ msgid "Enable Tacview flight data recording."
 msgstr "Включить запись данных полёта Tacview."
 
 #. nodes_schema:regex;(.+).auto_affinity.enabled
-#: schemas/nodes_schema.yaml:135
+#: schemas/nodes_schema.yaml:142
 msgid "Enable automatic CPU affinity for this node."
 msgstr "Включить автоматическую привязку к CPU для этого узла."
 
@@ -2328,7 +2420,7 @@ msgstr "Включить расширение SkyEye для этого инст�
 #. sneaker_schema:schema;instance_sneaker_schema.enabled
 #: extensions/sneaker/schemas/sneaker_schema.yaml:76
 msgid "Enable the Sneaker extension for this instance."
-msgstr "Включить расширение Sneaker для этого инстанса."
+msgstr "Включить расширение Sneaker для этого экземпляра."
 
 #. tacview_schema:schema;instance_tacview_schema.enabled
 #: extensions/tacview/schemas/tacview_schema.yaml:126
@@ -2352,7 +2444,7 @@ msgid "Enable the competitive plugin for this server."
 msgstr "Включить плагин competitive для этого сервера."
 
 #. webservice_schema:DEFAULT.auth.breakglass.enabled
-#: services/webservice/schemas/webservice_schema.yaml:714
+#: services/webservice/schemas/webservice_schema.yaml:788
 msgid "Enable the emergency Admin credential."
 msgstr "Включить экстренные учётные данные администратора."
 
@@ -2372,7 +2464,7 @@ msgid "Enable the logistics plugin for this server."
 msgstr "Включить плагин логистики для этого сервера."
 
 #. servers_schema:regex;(.+).smart_bans
-#: schemas/servers_schema.yaml:574
+#: schemas/servers_schema.yaml:581
 msgid "Enable the smart ban system (IPv4 reuse detection)."
 msgstr "Включить умную систему банов (обнаружение переиспользования IPv4)."
 
@@ -2382,7 +2474,7 @@ msgid "Enable the tournament features on this server instance."
 msgstr "Включить функции турнира на этом серверном инстансе."
 
 #. webservice_schema:DEFAULT.auth.local.enabled
-#: services/webservice/schemas/webservice_schema.yaml:581
+#: services/webservice/schemas/webservice_schema.yaml:655
 msgid "Enable username/password login for the console."
 msgstr "Включить вход по имени пользователя и паролю для консоли."
 
@@ -2412,7 +2504,7 @@ msgid "Enforce ATC frequencies and raise no_atc_usage events."
 msgstr "Принудительно применять частоты ATC и создавать события no_atc_usage."
 
 #. nodes_schema:regex;(.+).DCS.allow_dostring_in.[0]
-#: schemas/nodes_schema.yaml:381
+#: schemas/nodes_schema.yaml:413
 msgid "Environment that may use loadstring."
 msgstr "Среда, которой разрешено использовать loadstring."
 
@@ -2812,7 +2904,7 @@ msgid "Group sent in the authentication header."
 msgstr "Группа, отправляемая в заголовке аутентификации."
 
 #. nodes_schema:regex;(.+).auto_affinity.growth_load_threshold
-#: schemas/nodes_schema.yaml:181
+#: schemas/nodes_schema.yaml:188
 msgid "Grow a process only above this load per assigned core."
 msgstr "Расширять процесс только выше этой нагрузки на назначенное ядро."
 
@@ -2835,6 +2927,11 @@ msgstr "Обработка игроков, известных с других с
 #: plugins/discord/schemas/discord_schema.yaml:9
 msgid "Handling of unauthorized @everyone or @here pings."
 msgstr "Обработка несанкционированных пингов @everyone или @here."
+
+#. radar_schema:schema;element_schema.weapons.max
+#: services/radar/schemas/radar_schema.yaml:81
+msgid "Hard cap on stored weapons; the oldest is evicted first."
+msgstr ""
 
 #. servers_schema:schema;settings_schema.advanced.bluePasswordHash
 #: schemas/servers_schema.yaml:220
@@ -2923,9 +3020,44 @@ msgstr "Часы до истечения не взятой задачи."
 msgid "Hours to cache downloaded OpenAIP navigation data."
 msgstr "Часы кэширования загруженных навигационных данных OpenAIP."
 
-#. anticheat_schema:schema;element_schema.flush_seconds
-#: plugins/anticheat/schemas/anticheat_schema.yaml:37
-msgid "How many seconds of samples are shipped to the bot in one message."
+#. tickets_schema:schema;tickets_attachments_schema.max_file_mb
+#: plugins/tickets/schemas/tickets_schema.yaml:119
+msgid "How large a single attachment may be, in MB."
+msgstr ""
+
+#. tickets_schema:schema;tickets_element_schema.retention_days
+#: plugins/tickets/schemas/tickets_schema.yaml:177
+msgid ""
+"How long a closed ticket is kept, in days (0 keeps it for ever). A ticket past its window is "
+"deleted with its thread, its files and its views; its audit entry is what remains."
+msgstr ""
+
+#. tickets_schema:schema;tickets_auto_close_schema.after_days
+#: plugins/tickets/schemas/tickets_schema.yaml:146
+msgid ""
+"How long a ticket may stay quiet before it closes itself, in days. The silence is measured from "
+"the last message somebody wrote in the thread, or from the moment the ticket was opened when "
+"nobody has written in it."
+msgstr ""
+
+#. tickets_schema:schema;tickets_auto_close_schema.warn_days
+#: plugins/tickets/schemas/tickets_schema.yaml:152
+msgid "How many days before the close the reporter is warned once in the thread (0 = no warning)."
+msgstr ""
+
+#. tickets_schema:schema;tickets_attachments_schema.max_files
+#: plugins/tickets/schemas/tickets_schema.yaml:125
+msgid "How many files one ticket may hold at the same time."
+msgstr ""
+
+#. radar_schema:schema;element_schema.publish_hz
+#: services/radar/schemas/radar_schema.yaml:32
+msgid "How often a browser frame is produced. 0 produces one per pull."
+msgstr ""
+
+#. radar_schema:schema;element_schema.sample_hz
+#: services/radar/schemas/radar_schema.yaml:26
+msgid "How often the reader merges a telemetry frame into the store. 0 merges every frame."
 msgstr ""
 
 #. punishment_schema:schema;element_schema.decay
@@ -2950,7 +3082,7 @@ msgstr "Как показывается сообщение: в чате или �
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_observer
 #. servers_schema:regex;(.+).autoscan_observer
-#: schemas/nodes_schema.yaml:450 schemas/servers_schema.yaml:501
+#: schemas/nodes_schema.yaml:482 schemas/servers_schema.yaml:508
 msgid ""
 "How the missions folder is watched. auto uses polling when the folder is a network share (UNC, "
 "mapped drive or a junction into one) and file notifications otherwise."
@@ -3004,22 +3136,22 @@ msgid "IP and port this instance listens to; needed if not single process."
 msgstr "IP и порт, которые слушает этот инстанс; нужно, если не единый процесс."
 
 #. firewall_schema:schema;element_schema.ddos_detection.whitelist
-#: services/firewall/schemas/firewall_schema.yaml:97
+#: services/firewall/schemas/firewall_schema.yaml:108
 msgid "IPs always allowed through during firewall blocks."
 msgstr "IP, всегда пропускаемые при блокировках брандмауэра."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).theme.preset
-#: services/webservice/schemas/webservice_schema.yaml:361
+#: services/webservice/schemas/webservice_schema.yaml:413
 msgid "Id of a shipped palette preset; at most one theme source may be set."
 msgstr "Идентификатор встроенного пресета палитры; допускается не более одного источника темы."
 
 #. webservice_schema:DEFAULT.auth
-#: services/webservice/schemas/webservice_schema.yaml:537
+#: services/webservice/schemas/webservice_schema.yaml:611
 msgid "Identity layer of the admin web UI; optional."
 msgstr "Слой идентификации веб-интерфейса администратора; необязательно."
 
 #. servers_schema:regex;(.+).chat_log
-#: schemas/servers_schema.yaml:674
+#: schemas/servers_schema.yaml:681
 msgid "In-game chat log written to disk for abuse checks."
 msgstr "Лог чата в игре, записываемый на диск для проверок на нарушения."
 
@@ -3039,10 +3171,9 @@ msgid "Inject real-world weather into the mission."
 msgstr "Внедрять реальную погоду в миссию."
 
 #. webservice_schema:DEFAULT.auth.discord.client_secret
-#: services/webservice/schemas/webservice_schema.yaml:665
-#, fuzzy
+#: services/webservice/schemas/webservice_schema.yaml:739
 msgid "Inline Discord client secret; moved to the secret store at startup."
-msgstr "Встроенный секрет клиента Discord; используется, если ключ не задан."
+msgstr "Встроенный секрет клиента Discord; при запуске переносится в хранилище секретов."
 
 #. srs_schema:schema;instance_srs_schema.autoconnect
 #. srs_schema:schema;node_srs_schema.autoconnect
@@ -3125,13 +3256,21 @@ msgstr ""
 msgid "Keep the mission end embed permanently posted."
 msgstr "Оставлять embed об окончании миссии опубликованным постоянно."
 
+#. servers_schema:regex;(.+).hidden
+#: schemas/servers_schema.yaml:343
+msgid ""
+"Keep this server out of every public listing — the public site (fleet, leaderboard, players, "
+"radar, replays), the REST /servers list and the DCS / SRS update announcements. The console and "
+"the Discord commands still manage it."
+msgstr ""
+
 #. slotblocking_schema:schema;element_schema.balancing
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:168
 msgid "Keeps the number of blue and red players balanced."
 msgstr "Поддерживает баланс числа синих и красных игроков."
 
 #. webservice_schema:DEFAULT.session.secret
-#: services/webservice/schemas/webservice_schema.yaml:115
+#: services/webservice/schemas/webservice_schema.yaml:167
 msgid "Key that signs the session cookie; unset picks a random one."
 msgstr "Ключ, подписывающий сессионный cookie; если не задан, выбирается случайный."
 
@@ -3162,7 +3301,7 @@ msgid "Kill message; may hold {points} and {victim}."
 msgstr "Сообщение об убийстве; может содержать {points} и {victim}."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).max_hung_minutes
-#: schemas/nodes_schema.yaml:474
+#: schemas/nodes_schema.yaml:506
 msgid "Kill the server after this many minutes of unresponsiveness."
 msgstr "Завершать сервер после стольких минут отсутствия отклика."
 
@@ -3177,12 +3316,12 @@ msgid "Label shown for this entry in the /download list."
 msgstr "Метка этого элемента в списке /download."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).lang
-#: services/webservice/schemas/webservice_schema.yaml:518
+#: services/webservice/schemas/webservice_schema.yaml:570
 msgid "Language the site renders in."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).metrics
-#: services/webservice/schemas/webservice_schema.yaml:506
+#: services/webservice/schemas/webservice_schema.yaml:558
 msgid ""
 "Leaderboard metric ids the site offers; the board opens on the character's first choice among "
 "them, else the first one listed."
@@ -3191,17 +3330,17 @@ msgstr ""
 "типа сообщества из них, иначе на первой в списке."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).theme.sheet
-#: services/webservice/schemas/webservice_schema.yaml:370
+#: services/webservice/schemas/webservice_schema.yaml:422
 msgid "Leaf name of an uploaded palette sheet in the site's asset folder; served as written."
 msgstr "Имя файла (листа) загруженного листа палитры в папке ресурсов сайта; отдаётся как есть."
 
 #. servers_schema:regex;(.+).slot_spamming.check_time
-#: schemas/servers_schema.yaml:480
+#: schemas/servers_schema.yaml:487
 msgid "Length of the observation window in seconds."
 msgstr "Длительность окна наблюдения в секундах."
 
 #. servers_schema:regex;(.+).coalitions.allow_players_pool
-#: schemas/servers_schema.yaml:707
+#: schemas/servers_schema.yaml:714
 msgid "Let players switch between unlocked coalitions."
 msgstr "Разрешить игрокам переключаться между открытыми коалициями."
 
@@ -3216,7 +3355,7 @@ msgid "Let the bot create and manage your Windows firewall rules."
 msgstr "Позволить боту создавать и управлять правилами брандмауэра Windows."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).mission_rewrite
-#: schemas/nodes_schema.yaml:439
+#: schemas/nodes_schema.yaml:471
 msgid "Let the bot rewrite missions on the fly without a restart."
 msgstr "Разрешить боту переписывать миссии на лету без перезапуска."
 
@@ -3243,19 +3382,19 @@ msgid "Lifetime of DCS popup messages in seconds."
 msgstr "Время жизни всплывающих сообщений DCS в секундах."
 
 #. servers_schema:regex;(.+).slot_spamming
-#: schemas/servers_schema.yaml:465
+#: schemas/servers_schema.yaml:472
 msgid "Limit how often a player may change slots."
 msgstr "Ограничить, как часто игрок может менять слот."
 
 #. webservice_schema:DEFAULT.dashboard
-#: services/webservice/schemas/webservice_schema.yaml:62
+#: services/webservice/schemas/webservice_schema.yaml:93
 msgid "Live update settings of the read-only dashboard."
 msgstr "Настройки обновления в реальном времени для обзора только для чтения."
 
 #. sneaker_schema:schema;node_sneaker_schema.bind
 #: extensions/sneaker/schemas/sneaker_schema.yaml:29
 msgid "Local address and port Sneaker listens on."
-msgstr "Локальный адрес и порт, которые слушает Sneaker."
+msgstr ""
 
 #. realweather_schema:schema;instance_realweather_schema.ignore_errors
 #. realweather_schema:schema;node_realweather_schema.ignore_errors
@@ -3346,12 +3485,12 @@ msgid "Maps time ranges to 7-character day patterns."
 msgstr "Сопоставляет временные диапазоны 7-символьным шаблонам дней."
 
 #. nodes_schema:regex;(.+).cluster.preferred_master
-#: schemas/nodes_schema.yaml:91
+#: schemas/nodes_schema.yaml:98
 msgid "Mark this node as the preferred cluster master."
 msgstr "Отметить этот узел как предпочтительный мастер кластера."
 
 #. nodes_schema:regex;(.+).auto_affinity.max_core_sharing
-#: schemas/nodes_schema.yaml:174
+#: schemas/nodes_schema.yaml:181
 msgid "Max managed processes allowed to share one logical CPU."
 msgstr "Максимум управляемых процессов, которым разрешено делить один логический CPU."
 
@@ -3387,13 +3526,22 @@ msgstr "Максимальная плотность облаков (0-10)."
 msgid "Maximum concurrent tasks a single player may hold."
 msgstr "Максимум одновременных задач у одного игрока."
 
+#. nodes_schema:regex;(.+).database.pool_max_sync
+#: schemas/nodes_schema.yaml:245
+msgid ""
+"Maximum connections of this node's synchronous pool, which draws from the same connection limit "
+"as the async pool. 2-4 is enough for a normal install: the pool serves short single-statement "
+"reads and never holds a connection across other work. Unset it is derived from pool_max as "
+"min(10, pool_max), so it is never wider than the async pool it shadows."
+msgstr ""
+
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.max_cores
-#: schemas/nodes_schema.yaml:501
+#: schemas/nodes_schema.yaml:533
 msgid "Maximum cores for this instance."
 msgstr "Максимум ядер для этого инстанса."
 
 #. nodes_schema:regex;(.+).auto_affinity.max_cores
-#: schemas/nodes_schema.yaml:154
+#: schemas/nodes_schema.yaml:161
 msgid "Maximum cores reserved for the bot itself."
 msgstr "Максимум ядер, зарезервированных для самого бота."
 
@@ -3408,7 +3556,7 @@ msgid "Maximum credit points a squadron can hold."
 msgstr "Максимум очков, который может иметь эскадрилья."
 
 #. nodes_schema:regex;(.+).database.pool_max
-#: schemas/nodes_schema.yaml:232
+#: schemas/nodes_schema.yaml:239
 msgid "Maximum database connections allowed in the pool."
 msgstr "Максимум подключений к базе данных в пуле."
 
@@ -3433,7 +3581,7 @@ msgid "Maximum idle time for database connections."
 msgstr "Максимальное время простоя подключений к базе данных."
 
 #. nodes_schema:regex;(.+).database.max_idle
-#: schemas/nodes_schema.yaml:244
+#: schemas/nodes_schema.yaml:257
 msgid "Maximum idle time of a pooled database connection."
 msgstr "Максимальное время простоя подключения к базе данных в пуле."
 
@@ -3485,8 +3633,12 @@ msgstr "Максимальное число ядер, зарезервирова
 
 #. main_schema:database.pool_max
 #: schemas/main_schema.yaml:102
-msgid "Maximum number of database connections allowed in the pool."
-msgstr "Максимальное число подключений к базе данных в пуле."
+msgid ""
+"Maximum number of database connections allowed in the pool. When this block's url points at a "
+"different database than the node's (a federated install), this IS the maximum of the federation "
+"(ClusterPool) pool that connects to it; the pool does not exist when both urls name the same "
+"database."
+msgstr ""
 
 #. servers_schema:schema;settings_schema.maxPlayers
 #: schemas/servers_schema.yaml:34
@@ -3519,7 +3671,7 @@ msgid "Maximum number of times this choice can be picked."
 msgstr "Максимальное число раз, которое можно выбрать этот вариант."
 
 #. servers_schema:regex;(.+).chat_log.size
-#: schemas/servers_schema.yaml:688
+#: schemas/servers_schema.yaml:695
 msgid "Maximum size of a chat log file in bytes."
 msgstr "Максимальный размер файла лога чата в байтах."
 
@@ -3585,12 +3737,12 @@ msgid "Message shown to banned players ({}) is replaced by the reason."
 msgstr "Сообщение для забаненных игроков ({} заменяется причиной)."
 
 #. servers_schema:regex;(.+).afk.message
-#: schemas/servers_schema.yaml:395
+#: schemas/servers_schema.yaml:402
 msgid "Message shown to players kicked for being AFK."
 msgstr "Сообщение для игроков, кикнутых за AFK."
 
 #. servers_schema:regex;(.+).slot_spamming.message
-#: schemas/servers_schema.yaml:475
+#: schemas/servers_schema.yaml:482
 msgid "Message shown to players kicked for slot spamming."
 msgstr "Сообщение для игроков, кикнутых за спам слотами."
 
@@ -3677,6 +3829,11 @@ msgstr "Метод подбора пар эскадрилий при созда�
 msgid "Microsoft Azure text-to-speech provider settings."
 msgstr "Настройки провайдера синтеза речи Microsoft Azure."
 
+#. webservice_schema:DEFAULT.db_statement_timeout
+#: services/webservice/schemas/webservice_schema.yaml:73
+msgid "Milliseconds a single page query may run before PostgreSQL cancels it."
+msgstr ""
+
 #. cleanup_schema:schema;element_schema.regex;(.+).delete_after
 #: services/cleanup/schemas/cleanup_schema.yaml:41
 msgid "Minimum age in days before a file is deleted."
@@ -3698,19 +3855,26 @@ msgid "Minimum cloud density (0-10)."
 msgstr "Минимальная плотность облаков (0-10)."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.min_cores
-#: schemas/nodes_schema.yaml:495
+#: schemas/nodes_schema.yaml:527
 msgid "Minimum cores for this instance."
 msgstr "Минимум ядер для этого инстанса."
 
 #. nodes_schema:regex;(.+).auto_affinity.min_cores
-#: schemas/nodes_schema.yaml:148
+#: schemas/nodes_schema.yaml:155
 msgid "Minimum cores reserved for the bot itself."
 msgstr "Минимум ядер, зарезервированных для самого бота."
 
 #. nodes_schema:regex;(.+).database.pool_min
-#: schemas/nodes_schema.yaml:226
+#: schemas/nodes_schema.yaml:233
 msgid "Minimum database connections kept in the pool."
 msgstr "Минимум подключений к базе данных в пуле."
+
+#. firewall_schema:schema;element_schema.ddos_detection.min_excess_conns
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_excess_conns
+#: services/firewall/schemas/firewall_schema.yaml:132
+#: services/firewall/schemas/firewall_schema.yaml:197
+msgid "Minimum excess TCP connections before an attack is considered."
+msgstr "Минимальное число избыточных TCP-соединений, после которого атака рассматривается."
 
 #. greenieboard_schema:schema;default_schema.min_flight_time
 #: plugins/greenieboard/schemas/greenieboard_schema.yaml:46
@@ -3747,6 +3911,13 @@ msgstr "Минимальные минуты между повторными оп
 msgid "Minimum mission runtime in minutes before a voting."
 msgstr "Минимальное время миссии в минутах перед голосованием."
 
+#. firewall_schema:schema;element_schema.ddos_detection.min_non_player_ips
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).min_non_player_ips
+#: services/firewall/schemas/firewall_schema.yaml:138
+#: services/firewall/schemas/firewall_schema.yaml:203
+msgid "Minimum non-player UDP source IPs before an attack is considered."
+msgstr "Минимальное число неигровых IP-источников UDP, после которого атака рассматривается."
+
 #. skyeye_schema:schema;node_skyeye_schema.auto_affinity.min_cores
 #. sneaker_schema:schema;instance_sneaker_schema.auto_affinity.min_cores
 #. sneaker_schema:schema;node_sneaker_schema.auto_affinity.min_cores
@@ -3775,11 +3946,6 @@ msgstr "Минимальное число ядер, зарезервирован
 msgid "Minimum number of database connections kept in the pool."
 msgstr "Минимальное число подключений к базе данных в пуле."
 
-#. anticheat_schema:schema;element_schema.detectors.cooldown_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:91
-msgid "Minimum seconds between two findings of the same detector for one player."
-msgstr ""
-
 #. realweather_schema:schema;instance_realweather_schema.options.weather.dust.visibility-minimum
 #: extensions/realweather/schemas/realweather_schema.yaml:808
 msgid "Minimum visibility in meters with dust."
@@ -3806,7 +3972,7 @@ msgid "Minutes RAM must stay high before warning."
 msgstr "Минуты, в течение которых RAM должен оставаться высоким до предупреждения."
 
 #. servers_schema:regex;(.+).coalitions.lock_time
-#: schemas/servers_schema.yaml:702
+#: schemas/servers_schema.yaml:709
 msgid "Minutes a coalition stays locked after joining."
 msgstr "Минуты, на которые коалиция остаётся закрытой после входа."
 
@@ -3814,6 +3980,22 @@ msgstr "Минуты, на которые коалиция остаётся за
 #: plugins/charity/schemas/charity_schema.yaml:42
 msgid "Minutes between checks for new donations."
 msgstr "Минуты между проверками новых пожертвований."
+
+#. tacview_schema:schema;element_schema.index.checkpoint_minutes
+#: services/tacview/schemas/tacview_schema.yaml:35
+msgid ""
+"Minutes between two replay checkpoints of one recording. The index stores the mission's object "
+"state at each boundary, so a download of a single flight resumes the parse there instead of at "
+"the file's first frame. 0 stores none."
+msgstr ""
+"Минуты между двумя контрольными точками повтора одной записи. Индекс сохраняет состояние объектов"
+" миссии на каждой границе, поэтому загрузка отдельного полёта возобновляет разбор с этого места, "
+"а не с первого кадра файла. 0 — не сохранять."
+
+#. tacview_schema:schema;element_schema.index.minutes
+#: services/tacview/schemas/tacview_schema.yaml:28
+msgid "Minutes between two scans of the export directory."
+msgstr "Минуты между двумя сканированиями каталога экспорта."
 
 #. lardoon_schema:schema;node_lardoon_schema.minutes
 #: extensions/lardoon/schemas/lardoon_schema.yaml:37
@@ -3953,9 +4135,16 @@ msgid "Moose AIRBOSS integration for trapsheets and grades."
 msgstr "Интеграция с Moose AIRBOSS для trapsheets и оценок."
 
 #. webservice_schema:DEFAULT.dashboard.stream_clients
-#: services/webservice/schemas/webservice_schema.yaml:92
+#: services/webservice/schemas/webservice_schema.yaml:123
 msgid "Most concurrent live streams the console serves."
 msgstr "Максимальное число одновременных прямых потоков, обслуживаемых консолью."
+
+#. webservice_schema:DEFAULT.db_pool_max
+#: services/webservice/schemas/webservice_schema.yaml:61
+msgid ""
+"Most connections this pool may hold, on top of the node's own pools; a page never draws from the "
+"bot's pool."
+msgstr ""
 
 #. srs_schema:schema;element_schema.move_to_spec
 #: plugins/srs/schemas/srs_schema.yaml:30
@@ -3967,20 +4156,10 @@ msgstr "Возвращать игроков в наблюдатели, когд�
 msgid "Multiplier applied to credits earned on proper landings."
 msgstr "Множитель для очков, заработанных за правильные посадки."
 
-#. anticheat_schema:schema;element_schema.detectors.g_margin
-#: plugins/anticheat/schemas/anticheat_schema.yaml:73
-msgid "Multiplier applied to the airframe limit before a turn rate counts as a finding."
-msgstr ""
-
 #. realweather_schema:schema;instance_realweather_schema.options.weather.wind.scale-factor
 #: extensions/realweather/schemas/realweather_schema.yaml:622
 msgid "Multiplier applied to the generated wind speed."
 msgstr "Множитель, применяемый к сгенерированной скорости ветра."
-
-#. anticheat_schema:schema;element_schema.detectors.displacement_margin
-#: plugins/anticheat/schemas/anticheat_schema.yaml:85
-msgid "Multiplier on the displacement a sample interval can plausibly cover."
-msgstr ""
 
 #. srs_schema:schema;instance_srs_schema.global_lobby_frequencies
 #. srs_schema:schema;node_srs_schema.global_lobby_frequencies
@@ -4059,7 +4238,7 @@ msgid "Name of the server's first technical user."
 msgstr "Имя первого технического пользователя сервера."
 
 #. webservice_schema:DEFAULT.session.cookie_name
-#: services/webservice/schemas/webservice_schema.yaml:121
+#: services/webservice/schemas/webservice_schema.yaml:173
 msgid "Name of the session cookie."
 msgstr "Имя сессионного cookie."
 
@@ -4090,7 +4269,7 @@ msgid "Name shown for this instance's LotAtc entry in the status embed."
 msgstr "Имя, показываемое для записи LotAtc этого инстанса в embed статуса."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).nav
-#: services/webservice/schemas/webservice_schema.yaml:395
+#: services/webservice/schemas/webservice_schema.yaml:447
 msgid "Nav page ids the site offers, in order."
 msgstr ""
 
@@ -4104,8 +4283,9 @@ msgstr "Новые ключи и значения для добавления в
 msgid "New mission password to set, usually with cron."
 msgstr "Новый пароль миссии, обычно задаваемый через cron."
 
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).recovery_ticks
 #. firewall_schema:schema;element_schema.ddos_detection.recovery_ticks
-#: services/firewall/schemas/firewall_schema.yaml:69
+#: services/firewall/schemas/firewall_schema.yaml:69 services/firewall/schemas/firewall_schema.yaml:191
 msgid "Normal ticks in a row needed to confirm DDoS end."
 msgstr "Обычные тики подряд, нужные для подтверждения окончания DDoS."
 
@@ -4142,7 +4322,7 @@ msgid "Number of CPU threads each Supertonic synthesizer may use."
 msgstr "Число потоков CPU, доступных каждому синтезатору Supertonic."
 
 #. servers_schema:regex;(.+).chat_log.count
-#: schemas/servers_schema.yaml:683
+#: schemas/servers_schema.yaml:690
 msgid "Number of chat log files kept on disk."
 msgstr "Число файлов лога чата, хранимых на диске."
 
@@ -4204,7 +4384,7 @@ msgid "Numeric score used to rank this landing grade."
 msgstr "Числовой балл для ранжирования этой оценки за посадку."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).priority
-#: schemas/nodes_schema.yaml:513
+#: schemas/nodes_schema.yaml:545
 msgid "OS process priority for DCS_Server.exe."
 msgstr "Приоритет процесса ОС для DCS_Server.exe."
 
@@ -4248,6 +4428,13 @@ msgstr "Устарело: порт транспондера берётся из 
 msgid "Obsolete: transponder usage is taken from the SRS extension."
 msgstr "Устарело: использование транспондера берётся из расширения SRS."
 
+#. tickets_schema:schema;tickets_type_schema.banned_only
+#: plugins/tickets/schemas/tickets_schema.yaml:33
+msgid ""
+"Offer this type only to a reporter whose linked player holds an active ban. A reporter with no "
+"linked player, and the console, are always offered it."
+msgstr ""
+
 #. realweather_schema:schema;instance_realweather_schema.options.date.offset
 #: extensions/realweather/schemas/realweather_schema.yaml:535
 msgid "Offset applied to the mission date, e.g. 10d."
@@ -4259,7 +4446,7 @@ msgid "Offset applied to the mission time, e.g. 0h5m."
 msgstr "Смещение, применяемое ко времени миссии, например 0h5m."
 
 #. webservice_schema:DEFAULT.sites
-#: services/webservice/schemas/webservice_schema.yaml:211
+#: services/webservice/schemas/webservice_schema.yaml:263
 msgid "One block per public site, keyed by the site's name."
 msgstr "Один блок на каждый публичный сайт, с ключом по имени сайта."
 
@@ -4288,8 +4475,13 @@ msgstr "Один блок напоминания или список из них
 msgid "One restriction entry."
 msgstr "Одна запись ограничения."
 
+#. tickets_schema:schema;tickets_type_schema
+#: plugins/tickets/schemas/tickets_schema.yaml:4
+msgid "One selectable kind of ticket."
+msgstr "Выбираемый тип тикета."
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.welcome
-#: services/webservice/schemas/webservice_schema.yaml:294
+#: services/webservice/schemas/webservice_schema.yaml:346
 #, python-format
 msgid "One-line welcome text; %(community)s is filled with the community's name."
 msgstr "Однострочный приветственный текст; %(community)s заменяется названием сообщества."
@@ -4325,7 +4517,7 @@ msgid "Only grant credit points once the pilot is back at base."
 msgstr "Начислять очки только когда пилот вернулся на базу."
 
 #. servers_schema:regex;(.+).afk.threshold
-#: schemas/servers_schema.yaml:374
+#: schemas/servers_schema.yaml:381
 msgid "Only kick AFK players above this server fill percentage."
 msgstr "Кикать AFK-игроков только при заполненности сервера выше этого процента."
 
@@ -4439,6 +4631,16 @@ msgstr "Упорядоченные провайдеры, у которых Real 
 msgid "Origin header values the surface accepts; empty accepts any origin."
 msgstr ""
 
+#. webservice_schema:DEFAULT.sites.regex;(.+).embed.origins
+#: services/webservice/schemas/webservice_schema.yaml:601
+msgid "Origins allowed to frame the site, as bare http(s) origins; at least one."
+msgstr ""
+
+#. webservice_schema:DEFAULT.sites.regex;(.+).embed
+#: services/webservice/schemas/webservice_schema.yaml:594
+msgid "Origins allowed to frame this site in an iframe; absent means only the site itself may."
+msgstr ""
+
 #. cloud_schema:DEFAULT.troublemakers.kick_threshold
 #: plugins/cloud/schemas/cloud_schema.yaml:106
 msgid "Other server bans needed to trigger a kick."
@@ -4454,13 +4656,20 @@ msgstr "Баны на других серверах, необходимые дл
 msgid "Outbound network bandwidth limit per client in bytes/s."
 msgstr "Ограничение исходящей пропускной способности на клиента в байтах/с."
 
+#. radar_schema:schema;element_schema.port
+#: services/radar/schemas/radar_schema.yaml:201
+msgid ""
+"Overrides the instance's plugins.Tacview tacviewRealTimeTelemetryPort. null uses the instance's "
+"own port."
+msgstr ""
+
 #. webservice_schema:DEFAULT.auth.local.users.[0].password_hash
-#: services/webservice/schemas/webservice_schema.yaml:604
+#: services/webservice/schemas/webservice_schema.yaml:678
 msgid "PBKDF2 hash of the account's password."
 msgstr "Хеш PBKDF2 пароля учётной записи."
 
 #. webservice_schema:DEFAULT.auth.breakglass.password_hash
-#: services/webservice/schemas/webservice_schema.yaml:724
+#: services/webservice/schemas/webservice_schema.yaml:798
 msgid "PBKDF2 hash of the emergency password."
 msgstr "Хеш PBKDF2 аварийного пароля."
 
@@ -4470,12 +4679,12 @@ msgid "Package name, matching the OvGME folder or zip name."
 msgstr "Имя пакета, совпадающее с именем папки или zip в OvGME."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).layout
-#: services/webservice/schemas/webservice_schema.yaml:487
+#: services/webservice/schemas/webservice_schema.yaml:539
 msgid "Page id -> layout, for the pages that render two ways. An absent leaf keeps the default."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).theme
-#: services/webservice/schemas/webservice_schema.yaml:349
+#: services/webservice/schemas/webservice_schema.yaml:401
 msgid "Palette overrides of the site."
 msgstr "Переопределения палитры сайта."
 
@@ -4566,7 +4775,7 @@ msgid "Path of a file or directory copied into the mission."
 msgstr "Путь к файлу или каталогу, копируемому в миссию."
 
 #. nodes_schema:regex;(.+).DCS.installation
-#: schemas/nodes_schema.yaml:261
+#: schemas/nodes_schema.yaml:293
 msgid "Path to the DCS World installation on this node."
 msgstr "Путь к установке DCS World на этом узле."
 
@@ -4601,12 +4810,12 @@ msgid "Path to the elements to iterate over (the reference)."
 msgstr "Путь к элементам для перебора (ссылка)."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).home
-#: schemas/nodes_schema.yaml:427
+#: schemas/nodes_schema.yaml:459
 msgid "Path to the instance's Saved Games directory."
 msgstr "Путь к каталогу Saved Games инстанса."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.logo
-#: services/webservice/schemas/webservice_schema.yaml:309
+#: services/webservice/schemas/webservice_schema.yaml:361
 msgid "Path to the site's logo image."
 msgstr ""
 
@@ -4668,7 +4877,7 @@ msgid "Penalty points that trigger this punishment."
 msgstr "Штрафные очки, запускающие это наказание."
 
 #. webservice_schema:DEFAULT.access
-#: services/webservice/schemas/webservice_schema.yaml:161
+#: services/webservice/schemas/webservice_schema.yaml:213
 msgid "Per-capability role overrides of the console."
 msgstr ""
 
@@ -4677,20 +4886,24 @@ msgstr ""
 msgid "Per-coalition ATC frequencies used when enforce_atc is on."
 msgstr "Частоты ATC для каждой коалиции при включённом enforce_atc."
 
-#. anticheat_schema:schema;element_schema.detectors
-#: plugins/anticheat/schemas/anticheat_schema.yaml:43
-msgid "Per-detector overrides. Omit a key to keep the built-in default."
-msgstr ""
-
 #. tournament_schema:schema;element_schema.events
 #: plugins/tournament/schemas/tournament_schema.yaml:89
 msgid "Per-event chat messages and sounds sent during a match."
 msgstr "Чат-сообщения и звуки для каждого события, отправляемые во время матча."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity
-#: schemas/nodes_schema.yaml:485
+#: schemas/nodes_schema.yaml:517
 msgid "Per-instance CPU affinity overrides."
 msgstr "Переопределения привязки к ЦП для каждого инстанса."
+
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides
+#: services/firewall/schemas/firewall_schema.yaml:154
+msgid ""
+"Per-port overrides of the port thresholds, keyed by port number. Each key overrides the global "
+"setting and the per-kind default."
+msgstr ""
+"Переопределения порогов порта по каждому порту, с ключом по номеру порта. Каждый ключ "
+"переопределяет глобальную настройку и значение по умолчанию для типа."
 
 #. houndtts_schema:schema;houndtts_schema.provider
 #: extensions/houndtts/schemas/houndtts_schema.yaml:43
@@ -4740,7 +4953,7 @@ msgid "Pick a random message from the list on every repeat."
 msgstr "Выбирать случайное сообщение из списка при каждом повторе."
 
 #. servers_schema:regex;(.+).ping_admin_on_crash
-#: schemas/servers_schema.yaml:490
+#: schemas/servers_schema.yaml:497
 msgid "Ping the DCS Admin role when the server crashes."
 msgstr "Упоминать роль DCS Admin при сбое сервера."
 
@@ -4752,7 +4965,7 @@ msgstr "Закреплённые ядра CPU для SkyEye (устарело)."
 #. sneaker_schema:schema;instance_sneaker_schema.affinity
 #: extensions/sneaker/schemas/sneaker_schema.yaml:98
 msgid "Pinned CPU cores for Sneaker (deprecated)."
-msgstr "Закреплённые ядра CPU для Sneaker (устарело)."
+msgstr "Закреплённые ядра ЦП для Sneaker (устарело)."
 
 #. houndtts_schema:schema;houndtts_schema.provider.Piper
 #: extensions/houndtts/schemas/houndtts_schema.yaml:54
@@ -4780,7 +4993,7 @@ msgid "Playback volume between 0.0 and 1.0."
 msgstr "Громкость воспроизведения от 0.0 до 1.0."
 
 #. servers_schema:regex;(.+).afk.exemptions.ucid.[0]
-#: schemas/servers_schema.yaml:418
+#: schemas/servers_schema.yaml:425
 msgid "Player UCID exempt from AFK kicks."
 msgstr "UCID игрока, освобождённый от киков за AFK."
 
@@ -4892,7 +5105,7 @@ msgid "Port for the Tacview remote control."
 msgstr "Порт для удалённого управления Tacview."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).webgui_port
-#: schemas/nodes_schema.yaml:413
+#: schemas/nodes_schema.yaml:445
 msgid "Port of the DCS WebGUI for this instance."
 msgstr "Порт DCS WebGUI для этого инстанса."
 
@@ -4927,7 +5140,7 @@ msgid "Port the bot listens on for node-to-node connections."
 msgstr "Порт, на котором бот принимает соединения между узлами."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).bot_port
-#: schemas/nodes_schema.yaml:406
+#: schemas/nodes_schema.yaml:438
 msgid "Port the bot uses to communicate with this instance."
 msgstr "Порт, через который бот связывается с этим инстансом."
 
@@ -4940,6 +5153,11 @@ msgstr "Публиковать автоматический снимок чер�
 #: plugins/userstats/schemas/userstats_schema.yaml:33
 msgid "Post the mission highscore when the mission ends."
 msgstr "Публиковать таблицу рекордов миссии по её завершении."
+
+#. tickets_schema:schema;tickets_discord_schema.enabled
+#: plugins/tickets/schemas/tickets_schema.yaml:71
+msgid "Post tickets into Discord channels as well as the website. Off keeps the desk website-only."
+msgstr "Публиковать тикеты в каналах Discord помимо сайта. Выключено оставляет службу только на сайте."
 
 #. flightplan_schema:schema;element_schema.publish_on_file
 #: plugins/flightplan/schemas/flightplan_schema.yaml:65
@@ -4977,7 +5195,7 @@ msgid "PostgreSQL bin directory holding pg_dump."
 msgstr "Каталог bin PostgreSQL с pg_dump."
 
 #. nodes_schema:regex;(.+).database.url
-#: schemas/nodes_schema.yaml:220
+#: schemas/nodes_schema.yaml:227
 msgid "PostgreSQL connection URL used by this node."
 msgstr "URL подключения PostgreSQL, используемый этим узлом."
 
@@ -5046,12 +5264,12 @@ msgid "Presets players can choose from in a voting."
 msgstr "Пресеты, которые игроки могут выбрать при голосовании."
 
 #. nodes_schema:regex;(.+).cluster.no_master
-#: schemas/nodes_schema.yaml:96
+#: schemas/nodes_schema.yaml:103
 msgid "Prevent this node from ever becoming the master."
 msgstr "Запретить этому узлу когда-либо становиться мастером."
 
 #. nodes_schema:regex;(.+).auto_affinity.idle_load_threshold
-#: schemas/nodes_schema.yaml:195
+#: schemas/nodes_schema.yaml:202
 msgid "Processes below this load per core may be treated as idle."
 msgstr "Процессы с нагрузкой ниже этого значения на ядро могут считаться простаивающими."
 
@@ -5079,10 +5297,10 @@ msgstr "Публичный URL фронтенда Olympus, если он ест�
 #. sneaker_schema:schema;node_sneaker_schema.url
 #: extensions/sneaker/schemas/sneaker_schema.yaml:34 extensions/sneaker/schemas/sneaker_schema.yaml:92
 msgid "Public URL shown to players instead of the server IP."
-msgstr "Публичный URL, показываемый игрокам вместо IP сервера."
+msgstr "Публичный URL, показываемый игрокам вместо IP-адреса сервера."
 
 #. webservice_schema:DEFAULT.auth.public_base_url
-#: services/webservice/schemas/webservice_schema.yaml:549
+#: services/webservice/schemas/webservice_schema.yaml:623
 msgid "Public origin the console is reachable at."
 msgstr "Публичный origin, по которому доступна консоль."
 
@@ -5091,8 +5309,13 @@ msgstr "Публичный origin, по которому доступна кон
 msgid "Publish the server in the public multiplayer server list."
 msgstr "Публиковать сервер в общедоступном списке многопользовательских серверов."
 
+#. radar_schema:schema;element_schema.weapons.enabled
+#: services/radar/schemas/radar_schema.yaml:69
+msgid "Publish weapons at all."
+msgstr ""
+
 #. webservice_schema:DEFAULT.dashboard.live
-#: services/webservice/schemas/webservice_schema.yaml:74
+#: services/webservice/schemas/webservice_schema.yaml:105
 msgid "Push live updates to the dashboard over SSE."
 msgstr "Отправлять обновления в реальном времени на обзор по SSE."
 
@@ -5130,6 +5353,13 @@ msgstr "Реагировать на подтверждённую атаку пр
 #: plugins/discord/schemas/discord_schema.yaml:93
 msgid "Reaction-role message that hands out roles."
 msgstr "Сообщение с ролями по реакции, раздающее роли."
+
+#. radar_schema:schema;element_schema.enabled
+#: services/radar/schemas/radar_schema.yaml:19
+msgid ""
+"Read this instance's Tacview real-time telemetry. Off by default, because every enabled instance "
+"costs one socket and one reader task."
+msgstr ""
 
 #. realweather_schema:schema;instance_realweather_schema.realweather
 #. realweather_schema:schema;node_realweather_schema.realweather
@@ -5220,8 +5450,15 @@ msgid "Remaining battery percentage that triggers each action."
 msgstr "Оставшийся процент заряда, запускающий каждое действие."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).theme.light
-#: services/webservice/schemas/webservice_schema.yaml:385
+#: services/webservice/schemas/webservice_schema.yaml:437
 msgid "Render the site in the light palette."
+msgstr ""
+
+#. tacview_schema:schema;element_schema.index
+#: services/tacview/schemas/tacview_schema.yaml:19
+msgid ""
+"Replay index. Scans the Tacview export directory of this instance into the database, so a web "
+"page can list the recordings. Without this key the scan does not run."
 msgstr ""
 
 #. servers_schema:regex;(.+).display_ai_chat
@@ -5242,7 +5479,7 @@ msgid "Replicate the SkyEye console log into the bot log."
 msgstr "Реплицировать журнал консоли SkyEye в журнал бота."
 
 #. nodes_schema:regex;(.+).nodestats
-#: schemas/nodes_schema.yaml:68
+#: schemas/nodes_schema.yaml:75
 msgid "Report node statistics such as pool and event queue sizes."
 msgstr "Сообщать статистику узла, например размеры пула и очереди событий."
 
@@ -5258,7 +5495,7 @@ msgid "Reporting-framework report rendered instead of a message."
 msgstr "Отчёт reporting-framework, отображаемый вместо сообщения."
 
 #. nodes_schema:regex;(.+).auto_affinity.quality
-#: schemas/nodes_schema.yaml:161
+#: schemas/nodes_schema.yaml:168
 msgid "Requested core quality (0 = efficiency, 1 = performance)."
 msgstr "Запрошенное качество ядра (0 = эффективность, 1 = производительность)."
 
@@ -5268,7 +5505,7 @@ msgid "Require a landing event to auto-complete a task."
 msgstr "Требовать событие посадки для автоматического завершения задачи."
 
 #. servers_schema:regex;(.+).accept_rules_on_join
-#: schemas/servers_schema.yaml:569
+#: schemas/servers_schema.yaml:576
 msgid "Require acknowledgement of the rules on join."
 msgstr "Требовать подтверждения правил при подключении."
 
@@ -5278,7 +5515,7 @@ msgid "Require both credits and playtime instead of either."
 msgstr "Требовать и очки, и время игры вместо любого из них."
 
 #. servers_schema:regex;(.+).force_voice
-#: schemas/servers_schema.yaml:556
+#: schemas/servers_schema.yaml:563
 msgid "Require players to join a Discord voice channel."
 msgstr "Требовать от игроков подключения к голосовому каналу Discord."
 
@@ -5317,20 +5554,26 @@ msgstr "Ограничить правило конкретным именем г
 msgid "Restrict the rule to a specific unit name."
 msgstr "Ограничить правило конкретным именем юнита."
 
+#. firewall_schema:schema;element_schema.ddos_detection.node_block
+#: services/firewall/schemas/firewall_schema.yaml:117
+msgid ""
+"Retired and ignored. The node-wide bandwidth signal only notifies; it never blocks a server. A "
+"file that still carries the key keeps loading, the log names it once, and the next save leaves it"
+" out."
+msgstr ""
+"Устарело и игнорируется. Общеузловой сигнал пропускной способности только уведомляет; он никогда "
+"не блокирует сервер. Файл, который всё ещё содержит этот ключ, продолжает загружаться, журнал "
+"упоминает его один раз, а при следующем сохранении он исчезает."
+
 #. nodes_schema:regex;(.+).database.max_reties
-#: schemas/nodes_schema.yaml:238
+#: schemas/nodes_schema.yaml:251
 msgid "Retries to connect to the database on startup."
 msgstr "Попытки подключения к базе данных при запуске."
 
 #. servers_schema:regex;(.+).mission_rewrite
-#: schemas/servers_schema.yaml:348
+#: schemas/servers_schema.yaml:355
 msgid "Rewrite the mission file before loading it."
 msgstr "Перезаписывать файл миссии перед загрузкой."
-
-#. anticheat_schema:schema;element_schema.detectors.fuel_gauge_floor
-#: plugins/anticheat/schemas/anticheat_schema.yaml:49
-msgid "Rise above the fuel gauge's own resolution, as a fraction of capacity, that counts as a finding."
-msgstr ""
 
 #. bot_schema:autorole.linked
 #: services/bot/schemas/bot_schema.yaml:65
@@ -5353,7 +5596,7 @@ msgid "Role given while a member is online on a server."
 msgstr "Роль, выдаваемая пока участник онлайн на сервере."
 
 #. servers_schema:regex;(.+).autorole
-#: schemas/servers_schema.yaml:541
+#: schemas/servers_schema.yaml:548
 msgid "Role granted to players online on this server."
 msgstr "Роль, выдаваемая игрокам онлайн на этом сервере."
 
@@ -5368,13 +5611,13 @@ msgid "Role mentioned in the welcome message."
 msgstr "Роль, упоминаемая в приветственном сообщении."
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].roles
-#: services/webservice/schemas/webservice_schema.yaml:611
+#: services/webservice/schemas/webservice_schema.yaml:685
 msgid "Role names granted to this account, validated at startup."
 msgstr "Имена ролей, выданных этой учётной записи, проверяются при запуске."
 
 #. lotatc_schema:schema;node_lotatc_schema.announce.mention.[0]
 #. nodes_schema:regex;(.+).DCS.announce.mention.[0]
-#: extensions/lotatc/schemas/lotatc_schema.yaml:74 schemas/nodes_schema.yaml:314
+#: extensions/lotatc/schemas/lotatc_schema.yaml:74 schemas/nodes_schema.yaml:346
 msgid "Role or user name to mention."
 msgstr "Роль или имя пользователя для упоминания."
 
@@ -5434,7 +5677,7 @@ msgid "Roles allowed to vote (all players by default)."
 msgstr "Роли, которым разрешено голосовать (по умолчанию все игроки)."
 
 #. webservice_schema:DEFAULT.access.regex;(.+).add
-#: services/webservice/schemas/webservice_schema.yaml:176
+#: services/webservice/schemas/webservice_schema.yaml:228
 msgid "Roles granted this capability in addition to the declared ones."
 msgstr ""
 
@@ -5444,7 +5687,7 @@ msgid "Roles or users mentioned in the announcement."
 msgstr "Роли или пользователи, упоминаемые в объявлении."
 
 #. nodes_schema:regex;(.+).DCS.announce.mention
-#: schemas/nodes_schema.yaml:307
+#: schemas/nodes_schema.yaml:339
 msgid "Roles or users to mention in the announcement."
 msgstr "Роли или пользователи для упоминания в объявлении."
 
@@ -5452,6 +5695,11 @@ msgstr "Роли или пользователи для упоминания в 
 #: services/bot/schemas/bot_schema.yaml:188
 msgid "Roles pinged on server crashes and low performance."
 msgstr "Роли, упоминаемые при падениях сервера и низкой производительности."
+
+#. radar_schema:schema;element_schema.theatre_assets
+#: services/radar/schemas/radar_schema.yaml:207
+msgid "Root directory of the built map tiles."
+msgstr "Корневой каталог построенных тайлов карты."
 
 #. cloud_schema:DEFAULT.use_proxy
 #: plugins/cloud/schemas/cloud_schema.yaml:57
@@ -5464,7 +5712,7 @@ msgid "Rule that decides whether a voting passes."
 msgstr "Правило, определяющее, проходит ли голосование."
 
 #. servers_schema:regex;(.+).rules
-#: schemas/servers_schema.yaml:562
+#: schemas/servers_schema.yaml:569
 msgid "Rules text displayed to new players (needs MissionStats)."
 msgstr "Текст правил для новых игроков (требуется MissionStats)."
 
@@ -5523,18 +5771,13 @@ msgstr "Частоты SRS, на которых вещает SkyEye."
 msgid "SRS server address, set automatically (deprecated)."
 msgstr "Адрес сервера SRS, задаётся автоматически (устарело)."
 
-#. anticheat_schema:schema;element_schema.samples_per_second
-#: plugins/anticheat/schemas/anticheat_schema.yaml:31
-msgid "Sampling rate for player aircraft. Five is the calibrated default; two is the low-cost fallback."
-msgstr ""
-
 #. tournament_schema:schema;element_schema.balance_multiplier
 #: plugins/tournament/schemas/tournament_schema.yaml:78
 msgid "Scale credit rewards by the TrueSkill rating difference."
 msgstr "Масштабировать награды кредитов по разнице рейтинга TrueSkill."
 
 #. servers_schema:regex;(.+).autoscan
-#: schemas/servers_schema.yaml:495
+#: schemas/servers_schema.yaml:502
 msgid "Scan for new missions and auto-add them to the list."
 msgstr "Искать новые миссии и автоматически добавлять их в список."
 
@@ -5544,27 +5787,27 @@ msgid "Scheduled actions and the cron times they run at."
 msgstr "Запланированные действия и время cron их запуска."
 
 #. servers_schema:regex;(.+).smooth_pause
-#: schemas/servers_schema.yaml:546
+#: schemas/servers_schema.yaml:553
 msgid "Seconds a PAUSE-on-start server runs before pausing again."
 msgstr "Секунды работы сервера с ПАУЗОЙ при старте до повторной паузы."
 
-#. anticheat_schema:schema;element_schema.weapons.window_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:103
-msgid "Seconds a launch stays correlated with the impact that follows it."
-msgstr ""
-
 #. webservice_schema:DEFAULT.auth.discord.member_ttl
-#: services/webservice/schemas/webservice_schema.yaml:686
+#: services/webservice/schemas/webservice_schema.yaml:760
 msgid "Seconds a member resolution is cached without the intent."
 msgstr "Секунды кэширования разрешения участника без intent."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_stable_timeout
 #. servers_schema:regex;(.+).autoscan_stable_timeout
-#: schemas/nodes_schema.yaml:462 schemas/servers_schema.yaml:513
+#: schemas/nodes_schema.yaml:494 schemas/servers_schema.yaml:520
 msgid "Seconds a new mission file may keep growing before autoscan gives up on it."
 msgstr ""
 "Сколько секунд новый файл миссии может продолжать расти, прежде чем автосканирование перестанет "
 "его ждать."
+
+#. webservice_schema:DEFAULT.db_pool_timeout
+#: services/webservice/schemas/webservice_schema.yaml:67
+msgid "Seconds a page request waits for a free connection before it gives up."
+msgstr ""
 
 #. motd_schema:schema;message_list.[0].display_time
 #. motd_schema:schema;on_birth.display_time
@@ -5575,13 +5818,6 @@ msgstr ""
 msgid "Seconds a popup message stays visible."
 msgstr "Секунды, в течение которых всплывающее сообщение остаётся видимым."
 
-#. anticheat_schema:schema;element_schema.detectors.fuel_give_up_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:55
-msgid ""
-"Seconds a rise has to persist before it is evidence; a shorter one is treated as a gauge or "
-"script glitch."
-msgstr ""
-
 #. music_schema:schema;element_schema.radios.regex;(.+).startup_wait
 #: services/music/schemas/music_schema.yaml:111
 msgid "Seconds a track waits for SRS to be up before the attempt is given up."
@@ -5591,6 +5827,11 @@ msgstr ""
 #: plugins/punishment/schemas/punishment_schema.yaml:118
 msgid "Seconds a victim can forgive the last action in-game."
 msgstr "Секунды, в течение которых жертва может простить последнее действие в игре."
+
+#. radar_schema:schema;element_schema.weapons.ttl_seconds
+#: services/radar/schemas/radar_schema.yaml:75
+msgid "Seconds a weapon is kept after its last update."
+msgstr ""
 
 #. punishment_schema:schema;element_schema.reslot_window
 #: plugins/punishment/schemas/punishment_schema.yaml:25
@@ -5603,7 +5844,7 @@ msgid "Seconds after death before a player is kicked."
 msgstr "Секунды после смерти до кика игрока."
 
 #. servers_schema:regex;(.+).afk.afk_time
-#: schemas/servers_schema.yaml:363
+#: schemas/servers_schema.yaml:370
 msgid "Seconds before a player counts as AFK (-1 disables)."
 msgstr "Секунды до того, как игрок считается AFK (-1 отключает)."
 
@@ -5613,7 +5854,7 @@ msgid "Seconds before a restart at which players are warned."
 msgstr "Секунды до перезапуска, за которые предупреждаются игроки."
 
 #. nodes_schema:regex;(.+).cluster.unregister_grace
-#: schemas/nodes_schema.yaml:114
+#: schemas/nodes_schema.yaml:121
 msgid "Seconds before an unreachable node is removed from the cluster."
 msgstr "Секунды до удаления недоступного узла из кластера."
 
@@ -5643,18 +5884,18 @@ msgid "Seconds between delivery proximity checks."
 msgstr "Секунды между проверками близости доставки."
 
 #. nodes_schema:regex;(.+).cluster.heartbeat
-#: schemas/nodes_schema.yaml:102
+#: schemas/nodes_schema.yaml:109
 msgid "Seconds between master and agent heartbeats."
 msgstr "Секунды между heartbeat мастера и агента."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_poll_interval
 #. servers_schema:regex;(.+).autoscan_poll_interval
-#: schemas/nodes_schema.yaml:456 schemas/servers_schema.yaml:507
+#: schemas/nodes_schema.yaml:488 schemas/servers_schema.yaml:514
 msgid "Seconds between polls of the missions folder (polling observer only)."
 msgstr "Интервал в секундах между опросами папки миссий (только для observer с опросом)."
 
 #. webservice_schema:DEFAULT.dashboard.refresh_seconds
-#: services/webservice/schemas/webservice_schema.yaml:83
+#: services/webservice/schemas/webservice_schema.yaml:114
 msgid "Seconds between re-rendering and pushing changes."
 msgstr "Секунды между повторным рендерингом и отправкой изменений."
 
@@ -5668,10 +5909,22 @@ msgstr "Секунды между повторами этого сообщени
 msgid "Seconds between starting each DCS instance."
 msgstr "Секунды между запуском каждого инстанса DCS."
 
+#. dashboard_schema:DEFAULT.refresh
+#: services/dashboard/schemas/dashboard_schema.yaml:18
+msgid ""
+"Seconds between two frames of the console dashboard. 0.5 is the fastest, 10 the slowest; anything"
+" outside that range is clamped to it."
+msgstr ""
+
 #. bot_schema:audit_log.poll_interval
 #: services/bot/schemas/bot_schema.yaml:36
 msgid "Seconds between two reads of the Discord audit log."
 msgstr "Секунды между двумя чтениями журнала аудита Discord."
+
+#. radar_schema:schema;element_schema.trail_seconds
+#: services/radar/schemas/radar_schema.yaml:50
+msgid "Seconds between two trail dots of one track."
+msgstr "Секунды между двумя точками следа одной траектории."
 
 #. pretense_schema:schema;element_schema.update_interval
 #: plugins/pretense/schemas/pretense_schema.yaml:20
@@ -5682,11 +5935,6 @@ msgstr "Секунды между обновлениями эмбеда стат
 #: plugins/voting/schemas/voting_schema.yaml:84
 msgid "Seconds left before the voting closes."
 msgstr "Секунды до закрытия голосования."
-
-#. anticheat_schema:schema;element_schema.detectors.flatline_window_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:61
-msgid "Seconds of constant fuel while flying that counts as a statistical finding."
-msgstr ""
 
 #. tournament_schema:schema;element_schema.delayed_start
 #: plugins/tournament/schemas/tournament_schema.yaml:56
@@ -5719,7 +5967,7 @@ msgid "Seconds the voting stays open for players."
 msgstr "Секунды, в течение которых голосование открыто для игроков."
 
 #. servers_schema:regex;(.+).lock_on_load
-#: schemas/servers_schema.yaml:551
+#: schemas/servers_schema.yaml:558
 msgid "Seconds to lock a server after a mission restart."
 msgstr "Секунды блокировки сервера после перезапуска миссии."
 
@@ -5738,13 +5986,20 @@ msgstr "Секунды ожидания перед показом сообщен
 msgid "Seconds to wait before running the command."
 msgstr "Секунды ожидания перед выполнением команды."
 
+#. nodes_schema:regex;(.+).pool_timeout
+#: schemas/nodes_schema.yaml:70
+msgid ""
+"Seconds to wait for a pooled database connection; above connect_timeout, below the ServiceBus "
+"watchdog."
+msgstr ""
+
 #. punishment_schema:schema;element_schema.repair_timeout
 #: plugins/punishment/schemas/punishment_schema.yaml:43
 msgid "Seconds to wait for repair after ejecting without being hit."
 msgstr "Секунды ожидания ремонта после катапультирования без попадания."
 
 #. nodes_schema:regex;(.+).cluster.heartbeat_timeout
-#: schemas/nodes_schema.yaml:108
+#: schemas/nodes_schema.yaml:115
 msgid "Seconds without a heartbeat before a node is considered dead."
 msgstr "Секунды без heartbeat до того, как узел считается мёртвым."
 
@@ -5754,7 +6009,7 @@ msgid "Seconds without an opposing player that wins the match."
 msgstr "Секунды без игрока-противника, которые выигрывают матч."
 
 #. webservice_schema:DEFAULT.auth.discord.client_secret_key
-#: services/webservice/schemas/webservice_schema.yaml:675
+#: services/webservice/schemas/webservice_schema.yaml:749
 msgid "Secret store key holding the client secret; wins inline."
 msgstr "Ключ хранилища секретов с секретом клиента; приоритетнее встроенного."
 
@@ -5772,14 +6027,16 @@ msgid "Send anonymous usage statistics to the cloud service."
 msgstr "Отправлять анонимную статистику использования в облачный сервис."
 
 #. webservice_schema:DEFAULT.auth.discord.auto_start
-#: services/webservice/schemas/webservice_schema.yaml:697
+#: services/webservice/schemas/webservice_schema.yaml:771
 msgid "Send anonymous visitors straight into Discord sign-in."
 msgstr ""
 
 #. webservice_schema:DEFAULT.debug
 #: services/webservice/schemas/webservice_schema.yaml:17
-msgid "Serve the API docs endpoints and uvicorn's access log."
-msgstr "Отдавать эндпоинты документации API и журнал доступа uvicorn."
+msgid ""
+"Serve the API docs endpoints and log one line per request, naming the client the server reports —"
+" marked '[proxied]' when that came from a trusted proxy."
+msgstr ""
 
 #. mcpservice_schema:DEFAULT.enabled
 #: services/mcpservice/schemas/mcpservice_schema.yaml:94
@@ -5817,27 +6074,27 @@ msgid "Server(s) this command is restricted to."
 msgstr "Сервер(ы), на которые распространяется эта команда."
 
 #. servers_schema:regex;(.+).channels.audit
-#: schemas/servers_schema.yaml:645
+#: schemas/servers_schema.yaml:652
 msgid "Server-specific channel for audit events."
 msgstr "Канал сервера для событий аудита."
 
 #. webservice_schema:DEFAULT.session
-#: services/webservice/schemas/webservice_schema.yaml:100
+#: services/webservice/schemas/webservice_schema.yaml:152
 msgid "Session cookie settings of the admin web UI."
 msgstr "Настройки сессионного cookie веб-интерфейса администратора."
 
 #. webservice_schema:DEFAULT.session.max_age
-#: services/webservice/schemas/webservice_schema.yaml:130
+#: services/webservice/schemas/webservice_schema.yaml:182
 msgid "Session lifetime in seconds."
 msgstr "Время жизни сессии в секундах."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).avatar
-#: services/webservice/schemas/webservice_schema.yaml:259
+#: services/webservice/schemas/webservice_schema.yaml:311
 msgid "Set by the site's avatar upload; not meant to be edited by hand."
 msgstr "Устанавливается загрузкой аватара сайта; не предназначено для ручного изменения."
 
 #. nodes_schema:regex;(.+).cluster.cloud_drive
-#: schemas/nodes_schema.yaml:119
+#: schemas/nodes_schema.yaml:126
 msgid "Set if DCS is installed on a cloud drive or NAS."
 msgstr "Задайте, если DCS установлен на облачном диске или NAS."
 
@@ -5847,14 +6104,26 @@ msgid "Set on slower hosts to reduce CPU-heavy background work."
 msgstr "Включите на медленных хостах, чтобы снизить нагрузку на ЦП в фоне."
 
 #. webservice_schema:DEFAULT.session.https_only
-#: services/webservice/schemas/webservice_schema.yaml:140
+#: services/webservice/schemas/webservice_schema.yaml:192
 msgid "Set the Secure flag on the session cookie."
 msgstr "Установить флаг Secure у сессионного cookie."
+
+#. radar_schema:schema;element_schema.host
+#: services/radar/schemas/radar_schema.yaml:194
+msgid ""
+"Set this to route telemetry to another host; the per-node reader then stands down for this "
+"instance. null leaves the reader on this node."
+msgstr ""
 
 #. bot_schema:reports
 #: services/bot/schemas/bot_schema.yaml:116
 msgid "Settings for the reports the bot generates."
 msgstr "Настройки отчётов, создаваемых ботом."
+
+#. webservice_schema:DEFAULT.players
+#: services/webservice/schemas/webservice_schema.yaml:132
+msgid "Settings of the console's Players page."
+msgstr "Настройки страницы игроков в консоли."
 
 #. backup_schema:backups.bot.schedule.days
 #. backup_schema:backups.database.schedule.days
@@ -5900,7 +6169,7 @@ msgid "Short label shown in the board legend."
 msgstr "Короткая метка, показываемая в легенде таблицы."
 
 #. servers_schema:regex;(.+).show_atis
-#: schemas/servers_schema.yaml:343
+#: schemas/servers_schema.yaml:350
 msgid "Show ATIS information in the join popup."
 msgstr "Показывать информацию ATIS во всплывающем окне входа."
 
@@ -5922,7 +6191,7 @@ msgid "Show campaign totals in the bot status."
 msgstr "Показывать итоги кампаний в статусе бота."
 
 #. dashboard_schema:DEFAULT.servers.hide_remote_servers
-#: services/dashboard/schemas/dashboard_schema.yaml:26
+#: services/dashboard/schemas/dashboard_schema.yaml:33
 msgid "Show only local servers on the master node."
 msgstr "Показывать только локальные серверы на главном узле."
 
@@ -5958,7 +6227,7 @@ msgstr "Показывать пароли Olympus в embed статуса сер
 #. sneaker_schema:schema;node_sneaker_schema.debug
 #: extensions/sneaker/schemas/sneaker_schema.yaml:39 extensions/sneaker/schemas/sneaker_schema.yaml:87
 msgid "Show the Sneaker console output in the bot log."
-msgstr "Показывать вывод консоли Sneaker в логе бота."
+msgstr "Показывать вывод консоли Sneaker в журнале бота."
 
 #. tacview_schema:schema;instance_tacview_schema.show_passwords
 #. tacview_schema:schema;node_tacview_schema.show_passwords
@@ -6006,7 +6275,7 @@ msgid "Shut the server down instead of a soft restart."
 msgstr "Выключать сервер вместо мягкого перезапуска."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.mark_side
-#: services/webservice/schemas/webservice_schema.yaml:303
+#: services/webservice/schemas/webservice_schema.yaml:355
 msgid "Side of the hero's headline the mark is drawn on."
 msgstr ""
 
@@ -6021,7 +6290,7 @@ msgid "Side this restriction applies to, 0 both, 1 red, 2 blue."
 msgstr "Сторона, к которой применяется ограничение: 0 обе, 1 красная, 2 синяя."
 
 #. webservice_schema:DEFAULT.auth.login_page
-#: services/webservice/schemas/webservice_schema.yaml:562
+#: services/webservice/schemas/webservice_schema.yaml:636
 msgid "Sign-in page style; fancy (animated scene) or simple (plain)."
 msgstr ""
 
@@ -6040,8 +6309,15 @@ msgstr "Единственная карта, к которой применяе�
 msgid "Single-character prefix used for legacy chat commands."
 msgstr "Односимвольный префикс для старых чат-команд."
 
+#. nodes_schema:regex;(.+).database.executor_threads
+#: schemas/nodes_schema.yaml:276
+msgid ""
+"Size of asyncio's default executor, shared by every asyncio.to_thread blocking call in the "
+"process, not only database work; unset keeps the interpreter's min(32, cpu_count + 4)."
+msgstr ""
+
 #. servers_schema:regex;(.+).no_coalition_chat
-#: schemas/servers_schema.yaml:722
+#: schemas/servers_schema.yaml:729
 msgid "Skip replicating red and blue chats to Discord."
 msgstr "Не дублировать красный и синий чат в Discord."
 
@@ -6102,7 +6378,7 @@ msgid "Squadron grouping settings used for group statistics."
 msgstr "Настройки группировки эскадрилий для групповой статистики."
 
 #. nodes_schema:regex;(.+).DCS.minimized
-#: schemas/nodes_schema.yaml:341
+#: schemas/nodes_schema.yaml:373
 msgid "Start DCS servers minimized."
 msgstr "Запускать серверы DCS свёрнутыми."
 
@@ -6286,7 +6562,7 @@ msgid "Text templates for credit-related in-game messages."
 msgstr "Текстовые шаблоны для игровых сообщений, связанных с очками."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).layout.squadrons
-#: services/webservice/schemas/webservice_schema.yaml:495
+#: services/webservice/schemas/webservice_schema.yaml:547
 msgid "The Squadrons page's presentation — a grid of cards, or one dense table."
 msgstr ""
 
@@ -6295,14 +6571,36 @@ msgstr ""
 msgid "The action to run and its parameters."
 msgstr "Действие для выполнения и его параметры."
 
+#. radar_schema:schema;element_schema.viewers.gci.blue
+#: services/radar/schemas/radar_schema.yaml:151
+msgid ""
+"The blue-side controller grant. A blue controller sees the whole picture but reads a callsign "
+"only on blue tracks; a red track is its type alone."
+msgstr ""
+
+#. tickets_schema:schema;tickets_discord_schema.category
+#: plugins/tickets/schemas/tickets_schema.yaml:81
+msgid "The category a ticket's own channel is created in (-1 creates it at the top level)."
+msgstr "Категория, в которой создаётся собственный канал тикета (-1 создаёт его на верхнем уровне)."
+
+#. tickets_schema:schema;tickets_discord_schema.panel_channel
+#: plugins/tickets/schemas/tickets_schema.yaml:76
+msgid "The channel the ticket panel is posted in (-1 disables the panel)."
+msgstr "Канал, в котором публикуется панель тикетов (-1 отключает панель)."
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.community
-#: services/webservice/schemas/webservice_schema.yaml:433
+#: services/webservice/schemas/webservice_schema.yaml:485
 msgid "The community readouts band of the overview."
 msgstr "Полоса показателей сообщества на обзорной странице."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.community_name
-#: services/webservice/schemas/webservice_schema.yaml:284
+#: services/webservice/schemas/webservice_schema.yaml:336
 msgid "The community's name, as the hero's greeting uses it."
+msgstr ""
+
+#. radar_schema:schema;element_schema.viewers.gci
+#: services/radar/schemas/radar_schema.yaml:122
+msgid "The controller grant, a widening exception to the mission's own view."
 msgstr ""
 
 #. backup_schema:backups
@@ -6310,13 +6608,20 @@ msgstr ""
 msgid "The database, servers and bot backup jobs."
 msgstr "Задачи резервного копирования базы данных, серверов и бота."
 
+#. tickets_schema:schema;tickets_attachments_schema.dir
+#: plugins/tickets/schemas/tickets_schema.yaml:113
+msgid ""
+"The directory the uploaded files are kept in, one folder per ticket. A relative path is resolved "
+"against the installation folder."
+msgstr ""
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.footer_links
-#: services/webservice/schemas/webservice_schema.yaml:326
+#: services/webservice/schemas/webservice_schema.yaml:378
 msgid "The footer's links, in declaration order."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.when_we_fly
-#: services/webservice/schemas/webservice_schema.yaml:453
+#: services/webservice/schemas/webservice_schema.yaml:505
 msgid "The hours-flown-by-hour-of-day panel; shares its row with the aircraft panel."
 msgstr "Панель налётанных часов по часам суток; делит строку с панелью самолётов."
 
@@ -6326,14 +6631,29 @@ msgid "The install code from your server's page in DKS."
 msgstr ""
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).character
-#: services/webservice/schemas/webservice_schema.yaml:530
+#: services/webservice/schemas/webservice_schema.yaml:582
 msgid "The kind of community the site is; decides which figures lead and which metric the board opens on."
 msgstr ""
 "Тип сообщества этого сайта; определяет, какие показатели идут первыми и с какой метрики "
 "открывается таблица."
 
+#. tickets_schema:schema;tickets_limits_schema
+#: plugins/tickets/schemas/tickets_schema.yaml:39
+msgid "The length bounds of a ticket's two text fields, in characters."
+msgstr "Пределы длины двух текстовых полей тикета, в символах."
+
+#. tickets_schema:schema;tickets_limits_schema.subject
+#: plugins/tickets/schemas/tickets_schema.yaml:48
+msgid "The maximum length of a ticket's subject."
+msgstr "Максимальная длина темы тикета."
+
+#. tickets_schema:schema;tickets_limits_schema.body
+#: plugins/tickets/schemas/tickets_schema.yaml:54
+msgid "The maximum length of one ticket message."
+msgstr "Максимальная длина одного сообщения тикета."
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.aircraft
-#: services/webservice/schemas/webservice_schema.yaml:448
+#: services/webservice/schemas/webservice_schema.yaml:500
 msgid "The most-flown aircraft panel."
 msgstr "Панель самых популярных летательных аппаратов."
 
@@ -6342,25 +6662,75 @@ msgstr "Панель самых популярных летательных ап
 msgid "The name shown for the extension."
 msgstr "Имя, отображаемое для расширения."
 
+#. radar_schema:schema;element_schema.type_names.regex;(.+)
+#: services/radar/schemas/radar_schema.yaml:97
+msgid "The name the map prints for this DCS type."
+msgstr "Имя, которое карта выводит для этого типа DCS."
+
+#. tickets_schema:schema;tickets_discord_schema
+#: plugins/tickets/schemas/tickets_schema.yaml:60
+msgid "The optional Discord half of the ticket desk."
+msgstr "Необязательная часть Discord службы тикетов."
+
+#. radar_schema:schema;element_schema.viewers.gci.red
+#: services/radar/schemas/radar_schema.yaml:173
+msgid "The red-side controller grant, the mirror of ``blue``."
+msgstr ""
+
+#. tickets_schema:schema;tickets_discord_schema.access_roles
+#: plugins/tickets/schemas/tickets_schema.yaml:86
+msgid "The roles that may read and close a ticket in Discord."
+msgstr "Роли, которые могут читать и закрывать тикет в Discord."
+
+#. radar_schema:schema;element_schema.viewers.f10_fallback
+#: services/radar/schemas/radar_schema.yaml:117
+msgid "The rule applied when the mission enforces no F10 view."
+msgstr ""
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.season
-#: services/webservice/schemas/webservice_schema.yaml:438
+#: services/webservice/schemas/webservice_schema.yaml:490
 msgid "The season panel (hours and sorties per week)."
 msgstr "Панель сезона (часы и вылеты за неделю)."
 
+#. tickets_schema:schema;tickets_type_schema.help
+#: plugins/tickets/schemas/tickets_schema.yaml:28
+msgid "The sentence shown under the type in the picker."
+msgstr "Строка, показанная под типом в списке выбора."
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.squadrons
-#: services/webservice/schemas/webservice_schema.yaml:458
+#: services/webservice/schemas/webservice_schema.yaml:510
 msgid "The squadrons section; needs the CreditSystem plugin."
 msgstr "Раздел эскадрилий; требуется плагин CreditSystem."
 
+#. tickets_schema:schema;tickets_type_schema.id
+#: plugins/tickets/schemas/tickets_schema.yaml:15
+msgid "The stored key of the type, frozen on the ticket row."
+msgstr "Сохранённый ключ типа, зафиксированный в тикете."
+
+#. tickets_schema:schema;tickets_element_schema.types
+#: plugins/tickets/schemas/tickets_schema.yaml:164
+msgid "The ticket types this installation offers."
+msgstr "Типы тикетов, которые предлагает эта установка."
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections.standings
-#: services/webservice/schemas/webservice_schema.yaml:443
+#: services/webservice/schemas/webservice_schema.yaml:495
 msgid "The top-pilots standings table."
 msgstr "Таблица рейтинга лучших пилотов."
 
+#. tickets_schema:schema;tickets_type_schema.label
+#: plugins/tickets/schemas/tickets_schema.yaml:22
+msgid "The type's name, shown in the picker."
+msgstr "Название типа, как оно показано в списке выбора."
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.footer_links.[0].label
-#: services/webservice/schemas/webservice_schema.yaml:336
+#: services/webservice/schemas/webservice_schema.yaml:388
 msgid "The words a visitor reads."
 msgstr ""
+
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+)
+#: services/firewall/schemas/firewall_schema.yaml:165
+msgid "Threshold overrides for one port."
+msgstr "Переопределения порогов для одного порта."
 
 #. tournament_schema:schema;element_schema.presets.regex;(.+).ticket
 #: plugins/tournament/schemas/tournament_schema.yaml:198
@@ -6373,7 +6743,7 @@ msgid "Ticket types squadrons receive, keyed by ticket name."
 msgstr "Типы тикетов, которые получают эскадрильи, с ключом по имени тикета."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).tiles
-#: services/webservice/schemas/webservice_schema.yaml:409
+#: services/webservice/schemas/webservice_schema.yaml:461
 msgid "Tile ids the site's overview shows, in order."
 msgstr ""
 
@@ -6383,7 +6753,7 @@ msgid "Time period covered, e.g. day, month or a campaign name."
 msgstr "Охватываемый период, напр. день, месяц или название кампании."
 
 #. nodes_schema:regex;(.+).DCS.update_window
-#: schemas/nodes_schema.yaml:319
+#: schemas/nodes_schema.yaml:351
 msgid "Time windows in which DCS updates are allowed."
 msgstr "Временные окна, в которые разрешены обновления DCS."
 
@@ -6411,7 +6781,7 @@ msgid "Timezone used for all schedule times (default is local)."
 msgstr "Часовой пояс для всех времён расписания (по умолчанию — локальный)."
 
 #. nodes_schema:regex;(.+).DCS.update_window.timezone
-#: schemas/nodes_schema.yaml:330
+#: schemas/nodes_schema.yaml:362
 msgid "Timezone used to interpret the update windows."
 msgstr "Часовой пояс для интерпретации окон обновления."
 
@@ -6436,7 +6806,7 @@ msgid "Title used on the mission end embed."
 msgstr "Заголовок, используемый в embed об окончании миссии."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding
-#: services/webservice/schemas/webservice_schema.yaml:265
+#: services/webservice/schemas/webservice_schema.yaml:317
 msgid "Title, logo and footer of the site."
 msgstr ""
 
@@ -6447,18 +6817,28 @@ msgstr ""
 msgid "Tool list this key is offered; an unknown level is refused."
 msgstr ""
 
+#. radar_schema:schema;element_schema.trail_samples
+#: services/radar/schemas/radar_schema.yaml:44
+msgid "Trail dots kept per track."
+msgstr ""
+
+#. radar_schema:schema;element_schema.weapons
+#: services/radar/schemas/radar_schema.yaml:61
+msgid "Transient objects (missiles, bombs, projectiles)."
+msgstr ""
+
 #. menus_schema:schema;command_menu_element.ucid
 #: schemas/menus_schema.yaml:46
 msgid "UCIDs allowed to use this menu entry."
 msgstr "UCID, которым разрешено использовать этот пункт меню."
 
 #. servers_schema:regex;(.+).afk.exemptions
-#: schemas/servers_schema.yaml:400
+#: schemas/servers_schema.yaml:407
 msgid "UCIDs and Discord roles exempt from AFK kicks."
 msgstr "UCID и роли Discord, освобождённые от киков за AFK."
 
 #. servers_schema:regex;(.+).afk.exemptions.ucid
-#: schemas/servers_schema.yaml:410
+#: schemas/servers_schema.yaml:417
 msgid "UCIDs exempt from AFK kicks."
 msgstr "UCID, освобождённые от киков за AFK."
 
@@ -6472,10 +6852,36 @@ msgstr "UCID игроков, которым присваивается стат�
 msgid "UCIDs that are exempt from punishments."
 msgstr "UCID, освобождённые от наказаний."
 
+#. radar_schema:schema;element_schema.viewers.gci.blue.ucids
+#: services/radar/schemas/radar_schema.yaml:166
+msgid "UCIDs that carry the blue grant."
+msgstr "UCID, дающие синее право."
+
+#. radar_schema:schema;element_schema.viewers.gci.ucids
+#: services/radar/schemas/radar_schema.yaml:138
+msgid "UCIDs that carry the grant."
+msgstr ""
+
+#. radar_schema:schema;element_schema.viewers.gci.red.ucids
+#: services/radar/schemas/radar_schema.yaml:187
+msgid "UCIDs that carry the red grant."
+msgstr "UCID, дающие красное право."
+
 #. servers_schema:schema;settings_schema.port
 #: schemas/servers_schema.yaml:50
 msgid "UDP port the DCS server listens on."
 msgstr "UDP-порт, который слушает сервер DCS."
+
+#. radar_schema:schema;element_schema.packs_url
+#: services/radar/schemas/radar_schema.yaml:228
+msgid ""
+"URL of a tile pack index. A pack is a theatre somebody already baked; when the index lists this "
+"map for the same version (same airfield fingerprint), it is downloaded instead of cut. A pack cut"
+" for another version of the map is refused and that theatre is baked."
+msgstr ""
+"URL индекса готовых пакетов тайлов. Пакет — это уже построенная карта; если индекс предлагает эту"
+" карту в той же версии (тот же отпечаток аэродромов), она скачивается вместо построения. Пакет "
+"для другой версии карты отклоняется, и карта строится."
 
 #. github_schema:schema;github_schema.repo
 #: extensions/github/schemas/github_schema.yaml:14
@@ -6518,7 +6924,7 @@ msgid "URL template of this map layer's tiles."
 msgstr "Шаблон URL тайлов этого слоя карты."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).slug
-#: services/webservice/schemas/webservice_schema.yaml:232
+#: services/webservice/schemas/webservice_schema.yaml:284
 msgid "URL-safe path segment of the site; the root site's is empty."
 msgstr ""
 
@@ -6555,7 +6961,7 @@ msgid ""
 msgstr ""
 
 #. nodes_schema:regex;(.+).DCS.allow_unsafe_api
-#: schemas/nodes_schema.yaml:358
+#: schemas/nodes_schema.yaml:390
 msgid "Unsafe DCS API features allowed for scripts."
 msgstr "Небезопасные функции DCS API, разрешённые для скриптов."
 
@@ -6679,7 +7085,7 @@ msgid "User to log in to the NUT server (optional)."
 msgstr "Пользователь для входа на сервер NUT (необязательно)."
 
 #. webservice_schema:DEFAULT.auth.local
-#: services/webservice/schemas/webservice_schema.yaml:567
+#: services/webservice/schemas/webservice_schema.yaml:641
 msgid "Username and password login for the console."
 msgstr "Вход по имени пользователя и паролю для консоли."
 
@@ -6694,7 +7100,7 @@ msgid "Username for the proxy, if it needs authentication."
 msgstr "Имя пользователя для прокси, если требуется аутентификация."
 
 #. webservice_schema:DEFAULT.auth.breakglass.username
-#: services/webservice/schemas/webservice_schema.yaml:719
+#: services/webservice/schemas/webservice_schema.yaml:793
 msgid "Username of the emergency Admin account."
 msgstr "Имя пользователя экстренной учётной записи администратора."
 
@@ -6704,7 +7110,7 @@ msgid "Username sent in the authentication header."
 msgstr "Имя пользователя, отправляемое в заголовке аутентификации."
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).server_user
-#: schemas/nodes_schema.yaml:468
+#: schemas/nodes_schema.yaml:500
 msgid "Username shown as the sender of server-side messages."
 msgstr "Имя пользователя, отображаемое как отправитель серверных сообщений."
 
@@ -6746,7 +7152,7 @@ msgid "Voice SkyEye uses for spoken messages."
 msgstr "Голос, используемый SkyEye для речевых сообщений."
 
 #. servers_schema:regex;(.+).channels.voice
-#: schemas/servers_schema.yaml:639
+#: schemas/servers_schema.yaml:646
 msgid "Voice channel players must join when force_voice is on."
 msgstr "Голосовой канал, к которому должны подключаться игроки при включённом force_voice."
 
@@ -6821,11 +7227,6 @@ msgstr "Текст предупреждения; {item}, {what} и {when} под
 msgid "Warning time in seconds before the restart."
 msgstr "Время предупреждения в секундах до перезапуска."
 
-#. anticheat_schema:schema;element_schema.weapons
-#: plugins/anticheat/schemas/anticheat_schema.yaml:97
-msgid "Weapon correlation overrides."
-msgstr ""
-
 #. realweather_schema:schema;instance_realweather_schema.realweather.mission.brief
 #. realweather_schema:schema;node_realweather_schema.realweather.mission.brief
 #: extensions/realweather/schemas/realweather_schema.yaml:111
@@ -6878,10 +7279,20 @@ msgstr "Приветственное ЛС новому участнику; со�
 msgid "Welcome message sent to the new member."
 msgstr "Приветственное сообщение, отправляемое новому участнику."
 
+#. radar_schema:schema;element_schema.viewers.anonymous
+#: services/radar/schemas/radar_schema.yaml:111
+msgid "What a visitor who is not signed in sees. It can never widen the mission's own view."
+msgstr ""
+
 #. scheduler_schema:schema;element_schema.action
 #: plugins/scheduler/schemas/scheduler_schema.yaml:272
 msgid "What should happen during the server runtime."
 msgstr "Что должно происходить во время работы сервера."
+
+#. radar_schema:schema;element_schema.viewers.gci.view
+#: services/radar/schemas/radar_schema.yaml:146
+msgid "What the grant widens to."
+msgstr ""
 
 #. scheduler_schema:schema;action_map.populated
 #: plugins/scheduler/schemas/scheduler_schema.yaml:86
@@ -6903,10 +7314,28 @@ msgstr "Когда выполняется резервное копирован�
 msgid "When the server backup runs."
 msgstr "Когда выполняется резервное копирование сервера."
 
+#. tickets_schema:schema;tickets_attachments_schema
+#: plugins/tickets/schemas/tickets_schema.yaml:103
+msgid "Where a ticket's files are stored, and how much one ticket may carry."
+msgstr ""
+
 #. tacview_schema:schema;element_schema.upload
 #: plugins/tacview/schemas/tacview_schema.yaml:19
 msgid "Where downloaded Tacview files are uploaded to."
 msgstr "Куда загружаются скачанные файлы Tacview."
+
+#. radar_schema:schema;element_schema.tiles_source
+#: services/radar/schemas/radar_schema.yaml:220
+msgid ""
+"Where the base map comes from. natural_earth downloads one 60 MB public-domain set once and gives"
+" every theatre a correct base in minutes; osm queries the public Overpass endpoints per map cell,"
+" which is detailed but takes hours per theatre (they answer 429/504 under load). A change of "
+"source rebuilds the tiles."
+msgstr ""
+"Откуда берётся базовая карта. natural_earth один раз скачивает общедоступный набор на 60 МБ и "
+"даёт каждой карте корректную основу за минуты; osm опрашивает публичные серверы Overpass по "
+"ячейкам карты — это подробно, но занимает часы на карту (под нагрузкой они отвечают 429/504). "
+"Смена источника перестраивает тайлы."
 
 #. admin_schema:schema;downloads.[0].target
 #: plugins/admin/schemas/admin_schema.yaml:29
@@ -6914,7 +7343,7 @@ msgid "Where the files are sent, such as a path or channel ID."
 msgstr "Куда отправляются файлы, например путь или ID канала."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).branding.footer_links.[0].href
-#: services/webservice/schemas/webservice_schema.yaml:341
+#: services/webservice/schemas/webservice_schema.yaml:393
 msgid "Where the link leads."
 msgstr ""
 
@@ -6924,7 +7353,7 @@ msgid "Where the package is installed to on the server."
 msgstr "Куда устанавливается пакет на сервере."
 
 #. webservice_schema:DEFAULT.access.regex;(.+).manager
-#: services/webservice/schemas/webservice_schema.yaml:192
+#: services/webservice/schemas/webservice_schema.yaml:244
 msgid "Whether a managing scope (managed_by) satisfies this capability."
 msgstr ""
 
@@ -7009,7 +7438,7 @@ msgid "Whether the persistence extension is enabled."
 msgstr "Включено ли расширение персистентности."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).enabled
-#: services/webservice/schemas/webservice_schema.yaml:250
+#: services/webservice/schemas/webservice_schema.yaml:302
 msgid "Whether the public site is served."
 msgstr "Обслуживается ли публичный сайт."
 
@@ -7040,7 +7469,7 @@ msgid "Whether this extension is enabled on this node."
 msgstr "Включено ли это расширение на этом узле."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).sections
-#: services/webservice/schemas/webservice_schema.yaml:425
+#: services/webservice/schemas/webservice_schema.yaml:477
 msgid ""
 "Which overview sections the site shows; an absent id is on. A section that is off is neither "
 "rendered nor read, except the server board — the live band above the sections prints its figures."
@@ -7054,6 +7483,11 @@ msgstr ""
 #: extensions/skyeye/schemas/skyeye_schema.yaml:127
 msgid "Whisper model used by the local recognizer."
 msgstr "Модель Whisper, используемая локальным распознавателем."
+
+#. radar_schema:schema;element_schema.viewers
+#: services/radar/schemas/radar_schema.yaml:102
+msgid "Who may see what. Policy, not wire."
+msgstr ""
 
 #. presets_schema:schema;preset_map.wind.at2000.dir
 #: schemas/presets_schema.yaml:264
@@ -7115,11 +7549,6 @@ msgstr "Скорость ветра у земли в м/с."
 msgid "Wind stability factor between 0.0 and 1.0."
 msgstr "Коэффициент стабильности ветра между 0.0 и 1.0."
 
-#. anticheat_schema:schema;element_schema.detectors.g_window_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:79
-msgid "Window over which an over-limit load factor has to hold to count as sustained."
-msgstr ""
-
 #. bot_schema:reports.num_workers
 #: services/bot/schemas/bot_schema.yaml:125
 msgid "Worker threads used to render generated reports."
@@ -7160,31 +7589,113 @@ msgstr "Записывать вывод Real Weather в журнал бота."
 msgid "Your custom Discord commands, keyed by command name."
 msgstr "Твои собственные команды Discord, с ключом по имени команды."
 
+#. firewall_schema:schema;element_schema.ddos_detection.port_overrides.regex;(\d+).threshold_sigma
 #. firewall_schema:schema;element_schema.ddos_detection.threshold_sigma
-#: services/firewall/schemas/firewall_schema.yaml:45
+#: services/firewall/schemas/firewall_schema.yaml:45 services/firewall/schemas/firewall_schema.yaml:179
 msgid "Z-score above which traffic counts as anomalous."
 msgstr "Z-оценка, выше которой трафик считается аномальным."
 
 #. webservice_schema:DEFAULT.sites.regex;(.+).group_role
-#: services/webservice/schemas/webservice_schema.yaml:241
+#: services/webservice/schemas/webservice_schema.yaml:293
 msgid "managed_by token this site shows; absent only for the root site."
 msgstr ""
 
 #. webservice_schema:DEFAULT.auth.local.users.[0].scope
-#: services/webservice/schemas/webservice_schema.yaml:627
+#: services/webservice/schemas/webservice_schema.yaml:701
 msgid "managed_by values this account may see and act on."
 msgstr "Значения managed_by, которые эта учётная запись может видеть и изменять."
 
-#. anticheat_schema:schema;element_schema.profile
-#: plugins/anticheat/schemas/anticheat_schema.yaml:25
-msgid "standard collects evidence; tournament additionally expects a client agent (reserved)."
-msgstr ""
+#~ msgid "Assumed airframe limit in g when no type table entry exists."
+#~ msgstr ""
+
+#~ msgid "Block every running server on a node-wide bandwidth attack."
+#~ msgstr "Блокировать каждый работающий сервер при атаке на полосу на уровне узла."
+
+#~ msgid "Collect behavioural evidence on this server. No finding ever sanctions a player."
+#~ msgstr ""
+
+#~ msgid "Core affinity assigned to the Sneaker process."
+#~ msgstr "Привязка к ядру, назначенная процессу SRS."
+
+#~ msgid "Core quality to prefer (0=low, 1=normal, 2=high)."
+#~ msgstr "Предпочитаемое качество ядер (0=E, 1=обычное, 2=высокое)."
+
+#~ msgid "Distance beyond which a gun hit is reported as a finding."
+#~ msgstr ""
 
 #~ msgid "Dust haze density from 0 (none) to 10 (thick)."
 #~ msgstr "Плотность пыльной дымки от 0 (нет) до 10 (плотная)."
 
+#~ msgid "Enable the Sneaker extension for this instance."
+#~ msgstr "Включить расширение SRS для этого инстанса."
+
+#~ msgid "How long a closed ticket is kept, in days (0 keeps it for ever)."
+#~ msgstr "Сколько времени хранится закрытый тикет, в днях (0 хранит его вечно)."
+
+#~ msgid "How many seconds of samples are shipped to the bot in one message."
+#~ msgstr ""
+
 #~ msgid "Leaderboard metric ids the site offers."
 #~ msgstr "Идентификаторы метрик рейтинга, которые предлагает сайт."
+
+#~ msgid "Local address and port Sneaker listens on."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Maximum connections of the cluster pool of a "
+#~ "federated node; it draws from the same connection"
+#~ " limit as the async pool."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Maximum connections of the cluster pool of a "
+#~ "federated node; it draws from the same connection"
+#~ " limit as the async pool. Unset it is "
+#~ "derived from pool_max as min(4, pool_max)."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Maximum connections of the federation (ClusterPool) "
+#~ "database pool, which connects to the url in "
+#~ "this same main.yaml block. Unset it derives max(2,"
+#~ " min(4, pool_max)) from this block's pool_max. The "
+#~ "pool does not exist when main.yaml's url points "
+#~ "at the same database as the node's url (a "
+#~ "non-federated install)."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Maximum connections of this node's synchronous pool, "
+#~ "which draws from the same connection limit as "
+#~ "the async pool."
+#~ msgstr ""
+
+#~ msgid "Maximum number of database connections allowed in the pool."
+#~ msgstr "Максимальное число подключений к базе данных в пуле."
+
+#~ msgid "Minimum inbound byte rate before a byte-rate attack is considered."
+#~ msgstr "Минимальная входящая скорость в байтах, после которой атака по скорости рассматривается."
+
+#~ msgid ""
+#~ "Minimum inbound byte rate on a port before a"
+#~ " byte-rate attack is considered. The default "
+#~ "differs per port kind."
+#~ msgstr ""
+#~ "Минимальная входящая скорость в байтах на порту, "
+#~ "ниже которой атака по скорости не рассматривается. "
+#~ "Значение по умолчанию зависит от типа порта."
+
+#~ msgid "Minimum seconds between two findings of the same detector for one player."
+#~ msgstr ""
+
+#~ msgid "Multiplier applied to the airframe limit before a turn rate counts as a finding."
+#~ msgstr ""
+
+#~ msgid "Multiplier on the displacement a sample interval can plausibly cover."
+#~ msgstr ""
+
+#~ msgid "Name of the Sneaker extension in status embeds."
+#~ msgstr "Имя расширения SRS в embed статуса."
 
 #~ msgid ""
 #~ "Page id -> true/false, for the pages a site"
@@ -7195,11 +7706,75 @@ msgstr ""
 #~ " сайт должен включить. Без записи страница остаётся "
 #~ "ВЫКЛЮЧЕННОЙ."
 
+#~ msgid "Path to the Sneaker executable."
+#~ msgstr "Путь к исполняемому файлу Lardoon."
+
+#~ msgid "Per-detector overrides. Omit a key to keep the built-in default."
+#~ msgstr ""
+
+#~ msgid "Pinned CPU cores for Sneaker (deprecated)."
+#~ msgstr "Закреплённые ядра CPU для SkyEye (устарело)."
+
 #~ msgid "Plain text of the site's footer, rendered escaped; empty renders none."
 #~ msgstr ""
 
+#~ msgid "Public URL shown to players instead of the server IP."
+#~ msgstr "Сообщение чата, показываемое игрокам при входе на сервер."
+
 #~ msgid "Raw HTML of the site's footer; empty renders none."
 #~ msgstr ""
+
+#~ msgid ""
+#~ "Replay index. Scans the Tacview export directory of"
+#~ " this instance into the database, so a web "
+#~ "page can list the recordings. Without this key "
+#~ "the scan does not run."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Replay index. Scans the Tacview export directory of"
+#~ " this instance into the database, so the web "
+#~ "page can list the recordings. Without this key "
+#~ "the instance is not scanned."
+#~ msgstr ""
+
+#~ msgid "Reserved for future Foothold plugin settings; version 0.1 defines none."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Rise above the fuel gauge's own resolution, as "
+#~ "a fraction of capacity, that counts as a "
+#~ "finding."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Sampling rate for player aircraft. Five is the "
+#~ "calibrated default; two is the low-cost fallback."
+#~ msgstr ""
+
+#~ msgid "Seconds a launch stays correlated with the impact that follows it."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Seconds a rise has to persist before it is "
+#~ "evidence; a shorter one is treated as a gauge"
+#~ " or script glitch."
+#~ msgstr ""
+
+#~ msgid "Seconds after an incident before another one can be raised on the same server."
+#~ msgstr ""
+
+#~ msgid "Seconds of constant fuel while flying that counts as a statistical finding."
+#~ msgstr ""
+
+#~ msgid "Seconds within which un-attributed births have to land to count as one incident."
+#~ msgstr ""
+
+#~ msgid "Serve the API docs endpoints and uvicorn's access log."
+#~ msgstr "Отдавать эндпоинты документации API и журнал доступа uvicorn."
+
+#~ msgid "Show the Sneaker console output in the bot log."
+#~ msgstr "Показывать вывод консоли Olympus в консоли бота."
 
 #~ msgid "The Carrier page — the qualifications board and one pilot's trap record."
 #~ msgstr "Страница авианосца — табло квалификаций и палубная запись одного пилота."
@@ -7213,6 +7788,18 @@ msgstr ""
 #~ msgid "Token-only stylesheet; relative to the config directory."
 #~ msgstr ""
 
+#~ msgid "Un-attributed births inside the window that raise a critical incident."
+#~ msgstr ""
+
+#~ msgid "Weapon correlation overrides."
+#~ msgstr ""
+
 #~ msgid "Which overview sections the site shows; an absent id is on."
 #~ msgstr "Какие разделы обзора показывает сайт; отсутствующий идентификатор считается включённым."
+
+#~ msgid "Window over which an over-limit load factor has to hold to count as sustained."
+#~ msgstr ""
+
+#~ msgid "standard collects evidence; tournament additionally expects a client agent (reserved)."
+#~ msgstr ""
 

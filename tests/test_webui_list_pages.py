@@ -222,6 +222,32 @@ async def test_the_servers_page_renders_the_full_list_and_sorts_like_the_dashboa
         "a header on the standalone page links back to the dashboard"
 
 
+def row_for(html: str, name: str) -> str:
+    """The ``<tr>`` that belongs to *name* — ONE row, never a span from the header row down."""
+    for row in re.findall(r"<tr>.*?</tr>", html, re.S):
+        if name in row:
+            return row
+    raise AssertionError(f"no row for {name}")
+
+
+@pytest.mark.asyncio
+async def test_the_servers_status_cell_states_a_join_password(config_dir):
+    """A server that requires a password wears the lock chip in the Servers table's STATUS cell.
+
+    The same chip the overview card draws, on the row an operator scans the fleet on — and the
+    password VALUE never appears anywhere: the read model carries a boolean, not the string.
+    """
+    locked = server(name="SRS-LOCKED")
+    locked.settings["password"] = "hunter2"
+    provider = lambda: _source(servers=[locked, server(name="SRS-OPEN")],  # noqa: E731
+                               node_obj=node(instances={}))
+    app, _registrar = app_with(config_dir, ["DCS Admin"], provider=provider)
+    html = await get(app, servers_page.SERVERS_PATH)
+    assert "🔐" in row_for(html, "SRS-LOCKED"), "the locked server's row says nothing about the password"
+    assert "🔐" not in row_for(html, "SRS-OPEN"), "a server without a password wears the lock chip"
+    assert "hunter2" not in html, "the password VALUE reached the page"
+
+
 def test_the_four_pages_and_the_dashboard_render_one_table_component():
     """ONE table markup: ``_table.html`` is included by the dashboard's state panel and by the list
     template, and no other template owns a table body.
@@ -259,6 +285,11 @@ def test_the_four_pages_and_the_dashboard_render_one_table_component():
         # the control (a checkbox that posts the whole matrix) — no column of the sortable component
         # can express a cell that IS the write
         "access.html": "the role → capability matrix — one control per role per capability",
+        # two SHORT READ-ONLY inventories: the account directory (name, roles, scope, two controls)
+        # and the bot's console-role → Discord-role mapping. Neither can be sorted, paged, filtered
+        # or reordered, so there is no view model for the sortable inventory component to carry —
+        # and the account rows act through a link plus a token-carrying delete form, not a strip.
+        "users.html": "the account directory and the read-only role map — fixed, unsortable lists",
         # the PUBLIC site's own document: it is not the console's page tree at all (it does not
         # extend base.html, it carries its own stylesheet and its own two tables), so the console's
         # sortable inventory component — its columns, its scope and its controls — is not available
@@ -281,6 +312,12 @@ def test_the_four_pages_and_the_dashboard_render_one_table_component():
                              "day, tiles inside the cells), outside the console's shell",
         "site_carrier_record.html": "the public site's pilot carrier record — outside the console's "
                                     "shell and stylesheet",
+        "site_replays.html": "the public site's replay library — outside the console's shell and "
+                             "stylesheet",
+        "site_replays_record.html": "the public site's one-recording page — outside the console's "
+                                    "shell and stylesheet",
+        "site_tickets.html": "the public site's ticket desk — outside the console's shell and "
+                             "stylesheet, and its one table is the reporter's own list",
     }
     elsewhere = [path.name for path in sorted(TEMPLATES.glob("*.html"))
                  if path.name != "_table.html" and "<thead" in path.read_text(encoding="utf-8")]
@@ -407,9 +444,12 @@ async def test_a_page_with_no_action_carries_no_write_control(config_dir, module
         assert 'method="get"' in form or 'action="/auth/logout"' in form, form
     # The language pill is CHROME, not a write: it is the popover's trigger and must be a
     # <button> (the `popovertarget` attribute only answers on a button), so it is excluded here by
-    # class — every OTHER button on the page is still held to the two control labels below.
+    # class — every OTHER button on the page is still held to the two control labels below. The
+    # shell's phone-width menu control (`.rail-toggle`) is chrome for the same reason: it is drawn by
+    # `base.html` on every page and it writes nothing.
     labels = {label.strip() for label in
-              re.findall(r'<button(?![^>]*class="langchip")[^>]*>(.*?)</button>', html, re.S)}
+              re.findall(r'<button(?![^>]*class="[^"]*(?:langchip|rail-toggle))[^>]*>(.*?)</button>',
+                         html, re.S)}
     assert labels <= {"Search", "Sign out"}, f"unexpected control(s): {labels}"
     for verb in ("Pause", "Resume", "Restart", "Stop", "Start", "Kick", "Ban", "Message",
                  "Upload", "Install", "Uninstall", "Shutdown", "Update"):

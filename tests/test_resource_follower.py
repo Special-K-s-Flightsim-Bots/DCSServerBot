@@ -27,7 +27,8 @@ RESOURCE = 'a3f1c2d4e5b60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00'
 
 def servers(*specs):
     """``(name, stops)`` pairs, as the objects the protocol names and the manager stops."""
-    return [types.SimpleNamespace(name=name, in_service=True, stops=stops) for name, stops in specs]
+    return [types.SimpleNamespace(name=name, in_service=True, stops=stops, maintenance=False)
+            for name, stops in specs]
 
 
 class _FakeManager:
@@ -37,6 +38,7 @@ class _FakeManager:
     calls: list = []
 
     def __init__(self, node, *, message=None, **_kwargs):
+        self.node = node
         self.message = message
         _FakeManager.calls.append(('init', message))
 
@@ -47,19 +49,44 @@ class _FakeManager:
     def in_service(server) -> bool:
         return bool(server.in_service)
 
-    async def power_off(self, servers, **kwargs):
-        _FakeManager.calls.append(('power_off', kwargs, [s.name for s in servers]))
+    async def power_off(self, servers, *, flag=True, stop=None):
+        _FakeManager.calls.append(('power_off', {'flag': flag, 'stop': stop}, [s.name for s in servers]))
+        handled, stopped, flagged, already = [], [], [], []
         for server in servers:
-            if server.stops:
+            if not server.in_service:
+                continue
+            handled.append(server)
+            if flag:
+                if server.maintenance:
+                    already.append(server)
+                else:
+                    server.maintenance = True
+                    flagged.append(server)
+            if stop and server.stops:
                 server.in_service = False
-        return types.SimpleNamespace(stopped=list(servers), handled=list(servers))
+                stopped.append(server)
+        return types.SimpleNamespace(handled=handled, stopped=stopped, flagged=flagged,
+                                     already_flagged=already, failed=[])
 
-    async def power_on(self, servers, **kwargs):
-        _FakeManager.calls.append(('power_on', kwargs, [s.name for s in servers]))
-        started = [s for s in servers if not s.in_service]
+    async def flag_only(self, servers):
+        flagged = []
+        for server in servers:
+            if server is not None and not server.maintenance:
+                server.maintenance = True
+                flagged.append(server)
+        return flagged
+
+    async def power_on(self, servers, *, clear=(), start=(), **kwargs):
+        _FakeManager.calls.append(('power_on', {'clear': list(clear), 'start': list(start), **kwargs},
+                                   [s.name for s in servers]))
+        cleared = [s for s in clear if s.maintenance]
+        for server in cleared:
+            server.maintenance = False
+        started = [s for s in servers if s in start and not s.in_service]
         for server in started:
             server.in_service = True
-        return types.SimpleNamespace(started=started, skipped=[s for s in servers if s not in started], cleared=[])
+        return types.SimpleNamespace(started=started, skipped=[s for s in servers if s not in started],
+                                     cleared=cleared)
 
 
 class _Registry:
@@ -176,16 +203,32 @@ async def test_stepping_down_stops_only_this_nodes_dependents(manager):
     manager.servers = servers(('SRS-1', True), ('SRS-2', True))
     registry = _Registry(dependents=[('server', 'SRS-1', 'in_service'), ('server', 'SRS-2', 'in_service')])
     assert await protocol(registry=registry).step_down(RESOURCE) == 2
-    assert manager_calls(manager)[0] == ('power_off', {'flag': False, 'stop': True}, ['SRS-1', 'SRS-2'])
+    assert manager_calls(manager)[0] == ('power_off', {'flag': True, 'stop': True}, ['SRS-1', 'SRS-2'])
 
 
 @pytest.mark.asyncio
-async def test_stepping_down_never_sets_the_maintenance_flag(manager):
-    """The start gate is the guard; a second guard would need ownership tracking across a reboot to clear."""
+async def test_stepping_down_flags_the_servers_so_the_scheduler_stays_off(manager):
+    """The maintenance flag is set during a window so no schedule starts a server under it."""
     manager.servers = servers(('SRS-1', True))
     registry = _Registry(dependents=[('server', 'SRS-1', 'in_service')])
     await protocol(registry=registry).step_down(RESOURCE)
-    assert manager_calls(manager)[0][1]['flag'] is False
+    assert manager_calls(manager)[0][1]['flag'] is True
+    assert manager.servers[0].maintenance is True
+
+
+@pytest.mark.asyncio
+async def test_restoring_clears_only_the_flag_this_window_set(manager):
+    """A flag that was already set before the window is not ours: restore leaves it in place."""
+    manager.servers = servers(('SRS-1', True), ('SRS-2', False))
+    manager.servers[1].maintenance = True             # hand-set before the window opened
+    registry = _Registry(dependents=[('server', 'SRS-1', 'in_service'), ('server', 'SRS-2', 'in_service')])
+    subject = protocol(registry=registry)
+    await subject.step_down(RESOURCE)
+    assert manager.servers[0].maintenance is True and manager.servers[1].maintenance is True
+    registry.dependents_rows = [('server', 'SRS-1', 'stepped_down')]
+    await subject.restore(RESOURCE)
+    assert manager.servers[0].maintenance is False
+    assert manager.servers[1].maintenance is True
 
 
 @pytest.mark.asyncio
@@ -263,7 +306,7 @@ async def test_restoring_never_clears_a_maintenance_flag(manager):
     manager.servers[0].in_service = False
     registry = _Registry(dependents=[('server', 'SRS-1', 'stepped_down')])
     await protocol(registry=registry).restore(RESOURCE)
-    assert 'clear' not in manager_calls(manager)[0][1]
+    assert manager_calls(manager)[0][1]['clear'] == []
 
 
 @pytest.mark.asyncio

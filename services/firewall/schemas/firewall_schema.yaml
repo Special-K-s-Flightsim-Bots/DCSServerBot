@@ -91,6 +91,17 @@ schema;element_schema:
           nullable: true
           desc: Interface for UDP sniffing; null auto-detects one.
           example: "Ethernet"
+        bandwidth_interfaces:
+          type: seq
+          nullable: true
+          desc: |-
+            Adapters the node-wide bandwidth signal reads. Empty or absent resolves
+            the adapter that carries the egress route. A name this node does not have
+            disables the signal.
+          example: |
+            - Ethernet
+          sequence:
+            - {type: str, nullable: false}
         whitelist:
           type: seq
           nullable: false
@@ -103,14 +114,109 @@ schema;element_schema:
         node_block:
           type: bool
           nullable: false
-          desc: Block every running server on a node-wide bandwidth attack.
-          example: "true"
+          desc: |-
+            Retired and ignored. The node-wide bandwidth signal only notifies; it
+            never blocks a server. A file that still carries the key keeps loading,
+            the log names it once, and the next save leaves it out.
+          example: "false"
         max_conns_per_ip:
           type: int
           nullable: false
           range: {min: 0, max: 100}
           desc: Auto-block an IP with more TCP connections; 0 disables it.
-          example: "2"
+          example: "3"
+        min_excess_conns:
+          type: int
+          nullable: false
+          range: {min: 1, max: 10000}
+          desc: Minimum excess TCP connections before an attack is considered.
+          example: "10"
+        min_non_player_ips:
+          type: int
+          nullable: false
+          range: {min: 1, max: 100000}
+          desc: Minimum non-player UDP source IPs before an attack is considered.
+          example: "10"
+        min_abs_bytes_per_sec:
+          type: int
+          nullable: false
+          range: {min: 1024, max: 1073741824}
+          desc: |-
+            Absolute floor for the per-port inbound byte rate, on top of the
+            relative rule (a tick must also clear 2.0x the port's learned mean).
+            A global value overrides the per-kind defaults for every port
+            (game/extension: 4194304, web: 8388608); a port_overrides entry
+            wins over both. Leave it out to use the kind defaults.
+          example: "4194304"
+        port_overrides:
+          type: map
+          nullable: false
+          desc: |-
+            Per-port overrides of the port thresholds, keyed by port number.
+            Each key overrides the global setting and the per-kind default.
+          example: |
+            10308:
+              threshold_sigma: 4.0
+              min_abs_bytes_per_sec: 8388608
+          mapping:
+            regex;(\d+):
+              type: map
+              nullable: false
+              desc: Threshold overrides for one port.
+              example: |
+                threshold_sigma: 4.0
+              mapping:
+                min_samples:
+                  type: int
+                  nullable: false
+                  range: {min: 3, max: 1000}
+                  desc: Baseline samples to collect before detection begins.
+                  example: "60"
+                threshold_sigma:
+                  type: float
+                  nullable: false
+                  range: {min: 1.0, max: 10.0}
+                  desc: Z-score above which traffic counts as anomalous.
+                  example: "4.0"
+                consecutive_ticks:
+                  type: int
+                  nullable: false
+                  range: {min: 1, max: 60}
+                  desc: Anomalous ticks in a row needed to confirm DDoS start.
+                  example: "5"
+                recovery_ticks:
+                  type: int
+                  nullable: false
+                  range: {min: 1, max: 120}
+                  desc: Normal ticks in a row needed to confirm DDoS end.
+                  example: "10"
+                min_excess_conns:
+                  type: int
+                  nullable: false
+                  range: {min: 1, max: 10000}
+                  desc: Minimum excess TCP connections before an attack is considered.
+                  example: "25"
+                min_non_player_ips:
+                  type: int
+                  nullable: false
+                  range: {min: 1, max: 100000}
+                  desc: Minimum non-player UDP source IPs before an attack is considered.
+                  example: "25"
+                max_conns_per_ip:
+                  type: int
+                  nullable: false
+                  range: {min: 0, max: 100}
+                  desc: Auto-block an IP with more TCP connections; 0 disables it.
+                  example: "4"
+                min_abs_bytes_per_sec:
+                  type: int
+                  nullable: false
+                  range: {min: 1024, max: 1073741824}
+                  desc: |-
+                    Absolute floor for this port's inbound byte rate, on top of
+                    the relative rule (2.0x the port's learned mean). Wins over
+                    the global value and the per-kind default.
+                  example: "8388608"
 
 type: map
 func: check_main_structure

@@ -3,7 +3,6 @@ import asyncio
 import discord
 import json
 import os
-import psycopg
 import shutil
 
 from core import utils, Plugin, Server, command, Node, UploadStatus, Group, Instance, Status, PlayerType, \
@@ -13,10 +12,12 @@ from core.actions import ActionContext, call_action
 from core.data.maintenance import ServerMaintenanceManager
 from core.data.node import UPDATE_SERVERS_UP, UPDATE_STOOD_BY
 from discord import app_commands
-from discord.ext import commands, tasks
+from discord.ext import commands
 from discord.ui import TextInput, Modal
+from discord.utils import MISSING
 from datetime import datetime, timezone
 from io import BytesIO
+from plugins.admin import healthcheck as healthchecks
 from plugins.admin.listener import AdminEventListener
 from plugins.admin.views import CleanupView
 from plugins.admin.webadmin import webadmin_group
@@ -24,7 +25,7 @@ from plugins.modmanager.commands import get_installed_mods
 from plugins.scheduler.views import ServerConfigView
 from services.bot import DCSServerBot
 from services.modmanager import ModManagerService
-from typing import Literal
+from typing import Any, Literal
 from zipfile import ZipFile, ZIP_DEFLATED
 
 _ = get_translation(__name__.split('.')[1])
@@ -55,6 +56,11 @@ def _ban_targets(member, servers: dict, admin_roles=None) -> list[str]:
 def _ban_scope_label(targets: list[str]) -> str:
     """The human-readable scope of a ban the ``server_name`` rows of *targets* cover."""
     return _("all servers") if not targets else ", ".join(targets)
+
+
+def _suggested_executor_threads() -> int:
+    """The value the healthcheck suggests for ``database.executor_threads``: one per core, floor 8."""
+    return max(8, os.cpu_count() or 0)
 
 
 async def bans_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[int]]:
@@ -299,15 +305,6 @@ async def disabled_extensions_autocomplete(interaction: discord.Interaction, cur
 
 
 class Admin(Plugin[AdminEventListener]):
-
-    async def cog_load(self):
-        await super().cog_load()
-        self.cleanup.add_exception_type(psycopg.DatabaseError)
-        utils.safe_start(self.cleanup)
-
-    async def cog_unload(self):
-        await utils.safe_cancel(self.cleanup)
-        await super().cog_unload()
 
     def read_locals(self) -> dict:
         config = super().read_locals()
@@ -842,6 +839,58 @@ class Admin(Plugin[AdminEventListener]):
         await self.bot.audit(f'pruned the database', user=interaction.user)
 
     node_group = Group(name="node", description=_("Commands to manage your nodes"))
+
+    async def _healthcheck_report(self, node_name: str | None) -> tuple[discord.Embed, Any]:
+        """The report embed for this installation (with the Discord section), or for one node."""
+        findings = await healthchecks.gather(
+            self.node, node_name, extra_pools=self._local_extra_pools(),
+            suggested_executor_threads=_suggested_executor_threads())
+        extra: list = []
+        view = None
+        ruler = None
+        if node_name:
+            title = _("Healthcheck for node {node}").format(node=node_name)
+        else:
+            title = _("Healthcheck for this installation")
+            # the Discord server's own checks travel with the install-wide form and nowhere else
+            extra, view = healthchecks.discord_section(self.bot)
+            ruler = _("Discord")
+        return healthchecks.build_embed(title, findings, extra=extra, extra_ruler=ruler), view
+
+    @staticmethod
+    def _local_extra_pools() -> tuple[str, ...]:
+        """The pools only THIS process holds: the webservice keeps one of its own."""
+        try:
+            from services.webservice import db_pool
+
+            return (db_pool.POOL_NAME,) if db_pool.pool() is not None else ()
+        except Exception:  # noqa: BLE001 - no webservice in this process is the normal case
+            return ()
+
+    @command(name='healthcheck', description=_("Check this installation's configuration"))
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    async def healthcheck(self, interaction: discord.Interaction):
+        if not self.bot.member.guild_permissions.administrator:
+            await interaction.response.send_message(
+                _("Please give the bot __temporary__ administrative permissions in this "
+                  "Discord server to run this command."), ephemeral=True)
+            return
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        embed, view = await self._healthcheck_report(None)
+        await interaction.followup.send(embed=embed, view=view or MISSING, ephemeral=True)
+        if view:
+            await view.wait()
+
+    @node_group.command(name='healthcheck', description=_("Check one node's configuration"))
+    @app_commands.guild_only()
+    @utils.app_has_role('Admin')
+    async def healthcheck_node(self, interaction: discord.Interaction,
+                               node: app_commands.Transform[Node, utils.NodeTransformer] | None = None):
+        ephemeral = utils.get_ephemeral(interaction)
+        await interaction.response.defer(thinking=True, ephemeral=ephemeral)
+        embed, _view = await self._healthcheck_report(node.name if node else self.node.name)
+        await interaction.followup.send(embed=embed, ephemeral=ephemeral)
 
     @node_group.command(description=_('Statistics of your nodes'))
     @app_commands.guild_only()
@@ -1816,15 +1865,6 @@ Please make sure you forward the following ports:
         if ucid and self.bot.locals.get('autoban', False):
             self.bot.log.debug(f'- Banning them on our DCS servers due to AUTOBAN')
             await self.bus.ban(ucid, self.bot.member.display_name, 'Player left discord.')
-
-    @tasks.loop(hours=12.0)
-    async def cleanup(self):
-        async with self.apool.connection() as conn:
-            await conn.execute("DELETE FROM nodestats WHERE time < (CURRENT_TIMESTAMP - interval '1 month')")
-
-    @cleanup.before_loop
-    async def before_cleanup(self):
-        await self.bot.wait_until_ready()
 
 
 async def setup(bot: DCSServerBot):

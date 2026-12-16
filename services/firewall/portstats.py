@@ -14,6 +14,7 @@ import ctypes.wintypes
 import logging
 import psutil
 import sys
+import time
 
 from dataclasses import dataclass, field
 
@@ -58,6 +59,18 @@ class PerPortSnapshot:
         if key not in self.stats:
             self.stats[key] = PortStats(port=port, protocol=protocol)
         return self.stats[key]
+
+
+@dataclass
+class UdpCapture:
+    """Per-port result of one UDP sniff window."""
+    # Source IPs that are not in the TCP player set of their port
+    non_player_ips: dict[int, set[str]] = field(default_factory=dict)
+    # Inbound bytes and packets per destination port, over the whole window
+    bytes_in: dict[int, int] = field(default_factory=dict)
+    packets_in: dict[int, int] = field(default_factory=dict)
+    # Measured length of the window in seconds (monotonic), 0.0 when uncaptured
+    elapsed: float = 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -492,18 +505,74 @@ def _get_tcp_player_ips(target_ports: set[int]) -> dict[int, set[str]]:
     return player_ips
 
 
+def _datagram_bytes(pkt) -> int:
+    """
+    Length of the IP datagram a captured packet carries.
+
+    The IP header's own length field is what the wire carried; the frame length
+    adds link-layer framing that says nothing about the traffic on the port. A
+    header without a length field falls back to the frame length.
+    """
+    try:
+        header_len = pkt['IP'].len
+    except Exception:
+        header_len = None
+    return int(header_len) if header_len else len(pkt)
+
+
+class UdpCaptureState:
+    """
+    Accumulates one UDP sniff window per destination port: the non-player
+    source IPs and the inbound bytes and packets.
+
+    Counting here rather than through GetPerUdpConnectionEStats is deliberate:
+    a datagram the kernel dropped under load is still traffic on the port, and
+    the per-connection counter never sees it.
+    """
+
+    def __init__(self, target_ports: set[int], tcp_player_ips: dict[int, set[str]]):
+        self.target_ports = set(target_ports)
+        self.tcp_player_ips = tcp_player_ips
+        self.non_player_ips: dict[int, set[str]] = {port: set() for port in self.target_ports}
+        self.bytes_in: dict[int, int] = {port: 0 for port in self.target_ports}
+        self.packets_in: dict[int, int] = {port: 0 for port in self.target_ports}
+
+    def add(self, pkt) -> None:
+        """Account one captured packet into its destination port."""
+        if not pkt.haslayer('UDP') or not pkt.haslayer('IP'):
+            return
+        dst_port = pkt['UDP'].dport
+        if dst_port not in self.target_ports:
+            return
+        self.bytes_in[dst_port] += _datagram_bytes(pkt)
+        self.packets_in[dst_port] += 1
+        src_ip = pkt['IP'].src
+        if src_ip not in self.tcp_player_ips.get(dst_port, set()):
+            self.non_player_ips[dst_port].add(src_ip)
+
+    def result(self, elapsed: float = 0.0) -> UdpCapture:
+        return UdpCapture(
+            non_player_ips={port: set(ips) for port, ips in self.non_player_ips.items()},
+            bytes_in=dict(self.bytes_in),
+            packets_in=dict(self.packets_in),
+            elapsed=elapsed,
+        )
+
+
 def collect_udp_source_ips(
     target_ports: set[int],
     tcp_player_ips: dict[int, set[str]],
     sniff_duration: int = 10,
     iface: str | None = None,
-) -> dict[int, set[str]]:
+) -> UdpCapture:
     """
-    Sniff UDP packets on the target ports for a short duration and return
-    the set of source IPs that are NOT in the known TCP player set.
+    Sniff UDP packets on the target ports for a short duration and return the
+    non-player source IPs plus the inbound byte and packet totals per port.
 
     This is the primary DDoS signal for UDP: a large number of non-player
-    IPs sending UDP data to the DCS port indicates a UDP flood / DDoS.
+    IPs sending UDP data to the DCS port indicates a UDP flood / DDoS. The byte
+    totals come from the same window, counted per datagram, so they include
+    datagrams the kernel dropped before the socket ever saw them.
 
     Requires scapy + npcap (Windows) or libpcap (Linux).
     Does NOT require promiscuous mode — we only capture packets addressed
@@ -519,23 +588,24 @@ def collect_udp_source_ips(
                npcap loopback adapter (e.g. "NPF_Loopback").
 
     Returns:
-        dict mapping port -> set of non-player source IP strings seen sending UDP.
+        UdpCapture with the non-player source IPs, the per-port byte and packet
+        totals and the measured length of the window.
     """
     try:
-        from scapy.all import sniff, UDP, IP, get_if_list, conf
+        from scapy.all import sniff, get_if_list
     except ImportError:
         log.warning(
             "scapy not installed — UDP DDoS detection disabled. "
             "Install with: pip install scapy"
         )
-        return {port: set() for port in target_ports}
+        return UdpCapture()
 
-    non_player_ips: dict[int, set[str]] = {port: set() for port in target_ports}
+    state = UdpCaptureState(target_ports, tcp_player_ips)
 
     # Build BPF filter: "udp dst port 10308 or udp dst port 10309"
     port_filter = " or ".join(f"udp dst port {p}" for p in target_ports)
     if not port_filter:
-        return non_player_ips
+        return state.result()
 
     # Auto-detect interface if not specified
     if iface is None:
@@ -561,26 +631,16 @@ def collect_udp_source_ips(
                     "or set iface manually in config."
                 )
 
-    def _process_packet(pkt):
-        if not pkt.haslayer(UDP) or not pkt.haslayer(IP):
-            return
-        dst_port = pkt[UDP].dport
-        if dst_port not in target_ports:
-            return
-        src_ip = pkt[IP].src
-        # Check if this source IP is a known TCP player
-        if src_ip not in tcp_player_ips.get(dst_port, set()):
-            non_player_ips[dst_port].add(src_ip)
-
     sniff_kwargs = dict(
         filter=port_filter,
         timeout=sniff_duration,
         store=False,
-        prn=_process_packet,
+        prn=state.add,
     )
     if iface is not None:
         sniff_kwargs["iface"] = iface
 
+    started = time.monotonic()
     try:
         sniff(**sniff_kwargs)
     except PermissionError:
@@ -591,7 +651,7 @@ def collect_udp_source_ips(
     except Exception as ex:
         log.debug("UDP sniff failed: %s", ex)
 
-    return non_player_ips
+    return state.result(elapsed=max(0.0, time.monotonic() - started))
 
 
 # ---------------------------------------------------------------------------

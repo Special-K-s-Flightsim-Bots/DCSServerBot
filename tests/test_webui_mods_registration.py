@@ -30,11 +30,11 @@ from test_webui_mods_pages import (  # noqa: F401 - fixtures are imported on pur
 PAGE_TITLE = "<h1>Root mods</h1>"
 PAGE_ROW = "Community_A-4E-C"
 
-#: The thirteen items the main menu is pinned to, name for name in ``tests/test_webui_nav.py``
+#: The fifteen items the main menu is pinned to, name for name in ``tests/test_webui_nav.py``
 #: (Dashboard, Servers, Nodes, Statistics, Players, Music, Bans, Audit, Presets, **Squadrons**,
-#: Access, Settings, Public site). The count is asserted here as the second half of the Mods
-#: pin: the Mods pages contribute no item, so the total must stay at the console's own menu.
-MAIN_MENU = 14
+#: Access, User management, Settings, Public site). The count is asserted here as the second half of
+#: the Mods pin: the Mods pages contribute no item, so the total must stay at the console's own menu.
+MAIN_MENU = 15
 
 
 # ------------------------------------------------------------------- 1. the node page renders

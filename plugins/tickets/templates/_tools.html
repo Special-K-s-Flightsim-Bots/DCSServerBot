@@ -1,0 +1,57 @@
+{#-
+  The ticket's panels beside the thread: the forward card, the close form and the archive note.
+
+  A tick that finds the record settled re-renders this target, so the close panel and the forward
+  picker go away exactly as a fresh load draws the settled page. Nothing here holds a draft the
+  live path must protect — a settled record takes no reply and no close, so the swap is safe once,
+  and only once.
+
+  THE FORWARD CARD moves the responsible member and is drawn only where there is one to move (see
+  the page module): a `<select>` of the roster the read answered, or — when it is empty — its
+  sentence and no picker. The close card's ONE tick keeps the closing words from the reporter, and
+  its submit wears the sheet's own `danger` variant (`.btn.danger`): a control that ends the record
+  must not read as a second Cancel beside the composer's `primary`.
+-#}
+{% if can_forward %}
+<div class="card">
+  <div class="hd"><h3>{{ _(text.forward_heading) }}</h3></div>
+  <div class="bd">
+    {% if forward_staff %}
+    <form method="post" action="{{ forward_path }}" data-async>
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <label class="compose-label" for="forward-to">{{ _(text.forward_label) }}</label>
+      <select class="field fwd-pick" id="forward-to" name="{{ staff_field }}">
+        {% for member in forward_staff %}<option value="{{ member.key }}">{{ member.name }}</option>{% endfor %}
+      </select>
+      <button class="btn" type="submit">{{ _(text.forward_go) }}</button>
+    </form>
+    {% else %}
+    <p class="sub">{{ _(text.no_staff) }}</p>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if can_close %}
+<div class="card">
+  <div class="hd"><h3>{{ _(text.close_heading) }}</h3></div>
+  <div class="bd">
+    <form method="post" action="{{ close_path }}" data-async>
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <label class="compose-label" for="close-reason">{{ _(text.reason_label) }}</label>
+      <textarea class="field" id="close-reason" name="{{ resolution_field }}" rows="3"></textarea>
+      <p class="sub">{{ _(text.reason_hint) }}</p>
+      <p class="sw-line"><label><input type="checkbox" name="{{ resolution_hidden_field }}" value="1"> {{ _(text.hide_resolution) }}</label></p>
+      <div class="st-warn">{{ _(text.close_warning) }}</div>
+      <button class="btn danger" type="submit">{{ _(text.close_go) }}</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+{% if closed %}
+<div class="card">
+  <div class="hd"><h3>{{ _(text.archive) }}</h3></div>
+  <div class="bd"><p class="sub">{{ _(text.archive_note) }}</p></div>
+</div>
+{% endif %}

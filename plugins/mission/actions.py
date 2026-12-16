@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Iterable, TypeVar, cast
 
-from core import (Coalition, MizFile, Status, UnsupportedMizFileException, UploadStatus, utils,
-                  get_translation)
+from core import (Coalition, MizFile, Side, Status, UnsupportedMizFileException, UploadStatus,
+                  const, utils, get_translation)
 from core.actions import (
     TRANSPORT_DISCORD,
     TRANSPORT_SERVICE,
@@ -28,6 +28,8 @@ from core.actions import (
     audit_action,
 )
 from core.action_results import (
+    ACTION_FAILED,
+    NOT_FOUND,
     ActionResult,
     MissionControlResult,
     MissionDownloadResult,
@@ -64,8 +66,17 @@ __all__ = ["MISSION_LIST_BUSY_REFUSAL", "MISSION_DELETE_LOADING_REFUSAL",
 # ── Server control ──────────────────────────────────────────────────────────
 
 @action
-async def start_server(ctx: Any, server_name: str) -> ServerControlResult:
-    """Start a server whose instance is STOPPED. A SHUTDOWN server needs startup_server."""
+async def start_server(ctx: Any, server_name: str,
+                       mission: int | str | None = None) -> ServerControlResult:
+    """Start a STOPPED server. A RUNNING or PAUSED one takes restart_server; a SHUTDOWN one takes startup_server.
+
+    ``mission`` names what this start loads — the 1-based ``missionList`` index or the mission's
+    logical name (:func:`_resolve_mission_id`). It moves the rotation pointer with the bot's own
+    ``Server.setStartIndex`` BEFORE the start, because the start is DCS's ``net.start_server``
+    handed ``loadSettingsRaw``: the pointer is what selects the mission. A name that resolves to
+    nothing is REFUSED and nothing starts. Unstated leaves the pointer alone, which is what the
+    operator's rotation already said.
+    """
     server = ctx.resolve_server(server_name)
     if server is None:
         result = ServerControlResult(
@@ -87,6 +98,9 @@ async def start_server(ctx: Any, server_name: str) -> ServerControlResult:
             server_name=server_name,
         )
         return await _audited(ctx, result, server)
+    mission_name, moved, refusal = await _move_start_mission(server, server_name, mission)
+    if refusal is not None:
+        return await _audited(ctx, refusal, server)
     try:
         await server.start()
         result = ServerControlResult(
@@ -114,7 +128,7 @@ async def start_server(ctx: Any, server_name: str) -> ServerControlResult:
 
 @action
 async def stop_server(ctx: Any, server_name: str) -> ServerControlResult:
-    """Stop a running or paused DCS server instance."""
+    """Stop a RUNNING or PAUSED server, ending its process. A DCS-level shutdown that keeps it registered is shutdown_server."""
     server = ctx.resolve_server(server_name)
     if server is None:
         result = ServerControlResult(
@@ -162,7 +176,7 @@ async def stop_server(ctx: Any, server_name: str) -> ServerControlResult:
 # maintenance/delay/popup flow and moves the command onto it removes both markers.
 @action
 async def restart_server(ctx: Any, server_name: str) -> ServerControlResult:
-    """Restart a running, paused or stopped server. A SHUTDOWN server needs startup_server."""
+    """Restart a RUNNING, PAUSED or STOPPED server. A SHUTDOWN one takes startup_server."""
     server = ctx.resolve_server(server_name)
     if server is None:
         result = ServerControlResult(
@@ -224,23 +238,64 @@ class ServerListResult(ActionResult):
 
 
 def _server_row(server: Any) -> dict[str, Any]:
-    """One server as the fleet reads expose it: name, status, running mission, its map, players.
+    """One server as the fleet reads expose it: name, node, status, running mission, its map, players.
 
     ONE row shape for both reads, so ``list_servers`` and ``get_server_status`` can never describe
     the same server differently. Both names are read through the label helpers, which is the only
     place an ESCAPED name may be touched — the row carries the plain one. The status is read as its
     enum VALUE (a plain string double answers as it is), and a server without a running mission
     answers ``None`` for both mission and map rather than an empty string, which would be
-    indistinguishable from a mission named "".
+    indistinguishable from a mission named "". ``node`` is the node the server lives on, so the node
+    set is derivable from ``/servers``; a server without a node answers ``""`` rather than raising.
     """
     status = getattr(server, "status", "")
     mission = getattr(server, "current_mission", None)
     return {
         "name": _server_label(server, ""),
+        "node": getattr(getattr(server, "node", None), "name", ""),
         "status": getattr(status, "value", str(status or "")),
         "mission": _mission_label(mission, "") if mission else None,
         "map": getattr(mission, "map", None) if mission else None,
         "players_online": len(_active_players(server)),
+    }
+
+
+#: The player maximum a server that states none is reported with — DCS's own default, the figure the
+#: status embed prints (``settings.get('maxPlayers', 16)``).
+DEFAULT_MAX_PLAYERS = 16
+
+
+def _server_detail(server: Any) -> dict[str, Any]:
+    """What the fleet row deliberately leaves out: a server's own DCS inventory.
+
+    Every rule is the console read model's (``services.webservice.readmodels.servers``), so this read
+    and the site's server page cannot answer a different address, seat count or countdown:
+
+    * ``description`` — ``settings['description']``, ``""`` when absent
+    * ``address`` — the node's ``public_ip`` and the DCS JOIN port (``settings.port``, 10308 when
+      unstated). Never ``Server.port``: that field carries the server process's own bot/RPC port
+    * ``max_players`` — ``settings.maxPlayers`` (16 when unstated) less the bot's observer slot
+    * ``require_pure_clients`` / ``require_pure_models`` / ``require_pure_scripts`` /
+      ``require_pure_textures`` — all four live in ``settings`` itself, at the DCS config schema's
+      own defaults (``True``, ``True``, ``False``, ``True``)
+    * ``restart_in`` — seconds until ``restart_time``; ``None`` when there is no ``restart_time``, the
+      server is in ``maintenance``, or the moment has passed
+    """
+    from services.webservice.readmodels.servers import (client_limits, max_player_slots,
+                                                        restart_seconds, server_address,
+                                                        server_settings)
+    settings = server_settings(server)
+    limits = {row["key"]: bool(row["enabled"]) for row in client_limits(server)}
+    description = settings.get("description")
+    return {
+        "description": "" if description is None else str(description).strip(),
+        "address": server_address(server),
+        "max_players": max_player_slots(server, unstated=DEFAULT_MAX_PLAYERS),
+        "require_pure_clients": limits["require_pure_clients"],
+        "require_pure_models": limits["require_pure_models"],
+        "require_pure_scripts": limits["require_pure_scripts"],
+        "require_pure_textures": limits["require_pure_textures"],
+        "restart_in": restart_seconds(server),
     }
 
 
@@ -263,11 +318,13 @@ async def list_servers(ctx: Any) -> ServerListResult:
 
 @action(kind="read")
 async def get_server_status(ctx: Any, server_name: str) -> ServerInfoResult:
-    """One server's status, mission, map and player count.
+    """One server's status, mission, map and player count, plus its DCS inventory.
 
     The row rides under ``data["server"]`` for the same reason ``list_servers`` nests its list: the
-    envelope's ``status`` is the outcome, not the server's state. The typed fields carry the same
-    facts for a caller that holds the dataclass instead of the wire body.
+    envelope's ``status`` is the outcome, not the server's state. ``data["detail"]`` is the inventory
+    the fleet row deliberately omits (:func:`_server_detail`), so one call answers one server fully
+    without widening the thin list. The typed fields carry the row's facts for a caller that holds
+    the dataclass instead of the wire body.
     """
     server = ctx.resolve_server(server_name)
     if server is None:
@@ -280,12 +337,93 @@ async def get_server_status(ctx: Any, server_name: str) -> ServerInfoResult:
     return ServerInfoResult(
         success=True,
         message=f"Server '{_server_label(server, server_name)}' is {row['status']}.",
-        data={"server": row},
+        data={"server": row, "detail": _server_detail(server)},
         server_name=row["name"] or server_name,
         status=row["status"],
         mission_name=row["mission"] or "",
         players_online=row["players_online"],
     )
+
+
+@action(kind="read")
+async def get_server_extensions(ctx: Any, server_name: str) -> ActionResult:
+    """One server's public extension render.
+
+    ``server.render_extensions(public=True)`` is the SAME call the public site's live read makes, so
+    the answer is exactly what a visitor already sees: an extension that declares a value private
+    answers with its ``withheld`` count and no value (``render_public()`` is the per-extension
+    method; ``render()`` is never called here). Rows are passed through as the extension rendered
+    them — no key is invented. A server that is not RUNNING or PAUSED answers ``[]``, the legacy rule.
+    """
+    server = ctx.resolve_server(server_name)
+    if server is None:
+        return ActionResult(success=False, message=f"Server '{server_name}' not found.")
+    label = _server_label(server, server_name)
+    if _server_row(server)["status"] not in (Status.RUNNING.value, Status.PAUSED.value):
+        return ActionResult(success=True, message=f"Server '{label}' is not running.",
+                            data={"extensions": []})
+    entries = list(await server.render_extensions(public=True) or ())
+    return ActionResult(success=True,
+                        message=f"{len(entries)} extensions on server '{label}'.",
+                        data={"extensions": entries})
+
+
+def _side_of(player: Any) -> Side | None:
+    """The ``Side`` a player sits on, or ``None`` — a double may carry the name instead of the enum."""
+    side = getattr(player, "side", None)
+    if isinstance(side, Side):
+        return side
+    return {member.name.lower(): member for member in Side}.get(str(side or "").strip().lower())
+
+
+def _player_row(player: Any) -> dict[str, Any]:
+    """One roster row: nick, side, unit type and callsign — the legacy ``/servers`` four fields.
+
+    ``unit_type`` is blank where DCS answers ``"?"`` (a unit it cannot name), and the side is the
+    enum's own name, so a JSON caller reads ``BLUE``/``RED`` exactly as the legacy route answered it.
+    """
+    side = getattr(player, "side", None)
+    unit_type = getattr(player, "unit_type", "") or ""
+    return {
+        "nick": getattr(player, "name", "") or "",
+        "side": str(getattr(side, "name", side) or ""),
+        "unit_type": "" if unit_type == "?" else str(unit_type),
+        "callsign": getattr(player, "unit_callsign", "") or "",
+    }
+
+
+@action(kind="read")
+async def get_server_players(ctx: Any, server_name: str) -> ActionResult:
+    """The players sitting in a slot on one server, with the per-coalition seat counts.
+
+    Each row carries a player's nick, side, unit type and callsign. ``blue_used`` / ``red_used``
+    count those rows per :class:`Side`; ``blue_slots`` / ``red_slots`` are the mission's own
+    ``num_slots_blue`` / ``num_slots_red`` and are ABSENT when the mission reports none (the legacy
+    rule). The SRS radio channels the legacy route builds — one ``get_srs_channels`` RPC per player —
+    are deliberately not read here: this answer is the roster and nothing behind a second RPC.
+    """
+    server = ctx.resolve_server(server_name)
+    if server is None:
+        return ActionResult(success=False, message=f"Server '{server_name}' not found.")
+    players = _active_players(server)
+    data: dict[str, Any] = {
+        "players": [_player_row(player) for player in players],
+        "blue_used": sum(1 for player in players if _side_of(player) is Side.BLUE),
+        "red_used": sum(1 for player in players if _side_of(player) is Side.RED),
+    }
+    mission = getattr(server, "current_mission", None)
+    if mission is not None:
+        for key, name in (("blue_slots", "num_slots_blue"), ("red_slots", "num_slots_red")):
+            try:
+                total = int(getattr(mission, name, 0) or 0)
+            except (TypeError, ValueError):
+                total = 0
+            if total:
+                data[key] = total
+    return ActionResult(success=True,
+                        message=f"{len(players)} players on server "
+                                f"'{_server_label(server, server_name)}'.",
+                        data=data)
 
 
 # ── DCS-level server control (startup / shutdown) ───────────────────────────
@@ -340,6 +478,72 @@ def states_unapplied_weather(modify_mission: bool | None, preset: Any) -> bool:
     return not modify_mission and bool(preset)
 
 
+async def _move_start_mission(server: Any, server_name: str,
+                              mission: int | str | None) -> tuple[str, bool, ServerControlResult | None]:
+    """Make *mission* the server's start mission, and say what was done.
+
+    Returns ``(mission_name, moved, refusal)``: the logical name of the mission chosen, whether the
+    rotation pointer actually moved, and a refusal result when the choice cannot be honoured.
+
+    THE POINTER IS THE ONLY WAY A LAUNCH SELECTS ITS MISSION: ``Server.startup`` and the
+    process-level ``start`` both load ``listStartIndex`` (DCS's ``net.start_server`` is handed
+    ``loadSettingsRaw``), so naming a mission for a launch means moving that pointer with the bot's
+    own ``Server.setStartIndex`` BEFORE it. This is the same pair ``/server startup mission:``
+    performs, shared here so the two transports — and now the two console launches — cannot drift.
+
+    Resolution happens against a FRESH list, so a name the page outlived is refused here rather than
+    starting whatever its index now means; a refused mission starts NOTHING, never a launch with the
+    wrong one. ``setStartIndex`` clamps an out-of-range index to 1, which is the other reason the
+    index is resolved here instead of trusted.
+
+    The pointer moves ONLY when the choice differs: both dialogs post the mission they show, whose
+    default is the one already configured, so a launch nobody changed writes nothing — "doing nothing
+    changes nothing" is literally true, not merely equivalent.
+    """
+    if mission is None or isinstance(mission, bool) or not str(mission).strip():
+        return "", False, None
+    try:
+        missions = await server.getMissionList()
+    except Exception as ex:
+        log.exception("the mission list could not be read")
+        return "", False, ServerControlResult(
+            success=False,
+            message=f"Failed to list missions: {ex}",
+            server_name=server_name,
+        )
+    index = _resolve_mission_id(missions, mission, await _server_missions_dir(server))
+    if index is None:
+        return "", False, ServerControlResult(
+            success=False,
+            message=f"Mission '{mission}' not found on server '{_server_label(server, server_name)}'.",
+            server_name=server_name,
+        )
+    mission_name = os.path.basename(_logical_mission(missions[index - 1]))
+    current_index = 0
+    try:
+        current_index = int(await server.getStartIndex() or 0)
+    except Exception:  # noqa: BLE001 - an unreadable pointer still launches the chosen mission
+        current_index = 0
+    if index == current_index:
+        return mission_name, False, None
+    try:
+        await server.setStartIndex(index)
+    except (TimeoutError, asyncio.TimeoutError):
+        return mission_name, False, ServerControlResult(
+            success=False,
+            message=f"Timeout while making mission '{mission_name}' the start mission.",
+            server_name=server_name,
+        )
+    except Exception as ex:
+        log.exception("the start mission could not be set")
+        return mission_name, False, ServerControlResult(
+            success=False,
+            message=f"Failed to make mission '{mission_name}' the start mission: {ex}",
+            server_name=server_name,
+        )
+    return mission_name, True, None
+
+
 @action
 async def startup_server(ctx: Any, server_name: str, modify_mission: bool = True,
                          use_orig: bool = True, maintenance: bool = True,
@@ -347,7 +551,7 @@ async def startup_server(ctx: Any, server_name: str, modify_mission: bool = True
                          preset_name: str | None = None,
                          announce: bool = False,
                          mission: int | str | None = None) -> ServerControlResult:
-    """Boot a SHUTDOWN server (the DCS-level Startup). For a STOPPED server use start_server.
+    """Boot a SHUTDOWN server (the DCS-level Startup). A STOPPED one takes start_server.
 
     ``mission`` names what this launch loads — the 1-based ``missionList`` index or the mission's
     logical name (:func:`_resolve_mission_id`, the resolver its siblings use). It is honoured by
@@ -421,56 +625,12 @@ async def startup_server(ctx: Any, server_name: str, modify_mission: bool = True
             message=WEATHER_NEEDS_EXTENSIONS,
             server_name=server_name,
         )
-    # THE MISSION THIS LAUNCH LOADS. A stated one moves the rotation pointer FIRST, because
-    # ``Server.startup`` loads ``listStartIndex`` and there is no other way to name the mission: that
-    # is the pair ``/server startup mission:`` performs. Resolution happens against a FRESH list, so a
-    # name the page outlived is refused here rather than starting whatever its index now means — and a
-    # refused mission starts NOTHING, never a launch with the wrong one.
-    mission_name = ""
-    mission_moved = False
-    if mission is not None and not isinstance(mission, bool) and str(mission).strip():
-        try:
-            missions = await server.getMissionList()
-        except Exception as ex:
-            log.exception("startup_server failed")
-            return ServerControlResult(
-                success=False,
-                message=f"Failed to list missions: {ex}",
-                server_name=server_name,
-            )
-        index = _resolve_mission_id(missions, mission)
-        if index is None:
-            return ServerControlResult(
-                success=False,
-                message=f"Mission '{mission}' not found on server '{_server_label(server, server_name)}'.",
-                server_name=server_name,
-            )
-        mission_name = os.path.basename(_logical_mission(missions[index - 1]))
-        # THE POINTER MOVES ONLY WHEN THE CHOICE DIFFERS: the dialog always posts the mission it
-        # shows, whose default is the configured start one, so a launch nobody changed writes nothing
-        # — "doing nothing changes nothing" is literally true here, not merely equivalent.
-        current_index = 0
-        try:
-            current_index = int(await server.getStartIndex() or 0)
-        except Exception:  # noqa: BLE001 - an unreadable pointer still launches the chosen mission
-            current_index = 0
-        if index != current_index:
-            try:
-                await server.setStartIndex(index)
-            except (TimeoutError, asyncio.TimeoutError):
-                return ServerControlResult(
-                    success=False,
-                    message=f"Timeout while making mission '{mission_name}' the start mission.",
-                    server_name=server_name,
-                )
-            except Exception as ex:
-                log.exception("startup_server failed")
-                return ServerControlResult(
-                    success=False,
-                    message=f"Failed to make mission '{mission_name}' the start mission: {ex}",
-                    server_name=server_name,
-                )
-            mission_moved = True
+    # THE MISSION THIS LAUNCH LOADS: a stated one moves the rotation pointer FIRST, because the
+    # launch reads ``listStartIndex`` and there is no other way to name the mission (see
+    # :func:`_move_start_mission`). A refused mission starts NOTHING.
+    mission_name, mission_moved, refusal = await _move_start_mission(server, server_name, mission)
+    if refusal is not None:
+        return refusal
     # The pick travels ONLY into a launch that applies it: with the extensions off the node treats
     # ``preset`` as "already applied, record it", so a pick sent there would be recorded as weather
     # no extension produced. ``None`` is what such a launch states — it clears the record.
@@ -537,7 +697,7 @@ async def startup_server(ctx: Any, server_name: str, modify_mission: bool = True
 @action
 async def shutdown_server(ctx: Any, server_name: str, force: bool = False,
                           maintenance: bool = True) -> ServerControlResult:
-    """Shut a running or paused server down to SHUTDOWN. stop_server ends the process instead.
+    """Shut a RUNNING or PAUSED server down to SHUTDOWN. Ending its process instead is stop_server.
 
     The DCS-level counterpart of ``stop_server``: the server stays registered and reads SHUTDOWN
     until a Startup brings it back, where a Stop ends the process and leaves it STOPPED.
@@ -1027,7 +1187,7 @@ async def set_active_mission(ctx: Any, server_name: str, mission: int | str,
         log.exception("set_active_mission failed")
         return MissionListResult(success=False, message=f"Failed to list missions: {ex}",
                                  server_name=server_name)
-    index = _resolve_mission_id(missions, mission)
+    index = _resolve_mission_id(missions, mission, await _server_missions_dir(server))
     if index is None:
         return MissionListResult(
             success=False, message=f"Mission '{mission}' not found on server '{display}'.",
@@ -1214,18 +1374,24 @@ async def screenshot_player(ctx: Any, server_name: str, ucid: str) -> PlayerScre
         wait = (SCREENSHOT_TIMEOUT_SLOW if server.node.locals.get('slow_system', False)
                 else SCREENSHOT_TIMEOUT)
         after: list[str] = []
+        fresh: list[str] = []
         for _ in range(wait):
             await asyncio.sleep(SCREENSHOT_POLL_SECONDS)
             after = await player.getScreenshots()
-            if len(after) > len(before):
+            # WHICH file is new comes from the LIST DIFFERENCE, never from a position: DCS decides
+            # the order of ``screens``, and a capture a previous (timed-out) request wrote late is
+            # still in it. Taking the last entry by position named that stale file, whose image the
+            # server then refused to serve ("taken, but could not be read back").
+            fresh = [screen for screen in after if screen not in before]
+            if fresh:
                 break
-        if len(after) <= len(before):
+        if not fresh:
             result = PlayerScreenshotResult(
                 success=False,
                 message=f"Timeout while waiting for the screenshot of {name} on server '{label}'.",
                 player_name=name, ucid=ucid)
         else:
-            key = after[-1]
+            key = fresh[-1]
             # DCS 2.9.11+ answers with the file's name only; older servers answer with a path.
             if 'screenshots' not in key:
                 key = '/screenshots/' + key
@@ -2029,6 +2195,9 @@ _DIRECTORY_ORDER: dict[str, str] = {
     "ucid": "lower((g.ucids)[1])",
     "discord": "g.discord_id",
     "last_seen": "g.last_seen",
+    # the creation stamp, which the directory renders as no column: it is the NEW view's own
+    # default order (the newest player first), never a sort a reader can click.
+    "first_seen": "g.first_seen",
     "playtime": "g.playtime",
     "state": "lower(g.state)",
 }
@@ -2098,11 +2267,25 @@ SELECT g.player_key, g.names, g.ucids, g.discord_id, g.first_seen, g.last_seen,
 #: value is the predicate ADDED to the statement's WHERE, BEFORE the page is cut, so the rows,
 #: the total, the count sentence and the pager all describe the FILTERED set. ``all`` adds
 #: nothing, i.e. the whole directory; a key outside this allow-list never reaches the SQL.
+#:
+#: ``new`` is the one view with a VALUE of its own: the window is a BOUND parameter
+#: (``%(new_days)s``), so the number of days a player counts as new never becomes part of the
+#: statement text and the caller cannot shape the SQL with it.
 _DIRECTORY_STATES: dict[str, str] = {
     "all": "",
     "banned": "   AND g.banned\n",
     "watched": "   AND g.watched\n",
+    "new": "   AND g.first_seen >= (now() AT TIME ZONE 'utc') - make_interval(days => %(new_days)s::int)\n",
 }
+
+#: The view whose DEFAULT order is the newest player first — the only one, because a reader who asked
+#: for the new players wants the most recent of them at the top.
+_DIRECTORY_NEW_STATE = "new"
+
+#: The "new" window in days: the default, and the bounds a value arriving from the page is held to
+#: (the console's schema declares the same range).
+DIRECTORY_NEW_DAYS = 7
+DIRECTORY_NEW_DAYS_BOUNDS = (1, 365)
 
 #: The player's own row, by the ucid the page asked for.
 _PLAYER_SQL = """
@@ -2338,6 +2521,42 @@ def _directory_state(value: Any) -> str:
     return wanted if wanted in _DIRECTORY_STATES else "all"
 
 
+def _directory_sort(state: str, sort: Any, direction: Any) -> tuple[str, str]:
+    """The ORDER BY pair in force: a key of :data:`_DIRECTORY_ORDER` and ``asc``/``desc``.
+
+    An EMPTY *sort* is the caller stating no order at all, which the NEW view answers with
+    ``first_seen`` descending (the newest player first); every other view keeps the shared layer's
+    default, and a stated *sort* always wins. A stated *direction* wins the same way — the caller
+    sending an empty one is what lets the NEW view pick ``desc``, since the layer's own default is
+    ``asc``.
+
+    Neither argument is interpolated: the key resolves through the closed lookup and the direction is
+    one of the layer's two values.
+    """
+    from services.webservice.readmodels import views as view_layer
+
+    stated = str(sort or "").strip()
+    if state == _DIRECTORY_NEW_STATE and not stated:
+        wanted = str(direction or "").strip().lower()
+        return "first_seen", (wanted if wanted in ("asc", "desc") else "desc")
+    return view_layer.normalise_sort(_DIRECTORY_TABLE, sort), view_layer.normalise_direction(direction)
+
+
+def _directory_new_days(value: Any) -> int:
+    """The "new" window in days, clamped: the default for anything unreadable or out of range.
+
+    The value arrives from the page, which reads it from a hand-editable configuration file, so it is
+    held to :data:`DIRECTORY_NEW_DAYS_BOUNDS` before it is bound: a number outside them can neither
+    empty the view nor turn it into the whole database.
+    """
+    try:
+        days = int(value)
+    except (TypeError, ValueError):
+        return DIRECTORY_NEW_DAYS
+    floor, ceiling = DIRECTORY_NEW_DAYS_BOUNDS
+    return days if floor <= days <= ceiling else DIRECTORY_NEW_DAYS
+
+
 async def _fetch_all(conn: Any, statement: str, params: Any) -> list[dict]:
     """Every row of *statement* as a plain dict (the read models must not see driver row objects)."""
     from psycopg.rows import dict_row
@@ -2354,8 +2573,8 @@ async def _fetch_one(conn: Any, statement: str, params: Any) -> dict:
 
 
 def _player_pool(ctx: Any) -> Any:
-    """The pool the player reads run on: this process node's ``apool``, or ``None``."""
-    return getattr(getattr(ctx, "node", None), "apool", None)
+    """The pool the player reads run on: the caller's own read pool, or ``None``."""
+    return getattr(ctx, "read_pool", None)
 
 
 async def _member_names(ctx: Any, discord_ids: Iterable[Any], fetch: bool = False) -> dict[int, str]:
@@ -2460,7 +2679,7 @@ def _period_filter(node: Any, period: str) -> Any:
 @action(kind="read")
 async def list_player_directory(ctx: Any, q: str = "", page: str | int | None = None,
                                 sort: str = "", direction: str = "",
-                                state: str = "all") -> ActionResult:
+                                state: str = "all", new_days: str | int | None = None) -> ActionResult:
     """One row per PLAYER of the caller's scope, one PAGE at a time — the directory's read.
 
     *q* is the ONE search box: it matches a DCS name or a UCID, trimmed and capped by the console's
@@ -2470,10 +2689,15 @@ async def list_player_directory(ctx: Any, q: str = "", page: str | int | None = 
 
     *sort*/*direction* are validated against the ``player_directory`` table's own column allow-list,
     and the ORDER BY is a closed lookup on that allow-list — the request never reaches the statement.
+    An omitted pair is the default order, except in the ``new`` view, which leads with the newest
+    player (``first_seen`` descending) unless the caller states an order.
 
-    *state* is the restriction view in force (``all``/``banned``/``watched``), a closed lookup of
-    predicates ADDED to the same statement, so a restricted page is cut from the restricted set:
+    *state* is the restriction view in force (``all``/``new``/``banned``/``watched``), a closed lookup
+    of predicates ADDED to the same statement, so a restricted page is cut from the restricted set:
     the rows, the total and the page count all describe what the view shows.
+
+    *new_days* is the ``new`` view's window in days, clamped to
+    :data:`DIRECTORY_NEW_DAYS_BOUNDS` and BOUND as a parameter — never part of the statement text.
 
     The answer carries the page's rows AND the total behind them (``total``, ``pages``,
     ``per_page``), so the page can state "50 of 1,284" without a second read, and every row carries
@@ -2487,8 +2711,6 @@ async def list_player_directory(ctx: Any, q: str = "", page: str | int | None = 
         log.exception("list_player_directory: the console's view layer could not be imported")
         return ActionResult(success=False, message=f"The player list could not be read: {ex}")
     query = view_layer.normalise_query(q)
-    key = view_layer.normalise_sort(_DIRECTORY_TABLE, sort)
-    wanted_direction = view_layer.normalise_direction(direction)
     requested = view_layer.normalise_page(page)
     pool = _player_pool(ctx)
     if pool is None:
@@ -2496,11 +2718,13 @@ async def list_player_directory(ctx: Any, q: str = "", page: str | int | None = 
 
     servers = _player_servers(ctx)
     wanted_state = _directory_state(state)
+    key, wanted_direction = _directory_sort(wanted_state, sort, direction)
     statement = _DIRECTORY_SQL.format(order=_directory_order(key, wanted_direction),
                                       state=_DIRECTORY_STATES[wanted_state])
     params = {"needle": query,
               "pattern": f"%{_like_escape(query)}%" if query else "%",
-              "servers": servers, "limit": PLAYER_DIRECTORY_PAGE_SIZE}
+              "servers": servers, "limit": PLAYER_DIRECTORY_PAGE_SIZE,
+              "new_days": _directory_new_days(new_days)}
     served = requested
     rows: list[dict] = []
     total = 0
@@ -3612,14 +3836,61 @@ def _lookup_configured(configured_path: str, resolved: dict[str, tuple], base_di
     return name, name, "missing", None
 
 
-def _resolve_mission_id(missions: list[str], mission: Any) -> int | None:
+def _fold_path(value: Any) -> str:
+    """*value* folded for COMPARISON: both separators unified to ``/`` and the case folded.
+
+    ``missionList`` may hold Windows paths while the caller spells the same mission with either
+    separator (the console renders ``os.sep``, a chat command may be typed with ``/``), and the master
+    itself is not always the node that owns the files — so a string comparison that respects neither
+    case nor separator matches nothing it should.
+    """
+    return str(value).replace("\\", "/").casefold()
+
+
+def _mission_relative_spelling(path: str, base_dir: str | None) -> str:
+    """*path* spelled RELATIVE to *base_dir*, or ``""`` when it is not under it.
+
+    This is the spelling the console names a mission by — ``get_mission_list``'s ``name``, which is
+    what every mission action is posted back with. The comparison is separator- and case-folded (see
+    :func:`_fold_path`) and the result keeps ``/``, so the caller's own spelling never has to be
+    guessed at: a configured ``C:\\…\\Missions\\Heli Days\\Civil\\X.miz`` answers
+    ``Heli Days/Civil/X.miz``, and a mission in the root answers its bare basename.
+    """
+    if not base_dir:
+        return ""
+    folded_path = _fold_path(path)
+    folded_base = _fold_path(base_dir).rstrip("/")
+    if not folded_base or not folded_path.startswith(folded_base + "/"):
+        return ""
+    return folded_path[len(folded_base) + 1:]
+
+
+async def _server_missions_dir(server: Any) -> str:
+    """*server*'s missions directory, environment-expanded — ``""`` when it cannot be read.
+
+    A resolver that cannot see the base simply matches FEWER spellings; it must never turn a readable
+    ``missionList`` into a failed action, so every failure answers the empty string.
+    """
+    try:
+        return os.path.expandvars(str(await server.get_missions_dir() or ""))
+    except Exception as ex:  # noqa: BLE001 - an unreadable base only narrows the match
+        log.warning("The missions directory could not be read, so relative mission names will not "
+                    "resolve against it: %s", ex)
+        return ""
+
+
+def _resolve_mission_id(missions: list[str], mission: Any,
+                        base_dir: str | None = None) -> int | None:
     """The 1-BASED ``missionList`` position *mission* names, or ``None`` — the identifier the bot's
     own ``deleteMission`` / ``setStartIndex`` take (``missionList`` order).
 
     An INT is the 1-based position itself. A NAME matches the configured entry's LOGICAL name (its
-    ``.dcssb`` / ``.orig`` stripped form), its basename, or either without the ``.miz`` extension,
-    all case-insensitively — so a caller may pass what the tab shows. A path can never smuggle a
-    directory component in that resolves to something else: an unmatched name is ``None``.
+    ``.dcssb`` / ``.orig`` stripped form), its basename, its spelling RELATIVE to *base_dir* (the
+    missions directory — the value ``get_mission_list`` shows and the console posts back, which carries
+    a directory component for a mission in a subfolder), or any of those without the ``.miz``
+    extension, all case-insensitively and whichever separator is used — so a caller may pass what the
+    tab shows. A path can never smuggle a directory component in that resolves to something else: an
+    unmatched name is ``None``.
     """
     if isinstance(mission, bool):
         return None
@@ -3628,17 +3899,23 @@ def _resolve_mission_id(missions: list[str], mission: Any) -> int | None:
     wanted = str(mission or "")
     if not wanted:
         return None
-    folded = wanted.casefold()
+    folded = _fold_path(wanted)
     for index, configured in enumerate(missions, start=1):
         logical = _configured_name(configured, os.path.dirname(str(configured)) or "")
         base = os.path.basename(str(configured))
         candidates = {str(configured), base, logical, os.path.basename(logical)}
+        # THE SPELLING THE CONSOLE POSTS: missions-dir-relative, computed off the LOGICAL path so a
+        # configured ``.dcssb`` sibling answers the name the tab shows rather than its own spelling.
+        relative = _mission_relative_spelling(utils.logical_mission_path(str(configured)), base_dir)
+        if relative:
+            candidates.add(relative)
+            candidates.add(relative.rsplit("/", 1)[-1])
         expanded = set()
         for candidate in candidates:
             expanded.add(candidate)
             if candidate.casefold().endswith(_MIZ_SUFFIX):
                 expanded.add(candidate[:-len(_MIZ_SUFFIX)])
-        if folded in {candidate.casefold() for candidate in expanded}:
+        if folded in {_fold_path(candidate) for candidate in expanded}:
             return index
     return None
 
@@ -3881,7 +4158,7 @@ async def upload_mission(ctx: Any, server_name: str, name: str, source: bytes | 
                 missions = await server.getMissionList()
             except Exception:
                 missions = []
-            index = _resolve_mission_id(missions, leaf)
+            index = _resolve_mission_id(missions, leaf, await _server_missions_dir(server))
             if index is None:
                 message += " It could not be found in the mission list, so it was not armed to load."
             else:
@@ -4120,17 +4397,26 @@ class MissionWeatherResult(ActionResult):
 
 
 def _plain_mission_name(value: str) -> bool:
-    """Whether *value* is a mission NAME and not a PATH — one leaf, no directory component.
+    """Whether *value* is a mission NAME and not a PATH that steps out of the missions tree.
 
-    The read names a mission by index or logical name; a value carrying either separator, an absolute
-    lead or a bare ``.``/``..`` is a PATH and is refused before anything is resolved, so nothing a
-    request states is ever joined to a directory.
+    The console names a mission by the missions-dir-RELATIVE path ``get_mission_list`` shows, so a
+    mission in a subfolder arrives with a directory component (``Heli Days\\Civil\\X.miz``) and must be
+    accepted — it is only ever matched against the server's own configured list, never joined to a
+    directory, so the traversal the old one-leaf rule guarded against cannot be reached by it.
+
+    What stays refused is everything that NAMES a location rather than a mission: an absolute path
+    (either separator, a drive letter, a UNC lead) and any ``..`` component, which claims to step out
+    of the tree rather than name something inside it.
     """
     if not value or value in (".", ".."):
         return False
-    if "/" in value or "\\" in value:
+    if os.path.isabs(value) or value[:1] in ("/", "\\"):
         return False
-    if os.path.isabs(value):
+    parts = value.replace("\\", "/").split("/")
+    if any(part == ".." for part in parts):
+        return False
+    if ":" in parts[0]:
+        # a drive-relative spelling ('C:missions') is a location, not a mission name
         return False
     return True
 
@@ -4166,14 +4452,15 @@ def _parse_mission_document(payload: bytes, node: Any) -> dict:
 @action(kind="read")
 async def read_mission_weather(ctx: Any, server_name: str, mission: int | str = "",
                                original: bool = False) -> MissionWeatherResult:
-    """The CURRENT mission's own weather, as a MizEdit preset document — a READ, never audited.
+    """The mission FILE's weather as a MizEdit preset document, not live weather — /servers/{server_name}/weather is the live read.
 
     ``mission`` is the LOGICAL mission: a 1-based INDEX into the server's ``missionList`` (the
     position :func:`_resolve_mission_id` / :func:`set_active_mission` take; a NUMERIC STRING is the
-    same index, because a route query parameter is always a string) or a NAME (the logical name or
-    its basename, with or without the ``.miz`` extension, case-insensitive), resolved against the
-    server's OWN list. Empty reads the mission ``server.get_current_mission_file()`` names. A PATH is
-    never accepted: nothing a request states is joined to a directory.
+    same index, because a route query parameter is always a string) or a NAME — the logical name, its
+    basename, or its missions-dir-RELATIVE spelling for a mission in a subfolder, with or without the
+    ``.miz`` extension, case-insensitive — resolved against the server's OWN list. Empty reads the
+    mission ``server.get_current_mission_file()`` names. An ABSOLUTE path and any ``..`` component are
+    refused: the value only ever matches the configured list, it is never joined to a directory.
 
     ``original`` reads the mission's ORIGINAL file instead of the copy the server is on — the file a
     launch with "apply them to the original mission" bases its rewrite on
@@ -4233,7 +4520,7 @@ async def read_mission_weather(ctx: Any, server_name: str, mission: int | str = 
             return MissionWeatherResult(
                 success=False, status=400, server_name=server_name,
                 message=MISSION_WEATHER_PATH_REFUSED.format(mission=mission))
-        index = _resolve_mission_id(mission_list, wanted)
+        index = _resolve_mission_id(mission_list, wanted, await _server_missions_dir(server))
         if index is None:
             return MissionWeatherResult(
                 success=False, status=404, server_name=server_name,
@@ -4284,6 +4571,97 @@ async def read_mission_weather(ctx: Any, server_name: str, mission: int | str = 
     return MissionWeatherResult(
         success=True, status=200, server_name=server_name, mission_name=name, document=document,
         message=f"Mission '{name}' on server '{display}'.")
+
+
+# ── The RUNNING mission's LIVE weather ──────────────────────────────────────
+#
+# The figures the status embed and the public site's server page show, as a READ keyed by the server
+# alone: the weather block of the mission object this process holds, plus the two bounded RPCs the
+# page itself uses — ``getFog`` (the live visibility) and ``getWeatherInfo`` (for a process that
+# holds a COPY of the mission, which carries the name and map but not the weather). The SHAPING is
+# the read-model package's (``readmodels.weather.weather_payload``), so this action and the page
+# cannot answer two different dicts for one mission; only the reading and the asking live here.
+
+#: The sentence a server with no running mission answers — ``None`` weather is a STATE, not a failure.
+LIVE_WEATHER_NO_MISSION = "Server '{server}' has no running mission, so it has no live weather."
+
+#: The sentence a running mission that states no weather at all answers (mission and game server).
+LIVE_WEATHER_NONE = ("Mission '{mission}' on server '{server}' reports no weather, and the game "
+                     "server answered none.")
+
+
+async def _weather_rpc(server: Any, command: str, bound: float) -> Any:
+    """``server.send_to_dcs_sync``'s answer to *command*, or ``None`` — bounded by *bound*.
+
+    EVERY failure is ``None``: a node that is down, refusing or silent costs the bound and nothing
+    else, so the read answers from the mission object it already holds instead of raising.
+    """
+    try:
+        return await asyncio.wait_for(server.send_to_dcs_sync({"command": command}), bound)
+    except Exception as ex:  # noqa: BLE001 - an unreachable node is one unanswered RPC
+        log.debug("live weather: %s answered no %s (%s)", _server_label(server, ""), command,
+                  type(ex).__name__)
+        return None
+
+
+@action(kind="read")
+async def read_live_weather(ctx: Any, server_name: str) -> ActionResult:
+    """The RUNNING mission's live weather: temperature, pressure, visibility, clouds and wind.
+
+    The read is of the mission RUNNING on the server, keyed by ``server_name`` alone — no path, no
+    mission name and no index (a FILE's weather is ``read_mission_weather``'s own read). The payload
+    is the read-model package's ``weather_payload``: ``temperature``, ``qnh_mmhg``, ``visibility``
+    with ``live_visibility``, ``clouds`` (``preset``, ``base``, ``density``, ``thickness``) and
+    ``wind`` (``ground``/``low``/``high``, each ``{"dir", "speed"}`` or ``None``).
+
+    THE MISSION OBJECT ANSWERS FIRST, so the figures cost no round trip; the two RPCs above are
+    each bounded by the read-model package's own :data:`FOG_TIMEOUT` and are asked only for what
+    the mission does not carry — ``getFog`` always (it is the visibility a DYNAMIC sky moves after
+    the start), and ``getWeatherInfo`` only when the mission object has no weather block. ``None``
+    weather is NOT an
+    error: a server with no running mission answers its own sentence, and a mission whose figures
+    are partial answers a payload with nulls where it states nothing.
+    """
+    from services.webservice.readmodels.weather import FOG_TIMEOUT, weather_payload
+
+    server = ctx.resolve_server(server_name)
+    if server is None:
+        return ActionResult(success=False, message=f"Server '{server_name}' not found.")
+    label = _server_label(server, server_name)
+    mission = getattr(server, "current_mission", None)
+    if mission is None:
+        return ActionResult(success=True,
+                            message=LIVE_WEATHER_NO_MISSION.format(server=label),
+                            data={"weather": None})
+    try:
+        weather = weather_payload(server, None)
+    except Exception:  # noqa: BLE001 - a half-read mission block is "no block", then asked for
+        log.exception("read_live_weather failed to shape the mission's weather")
+        weather = None
+    ask_dcs = weather is None
+    if ask_dcs:
+        fog, answer = await asyncio.gather(_weather_rpc(server, "getFog", FOG_TIMEOUT),
+                                           _weather_rpc(server, "getWeatherInfo", FOG_TIMEOUT))
+    else:
+        fog, answer = await _weather_rpc(server, "getFog", FOG_TIMEOUT), None
+    try:
+        if ask_dcs:
+            if isinstance(answer, dict) and (answer.get("weather") or answer.get("clouds")):
+                weather = weather_payload(server, fog, answer=answer)
+        elif isinstance(fog, dict):
+            # the live fog reading refines the visibility ONLY; the mission's own figures stand
+            weather = weather_payload(server, fog) or weather
+    except Exception:  # noqa: BLE001 - the fallback is one attempt, not a retry loop
+        log.exception("read_live_weather failed to shape the game server's weather")
+    if weather is None:
+        return ActionResult(success=True,
+                            message=LIVE_WEATHER_NONE.format(mission=_mission_label(mission, ""),
+                                                             server=label),
+                            data={"weather": None})
+    return ActionResult(success=True,
+                        message=f"Live weather of mission '{_mission_label(mission, '')}' on server "
+                                f"'{label}'.",
+                        data={"weather": weather})
 
 
 # ── Mission LIST maintenance: the file picker, add, delete ──────────────────
@@ -4405,7 +4783,8 @@ async def add_mission(ctx: Any, server_name: str, path: str, *, autostart: bool 
         return MissionListResult(success=False,
                                  message=f"Failed to add mission '{name}': {ex}",
                                  server_name=server_name)
-    index = _resolve_mission_id([os.path.normpath(x) for x in new_list], os.path.normpath(dest))
+    index = _resolve_mission_id([os.path.normpath(x) for x in new_list], os.path.normpath(dest),
+                                base_dir)
     message = f"Mission '{name}' added to server '{display}'."
     loaded = False
     if autostart:
@@ -4462,7 +4841,7 @@ async def delete_mission(ctx: Any, server_name: str, mission: int | str, *,
         log.exception("delete_mission failed")
         return MissionListResult(success=False, message=f"Failed to list missions: {ex}",
                                  server_name=server_name)
-    index = _resolve_mission_id(missions, mission)
+    index = _resolve_mission_id(missions, mission, await _server_missions_dir(server))
     if index is None:
         return MissionListResult(success=False,
                                  message=f"Mission '{mission}' not found on server '{display}'.",
@@ -4841,17 +5220,21 @@ async def reorder_mission(ctx: Any, server_name: str, mission: int | str | None 
         log.exception("reorder_mission failed")
         return MissionListResult(success=False, message=f"Failed to list missions: {ex}",
                                  server_name=server_name)
+    # THE BASE the console names a mission by: every row's ``data-reorder-id`` and the bar's expected
+    # name are missions-dir-RELATIVE, so the permutation check resolves against the same base the
+    # names were rendered from.
+    missions_dir = await _server_missions_dir(server)
     if order is not None:
         # THE FULL-ORDER FORM: the dropped rows ARE the intent, so the permutation check is the
         # stale-page guard — a set that no longer matches the fresh snapshot is refused whole.
-        reordered = _mission_order(current, order)
+        reordered = _mission_order(current, order, missions_dir)
         if isinstance(reordered, str):
             return MissionListResult(success=False, message=reordered, server_name=server_name,
                                      missions=current)
         return await _write_mission_order(
             server, server_name, current, reordered,
             f"Reordered {len(reordered)} mission(s) on server '{display}'.")
-    index = _resolve_mission_id(current, mission)
+    index = _resolve_mission_id(current, mission, missions_dir)
     if index is None:
         return MissionListResult(success=False,
                                  message=f"Mission '{mission}' not found on server '{display}'.",
@@ -4882,7 +5265,7 @@ async def reorder_mission(ctx: Any, server_name: str, mission: int | str | None 
                                       f"Moved '{name}' {move}.")
 
 
-def _mission_order(current: list[str], order: Any) -> list[str] | str:
+def _mission_order(current: list[str], order: Any, base_dir: str | None = None) -> list[str] | str:
     """The permuted list *order* names, or the refusal sentence when it is not a permutation.
 
     *order* names its members the way ``mission`` does — a 1-based index or the logical name — and
@@ -4895,7 +5278,7 @@ def _mission_order(current: list[str], order: Any) -> list[str] | str:
         return f"{MISSION_ORDER_NOT_A_PERMUTATION} The order is empty."
     positions: list[int] = []
     for entry in order:
-        index = _resolve_mission_id(current, entry)
+        index = _resolve_mission_id(current, entry, base_dir)
         if index is None:
             return f"{MISSION_ORDER_NOT_A_PERMUTATION} '{entry}' is not in the list."
         positions.append(index)
@@ -4942,3 +5325,907 @@ async def _write_mission_order(server: Any, server_name: str, current: list[str]
         success=True, message=message, server_name=server_name,
         missions=result_list, data={"missions": result_list, "order": reordered})
 
+
+# ── Utilities: the coordinate transform ─────────────────────────────────────
+#
+# One coordinate in every form the bot can produce. The input parsing is the legacy
+# ``/convertCoordinates`` parsing carried over unchanged — decimal degrees, DMS, DDM, MGRS, and the
+# DCS metres pair it also accepts — and the output keys are that answer's keys. The METRES are
+# measured by a running server's own DCS: a metre is a point in a THEATRE, so only a server that has
+# one loaded can answer it, and the answer names the server it used.
+
+
+@dataclass
+class CoordinateResult(ActionResult):
+    """A coordinate in every form the bot produces, plus the server whose DCS measured the metres.
+
+    The typed fields are the wire keys and ``data`` is built from the same mapping, so a caller that
+    holds the dataclass and one that reads the body see one answer.
+    """
+
+    latlon: str = ""
+    dms: str = ""
+    ddm: str = ""
+    mgrs: str = ""
+    meters: dict[str, Any] = field(default_factory=dict)
+    server: str = ""
+
+
+#: The input forms :func:`parse_coordinate` accepts, each with an example. This is the ONE list the
+#: refusals name, so a caller is told what to send instead of only that its value was wrong.
+COORDINATE_FORMS: tuple[str, ...] = (
+    "decimal degrees ('53.12345, 10.12345')",
+    "DMS ('N53°37'38\" E010°00'10\"')",
+    "DDM ('N53°37.633 E010°0.173')",
+    "MGRS ('33U VR 12345 67890', spaces optional)",
+    "DCS metres ('12345, 67890')",
+)
+
+#: The accepted forms as one sentence — every refusal ends with it.
+ACCEPTED_COORDINATE_FORMS = ("one of: " + ", ".join(COORDINATE_FORMS[:-1]) + " or " +
+                             COORDINATE_FORMS[-1])
+
+#: The refusal when no server is running and the caller named none: the metres have no theatre.
+NO_RUNNING_SERVER_REFUSAL = (
+    "This transform needs a running server: the metres come from a server's own DCS, and none is "
+    "running. Name one with 'server'."
+)
+
+
+@dataclass(frozen=True)
+class _Coordinate:
+    """A parsed input — either a lat/lon pair (decimal degrees) or a DCS metres pair, never both."""
+
+    lat: float | None = None
+    lon: float | None = None
+    x: int | None = None
+    y: int | None = None
+    #: the caller's own DDM spelling, echoed back untouched when the input was DDM
+    ddm: str = ""
+
+
+def parse_coordinate(text: str) -> _Coordinate | None:
+    """The coordinate *text* names, or ``None`` when it is not one of :data:`COORDINATE_FORMS`."""
+    coordinates = (text or "").strip()
+
+    # decimal degrees
+    if re.match(r'^-?\d{1,3}\.\d{3,},\s*-?\d{1,3}\.\d{3,}$', coordinates):
+        lat_str, lon_str = [part.strip() for part in coordinates.split(",")]
+        return _Coordinate(lat=float(lat_str), lon=float(lon_str))
+
+    # DMS (N53°37'38" E10°00'10")
+    dms_match = re.match(
+        r'^([NS])(\d{1,3})°(\d{1,2})\'(\d{1,2})"\s*([EW])(\d{1,3})°(\d{1,2})\'(\d{1,2})"$',
+        coordinates)
+    if dms_match:
+        lat_hem, lat_deg, lat_min, lat_sec, lon_hem, lon_deg, lon_min, lon_sec = dms_match.groups()
+        latitude = int(lat_deg) + int(lat_min) / 60 + float(lat_sec) / 3600
+        if lat_hem == 'S':
+            latitude = -latitude
+        longitude = int(lon_deg) + int(lon_min) / 60 + float(lon_sec) / 3600
+        if lon_hem == 'W':
+            longitude = -longitude
+        return _Coordinate(lat=latitude, lon=longitude)
+
+    # DDM (N53°37.633 E010°0.173)
+    ddm_match = re.match(
+        r'^([NS])(\d{1,3})°(\d{1,2}\.\d{1,5})\s*([EW])(\d{1,3})°(\d{1,2}\.\d{1,5})$', coordinates)
+    if ddm_match:
+        lat_hem, lat_deg, lat_min, lon_hem, lon_deg, lon_min = ddm_match.groups()
+        latitude = int(lat_deg) + float(lat_min) / 60
+        if lat_hem == 'S':
+            latitude = -latitude
+        longitude = int(lon_deg) + float(lon_min) / 60
+        if lon_hem == 'W':
+            longitude = -longitude
+        return _Coordinate(lat=latitude, lon=longitude, ddm=coordinates)
+
+    # MGRS (with or without spaces)
+    mgrs_clean = coordinates.replace(' ', '')
+    if re.match(r'^\d{1,2}[C-HJ-NP-X][A-Z]{2}\d{1,5}\d{1,5}$', mgrs_clean):
+        try:
+            latitude, longitude = utils.mgrs_to_dd(mgrs_clean)
+        except Exception:
+            return None
+        return _Coordinate(lat=latitude, lon=longitude)
+
+    # DCS metres (x, y)
+    if re.match(r'^-?\d+,\s*-?\d+$', coordinates):
+        x_str, y_str = [part.strip() for part in coordinates.split(",")]
+        return _Coordinate(x=int(x_str), y=int(y_str))
+
+    return None
+
+
+def format_coordinate(answer: _Coordinate, latitude: float, longitude: float) -> dict[str, Any]:
+    """Every output form of one lat/lon pair, keyed as the legacy answer keys it.
+
+    *answer* supplies the metres: the pair DCS measured for a lat/lon input, or the caller's own
+    pair when the input WAS metres. A DDM input is echoed back untouched, as the legacy answer does.
+    """
+    d, m, s, f = utils.dd_to_dms(latitude)
+    lat_dms = f"{'N' if d > 0 else 'S'} {int(abs(d)):02d}°{int(abs(m)):02d}'{int(abs(s)):02d}.{int(abs(f)):02d}\""
+    d, m, s, f = utils.dd_to_dms(longitude)
+    lon_dms = f"{'E' if d > 0 else 'W'} {int(abs(d)):03d}°{int(abs(m)):02d}'{int(abs(s)):02d}.{int(abs(f)):02d}\""
+
+    mgrs_raw = utils.dd_to_mgrs(latitude, longitude)
+
+    def format_mgrs(mgrs: str) -> str:
+        if len(mgrs) < 10:
+            return mgrs
+        return f"{mgrs[:2]}{mgrs[2]} {mgrs[3:5]} {mgrs[5:10]} {mgrs[10:]}"
+
+    def dd_to_dmm_5(lat: float, lon: float) -> str:
+        def dmm(val: float, hemi_pos: str, hemi_neg: str) -> str:
+            hemi = hemi_pos if val >= 0 else hemi_neg
+            deg = int(abs(val))
+            min_ = round((abs(val) - deg) * 60, 5)
+            return f"{hemi}{deg:02d}°{min_:0.5f}"
+        return f"{dmm(lat, 'N', 'S')} {dmm(lon, 'E', 'W')}"
+
+    return {
+        "latlon": f"{round(latitude, 5)}, {round(longitude, 5)}",
+        "dms": f"{lat_dms} {lon_dms}",
+        "ddm": answer.ddm or dd_to_dmm_5(latitude, longitude),
+        "mgrs": format_mgrs(mgrs_raw),
+        "meters": {"x": answer.x, "y": answer.y},
+    }
+
+
+def _coordinate_refusal(message: str) -> CoordinateResult:
+    """The typed refusal one coordinate call earns — a result, never an exception."""
+    return CoordinateResult(success=False, message=message)
+
+
+async def _first_running_server(ctx: Any) -> Any:
+    """The first RUNNING server in the caller's own view (by name), or ``None``.
+
+    The scope is applied by ``resolve_scoped_server`` for every candidate, so a caller that may not
+    see a server cannot get its metres just by leaving ``server`` empty.
+    """
+    for name in sorted(getattr(ctx, "servers", None) or {}):
+        resolution = await ctx.resolve_scoped_server(name)
+        if resolution.is_found and getattr(resolution.server, "status", None) is Status.RUNNING:
+            return resolution.server
+    return None
+
+
+@action(kind="read")
+async def convert_coordinates(ctx: Any, value: str = "", server: str = "") -> CoordinateResult:
+    """One coordinate in every form the bot produces, measured in a running server's own theatre.
+
+    Args:
+        value: the coordinate to convert: decimal degrees, DMS, DDM, MGRS or a DCS metres pair.
+        server: the server whose DCS measures the metres; empty uses the first server running.
+    """
+    coordinates = (value or "").strip()
+    if not coordinates:
+        return _coordinate_refusal("A coordinate is required. Send " + ACCEPTED_COORDINATE_FORMS + ".")
+    parsed = parse_coordinate(coordinates)
+    if parsed is None:
+        return _coordinate_refusal(
+            f"'{coordinates}' is not a coordinate this surface accepts. Send "
+            + ACCEPTED_COORDINATE_FORMS + ".")
+
+    if (server or "").strip():
+        requested = server.strip()
+        resolution = await ctx.resolve_scoped_server(requested)
+        if not resolution.is_found:
+            if resolution.status == resolution.NOT_PERMITTED:
+                return _coordinate_refusal(
+                    f"Not authorized: server '{requested}' is outside your scope.")
+            return _coordinate_refusal(resolution.message)
+        target = resolution.server
+    else:
+        target = await _first_running_server(ctx)
+        if target is None:
+            return _coordinate_refusal(NO_RUNNING_SERVER_REFUSAL)
+    label = _server_label(target, server)
+
+    try:
+        if parsed.x is not None:
+            metres = await target.send_to_dcs_sync(
+                {"command": "convertMetersToLatLon", "x": parsed.x, "y": parsed.y}, timeout=60)
+            latitude, longitude = float(metres["lat"]), float(metres["lon"])
+        else:
+            metres = await target.send_to_dcs_sync(
+                {"command": "convertLatLonToMeters", "lat": parsed.lat, "lon": parsed.lon},
+                timeout=60)
+            latitude, longitude = float(parsed.lat), float(parsed.lon)
+            parsed = _Coordinate(lat=parsed.lat, lon=parsed.lon, ddm=parsed.ddm,
+                                 x=metres["x"], y=metres["y"])
+    except (TimeoutError, asyncio.TimeoutError):
+        return _coordinate_refusal(
+            f"Server '{label}' did not answer the coordinate transform in time.")
+    except Exception as ex:
+        log.exception("convert_coordinates failed")
+        return _coordinate_refusal(
+            f"Server '{label}' could not transform the coordinate: {ex}")
+
+    answer = format_coordinate(parsed, latitude, longitude)
+    answer["server"] = label
+    return CoordinateResult(
+        success=True,
+        message=f"Coordinate on server '{label}': {answer['latlon']}",
+        data=answer,
+        **answer,
+    )
+
+
+# ── Mission READS: what is flying ───────────────────────────────────────────
+#
+# The six DCS reads of the RUNNING mission. Each one asks the server itself: the shipped seam is
+# ``Server.send_to_dcs_sync`` and the payload is the command the plugin's own Lua answers
+# (``plugins/mission/lua/commands.lua``), so nothing here re-implements a DCS lookup and no read
+# serves a cached copy. Every failure is a typed :class:`ActionResult` — a sentence for a state or a
+# parameter, ``code=NOT_FOUND`` for an id the mission does not carry — never an empty object.
+
+#: The states a mission read may ask. DCS answers these six reads only while a mission is loaded, and
+#: a PAUSED server is still holding one.
+MISSION_READ_STATES = (Status.RUNNING, Status.PAUSED)
+
+#: The group categories the DCS commands accept — the closed vocabulary ``group_type`` is checked
+#: against before any DCS call, so a typo is a sentence naming it rather than a mission's "not found".
+GROUP_TYPES = ("plane", "helicopter", "vehicle", "ship", "static")
+
+#: The coalitions a mission can hold. The Lua answers both ``neutral`` and ``neutrals``; ``neutral``
+#: is the spelling this surface accepts, and the caller's own value is what travels to DCS.
+COALITIONS = ("blue", "red", "neutral")
+
+#: Seconds to wait for DCS. The reads answer a table the running mission already holds, so the wait
+#: is the round trip.
+MISSION_READ_TIMEOUT = 60
+
+
+def _typed_refusal(message: str, code: str = "") -> ActionResult:
+    """The refusal *message* carries, with *code* when the refusal is about existence."""
+    return ActionResult(success=False, message=message, code=code)
+
+
+#: The coordinates an airbase read must carry before an ATIS can be computed for it.
+AIRBASE_POSITION_AXES = ("x", "y", "z")
+
+
+def _missing_position(airbase_data: Any) -> str:
+    """The position axes *airbase_data* lacks, as a readable list, or ``""`` when it carries all.
+
+    A ``getAirbase`` answer with no ``position`` table, or one missing an axis, is the server's faulty
+    answer rather than a bad request, so the read refuses it instead of indexing into it.
+    """
+    position = airbase_data.get("position") if isinstance(airbase_data, dict) else None
+    axes = position if isinstance(position, dict) else {}
+    return ", ".join(axis for axis in AIRBASE_POSITION_AXES if axis not in axes)
+
+
+def _mission_read_server(ctx: Any, server_name: str) -> tuple[Any, ActionResult | None]:
+    """The server a mission read asks, or the refusal no DCS call may follow.
+
+    ``ctx.resolve_server`` is the transport-agnostic lookup, so an unknown name answers the action's
+    own sentence (the transport has already answered 404 for a name nothing answers to — this is the
+    backstop for a direct caller). A server that is neither RUNNING nor PAUSED has no loaded mission
+    to read, and that is stated rather than turned into an empty payload.
+    """
+    server = ctx.resolve_server(server_name)
+    if server is None:
+        return None, _typed_refusal(f"Server '{server_name}' not found.")
+    if getattr(server, "status", None) not in MISSION_READ_STATES:
+        return None, _typed_refusal(
+            f"Server '{_server_label(server, server_name)}' is not running or paused.")
+    return server, None
+
+
+async def _mission_read(server: Any, payload: dict,
+                        subject: str) -> tuple[dict, ActionResult | None]:
+    """The DCS answer to *payload*, or the refusal that stands in its place.
+
+    *subject* names what was read, for the failure sentence only. A DCS ``error`` answer is the
+    mission's own "that is not there" — an unknown group or unit, no bullseyes, no drawings — and
+    answers ``code=NOT_FOUND`` carrying the mission's sentence; a timeout or a raised transport answers
+    ``code=ACTION_FAILED``, because nothing about the request was wrong.
+    """
+    label = _server_label(server, getattr(server, "name", ""))
+    try:
+        answer = await server.send_to_dcs_sync(payload, timeout=MISSION_READ_TIMEOUT)
+    except (TimeoutError, asyncio.TimeoutError):
+        return {}, _typed_refusal(f"Server '{label}' did not answer the {subject} read in time.",
+                                  ACTION_FAILED)
+    except Exception as ex:
+        log.exception("%s read failed", subject)
+        return {}, _typed_refusal(f"Server '{label}' could not answer the {subject} read: {ex}",
+                                  ACTION_FAILED)
+    if not isinstance(answer, dict):
+        return {}, _typed_refusal(f"Server '{label}' answered the {subject} read with no payload.",
+                                  ACTION_FAILED)
+    error = answer.get("error")
+    if error:
+        return {}, _typed_refusal(str(error), NOT_FOUND)
+    return answer, None
+
+
+def _group_type_refusal(value: str, *, required: bool = False) -> ActionResult | None:
+    """The refusal a value outside :data:`GROUP_TYPES` earns, naming it, or ``None``.
+
+    An EMPTY value means "every category" for the two reads that can search them all, and is a
+    refusal for the WAYPOINT read — the DCS command behind it picks the table the group lives in, so
+    a read without one would answer the mission's own "invalid group type" instead of this sentence.
+    """
+    if value and value.lower() in GROUP_TYPES:
+        return None
+    if not value and not required:
+        return None
+    return _typed_refusal(
+        f"Invalid group_type '{value}'. Must be 'plane', 'helicopter', 'vehicle', 'ship', "
+        f"or 'static'.")
+
+
+def _coalition_refusal(value: str) -> ActionResult | None:
+    """The refusal a coalition outside :data:`COALITIONS` earns, naming it, or ``None``."""
+    if value and value.lower() in COALITIONS:
+        return None
+    return _typed_refusal(f"Invalid coalition '{value}'. Must be 'blue', 'red', or 'neutral'.")
+
+
+@action(kind="read")
+async def list_mission_bullseyes(ctx: Any, server_name: str) -> ActionResult:
+    """Both coalitions' bullseyes of the mission a server is running.
+
+    Args:
+        server_name: the server whose running mission is asked.
+    """
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return refusal
+    answer, refusal = await _mission_read(server, {"command": "getMissionBullseyes"}, "bullseyes")
+    if refusal is not None:
+        return refusal
+    rows = answer.get("bullseyes") or []
+    return ActionResult(
+        success=True,
+        message=f"{len(rows)} bullseyes on server "
+                f"'{_server_label(server, server_name)}'.",
+        data={"bullseyes": rows},
+    )
+
+
+def _without_lua_nulls(value: Any) -> Any:
+    """*value* with every ``{}`` the Lua null placeholder out — the drawing tables carry many.
+
+    The mission's own drawing objects serialise a nil field as an empty table, and JSON reads that
+    back as ``{}``; an answer that kept them would spell "absent" as "an empty object" on the wire.
+    """
+    if isinstance(value, dict) and not value:
+        return None
+    if isinstance(value, list):
+        return [_without_lua_nulls(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _without_lua_nulls(item) for key, item in value.items()}
+    return value
+
+
+def _drawing_layers(raw: Any) -> dict[str, list[dict[str, Any]]]:
+    """The mission's drawings grouped by layer name, with every nil placeholder normalised.
+
+    A LAYER whose objects are all Lua nulls is an empty layer and is kept as one: the layer existing
+    is a fact of the mission, and dropping it would hide that.
+    """
+    if not isinstance(raw, dict):
+        return {}
+    layers: dict[str, list[dict[str, Any]]] = {}
+    for layer_name, layer_data in raw.items():
+        if isinstance(layer_data, list):
+            layers[layer_name] = cast(list[dict[str, Any]], _without_lua_nulls(layer_data))
+        elif isinstance(layer_data, dict) and not layer_data:
+            layers[layer_name] = []
+    return layers
+
+
+@action(kind="read")
+async def get_mission_drawings(ctx: Any, server_name: str) -> ActionResult:
+    """The mission's drawing objects, grouped by drawing layer.
+
+    Args:
+        server_name: the server whose running mission is asked.
+    """
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return refusal
+    answer, refusal = await _mission_read(server, {"command": "getMissionDrawings"}, "drawings")
+    if refusal is not None:
+        return refusal
+    layers = _drawing_layers(answer.get("drawings"))
+    return ActionResult(
+        success=True,
+        message=f"Drawings of {len(layers)} layers on server "
+                f"'{_server_label(server, server_name)}'.",
+        data={"drawings": layers},
+    )
+
+
+@action(kind="read")
+async def list_mission_groups(ctx: Any, server_name: str, coalition: str = "",
+                              group_type: str = "") -> ActionResult:
+    """Every group of one coalition in the running mission.
+
+    Args:
+        server_name: the server whose running mission is asked.
+        coalition: 'blue', 'red' or 'neutral' — required.
+        group_type: 'plane', 'helicopter', 'vehicle', 'ship' or 'static'; empty means every category.
+    """
+    refusal = _coalition_refusal(coalition)
+    if refusal is not None:
+        return refusal
+    refusal = _group_type_refusal(group_type)
+    if refusal is not None:
+        return refusal
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return refusal
+    payload: dict[str, Any] = {"command": "getMissionGroups", "coalition": coalition}
+    if group_type:
+        payload["group_type"] = group_type
+    answer, refusal = await _mission_read(server, payload, "mission groups")
+    if refusal is not None:
+        return refusal
+    rows = answer.get("groups") or []
+    return ActionResult(
+        success=True,
+        message=f"{len(rows)} {coalition} groups on server "
+                f"'{_server_label(server, server_name)}'.",
+        data={"groups": rows},
+    )
+
+
+@action(kind="read")
+async def get_mission_group(ctx: Any, server_name: str, group: str, coalition: str = "",
+                            group_type: str = "") -> ActionResult:
+    """One group of one coalition, with its units, its waypoints and its raw mission definition.
+
+    Args:
+        server_name: the server whose running mission is asked.
+        group: the group's name in the mission.
+        coalition: 'blue', 'red' or 'neutral' — required.
+        group_type: one of the five categories; empty searches all of them.
+    """
+    refusal = _coalition_refusal(coalition)
+    if refusal is not None:
+        return refusal
+    refusal = _group_type_refusal(group_type)
+    if refusal is not None:
+        return refusal
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return refusal
+    payload: dict[str, Any] = {"command": "getMissionGroup", "group_name": group,
+                               "coalition": coalition}
+    if group_type:
+        payload["group_type"] = group_type
+    answer, refusal = await _mission_read(server, payload, "mission group")
+    if refusal is not None:
+        return refusal
+    row = answer.get("group")
+    if not isinstance(row, dict) or not row:
+        return _typed_refusal(f"Group '{group}' was not found in coalition '{coalition}'.",
+                              NOT_FOUND)
+    return ActionResult(
+        success=True,
+        message=f"Group '{group}' of coalition '{coalition}' on server "
+                f"'{_server_label(server, server_name)}'.",
+        data=row,
+    )
+
+
+def _ordered_waypoints(raw: Any) -> dict[str, Any]:
+    """The DCS waypoint table ordered by its own index (``wp2`` before ``wp10``), or ``{}``.
+
+    The mission names the points ``wp<index>``; a dictionary's order is not guaranteed, and a client
+    drawing the route in the order it arrived would draw it wrong on ten points or more.
+    """
+    if not isinstance(raw, dict):
+        return {}
+    def sort_key(item: tuple[str, Any]) -> int:
+        name = str(item[0])
+        digits = name[2:]
+        return int(digits) if digits.isdigit() else 0
+    return dict(sorted(raw.items(), key=sort_key))
+
+
+@action(kind="read")
+async def list_mission_group_waypoints(ctx: Any, server_name: str, group: str,
+                                       group_type: str = "") -> ActionResult:
+    """The lat/lon waypoints of one group, ordered by the mission's own index.
+
+    Args:
+        server_name: the server whose running mission is asked.
+        group: the group's name in the mission.
+        group_type: one of the five categories — required, it picks the table the group lives in.
+    """
+    refusal = _group_type_refusal(group_type, required=True)
+    if refusal is not None:
+        return refusal
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return refusal
+    answer, refusal = await _mission_read(
+        server, {"command": "getGroupWaypoints", "name": group, "group_type": group_type},
+        "mission group waypoints")
+    if refusal is not None:
+        return refusal
+    waypoints = _ordered_waypoints(answer.get("waypoints"))
+    return ActionResult(
+        success=True,
+        message=f"{len(waypoints)} waypoints of group '{group}' on server "
+                f"'{_server_label(server, server_name)}'.",
+        data={"group_name": group, "group_type": group_type, "waypoints": waypoints},
+    )
+
+
+@action(kind="read")
+async def get_mission_unit(ctx: Any, server_name: str, unit: str) -> ActionResult:
+    """One unit's current state: position, loadout, navaids, waypoints and the pilot flying it.
+
+    The payload carries ``player_name`` — the pilot occupying the unit — so this read is the PERSONAL
+    one of the six, and no transport hands it to an agent.
+
+    Args:
+        server_name: the server whose running mission is asked.
+        unit: the unit's name in the mission.
+    """
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return refusal
+    answer, refusal = await _mission_read(server, {"command": "getMissionUnit", "name": unit},
+                                          "mission unit")
+    if refusal is not None:
+        return refusal
+    # the two keys the mission's own protocol uses, never part of a unit's state
+    data = {key: value for key, value in answer.items() if key not in ("command", "error")}
+    return ActionResult(
+        success=True,
+        message=f"Unit '{unit}' on server '{_server_label(server, server_name)}'.",
+        data=data,
+    )
+
+
+# ── Airbases: the theatre, its ATIS and its warehouse ───────────────────────
+#
+# The theatre reads and writes mirror the legacy REST handlers one for one
+# (``plugins/restapi/commands.py``): the reads ask the RUNNING mission through the SAME helpers the
+# mission sub-resource reads use (:func:`_mission_read_server`, :func:`_mission_read`), so a stopped
+# server answers the one sentence and a missing object answers ``not_found``.
+#
+# The two writes carry the bot's audit trail (``data["audit"]``): one entry per attempt, whatever the
+# transport, exactly as the sibling mission writes do.
+
+#: The coalitions a capture accepts, spelled as DCS numbers: 0 neutral, 1 red, 2 blue.
+CAPTURE_COALITIONS: dict[int, str] = {0: "neutral", 1: "red", 2: "blue"}
+
+
+def _mission_airbases(server: Any) -> list[dict[str, Any]]:
+    """The airbases of the mission *server* is running, or an empty list when nothing is loaded."""
+    mission = getattr(server, "current_mission", None)
+    if mission is None:
+        return []
+    return list(getattr(mission, "airbases", None) or [])
+
+
+def _enrich_airbase(server: Any, airbase_name: str, data: dict[str, Any]) -> dict[str, Any]:
+    """*data* with the ``mgrs`` / ``magVar`` fields the mission's own airbase table carries.
+
+    The DCS ``getAirbase`` answer omits both, so they are read off the mission's cached airbase row;
+    when it has no ``mgrs`` the grid is derived from the answer's own lat/lon. A name the mission
+    does not carry, or a coordinate pair ``dd_to_mgrs`` refuses, leaves both fields as they were.
+    """
+    airbase = next((row for row in _mission_airbases(server)
+                    if row.get("name") == airbase_name), None)
+    if airbase is None:
+        return data
+    mgrs = airbase.get("mgrs")
+    if not mgrs:
+        try:
+            mgrs = utils.dd_to_mgrs(data["lat"], data["lon"])
+        except Exception:  # noqa: BLE001 - an unconvertible position leaves mgrs unset
+            mgrs = None
+    data["mgrs"] = mgrs
+    data["magVar"] = airbase.get("magVar")
+    return data
+
+
+def _atis_payload(airbase_data: dict[str, Any], weather: dict[str, Any],
+                  fog: dict[str, Any]) -> dict[str, Any]:
+    """The ATIS figure set both the legacy route and this read answer, in the legacy layout.
+
+    The keys and the unit conversions are the legacy handler's exactly — including the historical
+    ``thickenss`` spelling — so a client of the old route reads the identical document.
+    """
+    runway_list = airbase_data.get("runwayList") or []
+    wind_data = weather.get("wind", {})
+    payload: dict[str, Any] = {
+        "temp": weather["temp"],
+        "qfe": weather["qfe"],
+        "qnh": weather["qnh"],
+        "turbulence": int(weather.get("turbulence", 0) * const.METER_PER_SECOND_IN_KNOTS + 0.5),
+        "wind": {
+            "speed": int(wind_data.get("speed", 0) * const.METER_PER_SECOND_IN_KNOTS + 0.5),
+            "dir": (wind_data.get("dir", 0) + 180) % 360,
+        },
+        "preset": weather.get("clouds", {}).get("preset"),
+        "clouds": {
+            "base": int(weather.get("clouds", {}).get("base", 0) * const.METER_IN_FEET + 0.5),
+            "thickenss": int(weather.get("clouds", {}).get("thickness", 0)
+                             * const.METER_IN_FEET + 0.5),
+            "density": weather.get("clouds", {}).get("density", 0),
+        },
+        "active_runways": (utils.get_active_runways(runway_list, wind_data)
+                           if runway_list else ["n/a"]),
+    }
+    visibility: int = weather.get("weather", {}).get("visibility", {}).get("distance", 80000)
+    if fog.get("thickness", 0) > 0:
+        visibility = int(fog["visibility"])
+    payload["visibility"] = int(visibility / const.METER_IN_FEET)
+    return payload
+
+
+@action(kind="read")
+async def list_airbases(ctx: Any, server_name: str) -> ActionResult:
+    """Every airbase of the mission a server is running.
+
+    Args:
+        server_name: the server whose running mission is asked.
+    """
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return refusal
+    rows = _mission_airbases(server)
+    return ActionResult(
+        success=True,
+        message=f"{len(rows)} airbases on server '{_server_label(server, server_name)}'.",
+        data={"airbases": rows},
+    )
+
+
+@action(kind="read")
+async def get_airbase(ctx: Any, server_name: str, airbase_name: str) -> ActionResult:
+    """One airbase's information, with its MGRS grid and magnetic variation.
+
+    Args:
+        server_name: the server whose running mission is asked.
+        airbase_name: the airbase's name in the mission.
+    """
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return refusal
+    answer, refusal = await _mission_read(
+        server, {"command": "getAirbase", "name": airbase_name}, "airbase")
+    if refusal is not None:
+        return refusal
+    data = _enrich_airbase(server, airbase_name, dict(answer))
+    return ActionResult(
+        success=True,
+        message=f"Airbase '{airbase_name}' on server "
+                f"'{_server_label(server, server_name)}'.",
+        data={"airbase": data},
+    )
+
+
+@action(kind="read")
+async def get_airbase_atis(ctx: Any, server_name: str, airbase_name: str) -> ActionResult:
+    """An airbase's ATIS: wind, pressure, clouds, visibility and the active runways.
+
+    Args:
+        server_name: the server whose running mission is asked.
+        airbase_name: the airbase's name in the mission.
+    """
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return refusal
+    airbase_data = next((row for row in _mission_airbases(server)
+                         if row.get("name") == airbase_name), None)
+    if not airbase_data:
+        airbase_data, refusal = await _mission_read(
+            server, {"command": "getAirbase", "name": airbase_name}, "airbase")
+        if refusal is not None:
+            return refusal
+    missing = _missing_position(airbase_data)
+    if missing:
+        return _typed_refusal(
+            f"Server '{_server_label(server, server_name)}' answered the airbase read for "
+            f"'{airbase_name}' without its position (missing {missing}), so its ATIS cannot be "
+            f"computed.")
+    weather, refusal = await _mission_read(server, {
+        "command": "getWeatherInfo",
+        "x": airbase_data["position"]["x"],
+        "y": airbase_data["position"]["y"],
+        "z": airbase_data["position"]["z"],
+    }, "airbase ATIS")
+    if refusal is not None:
+        return refusal
+    fog, refusal = await _mission_read(server, {"command": "getFog"}, "fog")
+    if refusal is not None:
+        return refusal
+    payload = _atis_payload(airbase_data, weather, fog)
+    return ActionResult(
+        success=True,
+        message=f"ATIS for airbase '{airbase_name}' on server "
+                f"'{_server_label(server, server_name)}'.",
+        data=payload,
+    )
+
+
+@action(kind="read")
+async def get_airbase_warehouse(ctx: Any, server_name: str, airbase_name: str) -> ActionResult:
+    """An airbase's warehouse stock, with its unlimited flags.
+
+    Args:
+        server_name: the server whose running mission is asked.
+        airbase_name: the airbase's name in the mission.
+    """
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return refusal
+    answer, refusal = await _mission_read(
+        server, {"command": "getAirbase", "name": airbase_name}, "airbase")
+    if refusal is not None:
+        return refusal
+    if "warehouse" not in answer:
+        return _typed_refusal(
+            f"Airbase '{airbase_name}' not found or has no warehouse data.", NOT_FOUND)
+    return ActionResult(
+        success=True,
+        message=f"Warehouse of airbase '{airbase_name}' on server "
+                f"'{_server_label(server, server_name)}'.",
+        data={"warehouse": answer.get("warehouse", {}),
+              "unlimited": answer.get("unlimited", {})},
+    )
+
+
+@action
+async def set_airbase_warehouse_item(ctx: Any, server_name: str, airbase_name: str,
+                                     item: str, value: int) -> ActionResult:
+    """Set one warehouse item's count on an airbase.
+
+    Args:
+        server_name: the server whose running mission is asked.
+        airbase_name: the airbase's name in the mission.
+        item: the warehouse item's type name.
+        value: the count to set.
+    """
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return await _audited(ctx, refusal)
+    try:
+        await server.send_to_dcs_sync(
+            {"command": "setWarehouseItem", "name": airbase_name, "item": item, "value": value},
+            timeout=MISSION_READ_TIMEOUT)
+        result = ActionResult(
+            success=True,
+            message=f"Warehouse item '{item}' set to {value} on airbase '{airbase_name}'.",
+            data={"item": item, "server_name": server_name, "value": value})
+    except (TimeoutError, asyncio.TimeoutError):
+        result = ActionResult(
+            success=False,
+            message=f"Timeout while setting warehouse item '{item}' on airbase '{airbase_name}'.",
+            data={"item": item, "server_name": server_name, "value": value})
+    except Exception as ex:
+        log.exception("set_airbase_warehouse_item failed")
+        result = ActionResult(
+            success=False, message=f"Failed to set the warehouse item: {ex}",
+            data={"item": item, "server_name": server_name, "value": value})
+    return await _audited(ctx, result, server)
+
+
+@action
+async def capture_airbase(ctx: Any, server_name: str, airbase_name: str,
+                          coalition: int) -> ActionResult:
+    """Capture an airbase for a coalition.
+
+    Args:
+        server_name: the server whose running mission is asked.
+        airbase_name: the airbase's name in the mission.
+        coalition: the coalition taking it — 0 neutral, 1 red, 2 blue.
+    """
+    server, refusal = _mission_read_server(ctx, server_name)
+    if refusal is not None:
+        return await _audited(ctx, refusal)
+    if coalition not in CAPTURE_COALITIONS:
+        return await _audited(ctx, _typed_refusal(
+            f"Invalid coalition '{coalition}'. Must be 0 (neutral), 1 (red), or 2 (blue)."), server)
+    airbase = next((row for row in _mission_airbases(server)
+                    if row.get("name") == airbase_name), None)
+    if airbase is None:
+        return await _audited(ctx, _typed_refusal(
+            f"Airbase '{airbase_name}' not found.", NOT_FOUND), server)
+    try:
+        await server.send_to_dcs_sync(
+            {"command": "captureAirbase", "name": airbase_name, "coalition": coalition},
+            timeout=MISSION_READ_TIMEOUT)
+        airbase["coalition"] = coalition
+        result = ActionResult(
+            success=True,
+            message=(f"Airbase '{airbase_name}' captured for the "
+                     f"{CAPTURE_COALITIONS[coalition]} coalition."),
+            data={"server_name": server_name, "airbase_name": airbase_name,
+                  "coalition": coalition})
+    except (TimeoutError, asyncio.TimeoutError):
+        result = ActionResult(
+            success=False,
+            message=f"Timeout while capturing airbase '{airbase_name}'.",
+            data={"server_name": server_name, "airbase_name": airbase_name,
+                  "coalition": coalition})
+    except Exception as ex:
+        log.exception("capture_airbase failed")
+        result = ActionResult(
+            success=False, message=f"Failed to capture the airbase: {ex}",
+            data={"server_name": server_name, "airbase_name": airbase_name,
+                  "coalition": coalition})
+    return await _audited(ctx, result, server)
+
+
+# ── The ban state of ONE player ─────────────────────────────────────────────
+#
+# ``bans`` is this plugin's table, so the state is read HERE and asked for by qualname
+# (``player_bans``) from the surfaces that need it — the ticket desk decides whether to offer a ban
+# appeal on it. Bounded by nature: a player holds one row per server at most, plus a bot-wide one.
+
+
+def _stamp_text(value: Any) -> str | None:
+    """A timestamp column as ISO text for a result payload, or ``None`` when the column is empty."""
+    if value is None:
+        return None
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+#: The ACTIVE bans of one ucid: any server, the expired rows excluded by the statement itself.
+#: ``banned_until`` is a naive UTC stamp (the column's own default is ``now() AT TIME ZONE 'utc'``),
+#: which is why the clock is compared in the same zone.
+_ACTIVE_BANS_SQL = """
+SELECT server_name, reason, banned_until
+  FROM bans
+ WHERE ucid = %(ucid)s
+   AND banned_until > (now() AT TIME ZONE 'utc')
+ ORDER BY banned_until
+"""
+
+#: The refusal a machine caller of the ban read meets: the state is asked for by a PERSON's surface,
+#: and a caller with no person behind it has nobody to answer about.
+BANS_PERSON_ONLY = "The ban state of a player is only available to a signed-in person."
+
+#: The refusal of a ucid that is not a ucid — checked before any statement is built.
+BANS_BAD_UCID = "'{}' is not a valid UCID."
+
+
+@action(kind="read")
+async def player_bans(ctx: Any, ucid: str) -> ActionResult:
+    """The ACTIVE bans of ONE player, as the surface asking needs them.
+
+    Args:
+        ucid: The player key to read.
+
+    A ban is ACTIVE while its ``banned_until`` is in the future — ``bans`` keeps the row until it is
+    lifted, so the stamp is the only thing separating a live ban from an expired one. ``data`` is
+    ``{"banned": bool, "bans": [{"server", "reason", "until"}]}``: ``server`` is ``None`` for a
+    bot-wide ban and the server's name for a per-server one, ``until`` the expiry as ISO text.
+
+    NOT scoped by the caller and not a console read: the question is about the PLAYER, and the caller
+    is a surface answering that player. What it never does is answer ``banned: False`` when it could
+    not tell — a machine caller, a caller with no pool, a malformed ucid and an unreadable table are
+    each a typed REFUSAL, so a caller can distinguish "not banned" from "could not read".
+    """
+    if ctx.transport not in (TRANSPORT_WEB, TRANSPORT_DISCORD):
+        return ActionResult(success=False, message=BANS_PERSON_ONLY)
+    wanted = (ucid or "").strip()
+    if not _PLAYER_UCID_SHAPE.fullmatch(wanted):
+        return ActionResult(success=False, message=BANS_BAD_UCID.format(wanted[:64]))
+    pool = _player_pool(ctx)
+    if pool is None:
+        return ActionResult(success=False, message=PLAYERS_UNAVAILABLE)
+    try:
+        async with pool.connection() as conn:
+            rows = await _fetch_all(conn, _ACTIVE_BANS_SQL, {"ucid": wanted})
+    except Exception as ex:
+        log.exception("player_bans failed")
+        return ActionResult(success=False, message=f"The ban state could not be read: {ex}")
+    return ActionResult(success=True, message="", data={
+        "banned": bool(rows),
+        "bans": [{"server": (str(row["server_name"]) if row.get("server_name") else None),
+                  "reason": str(row.get("reason") or ""),
+                  "until": _stamp_text(row.get("banned_until"))} for row in rows]})

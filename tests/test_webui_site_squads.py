@@ -253,9 +253,14 @@ def bus():
     previous = ServiceRegistry._singletons.get(ServiceBus)
     stub = StubBus()
     ServiceRegistry._singletons[ServiceBus] = stub
+    # the site reads the WEBSERVICE's pool, so this test serves it from the stub bus's own
+    from services.webservice import db_pool
+    previous_pool = db_pool._pool
+    db_pool._pool = types.SimpleNamespace(connection=lambda: stub.apool.connection())
     try:
         yield stub
     finally:
+        db_pool._pool = previous_pool
         if previous is None:
             ServiceRegistry._singletons.pop(ServiceBus, None)
         else:
@@ -384,9 +389,18 @@ def test_the_parser_reads_the_stored_layout_and_defaults_the_absent_one():
 
 # ------------------------------------------------------------------- the list's two controls
 
+def _page(text: str) -> str:
+    """The served document without its cache-busting ``?v=<digits>`` asset versions.
+
+    Every script and sheet address carries one, so a bare figure search (``"500" not in body``) can
+    match a version number instead of the page's own data.
+    """
+    return re.sub(r"\?v=\d+", "", text)
+
+
 def _body(text: str) -> str:
     """The page without its top bar, so a nav label cannot be read as a control."""
-    return text.split("</header>", 1)[-1]
+    return _page(text).split("</header>", 1)[-1]
 
 
 def _rank_row(text: str) -> list[str]:
@@ -444,7 +458,7 @@ async def test_the_server_control_narrows_the_figures_and_an_unknown_name_falls_
         elsewhere = await http.get(f"{site_pages.SQUADRON_PATH}?server=Group-1")
         unknown = await http.get(f"{site_pages.SQUADRON_PATH}?server=Not-Mine")
     # the whole site: 303rd has a 3-pilot roster and 500 points, Night Owls 3 and 100
-    assert ">3<" in _body(whole.text) and "500" in whole.text
+    assert ">3<" in _body(whole.text) and "500" in _page(whole.text)
     # Root-1 alone: 303rd keeps its 3-pilot roster and 300 points; the roster is not server-scoped
     narrowed_body = _body(narrowed.text)
     assert "300" in narrowed_body, "the narrowed campaign points are not the server's"
@@ -475,7 +489,7 @@ async def test_the_list_renders_both_control_rows_and_the_cards_layout_renders_n
     async with asgi_client(carded) as http:
         cards = await http.get(f"{site_pages.SQUADRON_PATH}?by=members&server=Root-1")
     assert "ctlrows" not in _body(cards.text), "the cards layout drew the list's control rows"
-    assert "500" in cards.text, "a URL narrowed the cards layout, which has one order"
+    assert "500" in _page(cards.text), "a URL narrowed the cards layout, which has one order"
 
 
 # ------------------------------------------------------- every squadron is listed
@@ -602,10 +616,13 @@ async def test_the_roster_lists_only_members_who_flew_on_this_site(bus, config_d
     async with asgi_client(app) as http:
         page = await http.get(f"{site_pages.SQUADRON_PATH}/1")
     assert _roster_names(page.text) == ["Root One", "Root Two"], _roster_names(page.text)
-    assert "Elsewhere" not in page.text, "a pilot who never flew on this site is on the roster"
-    assert "900" not in page.text, "the other site's figures reached this page"
+    # the asset version rides every script and sheet address as `?v=<digits>`: a bare figure search
+    # over the whole document would read a digit run out of it, so the addresses are dropped first
+    document = re.sub(r"\?v=\d+", "", page.text)
+    assert "Elsewhere" not in document, "a pilot who never flew on this site is on the roster"
+    assert "900" not in document, "the other site's figures reached this page"
     # the credit split is scoped the same way: 300 and 200, never the 900 earned elsewhere
-    assert "300" in page.text and "200" in page.text
+    assert "300" in document and "200" in document
 
 
 # ------------------------------------------------------------------- the empty state
@@ -725,7 +742,7 @@ async def test_one_squadrons_masthead_obeys_the_same_mark_rule(bus, config_dir):
 
 @pytest.mark.asyncio
 async def test_the_list_render_opens_one_pool_connection_and_answers_the_same_page(bus, config_dir):
-    """The probe rides the read's own connection: one round trip per render, same HTML."""
+    """The probe rides the read's own connection: one round trip per window, same HTML."""
     first = StubPool()
     bus.apool = first
     app, _ = build(config_dir, site_config(root={"layout": {"squadrons": "list"}}))
@@ -737,7 +754,10 @@ async def test_the_list_render_opens_one_pool_connection_and_answers_the_same_pa
     bus.apool = second
     async with asgi_client(app) as http:
         again = await http.get(site_pages.SQUADRON_PATH)
-    assert second.connections == 1
+    # THE ANSWER IS CACHED for OVERVIEW_TTLS' window of the read, so a second view inside that
+    # window costs no round trip at all: the build is what this pin counts, and the page it answers
+    # is the page the build answered.
+    assert second.connections == 0, "the window did not spare the second view a round trip"
     assert again.text == page.text, "the pool round trips changed the page's HTML"
     assert _rank_row(page.text) == ["303rd Fighter Wing", "Night Owls"]
     assert "500" in page.text and "100" in page.text
@@ -802,3 +822,136 @@ async def test_every_squadron_write_route_sends_a_stranger_to_the_sign_in_door(b
     for answer in (apply_page, withdraw, manage):
         assert answer.status_code == 307, answer.text[:200]
         assert answer.headers["location"], "a redirect to the sign-in door carries no target"
+
+
+# ------------------------------------------------------------------- the CSRF guard on the writes
+
+class _StubAuth:
+    """An identity layer that resolves every request as one signed-in pilot."""
+
+    def __init__(self, who):
+        self.who = who
+
+    def authenticate(self, request):
+        return self.who
+
+
+def _sign_in(app):
+    """Bind one signed-in identity to *app*; the session cookie is what the CSRF guard checks."""
+    app.state.webui_auth = _StubAuth(
+        types.SimpleNamespace(subject="111222333444555666", backend="discord",
+                              roles=frozenset()))
+    return app
+
+
+def _csrf(markup: str) -> str:
+    """The CSRF token a rendered form carries."""
+    found = re.search(r'name="_csrf_token" value="([^"]*)"', markup)
+    assert found is not None, "the form carries no CSRF field"
+    return found.group(1)
+
+
+def _squadron_stubs(monkeypatch, state):
+    """Stub every squadron read and write the routes call, recording each write in *state*."""
+    calls = {"apply": [], "withdraw": [], "decide": []}
+    state["calls"] = calls
+
+    async def my_ucids(_resolved, _db, _subject):
+        return ["u-1"]
+
+    async def detail(_resolved, _db, _squadron_id):
+        return {"id": 1, "name": "303rd Fighter Wing"}
+
+    async def command(_db, _wanted, _ucids):
+        return state.get("command")
+
+    async def mine(_db, _wanted, _ucids):
+        return state.get("mine")
+
+    async def apply(db, wanted, ucid, message):
+        calls["apply"].append((wanted, ucid, message))
+        return 11
+
+    async def player_name(_db, _ucid):
+        return ""
+
+    async def withdraw(db, wanted, ucids):
+        calls["withdraw"].append((wanted, tuple(ucids)))
+        return True
+
+    async def inbox(_db, _wanted):
+        return state.get("inbox") or []
+
+    async def decide(db, wanted, application_id, ucid, approve, note, via):
+        calls["decide"].append((wanted, application_id, approve))
+        return {"id": application_id}
+
+    monkeypatch.setattr(site_reads, "my_ucids", my_ucids)
+    monkeypatch.setattr(site_reads, "squadron_detail", detail)
+    monkeypatch.setattr(site_reads, "squadron_command", command)
+    monkeypatch.setattr(site_reads, "squadron_application_mine", mine)
+    monkeypatch.setattr(site_reads, "apply_to_squadron", apply)
+    monkeypatch.setattr(site_reads, "player_name", player_name)
+    monkeypatch.setattr(site_reads, "withdraw_application", withdraw)
+    monkeypatch.setattr(site_reads, "squadron_application_inbox", inbox)
+    monkeypatch.setattr(site_reads, "decide_application", decide)
+    return calls
+
+
+@pytest.mark.asyncio
+async def test_every_squadron_write_route_refuses_a_post_without_a_csrf_token(bus, config_dir,
+                                                                              monkeypatch):
+    """A signed-in POST with no token answers 403 and writes nothing, on all three routes."""
+    state = {"command": None, "mine": None, "inbox": [{"id": 7, "name": "Pilot"}]}
+    calls = _squadron_stubs(monkeypatch, state)
+    app = _sign_in(build(config_dir)[0])
+    base = f"{site_pages.SQUADRON_PATH}/1"
+    async with asgi_client(app) as http:
+        apply_box = await http.post(f"{base}/apply", data={"message": "let me in"})
+        withdraw_box = await http.post(f"{base}/withdraw")
+        manage_box = await http.post(f"{base}/manage",
+                                     data={"application_id": "7", "decision": "approve"})
+    assert apply_box.status_code == 403, apply_box.text[:200]
+    assert withdraw_box.status_code == 403, withdraw_box.text[:200]
+    assert manage_box.status_code == 403, manage_box.text[:200]
+    assert calls["apply"] == [] and calls["withdraw"] == [] and calls["decide"] == [], \
+        "a tokenless POST reached the write"
+
+
+@pytest.mark.asyncio
+async def test_squadron_pages_render_their_forms_and_a_valid_token_still_succeeds(bus, config_dir,
+                                                                                  monkeypatch):
+    """The GET pages render 200 without a token and each form carries the session's field."""
+    state = {"command": None, "mine": None,
+             "inbox": [{"id": 7, "name": "Pilot", "status": "pending"}]}
+    calls = _squadron_stubs(monkeypatch, state)
+    app = _sign_in(build(config_dir)[0])
+    base = f"{site_pages.SQUADRON_PATH}/1"
+    async with asgi_client(app) as http:
+        apply_page = await http.get(f"{base}/apply")
+        state["mine"] = {"status": "pending", "created_at": "2026-12-01T09:00:00"}
+        detail_page = await http.get(base)
+        state["mine"] = None
+        state["command"] = {"rank": "CO"}
+        manage_page = await http.get(f"{base}/manage")
+        assert apply_page.status_code == 200
+        assert detail_page.status_code == 200
+        assert manage_page.status_code == 200
+        apply_token = _csrf(apply_page.text)
+        assert _csrf(detail_page.text), "the withdraw form carries no CSRF field"
+        manage_token = _csrf(manage_page.text)
+        state["command"] = None
+        apply_box = await http.post(f"{base}/apply",
+                                    data={"_csrf_token": apply_token, "message": "let me in"})
+        withdraw_box = await http.post(f"{base}/withdraw",
+                                       data={"_csrf_token": apply_token})
+        state["command"] = {"rank": "CO"}
+        manage_box = await http.post(f"{base}/manage",
+                                     data={"_csrf_token": manage_token,
+                                           "application_id": "7", "decision": "approve"})
+    assert apply_box.status_code == 303, apply_box.text[:200]
+    assert withdraw_box.status_code == 303, withdraw_box.text[:200]
+    assert manage_box.status_code == 303, manage_box.text[:200]
+    assert calls["apply"] == [(1, "u-1", "let me in")]
+    assert calls["withdraw"] == [(1, ("u-1",))]
+    assert calls["decide"] == [(1, 7, True)]

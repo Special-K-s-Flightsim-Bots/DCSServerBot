@@ -102,10 +102,14 @@ class Radio(ABC):
     _loading_since: float | None = None
 
     def __init__(self, service: MusicService, name: str, server: Server):
+        """Build a radio WITHOUT touching a database: no playlist is resolved, no song is read.
+
+        A radio is constructed wherever one is declared — a caller that wants it playable calls
+        :meth:`aload` afterwards.
+        """
         self.name = name
         self.service = service
         self.log = self.service.log
-        self.pool = self.service.pool
         self.apool = self.service.apool
         self.server = server
         self._current = None
@@ -113,19 +117,23 @@ class Radio(ABC):
         self._mode = Mode(int(self.config['mode']))
         self.songs: list[str] = []
         self._playlist = None
-        # TODO: async
-        self.playlist = self._get_active_playlist()
         self.idx = 0
+
+    async def aload(self) -> None:
+        """Resolve the active playlist, read its songs and put the queue at the start."""
+        self._playlist = await self._get_active_playlist()
+        self.songs = await self._read_playlist() if self._playlist else []
         self.reset()
 
-    def _get_active_playlist(self) -> str | None:
-        with self.pool.connection() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute('SELECT playlist_name FROM music_radios WHERE server_name = %s AND radio_name = %s',
-                               (self.server.name, self.name))
-                return cursor.fetchone()[0] if cursor.rowcount > 0 else None
+    async def _get_active_playlist(self) -> str | None:
+        async with self.apool.connection() as conn:
+            cursor = await conn.execute(
+                'SELECT playlist_name FROM music_radios WHERE server_name = %s AND radio_name = %s',
+                (self.server.name, self.name))
+            row = await cursor.fetchone()
+        return row[0] if row else None
 
-    def _read_playlist(self) -> list[str]:
+    async def _read_playlist(self) -> list[str]:
         """The playlist's files IN PLAYBACK ORDER — ``song_id`` is the order, every time.
 
         A reordered playlist is only a reordered radio because this read sorts on the row id; an
@@ -134,38 +142,44 @@ class Radio(ABC):
         """
         playlist: list[str] = list()
         music_dir: str = self.service.music_dir
-        with self.pool.connection() as conn:
-            for row in conn.execute('SELECT song_file FROM music_playlists WHERE name = %s '
-                                    'ORDER BY song_id', (self._playlist,)):
+        async with self.apool.connection() as conn:
+            cursor = await conn.execute('SELECT song_file FROM music_playlists WHERE name = %s '
+                                        'ORDER BY song_id', (self._playlist,))
+            rows = await cursor.fetchall()
+            for row in rows:
                 tracked = _resolved_track(music_dir, row[0])
                 if tracked is not None and os.path.isfile(tracked[1]):
                     playlist.append(tracked[0])
                 else:
                     self.log.warning(f"Can't find music file {row[0]}, deleting from playlist {self._playlist}.")
-                    conn.execute('DELETE FROM music_playlists WHERE name = %s AND song_file = %s',
-                                 (self._playlist, row[0]))
+                    await conn.execute('DELETE FROM music_playlists WHERE name = %s AND song_file = %s',
+                                       (self._playlist, row[0]))
         return playlist
 
     @property
-    def playlist(self) -> str:
+    def playlist(self) -> str | None:
         return self._playlist
 
     @playlist.setter
     def playlist(self, playlist: str) -> None:
+        """State only — it writes no row and reads no song; :meth:`aset_playlist` is the door."""
+        if not playlist:
+            return
+        self._playlist = playlist
+
+    async def aset_playlist(self, playlist: str) -> None:
+        """Point this radio at *playlist*: write the row, then read the songs it holds."""
         if not playlist:
             return
         if self._playlist != playlist:
-            with self.pool.connection() as conn:
-                conn.execute("""
-                             INSERT INTO music_radios (server_name, radio_name, playlist_name)
-                             VALUES (%s, %s, %s)
-                             ON CONFLICT (server_name, radio_name) DO UPDATE
-                                 SET playlist_name = excluded.playlist_name
-                             """, (self.server.name, self.name, playlist))
-            self._playlist = playlist
-
-        self.songs = self._read_playlist()
-        self.reset()
+            async with self.apool.connection() as conn:
+                await conn.execute("""
+                                   INSERT INTO music_radios (server_name, radio_name, playlist_name)
+                                   VALUES (%s, %s, %s)
+                                   ON CONFLICT (server_name, radio_name) DO UPDATE
+                                       SET playlist_name = excluded.playlist_name
+                                   """, (self.server.name, self.name, playlist))
+        await self.aload()
 
     def _reset_index(self) -> int:
         if self.songs and self._mode == Mode.SHUFFLE:

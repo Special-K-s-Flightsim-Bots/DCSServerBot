@@ -353,7 +353,11 @@ async def test_a_narrowed_caller_with_no_servers_reads_nobody():
 
 
 #: The predicate each directory state view adds to the statement — the allow-list the read keeps.
-STATE_PREDICATES: dict[str, str] = {"all": "", "banned": "AND g.banned", "watched": "AND g.watched"}
+STATE_PREDICATES: dict[str, str] = {
+    "all": "", "banned": "AND g.banned", "watched": "AND g.watched",
+    # the window travels as a BOUND parameter: the statement carries the placeholder, never a number
+    "new": "AND g.first_seen >= (now() AT TIME ZONE 'utc') - make_interval(days => %(new_days)s::int)",
+}
 
 
 def state_answer(rows):
@@ -469,15 +473,23 @@ async def test_a_state_key_outside_the_allow_list_is_the_whole_directory(value):
 
 
 @pytest.mark.asyncio
-async def test_the_allow_list_is_the_three_states_the_page_serves():
-    """One spelling: the read's keys are the page's view names, and nothing else."""
+async def test_the_allow_list_is_the_four_states_the_page_serves():
+    """One spelling: the read's keys are the page's view names, and nothing else.
+
+    The ``new`` view's predicate is the ONLY one carrying a bound value, and it carries it as a
+    placeholder: the window is a parameter of every statement, never text.
+    """
     assert set(STATE_PREDICATES) == set(mission_actions._DIRECTORY_STATES)
-    assert set(mission_actions._DIRECTORY_STATES) == {"all", "banned", "watched"}
+    assert set(mission_actions._DIRECTORY_STATES) == {"all", "banned", "watched", "new"}
     for state, predicate in mission_actions._DIRECTORY_STATES.items():
         assert STATE_PREDICATES[state] == predicate.strip()
+    new = mission_actions._DIRECTORY_STATES["new"]
+    assert "%(new_days)s" in new, "the window must be a bound parameter"
+    assert not any(character.isdigit() for character in new), \
+        "a digit in the predicate would be a window baked into the statement"
 
 
-@pytest.mark.parametrize("state", ["all", "banned", "watched"])
+@pytest.mark.parametrize("state", ["all", "banned", "watched", "new"])
 @pytest.mark.asyncio
 async def test_a_scoped_callers_rows_stay_scoped_in_every_state_view(state):
     """The scope is a term of the same statement, so a restriction view narrows nothing away."""
@@ -497,6 +509,151 @@ async def test_a_scoped_callers_rows_stay_scoped_in_every_state_view(state):
     admin = await list_player_directory(context(admin_pool, scope=Scope(unrestricted=True)),
                                         state=state)
     assert [row["names"][0] for row in admin.data["rows"]] == ["Mine", "Foreign"]
+
+
+# ══════════════════════════════════ 3c. the NEW view: window, order, binding
+
+#: The instant the marker is measured back from — frozen in every test below, so the rows are
+#: judged against a FIXED clock instead of arithmetic over ``now()``.
+FROZEN = datetime.datetime(2026, 10, 30, 12, 0, tzinfo=datetime.timezone.utc)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Freeze the read model's clock (:func:`readmodels.players._now`)."""
+    from services.webservice.readmodels import players as player_model
+
+    monkeypatch.setattr(player_model, "_now", lambda: FROZEN)
+
+
+def test_a_player_first_seen_inside_the_window_is_new_and_one_outside_is_not(clock):
+    """The marker is the window's verdict on ``first_seen``, with the timestamps stated."""
+    rows = [directory_row(player_key="1", names=["Fresh"], first_seen=datetime.datetime(2026, 10, 28, 9, 0)),
+            directory_row(player_key="2", names=["Old"], first_seen=datetime.datetime(2026, 10, 10, 9, 0))]
+    view = directory_view({"rows": rows, "total": 2})
+
+    assert view.rows[0].new is True, "two days ago is inside a seven day window"
+    assert view.rows[1].new is False, "twenty days ago is outside it"
+    assert view.rows[0].first_seen_at.startswith("2026-10-28T09:00")
+    assert view.rows[0].first_seen == "2026-10-28 09:00 UTC"
+
+
+def test_a_row_with_no_first_seen_is_never_new(clock):
+    """A stamp nobody measured cannot be inside a window — and it renders nothing either."""
+    row = directory_view({"rows": [directory_row(first_seen=None)], "total": 1}).rows[0]
+
+    assert row.new is False
+    assert row.first_seen == "" and row.first_seen_at == ""
+
+
+def test_the_window_is_the_configured_value(clock):
+    """The SAME row is new under a wide window and old under a narrow one."""
+    rows = [directory_row(first_seen=datetime.datetime(2026, 10, 20, 9, 0))]  # ten days back
+
+    assert directory_view({"rows": rows}, new_days=30).rows[0].new is True
+    assert directory_view({"rows": rows}, new_days=7).rows[0].new is False
+    assert directory_view({"rows": rows}).rows[0].new is False, \
+        "the default window is seven days"
+
+
+def test_the_window_edge_counts_as_new(clock):
+    """``first_seen`` exactly at the cut-off is inside the window (the read's own ``>=``)."""
+    rows = [directory_row(first_seen=datetime.datetime(2026, 10, 23, 12, 0))]  # exactly seven days
+
+    assert directory_view({"rows": rows}, new_days=7).rows[0].new is True
+
+
+def test_the_marker_is_not_shown_for_a_row_the_read_never_stamped(clock):
+    """A row whose ``first_seen`` is not a timestamp at all is not new."""
+    view = directory_view({"rows": [directory_row(first_seen="yesterday")]})
+
+    assert view.rows[0].new is False
+
+
+@pytest.mark.asyncio
+async def test_the_new_view_binds_its_window_as_a_parameter():
+    """``?show=new`` adds ONE predicate carrying a placeholder, and the value travels beside it."""
+    pool = Pool([(_DIRECTORY, [])])
+    result = await list_player_directory(context(pool), state="new", new_days=30)
+
+    (statement, params), = pool.statements_matching(_DIRECTORY)
+    assert "make_interval(days => %(new_days)s::int)" in statement
+    assert params["new_days"] == 30, "the configured window is the bound value"
+    assert "30" not in statement, "the window was interpolated into the statement"
+    assert result.data["state"] == "new"
+
+
+@pytest.mark.parametrize("configured,expected",
+                         [(None, mission_actions.DIRECTORY_NEW_DAYS), ("abc", 7), ("0", 7),
+                          ("-3", 7), ("9999", 7), (1, 1), (365, 365), ("30", 30)])
+@pytest.mark.asyncio
+async def test_the_window_is_clamped_before_it_is_bound(configured, expected):
+    """A hand-edited value can neither empty the view nor widen it to the whole database."""
+    pool = Pool([(_DIRECTORY, [])])
+    await list_player_directory(context(pool), state="new", new_days=configured)
+
+    (_statement, params), = pool.statements_matching(_DIRECTORY)
+    assert params["new_days"] == expected
+
+
+@pytest.mark.asyncio
+async def test_the_new_view_lists_the_newest_player_first():
+    """No stated order: the read orders by ``first_seen`` descending and says so."""
+    pool = Pool([(_DIRECTORY, [])])
+    result = await list_player_directory(context(pool), state="new")
+
+    (statement, _params), = pool.statements_matching(_DIRECTORY)
+    assert "ORDER BY g.first_seen DESC" in statement
+    assert result.data["sort"] == "first_seen" and result.data["direction"] == "desc"
+
+
+@pytest.mark.asyncio
+async def test_a_stated_order_still_wins_in_the_new_view():
+    """``?sort=``/``?dir=`` from the URL is the reader's, never the view's default."""
+    pool = Pool([(_DIRECTORY, [])])
+    result = await list_player_directory(context(pool), state="new", sort="name")
+    (statement, _params), = pool.statements_matching(_DIRECTORY)
+    assert "ORDER BY lower((g.names)[1]) ASC" in statement
+    assert (result.data["sort"], result.data["direction"]) == ("name", "asc")
+
+    reversed_pool = Pool([(_DIRECTORY, [])])
+    other = await list_player_directory(context(reversed_pool), state="new", direction="asc")
+    (reversed_statement, _p), = reversed_pool.statements_matching(_DIRECTORY)
+    assert "ORDER BY g.first_seen ASC" in reversed_statement, \
+        "a stated direction applies to the view's own default key"
+    assert other.data["direction"] == "asc"
+
+
+@pytest.mark.asyncio
+async def test_every_other_view_keeps_its_own_default_order():
+    """The default order is the NEW view's, not the directory's."""
+    pool = Pool([(_DIRECTORY, [])])
+    result = await list_player_directory(context(pool))
+
+    (statement, _params), = pool.statements_matching(_DIRECTORY)
+    assert "ORDER BY lower((g.names)[1]) ASC" in statement
+    assert (result.data["sort"], result.data["direction"]) == ("name", "asc")
+
+
+@pytest.mark.parametrize("crafted", [
+    "new; DROP TABLE players; --", "new' OR 1=1 --", "new) OR (1=1",
+    "new AND make_interval(days => 3650)", "new\n   AND g.first_seen >= now()",
+])
+@pytest.mark.asyncio
+async def test_a_crafted_show_value_cannot_reach_or_replace_the_predicate(crafted):
+    """Only a CLOSED key selects a predicate: the request text never reaches the statement."""
+    pool = Pool([(_DIRECTORY, [])])
+    await list_player_directory(context(pool), state=crafted, new_days=9999)
+    (statement, params), = pool.statements_matching(_DIRECTORY)
+
+    plain = Pool([(_DIRECTORY, [])])
+    await list_player_directory(context(plain))
+    (expected, plain_params), = plain.statements_matching(_DIRECTORY)
+
+    assert statement == expected, "a value outside the allow-list must not change the statement"
+    assert "AND g.first_seen" not in statement
+    assert crafted.strip() not in statement
+    assert params["new_days"] == plain_params["new_days"] == mission_actions.DIRECTORY_NEW_DAYS
 
 
 # ═══════════════════════════════════════════════ 4. one row per player
@@ -874,15 +1031,17 @@ async def test_a_read_without_a_pool_is_a_typed_refusal():
 def test_the_page_size_and_the_sort_keys_have_one_home():
     """The read's ORDER BY and the console's table spec cannot drift apart.
 
-    The ONE exception is ``online``: the live marker is overlaid by the page from the in-memory
-    roster, because the database cannot answer who holds a slot. The read therefore cannot order by
-    it, and the page's own sort layer does — so the pin is the table's keys minus exactly that one,
-    and the live column must exist for the page to sort it.
+    TWO exceptions, both deliberate. ``online``: the live marker is overlaid by the page from the
+    in-memory roster, because the database cannot answer who holds a slot — the read therefore
+    cannot order by it, and the page's own sort layer does. ``first_seen``: the creation stamp is
+    the NEW view's default order only, so it is an ORDER BY expression the table draws no column
+    and offers no header for.
     """
     assert PLAYER_DIRECTORY_PAGE_SIZE == view_layer.PLAYER_DIRECTORY_PAGE_SIZE
     keys = set(view_layer.column_keys("player_directory"))
     assert "online" in keys, "the status column is the page's own, but it must be declared"
-    assert set(mission_actions._DIRECTORY_ORDER) == keys - {"online"}
+    assert "first_seen" not in keys, "the directory draws no creation column"
+    assert set(mission_actions._DIRECTORY_ORDER) == (keys - {"online"}) | {"first_seen"}
 
 
 def test_the_directory_columns_are_not_the_live_rosters():

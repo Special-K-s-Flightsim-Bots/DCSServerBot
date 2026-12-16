@@ -230,6 +230,15 @@ def fog_preset_options(presets: dict) -> list[discord.SelectOption]:
 
 class Mission(Plugin[MissionEventListener]):
 
+    #: The tables ``prune()`` deletes from: the missions themselves, plus the two tables whose
+    #: ``mission_id`` foreign key is ``ON DELETE CASCADE`` (``userstats.statistics`` and
+    #: ``missionstats.missionstats``). That one ``DELETE`` can therefore empty a multi-gigabyte table.
+    PRUNE_RELATIONS = (
+        "missions",
+        "statistics",
+        "missionstats",
+    )
+
     def __init__(self, bot: DCSServerBot, listener: Type[MissionEventListener] = None):
         super().__init__(bot, listener)
         self.lock = asyncio.Lock()
@@ -279,6 +288,7 @@ class Mission(Plugin[MissionEventListener]):
         await conn.execute(f"""
             DELETE FROM missions WHERE mission_end < (DATE(now() AT TIME ZONE 'utc') - %s::interval)
         """, (f'{days} days', ))
+        await self.analyze_relations(conn, *self.PRUNE_RELATIONS)
         self.log.debug('Mission pruned.')
 
     async def update_ucid(self, conn: psycopg.AsyncConnection, old_ucid: str, new_ucid: str) -> None:
@@ -1793,10 +1803,14 @@ class Mission(Plugin[MissionEventListener]):
             old_screens = await player.getScreenshots()
             await player.makeScreenshot()
             timeout = 30 if server.node.locals.get('slow_system', False) else 10
+            fresh: list[str] = []
             for i in range(1, timeout):
                 await asyncio.sleep(1)
                 new_screens = await player.getScreenshots()
-                if len(new_screens) > len(old_screens):
+                # the NEW file is the list difference, never a position: DCS owns the order of
+                # ``screens`` and a late capture from an earlier request is still listed
+                fresh = [screen for screen in new_screens if screen not in old_screens]
+                if fresh:
                     break
             else:
                 await msg.edit(content=_("Timeout while waiting for screenshot!"))
@@ -1804,7 +1818,7 @@ class Mission(Plugin[MissionEventListener]):
         except (TimeoutError, asyncio.TimeoutError):
             await msg.edit(content=_("Timeout while waiting for screenshot!"))
             return
-        key = new_screens[-1]
+        key = fresh[-1]
         # DCS 2.9.11+
         if 'screenshots' not in key:
             key = '/screenshots/' + key

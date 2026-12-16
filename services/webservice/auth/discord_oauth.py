@@ -136,7 +136,10 @@ body.
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import hmac
+import inspect
 import json
 import logging
 import secrets
@@ -157,8 +160,8 @@ from ..scope import Scope, member_scope_tokens
 
 __all__ = [
     "BACKEND_NAME", "START_PATH", "CALLBACK_PATH", "AUTHORIZE_URL", "TOKEN_URL", "USER_URL",
-    "GUILD_MEMBER_URL", "SCOPE", "STATE_SESSION_KEY", "NEXT_SESSION_KEY", "TIMEOUT_SECONDS",
-    "MAX_RESPONSE_BYTES", "AVATAR_SIZE",
+    "GUILD_MEMBER_URL", "SCOPE", "STATE_SESSION_KEY", "NEXT_SESSION_KEY",
+    "CODE_VERIFIER_SESSION_KEY", "TIMEOUT_SECONDS", "MAX_RESPONSE_BYTES", "AVATAR_SIZE",
     "SITE_ROOT", "GENERIC_MESSAGE", "DISABLED_MESSAGE", "CANCELLED_MESSAGE", "SECRET_STORE_DIR",
     "DEFAULT_MEMBER_TTL", "MIN_MEMBER_TTL", "MAX_MEMBER_TTL", "NO_MEMBERS_INTENT_REASON",
     "AUTO_START_DEFAULT", "DEFAULT_CLIENT_SECRET_KEY", "secure_client_secret",
@@ -245,6 +248,11 @@ _SUPPRESSED_MEMBER_REFUSALS = (
 #: other's nonce (the bug recorded in DCSServerBotCloud/app/oauth_state.py).
 STATE_SESSION_KEY = "webui_oauth_state"
 NEXT_SESSION_KEY = "webui_oauth_next"
+#: session key holding the PKCE ``code_verifier`` for the pending flow
+CODE_VERIFIER_SESSION_KEY = "webui_oauth_verifier"
+
+#: bytes of randomness in a minted PKCE code verifier (the resulting token is 43..128 chars)
+CODE_VERIFIER_BYTES = 64
 
 #: bounds the Discord round-trip; a hung identity provider must not park a worker forever
 TIMEOUT_SECONDS = 10
@@ -714,12 +722,20 @@ async def resolve_login_member(bot, subject, access_token) -> MemberLookup:
 
 # --------------------------------------------------------------------------- the state nonce
 
-def begin_flow(request: Request, landing: str) -> str:
-    """Mint a single-use ``state`` and remember where this browser asked to land."""
+def code_challenge_for(code_verifier: str) -> str:
+    """The S256 PKCE challenge for *code_verifier*: base64url(sha256(verifier)) without padding."""
+    digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
+def begin_flow(request: Request, landing: str) -> tuple[str, str]:
+    """Mint a single-use ``state`` and PKCE verifier; return ``(state, code_challenge)``."""
     state = secrets.token_urlsafe(32)
+    code_verifier = secrets.token_urlsafe(CODE_VERIFIER_BYTES)
     request.session[STATE_SESSION_KEY] = state
+    request.session[CODE_VERIFIER_SESSION_KEY] = code_verifier
     request.session[NEXT_SESSION_KEY] = landing
-    return state
+    return state, code_challenge_for(code_verifier)
 
 
 def match_flow(request: Request, state) -> bool:
@@ -730,14 +746,14 @@ def match_flow(request: Request, state) -> bool:
     return hmac.compare_digest(state.encode("utf-8"), expected.encode("utf-8"))
 
 
-def finish_flow(request: Request, state) -> str | None:
-    """CONSUME the flow's state and return the validated landing path, or ``None`` when refused.
+def finish_flow(request: Request, state) -> tuple[str, str] | None:
+    """CONSUME the flow's state and PKCE verifier; return ``(landing, verifier)`` or ``None``.
 
-    Both session keys are popped BEFORE the comparison, so a missing, foreign, wrong or replayed
-    state is a refusal that also burns the nonce (the design recorded in the sibling app's
-    ``app/oauth_state.py``).
+    All three session keys are popped BEFORE any comparison, so a missing, foreign, wrong or
+    replayed state is a refusal that also burns the nonce. A missing verifier is refused too.
     """
     expected = request.session.pop(STATE_SESSION_KEY, None)
+    code_verifier = request.session.pop(CODE_VERIFIER_SESSION_KEY, None)
     landing = request.session.pop(NEXT_SESSION_KEY, None)
     if not isinstance(expected, str) or not expected:
         log.warning("auth: refusing a Discord callback - the session carries no OAuth state (a "
@@ -750,28 +766,63 @@ def finish_flow(request: Request, state) -> str | None:
         log.warning("auth: refusing a Discord callback - the state does not match this session's "
                     "(a foreign or replayed callback)")
         return None
-    return landing if isinstance(landing, str) and landing else SITE_ROOT
+    if not isinstance(code_verifier, str) or not code_verifier:
+        log.warning("auth: refusing a Discord callback - the session carries no PKCE code "
+                    "verifier")
+        return None
+    return (landing if isinstance(landing, str) and landing else SITE_ROOT), code_verifier
 
 
 def discard_flow(request: Request) -> None:
     """Drop the pending flow (the cancel path, after :func:`match_flow` accepted the state)."""
     request.session.pop(STATE_SESSION_KEY, None)
+    request.session.pop(CODE_VERIFIER_SESSION_KEY, None)
     request.session.pop(NEXT_SESSION_KEY, None)
 
 
 # --------------------------------------------------------------------------- the HTTP calls
 
-async def exchange_code(client_id: str, client_secret: str, code: str, redirect_uri: str) -> dict:
+async def exchange_code(client_id: str, client_secret: str, code: str, redirect_uri: str, *,
+                        code_verifier: str | None = None) -> dict:
     """Exchange an authorization code for a token. Raises :class:`DiscordAuthError` on failure.
 
-    No log line here carries the code, the secret or the body: an error names the HTTP status.
+    No log line here carries the code, the secret, the verifier or the body: an error names the
+    HTTP status.
     """
     data = {"client_id": client_id, "client_secret": client_secret,
             "grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri}
+    if code_verifier:
+        data["code_verifier"] = code_verifier
     payload = await _request("POST", TOKEN_URL, data=data)
     if not isinstance(payload, dict):
         raise DiscordAuthError("the token exchange answered a body that is not a JSON object")
     return payload
+
+
+async def _exchange_with_verifier(client_id: str, client_secret: str, code: str,
+                                  redirect_uri: str, code_verifier: str) -> dict:
+    """Call :func:`exchange_code` with the PKCE verifier when its callable accepts it."""
+    if _accepts_keyword(exchange_code, "code_verifier"):
+        return await exchange_code(client_id, client_secret, code, redirect_uri,
+                                   code_verifier=code_verifier)
+    return await exchange_code(client_id, client_secret, code, redirect_uri)
+
+
+def _authorize_url(backend, state: str, code_challenge: str) -> str:
+    """Call ``authorize_redirect`` with the PKCE challenge when its callable accepts it."""
+    if _accepts_keyword(backend.authorize_redirect, "code_challenge"):
+        return backend.authorize_redirect(state, code_challenge=code_challenge)
+    return backend.authorize_redirect(state)
+
+
+def _accepts_keyword(func, name: str) -> bool:
+    """Whether *func* can be called with the keyword argument *name*."""
+    try:
+        parameters = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return True
+    return name in parameters or any(
+        parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values())
 
 
 async def fetch_user(access_token: str) -> dict:
@@ -1041,10 +1092,11 @@ class DiscordOAuthBackend(AuthBackend):
         """The redirect URI Discord must call back: config only, never a request header."""
         return f"{self._settings.public_base_url}{CALLBACK_PATH}"
 
-    def authorize_redirect(self, state: str) -> str:
-        """The authorize URL the start route redirects to."""
+    def authorize_redirect(self, state: str, *, code_challenge: str) -> str:
+        """The authorize URL the start route redirects to (S256 PKCE)."""
         query = urlencode({"client_id": self._settings.client_id, "response_type": "code",
-                           "scope": SCOPE, "redirect_uri": self.redirect_uri(), "state": state})
+                           "scope": SCOPE, "redirect_uri": self.redirect_uri(), "state": state,
+                           "code_challenge": code_challenge, "code_challenge_method": "S256"})
         return f"{AUTHORIZE_URL}?{query}"
 
     # ----------------------------------------------------------------- per request
@@ -1270,7 +1322,8 @@ class DiscordOAuthBackend(AuthBackend):
 
     # ----------------------------------------------------------------- the login itself
 
-    async def complete_login(self, code: str, redirect_uri: str) -> Identity:
+    async def complete_login(self, code: str, redirect_uri: str,
+                             code_verifier: str) -> Identity:
         """Exchange the code, fetch the user, resolve the member and return the identity.
 
         The member is resolved by :func:`resolve_login_member` (live cache, then the bot's own REST
@@ -1284,8 +1337,11 @@ class DiscordOAuthBackend(AuthBackend):
         """
         if not code:
             raise DiscordAuthError("the callback carried no authorization code")
-        payload = await exchange_code(self._settings.client_id, self._settings.client_secret,
-                                      code, redirect_uri)
+        if not isinstance(code_verifier, str) or not code_verifier:
+            raise DiscordAuthError("the callback carried no PKCE code verifier")
+        payload = await _exchange_with_verifier(
+            self._settings.client_id, self._settings.client_secret, code, redirect_uri,
+            code_verifier)
         token = payload.get("access_token")
         if not isinstance(token, str) or not token:
             raise DiscordAuthError("the token exchange returned no access_token")
@@ -1372,9 +1428,9 @@ def add_routes(router: APIRouter) -> APIRouter:
         # the SAME rule the login form uses, and carry the RESULT (not the parameter) in the session
         from .routes import _safe_next
         landing = _safe_next(next)
-        state = begin_flow(request, landing)
+        state, code_challenge = begin_flow(request, landing)
         log.info("auth: starting the Discord OAuth flow (%s %s)", request.method, request.url.path)
-        return RedirectResponse(backend.authorize_redirect(state), status_code=302)
+        return RedirectResponse(_authorize_url(backend, state, code_challenge), status_code=302)
 
     @router.get(CALLBACK_PATH, response_class=HTMLResponse)
     async def discord_callback(request: Request):
@@ -1394,12 +1450,14 @@ def add_routes(router: APIRouter) -> APIRouter:
                      request.url.path)
             return error_page(request, CANCELLED_MESSAGE, status_code=400)
 
-        landing = finish_flow(request, params.get("state"))
-        if landing is None:
+        flow = finish_flow(request, params.get("state"))
+        if flow is None:
             return error_page(request, GENERIC_MESSAGE, status_code=400)
+        landing, code_verifier = flow
         code = params.get("code")
         try:
-            identity = await backend.complete_login(str(code or ""), backend.redirect_uri())
+            identity = await backend.complete_login(str(code or ""), backend.redirect_uri(),
+                                                    code_verifier)
         except DiscordAuthError as ex:
             log.warning("auth: refusing a Discord login - %s", ex)
             return error_page(request, GENERIC_MESSAGE, status_code=400)

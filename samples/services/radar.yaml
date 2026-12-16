@@ -1,0 +1,57 @@
+# config/services/radar.yaml
+#
+# The radar reader. It runs on every node and reads the Tacview real-time telemetry of the servers
+# that node runs, one reader per instance. The map page itself asks this service for the current
+# picture; a remote node answers over the service bus.
+#
+# The telemetry port and password are NOT set here: they come from the instance's own
+# plugins.Tacview options (tacviewRealTimeTelemetryPort / tacviewRealTimeTelemetryPassword), the
+# same values the Tacview extension writes and the recorder connects to.
+DEFAULT:
+  enabled: false              # Off by default: every enabled instance holds one socket open.
+  sample_hz: 5                # How often the reader merges a telemetry frame into the store.
+  publish_hz: 1               # How often a browser frame is produced.
+  keyframe_ticks: 10          # A full picture (every track and trail) every N published frames.
+  trail_samples: 15           # Trail dots kept per track.
+  trail_seconds: 2            # Seconds between two trail dots of one track.
+  stream_clients: 32          # Concurrent map streams the page accepts.
+  weapons:
+    enabled: true             # Publish missiles, bombs and projectiles.
+    ttl_seconds: 30           # Seconds a weapon is kept after its last update.
+    max: 2000                 # Hard cap; the oldest weapon is evicted first.
+  type_names:                 # DCS type name -> the display name the map prints. Overrides the
+                              # built-in set; a name with no alias falls back to the part before "_",
+                              # else its first word (F-86F Sabre -> F-86F).
+    FA-18C_hornet: F/A-18
+    A-10C_2: A-10C
+    CV_1143_5: Kuznetsov
+  viewers:                    # Policy: who may see what. Never widens past the mission's own view.
+    anonymous: map            # map | allies | none - what a visitor who is not signed in sees.
+    f10_fallback: allies_only # Applied when the mission enforces no F10 view.
+    gci:                      # The controller grant: a widening exception to the mission's view.
+      roles: []               # Discord role NAMES that carry the grant, with no side.
+      ucids: []               # UCIDs that carry the grant, with no side.
+      view: all               # all | allies
+      # A blue controller and a red controller are two jobs: both see the whole picture, but a
+      # callsign is readable only on the holder's own side. The enemy shows as its type alone, and
+      # the hover card names each track FRIENDLY or HOSTILE.
+      blue: {}
+      #   roles: ["Blue GCI"]
+      red: {}
+      #   roles: ["Red GCI"]
+  host: null                  # Route telemetry elsewhere; the per-node reader stands down.
+  port: null                  # Override the instance's tacviewRealTimeTelemetryPort.
+  theatre_assets: radar       # Root directory of the built map tiles.
+  auto_bake: true             # Build tiles for every installed terrain on start (child process).
+  tiles_source: natural_earth # natural_earth: one 60 MB public-domain download, minutes per map.
+                              # osm: detailed roads, but hours per map (public Overpass endpoints).
+  packs_url: null             # Index of pre-baked tiles: download a theatre instead of cutting it,
+                              # e.g. https://example.org/radar/packs.json. A pack cut for another
+                              # version of the map is refused, and that theatre is baked instead.
+
+# Per-node block: the node name as written in nodes.yaml.
+MyNode:
+  MyDCSInstance:              # Instance name, as in nodes.yaml.
+    enabled: true
+    viewers:
+      anonymous: none         # Signed-out visitors get the map and its airfields, no tracks.

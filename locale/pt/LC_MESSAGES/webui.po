@@ -492,12 +492,6 @@ msgstr "Parar o processo do servidor DCS"
 msgid "The server process is stopped and started again, so the mission loads fresh. The machine itself stays on."
 msgstr "O processo do servidor é parado e iniciado novamente, então a missão carrega do zero. A máquina em si continua ligada."
 
-msgid "Server password"
-msgstr "Senha do servidor"
-
-msgid "The server password is set when the mission starts."
-msgstr "A senha do servidor é definida quando a missão inicia."
-
 msgid "The options below follow this choice: a load names its mission, a restart or rotate changes the presets, and stop or shutdown names no mission at all."
 msgstr "As opções abaixo seguem esta escolha: um carregamento nomeia sua missão, um reinício ou uma rotação altera as predefinições, e parar ou desligar não nomeia missão alguma."
 
@@ -1188,9 +1182,6 @@ msgstr "O nó '{node}' não pôde responder com sua lista de versões ({error}).
 msgid "The previous values are too long to offer a one-shot Revert here. Re-open the page to edit them back by hand."
 msgstr "Os valores anteriores são longos demais para oferecer aqui uma reversão de uma vez. Reabra a página para editá-los de volta à mão."
 
-msgid "Start and Stop live only here: they act on fewer states than Startup and Shutdown, so they do not earn a place in the strip."
-msgstr "Iniciar e Parar ficam só aqui: agem sobre menos estados que Startup e Shutdown, então não ganham lugar na faixa."
-
 msgid "{label} — an action on {name} is running; this can take a moment"
 msgstr "{label} — uma ação em {name} está em execução; isso pode levar um momento"
 
@@ -1323,8 +1314,22 @@ msgstr "Startup — subir este servidor a partir de SHUTDOWN"
 msgid "Startup server {server}"
 msgstr "Startup do servidor {server}"
 
-msgid "It comes back up and rejoins the rotation: with the first box ticked (the default) any maintenance is ended, so the scheduler may start it again. A server that was not in maintenance simply stays that way. The other two are /server startup's own choices — whether the extensions are applied to the mission, and whether they are applied to the uploaded file or to the one the server is on. This is the DCS-level bring-up, not the process-level Start in the row's menu."
-msgstr "Ele volta e retorna à rotação: com a primeira caixa marcada (o padrão), qualquer manutenção é encerrada, para o agendador poder iniciá-lo de novo. Um servidor que não estava em manutenção simplesmente continua assim. As outras duas são escolhas do próprio /server startup — se as extensões são aplicadas à missão, e se são aplicadas ao arquivo enviado ou ao arquivo em que o servidor está. Esta é a subida em nível de DCS, não o Iniciar em nível de processo no menu da linha."
+msgid ""
+"It comes back up and rejoins the rotation: with the first box ticked (the "
+"default) any maintenance is ended, so the scheduler may start it again. A "
+"server that was not in maintenance simply stays that way. The other two "
+"are /server startup's own choices — whether the extensions are applied to "
+"the mission, and whether they are applied to the uploaded file or to the "
+"one the server is on. This is the DCS-level bring-up, not the "
+"process-level Start."
+msgstr ""
+"Ele volta e retorna à rotação: com a primeira caixa marcada (o padrão), "
+"qualquer manutenção é encerrada, para o agendador poder iniciá-lo de novo."
+" Um servidor que não estava em manutenção simplesmente continua assim. As "
+"outras duas são escolhas do próprio /server startup — se as extensões são "
+"aplicadas à missão, e se são aplicadas ao arquivo enviado ou ao arquivo em"
+" que o servidor está. Esta é a subida em nível de DCS, não o Iniciar em "
+"nível de processo."
 
 msgid "Start up server"
 msgstr "Subir servidor"
@@ -1404,8 +1409,12 @@ msgstr "<b>{players} jogador(es) conectados agora perdem a conexão</b> e ningu�
 msgid "<b>Nobody is connected right now.</b> The box below is ticked by default and puts the server into maintenance — it stays out of service, so the scheduler does not bring it back up. Clear it only to shut the server down without keeping it down."
 msgstr "<b>Ninguém está conectado agora.</b> A caixa abaixo vem marcada por padrão e coloca o servidor em manutenção — ele fica fora de serviço, então o agendador não o traz de volta. Desmarque apenas para desligar o servidor sem mantê-lo parado."
 
-msgid "It stays SHUTDOWN on every page until a Startup brings it back — this is the graceful stop, not the process-level Stop in the row's menu."
-msgstr "Ele permanece SHUTDOWN em todas as páginas até que um Startup o traga de volta — esta é a parada graciosa, não o Parar em nível de processo no menu da linha."
+msgid ""
+"It stays SHUTDOWN on every page until a Startup brings it back — this is "
+"the graceful stop, not the process-level Stop."
+msgstr ""
+"Ele permanece SHUTDOWN em todas as páginas até que um Startup o traga de "
+"volta — esta é a parada graciosa, não o Parar em nível de processo."
 
 msgid "Shut down"
 msgstr "Desligar"
@@ -2391,20 +2400,11 @@ msgstr "Última hora"
 msgid "Memory"
 msgstr "Memória"
 
-msgid "RAM + paged, MB"
-msgstr "RAM + paginado, MB"
-
 msgid "Disk"
 msgstr "Disco"
 
-msgid "KB/s read (blue) · write (orange)"
-msgstr "KB/s leitura (azul) · gravação (laranja)"
-
 msgid "Network"
 msgstr "Rede"
-
-msgid "KB/s sent (blue) · recv (green)"
-msgstr "KB/s enviados (azul) · recebidos (verde)"
 
 msgid "bottom when ≤ {rows} rows, right when more"
 msgstr "embaixo quando ≤ {rows} linhas, à direita quando mais"
@@ -3095,6 +3095,17 @@ msgstr "Nenhum jogador é conhecido por esta instalação ainda."
 msgid "No player matches this search."
 msgstr "Nenhum jogador corresponde a esta busca."
 
+msgid "No player was first seen inside this window."
+msgstr "Nenhum jogador foi visto pela primeira vez neste período."
+
+#: services/webservice/pages/players.py
+msgid ""
+"The players this installation first saw inside the configured window, newest "
+"player first."
+msgstr ""
+"Os jogadores que esta instalação viu pela primeira vez dentro do período "
+"configurado, os mais recentes primeiro."
+
 msgid "No player on this page matches this view."
 msgstr "Nenhum jogador desta página corresponde a esta visão."
 
@@ -3642,7 +3653,7 @@ msgid "Every server on every node, in full. A row you may operate carries its co
 msgstr "Todos os servidores de todos os nós, na íntegra. Uma linha que você pode operar traz seus controles na própria linha; agir sobre uma afeta apenas aquele servidor."
 
 msgid "Main"
-msgstr "Principal"
+msgstr "Main"
 
 msgid "The bot's own configuration, generated from its schema. The form and the YAML are one file: a save writes only what you changed, and a restart applies it."
 msgstr "A configuração do próprio bot, gerada a partir do seu esquema. O formulário e o YAML são um só arquivo: um salvamento grava apenas o que você alterou, e um reinício o aplica."
@@ -6669,8 +6680,8 @@ msgstr "Sessões por servidor"
 msgid "The three windows are the statistics engine's own month, quarter and year, offered as 30, 90 and 365 days."
 msgstr "As três janelas são o mês, o trimestre e o ano do motor de estatísticas, oferecidos como 30, 90 e 365 dias."
 
-msgid "Type the first letters of a name in the search box above. The search matches the beginning of a pilot's name, not any part of it."
-msgstr "Escreva as primeiras letras de um nome na caixa acima. A pesquisa compara o início do nome, não uma parte qualquer."
+msgid "Type part of a pilot's name in either search box. The search matches anywhere in the name, not just the beginning."
+msgstr "Escreva parte do nome de um piloto em qualquer uma das caixas de pesquisa. A pesquisa compara qualquer parte do nome, não apenas o início."
 
 msgid "Unknown"
 msgstr "Desconhecido"
@@ -7916,8 +7927,8 @@ msgid "A .css file the site serves as its palette, stored with the site's assets
 msgstr "Um ficheiro .css que o site serve como sua paleta, guardado com os recursos do site."
 
 #: services/webservice/pages/site_config.py
-msgid "The sheet is served exactly as you wrote it — nothing is checked. It may carry @font-face, url() and component rules, and the browser loads what it names from this installation's own origin. The expert sheet below is the validated path."
-msgstr "A folha é servida exatamente como a escreveu — nada é verificado. Pode conter @font-face, url() e regras de componentes, e o navegador carrega o que ela nomeia a partir da própria origem desta instalação. A folha especialista abaixo é o caminho validado."
+msgid "The sheet is served exactly as you wrote it, after a check: at-rules such as @import or @font-face, url() and external fetches, script vectors, !important and markup are refused. It may carry component rules and selectors. The expert sheet below is the validated path."
+msgstr "A folha é servida exatamente como a escreveu, após uma verificação: as regras @ como @import ou @font-face, url() e obtenções externas, vetores de script, !important e marcação são rejeitados. Pode conter regras de componentes e seletores. A folha especialista abaixo é o caminho validado."
 
 #: services/webservice/pages/site_config.py
 msgid "The site serves the uploaded file %(name)s."
@@ -8167,27 +8178,31 @@ msgstr "Última verificação de atualização do DCS: {when}."
 
 #: services/webservice/pages/node_settings.py
 msgid "Enabling…"
-msgstr ""
+msgstr "Ativando…"
 
 #: services/webservice/pages/node_settings.py
 msgid "Disabling…"
-msgstr ""
+msgstr "Desativando…"
 
 #: services/webservice/pages/node_settings.py
 msgid "This is running now — the switch unlocks when it is done"
-msgstr ""
+msgstr "Em execução — o interruptor é desbloqueado quando terminar"
 
 #: services/webservice/pages/node_settings.py
 msgid "Turning %(name)s on — installing can take a few minutes. The switch stays locked until it is done and the result follows here."
 msgstr ""
+"Ativando %(name)s — a instalação pode levar alguns minutos. O "
+"interruptor fica bloqueado até o fim e o resultado aparece aqui."
 
 #: services/webservice/pages/node_settings.py
 msgid "Turning %(name)s off — the switch stays locked until it is done and the result follows here."
 msgstr ""
+"Desativando %(name)s — o interruptor fica bloqueado até o fim e o "
+"resultado aparece aqui."
 
 #: services/webservice/pages/node_settings.py
 msgid "%(name)s is already being switched — wait for it to finish. Nothing was started."
-msgstr ""
+msgstr "%(name)s já está sendo alternado — aguarde terminar. Nada foi iniciado."
 
 # ---------------------------------------------------------------- the public fleet pages
 msgid "%(count)s credential line(s) withheld"
@@ -8714,9 +8729,6 @@ msgstr "Todos os números desta página vêm dos servidores deste site: as sorti
 msgid "Standings · campaign"
 msgstr "Classificação · campanha"
 
-msgid "Every squadron, ranked by the campaign points its pilots have earned on this site. Open one to see its roster."
-msgstr "Todos os esquadrões, ordenados pelos pontos de campanha que os seus pilotos ganharam neste site. Abre um para ver o efetivo."
-
 msgid "Campaign standings"
 msgstr "Classificação da campanha"
 
@@ -8731,15 +8743,6 @@ msgstr "Ordenar por"
 
 msgid "Squadron"
 msgstr "Esquadrão"
-
-msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points and the rating count only the pilots who have flown here, and the rating is the squadron's combined TrueSkill figure."
-msgstr "Todos os esquadrões são listados aqui, quer os seus pilotos tenham ou não voado nos servidores deste site. O número de membros é o efetivo completo do esquadrão; os pontos de campanha e a avaliação contam apenas os pilotos que voaram aqui, e a avaliação é o valor TrueSkill combinado do esquadrão."
-
-msgid "Every squadron is listed here, whether or not any of its pilots has flown on this site's servers. The member count is the squadron's full roster; the campaign points count only the pilots who have flown here. Rating reads — where the community runs no competitive ladder."
-msgstr "Todos os esquadrões são listados aqui, quer os seus pilotos tenham ou não voado nos servidores deste site. O número de membros é o efetivo completo do esquadrão; os pontos de campanha contam apenas os pilotos que voaram aqui. A avaliação aparece como — quando a comunidade não tem liga competitiva."
-
-msgid "The server scope narrows the campaign points to that server; the member count is the full roster and is not narrowed. The rating is not server-scoped either: it is one figure per pilot and reads the same on every server."
-msgstr "O filtro de servidor limita os pontos de campanha a esse servidor; o número de membros é o efetivo completo e não é limitado. A avaliação também não depende do servidor: é um valor por piloto, igual em todo o lado."
 
 msgid "How the Squadrons page presents its standings"
 msgstr "Como a página de Esquadrões apresenta a sua classificação"
@@ -8845,6 +8848,9 @@ msgstr "A passagem que conta"
 
 msgid "A pilot is ranked from five passes on these servers; fewer than that is listed below the board, unranked, whatever the average. The average is the pilot's whole record on these servers."
 msgstr ""
+"Um piloto é classificado a partir de cinco aterragens nestes servidores; "
+"abaixo disso aparece sob a tabela, sem classificação, seja qual for a "
+"média. A média é o registo completo do piloto nestes servidores."
 
 msgid "The server scope narrows every figure and the grid to that server."
 msgstr "O filtro de servidor reduz todas as cifras e o quadro a esse servidor."
@@ -8942,10 +8948,10 @@ msgstr "Cinquenta limpas"
 
 
 msgid "one column per trap"
-msgstr ""
+msgstr "uma coluna por aterragem"
 
 msgid "Trap %(number)s"
-msgstr ""
+msgstr "Aterragem %(number)s"
 
 msgid "%(count)s pending"
 msgstr "%(count)s pendentes"
@@ -9069,7 +9075,7 @@ msgid "Withdraw application"
 msgstr "Retirar inscrição"
 
 msgid "You are on this squadron's roster."
-msgstr ""
+msgstr "Está na lista deste esquadrão."
 
 msgid "You command this squadron as %(rank)s."
 msgstr "Você comanda este esquadrão como %(rank)s."
@@ -9177,7 +9183,7 @@ msgid "The roster, and the search box that adds players to it."
 msgstr "A lista de membros e a caixa de pesquisa que adiciona jogadores a ela."
 
 msgid "No player is on this squadron's roster yet."
-msgstr ""
+msgstr "Nenhum jogador está ainda na lista deste esquadrão."
 
 msgid "Add a member"
 msgstr "Adicionar um membro"
@@ -9193,15 +9199,19 @@ msgstr "Excluir o esquadrão {name}?"
 
 msgid "The squadron, its roster and its applications are removed, and the bot log records the removal and your name."
 msgstr ""
+"O esquadrão, sua lista e suas candidaturas são removidos, e o registro "
+"do bot anota a remoção e seu nome."
 
 msgid "Delete the squadron"
 msgstr "Excluir o esquadrão"
 
 msgid "The deletion is refused unless this matches the squadron's name exactly."
 msgstr ""
+"A exclusão é recusada a menos que isto corresponda exatamente ao nome do "
+"esquadrão."
 
 msgid "Not done (that player is not on this squadron's roster)."
-msgstr ""
+msgstr "Não realizado (esse jogador não está na lista deste esquadrão)."
 
 
 msgid "That squadron was not found."
@@ -9209,7 +9219,7 @@ msgstr "Esse esquadrão não foi encontrado."
 
 
 msgid "Image"
-msgstr ""
+msgstr "Imagem"
 
 msgid "Remove this member from the roster"
 msgstr "Remover este membro da lista"
@@ -9218,13 +9228,17 @@ msgid "Remove {name} from the squadron?"
 msgstr "Remover {name} do esquadrão?"
 
 msgid "The player leaves the roster, and the bot log records the removal and your name."
-msgstr ""
+msgstr "O jogador sai da lista, e o registro do bot anota a remoção e seu nome."
 
 msgid "The removal is refused unless this matches the player's name exactly."
 msgstr ""
+"A remoção é recusada a menos que isto corresponda exatamente ao nome do "
+"jogador."
 
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr ""
+"Este membro ocupa o cargo de {rank}. A remoção libera o cargo e o "
+"esquadrão fica sem {rank} até que outro seja atribuído."
 
 
 #: services/webservice/pages/actions.py
@@ -9298,3 +9312,1659 @@ msgstr "O bot em %(node)s para e volta: o launcher daquela máquina inicia-o de 
 #: services/webservice/config_apply.py
 msgid "Restarting the bot on %(node)s — its DCS servers keep running. This page reloads once now; if the console does not answer yet, reload it again in a moment."
 msgstr "Reiniciando o bot em %(node)s — os servidores DCS dele continuam a funcionar. Esta página é recarregada uma vez agora; se o console ainda não responder, recarregue-a de novo em instantes."
+
+#: services/webservice/pages/users.py:165:165
+msgid "%(count)s account(s)"
+msgstr "%(count)s conta(s)"
+
+#: services/webservice/pages/music.py:239
+msgid "%(free)s free of %(total)s"
+msgstr "%(free)s livres de %(total)s"
+
+#: services/webservice/pages/server_detail.py:1421
+msgid "%(free)s free of %(total)s on node %(node)s"
+msgstr "%(free)s livres de %(total)s no nó %(node)s"
+
+#: services/webservice/pages/dashboard.py:604
+msgid "1 h"
+msgstr "1 h"
+
+#: services/webservice/pages/dashboard.py:604
+msgid "24 h"
+msgstr "24 h"
+
+#: services/webservice/pages/dashboard.py:605
+msgid "30 d"
+msgstr "30 d"
+
+#: services/webservice/pages/dashboard.py:604
+msgid "6 h"
+msgstr "6 h"
+
+#: services/webservice/pages/dashboard.py:605
+msgid "7 d"
+msgstr "7 d"
+
+#: services/webservice/pages/users.py:263
+msgid ""
+"A Discord visitor is not an account here: their rights come from the guild "
+"roles they hold, mapped in the bot's own configuration. This is that "
+"mapping, as the bot reads it."
+msgstr ""
+"Um visitante do Discord não é uma conta aqui: os seus direitos vêm dos "
+"cargos que detém na guilda, mapeados na própria configuração do bot. "
+"Este é esse mapeamento, tal como o bot o lê."
+
+#: services/webservice/pages/users.py:191
+msgid ""
+"A new local account. It can sign in as soon as it is saved — no restart."
+msgstr ""
+"Uma nova conta local. Pode iniciar sessão assim que for guardada — sem "
+"reinício."
+
+#: services/webservice/pages/users.py:245:245
+msgid "A secret is stored. Paste a new one to replace it."
+msgstr "Há um segredo guardado. Cole um novo para o substituir."
+
+#: services/webservice/pages/users.py
+msgid ""
+"A squadron is on this site when at least one of its pilots has flown on one "
+"of its servers, and its member count is those pilots only. Rating reads — "
+"where the community runs no competitive ladder."
+msgstr ""
+"Um esquadrão está neste site quando pelo menos um dos seus pilotos voou "
+"num dos seus servidores, e o número de membros são apenas esses pilotos. "
+"A avaliação mostra — quando a comunidade não tem uma liga competitiva."
+
+#: services/webservice/pages/users.py
+msgid ""
+"A squadron is on this site when at least one of its pilots has flown on one "
+"of its servers, and its member count is those pilots only. The rating is the "
+"squadron's combined TrueSkill figure."
+msgstr ""
+"Um esquadrão está neste site quando pelo menos um dos seus pilotos voou "
+"num dos seus servidores, e o número de membros são apenas esses pilotos. "
+"A avaliação é o valor TrueSkill combinado do esquadrão."
+
+#: services/webservice/readmodels/logtail.py:72
+msgid "ALL"
+msgstr "ALL"
+
+#: services/webservice/pages/users.py:175:175
+msgid "Account"
+msgstr "Conta"
+
+#: services/webservice/pages/users.py:273:273
+msgid "Account %(name)s deleted — in effect now, no restart."
+msgstr "Conta %(name)s eliminada — em vigor de imediato, sem reinício."
+
+#: services/webservice/pages/users.py:272:272
+msgid "Account %(name)s saved — in effect now, no restart."
+msgstr "Conta %(name)s guardada — em vigor de imediato, sem reinício."
+
+#: services/webservice/pages/users.py:1164
+msgid ""
+"Account %(name)s was written, but this process could not rebuild its "
+"identity layer; the next start applies it."
+msgstr ""
+"A conta %(name)s foi escrita, mas este processo não conseguiu "
+"reconstruir a sua camada de identidade; será aplicada no próximo "
+"arranque."
+
+#: services/webservice/pages/users.py:122:122
+msgid "Accounts"
+msgstr "Contas"
+
+#: services/webservice/pages/users.py:166:166
+msgid "Add account"
+msgstr "Adicionar conta"
+
+#: services/webservice/pages/users.py:168
+msgid ""
+"An account holding a cluster role sees every server. An account with only a "
+"scoped role sees the servers it is scoped to."
+msgstr ""
+"Uma conta com um cargo de cluster vê todos os servidores. Uma conta "
+"apenas com um cargo com âmbito vê os servidores a que está limitada."
+
+#: services/webservice/readmodels/serverconfig.py:102
+msgid "Anti-cheat"
+msgstr "Anticheat"
+
+#: services/webservice/pages/users.py:204:204
+msgid "At least %(minimum)s characters. Only the hash is stored."
+msgstr "Pelo menos %(minimum)s caracteres. Apenas o hash é guardado."
+
+#: services/webservice/pages/actions.py:1762
+#: services/webservice/pages/player_detail.py:113
+#: services/webservice/pages/player_detail.py:148
+msgid "Ban"
+msgstr "Banir"
+
+#: services/webservice/pages/site_servers.py:289
+#: services/webservice/weather_fields.py:391
+msgid "Base"
+msgstr "Base"
+
+#: services/webservice/pages/actions.py:266
+msgid "Branch"
+msgstr "Ramo"
+
+#: services/webservice/pages/users.py
+msgid "CAS / logistics"
+msgstr "CAS / logística"
+
+#: services/webservice/pages/dashboard.py:688
+msgid "CPU"
+msgstr "CPU"
+
+#: services/webservice/pages/dashboard.py:674
+msgid "CPU %"
+msgstr "CPU %"
+
+#: services/webservice/pages/users.py
+msgid "Carrier wing"
+msgstr "Ala embarcada"
+
+#: services/webservice/pages/users.py
+msgid ""
+"Changes the password players use to join, applied after the mission loads. "
+"The bot never needs the current password to control the server: leave this "
+"blank and the password stays as it is."
+msgstr ""
+"Altera a senha que os jogadores usam para entrar, aplicada após o "
+"carregamento da missão. O bot nunca precisa da senha atual para "
+"controlar o servidor: deixe em branco e a senha permanece igual."
+
+#: services/webservice/pages/actions.py:1293
+#: services/webservice/pages/actions.py:1779
+#: services/webservice/pages/server_detail.py:414
+msgid "Chat"
+msgstr "Chat"
+
+#: services/webservice/pages/dashboard.py:114
+#: services/webservice/templates/_state.html:23
+#: services/webservice/templates/overview.html:34
+msgid "Cluster"
+msgstr "Cluster"
+
+#: services/webservice/pages/settings.py:406
+msgid "Config"
+msgstr "Config"
+
+#: services/webservice/pages/users.py:267:267
+msgid "Console role"
+msgstr "Cargo da consola"
+
+#: services/webservice/pages/actions.py:4398
+msgid "Controls for {player}"
+msgstr "Controles de {player}"
+
+#: services/webservice/pages/users.py:232:232
+msgid "Copy"
+msgstr "Copiar"
+
+#: services/webservice/setup/plugins.py:203
+msgid "DCS Voice Chat"
+msgstr "DCS Voice Chat"
+
+#: services/webservice/readmodels/model.py:110
+msgid "DCS {version} @ {branch}"
+msgstr "DCS {version} @ {branch}"
+
+#: services/webservice/readmodels/model.py:112
+msgid "DCS {version} → {latest}"
+msgstr "DCS {version} → {latest}"
+
+#: services/webservice/setup/plugins.py:197
+msgid "DCS-SRS"
+msgstr "DCS-SRS"
+
+#: services/webservice/pages/users.py:182:182
+msgid "Delete %(name)s"
+msgstr "Eliminar %(name)s"
+
+#: services/webservice/pages/users.py:219:219
+msgid "Delete this account"
+msgstr "Eliminar esta conta"
+
+#: services/webservice/readmodels/views.py:183
+#: services/webservice/templates/player_detail.html:86
+msgid "Discord"
+msgstr "Discord"
+
+#: services/webservice/pages/users.py:275
+msgid ""
+"Discord accepted these credentials — the application and its secret match."
+msgstr ""
+"O Discord aceitou estas credenciais — a aplicação e o respetivo segredo "
+"correspondem."
+
+#: services/webservice/pages/users.py:164:164
+msgid "Discord application"
+msgstr "Aplicação Discord"
+
+#: services/webservice/pages/users.py:229
+msgid ""
+"Discord is a second door into this console. The roles a visitor holds in the "
+"guild decide what they may do; the mapping below is where."
+msgstr ""
+"O Discord é uma segunda porta para esta consola. Os cargos que um "
+"visitante tem na guilda determinam o que pode fazer; o mapeamento abaixo "
+"é onde isso se define."
+
+#: services/webservice/pages/users.py:123:123
+msgid "Discord sign-in"
+msgstr "Início de sessão com Discord"
+
+#: services/webservice/pages/users.py:274:274
+msgid "Discord sign-in saved — in effect now, no restart."
+msgstr ""
+"Início de sessão com Discord guardado — em vigor de imediato, sem "
+"reinício."
+
+#: services/webservice/pages/users.py:1240
+msgid ""
+"Discord sign-in was written, but this process could not rebuild its identity "
+"layer; the next start applies it."
+msgstr ""
+"O início de sessão com Discord foi escrito, mas este processo não "
+"conseguiu reconstruir a sua camada de identidade; será aplicado no "
+"próximo arranque."
+
+#: services/webservice/pages/users.py:181:181
+msgid "Edit %(name)s"
+msgstr "Editar %(name)s"
+
+#: services/webservice/pages/dashboard.py:677
+#: services/webservice/pages/dashboard.py:689
+msgid "FPS"
+msgstr "FPS"
+
+#: services/webservice/pages/dashboard.py:710
+msgid "FPS / Ping"
+msgstr "FPS / Ping"
+
+#: services/webservice/templates/_missions_filter.html:13
+msgid "Filter missions"
+msgstr "Filtrar missões"
+
+#: services/webservice/pages/users.py
+msgid ""
+"Filter: name or path contains %(query)s · %(shown)s of %(total)s missions"
+msgstr ""
+"Filtro: nome ou caminho contém %(query)s · %(shown)s de %(total)s "
+"missões"
+
+#: services/webservice/pages/users.py
+msgid "Flight plans and a transport board"
+msgstr "Planos de voo e painel de transporte"
+
+#: services/webservice/pages/users.py:268:268
+msgid "Granted by"
+msgstr "Concedido por"
+
+#: services/webservice/weather_fields.py:399
+msgid "Halo"
+msgstr "Halo"
+
+#: services/webservice/readmodels/logtail.py:72
+msgid "INFO+"
+msgstr "INFO+"
+
+#: services/webservice/readmodels/model.py:63
+msgid "LOADING"
+msgstr "CARREGANDO"
+
+#: services/webservice/pages/users.py
+msgid "Landing grades and a squadron board"
+msgstr "Notas de aterragem e painel do esquadrão"
+
+#: services/webservice/pages/users.py:202
+msgid ""
+"Leave both empty to keep the current password. Only the hash is stored."
+msgstr ""
+"Deixe ambos vazios para manter a palavra-passe atual. Apenas o hash é "
+"guardado."
+
+#: services/webservice/pages/users.py:163:163
+msgid "Local accounts"
+msgstr "Contas locais"
+
+#: services/webservice/setup/plugins.py:209
+msgid "LotAtC"
+msgstr "LotAtC"
+
+#: services/webservice/pages/mods.py:207
+#: services/webservice/readmodels/views.py:205
+msgid "Mods"
+msgstr "Mods"
+
+#: services/webservice/pages/users.py:211
+msgid ""
+"Needed by an account without a cluster role: with no scope it can sign in "
+"and see nothing. An account that holds Admin or DCS Admin sees everything "
+"regardless."
+msgstr ""
+"Necessário para uma conta sem cargo de cluster: sem âmbito pode iniciar "
+"sessão e não ver nada. Uma conta com Admin ou DCS Admin vê tudo "
+"independentemente disso."
+
+#: services/webservice/pages/users.py:188:188
+msgid "New account"
+msgstr "Nova conta"
+
+#: services/webservice/pages/users.py:199:199
+msgid "New password"
+msgstr "Nova palavra-passe"
+
+#: services/webservice/scheduler_plan.py:652
+msgid "New server password"
+msgstr "Nova senha do servidor"
+
+#: services/webservice/pages/actions.py:284
+msgid "Nightly"
+msgstr "Noturna"
+
+#: services/webservice/templates/server_detail.html:578
+#: services/webservice/templates/server_detail.html:804
+msgid "No mission matches the filter."
+msgstr "Nenhuma missão corresponde ao filtro."
+
+#: services/webservice/pages/users.py:246:246
+msgid "No secret is stored yet."
+msgstr "Ainda não há nenhum segredo guardado."
+
+#: services/webservice/pages/users.py:216
+msgid ""
+"No server declares a managed_by value yet, so there is nothing to scope an "
+"account to."
+msgstr ""
+"Nenhum servidor declara ainda um valor managed_by, pelo que não há nada "
+"a que limitar uma conta."
+
+#: services/webservice/pages/users.py:226
+msgid ""
+"Nobody signs in with Discord yet. Connect the application and the sign-in "
+"page grows a second button beside the name-and-password form."
+msgstr ""
+"Ainda ninguém inicia sessão com o Discord. Ligue a aplicação e a página "
+"de início de sessão passa a mostrar um segundo botão ao lado do "
+"formulário de nome e palavra-passe."
+
+#: services/webservice/pages/users.py:298
+msgid ""
+"Nothing was saved: %(name)s holds no cluster role and no scope, so it could "
+"sign in and see nothing. Give it a scope, or a cluster role."
+msgstr ""
+"Nada foi guardado: %(name)s não tem cargo de cluster nem âmbito, pelo "
+"que poderia iniciar sessão e não ver nada. Atribua-lhe um âmbito ou um "
+"cargo de cluster."
+
+#: services/webservice/pages/users.py:301
+msgid ""
+"Nothing was saved: %(name)s is the last account holding Admin, and the "
+"console would be left without one."
+msgstr ""
+"Nada foi guardado: %(name)s é a última conta com Admin e a consola "
+"ficaria sem nenhuma."
+
+#: services/webservice/pages/users.py:294:294
+msgid "Nothing was saved: %(role)s is not a role this installation defines."
+msgstr "Nada foi guardado: %(role)s não é um cargo definido nesta instalação."
+
+#: services/webservice/pages/users.py:309
+msgid ""
+"Nothing was saved: Discord needs a client secret — paste it here once and it "
+"is kept in the secret store."
+msgstr ""
+"Nada foi guardado: o Discord precisa de um segredo de cliente — cole-o "
+"aqui uma vez e ficará no armazém de segredos."
+
+#: services/webservice/pages/users.py:287:287
+msgid "Nothing was saved: a new account needs a password."
+msgstr "Nada foi guardado: uma conta nova precisa de palavra-passe."
+
+#: services/webservice/pages/users.py:286:286
+msgid "Nothing was saved: an account named %(name)s already exists."
+msgstr "Nada foi guardado: já existe uma conta com o nome %(name)s."
+
+#: services/webservice/pages/users.py:285:285
+msgid "Nothing was saved: an account needs a name."
+msgstr "Nada foi guardado: uma conta precisa de um nome."
+
+#: services/webservice/pages/users.py:296:296
+msgid "Nothing was saved: no server declares %(value)s in its managed_by."
+msgstr "Nada foi guardado: nenhum servidor declara %(value)s no seu managed_by."
+
+#: services/webservice/pages/users.py:305
+msgid ""
+"Nothing was saved: the client id must be the numeric id of the Discord "
+"application."
+msgstr ""
+"Nada foi guardado: o id de cliente tem de ser o id numérico da aplicação "
+"Discord."
+
+#: services/webservice/pages/users.py:290
+msgid ""
+"Nothing was saved: the password must be at least %(minimum)s characters."
+msgstr ""
+"Nada foi guardado: a palavra-passe tem de ter pelo menos %(minimum)s "
+"caracteres."
+
+#: services/webservice/pages/users.py:292
+msgid ""
+"Nothing was saved: the password must be at most %(maximum)s characters."
+msgstr ""
+"Nada foi guardado: a palavra-passe pode ter no máximo %(maximum)s "
+"caracteres."
+
+#: services/webservice/pages/users.py:307
+msgid ""
+"Nothing was saved: the public base URL must be an absolute http:// or "
+"https:// address."
+msgstr ""
+"Nada foi guardado: o URL base público tem de ser um endereço absoluto "
+"http:// ou https://."
+
+#: services/webservice/pages/users.py:284:284
+msgid "Nothing was saved: the service configuration could not be read."
+msgstr "Nada foi guardado: não foi possível ler a configuração do serviço."
+
+#: services/webservice/pages/users.py:288:288
+msgid "Nothing was saved: the two passwords are not the same."
+msgstr "Nada foi guardado: as duas palavras-passe não coincidem."
+
+#: services/webservice/pages/users.py:303:303
+msgid "Nothing was saved: there is no account named %(name)s."
+msgstr "Nada foi guardado: não existe nenhuma conta com o nome %(name)s."
+
+#: services/webservice/pages/users.py:276:276
+msgid "Nothing was stored: Discord refused these credentials (%(reason)s)."
+msgstr "Nada foi guardado: o Discord recusou estas credenciais (%(reason)s)."
+
+#: services/webservice/pages/users.py:278
+msgid ""
+"Nothing was tested: fill in the client id and the client secret first."
+msgstr ""
+"Nada foi testado: preencha primeiro o id de cliente e o segredo de "
+"cliente."
+
+#: services/webservice/pages/users.py:254
+msgid ""
+"On, a refused page sends the visitor into Discord with no sign-in page in "
+"between. It only takes effect while Discord is the only door — as long as a "
+"local account exists, the sign-in page is where the visitor chooses."
+msgstr ""
+"Quando ativado, uma página recusada envia o visitante para o Discord sem "
+"página de início de sessão pelo meio. Só tem efeito enquanto o Discord "
+"for a única porta — existindo uma conta local, é na página de início de "
+"sessão que o visitante escolhe."
+
+#: services/webservice/pages/users.py:193
+msgid ""
+"One local account. A save applies to the next request this account makes — "
+"no restart. A session that is already open stays signed in; its roles are "
+"read from the configuration again on its next request."
+msgstr ""
+"Uma conta local. Ao guardar, a alteração aplica-se ao pedido seguinte "
+"desta conta — sem reinício. Uma sessão já aberta mantém-se iniciada; os "
+"seus cargos são relidos da configuração no pedido seguinte."
+
+#: services/webservice/pages/users.py:252:252
+msgid "Open Discord straight away"
+msgstr "Abrir o Discord de imediato"
+
+#: services/webservice/readmodels/model.py:58
+msgid "PAUSED"
+msgstr "EM PAUSA"
+
+#: services/webservice/pages/dashboard.py:680
+msgid "Paged (MB)"
+msgstr "Paginado (MB)"
+
+#: services/webservice/pages/users.py:234
+msgid ""
+"Paste this into the Discord application's OAuth2 redirects, exactly as "
+"written. Here it is built from the public base URL on this page, and the "
+"code builds it the same way — from the configuration, never from the "
+"request."
+msgstr ""
+"Cole isto exatamente como está nos redirecionamentos OAuth2 da aplicação "
+"Discord. Aqui é construído a partir do URL base público desta página, e "
+"o código constrói-o da mesma forma — a partir da configuração, nunca do "
+"pedido."
+
+#: services/webservice/pages/dashboard.py:690
+msgid "Ping"
+msgstr "Ping"
+
+#: services/webservice/pages/dashboard.py:678
+msgid "Ping (ms)"
+msgstr "Ping (ms)"
+
+#: services/webservice/pages/music.py:219
+#: services/webservice/pages/music.py:230
+#: services/webservice/templates/_music_player.html:67
+#: services/webservice/templates/music_body.html:71
+msgid "Playlist"
+msgstr "Lista de reprodução"
+
+#: services/webservice/pages/music.py:225
+msgid "Playlists"
+msgstr "Listas de reprodução"
+
+#: services/webservice/catalog.py:98
+#: services/webservice/pages/settings.py:171
+msgid "Plugin"
+msgstr "Plugin"
+
+#: services/webservice/pages/settings.py:378
+msgid "Plugins"
+msgstr "Plugins"
+
+#: services/webservice/pages/dashboard.py:700
+msgid "Pool"
+msgstr "Pool"
+
+#: services/webservice/pages/actions.py:1315
+#: services/webservice/pages/actions.py:1794
+#: services/webservice/pages/player_detail.py:115
+msgid "Popup"
+msgstr "Pop-up"
+
+#: services/webservice/pages/users.py
+msgid "PvP / competitive"
+msgstr "PvP / competitivo"
+
+#: services/webservice/templates/server_detail.html:938
+msgid "QNH (QFF)"
+msgstr "QNH (QFF)"
+
+#: services/webservice/pages/dashboard.py:679
+msgid "RAM (MB)"
+msgstr "RAM (MB)"
+
+#: services/webservice/readmodels/model.py:57
+msgid "RUNNING"
+msgstr "EM EXECUÇÃO"
+
+#: services/webservice/pages/dashboard.py:681
+msgid "Read (KB/s)"
+msgstr "Leitura (KB/s)"
+
+#: services/webservice/pages/dashboard.py:684
+msgid "Recv (KB/s)"
+msgstr "Recebido (KB/s)"
+
+#: services/webservice/pages/actions.py:282
+msgid "Release"
+msgstr "Estável"
+
+#: services/webservice/pages/users.py
+msgid ""
+"Reordering is only offered on the full list — clear the filter to drag rows."
+msgstr ""
+"A reordenação só é oferecida na lista completa — limpe o filtro para "
+"arrastar as linhas."
+
+#: services/webservice/pages/users.py:200:200
+msgid "Repeat it"
+msgstr "Repita"
+
+#: services/webservice/pages/users.py:176:176
+msgid "Roles"
+msgstr "Cargos"
+
+#: services/webservice/pages/users.py
+msgid "Rules and an audience that keeps coming back"
+msgstr "Regras e um público que volta sempre"
+
+#: services/webservice/readmodels/model.py:60
+#: services/webservice/readmodels/model.py:61
+#: services/webservice/readmodels/model.py:62
+msgid "SHUTDOWN"
+msgstr "ENCERRANDO"
+
+#: services/webservice/readmodels/model.py:59
+msgid "STOPPED"
+msgstr "PARADO"
+
+#: services/webservice/pages/users.py
+msgid "Scoreboard, side balance, no team-killing"
+msgstr "Placar, equilíbrio de lados, sem fogo amigo"
+
+#: services/webservice/pages/dashboard.py:683
+msgid "Sent (KB/s)"
+msgstr "Enviado (KB/s)"
+
+#: services/webservice/pages/users.py:238
+msgid ""
+"Set the public base URL and this address follows: the code builds it as that "
+"origin plus /auth/discord/callback."
+msgstr ""
+"Defina o URL base público e este endereço acompanha: o código constrói-o "
+"como essa origem mais /auth/discord/callback."
+
+#: services/webservice/readmodels/views.py:150
+#: services/webservice/templates/player_detail.html:148
+msgid "Slot"
+msgstr "Vaga"
+
+#: services/webservice/templates/server_detail.html:923
+#: services/webservice/templates/site_server.html:66
+msgid "Slots"
+msgstr "Vagas"
+
+#: services/webservice/readmodels/views.py:135
+#: services/webservice/readmodels/views.py:175
+#: services/webservice/readmodels/views.py:181
+#: services/webservice/templates/player_detail.html:226
+msgid "Status"
+msgstr "Status"
+
+#: services/webservice/readmodels/views.py:144
+msgid "Storage"
+msgstr "Armazenamento"
+
+#: services/webservice/pages/users.py:243
+msgid ""
+"Stored in this installation's secret store, never written into the "
+"configuration file. Leave it empty to keep the secret that is stored."
+msgstr ""
+"Guardado no armazém de segredos desta instalação, nunca escrito no "
+"ficheiro de configuração. Deixe vazio para manter o segredo guardado."
+
+#: services/webservice/setup/tour.py:961
+msgid "TOKEN"
+msgstr "TOKEN"
+
+#: services/webservice/setup/plugins.py:207
+msgid "Tacview"
+msgstr "Tacview"
+
+#: services/webservice/templates/player_detail.html:268
+msgid "Teamkills"
+msgstr "Abates amigos"
+
+#: services/webservice/pages/actions.py:283
+msgid "Testing"
+msgstr "Teste"
+
+#: services/webservice/pages/users.py:249
+msgid ""
+"The address a browser uses to reach this console. The redirect URI is "
+"compared against it, so a reverse proxy has to forward the same scheme and "
+"host."
+msgstr ""
+"O endereço que um navegador usa para chegar a esta consola. O URI de "
+"redirecionamento é comparado com ele, pelo que um proxy inverso tem de "
+"encaminhar o mesmo esquema e anfitrião."
+
+#: services/webservice/pages/users.py:266
+msgid ""
+"The bot or its Discord guild cannot be read right now, so this mapping "
+"cannot be shown."
+msgstr ""
+"Neste momento não é possível ler o bot nem a sua guilda Discord, pelo "
+"que este mapeamento não pode ser mostrado."
+
+#: services/webservice/pages/users.py:197:197
+msgid "The name typed in the sign-in form. Renaming keeps the password."
+msgstr ""
+"O nome introduzido no formulário de início de sessão. Ao renomear, a "
+"palavra-passe mantém-se."
+
+#: services/webservice/pages/users.py:173
+msgid ""
+"The name-and-password door is switched off, so these accounts cannot sign "
+"in. Saving an account switches it on."
+msgstr ""
+"A porta de nome e palavra-passe está desligada, pelo que estas contas "
+"não conseguem iniciar sessão. Guardar uma conta liga-a."
+
+#: services/webservice/pages/users.py:221
+msgid ""
+"The password goes with it. Sessions it has open end on their next request."
+msgstr ""
+"A palavra-passe desaparece com ela. As sessões abertas terminam no "
+"pedido seguinte."
+
+#: services/webservice/pages/users.py
+msgid ""
+"The server scope narrows the member count and the campaign points to that "
+"server. The rating is not server-scoped: it is one figure per pilot and "
+"reads the same on every server."
+msgstr ""
+"O filtro de servidor reduz o número de membros e os pontos de campanha a "
+"esse servidor. A avaliação não depende do servidor: é um valor por "
+"piloto, igual em todos."
+
+#: services/webservice/pages/users.py
+msgid ""
+"The squadrons that fly here, ranked by the campaign points their pilots have "
+"earned. Open one to see its roster."
+msgstr ""
+"Os esquadrões que voam aqui, ordenados pelos pontos de campanha ganhos "
+"pelos seus pilotos. Abra um para ver a sua lista."
+
+#: services/webservice/pages/users.py
+msgid ""
+"The watchlist pair lives here: it changes the player's record, not their "
+"session."
+msgstr ""
+"O par da lista de observação fica aqui: altera o registo do jogador, não "
+"a sessão."
+
+#: services/webservice/pages/users.py:207
+msgid ""
+"These are the role names this installation defines. Admin and DCS Admin see "
+"every server; which page a role opens is the Access page's matrix."
+msgstr ""
+"Estes são os nomes de cargo definidos nesta instalação. Admin e DCS "
+"Admin vêem todos os servidores; a página que cada cargo abre é definida "
+"pela matriz da página Access."
+
+#: services/webservice/templates/server_detail.html:769
+msgid "This file is larger than the free space on this drive."
+msgstr "Este arquivo é maior que o espaço livre nesta unidade."
+
+#: services/webservice/pages/users.py:171
+msgid ""
+"This installation has no local account. Add one to sign in without Discord."
+msgstr ""
+"Esta instalação não tem nenhuma conta local. Adicione uma para iniciar "
+"sessão sem o Discord."
+
+#: services/webservice/pages/users.py:184
+msgid ""
+"This page could not read the service configuration, so it cannot show the "
+"accounts. Nothing here is saved."
+msgstr ""
+"Esta página não conseguiu ler a configuração do serviço, pelo que não "
+"pode mostrar as contas. Aqui nada é guardado."
+
+#: services/webservice/templates/player_detail.html:186
+msgid "Total"
+msgstr "Total"
+
+#: services/webservice/pages/users.py:259:259
+msgid "Turn off Discord sign-in"
+msgstr "Desativar o início de sessão com Discord"
+
+#: services/webservice/pages/users.py:258:258
+msgid "Turn on Discord sign-in"
+msgstr "Ativar o início de sessão com Discord"
+
+#: services/webservice/readmodels/model.py:67
+msgid "UNKNOWN"
+msgstr "DESCONHECIDO"
+
+#: services/webservice/pages/users.py:112
+#: services/webservice/pages/users.py:113:112
+#: services/webservice/pages/users.py:112
+#: services/webservice/pages/users.py:113:113
+msgid "User management"
+msgstr "Gerenciamento de usuários"
+
+#: services/webservice/templates/music_body.html:54
+#: services/webservice/templates/music_body.html:124
+msgid "Volume"
+msgstr "Volume"
+
+#: services/webservice/readmodels/logtail.py:72
+msgid "WARNING+"
+msgstr "WARNING+"
+
+#: services/webservice/pages/users.py:260:260
+msgid "What a Discord member may do"
+msgstr "O que um membro do Discord pode fazer"
+
+#: services/webservice/pages/users.py:114:114
+msgid "Who may sign in to this website, and what each account may do."
+msgstr "Quem pode iniciar sessão neste site e o que cada conta pode fazer."
+
+#: services/webservice/pages/dashboard.py:682
+msgid "Write (KB/s)"
+msgstr "Escrita (KB/s)"
+
+#: services/webservice/pages/access.py:244
+msgid "add, change and delete a local account, and set up Discord sign-in"
+msgstr ""
+"adicionar, alterar e excluir uma conta local e configurar o login do "
+"Discord"
+
+#: services/webservice/setup/tour.py:904
+msgid "admin"
+msgstr "admin"
+
+#: services/webservice/pages/users.py:251:251
+msgid "auto start"
+msgstr "início automático"
+
+#: services/webservice/setup/tour.py:903
+msgid "chat"
+msgstr "chat"
+
+#: services/webservice/pages/users.py:240:240
+msgid "client id"
+msgstr "id de cliente"
+
+#: services/webservice/pages/users.py:186:186
+msgid "cluster"
+msgstr "cluster"
+
+#: services/webservice/pages/users.py:223:223
+msgid "configured"
+msgstr "configurado"
+
+#: services/webservice/setup/tour.py:690
+msgid "host"
+msgstr "host"
+
+#: services/webservice/pages/users.py:189:189
+msgid "local"
+msgstr "local"
+
+#: services/webservice/weather_fields.py:408
+#: services/webservice/weather_fields.py:412
+#: services/webservice/weather_fields.py:416
+#: services/webservice/weather_fields.py:421
+msgid "m/s"
+msgstr "m/s"
+
+#: services/webservice/pages/users.py:213:213
+msgid "managed_by of %(count)s server(s)"
+msgstr "managed_by de %(count)s servidor(es)"
+
+#: services/webservice/weather_fields.py:174
+msgid "manual"
+msgstr "manual"
+
+#: services/webservice/weather_fields.py:423
+msgid "mmHg"
+msgstr "mmHg"
+
+#: services/webservice/pages/dashboard.py:1332
+msgid "ms"
+msgstr "ms"
+
+#: services/webservice/pages/users.py:196:196
+msgid "name"
+msgstr "nome"
+
+#: services/webservice/templates/_missions_filter.html:16
+msgid "name or path"
+msgstr "nome ou caminho"
+
+#: services/webservice/pages/users.py:269:269
+msgid "no Discord role grants it"
+msgstr "nenhum cargo do Discord o concede"
+
+#: services/webservice/pages/users.py:214:214
+msgid "no server declares it right now"
+msgstr "nenhum servidor o declara neste momento"
+
+#: services/webservice/pages/users.py:224:224
+msgid "not configured"
+msgstr "não configurado"
+
+#: services/webservice/templates/music_playlist.html:23
+msgid "playlist"
+msgstr "lista de reprodução"
+
+#: services/webservice/pages/users.py:247:247
+msgid "public base url"
+msgstr "URL base público"
+
+#: services/webservice/pages/users.py:231:231
+msgid "redirect uri"
+msgstr "URI de redirecionamento"
+
+#: services/webservice/pages/users.py:205:205
+msgid "roles"
+msgstr "cargos"
+
+#: services/webservice/pages/users.py:209:209
+msgid "scope"
+msgstr "âmbito"
+
+#: services/webservice/setup/tour.py:902
+msgid "status"
+msgstr "status"
+
+#: services/webservice/pages/access.py:243
+msgid "the local accounts and the Discord sign-in"
+msgstr "as contas locais e o login do Discord"
+
+#: services/webservice/pages/users.py:270:270
+msgid "this role does not exist in the guild"
+msgstr "este cargo não existe na guilda"
+
+#: services/webservice/pages/music.py:234
+msgid "total %(length)s"
+msgstr "total %(length)s"
+
+#: services/webservice/pages/actions.py:4825
+msgid "{label} {target}?"
+msgstr "{label} {target}?"
+
+#: services/webservice/readmodels/mods.py:80
+msgid "{package} — v{version} · {size} · {added}"
+msgstr "{package} — v{version} · {size} · {added}"
+
+#: services/webservice/weather_fields.py:404
+msgid "°C"
+msgstr "°C"
+
+#: services/webservice/pages/users.py:180:180
+msgid "—"
+msgstr "—"
+
+#: services/webservice/templates/site_replays_record.html:62
+msgid "Aircraft in this recording"
+msgstr "Aeronaves nesta gravação"
+
+#: services/webservice/templates/site_replays_record.html:56
+msgid "All recordings"
+msgstr "Todas as gravações"
+
+
+#: services/webservice/templates/site_replays.html:47
+msgid "Callsign, e.g. Viper"
+msgstr "Indicativo, p. ex. Viper"
+
+#: services/webservice/templates/site_replays.html:22
+msgid "Every sortie these servers recorded, newest first. Search a pilot's name to find the flights they appear in, or narrow the list by server and by day."
+msgstr "Cada surtida registada por estes servidores, as mais recentes primeiro. Procure o nome de um piloto para encontrar os voos em que aparece, ou restrinja a lista por servidor e por dia."
+
+#: services/webservice/templates/site_replays_record.html:51
+msgid "File"
+msgstr "Ficheiro"
+
+#: services/webservice/templates/site_replays_record.html:70
+msgid "Joined"
+msgstr "Entrada"
+
+#: services/webservice/templates/site_replays.html:74
+msgid "My tacviews"
+msgstr "As minhas tacviews"
+
+#: services/webservice/pages/site_replays.py:108
+msgid "No recording matches that filter."
+msgstr "Nenhuma gravação corresponde a esse filtro."
+
+#: services/webservice/pages/site_replays.py:107
+msgid "No replay has been indexed here yet."
+msgstr "Ainda não foi indexada nenhuma repetição aqui."
+
+#: services/webservice/templates/site_replays_record.html:94
+msgid "Recorder"
+msgstr "Gravador"
+
+#: services/webservice/templates/site_replays_record.html:18
+msgid "Recording"
+msgstr "Gravação"
+
+#: services/webservice/templates/site_replays.html:82
+msgid "Recordings"
+msgstr "Gravações"
+
+
+
+
+#: services/webservice/templates/site_replays_record.html:44
+msgid "Size"
+msgstr "Tamanho"
+
+#: services/webservice/templates/site_replays_record.html:93
+msgid "Source"
+msgstr "Origem"
+
+#: services/webservice/pages/site_replays.py:109
+msgid "That recording is not on this site."
+msgstr "Essa gravação não está neste site."
+
+#: services/webservice/templates/site_replays_record.html:87
+msgid "This recording carries no aircraft."
+msgstr "Esta gravação não contém aeronaves."
+
+#: services/webservice/templates/site_replays_record.html:67
+msgid "Type"
+msgstr "Tipo"
+
+#: services/webservice/templates/site_replays.html:71
+msgid "View"
+msgstr "Vista"
+
+#: services/webservice/templates/site_replays.html:82
+msgid "rows %(first)s – %(last)s of %(total)s"
+msgstr "linhas %(first)s – %(last)s de %(total)s"
+
+#: services/webservice/templates/site_replays_record.html:72
+msgid "Download this flight"
+msgstr "Baixar este voo"
+
+#: services/webservice/templates/site_replays_record.html:112
+msgid "Sign in to view and download individual recordings."
+msgstr "Entre para ver e baixar gravações individuais."
+
+#: services/webservice/templates/site_replays_record.html:72
+msgid "Flight"
+msgstr "Voo"
+
+#: services/webservice/templates/site_replays.html:20
+msgid "Tacview · recordings"
+msgstr "Tacview · gravações"
+
+#: services/webservice/templates/site_replays_record.html:18
+msgid "Tacview · recording"
+msgstr "Tacview · gravação"
+
+#: services/webservice/templates/site_replays_record.html:38
+msgid "Back to the Tacview library"
+msgstr "Voltar à biblioteca Tacview"
+
+msgid "%(count)s flying"
+msgstr "%(count)s em voo"
+
+msgid "AB"
+msgstr "AB"
+
+msgid "APP-6"
+msgstr "APP-6"
+
+msgid "Airbases"
+msgstr "Bases aéreas"
+
+msgid "BE"
+msgstr "BE"
+
+msgid "Bullseye"
+msgstr "Bullseye"
+
+msgid "CL"
+msgstr "CL"
+
+msgid "CONNECTING"
+msgstr "CONECTANDO"
+
+msgid "Chevron"
+msgstr "Chevron"
+
+msgid "Coastlines &amp; labels"
+msgstr "Costas e rótulos"
+
+msgid "Cursor"
+msgstr "Cursor"
+
+msgid "Declutter"
+msgstr "Limpar"
+
+msgid "Display"
+msgstr "Exibição"
+
+msgid "FRIEND"
+msgstr "AMIGO"
+
+msgid "Filter these flights"
+msgstr "Filtrar estes voos"
+
+msgid "Fog of war"
+msgstr "Névoa de guerra"
+
+msgid "Full"
+msgstr "Completo"
+
+msgid "HOSTILE"
+msgstr "HOSTIL"
+
+msgid "Labels"
+msgstr "Rótulos"
+
+msgid "Layers"
+msgstr "Camadas"
+
+msgid "Live map"
+msgstr "Mapa ao vivo"
+
+msgid "Base map tiles are being built - they appear here once ready"
+msgstr ""
+"Os mosaicos do mapa base estão sendo gerados: aparecem aqui assim que "
+"estiverem prontos"
+
+msgid "No map assets for this theatre yet"
+msgstr "Ainda não há mapas para este cenário"
+
+msgid "The radar service is not running on this node, so no map tiles are being built"
+msgstr ""
+"O serviço de radar não está em execução neste nó, então nenhum mosaico é "
+"gerado"
+
+
+msgid "Mission time"
+msgstr "Hora da missão"
+
+msgid "NEUTRAL"
+msgstr "NEUTRO"
+
+msgid "No flight of this recording matches that name."
+msgstr "Nenhum voo desta gravação corresponde a esse nome."
+
+msgid "No server"
+msgstr "Sem servidor"
+
+msgid "Pan east"
+msgstr "Deslocar para leste"
+
+msgid "Pan north"
+msgstr "Deslocar para norte"
+
+msgid "Pan south"
+msgstr "Deslocar para sul"
+
+msgid "Pan west"
+msgstr "Deslocar para oeste"
+
+msgid "Radar"
+msgstr "Radar"
+
+msgid "Radar is not running"
+msgstr "O radar não está em execução"
+
+msgid "Recentre"
+msgstr "Recentralizar"
+
+
+msgid "Show only this pilot"
+msgstr "Mostrar apenas este piloto"
+
+msgid "Symbols"
+msgstr "Símbolos"
+
+
+msgid "Zoom in"
+msgstr "Aproximar"
+
+msgid "Zoom out"
+msgstr "Afastar"
+
+msgid "air"
+msgstr "Avião"
+
+msgid "rotary"
+msgstr "Helicóptero"
+
+msgid "Embedding"
+msgstr "Incorporação"
+
+msgid "Allow other websites to embed this site"
+msgstr "Permitir que outros sites incorporem este site"
+
+msgid "A page on another website can show this site inside a frame only when that website's origin is listed here."
+msgstr "Uma página de outro site só pode mostrar este site dentro de uma moldura quando a origem desse site estiver listada aqui."
+
+msgid "An origin is a scheme and a host, with an optional port — 'https://example.com' or 'http://localhost:8000'. No path, no query, no wildcard and no trailing slash."
+msgstr "Uma origem é um esquema e um anfitrião, com uma porta opcional — 'https://example.com' ou 'http://localhost:8000'. Sem caminho, sem consulta, sem curinga e sem barra final."
+
+msgid "Off: only this site's own pages may frame it."
+msgstr "Desativado: apenas as páginas deste site podem enquadrá-lo."
+
+msgid "+ Add an origin"
+msgstr "+ Adicionar uma origem"
+
+msgid "Origin"
+msgstr "Origem"
+
+msgid "An embed block needs at least one origin. Add one, or untick the box to switch embedding off."
+msgstr "Um bloco de incorporação precisa de pelo menos uma origem. Adiciona uma ou desmarca a caixa para desativar a incorporação."
+
+msgid "Units"
+msgstr "Unidades"
+
+msgid "Air"
+msgstr "Aéreas"
+
+msgid "Rotary"
+msgstr "Asas rotativas"
+
+msgid "No mission is running on this server"
+msgstr "Nenhuma missão está em execução neste servidor"
+
+msgid "The server is paused"
+msgstr "O servidor está pausado"
+
+msgid "The server is not running"
+msgstr "O servidor não está em execução"
+
+msgid "The recording's file is no longer available on the node that holds it."
+msgstr "O ficheiro desta gravação já não está disponível no nó que o guarda."
+
+#: services/webservice/templates/site_replays_record.html:107
+msgid "This recording is too long to trim one flight out of it quickly, so only the whole file is offered here. Download it above and trim it in Tacview."
+msgstr "Esta gravação é longa demais para recortar um voo rapidamente, por isso aqui só o arquivo completo é oferecido. Baixe-o acima e recorte-o no Tacview."
+
+#: plugins/tickets/webui.py
+msgid "{count} message(s)"
+msgstr "{count} mensagem(ns)"
+
+#: plugins/tickets/webui.py
+msgid "{count} new"
+msgstr "{count} novos"
+
+#: plugins/tickets/webui.py
+msgid "{shown} of {total} ticket(s) shown"
+msgstr "{shown} de {total} ticket(s) mostrados"
+
+#: plugins/tickets/webui.py
+msgid "A closed ticket takes no new replies. Its record stays here."
+msgstr "Um ticket fechado não aceita novas respostas. O registo fica aqui."
+
+#: plugins/tickets/webui.py
+msgid "A note for the staff of this queue"
+msgstr "Uma nota para a equipa desta fila"
+
+#: plugins/tickets/webui.py
+msgid "Add the note"
+msgstr "Adicionar a nota"
+
+#: plugins/tickets/webui.py
+msgid "Back to the inbox"
+msgstr "Voltar à caixa de entrada"
+
+#: plugins/tickets/webui.py
+msgid "Close the ticket"
+msgstr "Fechar o ticket"
+
+#: plugins/tickets/webui.py
+msgid "Close this ticket"
+msgstr "Fechar este ticket"
+
+#: plugins/tickets/webui.py
+msgid "Closed"
+msgstr "Fechado"
+
+#: plugins/tickets/webui.py
+msgid "Closed by {who} on {when}"
+msgstr "Fechado por {who} em {when}"
+
+#: plugins/tickets/webui.py
+msgid "Conversation"
+msgstr "Conversa"
+
+#: plugins/tickets/webui.py
+msgid "Every ticket filed on this installation, whichever door it came through."
+msgstr "Todos os tickets desta instalação, seja qual for a porta por onde entraram."
+
+#: plugins/tickets/webui.py
+msgid "Filed"
+msgstr "Criado"
+
+#: plugins/tickets/webui.py
+msgid "Last"
+msgstr "Último"
+
+#: plugins/tickets/webui.py
+msgid "Messages"
+msgstr "Mensagens"
+
+#: plugins/tickets/webui.py
+msgid "No ticket matches this view."
+msgstr "Nenhum ticket corresponde a esta vista."
+
+#: plugins/tickets/webui.py
+msgid "Nothing has been filed on this installation yet."
+msgstr "Ainda não foi aberto nenhum ticket nesta instalação."
+
+#: plugins/tickets/webui.py
+msgid "Off — this reply is visible to the reporter."
+msgstr "Desligado — o autor vê esta resposta."
+
+#: plugins/tickets/webui.py
+msgid "On — the reporter never sees this. It stays with the ticket."
+msgstr "Ligado — o autor nunca vê isto. Fica com o ticket."
+
+#: plugins/tickets/webui.py
+msgid "Queue"
+msgstr "Fila"
+
+#: plugins/tickets/webui.py
+msgid "Read"
+msgstr "Lido"
+
+#: plugins/tickets/webui.py
+msgid "Reason (optional)"
+msgstr "Motivo (opcional)"
+
+#: plugins/tickets/webui.py
+msgid "Reply to the reporter"
+msgstr "Resposta ao autor"
+
+#: plugins/tickets/webui.py
+msgid "Reporter"
+msgstr "Autor"
+
+#: plugins/tickets/webui.py
+msgid "Resolution: {resolution}"
+msgstr "Resolução: {resolution}"
+
+#: plugins/tickets/webui.py
+msgid "Send reply"
+msgstr "Enviar resposta"
+
+#: plugins/tickets/webui.py
+msgid "Staff note"
+msgstr "Nota da equipa"
+
+#: plugins/tickets/webui.py
+msgid "Staff note — the reporter never sees this"
+msgstr "Nota da equipa — o autor nunca vê isto"
+
+#: plugins/tickets/webui.py
+msgid "The reporter reads it with the closure. The transcript is kept either way."
+msgstr "O autor lê-a com o fecho. O registo é mantido de qualquer forma."
+
+#: plugins/tickets/webui.py
+msgid "This is the frozen record, kept when the ticket was closed."
+msgstr "Este é o registo congelado, guardado quando o ticket foi fechado."
+
+#: plugins/tickets/webui.py
+msgid "This ticket"
+msgstr "Este ticket"
+
+#: plugins/tickets/webui.py
+msgid "Ticket"
+msgstr "Ticket"
+
+#: plugins/tickets/webui.py
+msgid "Ticket not found."
+msgstr "Ticket não encontrado."
+
+#: plugins/tickets/webui.py
+msgid "Tickets"
+msgstr "Tickets"
+
+#: plugins/tickets/webui.py
+msgid "Transcript"
+msgstr "Registo"
+
+#: plugins/tickets/webui.py
+msgid "Unread"
+msgstr "Por ler"
+
+#: plugins/tickets/webui.py
+msgid "by Discord"
+msgstr "pelo Discord"
+
+#: plugins/tickets/webui.py
+msgid "by the console"
+msgstr "pelo console"
+
+#: plugins/tickets/webui.py
+msgid "by the website"
+msgstr "pelo site"
+
+#: plugins/tickets/webui.py
+msgid "reporter"
+msgstr "autor"
+
+#: plugins/tickets/webui.py
+msgid "staff"
+msgstr "equipa"
+
+#: plugins/tickets/webui.py
+msgid "system"
+msgstr "sistema"
+
+
+#: services/webservice/pages/access.py
+msgid "the ticket inbox and one ticket, for the queues you hold"
+msgstr "a caixa de entrada de tickets e um ticket, para as filas que gere"
+
+#: services/webservice/pages/access.py
+msgid "close a ticket and freeze its transcript"
+msgstr "fechar um ticket e congelar o seu registo"
+
+
+msgid "Support"
+msgstr "Suporte"
+
+msgid "You have not filed a ticket yet."
+msgstr "Ainda não abriste um ticket."
+
+msgid ""
+"A ticket stays here after it is closed, with the whole conversation. The "
+"files it carried are removed when it closes, so the record keeps their "
+"names and not their contents."
+msgstr ""
+"Um ticket fica aqui depois de fechado, com toda a conversa. Os ficheiros "
+"que trazia são removidos ao fechar, por isso o registo guarda os seus "
+"nomes e não o seu conteúdo."
+
+msgid ""
+"The files this ticket carried were removed when it was closed. The record "
+"keeps their names, not their contents."
+msgstr ""
+"Os ficheiros deste ticket foram removidos ao fechá-lo. O registo guarda "
+"os seus nomes e não o seu conteúdo."
+
+msgid "Sign in to file and follow your tickets."
+msgstr "Inicia sessão para abrir e acompanhar os teus tickets."
+
+msgid ""
+"A ticket is filed with the account you sign in with, and the answer arrives "
+"here and in Discord."
+msgstr ""
+"O ticket é aberto com a conta com que inicias sessão, e a resposta chega "
+"aqui e no Discord."
+
+msgid "The ticket desk is not available on this site."
+msgstr "O serviço de tickets não está disponível neste site."
+
+msgid "That ticket was not found on this site."
+msgstr "Esse ticket não foi encontrado neste site."
+
+msgid "The upload is larger than this page accepts."
+msgstr "O envio é maior do que esta página aceita."
+
+msgid "The ticket desk is not available yet."
+msgstr "O serviço de tickets ainda não está disponível."
+
+msgid "Still open"
+msgstr "Ainda aberto"
+
+msgid "this website"
+msgstr "este site"
+
+msgid "the console"
+msgstr "a consola"
+
+msgid "What is this about?"
+msgstr "Do que se trata?"
+
+msgid "The type decides who is told."
+msgstr "O tipo decide quem é avisado."
+
+msgid "This is the account the ticket is filed with and answered as."
+msgstr "Esta é a conta com que o ticket é aberto e respondido."
+
+msgid "Subject"
+msgstr "Assunto"
+
+msgid "What happened?"
+msgstr "O que aconteceu?"
+
+msgid "Open a ticket"
+msgstr "Abrir um ticket"
+
+msgid "Open a new ticket"
+msgstr "Abrir um novo ticket"
+
+msgid "Send the ticket"
+msgstr "Enviar o ticket"
+
+msgid "My tickets"
+msgstr "Os meus tickets"
+
+msgid "Everything you filed on this site, newest first."
+msgstr "Tudo o que abriste neste site, mais recente primeiro."
+
+msgid "Last reply"
+msgstr "Última resposta"
+
+msgid "All my tickets"
+msgstr "Todos os meus tickets"
+
+msgid "The ticket"
+msgstr "O ticket"
+
+msgid "Reply"
+msgstr "Responder"
+
+
+msgid ""
+"This ticket is closed, so it takes no new replies. Open a new ticket if the "
+"same thing happens again."
+msgstr ""
+"Este ticket está fechado, por isso não aceita novas respostas. Abre um novo "
+"se voltar a acontecer."
+
+msgid ""
+"Everyone who can answer a ticket on this site is told, and the answer "
+"appears on this page."
+msgstr ""
+"Todos os que podem responder a um ticket neste site são avisados, e a "
+"resposta aparece nesta página."
+
+msgid "Only the staff of this site read the tickets filed here."
+msgstr "Apenas a equipa deste site lê os tickets abertos aqui."
+
+msgid "No ticket type is configured, so a ticket cannot be filed."
+msgstr "Não há nenhum tipo de ticket configurado, por isso não é possível abrir um."
+
+msgid "The ban appeal is the only ticket type here, and it is offered to banned players."
+msgstr ""
+"O único tipo de ticket aqui é o recurso de banimento, e ele é oferecido "
+"aos jogadores banidos."
+
+
+msgid "Tickets · #%(id)s"
+msgstr "Tickets · #%(id)s"
+
+msgid "%(count)s message(s)"
+msgstr "%(count)s mensagem(ns)"
+
+msgid "closed this"
+msgstr "fechou isto"
+
+msgid "Your in-game name"
+msgstr "O teu nome no jogo"
+
+msgid "The name you fly under"
+msgstr "O nome com que voas"
+
+msgid "When did it happen?"
+msgstr "Quando aconteceu?"
+
+msgid "For example: yesterday around 20:40"
+msgstr "Por exemplo: ontem por volta das 20:40"
+
+msgid "not stated"
+msgstr "não indicado"
+
+msgid "Which server?"
+msgstr "Qual servidor?"
+
+#: plugins/tickets/webui.py
+msgid "Accepted"
+msgstr "Aceite"
+
+#: plugins/tickets/webui.py
+msgid "Accepted by"
+msgstr "Aceite por"
+
+#: plugins/tickets/webui.py
+msgid "Attach files"
+msgstr "Anexar ficheiros"
+
+#: plugins/tickets/webui.py
+msgid "Choose files…"
+msgstr "Escolher ficheiros…"
+
+#: plugins/tickets/webui.py
+msgid "removed when the ticket was closed"
+msgstr "removido quando o ticket foi fechado"
+
+#: plugins/tickets/webui.py
+msgid "Closing deletes this ticket's attachments. The thread keeps their names, so the record still says what arrived."
+msgstr "Fechar elimina os anexos deste ticket. O fio conserva os nomes, por isso o registo continua a dizer o que chegou."
+
+#: plugins/tickets/webui.py
+msgid "Search a name, a Discord id or a ucid"
+msgstr "Pesquisar um nome, um id de Discord ou um ucid"
+
+#: plugins/tickets/webui.py
+msgid "Search tickets"
+msgstr "Pesquisar tickets"
+
+#: plugins/tickets/webui.py
+msgid "Every status is shown while a search is active."
+msgstr "Todos os estados são mostrados enquanto uma pesquisa está ativa."
+
+#: plugins/tickets/webui.py
+msgid "Back to the queue"
+msgstr "Voltar à fila"
+
+#: plugins/tickets/webui.py
+msgid "Hide this message from the reporter"
+msgstr "Ocultar esta mensagem a quem reportou"
+
+#: plugins/tickets/webui.py
+msgid "Forward this ticket"
+msgstr "Encaminhar este ticket"
+
+#: plugins/tickets/webui.py
+msgid "Hand this ticket to"
+msgstr "Entregar este ticket a"
+
+#: plugins/tickets/webui.py
+msgid "Forward it"
+msgstr "Encaminhar"
+
+#: plugins/tickets/webui.py
+msgid "No other staff member is available to take this ticket."
+msgstr "Nenhum outro membro da equipa está disponível para assumir este ticket."
+
+#: services/webservice/pages/dashboard.py
+msgid "%(count)d ticket(s) with a new answer in your queues"
+msgstr "%(count)d ticket(s) com uma nova resposta nas suas filas"
+
+#: services/webservice/templates/base.html
+msgid "Menu"
+msgstr "Menu"
+
+msgid "Open + accepted"
+msgstr "Abertos + aceites"
+
+msgid "You have no open or accepted tickets."
+msgstr "Não tens tickets abertos nem aceites."
+
+msgid "You have no closed tickets."
+msgstr "Não tens tickets fechados."
+
+msgid "The desk closed this ticket."
+msgstr "O serviço de tickets fechou este ticket."
+
+#: services/webservice/templates/site_tickets.html
+msgid "%(n)s files chosen"
+msgstr "%(n)s arquivos escolhidos"
+
+msgid "The ticket desk could not be read."
+msgstr "Não foi possível ler a caixa de tickets."
+
+msgid "Fullscreen"
+msgstr "Tela cheia"
+
+msgid "Exit fullscreen"
+msgstr "Sair da tela cheia"
+

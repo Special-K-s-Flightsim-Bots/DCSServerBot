@@ -77,7 +77,8 @@ EXPECTED_ROUTES: tuple[tuple[str, str, tuple[str, ...], bool], ...] = (
     ("/actions/watch/edit", "players.watch", ("Admin", "DCS Admin"), True),
  # THE PENALTY-POINT writes — ``WRITE_ROLES`` WITH a manager scope grant. The target is a UCID and
  # the write is FLEET-WIDE: no server is picked, and the action resolves its own reference server.
- # The grant stays because the capability is the same one the console declares for the surface.
+ # The grant stays, and the TARGET is bound inside the action to the console's player read (a UCID
+ # the caller's scope does not show is refused before anything is written).
     ("/actions/penalty/add", "players.punish", ("Admin", "DCS Admin"), True),
     ("/actions/penalty/remove", "players.punish", ("Admin", "DCS Admin"), True),
     ("/actions/penalty/forgive", "players.punish", ("Admin", "DCS Admin"), True),
@@ -123,7 +124,8 @@ EXPECTED_ROUTES: tuple[tuple[str, str, tuple[str, ...], bool], ...] = (
 )
 
 #: the write actions whose control posts to a DIALOG first (confirm and/or an option)
-SERVER_DIALOG_ACTIONS = ("/actions/server/startup", "/actions/server/restart",
+SERVER_DIALOG_ACTIONS = ("/actions/server/startup", "/actions/server/start",
+                         "/actions/server/restart",
                          "/actions/server/shutdown", "/actions/server/stop",
                          "/actions/server/chat", "/actions/server/popup")
 PLAYER_DIALOG_ACTIONS = ("/actions/player/kick", "/actions/player/ban",
@@ -322,7 +324,7 @@ def test_the_scope_grant_is_exactly_the_server_player_and_dcs_config_surfaces():
                        "/actions/watch/remove",
                        "/actions/watch/edit",
                        # the penalty-point paths are scope-granted so a managing caller reaches the
-                       # surface; the write itself is fleet-wide and crosses scopes by design
+                       # surface; the action refuses a target outside that caller's player read
                        "/actions/penalty/add", "/actions/penalty/remove",
                        "/actions/penalty/forgive",
                        "/players/screenshot/{token}.png",

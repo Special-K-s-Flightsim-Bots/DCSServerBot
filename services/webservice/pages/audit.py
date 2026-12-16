@@ -12,9 +12,10 @@ rule to apply — the table is per CLUSTER, not per server — so the honest ans
 THE READ IS THIS MODULE'S OWN (``_read``), deliberately. The console's other list pages await a
 ``read_action`` so the SQL and a SCOPE rule live in one place; here there is no scope rule to share
 and no other consumer, so a plugin action would add a second home for one query and a dependency on
-that plugin being loaded. ``pages/server_detail`` reads the database the same way, from the pool the
-in-process service bus already holds — no second connection, and the page degrades to its refusal
-sentence rather than to a 500 when the pool is not there yet.
+that plugin being loaded. ``pages/server_detail`` reads the database the same way, from the
+WEBSERVICE's own pool (:mod:`services.webservice.db_pool`) — never the node's, so a page load cannot
+take a connection the bot's own work needs — and the page degrades to its refusal sentence rather
+than to a 500 when that pool is not there yet.
 
 THE FILTERS ARE GET PARAMETERS (node, server, actor, the event text, and a time range), so every
 view is linkable, bookmarkable and works with JavaScript off. They are parsed by
@@ -160,14 +161,10 @@ def _bind(filters: audit_model.AuditFilters, *, order: str, direction: str,
 
 
 def _pool():
-    """The pool this process already holds, or ``None`` before the bus is up."""
-    try:
-        from core.services.registry import ServiceRegistry
-        from services.servicebus import ServiceBus
+    """The webservice's own pool, or ``None`` before the service started one."""
+    from services.webservice import db_pool
 
-        return getattr(ServiceRegistry.get(ServiceBus), "apool", None)
-    except Exception:
-        return None
+    return db_pool.pool()
 
 
 async def _read(*, order_key: str, direction: str, page: int,

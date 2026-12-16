@@ -5,11 +5,16 @@ row, and the row carries the moderation state (ban, watch, VIP) beside the last-
 measured playtime. The live roster — everyone sitting in a slot right now — is one link away
 (``?show=online``) and renders the dashboard's own table (``table="players"``) unchanged.
 
-THE SHOW SWITCH IS A GET PARAMETER, never script: ``?show=all|online|banned|watched`` is a closed
-vocabulary (anything else is ``all``), so the view is linkable, bookmarkable and works with
+THE SHOW SWITCH IS A GET PARAMETER, never script: ``?show=all|online|new|banned|watched`` is a
+closed vocabulary (anything else is ``all``), so the view is linkable, bookmarkable and works with
 JavaScript off — the same shape the Bans page's DGSA option uses. ``online`` renders the in-memory
-roster; the three directory views render this page's own table (``player_directory``), paged 50 rows
+roster; the four directory views render this page's own table (``player_directory``), paged 50 rows
 at a time by the read.
+
+A NEW PLAYER IS ONE THE DATABASE FIRST SAW INSIDE THE CONFIGURED WINDOW (``players.new_days``). The
+same window answers both questions the reader asks: the row wears the chip, and ``?show=new`` lists
+only those players, newest first. There is no date column and no second column to keep in step — the
+window is resolved once per request and travels to the read as the bound value it filters by.
 
 A RESTRICTION VIEW IS FILTERED BEFORE THE PAGE IS CUT. ``banned`` and ``watched`` travel to the read
 as the state it keeps rows by, so the rows, the total, the count sentence and the pager all describe
@@ -43,12 +48,14 @@ from core.actions import read_action
 
 from .. import mount, i18n, readmodels
 from ..readmodels import players as player_model
-from ..readmodels.views import PAGE_PARAM, normalise_page, view_params
+from ..readmodels.views import DIRECTION_PARAM, PAGE_PARAM, normalise_page, view_params
 from . import lists as lists_page
 
 __all__ = ["PLAYERS_PATH", "PLAYERS_CAPABILITY", "PLAYERS_ROLES", "PLAYERS_TABLE",
-           "PLAYERS_ROSTER_TABLE", "PLAYERS_TITLE", "PLAYERS_LEAD", "PLAYERS_DETAIL_PREFIX",
-           "SHOW_PARAM", "SHOW_ALL", "SHOW_ONLINE", "SHOW_BANNED", "SHOW_WATCHED", "SHOW_VIEWS",
+           "PLAYERS_ROSTER_TABLE", "PLAYERS_TITLE", "PLAYERS_LEAD", "PLAYERS_LEAD_NEW",
+           "PLAYERS_DETAIL_PREFIX",
+           "SHOW_PARAM", "SHOW_ALL", "SHOW_ONLINE", "SHOW_NEW", "SHOW_BANNED", "SHOW_WATCHED",
+           "SHOW_VIEWS", "NEW_PLAYER_DAYS", "new_days", "players_config",
            "show_view", "DirectoryRowView", "PAGE", "capabilities", "nav_items", "players_context",
            "add_routes"]
 
@@ -72,16 +79,23 @@ PLAYERS_DETAIL_PREFIX = PLAYERS_PATH + "/"
 SHOW_PARAM = "show"
 SHOW_ALL = "all"
 SHOW_ONLINE = "online"
+#: the players the database first saw inside the configured window, listed newest first
+SHOW_NEW = "new"
 SHOW_BANNED = "banned"
 SHOW_WATCHED = "watched"
-SHOW_VIEWS: tuple[str, ...] = (SHOW_ALL, SHOW_ONLINE, SHOW_BANNED, SHOW_WATCHED)
+SHOW_VIEWS: tuple[str, ...] = (SHOW_ALL, SHOW_ONLINE, SHOW_NEW, SHOW_BANNED, SHOW_WATCHED)
 
-#: the switch's heading and its four link words, marked here (the page owns its own copy) and
+#: the "new" window's default; the read model owns the number and the bounds it is held to, so the
+#: page and the marker cannot disagree about either
+NEW_PLAYER_DAYS = player_model.NEW_PLAYER_DAYS
+
+#: the switch's heading and its five link words, marked here (the page owns its own copy) and
 #: translated at render, like every other page string
 SHOW_HEADING = i18n._("Show")
 SHOW_LABELS: dict[str, str] = {
     SHOW_ALL: i18n._("All"),
     SHOW_ONLINE: i18n._("Online now"),
+    SHOW_NEW: i18n._("New"),
     SHOW_BANNED: i18n._("Banned"),
     SHOW_WATCHED: i18n._("Watched"),
 }
@@ -90,6 +104,30 @@ SHOW_LABELS: dict[str, str] = {
 PLAYERS_EMPTY = i18n._("No player is known to this installation yet.")
 PLAYERS_EMPTY_MATCHED = i18n._("No player matches this search.")
 PLAYERS_EMPTY_VIEW = i18n._("No player on this page matches this view.")
+PLAYERS_EMPTY_NEW = i18n._("No player was first seen inside this window.")
+#: the New view's lead: it states the order the view is in, which is the READ's own and therefore
+#: not a column of the table (``first_seen`` is deliberately not drawn)
+PLAYERS_LEAD_NEW = i18n._("The players this installation first saw inside the configured window, "
+                          "newest player first.")
+
+
+def new_days(config: dict | None) -> int:
+    """The configured "new" window in days — the default when the key is absent or unusable.
+
+    The block is hand-editable, so the value is never trusted: :func:`readmodels.players.
+    new_player_days` answers the default for anything that is not a whole number inside the schema's
+    range, which is what keeps a typo from widening the marker (and the view) to the whole database
+    or raising on the page.
+    """
+    block = (config or {}).get("players") if isinstance(config, dict) else None
+    return player_model.new_player_days((block or {}).get("new_days") if isinstance(block, dict)
+                                        else None)
+
+
+def players_config(app) -> int:
+    """The effective window of an application, read from the config the shell stored on it."""
+    return new_days(getattr(getattr(app, "state", None), "webui_config", None) or {})
+
 
 PAGE = lists_page.ListPage(table=PLAYERS_TABLE, path=PLAYERS_PATH, capability=PLAYERS_CAPABILITY,
                            roles=PLAYERS_ROLES, title=PLAYERS_TITLE, lead=PLAYERS_LEAD,
@@ -167,11 +205,14 @@ def _paging(carry: dict, show: str, view: player_model.DirectoryView) -> dict:
 
 
 async def _read(request: Request, *, page: int, sort: str, direction: str, query: str,
-                state: str = SHOW_ALL) -> player_model.DirectoryView:
+                state: str = SHOW_ALL, new_days_count: int = NEW_PLAYER_DAYS
+                ) -> player_model.DirectoryView:
     """ONE page of the directory, through the console's own scoped action.
 
     *state* is the restriction view in force; the read keeps only that view's rows, so the page is
-    cut from the filtered set and the total it answers is the filtered one.
+    cut from the filtered set and the total it answers is the filtered one. *new_days_count* is the
+    window the ``new`` view (and the row marker) is measured over, already resolved and clamped — it
+    travels on every read, so the served rows and the marker never disagree.
 
     The import is inside the function on purpose: ``pages.actions`` reaches this module for the
     page's own path, so a module-level import would be a cycle.
@@ -179,9 +220,10 @@ async def _read(request: Request, *, page: int, sort: str, direction: str, query
     from . import actions as actions_page
 
     result = await read_action("list_player_directory", actions_page.context_for(request),
-                               q=query, page=page, sort=sort, direction=direction, state=state)
+                               q=query, page=page, sort=sort, direction=direction, state=state,
+                               new_days=new_days_count)
     data = getattr(result, "data", None) if getattr(result, "success", False) else None
-    return player_model.directory_view(data or {})
+    return player_model.directory_view(data or {}, new_days=new_days_count)
 
 
 def _online_ucids(request: Request) -> set[str]:
@@ -201,18 +243,30 @@ async def players_context(request: Request) -> dict:
     """Everything the Players page's template reads, in one value.
 
     Two sources behind one page. ``?show=online`` renders the Overview's live roster table — the same
-    table, in the same order, the dashboard's Players tab draws — while the three directory views
+    table, in the same order, the dashboard's Players tab draws — while the four directory views
     await the console's own ``list_player_directory`` action, so the SQL and the scope rule live in
     ONE place. A page number past the last one is answered with the last page (the read's own closed
     range answers it with the first), so a typed number never lands the reader on an empty table.
     """
     show = show_view(request.query_params.get(SHOW_PARAM))
     params = view_params(request.query_params)
-    sort = params.sort_for(PLAYERS_TABLE)
-    direction = params.direction
+    # the order travels AS STATED: an empty ``sort`` is the caller stating none, which is what lets
+    # the read answer the NEW view with its own default (the newest player first). The page's own
+    # sort layer validates an absent one against this table's columns for the header state only.
+    sort = params.sort
+    direction = request.query_params.get(DIRECTION_PARAM, "")
+    window = players_config(request.app)
     if show == SHOW_ONLINE:
         context = lists_page.page_context(request, PAGE, rows=())
-        context["table"] = context["view"].tables[PLAYERS_ROSTER_TABLE]
+        # THE TABLE'S OWN SORT LINKS CARRY THE VIEW. The shared layer preserves the sort, the
+        # direction and the search; the view is this page's parameter, so the page adds it to the
+        # parameters a header click keeps — otherwise a click drops "Online now" and hands the
+        # whole directory instead. The value is the validated word, never the raw query string.
+        context["table"] = readmodels.table_view(
+            mount.url(PLAYERS_PATH), PLAYERS_ROSTER_TABLE,
+            context["view"].tables[PLAYERS_ROSTER_TABLE].rows,
+            sort=params.sort_for(PLAYERS_ROSTER_TABLE), direction=params.direction,
+            params=dict(context["view"].params, **{SHOW_PARAM: SHOW_ONLINE}))
         # THE CONTROLS ARE ASKED FOR BY THE TABLE ACTUALLY RENDERED. The roster view renders the
         # dashboard's ``players`` table, not this page's directory table — and ``controls_for`` keys
         # on the table name, so asking for the page's own table here handed the table a map keyed by
@@ -234,10 +288,10 @@ async def players_context(request: Request) -> dict:
 
     requested = normalise_page(request.query_params.get(PAGE_PARAM))
     view = await _read(request, page=requested, sort=sort, direction=direction, query=params.query,
-                       state=show)
+                       state=show, new_days_count=window)
     if requested > 1 and requested > max(view.pages or 1, 1):
         view = await _read(request, page=max(view.pages or 1, 1), sort=sort, direction=direction,
-                           query=params.query, state=show)
+                           query=params.query, state=show, new_days_count=window)
     # the restriction views are filtered by the READ, before its LIMIT: this page renders the rows
     # it was served, and every figure below (total, count sentence, pager) is the filtered one.
     roster = _online_ucids(request)
@@ -253,6 +307,25 @@ async def players_context(request: Request) -> dict:
     context["search_hidden"] = {} if show == SHOW_ALL else {SHOW_PARAM: show}
     context["search_clear"] = _link({}, show)
     context["view_options"] = _view_options(carry, show)
+    # the columns' own links keep the view in force: the shared layer preserves the sort, the
+    # direction and the search, so the page adds its own parameter to them (see the roster branch).
+    # ``all`` is left out, so a link back to the whole directory stays bare.
+    link_params = dict(context["view"].params,
+                       **({SHOW_PARAM: show} if show != SHOW_ALL else {}))
+    if show == SHOW_NEW and not sort:
+        # THE NEW VIEW LEADS WITH THE NEWEST PLAYER, and that order is the READ's: the rows are
+        # served in the order ``first_seen`` DESC cut them, so the table is built with no sort key —
+        # no header is active and no column is named, because ``first_seen`` is deliberately not a
+        # column (the directory draws no creation column). A second, different order applied here
+        # would also reorder one page of a set another order paginated.
+        context["lead"] = PLAYERS_LEAD_NEW
+        context["table"] = readmodels.table_view(mount.url(PLAYERS_PATH), PLAYERS_TABLE, rows,
+                                                 sort=None, params=link_params, label=PAGE.title)
+    else:
+        context["table"] = readmodels.table_view(
+            mount.url(PLAYERS_PATH), PLAYERS_TABLE, rows,
+            sort=params.sort_for(PLAYERS_TABLE), direction=params.direction,
+            params=link_params, label=PAGE.title)
     context["directory"] = {
         "query": view.query,
         "total": view.total,
@@ -261,7 +334,9 @@ async def players_context(request: Request) -> dict:
         "detail_prefix": mount.url(PLAYERS_DETAIL_PREFIX),
         "paging": _paging(carry, show, view),
         "empty_matched": PLAYERS_EMPTY_MATCHED,
-        "empty_view": PLAYERS_EMPTY_VIEW,
+        # the New view answers an empty window in its own words: "no player matches this view"
+        # would read as a search or a restriction, and this view is neither.
+        "empty_view": PLAYERS_EMPTY_NEW if show == SHOW_NEW else PLAYERS_EMPTY_VIEW,
     }
     return context
 

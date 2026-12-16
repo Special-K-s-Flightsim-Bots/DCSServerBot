@@ -8,11 +8,102 @@ from discord.ext import commands
 from discord.utils import MISSING
 from services.bot import DCSServerBot
 from services.cron.actions import purge_channel
-from typing import cast
+from typing import NamedTuple, cast
 
 from .views import HealthcheckView
 
 _ = get_translation(__name__.split('.')[1])
+
+
+class DiscordChecks(NamedTuple):
+    """The Discord server's checks: embed fields in render order, the fix-it view, and the footer.
+
+    The install-wide ``/healthcheck`` appends these fields to its own report, so the Discord side is
+    one component with one wording rather than a second copy.
+    """
+
+    fields: list[tuple[str, str, bool]]
+    view: 'HealthcheckView | None'
+    footer: str | None
+
+
+def discord_healthcheck(bot: DCSServerBot, guild: discord.Guild) -> DiscordChecks:
+    """Check the guild's roles and channels and return them as embed fields.
+
+    Only roles WITHOUT administrative or elevated permissions can be critical here (everyone-ping
+    and external apps), which is what makes ``HealthcheckView`` offer a one-click fix. A guild with
+    no such role answers a single field saying so.
+    """
+    fields: list[tuple[str, str, bool]] = []
+    members_intent = bot.intents.members  # role.members needs GUILD_MEMBERS
+    admin_roles, admins = [], []
+    elevated_roles, elevated = [], []
+    everyone_ping, external_apps = [], []
+    for role in guild.roles:
+        if role.permissions.administrator:
+            admin_roles.append(role)
+            if members_intent:
+                admins.extend(role.members)
+        elif role.permissions.value & Permissions.elevated().value > 0:
+            elevated_roles.append(role)
+            if members_intent:
+                elevated.extend(role.members)
+        else:
+            if role.permissions.mention_everyone:
+                everyone_ping.append(role)
+            if role.permissions.use_external_apps:
+                external_apps.append(role)
+    bot_ids = {x.id for x in guild.members if x.bot} if members_intent else set()
+
+    def _roles(entries: list[discord.Role], mention: bool = False) -> str:
+        if not entries:
+            return _("none")
+        return '\n'.join(x.mention if mention else x.name for x in entries)
+
+    def _members(entries: list[discord.Member], mention: bool = False) -> str:
+        if not members_intent:
+            return _("unavailable without the 'Server Members Intent'")
+        if not entries:
+            return _("none")
+        return '\n'.join((x.mention if mention else x.display_name) +
+                         (' (🤖)' if x.id in bot_ids else '') for x in entries)
+
+    # check channels
+    channels_for_everyone = []
+    for channel in guild.channels:
+        if channel.type == discord.ChannelType.category:
+            continue
+        if channel.permissions_for(guild.default_role).view_channel:
+            channels_for_everyone.append(channel)
+
+    # Roles
+    fields.append((_("Admin Roles"), _roles(admin_roles), True))
+    fields.append((_("Members"), _members(admins), True))
+    fields.append((utils.print_ruler(header="Elevated Roles"), '_ _', False))
+    fields.append((_("Elevated Roles"), _roles(elevated_roles, mention=True), True))
+    fields.append((_("Members"), _members(elevated, mention=True), True))
+    fields.append((utils.print_ruler(header="⚠️ Critical Roles ⚠️"), '_ _', False))
+    view = None
+    footer = None
+    if everyone_ping or external_apps:
+        fields.append((_("Everyone Ping"), _roles(everyone_ping), True))
+        fields.append((_("External Apps"), _roles(external_apps), True))
+        if members_intent:
+            footer = "🤖 = Discord Bot"
+        view = HealthcheckView(everyone_ping, external_apps)
+    else:
+        fields.append(('_ _', _("No critical permissions found."), False))
+
+    # Channels
+    if len(channels_for_everyone) > 1:
+        fields.append((utils.print_ruler(header=_("Channels")), '_ _', False))
+        if len(channels_for_everyone) > 10:
+            fields.append((_("You allow everyone to view {} channels.").format(len(channels_for_everyone)),
+                           _("The recommended approach is to have one landing channel and a role for users."),
+                           True))
+        else:
+            fields.append((_("Public Channels"), '\n'.join(x.mention for x in channels_for_everyone), False))
+    return DiscordChecks(fields, view, footer)
 
 
 class Discord(Plugin):
@@ -150,78 +241,15 @@ class Discord(Plugin):
                   "Discord server to run this command."), ephemeral=True)
             return
 
-        # check roles
         guild = self.bot.guilds[0]
-        members_intent = self.bot.intents.members  # role.members needs GUILD_MEMBERS
-        admin_roles, admins = [], []
-        elevated_roles, elevated = [], []
-        everyone_ping, external_apps = [], []
-        for role in guild.roles:
-            if role.permissions.administrator:
-                admin_roles.append(role)
-                if members_intent:
-                    admins.extend(role.members)
-            elif role.permissions.value & Permissions.elevated().value > 0:
-                elevated_roles.append(role)
-                if members_intent:
-                    elevated.extend(role.members)
-            else:
-                if role.permissions.mention_everyone:
-                    everyone_ping.append(role)
-                if role.permissions.use_external_apps:
-                    external_apps.append(role)
-        bot_ids = {x.id for x in guild.members if x.bot} if members_intent else set()
-
-        def _roles(entries: list[discord.Role], mention: bool = False) -> str:
-            if not entries:
-                return _("none")
-            return '\n'.join(x.mention if mention else x.name for x in entries)
-
-        def _members(entries: list[discord.Member], mention: bool = False) -> str:
-            if not members_intent:
-                return _("unavailable without the 'Server Members Intent'")
-            if not entries:
-                return _("none")
-            return '\n'.join((x.mention if mention else x.display_name) +
-                             (' (🤖)' if x.id in bot_ids else '') for x in entries)
-
-        # check channels
-        channels_for_everyone = []
-        for channel in guild.channels:
-            if channel.type == discord.ChannelType.category:
-                continue
-            if channel.permissions_for(guild.default_role).view_channel:
-                channels_for_everyone.append(channel)
-
+        checks = discord_healthcheck(self.bot, guild)
         embed = discord.Embed(colour=discord.Colour.blue())
         embed.title = f"Healthcheck for {guild.name}"
-
-        # Roles
-        embed.add_field(name=_("Admin Roles"), value=_roles(admin_roles))
-        embed.add_field(name=_("Members"), value=_members(admins))
-        embed.add_field(name=utils.print_ruler(header="Elevated Roles"), value='_ _', inline=False)
-        embed.add_field(name=_("Elevated Roles"), value=_roles(elevated_roles, mention=True))
-        embed.add_field(name=_("Members"), value=_members(elevated, mention=True))
-        embed.add_field(name=utils.print_ruler(header="⚠️ Critical Roles ⚠️"), value='_ _', inline=False)
-        if everyone_ping or external_apps:
-            embed.add_field(name=_("Everyone Ping"), value=_roles(everyone_ping))
-            embed.add_field(name=_("External Apps"), value=_roles(external_apps))
-            if members_intent:
-                embed.set_footer(text="🤖 = Discord Bot")
-            view = HealthcheckView(everyone_ping, external_apps)
-        else:
-            embed.add_field(name='_ _', value=_("No critical permissions found."), inline=False)
-            view = None
-
-        # Channels
-        if len(channels_for_everyone) > 1:
-            embed.add_field(name=utils.print_ruler(header=_("Channels")), value='_ _', inline=False)
-            if len(channels_for_everyone) > 10:
-                embed.add_field(name=_("You allow everyone to view {} channels.").format(len(channels_for_everyone)),
-                                value=_("The recommended approach is to have one landing channel and a role for users."))
-            else:
-                embed.add_field(name=_("Public Channels"), value='\n'.join(x.mention for x in channels_for_everyone),
-                                inline=False)
+        for name, value, inline in checks.fields:
+            embed.add_field(name=name, value=value, inline=inline)
+        if checks.footer:
+            embed.set_footer(text=checks.footer)
+        view = checks.view
         await interaction.response.send_message(embed=embed, view=view or MISSING, ephemeral=True)
         if view:
             await view.wait()

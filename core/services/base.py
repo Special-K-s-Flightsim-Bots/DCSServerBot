@@ -197,6 +197,28 @@ class Service(ABC):
     def is_running(self) -> bool:
         return self.running
 
+    async def plugin_ready(self, name: str | None = None) -> bool:
+        """Whether the plugin this service reads from has finished its migration.
+
+        ``name`` defaults to the plugin this service class is registered against. A service with no
+        plugin bound has nothing to wait for. The plugin's ``version.py`` is what it DECLARES and its
+        ``plugins`` row is what it has migrated TO; ``Plugin._init_db`` writes that row last, after
+        the whole update file, so an equal row means a complete schema. A missing row or any other
+        version answers "not yet".
+
+        The row is read on every call and never cached: a migration can commit between two ticks.
+        """
+        from .registry import ServiceRegistry
+        from core.plugin import declared_version
+
+        plugin = name or ServiceRegistry._plugins.get(self.__class__)
+        if not plugin:
+            return True
+        async with self.apool.connection() as conn:
+            cursor = await conn.execute('SELECT version FROM plugins WHERE plugin = %s', (plugin,))
+            row = await cursor.fetchone()
+        return bool(row) and row[0] == declared_version(plugin)
+
     def read_locals(self) -> dict:
         filename = os.path.join(self.node.config_dir, 'services', f'{self.name.lower()}.yaml')
         if not os.path.exists(filename):

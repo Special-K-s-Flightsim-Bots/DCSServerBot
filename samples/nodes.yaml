@@ -4,6 +4,7 @@ Legion: # this will usually be your hostname
   listen_address: 127.0.0.1     # Optional: On which interface should the bot listen? Default is 127.0.0.1 (localhost only).
   # public_ip: 88.77.66.55        # Optional: Your public IP. ONLY if you have a static IP! Put this in here to speed up the startup-process of the bot.
   # slow_system: false            # Optional: if you are using a slower PC to run your servers, you should set this to true (default: false)
+  # pool_timeout: 20.0            # Optional: seconds to wait for a pooled DB connection (default: 20.0, 30.0 minimum on slow_system, range 15-45)
   # use_upnp: true                # The bot will auto-detect if there is a UPnP IGD available and configure this setting initially for you! If you do NOT want to use UPnP, even IF it is available, put this to false.
   nodestats: true               # Enable/disable node statistics (database pool and event queue sizes), default: true
   auto_affinity:
@@ -19,7 +20,11 @@ Legion: # this will usually be your hostname
       postgres://dcsserverbot:SECRET@localhost:5432/dcsserverbot?sslmode=prefer # The bot will auto-move the database password from here to a secret place and replace it with SECRET.
     pool_min: 5                 # min size of the DB pool, default is 5
     pool_max: 10                # max size of the DB pool, default is 10
+    # pool_max_sync: 2          # max size of this node's synchronous pool. 2-4 is enough for a normal install; the sync pool serves short single-statement reads and never holds a connection. Unset, it is min(10, pool_max), so it is never wider than the async pool it shadows. Every pool of a node draws from the same connection limit, so size them together.
     max_reties: 10              # maximum number of retries to initially connect to the database on startups
+    # max_waiting: 0            # callers allowed to queue for a pool connection before new ones are refused (0 = unlimited, the default)
+    # num_workers: 5            # background worker threads of the async pool (default: half of pool_max)
+    # executor_threads: 8       # size of asyncio's default executor, shared by every asyncio.to_thread blocking call in the process, not only database work (default: the interpreter's min(32, cpu_count + 4))
   # cluster:                      # Cluster only: Your cluster configuration. See MULTINODE.md for reference.
   #   preferred_master: true      # Cluster only: this node should be the preferred master node (default: false)
   #   no_master: false            # Cluster only: this node should never be a master node (default: false)

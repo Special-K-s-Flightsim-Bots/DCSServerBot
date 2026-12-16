@@ -97,11 +97,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+
+from core.http_names import content_disposition
 
 from .. import i18n, mount, permissions, readmodels
 from ..readmodels import dcslog as dcs_log
@@ -181,8 +182,6 @@ NODE_LOG_PERMISSION_SENTENCE = i18n._("Node '{node}' could not read its own log 
 NODE_LOG_TIMEOUT_SENTENCE = i18n._("Node '{node}' did not answer in time, so its log was not read.")
 NODE_LOG_HANDOVER_SENTENCE = i18n._("Node '{node}' could not hand over its log ({error}).")
 NODE_LOG_FAILURE_SENTENCE = i18n._("Node '{node}' answered with a failure code instead of its log.")
-
-_UNSAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 def log_download_path(node_name: str) -> str:
@@ -323,12 +322,6 @@ def _reachable_node(source, node_name: str):
     return found
 
 
-def _safe_filename(name: str) -> str:
-    """``dcssb-<node>.log`` as a SAFE download filename: config data must not shape a header."""
-    cleaned = _UNSAFE_FILENAME.sub("_", readmodels.text(name)).strip("._")
-    return cleaned or "node.log"
-
-
 def add_log_download_route(router: APIRouter) -> APIRouter:
     """Add THE node-log download route (``GET``) — the row's one READ control.
 
@@ -391,7 +384,7 @@ def add_log_download_route(router: APIRouter) -> APIRouter:
                                 f"one download.")
         return Response(content=payload, media_type=LOG_DOWNLOAD_MEDIA_TYPE,
                         headers={"Content-Disposition":
-                                 f'attachment; filename="{_safe_filename(path.name)}"'})
+                                 content_disposition(path.name, "node.log")})
 
     return router
 

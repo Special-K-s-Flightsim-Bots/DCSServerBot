@@ -33,6 +33,7 @@ class _Server:
     def __init__(self, name: str, status=Status.RUNNING):
         self.name = name
         self.status = status
+        self.maintenance = False
 
 
 class _Instance:
@@ -127,18 +128,41 @@ class _Manager:
     def node_servers(self):
         return [instance.server for instance in self.node.instances.values()]
 
-    async def power_off(self, servers, **kwargs):
-        _Manager.calls.append(('power_off', kwargs, [server.name for server in servers]))
+    async def power_off(self, servers, *, flag=True, stop=None):
+        _Manager.calls.append(('power_off', {'flag': flag, 'stop': stop}, [server.name for server in servers]))
+        handled, stopped, flagged, already = [], [], [], []
         for server in servers:
+            if not self.in_service(server):
+                continue
+            handled.append(server)
+            if flag:
+                if server.maintenance:
+                    already.append(server)
+                else:
+                    server.maintenance = True
+                    flagged.append(server)
             server.status = Status.SHUTDOWN
-        return types.SimpleNamespace(stopped=list(servers), handled=list(servers))
+            stopped.append(server)
+        return types.SimpleNamespace(stopped=stopped, handled=handled, flagged=flagged,
+                                     already_flagged=already, failed=[])
 
-    async def power_on(self, servers, **kwargs):
+    async def flag_only(self, servers):
+        flagged = []
+        for server in servers:
+            if server is not None and not server.maintenance:
+                server.maintenance = True
+                flagged.append(server)
+        return flagged
+
+    async def power_on(self, servers, *, clear=(), start=(), **kwargs):
         _Manager.calls.append(('power_on', kwargs, [server.name for server in servers]))
+        cleared = list(clear)
+        for server in cleared:
+            server.maintenance = False
         started = [server for server in servers if not self.in_service(server)]
         for server in started:
             server.status = Status.RUNNING
-        return types.SimpleNamespace(started=started, skipped=[], cleared=[])
+        return types.SimpleNamespace(started=started, skipped=[], cleared=cleared)
 
 
 class _Windows:
@@ -257,7 +281,7 @@ async def test_the_server_registered_is_the_server_stepped_down():
     subject = protocol(node, _Registry(names), windows)
     assert await subject.step_down(RESOURCE) == 1
 
-    assert power_calls()[0] == ('power_off', {'flag': False, 'stop': True}, [SERVER_NAME])
+    assert power_calls()[0] == ('power_off', {'flag': True, 'stop': True}, [SERVER_NAME])
     assert windows.acks == [RESOURCE]
     assert any('Stepped down' in line for line in node.log.texts('info'))
 
@@ -330,7 +354,7 @@ async def test_identical_names_step_down_exactly_as_today():
     windows = _Windows()
 
     assert await protocol(node, registry, windows).step_down(RESOURCE) == 1
-    assert power_calls()[0] == ('power_off', {'flag': False, 'stop': True}, ['Server-1'])
+    assert power_calls()[0] == ('power_off', {'flag': True, 'stop': True}, ['Server-1'])
     assert registry.state_calls[-1] == ('stepped_down', {'Server-1'})
     assert registry.up_calls[-1] == 0
     assert windows.acks == [RESOURCE]

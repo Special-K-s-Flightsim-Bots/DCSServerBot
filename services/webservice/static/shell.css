@@ -57,6 +57,13 @@
    * quantity means the old names go, rather than being kept in sync by hand. */
   --nav-h: 58px;
   --side-w: 248px;
+  /* THE BAR'S HEIGHT AS A TOKEN, plus the height the rail takes while it lies in the flow.
+   * `--top-h` is the top bar (desktop: `--nav-h`, the brand row's 58px); `--rail-h` is the rail's
+   * in-flow height — 0 where the rail is a column or an overlay, non-zero only where it is a row
+   * under the bar. Every offset measured from the bar reads these two, so an offset is stated once
+   * and follows a bar that wraps. */
+  --top-h: var(--nav-h);
+  --rail-h: 0px;
   --radius: 10px;
   --radius-s: 6px;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -323,10 +330,10 @@ option:checked, option:hover { background: var(--accent); color: var(--ground); 
  * of the screen — so a plain top-right position is declared FIRST as that fallback, and the anchored
  * version (with its own literal fallbacks, for a trigger that carries no anchor-name) overrides it
  * only where anchor() is understood. */
-.langmenu:popover-open { position: fixed; top: calc(var(--nav-h) + 8px); right: 16px;
+.langmenu:popover-open { position: fixed; top: calc(var(--top-h) + 8px); right: 16px;
   margin-top: 6px; }
 @supports (top: anchor(bottom)) {
-  .langmenu:popover-open { top: anchor(bottom, calc(var(--nav-h) + 8px));
+  .langmenu:popover-open { top: anchor(bottom, calc(var(--top-h) + 8px));
     right: anchor(right, 16px); }
 }
 .langmenu .mi { display: flex; align-items: center; gap: 10px; padding: 7px 9px;
@@ -565,6 +572,14 @@ body.login-page {
 .banner-calm, .banner-item { display: inline-flex; align-items: center; gap: 8px; }
 .banner-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap;
   gap: 8px 20px; }
+/* A LINK INSIDE THE BANNER WEARS THE BANNER'S OWN INK. An advisory item may carry an `href` (the
+ * ticket line, which opens the inbox), and the console's generic `a` rule would paint it link-blue
+ * inside an amber notice — a stray link rather than part of the sentence. `color: inherit` takes the
+ * tone's colour the banner already set (no new colour), the underline appears on hover and on
+ * keyboard focus only, and `min-width: 0` with `flex: 0 1 auto` lets the text shrink inside the
+ * item's own row instead of pushing the rest of the sentence onto a line of its own. */
+.banner a { color: inherit; text-decoration: none; flex: 0 1 auto; min-width: 0; }
+.banner a:hover, .banner a:focus-visible { text-decoration: underline; }
 
 /* ---------------------------------------------------------------- a write's one-shot notice */
 /* The outcome of a write, shown ONCE on the page the action redirects back to (`_notice.html`).
@@ -1046,11 +1061,13 @@ html.dlg-gate .dlg-temp, html.dlg-gate .dlg-pick { display: none; }
  * a 28px square) and the row strip's ICON buttons (`.act-btn`, 28px houses for a 16px glyph). This
  * selector out-specifies both, so each is excluded, or the chip's padding would deform them. */
 .cfg-form .st-w button:not(.act-btn):not(.cfg-reveal),
-.cfg-form .st-w .file-pick { padding: 8px 14px; font: inherit;
+.cfg-form .st-w .file-pick,
+.compose-files .file-pick { padding: 8px 14px; font: inherit;
   font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--text);
   background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--radius-s); }
 .cfg-form .st-w button:not(.act-btn):not(.cfg-reveal):hover,
-.cfg-form .st-w .file-pick:hover { border-color: var(--accent); }
+.cfg-form .st-w .file-pick:hover,
+.compose-files .file-pick:hover { border-color: var(--accent); }
 .cfg-form .st-w button:not(.act-btn):not(.cfg-reveal):focus-visible { outline: 2px solid var(--accent);
   outline-offset: 2px; }
 .cfg-form .st-w button:not(.act-btn):not(.cfg-reveal):disabled { color: var(--text-3);
@@ -1092,6 +1109,19 @@ html.dlg-gate .dlg-temp, html.dlg-gate .dlg-pick { display: none; }
   height: 30px; padding: 0; flex: 0 0 auto; cursor: pointer; color: var(--text-2);
   background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--radius-s); }
 .cfg-reveal[hidden] { display: none; }
+
+/* THE LAUNCH DIALOG'S SECRET ROW: the masked field and its eye share ONE line. `.cfg-input` is a
+ * block at `width: 100%` (the Configuration tab draws it in a grid column), so in the dialog's
+ * stacked field it would push the button onto a line of its own and the eye would read as a separate
+ * control. The pair is a flex row instead, the field taking what is left of it. */
+.dlg-secret .dlg-inline { display: flex; align-items: center; gap: 8px; }
+.dlg-secret .dlg-inline input { flex: 1 1 auto; width: auto; min-width: 0; }
+
+/* THE LAUNCH DIALOG'S MISSION BOX shares that row: the box takes the width, the clear chip sits
+ * beside it at the same 30px the eye wears — one control shape for both, on one dialog. */
+.dlg-combo .dlg-inline { display: flex; align-items: center; gap: 8px; }
+.dlg-combo .dlg-inline .lk-wrap { flex: 1 1 auto; min-width: 0; }
+.dlg-combo .dlg-clear[hidden] { display: none; }
 .cfg-reveal svg { width: 16px; height: 16px; display: block; }
 .cfg-reveal:hover { color: var(--text); border-color: var(--accent); }
 .cfg-reveal:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1221,12 +1251,15 @@ body.reorder-active { user-select: none; -webkit-user-select: none; }
 .console.log-right { grid-template-columns: minmax(0, 1.55fr) minmax(380px, 1fr); }
 .state-col, .log-col { min-width: 0; }
 .console.log-bottom .log-col .log { max-height: 28vh; }
-.console.log-right .log-col .log { max-height: calc(100vh - 320px); }
-.log-card.expanded .log { max-height: calc(100vh - 300px); }
+/* THE REGION HEIGHTS ARE THE VIEWPORT MINUS THE CHROME ABOVE THEM: the top bar, plus the rail when
+ * it lies in the flow (0 on desktop and for the drawer; non-zero only where the rail is a row under
+ * the bar). Desktop resolves to the same numbers the literals carried: 58 + 0 + 262 = 320. */
+.console.log-right .log-col .log { max-height: calc(100vh - var(--top-h) - var(--rail-h) - 262px); }
+.log-card.expanded .log { max-height: calc(100vh - var(--top-h) - var(--rail-h) - 242px); }
 /* The Logs page: the log IS the page, so it takes the page's height instead of the dashboard
  * panel's 320px box (see logs.html's `logs-page` wrapper). One rule, one hook — the alternative
  * (a second log card) is what this page exists to avoid. */
-.logs-page .log-card .log { max-height: calc(100vh - 260px); }
+.logs-page .log-card .log { max-height: calc(100vh - var(--top-h) - var(--rail-h) - 202px); }
 @media (max-width: 1100px) {
   /* the right column has nowhere to go on a narrow screen: the log drops to the bottom, which is
    * a LAYOUT tidying, not the placement rule (the class the server chose is unchanged) */
@@ -1235,7 +1268,7 @@ body.reorder-active { user-select: none; -webkit-user-select: none; }
 }
 
 /* ---------------------------------------------------------------- the table inside its card */
-.tbl { overflow: auto; max-height: calc(100vh - 420px); }
+.tbl { overflow: auto; max-height: calc(100vh - var(--top-h) - var(--rail-h) - 362px); }
 /* A SORT HEADER IS ONE LINE: the label and the glyph that says which way it sorts are one control, so
  * the glyph never drops below the word it belongs to — in a narrow column that reads as a stray mark. */
 .sort { color: inherit; white-space: nowrap; }
@@ -1832,6 +1865,63 @@ a.st-sw { text-decoration: none; }
  */
 .pick-list { max-height: 15rem; overflow-y: auto; }
 
+/* ------------------------------------------------------------------ the ticket console's deltas
+ * A ticket page draws its composer as a COLUMN: the label above the field, the field the width of
+ * that column, the send control under it — and an attachment row per file of the thread. The widths
+ * are stated on `textarea` only (an `input.field` keeps its own inline width), so no other console
+ * field moves.
+ */
+body.shell textarea.field { width: 100%; resize: vertical; }
+
+/* the composer's label: a label, not a caption — the same words the page shipped */
+body.shell .compose-label { display: block; margin: 0 0 6px; font-size: 12.5px; font-weight: 600;
+  color: var(--text-2); }
+
+/* the switch and its sentence on one line, wrapping before they clip */
+body.shell .sw-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 9px 0; font-size: 12.5px; color: var(--text-3); }
+body.shell .sw-line .sub { margin: 0; }
+
+/* THE FORWARD PICKER: one `<select>` and its own submit, on a card that runs the full width of a
+ * phone column — the control takes that width and the button sits under it, so the two never end up
+ * shoulder to shoulder at 430. The rule names the picker's own class, so no other console field
+ * moves. */
+body.shell select.fwd-pick { width: 100%; margin: 0 0 8px; }
+
+/* the ACCEPTED state's pill: the sheet's ok tokens, beside `.tag.a`'s amber */
+body.shell .tag.ok { border-color: var(--ok-line); color: var(--ok); background: var(--ok-wash); }
+
+/* THE ATTACHMENT ROWS: one file per line — the name in the mono face, the size tabular, the
+ * download at the right edge, and the wiped file's sentence in the size column's place. */
+.file-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.file-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  padding: 5px 0; border-top: 1px solid var(--line-wash); font-size: 11.5px; }
+.file-row .fn { font-family: var(--font-mono); font-size: 11.5px; color: var(--text);
+  min-width: 0; overflow-wrap: anywhere; }
+.file-row .fs { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-3); }
+.file-row .dl { font-size: 11.5px; }
+.file-row .gone { color: var(--text-3); }
+/* an IMAGE attachment draws as a picture: the wrapper takes the row's own line and shrinks with it,
+ * so a phone never scrolls sideways, and the caps keep it a thumbnail in BOTH directions — the ratio
+ * is kept, so a tall shot and a wide one both fit. */
+.file-row .file-thumb, .file-row .file-thumb > img {
+  display: block; flex: 1 1 100%; min-width: 0; max-width: 100%; max-height: 220px;
+  height: auto; object-fit: contain; border-radius: var(--radius);
+}
+
+/* NOTE MODE changes the BOX it writes into: the field is dashed and striped while the switch is
+ * lit, so the mode is readable without the sentence. */
+body.shell form.is-note textarea.field {
+  border: 1px dashed var(--line-2); border-left: 3px dashed var(--text-3);
+  background: repeating-linear-gradient(135deg, transparent 0 7px, var(--line-wash) 7px 8px),
+              var(--panel-2); }
+
+/* THE COMPOSER'S ATTACH CONTROL reuses the shipped file picker: its chip's declarations live
+ * inside `.cfg-form` in this sheet, so the composer's own holder is added to those two rules. */
+body.shell .file-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 8px; }
+body.shell .file-line .file-pick-control { flex: 0 1 auto; justify-content: flex-start; }
+
 /* ============================================================================ §LIGHT
  *
  * THE SECOND PALETTE. This is the whole of what a light theme changes: a single attribute on <html>
@@ -2083,4 +2173,135 @@ html[data-theme="light"] {
 
 .nav a {
   transition: background .15s ease, color .15s ease, transform .15s ease;
+}
+
+/* ================================================================ the console at phone width
+ *
+ * THE FRAME: `body.shell` is `var(--side-w) 1fr` at every width, so at 430px the content column is
+ * 182px and every card clips. Below the breakpoint the frame is ONE column and the bar wraps to two
+ * rows; the rail leaves the flow and becomes a drawer over the page, because it is the console's only
+ * navigation and it is not dropped.
+ *
+ * BREAKPOINT: 760px — the width this sheet already uses for its own narrow rules (`.cfg-plugin`,
+ * `.cfg-form`), so the console gains no second word for "narrow".
+ *
+ * THE BAR'S HEIGHT IS `--top-h` HERE: the bar is two rows at this width, so it re-declares the token
+ * (94px: 6+6px padding, two 36px control rows, a 4px row gap) and everything positioned from the bar
+ * — the drawer's top edge, the scrim's inset — follows it. The token is declared on `body.shell`, not
+ * on `:root`, so no `html`-scoped token can outrank it.
+ * ================================================================ */
+/* THE FURNITURE THE DRAWER ADDS — `display: none` above the breakpoint, declared BEFORE the phone
+ * block so the block's own `display` wins inside the query. */
+.rail-toggle { display: none; }
+.bar-break { display: none; }
+.rail-scrim { display: none; }
+
+@media (max-width: 760px) {
+  /* THE BAR'S HEIGHT, MEASURED: at 430px the bar wraps to two rows (the menu control, crumb and pills
+   * above; the identity chip, language pill and theme pair below) and paints 94px. It is declared as
+   * a token on `body.shell` — not on `:root` — so everything positioned from the bar follows it and no
+   * `html`-scoped token can outrank it. */
+  body.shell {
+    grid-template-columns: minmax(0, 1fr);
+    --top-h: 94px;
+  }
+  /* THE CONTENT COLUMN IS NOW THE PAGE, so it loses the 20px frame padding the console could afford
+   * beside a 248px rail (the login page's own narrow rule, 14px). */
+  .wrap { padding: 14px; gap: 14px; }
+
+  /* ---------------------------------------------------------------- the top bar, two rows */
+  .shell-bar, .top {
+    height: auto;
+    min-height: var(--top-h);
+    flex-wrap: wrap;
+    align-content: center;
+    padding: 6px 12px;
+    column-gap: 10px;
+    row-gap: 4px;
+  }
+  /* ROW 1 — the menu control, orientation and the console's counts. The crumb is orientation, not
+   * navigation (the rail is navigation), so it takes the surplus and ellipsizes instead of pushing
+   * the counts out. `flex-basis: 0` is what makes that work: with `auto` the basis is the crumb's
+   * max-content width, so the flex row breaks the line BEFORE it ever shrinks the crumb. */
+  .rail-toggle { display: inline-flex; order: 0; flex: 0 0 auto; padding: 8px 10px; }
+  .shell-bar .crumb {
+    order: 1; flex: 1 1 0; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .shell-bar .spacer { order: 2; display: none; }
+  .shell-bar #status-pills { order: 3; display: inline-flex; gap: 6px; flex: 0 0 auto; }
+  /* THE BREAK — one empty 0px element with `flex-basis: 100%` is the only way a wrapping flex row
+   * states where it breaks; it is `display: none` above the breakpoint, so it cannot exist there. */
+  .shell-bar .bar-break { order: 4; flex: 0 0 100%; height: 0; display: block; }
+  /* ROW 2 — the identity and language cluster, all three reachable: nothing is dropped, the name
+   * ellipsizes, the Sign out control and the two pills are pinned. `flex-basis: 0` for the same
+   * reason as the crumb: a display name longer than the row would otherwise wrap the language pill
+   * onto a third line instead of ellipsizing. */
+  .shell-bar .who {
+    order: 5; flex: 1 1 0; min-width: 0; max-width: none;
+    margin-right: auto; padding-left: 0; border-left: 0;
+  }
+  .shell-bar .langpick { order: 6; flex: 0 0 auto; }
+  .shell-bar .theme { order: 7; flex: 0 0 auto; }
+
+  /* ---------------------------------------------------------------- the cards */
+  /* the two-column content grid is one column: 1.55fr + 1fr in a 402px card is two 200px columns */
+  .grid.g-2 { grid-template-columns: minmax(0, 1fr); }
+
+  /* A TABLE KEEPS ITS COLUMNS. `table` is `width: 100%`, so in a 402px card every column gives up
+   * width and a mission name wraps to three lines — the cell text is what the reader came for. The
+   * table takes its own natural width instead and `.tbl` (`overflow: auto`, above) carries the
+   * scroll, which is the one behaviour the wrapper already had.
+   *
+   * THE TRAIL IS THE ONE EXCEPTION: its Event cell is a sentence (bounded at 500 characters), and a
+   * natural width would make one entry a 3,000px line to read by panning. That row keeps wrapping,
+   * with the three token columns beside it held on one line by the `td.when` / `.col-node` /
+   * `.col-actor` rules above — the only no-wrap declarations the sheet has. */
+  .tbl table { min-width: max-content; }
+  .tbl table:has(td.col-node) { min-width: auto; }
+
+  /* ---------------------------------------------------------------- the rail, as a drawer */
+  /* The panel starts UNDER the bar, not at the viewport's top: the bar stays readable and the control
+   * that opened the panel stays in reach to close it, so there is no second drawing and no close X.
+   * `visibility` is not decoration — it is what takes the rail's links out of the tab order and the
+   * accessibility tree while the panel is closed, which a transform alone does not. */
+  body.shell > .side {
+    position: fixed;
+    top: var(--top-h);
+    bottom: 0;
+    left: 0;
+    width: min(var(--side-w), 86vw);
+    /* above the content, below the shipped overlays (`.menu` 30, `.shot-back` 40): a dialog opened
+     * from a page still covers the drawer */
+    z-index: 21;
+    border-right: 1px solid var(--line);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform .18s ease, visibility 0s linear .18s;
+  }
+  body.shell.side-open > .side {
+    transform: none;
+    visibility: visible;
+    transition: transform .18s ease, visibility 0s;
+  }
+  /* the rail's own column is gone, so its list is the panel's only scroll — this keeps a scroll from
+   * chaining to the page behind the panel once the list reaches its end */
+  body.shell > .side .nav { overscroll-behavior: contain; }
+
+  /* the page dimmed behind the panel, from the bar's bottom edge (the bar is where the control is) */
+  .rail-scrim {
+    display: block;
+    position: fixed;
+    inset: var(--top-h) 0 0 0;
+    z-index: 20;
+    background: var(--scrim);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s ease;
+  }
+  body.shell.side-open .rail-scrim { opacity: 1; pointer-events: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side, .rail-scrim { transition: none !important; }
 }

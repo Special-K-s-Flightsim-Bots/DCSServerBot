@@ -147,17 +147,18 @@ async def test_the_overview_standings_read_never_asks_for_a_start_count(site, mo
     answer = await site_overview.read(site, pool, sections=("standings",))
 
     assert len(slices) == 1, "the page runs its standings read exactly once"
-    calls = slices[0]
-    statements = [statement for statement, _ in calls]
-    assert len(statements) == 1, f"the standings read issued {len(statements)} statements"
-    statement = statements[0]
-    assert _VIEW_BOARD in statement, "the standings read did not read the pilot totals view"
+    # THE PAGE'S OTHER READS RUN CONCURRENTLY with this one, so a slice recorded around the awaited
+    # call holds THEIR statements as well: the standings statement is picked out by its own marker
+    # rather than assumed to be the slice's only one.
+    standings = [(statement, params) for statement, params in slices[0] if _VIEW_BOARD in statement]
+    assert len(standings) == 1, f"the standings read issued {len(standings)} board statements"
+    statement = standings[0][0]
     assert _STARTS_JOIN not in statement
     assert _STARTS_CTE not in statement
     assert _VIEW_STARTS not in statement
     assert MISSIONSTATS not in statement
-    assert _probed(statements, calls, MISSIONSTATS) == 0
-    assert _probed(statements, calls, VIEW) == 0
+    assert _probed([statement], standings, MISSIONSTATS) == 0
+    assert _probed([statement], standings, VIEW) == 0
     # the page as a whole joins no start aggregate either
     assert not any(_STARTS_JOIN in text for text in pool.statements)
     assert answer["pilots"]["rows"], "the standings read answered no row"

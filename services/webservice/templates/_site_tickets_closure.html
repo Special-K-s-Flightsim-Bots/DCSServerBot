@@ -1,0 +1,15 @@
+{#-
+  The closure band: the state's own stamp, WHO closed the ticket, WHEN, and the closing words — or
+  the desk's sentence when those words are withheld (the model answers exactly one of
+  `closure.resolution` and `closure.note`, so the band never prints an empty quotation).
+
+  ONE serialisation for two readers. The closed page draws it inside `#tk-band`, and the live answer
+  that reports a close sends the very same render as the `tk-band` target, so a close landing under a
+  reader's eyes is the band a fresh load draws. Rendered only for a CLOSED record.
+-#}
+<div class="self"><div class="in">
+  <span class="stamp">{{ _(model.state) }}</span>
+  <p><b>{{ model.closure.by }}</b> {{ _(model.closure.verb) }} <span class="mono">{{ model.closure.when }}</span>{% if model.closure.resolution %} — {{ model.closure.resolution }}{% endif %}</p>
+  {% if model.closure.note %}<p class="note plain">{{ _(model.closure.note) }}</p>{% endif %}
+  <span class="sp"><a href="{{ model.new_href }}">{{ _(model.open_again_label) }} ↗</a></span>
+</div></div>

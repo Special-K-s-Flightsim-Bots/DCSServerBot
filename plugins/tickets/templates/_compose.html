@@ -1,0 +1,54 @@
+{#-
+  The composer's SLOT: the reply form while the ticket takes replies, and — once it is settled — the
+  closure band, the resolution and the closed sentence, exactly as a fresh load draws them.
+
+  THE SLOT IS OUTSIDE THE REFRESHED REGION. A tick of an OPEN ticket never carries this target, so a
+  refresh cannot replace the textarea, the note switch or the attachments picker a draft lives in.
+  A tick that finds the record settled carries it and the composer is gone — which is the whole
+  point: the person waiting on the page sees the closure without a reload.
+
+  `data-settled` is the marker the page's script stops on: the band is drawn, nothing else will
+  change, and no further request is made for this record.
+
+  THE STAFF-NOTE SWITCH IS A BUTTON (`.st-sw`), not a link: `/static/tickets-note.js` flips its
+  state, the form's `is-note` class and the hidden `hidden` field in place, so the draft survives the
+  press. The `<noscript>` copy is the `?note=1` link, which still asks the page for the other mode.
+
+  THE FORM IS MULTIPART: the text and any files the operator picked ride one call, so a refused file
+  refuses the whole reply instead of landing a message its attachment never reached.
+-#}
+{% if can_reply %}
+<form method="post" action="{{ reply_path }}" data-async data-note-form
+      enctype="multipart/form-data"{% if note.on %} class="is-note"{% endif %}>
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <input type="hidden" name="{{ hidden_field }}" value="1" data-note-flag{% if not note.on %} disabled{% endif %}>
+  <label class="compose-label" for="reply-body">{{ _(note.placeholder) }}</label>
+  <textarea class="field" id="reply-body" name="{{ body_field }}" rows="10" required></textarea>
+  <p class="sub sw-line">
+    <button type="button" class="st-sw{{ ' on' if note.on }}" data-note-switch
+            aria-pressed="{{ 'true' if note.on else 'false' }}"
+            data-say-on="{{ _(note.sentence_on) }}" data-say-off="{{ _(note.sentence_off) }}"
+            data-send-on="{{ _(note.send_on) }}" data-send-off="{{ _(note.send_off) }}">
+      <span class="bx"><i></i></span><span class="st-sw-label">{{ _(text.note_switch) }}</span></button>
+    <span class="sub" data-note-say>{{ _(note.sentence) }}</span>
+  </p>
+  <noscript><p class="sub"><a class="st-sw{{ ' on' if note.on }}" href="{{ note.href }}">
+    <span class="bx"><i></i></span><span class="st-sw-label">{{ _(text.note_switch) }}</span></a></p></noscript>
+  {% if can_attach %}
+  <div class="compose-files file-line">
+    <span class="file-pick-control" data-file-pick>
+      <input type="file" id="reply-files" name="{{ files_field }}" multiple class="file-input-sr"
+             aria-label="{{ _(text.attach) }}">
+      <label class="file-pick" for="reply-files">{{ _(text.choose_files) }}</label>
+      <span class="file-name" data-file-name aria-live="polite"></span>
+    </span>
+  </div>
+  {% endif %}
+  <button class="btn primary" type="submit" data-note-send>{{ _(note.send) }}</button>
+</form>
+{% elif closed %}
+<div class="notice" data-settled><span class="dot dead" aria-hidden="true"></span>
+  <span class="notice-msg">{{ say(closed_line) }}</span></div>
+{% if resolution_line %}<p class="sub">{{ say(resolution_line) }}</p>{% endif %}
+<p class="sub">{{ _(text.closed_note) }}</p>
+{% endif %}

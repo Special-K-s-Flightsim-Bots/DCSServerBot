@@ -33,16 +33,23 @@ from __future__ import annotations
 
 import gettext
 import logging
+import os
 from pathlib import Path
 from typing import Any, Mapping
 
 from jinja2 import (BaseLoader, ChoiceLoader, Environment, FileSystemLoader, StrictUndefined,
                     TemplateNotFound, select_autoescape)
 
-__all__ = ["SHELL_TEMPLATES_DIR", "JINJA_I18N_EXTENSION", "SENTENCE_GLOBAL", "PluginTemplatesLoader",
-           "build_environment", "render"]
+__all__ = ["SHELL_TEMPLATES_DIR", "JINJA_I18N_EXTENSION", "SENTENCE_GLOBAL", "TEMPLATE_RELOAD_ENV",
+           "PluginTemplatesLoader", "template_reload", "build_environment", "render"]
 
 log = logging.getLogger(__name__)
+
+#: the ONE development switch that re-enables template auto-reload: set it to ``1``/``true``/``on``
+#: while editing a template on disk, never in a shipped configuration.
+TEMPLATE_RELOAD_ENV = "DCSSB_WEBUI_TEMPLATE_RELOAD"
+#: the words :func:`template_reload` reads as ON. Anything else — including unset — is OFF.
+_TRUE_WORDS = ("1", "true", "yes", "on")
 
 #: the shell's own templates (shipped in the repo, never under the user's config/ directory)
 SHELL_TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -151,6 +158,19 @@ def _identity_text(text: str) -> str:
     return text or ""
 
 
+def template_reload() -> bool:
+    """Whether the environment re-stats every template file on every render (development only).
+
+    OFF in a shipped configuration: ``auto_reload`` makes each render stat the template's source so a
+    changed file is re-read, which is pure cost once a new template only ever arrives with a restart
+    (a restart rebuilds this environment anyway) — and the live stream re-renders its fragments every
+    couple of seconds per connected client. The switch that turns it back on is ONE environment
+    variable (:data:`TEMPLATE_RELOAD_ENV`), read here and nowhere else, and it is off unless it names
+    a truthy word.
+    """
+    return os.environ.get(TEMPLATE_RELOAD_ENV, "").strip().lower() in _TRUE_WORDS
+
+
 def build_environment(registrar=None, *, translations=None, language=None) -> Environment:
     """Build an environment. ``registrar`` supplies the plugin template namespaces.
 
@@ -174,7 +194,7 @@ def build_environment(registrar=None, *, translations=None, language=None) -> En
         trim_blocks=False,
         lstrip_blocks=False,
         keep_trailing_newline=True,
-        auto_reload=True,
+        auto_reload=template_reload(),
         extensions=[JINJA_I18N_EXTENSION],
     )
     # Installed UNCONDITIONALLY: without a translations object the i18n extension leaves ``_`` and

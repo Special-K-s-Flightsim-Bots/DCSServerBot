@@ -55,6 +55,23 @@ def test_the_state_strip_sentence_escapes_the_server_name():
     assert str(sentence["params"]["server"]) == str(escape(HOSTILE))
 
 
+def test_the_root_card_escapes_the_node_name_its_safe_sentences_carry():
+    card = mods_page._root_card(_failed_read(), node_name=HOSTILE)
+    assert str(card["heading"]["params"]["node"]) == str(escape(HOSTILE))
+    assert str(card["sentence"]["params"]["node"]) == str(escape(HOSTILE))
+
+
+def test_the_root_card_escapes_the_node_name_in_the_no_rows_sentence():
+    result = types.SimpleNamespace(success=True, data={"packages": []}, message="")
+    card = mods_page._root_card(result, node_name=HOSTILE)
+    assert str(card["sentence"]["params"]["node"]) == str(escape(HOSTILE))
+
+
+def test_the_root_card_keeps_the_raw_node_name_for_the_autoescaped_link():
+    card = mods_page._root_card(_failed_read(), node_name=HOSTILE)
+    assert card["link_text"]["params"]["node"] == HOSTILE
+
+
 def test_the_apply_warning_escapes_the_node_name():
     dialog = config_apply.describe(_Request(),
                                    config_apply.ApplyTarget(config_apply.TARGET_RESTART,

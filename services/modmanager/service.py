@@ -1,8 +1,10 @@
 import asyncio
 import glob
+import ipaddress
 import os
 import re
 import shutil
+import socket
 import zipfile
 
 from aiohttp import ClientSession, ClientResponseError
@@ -16,7 +18,7 @@ from packaging import version
 from pathlib import Path, PurePosixPath
 from psycopg import sql
 from typing import cast
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from ..servicebus import ServiceBus
 
@@ -39,6 +41,76 @@ _RESERVED_DEVICE_NAMES = frozenset(
     | {f"COM{number}" for number in range(1, 10)}
     | {f"LPT{number}" for number in range(1, 10)}
 )
+
+#: the schemes a package download may fetch
+_DOWNLOAD_SCHEMES = frozenset({"http", "https"})
+#: largest package body accepted; the stream aborts on the chunk that crosses it
+MAX_DOWNLOAD_BYTES = 1024 * 1024 * 1024
+#: bytes read from the response per streaming step
+_DOWNLOAD_CHUNK = 64 * 1024
+#: number of redirects a package download may follow
+_MAX_DOWNLOAD_REDIRECTS = 5
+#: statuses carrying the next hop in their ``Location`` header
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+#: address attributes that name a destination the node must not reach
+_BLOCKED_ADDRESS_ATTRIBUTES = (
+    "is_loopback", "is_link_local", "is_private", "is_reserved", "is_multicast", "is_unspecified",
+)
+
+
+async def _resolve_host_addresses(host: str, port: int) -> list:
+    """Every IP address *host* resolves to for a TCP connection."""
+    loop = asyncio.get_running_loop()
+    infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    addresses = []
+    for _family, _type, _proto, _canonname, sockaddr in infos:
+        try:
+            addresses.append(ipaddress.ip_address(str(sockaddr[0]).split("%", 1)[0]))
+        except ValueError:
+            continue
+    if not addresses:
+        raise ValueError(f"the host {host!r} resolves to no IP address")
+    return addresses
+
+
+def _blocked_address_attribute(address) -> str | None:
+    """The first attribute marking *address* or its IPv4-mapped form unreachable, else ``None``."""
+    candidates = [address]
+    mapped = getattr(address, "ipv4_mapped", None)
+    if mapped is not None:
+        candidates.append(mapped)
+    for candidate in candidates:
+        for attribute in _BLOCKED_ADDRESS_ATTRIBUTES:
+            if getattr(candidate, attribute, False):
+                return attribute
+    return None
+
+
+async def _assert_download_url_allowed(url: str) -> None:
+    """Refuse *url* unless it is http(s) to a host whose every address is publicly routable."""
+    parsed = urlparse(url)
+    scheme = parsed.scheme.lower()
+    if scheme not in _DOWNLOAD_SCHEMES:
+        raise ValueError(f"refusing to download {url!r}: only http and https URLs are allowed")
+    host = parsed.hostname
+    if not host:
+        raise ValueError(f"refusing to download {url!r}: the URL names no host")
+    try:
+        port = parsed.port
+    except ValueError:
+        raise ValueError(f"refusing to download {url!r}: the URL carries an invalid port")
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        addresses = await _resolve_host_addresses(host, port)
+    for address in addresses:
+        attribute = _blocked_address_attribute(address)
+        if attribute:
+            raise ValueError(
+                f"refusing to download {url!r}: {host} resolves to the non-public address "
+                f"{address} ({attribute})")
 
 
 def _leaf_name(value: object) -> str | None:
@@ -431,15 +503,51 @@ class ModManagerService(Service):
                 f"name a file in {path}.")
             raise ValueError(f"the file name {leaf!r} of {url} does not name a file in {path}")
         self.log.info(f"  => ModManager: Downloading {folder.value}/{filename} ...")
+        await _assert_download_url_allowed(url)
+        current = url
         async with ClientSession() as session:
-            async with session.get(url, proxy=self.node.proxy, proxy_auth=self.node.proxy_auth) as response:
-                response.raise_for_status()
-                if os.path.exists(outpath) and not force:
-                    self.log.warning(f"  => ModManager: File {folder.value}/{filename} exists!")
-                    raise FileExistsError(outpath)
-                with open(outpath, mode='wb') as outfile:
-                    outfile.write(await response.read())
-        self.log.info(f"  => ModManager: {folder.value}/{filename} downloaded.")
+            for _ in range(_MAX_DOWNLOAD_REDIRECTS + 1):
+                if current != url:
+                    await _assert_download_url_allowed(current)
+                async with session.get(current, proxy=self.node.proxy, proxy_auth=self.node.proxy_auth,
+                                       allow_redirects=False) as response:
+                    if response.status in _REDIRECT_STATUSES:
+                        location = response.headers.get('Location')
+                        if not location:
+                            raise ValueError(
+                                f"refusing to download {url!r}: redirect {response.status} has no "
+                                f"Location")
+                        current = urljoin(current, location)
+                        continue
+                    response.raise_for_status()
+                    if os.path.exists(outpath) and not force:
+                        self.log.warning(f"  => ModManager: File {folder.value}/{filename} exists!")
+                        raise FileExistsError(outpath)
+                    await self._write_download(response, outpath)
+                    self.log.info(f"  => ModManager: {folder.value}/{filename} downloaded.")
+                    return
+        raise ValueError(
+            f"refusing to download {url!r}: more than {_MAX_DOWNLOAD_REDIRECTS} redirects")
+
+    async def _write_download(self, response, outpath: str) -> None:
+        """Stream *response* into *outpath*, refusing the body past ``MAX_DOWNLOAD_BYTES``.
+
+        The chunk that crosses the cap aborts the stream, and a refusal or failed write removes the
+        partial file.
+        """
+        total = 0
+        try:
+            with open(outpath, mode='wb') as outfile:
+                async for chunk in response.content.iter_chunked(_DOWNLOAD_CHUNK):
+                    total += len(chunk)
+                    if total > MAX_DOWNLOAD_BYTES:
+                        raise ValueError(
+                            f"refusing the download: the body exceeds {MAX_DOWNLOAD_BYTES} bytes")
+                    outfile.write(chunk)
+        except BaseException:
+            with suppress(OSError):
+                os.remove(outpath)
+            raise
 
     async def download_from_repo(self, repo: str, folder: Folder, *, package_name: str | None = None,
                                  version: str | None = None, force: bool | None = False) -> list[str] | None:

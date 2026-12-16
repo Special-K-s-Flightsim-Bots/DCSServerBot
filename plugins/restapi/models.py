@@ -138,7 +138,7 @@ class ExtensionInfo(BaseModel):
 
 class SquadronInfo(BaseModel):
     name: str = Field(..., description="Name of the squadron")
-    description: str = Field(..., description="Description of the squadron")
+    description: str | None = Field(None, description="Description of the squadron")
     image_url: str = Field(..., description="URL to the squadron's image")
     locked: bool = Field(..., description="Whether the squadron is locked")
     role: str | None = Field(None, description="Discord role name associated with the squadron")

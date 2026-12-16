@@ -1,0 +1,95 @@
+{#-
+  One ticket in the console: the thread, the composer, the close form and — once closed — the frozen
+  record.
+
+  THE THREAD IS THE LIVE REGION. `#ticket-thread` holds the messages and nothing else; a tick of
+  `/api/tickets/{id}/thread` (or the stream `/api/tickets/{id}/stream`) re-renders it through the
+  same partial the page includes, so a reporter's answer appears without a reload. The composer, the
+  note switch, the attachments picker and the close panel sit OUTSIDE it — in
+  `#ticket-compose` and `#ticket-tools` — because a refresh must never eat a draft or reset a
+  switch. Those two targets are carried ONLY by a tick that finds the record settled: they are how
+  the closure band replaces the composer and the close panel goes away, exactly as a fresh load
+  draws them, and the script stops on the `data-settled` marker in that frame.
+
+  A CLOSED TICKET OPENS NOTHING: the page then carries no address and loads no thread script, so
+  no request is made for a record that can no longer change. The closure band says so once.
+
+  THE THREAD ENTRIES ARE THE CONSOLE'S OWN BLOCKS: a message is a `.player-entry`, and a staff note
+  is a `.st-warn` enclosure carrying the label "Staff note — the reporter never sees this". Both are
+  the sheet's existing components; the note is not a colour either, so it survives a theme change.
+
+  THE STAFF-NOTE SWITCH IS A BUTTON INSIDE THE FORM (`.st-sw`, which the sheet styles as a switch),
+  with `/static/tickets-note.js` flipping its state in place. The `<noscript>` copy is the `?note=1`
+  link that came before it: a browser with scripting off still changes the mode, by re-requesting the
+  page.
+
+  THE COMPOSER POSTS ONE MULTIPART FORM: the text and any files the operator picked ride the same
+  call, so a refused file refuses the whole reply instead of landing a message its attachment never
+  reached.
+
+  A CLOSED TICKET HAS NO COMPOSER AT ALL — it is replaced by the closure band and the frozen record.
+  No control is drawn dead to express a policy.
+
+  EVERY STRING IS A MSGID THE PAGE MODULE DECLARES (this directory is outside the extractor's
+  configuration); a value the OPERATOR or a reporter wrote is printed verbatim.
+-#}
+{% extends "base.html" %}
+{% block title %}{{ subject }} — DCSServerBot{% endblock %}
+{% block content %}
+
+<div class="page-head">
+  <h1>{{ subject }} <span id="{{ chip_target }}">{% include "tickets/_state_chip.html" %}</span></h1>
+  <div class="sub">{{ say(message_count) }}</div>
+</div>
+
+{% include "_notice.html" %}
+
+<div class="grid g-2">
+  <div class="card">
+    <div class="hd"><h3>{{ _(text.conversation) }}</h3><div class="spacer"></div>
+      {% if frozen %}<span class="tag">{{ _(text.archive) }}</span>{% endif %}
+      <span class="tag">{{ say(message_count) }}</span></div>
+
+    <div class="bd">
+      <div class="player-entries" id="{{ thread_target }}"
+           {%- if thread_live %} data-thread="{{ thread_live.thread }}"
+           data-stream="{{ thread_live.stream }}" data-state="{{ thread_live.state }}"{% endif %}>
+        {% include "tickets/_thread.html" %}
+      </div>
+    </div>
+
+    <div class="bd" id="{{ compose_target }}">{% include "tickets/_compose.html" %}</div>
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="hd"><h3>{{ _(text.facts) }}</h3></div>
+      <div class="bd">
+        <dl class="player-facts">
+          <dt>{{ _(text.type) }}</dt><dd>{{ facts.type }}</dd>
+          {% if facts.site %}<dt>{{ _(text.site) }}</dt><dd>{{ facts.site }}</dd>{% endif %}
+          {% if facts.server %}<dt>{{ _(text.server) }}</dt><dd>{{ facts.server }}</dd>{% endif %}
+          <dt>{{ _(text.reporter) }}</dt><dd>{% if facts.reporter_href %}<a href="{{ facts.reporter_href }}">{{ facts.reporter }}</a>{% else %}{{ facts.reporter }}{% endif %}</dd>
+          {% if facts.accepted_when %}<dt>{{ _(text.accepted) }}</dt><dd>{{ facts.accepted_who }} <span class="sub">{{ facts.accepted_when }}</span></dd>{% endif %}
+          <dt>{{ _(text.filed) }}</dt><dd>{{ facts.filed }}</dd>
+          {% if facts.queue %}<dt>{{ _(text.queue) }}</dt><dd>{{ facts.queue }}</dd>{% endif %}
+          <dt>{{ _(text.messages) }}</dt><dd>{{ messages|length }}</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div id="{{ tools_target }}">{% include "tickets/_tools.html" %}</div>
+
+    <p class="sub"><a href="{{ back_path }}">&larr; {{ _(text.back) }}</a></p>
+  </div>
+</div>
+
+{% if thread_live %}
+<script src="/static/tickets-thread.js?v={{ asset_version }}" defer></script>
+{% endif %}
+{% if can_reply %}
+<script src="/static/tickets-note.js?v={{ asset_version }}" defer></script>
+<script src="/static/filepick.js?v={{ asset_version }}" defer></script>
+{% endif %}
+
+{% endblock %}

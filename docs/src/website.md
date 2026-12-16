@@ -11,6 +11,7 @@ What is behind that login:
 - players and their per-player statistics, bans, and the audit log
 - the node's settings, its instances, mods and the music library
 - the configuration pages, which write the same YAML files you would edit by hand
+- the local accounts and the Discord sign-in, on the **User management** page
 - plugin pages: plugins register their own through the WebService, so the menu grows with the
   plugins you enable
 
@@ -31,6 +32,52 @@ starts the OAuth flow, so the visitor always sees where they are signing in. Set
 immediate jump: a refused page then sends the visitor straight into the Discord provider, with no
 page in between. The key has no effect when a username/password backend is configured — the login
 page is where the visitor chooses, and the console never picks a door for them.
+
+## User management
+
+**User management** sits under **Administration**, beside **Access** and **Audit**, and it is where
+the console's own accounts live. Opening it needs `users.view`; changing anything on it — saving or
+deleting an account, saving the Discord sign-in, testing the Discord credentials — needs
+`users.write`. Both start with `Admin` alone, and the **Access** page can hand either to another role.
+
+The **Accounts** tab lists one row per local account: its name, its roles and its scope. The scope
+column reads **all servers** for an account holding a cluster role — `Admin` or `DCS Admin` — and
+otherwise the `managed_by` values the account is scoped to, or **—** when it has none. An account
+with no cluster role and no scope is refused at save: it could sign in and see nothing. A row also
+carries an edit link and a delete button. While the name-and-password door is switched off, the tab
+says so — those accounts cannot sign in until an account is saved, and saving one switches the door
+on.
+
+**Add account**, or the edit link on a row, opens the account editor: the name typed in the sign-in
+form (renaming keeps the password), a password pair (leave both empty to keep the current one; only
+the hash is stored), the roles this installation defines as checkboxes, and a scope picker of the
+`managed_by` values the running servers declare, each labelled with how many servers name it. A
+value the account already carries stays offered even when no server declares it any more, so a rename
+cannot silently narrow an untouched account. An existing account also carries a **Delete this
+account** block: the password goes with it, and the sessions it has open end on their next request.
+
+A save is live. Neither a restart nor a service reload is needed: the console rebuilds its identity
+layer in place, so the next request already sees the new accounts and the new role names. An account
+that is already signed in stays signed in — its session carries a reference, not a copy of its roles
+— and those are read from the configuration again on its very next request. Demoting an `Admin`
+therefore takes effect at once, with no sign-out and no restart.
+
+The **Discord sign-in** tab connects a Discord application as a second door. The **redirect uri** is
+not typed: it is built from the installation's **public base url** as that origin plus
+`/auth/discord/callback` — the auth route keeps its own address, outside the console's mount — and
+the same value has to be pasted into the Discord application's OAuth2 redirects. The **client
+secret** is stored in the installation's secret store and never written into the configuration file;
+leaving the field empty keeps the secret already stored. **Test connection** asks Discord whether the
+typed id and secret belong together and stores nothing either way. **Auto start** takes effect only
+while Discord is the only way in: as long as a local account exists, the sign-in page is where the
+visitor chooses the door.
+
+Below the card, **What a Discord member may do** is read-only. A Discord visitor is not an account
+here — their rights come from the guild roles they hold, mapped in the bot's own configuration — and
+the table shows that mapping as the bot resolves it, flagging a mapped role the guild no longer has.
+
+The page refuses to leave the installation without a local account holding `Admin`: deleting or
+demoting the last one is refused.
 
 ## Mission list
 

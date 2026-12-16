@@ -157,8 +157,12 @@ class GameMasterEventListener(EventListener["GameMaster"]):
 
     @event(name="onMissionEvent")
     async def onMissionEvent(self, server: Server, data: dict) -> None:
-        if data['eventName'] == 'S_EVENT_BIRTH' and 'name' in data['initiator']:
-            player: Player = server.get_player(name=data['initiator']['name'], active=True)
+        initiator = data.get('initiator') or {}
+        name = initiator.get('name')
+        if not name:
+            return
+        if data['eventName'] == 'S_EVENT_BIRTH':
+            player: Player = server.get_player(name=name, active=True)
             if not player:
                 # should never happen, just in case
                 return

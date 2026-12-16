@@ -3,16 +3,23 @@ from __future__ import annotations
 import asyncio
 import discord
 import inspect
+import logging
+import matplotlib
 import numpy as np
 import os
 import pandas as pd
 import re
 import sys
+import threading
+import time
 import traceback
 import uuid
 import warnings
+import weakref
 
 from abc import ABC, abstractmethod
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from core import utils
 from datetime import timedelta, datetime
 from discord import ButtonStyle, Interaction
@@ -20,7 +27,7 @@ from io import BytesIO
 from matplotlib.axes import Axes
 from matplotlib import pyplot as plt
 from psycopg.rows import dict_row
-from typing import Any, TYPE_CHECKING, cast
+from typing import Any, Iterator, TYPE_CHECKING, cast
 
 from .env import ReportEnv
 from .errors import UnknownGraphElement, ClassNotFound, TooManyElements, UnknownValue, NothingToPlot
@@ -29,6 +36,8 @@ from .__utils import parse_params
 
 if TYPE_CHECKING:
     from services.bot import DCSServerBot
+
+logger = logging.getLogger(__name__)
 
 # ignore glyph warnings on MatPlotLib
 warnings.filterwarnings('ignore', category=UserWarning, module='matplotlib')
@@ -64,6 +73,144 @@ __all__ = [
 ]
 
 _languages = None
+
+
+#: The one thread a figure is saved on. A plot costs ~0.6 s of GIL-bound CPU, so it never runs on
+#: the loop's default executor (DNS, every other ``to_thread``) and never beside another plot.
+PLOT_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix='report_plot')
+
+#: Held by the plot thread for the whole of one figure's canvas draw and save: matplotlib's renderer
+#: and its rcParams are process-global, so two figures must never be inside that window at once.
+_PLOT_LOCK = threading.Lock()
+
+#: The lock a report's figure window runs under, per event loop: an ``asyncio.Lock`` binds to the
+#: loop that first awaits it, and a process has one loop in production but several under test. The
+#: save itself is serialised process-wide by ``PLOT_EXECUTOR`` and ``_PLOT_LOCK``.
+_RENDER_LOCKS: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def render_lock() -> asyncio.Lock:
+    """The plot lock of the running loop, held by every ``Graph.render``."""
+    loop = asyncio.get_running_loop()
+    lock = _RENDER_LOCKS.get(loop)
+    if lock is None:
+        lock = _RENDER_LOCKS[loop] = asyncio.Lock()
+    return lock
+
+
+def report_phase(env: ReportEnv) -> str:
+    """What the render of *env* was doing when it was last observed."""
+    return getattr(env, 'phase', 'data')
+
+
+def set_report_phase(env: ReportEnv, phase: str) -> None:
+    setattr(env, 'phase', phase)
+
+
+def report_plot_ms(env: ReportEnv) -> float:
+    """Wall time the render of *env* has spent inside figures, in milliseconds."""
+    return getattr(env, 'plot_ms', 0.0) or 0.0
+
+
+def add_report_plot_ms(env: ReportEnv, milliseconds: float) -> None:
+    setattr(env, 'plot_ms', report_plot_ms(env) + milliseconds)
+
+
+def report_members_ms(env: ReportEnv) -> float:
+    """Wall time the render of *env* has spent inside Discord member lookups, in milliseconds.
+
+    The graph renders its elements concurrently, so the lookups overlap: the figure is the union
+    of the windows the render was inside a lookup, never the sum of their durations. It is a part
+    of the data/query phase, never an addition to it.
+    """
+    spans = sorted(getattr(env, 'members_spans', None) or ())
+    total = 0.0
+    start = end = None
+    for begin, finish in spans:
+        if end is None or begin > end:
+            if end is not None:
+                total += end - start
+            start, end = begin, finish
+        else:
+            end = max(end, finish)
+    if end is not None:
+        total += end - start
+    return total * 1000
+
+
+def _member_spans(env: ReportEnv) -> list[tuple[float, float]]:
+    spans = getattr(env, 'members_spans', None)
+    if spans is None:
+        spans = []
+        setattr(env, 'members_spans', spans)
+    return spans
+
+
+@contextmanager
+def report_member_lookup(env: ReportEnv) -> Iterator[None]:
+    """Charge the wall time of one Discord member lookup to *env*, even when it raises."""
+    started = time.perf_counter()
+    try:
+        yield
+    finally:
+        _member_spans(env).append((started, time.perf_counter()))
+
+
+def reset_report_timing(env: ReportEnv) -> None:
+    """Forget the phase, the plot time and the member windows of an earlier render of *env*."""
+    set_report_phase(env, 'data')
+    setattr(env, 'plot_ms', 0.0)
+    setattr(env, 'members_spans', [])
+
+
+def matplotlib_cache_dir() -> str:
+    """The directory matplotlib writes its font and renderer caches to."""
+    try:
+        return matplotlib.get_cachedir()
+    except Exception:                                    # pragma: no cover - platform dependent
+        return 'unknown'
+
+
+def warm_plot_path() -> float:
+    """Render and discard one small figure; returns the wall time it took, in milliseconds.
+
+    Does what a real figure does on the smallest scale that still pays it: the agg backend, the
+    dark style and the report font stack, a 1 x 1 inch canvas with a label at the body size and one
+    at the title size (a font match is cached per size as well as per family), a tight PNG save into
+    memory, then a close. The first figure of a process pays the font-manager scan, the first font
+    matches and the first renderer set-up; this pays it once, off the loop, so a later report does
+    not. A failure is logged and never raised: a warm-up may not break the bot.
+    """
+    started = time.perf_counter()
+    figure = None
+    try:
+        with _PLOT_LOCK:
+            plt.switch_backend('agg')
+            plt.style.use('dark_background')
+            plt.rcParams['axes.facecolor'] = '#2C2F33'
+            plt.rcParams['figure.facecolor'] = '#2C2F33'
+            plt.rcParams['savefig.facecolor'] = '#2C2F33'
+            fonts = get_supported_fonts()
+            font_list = [f"Noto Sans {x}" for x in fonts] + ['Arial', 'sans-serif']
+            plt.rcParams['font.family'] = font_list
+            figure = plt.figure(figsize=(1, 1), dpi=100)
+            figure.text(0.5, 0.6, 'warm', ha='center', va='center')
+            figure.text(0.5, 0.4, 'warm', ha='center', va='center', fontsize=16)
+            buffer = BytesIO()
+            try:
+                figure.savefig(buffer, format='png', bbox_inches='tight', dpi=100)
+            finally:
+                buffer.close()
+    except Exception:
+        logger.warning('The plot path warm-up failed; the first report pays the one-off cost.',
+                       exc_info=True)
+    finally:
+        if figure is not None:
+            try:
+                plt.close(figure)
+            except Exception:                            # pragma: no cover - close of a bad figure
+                logger.warning('The plot path warm-up could not close its figure.', exc_info=True)
+    return (time.perf_counter() - started) * 1000
 
 
 def get_supported_fonts() -> set[str]:
@@ -306,37 +453,43 @@ class Graph(ReportElement):
         self.hspace = hspace
         self.dpi = dpi
         self.facecolor = facecolor
-        self.plot_lock = asyncio.Lock()
 
     def _plot(self):
-        plt.subplots_adjust(wspace=self.wspace, hspace=self.hspace)
+        with _PLOT_LOCK:
+            plt.subplots_adjust(wspace=self.wspace, hspace=self.hspace)
 
-        # Ensure table/text layout is finalized before calculating the tight bounding box.
-        self.env.figure.canvas.draw()
+            # Ensure table/text layout is finalized before calculating the tight bounding box.
+            self.env.figure.canvas.draw()
 
-        # ask the renderer for the tight bounding box
-        with warnings.catch_warnings():
-            warnings.filterwarnings('ignore', message='.*glyph.*missing from font.*')
-            renderer = self.env.figure.canvas.get_renderer()
-            tight_bbox = self.env.figure.get_tightbbox(renderer)
+            # ask the renderer for the tight bounding box
+            with warnings.catch_warnings():
+                warnings.filterwarnings('ignore', message='.*glyph.*missing from font.*')
+                renderer = self.env.figure.canvas.get_renderer()
+                tight_bbox = self.env.figure.get_tightbbox(renderer)
 
-        # resize the figure to the tight content area
-        fig_w, fig_h = tight_bbox.width, tight_bbox.height
-        self.env.figure.set_size_inches(fig_w, fig_h, forward=True)
+            # resize the figure to the tight content area
+            fig_w, fig_h = tight_bbox.width, tight_bbox.height
+            self.env.figure.set_size_inches(fig_w, fig_h, forward=True)
 
-        # Save with adjusted dimensions while maintaining aspect ratio
-        self.env.filename = f'{uuid.uuid4()}.png'
-        self.env.buffer = BytesIO()
-        self.env.figure.savefig(
-            self.env.buffer,
-            format='png',
-            bbox_inches='tight',
-            facecolor=self.facecolor,
-            dpi=self.dpi
-        )
-        self.env.buffer.seek(0)
+            # Save with adjusted dimensions while maintaining aspect ratio
+            self.env.filename = f'{uuid.uuid4()}.png'
+            self.env.buffer = BytesIO()
+            # the figure's own facecolor, not the configured one: an element may repaint the figure
+            # after construction (a themed report), and the saved pad must match what it painted
+            self.env.figure.savefig(
+                self.env.buffer,
+                format='png',
+                bbox_inches='tight',
+                facecolor=self.env.figure.get_facecolor(),
+                dpi=self.dpi
+            )
+            self.env.buffer.seek(0)
 
     async def render(self, **kwargs):
+        async with render_lock():
+            await self._render(**kwargs)
+
+    async def _render(self, **kwargs):
         plt.style.use('dark_background')
         plt.rcParams['axes.facecolor'] = self.facecolor
         plt.rcParams['figure.facecolor'] = self.facecolor
@@ -404,8 +557,10 @@ class Graph(ReportElement):
 
             # only render the graph if we don't have a rendered graph already attached as a file (image)
             if not self.env.filename:
-                async with self.plot_lock:
-                    await asyncio.to_thread(self._plot)
+                set_report_phase(self.env, f'plot {self.env.report}')
+                started = time.perf_counter()
+                await asyncio.get_running_loop().run_in_executor(PLOT_EXECUTOR, self._plot)
+                add_report_plot_ms(self.env, (time.perf_counter() - started) * 1000)
             self.env.embed.set_image(url='attachment://' + os.path.basename(self.env.filename))
             footer = self.env.embed.footer.text
             if footer is None:

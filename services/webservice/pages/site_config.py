@@ -114,6 +114,7 @@ __all__ = [
     "SiteAccess", "site_access", "site_in_scope", "form_tree", "card_field",
     "site_catalog", "page_context", "capabilities", "nav_items", "declare", "add_routes",
     "known_roles", "site_document", "SiteYamlEmpty", "SiteSchemaRefusal", "SITE_SCHEMA_PATH",
+    "SITE_EMBED_FIELD", "SITE_EMBED_PATTERN", "embed_slot", "embed_ticked", "posted_origins",
 ]
 
 log = logging.getLogger(__name__)
@@ -684,11 +685,12 @@ SITE_SHEET_REFUSED_FORM = SITE_AVATAR_REFUSED_FORM
 # ------------------------------------- §5 · the sheet's row in the palette block
 SITE_SHEET = i18n._("Your own sheet")
 SITE_SHEET_DESC = i18n._("A .css file the site serves as its palette, stored with the site's assets.")
-#: SAID PLAINLY: no validation, and what follows from that. The sheet is the operator's own CSS.
-SITE_SHEET_NOTE = i18n._("The sheet is served exactly as you wrote it — nothing is checked. It may "
-                         "carry @font-face, url() and component rules, and the browser loads what "
-                         "it names from this installation's own origin. The expert sheet below is "
-                         "the validated path.")
+#: SAID PLAINLY: the sheet is checked at the door, and what is refused. The sheet is the operator's
+#: own CSS and is served as written once the check passes.
+SITE_SHEET_NOTE = i18n._("The sheet is served exactly as you wrote it, after a check: at-rules "
+                         "such as @import or @font-face, url() and external fetches, script "
+                         "vectors, !important and markup are refused. It may carry component "
+                         "rules and selectors. The expert sheet below is the validated path.")
 SITE_SHEET_STORED = i18n._("The site serves the uploaded file %(name)s.")
 SITE_SHEET_NONE = i18n._("No sheet uploaded. The site serves the palette the header above states.")
 SITE_SHEET_UPLOAD_LABEL = i18n._("Upload a sheet")
@@ -766,6 +768,33 @@ SITE_HIDDEN = i18n._("hidden")
 SITE_ENTRY_LABEL = i18n._("Label")
 SITE_ENTRY_ADDRESS_HINT = i18n._("https://…, mailto:… or /path")
 SITE_REMOVE = i18n._("Remove")
+
+# ------------------------------------------------------------ the Embedding block (one per site)
+#: the block's own switch. The name carries NO ``f.`` prefix on purpose: the tick is not a document
+#: leaf — it decides whether the site's ``embed:`` block exists at all, which
+#: :func:`_apply_embed` writes or drops. A hidden ``0`` precedes it, so an unticked box still posts.
+SITE_EMBED_FIELD = "_embed_allow"
+SITE_EMBED = i18n._("Embedding")
+SITE_EMBED_ALLOW = i18n._("Allow other websites to embed this site")
+SITE_EMBED_WHAT = i18n._("A page on another website can show this site inside a frame only when "
+                         "that website's origin is listed here.")
+SITE_EMBED_RULE = i18n._("An origin is a scheme and a host, with an optional port — "
+                         "'https://example.com' or 'http://localhost:8000'. No path, no query, no "
+                         "wildcard and no trailing slash.")
+SITE_EMBED_OFF = i18n._("Off: only this site's own pages may frame it.")
+SITE_EMBED_ADD = i18n._("+ Add an origin")
+SITE_EMBED_ORIGIN = i18n._("Origin")
+#: the in-card refusal: the tick states an embed block and the rows name nobody. The parser refuses
+#: the empty list too, but a site that carries no ``embed:`` key yet would otherwise save nothing at
+#: all and report success.
+SITE_EMBED_EMPTY = i18n._("An embed block needs at least one origin. Add one, or untick the box to "
+                          "switch embedding off.")
+#: the origin row's own client-side rule — the parser's grammar, as an HTML ``pattern`` (implicitly
+#: anchored): a scheme, a host (a name or a bracketed IPv6 literal) and an optional port, and
+#: nothing after the authority. It carries no ``required``: a row the operator empties is a removal,
+#: and the server decides the rest.
+SITE_EMBED_PATTERN = r"https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9][A-Za-z0-9.-]*)(:[0-9]{1,5})?"
+SITE_EMBED_PLACEHOLDER = "https://example.com"
 
 #: the menu's own labels, taken from the module that draws the bar: the card prints the same words the
 #: site's menu prints, and there is no second table of page names.
@@ -925,12 +954,13 @@ def _site_server_pairs(request: Request, site: "sites.Site") -> list[tuple[str, 
     """The ``(name, server)`` pairs of THIS site's servers, resolved the way the site resolves them.
 
     ``site.members`` is the ONE membership rule (``managed_by``; the root site takes the untagged
-    servers), so the block draws exactly the servers the public pages draw. The registry is the
-    request's SCOPED source — the same one every page reads — so a row can never name a server the
-    viewer cannot see.
+    servers), read here with ``include_hidden=True``: this is the CONSOLE's card, so a hidden server
+    keeps its row — the flag hides it from the public listings, not from the operator who manages
+    it. The registry is the request's SCOPED source — the same one every page reads — so a row can
+    never name a server the viewer cannot see.
     """
     registry = getattr(dashboard_page.request_source(request), "servers", ()) or ()
-    names = site.members(registry)
+    names = site.members(registry, include_hidden=True)
     return [(name, server) for name, server in sites._registry_pairs(registry)
             if name in names]
 
@@ -952,7 +982,8 @@ def _password_rows(request: Request, site: "sites.Site", catalog: "sites.SiteCat
         locals_ = locals_ if isinstance(locals_, dict) else {}
         state = readmodels.status_view(getattr(server, "status", None))
         other = next((candidate for candidate in catalog.sites
-                      if candidate.key != site.key and name in candidate.members(registry)), None)
+                      if candidate.key != site.key
+                      and name in candidate.members(registry, include_hidden=True)), None)
         rows.append({
             "name": name,
             "status": state.word,
@@ -1535,6 +1566,36 @@ def _footer_links(request: Request, site: "sites.Site", token: str) -> dict:
     }
 
 
+def embed_slot(request: Request, document, key: str, token: str) -> dict:
+    """The Embedding block's state: is it on, which origins, and every word the block prints.
+
+    The state is read from the DOCUMENT the card draws (the file with this session's draft over it),
+    never from the model alone, so a row the operator just typed comes back typed and an untick
+    comes back unticked. ``origins`` is whatever the file holds, verbatim: this block never rewrites
+    a value it is showing.
+    """
+    block = configgen.value_at(document, ("sites", key, "embed"))
+    declared = block.get("origins") if isinstance(block, Mapping) else None
+    origins = [readmodels.text(item) for item in declared] \
+        if isinstance(declared, (list, tuple)) else []
+    return {
+        "key": "embed",
+        "title": i18n.translate(request, SITE_EMBED),
+        "field": SITE_EMBED_FIELD,
+        "name": f"sites.{token}.embed.origins",
+        "allow": isinstance(block, Mapping),
+        "origins": origins,
+        "allow_label": i18n.translate(request, SITE_EMBED_ALLOW),
+        "what": i18n.translate(request, SITE_EMBED_WHAT),
+        "rule": i18n.translate(request, SITE_EMBED_RULE),
+        "off": i18n.translate(request, SITE_EMBED_OFF),
+        "add": i18n.translate(request, SITE_EMBED_ADD),
+        "origin_label": i18n.translate(request, SITE_EMBED_ORIGIN),
+        "pattern": SITE_EMBED_PATTERN,
+        "placeholder": SITE_EMBED_PLACEHOLDER,
+    }
+
+
 def mark_stamp(site: "sites.Site", config_dir) -> str:
     """The version the box's address carries: it changes exactly when the box's content does.
 
@@ -1599,6 +1660,8 @@ def _card(request: Request, tree: configgen.Field, site: "sites.Site", document,
     nav_labels = {ident: i18n.translate(request, NAV_LABEL_SOURCE[ident]) for ident in nav_ids}
     tile_labels = {ident: i18n.translate(request, TILE_LABELS[ident]) for ident in sites.TILE_IDS}
     brand_rows = branding_rows(field)
+    # the Embedding block: read from the DOCUMENT (file + draft), so what was typed comes back
+    embed = embed_slot(request, document, site.key, token)
     return {
         "site": site,
         "key": site.key,
@@ -1609,6 +1672,8 @@ def _card(request: Request, tree: configgen.Field, site: "sites.Site", document,
         # the membership the input prints: the draft's typed value when the page passed one
         "group_role": group_role or site.group_role,
         "branding_rows": brand_rows,
+        # the Embedding block: its switch, its origin rows and its own words
+        "embed": embed,
         # the one chip the block wears: the number of rows it draws (footer links has its own block)
         "branding_count": len([row for row in brand_rows if row["kind"] != "links"]),
         # §E: the mark's slot — the ONE state the site is in, its four files and its controls
@@ -2107,6 +2172,79 @@ def _apply_empty_lists(document, form, key: str) -> None:
         from ruamel.yaml.comments import CommentedSeq
 
         entry[leaf] = CommentedSeq()
+
+
+# ------------------------------------------------------- the Embedding block: the tick and its rows
+
+def embed_ticked(form) -> bool | None:
+    """The card's Embedding switch: ``True``/``False``, or ``None`` when the form does not state it.
+
+    ``None`` is not "off": a form that does not carry the name was drawn before the block existed
+    (or by a door that predates it), and a posted form must never delete a block it could not draw.
+    The hidden ``0`` and the tick share the one name, so the LAST posted value is the state.
+    """
+    posted = form.getlist(SITE_EMBED_FIELD)
+    if not posted:
+        return None
+    return readmodels.text(posted[-1]).strip().lower() not in ("", "0", "false", "off", "no")
+
+
+def posted_origins(form, key: str) -> list[str]:
+    """The origin rows the card posted, in DOM order, with each value stripped."""
+    token = configgen.encode_token(key)
+    return [readmodels.text(value).strip()
+            for value in form.getlist(f"f.sites.{token}.embed.origins")]
+
+
+def _apply_embed(document, form, key: str) -> None:
+    """Write or DROP this site's ``embed:`` block from the card's one switch.
+
+    Unticking deletes the WHOLE key: absence is the default, exactly like every other content key
+    left at its default. A tick writes nothing here — the origin rows are ordinary
+    ``sites.<key>.embed.origins`` values, so the generated form path writes the list, which is what
+    lets the loader's own parser refuse a bad origin (or an empty list) before anything is written.
+    """
+    entry = _avatar_entry(document, key)
+    if entry is None:
+        return
+    if embed_ticked(form) is not False:
+        return
+    entry.pop("embed", None)
+
+
+def _origins_pass_the_rule(origins: list[str]) -> bool:
+    """Whether every posted origin passes the LOADER's own rule — its regex, port bound and dupes.
+
+    A draft is a preview, not a write: a half-typed origin must not freeze the whole card's demo
+    (the same reason a half-typed expert sheet is not previewed), so the draft asks this before it
+    keeps the block. It is the parser's own reader, never a second grammar.
+    """
+    seen: set[str] = set()
+    for origin in origins:
+        try:
+            marker = sites._origin_key(sites._origin("embed.origins", origin))
+        except sites.SiteConfigError:
+            return False
+        if marker in seen:
+            return False
+        seen.add(marker)
+    return True
+
+
+def _restore_embed(block, document, key: str) -> None:
+    """Put *block*'s ``embed:`` key back to the one the site serves today.
+
+    The draft's other leaves still land; only the embed block a draft cannot parse goes back, so the
+    demo keeps rendering while the operator types an origin.
+    """
+    sites_block = document.get("sites") if isinstance(document, Mapping) else None
+    saved = sites_block.get(key) if isinstance(sites_block, Mapping) else None
+    stored = saved.get("embed") if isinstance(saved, Mapping) else None
+    if isinstance(block, dict):
+        if isinstance(stored, Mapping):
+            block["embed"] = copy.deepcopy(stored)
+        else:
+            block.pop("embed", None)
 
 
 #: the closed sets whose stored list states NO CHOICE when it names every page the running build
@@ -2906,6 +3044,15 @@ def add_routes(router: APIRouter) -> APIRouter:
             _apply_empty_lists(target, form, key)
             _drop_default_lists(target, key)
             _drop_default_page_choices(target, key)
+            # the Embedding block: unticking DROPS the whole key; a tick leaves the origins to the
+            # generated form path, so the parser reads them exactly as it reads the file
+            _apply_embed(target, form, key)
+
+        # THE EMBED BLOCK'S ONE IN-CARD REFUSAL: a tick with no origin at all. The parser refuses an
+        # EMPTY origins list, but a site that carries no 'embed:' key yet would save nothing and
+        # report success — so the tick is answered here, before the file is touched.
+        if embed_ticked(form) and not any(posted_origins(form, key)):
+            return _refuse(request, SITE_EMBED_EMPTY)
 
         # THE EXPERT SHEET IS CHECKED BY ITS OWN VALIDATOR FIRST: the parser bounds it but does not
         # read its grammar, and a sheet the site would refuse to SERVE must be refused where it is
@@ -3033,6 +3180,7 @@ def add_routes(router: APIRouter) -> APIRouter:
             configgen.apply_form(target, form, tree)
             _apply_absent_false(target, form, key)
             _apply_empty_lists(target, form, key)
+            _apply_embed(target, form, key)
 
         try:
             mutate(candidate)
@@ -3048,6 +3196,13 @@ def add_routes(router: APIRouter) -> APIRouter:
         expert_text = readmodels.text(form.get(f"f.sites.{configgen.encode_token(key)}.theme.expert"))
         if expert_text and theme_css.validate(expert_text) is not None:
             _restore_expert(block, document, key)
+        # THE SAME RULE FOR A HALF-TYPED ORIGIN. A tick with no usable origin would refuse the whole
+        # draft on every keystroke and freeze the demo, so the block goes back to the one the site
+        # serves today and every other edit still lands. Nothing here is written to disk.
+        if embed_ticked(form):
+            typed = [origin for origin in posted_origins(form, key) if origin]
+            if not typed or not _origins_pass_the_rule(typed):
+                _restore_embed(block, document, key)
         overlay = site_pages.draft_overlay(block)
         if site_pages.draft_bytes(overlay) > site_pages.DRAFT_MAX_BYTES:
             raise HTTPException(status_code=413,
@@ -3228,8 +3383,10 @@ def add_routes(router: APIRouter) -> APIRouter:
         The body is bounded before it is read; the uploaded NAME is read only for its suffix, because
         the stored leaf is :data:`services.webservice.sites.SHEET_LEAF` — no operator-supplied name
         ever reaches a path. The bytes must decode as UTF-8: a sheet is text by contract, and a file
-        that is not is refused rather than served with replacement characters. The CONTENT is not
-        checked at all: whatever CSS the operator uploaded is what the site serves.
+        that is not is refused rather than served with replacement characters. The CONTENT passes
+        :func:`services.webservice.theme_css.validate_sheet` before anything is staged: an
+        ``@import``, a ``url(``, a script vector, ``!important`` or markup is refused with the
+        validator's own sentence, and no file is staged or replaced.
 
         The file is staged beside its target and renamed into place, then ``theme.sheet`` goes
         through the same document the save writes; a config write that does not land puts the
@@ -3283,9 +3440,12 @@ def add_routes(router: APIRouter) -> APIRouter:
         if len(payload) > sites.MAX_SHEET_LENGTH:
             return _refuse(request, SITE_SHEET_REFUSED_BYTES, limit=_sheet_byte_limit())
         try:
-            payload.decode("utf-8")
+            sheet_content = payload.decode("utf-8")
         except UnicodeDecodeError:
             return _refuse(request, SITE_SHEET_REFUSED_ENCODING)
+        refusal = theme_css.validate_sheet(sheet_content)
+        if refusal is not None:
+            return _refuse(request, refusal.message)
 
         revision = readmodels.text(form.get(settings_page.SETTINGS_REVISION_FIELD)) or None
         # THE PREVIOUS BYTES ARE WHAT A FAILED CONFIG WRITE PUTS BACK: a sheet that exists but cannot

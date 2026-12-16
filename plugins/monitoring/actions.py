@@ -31,8 +31,8 @@ STATS_UNAVAILABLE = "The statistics are not available in this installation."
 
 
 def _pool(ctx: Any) -> Any:
-    """The pool these reads run on: this process node's ``apool``, or ``None``."""
-    return getattr(getattr(ctx, "node", None), "apool", None)
+    """The pool these reads run on: the caller's own read pool, or ``None``."""
+    return getattr(ctx, "read_pool", None)
 
 
 def _number(value: Any) -> int | float:
@@ -276,7 +276,9 @@ async def get_load_statistics(ctx: Any, scale: str = "24h", node: str | None = N
 
     Returns ``{scale, window: {start, end, bucket_seconds, points}, series[], nodes[]}``. Every
     figure is a JSON number or ``None`` (a bucket nothing was written in), every time an ISO
-    string. No derived figure: the reader takes the last bucket it needs.
+    string. ``nodes`` carries one entry per (node, pool) — a node with no rows in the window is one
+    entry with ``pool`` ``None`` and every figure ``None``. No derived figure: the reader takes the
+    last bucket it needs.
     """
     if ctx.transport != TRANSPORT_WEB:
         return ActionResult(success=False, message=STATS_CONSOLE_ONLY)
@@ -300,6 +302,7 @@ async def get_load_statistics(ctx: Any, scale: str = "24h", node: str | None = N
                         **{gauge: _figure(row.get(gauge)) for gauge in _LOAD_GAUGES})
                    for row in data["series"]],
         "nodes": [{"node": row.get("node"),
+                   "pool": row.get("pool"),
                    "pool_available": _figure(row.get("pool_available")),
                    "requests_queued": _figure(row.get("requests_queued")),
                    "requests_wait_ms": _figure(row.get("requests_wait_ms")),

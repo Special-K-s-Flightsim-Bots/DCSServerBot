@@ -1,0 +1,40 @@
+{#-
+  The slot BESIDE the thread: the reply composer while the ticket takes replies, and — once it is
+  closed — the notice that it takes none together with the way to file again. The sentence about the
+  removed files leads the settled form, so a close that wiped attachments reads the same whichever
+  reader draws it.
+
+  THE TEXTAREA IS IN HERE, AND ONLY THE CLOSED FORM IS EVER REPLACED. The page draws it inside
+  `#tk-compose`, and the live answer that reports a close sends the CLOSED render as the `tk-compose`
+  target: the form is taken away with the band that arrives, and no refresh of an open ticket ever
+  reaches this slot — the thread region is the only thing an open answer paints.
+-#}
+{% if model.closed and model.files.wiped %}
+<p class="note plain" style="margin-top:var(--sp-3)">{{ _(model.files.note) }}</p>
+{% endif %}
+{% if model.open %}
+<form class="sq-form" method="post" action="{{ model.reply_href }}" enctype="multipart/form-data">
+  <input type="hidden" name="{{ model.csrf_field }}" value="{{ model.csrf_token }}">
+  <label class="lbl" for="tk-reply">{{ _(model.reply_label) }}</label>
+  <textarea class="sq-msg" id="tk-reply" name="body">{{ model.draft }}</textarea>
+  {#- THE FILE FIELD, AS THE SITE'S OWN CONTROL: the REAL input clipped out of sight (never
+      `display:none`, never `aria-hidden` — it stays in the tab order and is announced), the
+      `<label for=...>` wearing the site's own `.btn`, and the span `/static/filepick.js` writes the
+      chosen names into. `data-files-chosen` is the SITE's sentence for several files. With no script
+      the field still picks and submits. -#}
+  <span class="lbl">{{ _(model.attach_label) }}</span>
+  <span class="filefield" data-file-pick
+        data-files-chosen="{% trans n='{n}' %}%(n)s files chosen{% endtrans %}">
+    <input class="filefield-input" type="file" id="tk-reply-files" name="{{ model.file_field }}"
+           multiple aria-label="{{ _(model.attach_label) }}">
+    <label class="btn" for="tk-reply-files">{% trans %}Choose files…{% endtrans %}</label>
+    <span class="filefield-name" data-file-name aria-live="polite"></span>
+  </span>
+  <div class="sq-actions">
+    <button class="btn btn-solid" type="submit">{% trans %}Send{% endtrans %}</button>
+  </div>
+</form>
+{% else %}
+<p class="note plain" style="margin-top:var(--sp-4)">{{ _(model.closed_note) }}</p>
+<p><a class="btn" href="{{ model.new_href }}">{{ _(model.open_again_label) }}</a></p>
+{% endif %}

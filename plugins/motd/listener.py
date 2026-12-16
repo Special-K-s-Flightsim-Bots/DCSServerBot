@@ -82,8 +82,12 @@ class MOTDListener(EventListener["MOTD"]):
         config = self.plugin.get_config(server)
         if not config:
             return
-        if data['eventName'] == 'S_EVENT_BIRTH' and 'name' in data['initiator'] and 'on_birth' in config:
-            player = server.get_player(name=data['initiator']['name'], active=True)
+        initiator = data.get('initiator') or {}
+        name = initiator.get('name')
+        if not name:
+            return
+        if data['eventName'] == 'S_EVENT_BIRTH' and 'on_birth' in config:
+            player = server.get_player(name=name, active=True)
             if not player:
                 # should never happen, just in case
                 return

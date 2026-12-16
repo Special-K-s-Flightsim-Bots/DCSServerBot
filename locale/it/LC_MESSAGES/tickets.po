@@ -1,0 +1,290 @@
+# Italian translations for DCSServerBot tickets.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the DCSServerBot
+# tickets project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: DCSServerBot tickets 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-12 00:17+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: it\n"
+"Language-Team: it <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#, python-brace-format
+msgid "'{}' is not a queue of this installation."
+msgstr "'{}' non è una coda di questa installazione."
+
+#, python-brace-format
+msgid "'{}' is not a ticket type of this installation."
+msgstr "'{}' non è un tipo di ticket di questa installazione."
+
+msgid "A message needs a body."
+msgstr "Un messaggio richiede un testo."
+
+msgid "A ticket needs a subject."
+msgstr "Un ticket richiede un oggetto."
+
+msgid "No ticket type is configured, so a ticket cannot be filed."
+msgstr ""
+"Nessun tipo di ticket è configurato, quindi non è possibile aprire un "
+"ticket."
+
+#, python-brace-format
+msgid "The closing words are longer than {} characters."
+msgstr "Le parole di chiusura superano i {} caratteri."
+
+msgid "The database is not available."
+msgstr "Il database non è disponibile."
+
+#, python-brace-format
+msgid "The message is longer than {} characters."
+msgstr "Il messaggio supera i {} caratteri."
+
+#, python-brace-format
+msgid "The subject is longer than {} characters."
+msgstr "L'oggetto supera i {} caratteri."
+
+msgid "The ticket desk's staff view is not available to you."
+msgstr "La vista staff del desk dei ticket non è disponibile per te."
+
+#, python-brace-format
+msgid "Ticket #{} has been closed."
+msgstr "Il ticket #{} è stato chiuso."
+
+#, python-brace-format
+msgid "Ticket #{} has been opened."
+msgstr "Il ticket #{} è stato aperto."
+
+#, python-brace-format
+msgid "Ticket #{} is already closed."
+msgstr "Il ticket #{} è già chiuso."
+
+msgid "Ticket not found."
+msgstr "Ticket non trovato."
+
+msgid "Tickets can only be changed by a signed-in person."
+msgstr ""
+"I ticket possono essere modificati solo da una persona con accesso "
+"effettuato."
+
+#, python-brace-format
+msgid "Unknown ticket status '{}'."
+msgstr "Stato del ticket sconosciuto '{}'."
+
+msgid "You need to be signed in to use the ticket desk."
+msgstr "Devi effettuare l'accesso per usare il desk dei ticket."
+
+#, python-brace-format
+msgid "Your note was added to ticket #{}."
+msgstr "La tua nota è stata aggiunta al ticket #{}."
+
+#, python-brace-format
+msgid "Your reply was added to ticket #{}."
+msgstr "La tua risposta è stata aggiunta al ticket #{}."
+
+msgid "The Discord ticket desk is disabled in this configuration."
+msgstr "Il desk dei ticket di Discord è disattivato in questa configurazione."
+
+msgid "No ticket panel channel is configured (`discord.panel_channel`)."
+msgstr ""
+"Nessun canale per il pannello dei ticket è configurato "
+"(`discord.panel_channel`)."
+
+msgid "The ticket panel is up to date."
+msgstr "Il pannello dei ticket è aggiornato."
+
+#, python-brace-format
+msgid "Your ticket #{} has been opened."
+msgstr "Il tuo ticket #{} è stato aperto."
+
+#, python-brace-format
+msgid "The ticket desk could not do that: {}"
+msgstr "Il desk dei ticket non ha potuto farlo: {}"
+
+msgid "Support tickets"
+msgstr "Ticket di supporto"
+
+msgid ""
+"Pick what your ticket is about and answer the short form. Only you and "
+"the staff can read it."
+msgstr ""
+"Scegli l'oggetto del tuo ticket e compila il breve modulo. Solo tu e lo "
+"staff potete leggerlo."
+
+msgid "What is this about?"
+msgstr "Di cosa si tratta?"
+
+msgid "Open a ticket"
+msgstr "Apri un ticket"
+
+msgid "Subject"
+msgstr "Oggetto"
+
+msgid "One line saying what this is about"
+msgstr "Una riga che dice di cosa si tratta"
+
+msgid "What happened?"
+msgstr "Cosa è successo?"
+
+msgid "What you saw, what you expected, and what you already tried"
+msgstr "Quello che hai visto, quello che ti aspettavi e quello che hai già provato"
+
+msgid "Your in-game name"
+msgstr "Il tuo nome in gioco"
+
+msgid "The name you fly under"
+msgstr "Il nome con cui voli"
+
+msgid "When did it happen?"
+msgstr "Quando è successo?"
+
+msgid "For example: yesterday around 20:40"
+msgstr "Per esempio: ieri verso le 20:40"
+
+msgid "Which server?"
+msgstr "Quale server?"
+
+msgid "Pick the server this is about"
+msgstr "Scegli il server interessato"
+
+#, python-brace-format
+msgid "In-game name: {}"
+msgstr "Nome in gioco: {}"
+
+#, python-brace-format
+msgid "When: {}"
+msgstr "Quando: {}"
+
+#, python-brace-format
+msgid "Server: {}"
+msgstr "Server: {}"
+
+msgid "Type"
+msgstr "Tipo"
+
+msgid "Reporter"
+msgstr "Segnalatore"
+
+msgid "Staff"
+msgstr "Staff"
+
+#, python-brace-format
+msgid "Ticket #{} closed"
+msgstr "Ticket #{} chiuso"
+
+msgid "The transcript has been kept."
+msgstr "La trascrizione è stata conservata."
+
+msgid "Close the ticket"
+msgstr "Chiudi il ticket"
+
+msgid "The ticket desk"
+msgstr "Il desk dei ticket"
+
+msgid "Post or refresh the ticket panel"
+msgstr "Pubblica o aggiorna il pannello dei ticket"
+
+
+msgid "'{}' is not a site of this installation."
+msgstr "'{}' non è un sito di questa installazione."
+
+msgid "A file must have a name."
+msgstr "Un file deve avere un nome."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: only a plain file name is accepted."
+msgstr "«{}» non può essere allegato: è accettato solo un semplice nome di file."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: its name contains control or bidirectional characters."
+msgstr "«{}» non può essere allegato: il nome contiene caratteri di controllo o bidirezionali."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: its name is longer than {} characters."
+msgstr "«{}» non può essere allegato: il nome supera i {} caratteri."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: only these file types are accepted: {}."
+msgstr "«{}» non può essere allegato: sono accettati solo questi tipi di file: {}."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: a single file may hold at most {} MB."
+msgstr "«{}» non può essere allegato: un singolo file può occupare al massimo {} MB."
+
+#, python-brace-format
+msgid "A ticket may hold at most {} attachments."
+msgstr "Un ticket può contenere al massimo {} allegati."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: its folder is outside the attachment store."
+msgstr "«{}» non può essere allegato: la sua cartella è fuori dall'archivio degli allegati."
+
+msgid "A ticket can only be forwarded to a member of its queue."
+msgstr "Un ticket può essere inoltrato solo a un membro della sua coda."
+
+#, python-brace-format
+msgid "Responsibility moved to {}."
+msgstr "Responsabilità trasferita a {}."
+
+#, python-brace-format
+msgid "Ticket #{} has no responsible member yet."
+msgstr "Il ticket #{} non ha ancora un responsabile."
+
+#, python-brace-format
+msgid "Ticket #{} is now {}'s responsibility."
+msgstr "Il ticket #{} è ora responsabilità di {}."
+
+#, python-brace-format
+msgid "Ticket #{} has been handed to you."
+msgstr "Il ticket #{} ti è stato assegnato."
+
+#, python-brace-format
+msgid "Your ticket #{} has a new answer."
+msgstr "Il tuo ticket #{} ha una nuova risposta."
+
+msgid "This ticket type is only for a player who is banned on one of our servers, and you are not banned."
+msgstr "Questo tipo di ticket è riservato ai giocatori banditi su uno dei nostri server, e tu non lo sei."
+
+msgid "A ticket cannot be linked: the web service names no public address. Edit config/services/webservice.yaml > auth.public_base_url."
+msgstr "Impossibile collegare un ticket: il servizio web non indica alcun indirizzo pubblico. Modifica config/services/webservice.yaml > auth.public_base_url."
+
+msgid "A ticket cannot be linked: no enabled site serves the ticket desk. Tick 'tickets' in a site's menu on the site settings page."
+msgstr "Impossibile collegare un ticket: nessun sito attivo offre lo sportello ticket. Seleziona 'tickets' nel menu di un sito nella pagina delle impostazioni del sito."
+
+#, python-brace-format
+msgid "Your ticket #{} has been filed. Follow it here:"
+msgstr "Il tuo ticket #{} è stato registrato. Seguilo qui:"
+
+msgid "This ticket closes itself in {} day(s) unless somebody answers."
+msgstr "Questo ticket si chiuderà da solo tra {} giorno/i se nessuno risponde."
+
+msgid "Closed automatically after {} day(s) without an answer."
+msgstr "Chiuso automaticamente dopo {} giorno/i senza risposta."
+
+#, python-brace-format
+msgid "Ticket #{} — {}"
+msgstr "Ticket #{} — {}"
+
+msgid "Opened by"
+msgstr "Aperto da"
+
+msgid "Player"
+msgstr "Giocatore"
+
+msgid "Server"
+msgstr "Server"
+
+msgid "Opened"
+msgstr "Aperto"
+
+msgid "Open in console"
+msgstr "Apri nella console"

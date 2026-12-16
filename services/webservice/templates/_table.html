@@ -65,7 +65,13 @@
     </form>
     {% endif %}
     {%- set active_column = table.columns | selectattr('active') | first %}
+    {#- THE "Sorted by …" CHIP exists only when a COLUMN is the order in force. A table ordered by
+        something that is not a column (the directory's New view: the read's own ``first_seen``
+        order) has no active column, and the ``selectattr`` result is undefined — the page renders
+        StrictUndefined, so it must not be dereferenced. -#}
+    {%- if active_column is defined and active_column %}
     <span class="tag">{% trans label=_(active_column.label), direction=_(('descending' if table.direction == 'desc' else 'ascending')) %}Sorted by {{ label }}, {{ direction }}{% endtrans %}</span>
+    {%- endif %}
     <span class="tag">{% if row_controls is defined and row_controls %}{% trans %}actions{% endtrans %}{% else %}{% trans %}read-only{% endtrans %}{% endif %}</span></div>
 
   {% if view_options is defined and view_options %}

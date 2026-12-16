@@ -1,0 +1,281 @@
+# cn translations for DCSServerBot tickets.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the DCSServerBot
+# tickets project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: DCSServerBot tickets 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-12 00:17+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: cn\n"
+"Language-Team: cn <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#, python-brace-format
+msgid "'{}' is not a queue of this installation."
+msgstr "“{}”不是此安装的队列。"
+
+#, python-brace-format
+msgid "'{}' is not a ticket type of this installation."
+msgstr "“{}”不是此安装的工单类型。"
+
+msgid "A message needs a body."
+msgstr "消息需要正文。"
+
+msgid "A ticket needs a subject."
+msgstr "工单需要主题。"
+
+msgid "No ticket type is configured, so a ticket cannot be filed."
+msgstr "未配置任何工单类型，因此无法创建工单。"
+
+#, python-brace-format
+msgid "The closing words are longer than {} characters."
+msgstr "关闭说明超过 {} 个字符。"
+
+msgid "The database is not available."
+msgstr "数据库不可用。"
+
+#, python-brace-format
+msgid "The message is longer than {} characters."
+msgstr "消息超过 {} 个字符。"
+
+#, python-brace-format
+msgid "The subject is longer than {} characters."
+msgstr "主题超过 {} 个字符。"
+
+msgid "The ticket desk's staff view is not available to you."
+msgstr "您无权访问工单台的员工视图。"
+
+#, python-brace-format
+msgid "Ticket #{} has been closed."
+msgstr "工单 #{} 已关闭。"
+
+#, python-brace-format
+msgid "Ticket #{} has been opened."
+msgstr "工单 #{} 已创建。"
+
+#, python-brace-format
+msgid "Ticket #{} is already closed."
+msgstr "工单 #{} 已经是关闭状态。"
+
+msgid "Ticket not found."
+msgstr "未找到工单。"
+
+msgid "Tickets can only be changed by a signed-in person."
+msgstr "工单只能由已登录的用户修改。"
+
+#, python-brace-format
+msgid "Unknown ticket status '{}'."
+msgstr "未知的工单状态“{}”。"
+
+msgid "You need to be signed in to use the ticket desk."
+msgstr "您需要登录后才能使用工单台。"
+
+#, python-brace-format
+msgid "Your note was added to ticket #{}."
+msgstr "您的备注已添加到工单 #{}。"
+
+#, python-brace-format
+msgid "Your reply was added to ticket #{}."
+msgstr "您的回复已添加到工单 #{}。"
+
+msgid "The Discord ticket desk is disabled in this configuration."
+msgstr "此配置中已禁用 Discord 工单台。"
+
+msgid "No ticket panel channel is configured (`discord.panel_channel`)."
+msgstr "未配置工单面板频道（`discord.panel_channel`）。"
+
+msgid "The ticket panel is up to date."
+msgstr "工单面板已是最新。"
+
+#, python-brace-format
+msgid "Your ticket #{} has been opened."
+msgstr "您的工单 #{} 已创建。"
+
+#, python-brace-format
+msgid "The ticket desk could not do that: {}"
+msgstr "工单台无法完成：{}"
+
+msgid "Support tickets"
+msgstr "支持工单"
+
+msgid ""
+"Pick what your ticket is about and answer the short form. Only you and "
+"the staff can read it."
+msgstr "选择工单主题并填写简短表单。只有您和工作人员可以阅读。"
+
+msgid "What is this about?"
+msgstr "这是关于什么的？"
+
+msgid "Open a ticket"
+msgstr "创建工单"
+
+msgid "Subject"
+msgstr "主题"
+
+msgid "One line saying what this is about"
+msgstr "一句话说明问题"
+
+msgid "What happened?"
+msgstr "发生了什么？"
+
+msgid "What you saw, what you expected, and what you already tried"
+msgstr "您看到的现象、您的预期以及已经尝试过的操作"
+
+msgid "Your in-game name"
+msgstr "您的游戏内名称"
+
+msgid "The name you fly under"
+msgstr "您飞行时使用的名字"
+
+msgid "When did it happen?"
+msgstr "什么时候发生的？"
+
+msgid "For example: yesterday around 20:40"
+msgstr "例如：昨天 20:40 左右"
+
+msgid "Which server?"
+msgstr "哪个服务器？"
+
+msgid "Pick the server this is about"
+msgstr "选择相关服务器"
+
+#, python-brace-format
+msgid "In-game name: {}"
+msgstr "游戏内名称：{}"
+
+#, python-brace-format
+msgid "When: {}"
+msgstr "时间：{}"
+
+#, python-brace-format
+msgid "Server: {}"
+msgstr "服务器：{}"
+
+msgid "Type"
+msgstr "类型"
+
+msgid "Reporter"
+msgstr "提交者"
+
+msgid "Staff"
+msgstr "工作人员"
+
+#, python-brace-format
+msgid "Ticket #{} closed"
+msgstr "工单 #{} 已关闭"
+
+msgid "The transcript has been kept."
+msgstr "对话记录已保存。"
+
+msgid "Close the ticket"
+msgstr "关闭工单"
+
+msgid "The ticket desk"
+msgstr "工单台"
+
+msgid "Post or refresh the ticket panel"
+msgstr "发布或刷新工单面板"
+
+
+msgid "'{}' is not a site of this installation."
+msgstr "'{}' 不是本安装的站点。"
+
+msgid "A file must have a name."
+msgstr "文件必须有名称。"
+
+#, python-brace-format
+msgid "'{}' cannot be attached: only a plain file name is accepted."
+msgstr "无法附加“{}”：只接受纯文件名。"
+
+#, python-brace-format
+msgid "'{}' cannot be attached: its name contains control or bidirectional characters."
+msgstr "无法附加“{}”：名称包含控制字符或双向字符。"
+
+#, python-brace-format
+msgid "'{}' cannot be attached: its name is longer than {} characters."
+msgstr "无法附加“{}”：名称超过 {} 个字符。"
+
+#, python-brace-format
+msgid "'{}' cannot be attached: only these file types are accepted: {}."
+msgstr "无法附加“{}”：只接受这些文件类型：{}。"
+
+#, python-brace-format
+msgid "'{}' cannot be attached: a single file may hold at most {} MB."
+msgstr "无法附加“{}”：单个文件最大为 {} MB。"
+
+#, python-brace-format
+msgid "A ticket may hold at most {} attachments."
+msgstr "一个工单最多可包含 {} 个附件。"
+
+#, python-brace-format
+msgid "'{}' cannot be attached: its folder is outside the attachment store."
+msgstr "无法附加“{}”：其文件夹不在附件存储目录内。"
+
+msgid "A ticket can only be forwarded to a member of its queue."
+msgstr "工单只能转交给其队列中的成员。"
+
+#, python-brace-format
+msgid "Responsibility moved to {}."
+msgstr "责任已转交给 {}。"
+
+#, python-brace-format
+msgid "Ticket #{} has no responsible member yet."
+msgstr "工单 #{} 还没有负责人。"
+
+#, python-brace-format
+msgid "Ticket #{} is now {}'s responsibility."
+msgstr "工单 #{} 现在由 {} 负责。"
+
+#, python-brace-format
+msgid "Ticket #{} has been handed to you."
+msgstr "工单 #{} 已交给你处理。"
+
+#, python-brace-format
+msgid "Your ticket #{} has a new answer."
+msgstr "工单 #{} 有新的答复。"
+
+msgid "This ticket type is only for a player who is banned on one of our servers, and you are not banned."
+msgstr "此工单类型仅适用于在我们某一台服务器上被封禁的玩家，你当前并未被封禁。"
+
+msgid "A ticket cannot be linked: the web service names no public address. Edit config/services/webservice.yaml > auth.public_base_url."
+msgstr "无法为工单生成链接：Web 服务未指定公开地址。请修改 config/services/webservice.yaml > auth.public_base_url。"
+
+msgid "A ticket cannot be linked: no enabled site serves the ticket desk. Tick 'tickets' in a site's menu on the site settings page."
+msgstr "无法为工单生成链接：没有启用的站点提供工单台。请在站点设置页面中为一个站点的菜单勾选 'tickets'。"
+
+#, python-brace-format
+msgid "Your ticket #{} has been filed. Follow it here:"
+msgstr "您的工单 #{} 已提交。请在此查看："
+
+msgid "This ticket closes itself in {} day(s) unless somebody answers."
+msgstr "除非有人答复，否则该工单将在 {} 天后自动关闭。"
+
+msgid "Closed automatically after {} day(s) without an answer."
+msgstr "由于 {} 天无人答复，该工单已自动关闭。"
+
+#, python-brace-format
+msgid "Ticket #{} — {}"
+msgstr "工单 #{} — {}"
+
+msgid "Opened by"
+msgstr "创建者"
+
+msgid "Player"
+msgstr "玩家"
+
+msgid "Server"
+msgstr "服务器"
+
+msgid "Opened"
+msgstr "创建时间"
+
+msgid "Open in console"
+msgstr "在控制台打开"

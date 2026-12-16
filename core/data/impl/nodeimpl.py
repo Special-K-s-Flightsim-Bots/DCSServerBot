@@ -28,9 +28,10 @@ else:
     from core.process.linux.cpu import get_cpu_name
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from core import utils, Status, Port, PortType
-from core.const import SAVED_GAMES
+from core.const import (SAVED_GAMES, DEFAULT_POOL_MAX, POOL_SIZE_FLOOR, derived_pool_max_sync)
 from core.data.maintenance import ServerMaintenanceManager
 from core.data.resources import ResourceRegistry, scope_of
 from core.data.node import UPDATE_SERVERS_UP, UPDATE_STOOD_BY
@@ -72,7 +73,8 @@ from ruamel.yaml.error import MarkedYAMLError
 
 __all__ = [
     "NodeImpl",
-    "DEFAULT_PLUGINS"
+    "DEFAULT_PLUGINS",
+    "cluster_pool_sizes",
 ]
 
 
@@ -357,6 +359,74 @@ async def send_audit(node, message: str, *, actor: str | None = None) -> None:
         log.warning(f"- Could not write the audit entry '{message}': {ex}")
 
 
+#: The database pool's connection-acquisition wait, in seconds, when the node's locals say nothing.
+#: Above psycopg's ``connect_timeout`` (10 s) and below the ServiceBus watchdog (60 s): a stalled
+#: database has to time out as a pool wait and be reported as one, not as a hung event listener.
+POOL_TIMEOUT_DEFAULT = 20.0
+#: The wait a node marked ``slow_system`` never goes below.
+POOL_TIMEOUT_SLOW = 30.0
+#: The accepted range for a configured ``pool_timeout``: above ``connect_timeout``, and the ceiling
+#: stays under the 60 s watchdog.
+POOL_TIMEOUT_MIN = 15.0
+POOL_TIMEOUT_MAX = 45.0
+
+
+def pool_timeout(locals_: dict | None) -> float:
+    """The pool's acquisition wait for a node's *locals*, in seconds.
+
+    ``pool_timeout`` sets it. :data:`POOL_TIMEOUT_DEFAULT` stands in for an absent or non-numeric
+    value, the result is clamped to :data:`POOL_TIMEOUT_MIN` .. :data:`POOL_TIMEOUT_MAX`, and a
+    ``slow_system`` node is lifted to at least :data:`POOL_TIMEOUT_SLOW`.
+    """
+    locals_ = locals_ or {}
+    try:
+        timeout = float(locals_.get('pool_timeout', POOL_TIMEOUT_DEFAULT))
+    except (TypeError, ValueError):
+        timeout = POOL_TIMEOUT_DEFAULT
+    timeout = min(max(timeout, POOL_TIMEOUT_MIN), POOL_TIMEOUT_MAX)
+    if locals_.get('slow_system', False):
+        timeout = max(timeout, POOL_TIMEOUT_SLOW)
+    return timeout
+
+
+#: The thread-name prefix of the default executor installed when ``executor_threads`` is set, so
+#: its threads are recognisable in a stack dump (``dcssb_0``, not ``asyncio_0``).
+EXECUTOR_THREAD_PREFIX = 'dcssb'
+
+
+def cluster_pool_sizes(database: dict | None) -> tuple[int, int]:
+    """The cluster pool's ``(min_size, max_size)``, read from main.yaml's ``database`` block.
+
+    That block configures the cluster database when its url differs from the node's, so its
+    ``pool_max`` IS the cluster pool's max and its ``pool_min`` its min — ``DEFAULT_POOL_MAX`` /
+    :data:`POOL_SIZE_FLOOR` only when the block sets neither, and the min never above the max.
+    """
+    block = database or {}
+    max_size = block.get('pool_max')
+    max_size = DEFAULT_POOL_MAX if max_size is None else int(max_size)
+    min_size = block.get('pool_min')
+    min_size = POOL_SIZE_FLOOR if min_size is None else int(min_size)
+    return min(min_size, max_size), max_size
+
+
+def install_default_executor(database: dict | None) -> int | None:
+    """Size asyncio's DEFAULT executor from a node's ``database`` block.
+
+    asyncio has ONE default executor per loop and every ``asyncio.to_thread`` call in the process
+    shares it — database work included. ``database.executor_threads`` sets its thread count; that is
+    the ONLY thing this touch does. Without the key, nothing is installed and the interpreter's
+    ``min(32, cpu_count + 4)`` executor stays in place, exactly as before the key existed.
+
+    Returns the installed size, or ``None`` when the operator did not ask for one.
+    """
+    threads = (database or {}).get('executor_threads')
+    if not threads:
+        return None
+    asyncio.get_running_loop().set_default_executor(
+        ThreadPoolExecutor(max_workers=int(threads), thread_name_prefix=EXECUTOR_THREAD_PREFIX))
+    return int(threads)
+
+
 class NodeImpl(Node):
 
     def __init__(self, name: str, config_dir: str = 'config', restarted: bool = False):
@@ -477,6 +547,11 @@ class NodeImpl(Node):
 
         # read locals
         self.locals = self.read_locals()
+
+        # asyncio has ONE default executor per loop and every asyncio.to_thread call in this process
+        # shares it (plugin install below already uses one). Size it before anything can lazily
+        # create the interpreter's own; with no executor_threads configured, this touches nothing.
+        install_default_executor(self.locals.get("database", self.config.get('database')))
 
         # check GIT and branch
         self._check_branch_version()
@@ -813,17 +888,28 @@ class NodeImpl(Node):
 
         self.log.info(f"- Connection to PostgreSQL {version} established.")
 
-        pool_min = self.locals.get("database", self.config.get('database')).get('pool_min', 10)
-        pool_max = self.locals.get("database", self.config.get('database')).get('pool_max', 20)
-        max_idle = self.locals.get("database", self.config.get('database')).get('max_idle', 10 * 60.0)
-        max_waiting = self.locals.get("database", self.config.get('database')).get('max_waiting', 0)
-        num_workers = pool_max // 2
-        timeout = 180.0 if self.locals.get('slow_system', False) else 90.0
+        database = self.locals.get("database", self.config.get('database')) or {}
+        cluster_database = self.config.get('database') or {}
+        pool_min = database.get('pool_min', 10)
+        pool_max = database.get('pool_max', DEFAULT_POOL_MAX)
+        # Unset (or an explicit null) derives the size from pool_max; a set key wins unchanged.
+        pool_max_sync = database.get('pool_max_sync')
+        pool_max_sync = derived_pool_max_sync(pool_max) if pool_max_sync is None else pool_max_sync
+        # The cluster pool connects to main.yaml's database url, so that block sizes it.
+        cluster_pool_min, cluster_pool_max = cluster_pool_sizes(cluster_database)
+        max_idle = database.get('max_idle', 10 * 60.0)
+        max_waiting = database.get('max_waiting', 0)
+        num_workers = database.get('num_workers')
+        if num_workers is None:
+            # Unchanged default: half the pool's maximum size.
+            num_workers = pool_max // 2
+        timeout = pool_timeout(self.locals)
         self.log.debug("- Initializing database pools ...")
-        self.pool = ConnectionPool(lpool_url, name="SyncPool", min_size=2, max_size=10,
+        self.pool = ConnectionPool(lpool_url, name="SyncPool", min_size=2, max_size=pool_max_sync,
                                    check=ConnectionPool.check_connection, max_idle=max_idle, timeout=timeout,
                                    open=False,
                                    kwargs={
+                                       'application_name': f"DCSSB:{self.name}/SyncPool",
                                        'connect_timeout': 10,
                                        'keepalives': 1,
                                        'keepalives_idle': 30,
@@ -838,6 +924,7 @@ class NodeImpl(Node):
             check=AsyncConnectionPool.check_connection, max_idle=max_idle, timeout=timeout,
             num_workers=num_workers, max_waiting=max_waiting, open=False,
             kwargs = {
+                'application_name': f"DCSSB:{self.name}/AsyncPool",
                 'connect_timeout': 10,
                 'keepalives': 1,
                 'keepalives_idle': 30,
@@ -852,9 +939,11 @@ class NodeImpl(Node):
             self.log.info("- Federation detected.")
             # create the fast cluster pool
             self.cpool = AsyncConnectionPool(
-                conninfo=cpool_url, name="ClusterPool", min_size=2, max_size=4,
+                conninfo=cpool_url, name="ClusterPool", min_size=cluster_pool_min,
+                max_size=cluster_pool_max,
                 check=AsyncConnectionPool.check_connection, max_idle=max_idle, timeout=timeout, open=False,
                 kwargs={
+                    'application_name': f"DCSSB:{self.name}/ClusterPool",
                     'connect_timeout': 10,
                     'keepalives': 1,
                     'keepalives_idle': 30,
@@ -2442,6 +2531,13 @@ class NodeImpl(Node):
         if not await protocol.windows.take(resource_id, 'update', scope):
             self.log.info(f"- Another cluster is updating {resource_id} right now, standing by.")
             return UPDATE_STOOD_BY
+        # From here to the end, this process owns the resource's transition. Its own follower cycle must stay out of
+        # it: the window is live and unacknowledged while this node steps down, and its ack is still in place while it
+        # restores, so a poll running beside this method would step down and restore a second time — and audit it.
+        owned = getattr(self, '_window_owned', None)
+        if owned is None:
+            owned = self._window_owned = set()
+        owned.add(resource_id)
         try:
             await protocol.step_down(resource_id, scope, warn_times or [300, 120, 60])
             residue = await protocol.wait_for_clear(resource_id, WINDOW_WAIT)
@@ -2469,6 +2565,7 @@ class NodeImpl(Node):
                 await protocol.restore(resource_id)
             except Exception as ex:
                 self.log.warning(f"- Could not restore the servers on {resource_id} after the window: {ex}")
+            owned.discard(resource_id)
 
     @override
     async def dcs_update(self, *, branch: str | None = None, version: str | None = None,
@@ -2513,7 +2610,8 @@ class NodeImpl(Node):
                                             "icons_4.png.f3290f2c17710d5ab3d0ec5f1bf99064.png")
                     embed.add_field(name=_('Server'),
                                     value='\n'.join([
-                                        f'- {x.display_name}' for x in bus.servers.values() if not x.is_remote
+                                        f'- {x.display_name}' for x in bus.servers.values()
+                                        if not x.is_remote and not x.hidden
                                     ]), inline=False)
                     embed.set_footer(
                         text=config.get('footer', 'Please make sure you update your DCS client to join!'))
@@ -2572,7 +2670,13 @@ class NodeImpl(Node):
         the others, and a node that shares two installations has to keep both straight.
         """
         actions: dict[str, str] = {}
+        # A resource this process is itself taking through a window is skipped: ``federated_update`` drives that
+        # step-down and restore, and a follow cycle running beside it would perform both a second time.
+        owned = getattr(self, '_window_owned', ())
         for resource_id, scope in self.resources.items():
+            if resource_id in owned:
+                actions[resource_id] = 'held'
+                continue
             try:
                 actions[resource_id] = await ResourceWindowProtocol(self).follow(resource_id, scope)
             except Exception as ex:

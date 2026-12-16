@@ -144,8 +144,8 @@ def series_row(**overrides) -> dict:
 
 
 def node_row(**overrides) -> dict:
-    row = {"node": "n1", "pool_available": 4, "requests_queued": 0, "requests_wait_ms": 0,
-           "dcs_queue": 1, "asyncio_queue": 2}
+    row = {"node": "n1", "pool": None, "pool_available": 4, "requests_queued": 0,
+           "requests_wait_ms": 0, "dcs_queue": 1, "asyncio_queue": 2}
     row.update(overrides)
     return row
 
@@ -199,14 +199,15 @@ def full_pool() -> Pool:
     """A pool answering the three load statements with one populated row each."""
     return Pool([
         (_SERIES, [series_row()]),
-        (_NODES, [node_row()]),
+        (_NODES, [node_row(pool="AsyncPool")]),
         (_SPARK, [spark_row(users=3), spark_row(users=None), spark_row(users=5)]),
     ])
 
 
 @pytest.mark.asyncio
 async def test_the_payload_carries_the_documented_key_set_and_json_safe_values():
-    """Every figure is a JSON number, every time an ISO string, and each row carries every gauge."""
+    """Every figure is a JSON number, every time an ISO string, and each row carries every gauge
+    and the pool it belongs to."""
     result = await _actions().get_load_statistics(context(full_pool()))
     assert result.success is True
     data = result.data
@@ -219,8 +220,9 @@ async def test_the_payload_carries_the_documented_key_set_and_json_safe_values()
                                  "mem_ram": 512.0, "mem_paged": 64.0, "read": 10.5,
                                  "write": 20.5, "sent": 30.5, "recv": 40.5,
                                  "fps": 60.0, "ping": 42.0}
-    assert set(data["nodes"][0]) == {"node", "pool_available", "requests_queued",
+    assert set(data["nodes"][0]) == {"node", "pool", "pool_available", "requests_queued",
                                      "requests_wait_ms", "dcs_queue", "asyncio_queue", "spark"}
+    assert data["nodes"][0]["pool"] == "AsyncPool"
     assert data["nodes"][0]["spark"] == [3, None, 5]
     assert isinstance(data["window"]["start"], str)
     assert isinstance(data["window"]["end"], str)
@@ -259,8 +261,26 @@ async def test_an_offline_node_reports_nones_and_an_all_none_spark():
     assert rows["n2"]["requests_wait_ms"] is None
     assert rows["n2"]["dcs_queue"] is None
     assert rows["n2"]["asyncio_queue"] is None
+    assert rows["n2"]["pool"] is None
     assert rows["n2"]["spark"] == [None, None]
     assert rows["n1"]["pool_available"] == 4
+
+
+@pytest.mark.asyncio
+async def test_a_node_with_two_pools_answers_two_rows_sharing_one_spark():
+    """The node table is per pool: each row names its pool, and a node's spark is the same series."""
+    pool = Pool([
+        (_NODES, [node_row(pool="AsyncPool", pool_available=4),
+                  node_row(pool="ClusterPool", pool_available=8)]),
+        (_SPARK, [spark_row(users=1), spark_row(users=2)]),
+    ])
+    result = await _actions().get_load_statistics(context(pool))
+    assert result.success is True
+    rows = result.data["nodes"]
+    assert [row["node"] for row in rows] == ["n1", "n1"]
+    assert [row["pool"] for row in rows] == ["AsyncPool", "ClusterPool"]
+    assert [row["pool_available"] for row in rows] == [4, 8]
+    assert rows[0]["spark"] == rows[1]["spark"] == [1, 2]
 
 
 # ═══════════════════════════════════════════════ 3. the scope

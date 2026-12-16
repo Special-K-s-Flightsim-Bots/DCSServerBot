@@ -603,7 +603,7 @@ def _return_path(request) -> str:
 
     The value is the LONGEST PREFIX of the CURRENT path that is one of the console's own page paths
     (``registrar.page_paths``) or the sign-in page. A sub-page inherits its declaring page's return
-    (``/squadrons/7/edit`` → ``/squadrons``, ``/players/<ucid>`` → ``/players``), so a language
+    (``/squads/7/edit`` → ``/squads``, ``/players/<ucid>`` → ``/players``), so a language
     switch on a page the console declares but whose exact path is a sub-route still lands on the
     console and never on the public site. That is deliberately narrower than "the path the request
     carried": a raw path is still a reflection, and the login page must not advertise a door by

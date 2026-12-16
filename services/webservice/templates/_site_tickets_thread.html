@@ -1,0 +1,37 @@
+{#-
+  ONE ticket's messages — the live region's target, and the block the page itself renders.
+
+  The fragment route (`pages/site_tickets.thread_route`) renders THIS file from the same model the
+  page renders (`record_view`), so a polled thread and a loaded one are ONE serialisation: the
+  audience filter ran upstream in the action, `record_view` filtered again, and there is no second
+  renderer to drift. A hidden staff note is therefore absent from both by construction.
+
+  It carries NO composer. The reply form lives outside the region, so writing this markup in place
+  cannot touch a draft somebody is typing.
+-#}
+<ol class="thread">
+  {% for message in model.messages %}
+  <li class="msg{{ ' staff' if message.staff }}">
+    <p class="msg-hd"><b class="nm">{{ message.name }}</b>
+      {% if message.staff %}<span class="tag hot">{% trans %}staff{% endtrans %}</span>{% endif %}
+      <span class="msg-meta"><span class="door">{{ message.door }}</span>
+        <span class="mono when">{{ message.when }}</span></span></p>
+    <p class="msg-bd">{{ message.body }}</p>
+    {% if message.attachments %}
+    <ul class="file-rows">
+      {% for file in message.attachments %}
+      <li class="file-row{{ ' gone' if file.wiped }}">
+        {% if file.is_image and file.href %}
+        <a class="file-thumb" href="{{ file.href }}" target="_blank" rel="noopener"><img src="{{ file.href }}" alt="{{ file.filename }}" loading="lazy"></a>
+        {% endif %}
+        <span class="fn">{{ file.filename }}</span>
+        <span class="fs">{{ file.size }}</span>
+        {% if file.wiped %}<span class="why">{{ _(file.wiped_note) }}</span>
+        {% else %}<a class="dl" href="{{ file.href }}">{{ _(model.download_label) }}</a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ol>

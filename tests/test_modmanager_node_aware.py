@@ -491,11 +491,24 @@ async def test_a_local_root_uninstall_deletes_with_the_folder_value(tmp_path):
     assert params == ("node-local", "RootFolder", "SRS", "1.5.2")
 
 
+class _DownloadContent:
+    """A streamed body: one chunk, then exhausted."""
+
+    def __init__(self, body: bytes):
+        self._body = body
+
+    async def iter_chunked(self, size: int):
+        yield self._body
+
+
 class _DownloadResponse:
     """A stand-in for one ``aiohttp`` response: a body, and nothing to raise."""
 
     def __init__(self, body: bytes):
         self._body = body
+        self.status = 200
+        self.headers: dict = {}
+        self.content = _DownloadContent(body)
 
     async def __aenter__(self):
         return self
@@ -549,8 +562,14 @@ async def test_a_url_whose_name_is_a_location_is_refused_before_the_write(tmp_pa
 @pytest.mark.asyncio
 async def test_a_plain_url_download_writes_a_file_the_listing_recognises(tmp_path, monkeypatch):
     """The file a plain URL leaves behind parses back through the service's own reader."""
+    import ipaddress
+
     from services.modmanager import service as service_module
 
+    async def public_resolver(host: str, port: int):
+        return [ipaddress.ip_address("93.184.216.34")]
+
+    monkeypatch.setattr(service_module, "_resolve_host_addresses", public_resolver, raising=False)
     monkeypatch.setattr(service_module, "ClientSession", _DownloadSession)
     root = tmp_path / "RootFolder"
     root.mkdir()

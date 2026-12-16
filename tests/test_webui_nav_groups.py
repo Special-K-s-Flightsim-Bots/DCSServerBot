@@ -49,10 +49,10 @@ PINNED_FOR_ADMIN: tuple[str, ...] = ("/", "/statistics")
 #: than counted: a rail that quietly LOST an entry would pass a length check; the inner order is the
 #: order the shell registers the pages in.
 GROUPS_FOR_ADMIN: dict[str, tuple[str, ...]] = {
-    "Control": ("/nodes", "/fleet", "/players", "/squadrons", "/bans"),
+    "Control": ("/nodes", "/fleet", "/players", "/squads", "/bans"),
     "Setup": ("/settings/main/main", "/settings", "/settings/site"),
     "Data": ("/presets", "/music"),
-    "Administration": ("/access", "/audit"),
+    "Administration": ("/access", "/users", "/audit"),
 }
 
 #: The group headings in EVERY shipped language, read from the real ``.mo`` catalogs — never the
@@ -64,7 +64,7 @@ GROUP_LABELS_BY_LANGUAGE: dict[str, tuple[str, ...]] = {
     "cn": ("控制", "配置", "数据", "管理"),
 }
 
-RAIL = re.compile(r'<aside class="side">.*?</aside>', re.S)
+RAIL = re.compile(r'<aside class="side"[^>]*>.*?</aside>', re.S)
 ANCHOR = r'<a [^>]*href="{url}"[^>]*>(.*?)</a>'
 
 #: ``shell.css`` with its comments removed — the rules, not the prose that explains them.
@@ -372,7 +372,10 @@ def test_every_shipped_entry_draws_its_glyph(console):
             entry = _anchor(rail, url)
             assert '<use href="#i-' in entry, f"{url} draws no glyph"
     symbols = set(re.findall(r'<symbol id="i-([a-z_]+)"', rendered))
-    assert len(symbols) == 14, f"the sprite is not the fourteen symbols the design fixes: {symbols}"
+    # the fourteen entries' drawings, plus `menu` — the phone-width menu control's glyph, which is
+    # chrome in the same sprite and is not a rail entry
+    assert len(symbols) == 15, f"the sprite is not the fourteen entry symbols plus `menu`: {symbols}"
+    assert "menu" in symbols, "the phone-width menu control has no glyph in the sprite"
 
 
 # --------------------------------------------------------------------- decoration, never a name

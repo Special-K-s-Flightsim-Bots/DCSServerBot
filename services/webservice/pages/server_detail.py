@@ -50,6 +50,7 @@ from urllib.parse import quote, urlencode
 
 # THE CACHED-RPC decorator the bot itself uses for the same two reads (``status.get_visibility``):
 # an Overview card's optional data is reused for a window instead of asked for on every render.
+from core.http_names import content_disposition
 from core.utils import cache_with_expiration
 
 from fastapi import APIRouter, HTTPException, Request
@@ -506,10 +507,6 @@ MISSIONS_DOWNLOAD_MAX_BYTES = 100 * 1024 * 1024
 
 #: the content type of a served mission — a ``.miz`` is a binary archive.
 MISSIONS_DOWNLOAD_MEDIA_TYPE = "application/octet-stream"
-
-#: anything that is not a safe filename character, for the Content-Disposition header (config data
-#: must not shape a header, even a name the action already validated).
-_UNSAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 #: the shape of a file-identity token this route could itself have emitted (:func:`identity_token`):
 #: a decimal integer or float, of ANY length — a POSIX inode above 2**53 is accepted and compared as
@@ -1033,9 +1030,10 @@ def add_mission_download_route(router: APIRouter) -> APIRouter:
             return _refuse(413, f"Mission '{filename}' is {len(payload)} bytes, above the "
                                 f"{MISSIONS_DOWNLOAD_MAX_BYTES}-byte limit this console hands over "
                                 f"in one download.")
-        filename = _safe_filename(getattr(result, "filename", "") or "mission.miz")
+        filename = getattr(result, "filename", "") or "mission.miz"
         return Response(content=payload, media_type=MISSIONS_DOWNLOAD_MEDIA_TYPE,
-                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+                        headers={"Content-Disposition":
+                                 content_disposition(filename, "mission.miz")})
 
     return router
 
@@ -1051,12 +1049,6 @@ def _refuse(status_code: int, sentence: str) -> PlainTextResponse:
     """
     log.info("Mission download answered %d: %s", status_code, sentence)
     return PlainTextResponse(sentence + "\n", status_code=status_code)
-
-
-def _safe_filename(name: str) -> str:
-    """A logical ``.miz`` name as a SAFE download filename: config data must not shape a header."""
-    cleaned = _UNSAFE_FILENAME.sub("_", readmodels.text(name)).strip("._")
-    return cleaned or "mission.miz"
 
 
 # ---------------------------------------------------------------------------------- the Log tab
@@ -1987,7 +1979,7 @@ def add_log_download_route(router: APIRouter) -> APIRouter:
                                     f"one download. Fetch it from the host: {path}")
         return Response(content=payload, media_type=dcs_log.artifact_media_type(wanted),
                         headers={"Content-Disposition":
-                                 f'attachment; filename="{_safe_filename(wanted)}"'})
+                                 content_disposition(wanted, "log.txt")})
 
     return router
 
@@ -2281,16 +2273,15 @@ async def launched_preset_record(server) -> tuple[str, bool]:
     carries nothing about it. The database is the ONE home, so this is a query, never a read off
     ``server``. The fact is keyed by the NAMED server (``servers.server_name``), never by the instance
     slot, so a slot rebound to another server cannot hand this one the previous server's record. The
-    pool is the in-process service bus's own (the console runs inside the bot), so no second connection
-    is opened. Any failure — no bus yet, an early boot, an unreachable database, no row for this
-    server — yields ``("", False)``: the page renders NO label rather than a guess, the same outcome as
-    a load that applied no preset.
+    pool is the WEBSERVICE's own (:mod:`services.webservice.db_pool`), never the node's, so this read
+    cannot take a connection the bot's own work needs. Any failure — no webservice pool yet, an early
+    boot, an unreachable database, no row for this server — yields ``("", False)``: the page renders
+    NO label rather than a guess, the same outcome as a load that applied no preset.
     """
     try:
-        from core import ServiceRegistry
-        from services.servicebus import ServiceBus
-        bus = ServiceRegistry.get(ServiceBus)
-        pool = getattr(bus, "apool", None)
+        from services.webservice import db_pool
+
+        pool = db_pool.pool()
         server_name = readmodels.text(attr(server, "name", None))
         if pool is None or not server_name:
             return "", False
@@ -2894,20 +2885,20 @@ async def _tab_context(request: Request, server, server_name: str, tab: str) -> 
             "group_labels": server_config.GROUP_LABELS,
             # THE WRITE: one action, declared once, posted directly — the tab renders a form bound to
             # it. NO other path exists: no state-changing GET, no second implementation.
-            "config_action_path": action.path,
+            "config_action_path": mount.url(action.path),
             "config_action_key": action.key,
             "config_pulse": actions_page.config_pulse(server, server_name, action.key),
             "config_available": actions_page.config_write_available(),
             "config_revision": view.revision,
             # THE CHANNELS WRITE: the bot face's OWN action, declared once, posted by its own form,
             # with its own capability; applied immediately (no state gate).
-            "channels_action_path": channels_action.path,
+            "channels_action_path": mount.url(channels_action.path),
             "channels_action_key": channels_action.key,
             "channels_pulse": actions_page.channels_pulse(server, server_name, channels_action.key),
             "channels_available": actions_page.channels_write_available(),
             "channel_unset_value": server_config.CHANNEL_UNSET_VALUE,
             # THE COALITION WRITE: its own action, form and capability; NO pulse (no observable moves).
-            "coalitions_action_path": coalition_action.path,
+            "coalitions_action_path": mount.url(coalition_action.path),
             "coalitions_action_key": coalition_action.key,
             "coalitions_available": actions_page.coalitions_write_available(),
             "config_revert_field": actions_page.SERVER_CONFIG_REVERT_FIELD,
@@ -3081,8 +3072,8 @@ async def _music_tab_context(request: Request, server_name: str) -> dict:
             or i18n._("The playlists could not be read.")),
         "music_can_control": may_control,
         "music_server_name": server_name,
-        "music_playlist_path": actions_page.MUSIC_PLAYLIST_PATH,
-        "music_settings_path": actions_page.MUSIC_SETTINGS_PATH,
+        "music_playlist_path": mount.url(actions_page.MUSIC_PLAYLIST_PATH),
+        "music_settings_path": mount.url(actions_page.MUSIC_SETTINGS_PATH),
         "music_server_field": actions_page.SERVER_CONFIG_FIELD,
         "music_radio_field": actions_page.MUSIC_RADIO_FIELD,
         "music_playlist_field": actions_page.MUSIC_PLAYLIST_FIELD,

@@ -1,0 +1,285 @@
+# Russian translations for DCSServerBot tickets.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the DCSServerBot
+# tickets project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: DCSServerBot tickets 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-12 00:17+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ru\n"
+"Language-Team: ru <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#, python-brace-format
+msgid "'{}' is not a queue of this installation."
+msgstr "'{}' не является очередью в этой установке."
+
+#, python-brace-format
+msgid "'{}' is not a ticket type of this installation."
+msgstr "'{}' не является типом тикета в этой установке."
+
+msgid "A message needs a body."
+msgstr "Сообщению нужен текст."
+
+msgid "A ticket needs a subject."
+msgstr "Тикету нужна тема."
+
+msgid "No ticket type is configured, so a ticket cannot be filed."
+msgstr "Не настроен ни один тип тикета, поэтому тикет нельзя создать."
+
+#, python-brace-format
+msgid "The closing words are longer than {} characters."
+msgstr "Слова при закрытии длиннее {} символов."
+
+msgid "The database is not available."
+msgstr "База данных недоступна."
+
+#, python-brace-format
+msgid "The message is longer than {} characters."
+msgstr "Сообщение длиннее {} символов."
+
+#, python-brace-format
+msgid "The subject is longer than {} characters."
+msgstr "Тема длиннее {} символов."
+
+msgid "The ticket desk's staff view is not available to you."
+msgstr "Представление для персонала службы тикетов вам недоступно."
+
+#, python-brace-format
+msgid "Ticket #{} has been closed."
+msgstr "Тикет #{} закрыт."
+
+#, python-brace-format
+msgid "Ticket #{} has been opened."
+msgstr "Тикет #{} открыт."
+
+#, python-brace-format
+msgid "Ticket #{} is already closed."
+msgstr "Тикет #{} уже закрыт."
+
+msgid "Ticket not found."
+msgstr "Тикет не найден."
+
+msgid "Tickets can only be changed by a signed-in person."
+msgstr "Тикеты может изменять только пользователь, вошедший в систему."
+
+#, python-brace-format
+msgid "Unknown ticket status '{}'."
+msgstr "Неизвестный статус тикета '{}'."
+
+msgid "You need to be signed in to use the ticket desk."
+msgstr "Войдите в систему, чтобы пользоваться службой тикетов."
+
+#, python-brace-format
+msgid "Your note was added to ticket #{}."
+msgstr "Ваша заметка добавлена в тикет #{}."
+
+#, python-brace-format
+msgid "Your reply was added to ticket #{}."
+msgstr "Ваш ответ добавлен в тикет #{}."
+
+msgid "The Discord ticket desk is disabled in this configuration."
+msgstr "Служба тикетов Discord отключена в этой конфигурации."
+
+msgid "No ticket panel channel is configured (`discord.panel_channel`)."
+msgstr "Не настроен канал панели тикетов (`discord.panel_channel`)."
+
+msgid "The ticket panel is up to date."
+msgstr "Панель тикетов обновлена."
+
+#, python-brace-format
+msgid "Your ticket #{} has been opened."
+msgstr "Ваш тикет #{} создан."
+
+#, python-brace-format
+msgid "The ticket desk could not do that: {}"
+msgstr "Служба тикетов не смогла это выполнить: {}"
+
+msgid "Support tickets"
+msgstr "Тикеты поддержки"
+
+msgid ""
+"Pick what your ticket is about and answer the short form. Only you and "
+"the staff can read it."
+msgstr ""
+"Выберите тему тикета и заполните короткую форму. Читать её можете только "
+"вы и команда."
+
+msgid "What is this about?"
+msgstr "О чём это?"
+
+msgid "Open a ticket"
+msgstr "Создать тикет"
+
+msgid "Subject"
+msgstr "Тема"
+
+msgid "One line saying what this is about"
+msgstr "Одна строка о том, что случилось"
+
+msgid "What happened?"
+msgstr "Что произошло?"
+
+msgid "What you saw, what you expected, and what you already tried"
+msgstr "Что вы видели, чего ожидали и что уже пробовали"
+
+msgid "Your in-game name"
+msgstr "Ваше имя в игре"
+
+msgid "The name you fly under"
+msgstr "Имя, под которым вы летаете"
+
+msgid "When did it happen?"
+msgstr "Когда это произошло?"
+
+msgid "For example: yesterday around 20:40"
+msgstr "Например: вчера около 20:40"
+
+msgid "Which server?"
+msgstr "Какой сервер?"
+
+msgid "Pick the server this is about"
+msgstr "Выберите сервер"
+
+#, python-brace-format
+msgid "In-game name: {}"
+msgstr "Имя в игре: {}"
+
+#, python-brace-format
+msgid "When: {}"
+msgstr "Когда: {}"
+
+#, python-brace-format
+msgid "Server: {}"
+msgstr "Сервер: {}"
+
+msgid "Type"
+msgstr "Тип"
+
+msgid "Reporter"
+msgstr "Автор"
+
+msgid "Staff"
+msgstr "Персонал"
+
+#, python-brace-format
+msgid "Ticket #{} closed"
+msgstr "Тикет #{} закрыт"
+
+msgid "The transcript has been kept."
+msgstr "Стенограмма сохранена."
+
+msgid "Close the ticket"
+msgstr "Закрыть тикет"
+
+msgid "The ticket desk"
+msgstr "Служба тикетов"
+
+msgid "Post or refresh the ticket panel"
+msgstr "Опубликовать или обновить панель тикетов"
+
+
+msgid "'{}' is not a site of this installation."
+msgstr "'{}' не является сайтом этой установки."
+
+msgid "A file must have a name."
+msgstr "У файла должно быть имя."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: only a plain file name is accepted."
+msgstr "«{}» нельзя прикрепить: допускается только простое имя файла."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: its name contains control or bidirectional characters."
+msgstr "«{}» нельзя прикрепить: имя содержит управляющие или двунаправленные символы."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: its name is longer than {} characters."
+msgstr "«{}» нельзя прикрепить: имя длиннее {} символов."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: only these file types are accepted: {}."
+msgstr "«{}» нельзя прикрепить: допускаются только эти типы файлов: {}."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: a single file may hold at most {} MB."
+msgstr "«{}» нельзя прикрепить: один файл может занимать не более {} МБ."
+
+#, python-brace-format
+msgid "A ticket may hold at most {} attachments."
+msgstr "Тикет может содержать не более {} вложений."
+
+#, python-brace-format
+msgid "'{}' cannot be attached: its folder is outside the attachment store."
+msgstr "«{}» нельзя прикрепить: его папка находится вне хранилища вложений."
+
+msgid "A ticket can only be forwarded to a member of its queue."
+msgstr "Заявку можно передать только участнику её очереди."
+
+#, python-brace-format
+msgid "Responsibility moved to {}."
+msgstr "Ответственность передана: {}."
+
+#, python-brace-format
+msgid "Ticket #{} has no responsible member yet."
+msgstr "У заявки #{} ещё нет ответственного."
+
+#, python-brace-format
+msgid "Ticket #{} is now {}'s responsibility."
+msgstr "Заявка #{} теперь на ответственности: {}."
+
+#, python-brace-format
+msgid "Ticket #{} has been handed to you."
+msgstr "Тикет #{} передан вам."
+
+#, python-brace-format
+msgid "Your ticket #{} has a new answer."
+msgstr "У вашего тикета #{} новый ответ."
+
+msgid "This ticket type is only for a player who is banned on one of our servers, and you are not banned."
+msgstr "Этот тип обращения предназначен только для игрока, заблокированного на одном из наших серверов, а вы не заблокированы."
+
+msgid "A ticket cannot be linked: the web service names no public address. Edit config/services/webservice.yaml > auth.public_base_url."
+msgstr "Не удаётся создать ссылку на тикет: веб-служба не указывает публичный адрес. Измените config/services/webservice.yaml > auth.public_base_url."
+
+msgid "A ticket cannot be linked: no enabled site serves the ticket desk. Tick 'tickets' in a site's menu on the site settings page."
+msgstr "Не удаётся создать ссылку на тикет: ни один включённый сайт не предоставляет стол заявок. Отметьте 'tickets' в меню сайта на странице настроек сайта."
+
+#, python-brace-format
+msgid "Your ticket #{} has been filed. Follow it here:"
+msgstr "Ваш тикет #{} зарегистрирован. Следить за ним можно здесь:"
+
+msgid "This ticket closes itself in {} day(s) unless somebody answers."
+msgstr "Этот тикет закроется сам через {} дн., если никто не ответит."
+
+msgid "Closed automatically after {} day(s) without an answer."
+msgstr "Закрыт автоматически после {} дн. без ответа."
+
+#, python-brace-format
+msgid "Ticket #{} — {}"
+msgstr "Тикет #{} — {}"
+
+msgid "Opened by"
+msgstr "Открыл(а)"
+
+msgid "Player"
+msgstr "Игрок"
+
+msgid "Server"
+msgstr "Сервер"
+
+msgid "Opened"
+msgstr "Открыт"
+
+msgid "Open in console"
+msgstr "Открыть в консоли"

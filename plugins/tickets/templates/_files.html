@@ -1,0 +1,26 @@
+{#-
+  The files of ONE message, as one row per file: the original name, a human size and — unless the
+  close wiped the bytes — a download link. A wiped file keeps its name and its size and says why it
+  has no link, so the thread still reports what arrived.
+
+  Included from inside the message block, so a hidden staff note keeps its files inside the note's
+  own enclosure and a reporter's view drops them with the note.
+-#}
+{% if message.attachments %}
+<ul class="file-rows">
+  {% for file in message.attachments %}
+  <li class="file-row">
+    {% if file.is_image and file.href %}
+    <a class="file-thumb" href="{{ file.href }}" target="_blank" rel="noopener"><img src="{{ file.href }}" alt="{{ file.filename }}" loading="lazy"></a>
+    {% endif %}
+    <span class="fn">{{ file.filename }}</span>
+    <span class="fs">{{ file.size }}</span>
+    {% if file.wiped %}
+    <span class="why gone">{{ _(text.wiped) }}</span>
+    {% else %}
+    <a class="dl" href="{{ file.href }}">{{ _(text.download) }}</a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}

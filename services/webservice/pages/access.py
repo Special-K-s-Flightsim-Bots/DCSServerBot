@@ -160,6 +160,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "nodes.upgrade", "nodes.dcs_update", "nodes.settings", "instances.view",
         "mods.view", "mods.manage",
         "squadrons.view", "squadrons.write",
+        "tickets.view", "tickets.close",
     )),
     (i18n._("Setup"), (
         "settings.view", "settings.write", "settings.file.view", "settings.file.write",
@@ -171,6 +172,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     (i18n._("Administration"), (
         "audit.view",
+        "users.view", "users.write",
         CAPABILITY_VIEW, CAPABILITY_WRITE,
     )),
 )
@@ -239,6 +241,8 @@ DESCRIPTIONS: dict[str, str] = {
     "mods.view": i18n._("the mods of a server or a node"),
     "mods.manage": i18n._("install and remove the root mods of a node"),
     "audit.view": i18n._("the cluster's audit trail"),
+    "users.view": i18n._("the local accounts and the Discord sign-in"),
+    "users.write": i18n._("add, change and delete a local account, and set up Discord sign-in"),
     "statistics.view": i18n._("the installation-wide statistics"),
     "logs.view": i18n._("the bot log"),
     "settings.view": i18n._("the bot's own configuration"),
@@ -249,6 +253,8 @@ DESCRIPTIONS: dict[str, str] = {
     "presets.write": i18n._("edit the MizEdit presets"),
     "squadrons.view": i18n._("the squadron list and its command posts"),
     "squadrons.write": i18n._("create a squadron and set its CO, its XO and its lock"),
+    "tickets.view": i18n._("the ticket inbox and one ticket, for the queues you hold"),
+    "tickets.close": i18n._("close a ticket and freeze its transcript"),
     CAPABILITY_VIEW: i18n._("this page"),
     CAPABILITY_WRITE: i18n._("changes on this page"),
 }

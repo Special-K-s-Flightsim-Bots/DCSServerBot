@@ -385,7 +385,10 @@ async def test_a_reader_without_music_control_sees_no_button_and_no_field(
     # the playlist-EDITOR link is `music.edit`'s control and stays; nothing this right withholds is drawn
     buttons = tags(page, "button")
     assert buttons, "the page rendered no button at all — the sign-out one is always there"
-    assert not any("btn" in classes(button) for button in buttons), \
+    # the shell's phone-width menu control is CHROME (drawn by `base.html`, it writes nothing), so
+    # the shared button classes are asserted over the page's OWN controls
+    own = [button for button in buttons if "rail-toggle" not in classes(button)]
+    assert not any("btn" in classes(button) for button in own), \
         "a shared button was drawn for a caller who may not control the radio"
     assert tags(page, "select") == [], "a pick was drawn for a caller who may not control the radio"
     assert not [tag for tag in tags(page, "input") if tag.get("type") == "text"], \

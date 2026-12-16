@@ -277,7 +277,7 @@ Admin's.
 | `enabled` | boolean | `true` | Whether the site is served at all. `false` keeps the block but registers no route, so the site owns no address — a switched-off root site does not move the console (see the warning under [Turning it on](#turning-it-on)). |
 | `branding` | map | none | [Title, logo and footer](#branding). |
 | `theme` | map | none | [Palette overrides](#theme). |
-| `nav` | list of ids | `[overview, leaderboard, players, servers]` | The menu entries, in order — and the ONLY control over a page, because a page is served where its entry is. Known ids: `overview`, `leaderboard`, `carrier`, `players`, `squadrons`, `servers`. `carrier` and `squadrons` are **optional entries**: a site that names no `nav` leaves them out, so they appear only where the owner ticks them — and `servers` keeps its place at the end. An id the bar does not name answers the site's not-found page. A single string is refused (it would iterate as characters). |
+| `nav` | list of ids | `[overview, leaderboard, players, servers]` | The menu entries, in order — and the ONLY control over a page, because a page is served where its entry is. Known ids: `overview`, `leaderboard`, `carrier`, `players`, `squadrons`, `servers`, `replays`. `carrier`, `squadrons` and `replays` are **optional entries**: a site that names no `nav` leaves them out, so they appear only where the owner ticks them — and `servers` keeps its place at the end. An id the bar does not name answers the site's not-found page. A single string is refused (it would iterate as characters). |
 | `tiles` | list of ids | `[active_week, online_now, playtime_total, avg_session, peak_hour]` | Known ids: `active_week`, `online_now`, `playtime_total`, `avg_session`, `peak_hour`. See the note below — this key is validated but nothing renders from it yet. |
 | `lang` | string | `en` | The language the site renders in when a visitor has chosen none. Must be a language that has a `webui` catalog, otherwise the block is refused. |
 | `character` | string | `pvpve` | The kind of community the site is: exactly `pvp`, `pve` or `pvpve`. It decides which figures a page **leads** with — never which figures exist. See [the community's character](#the-communitys-character). |
@@ -289,6 +289,17 @@ A typo is never silent: an unknown key, a non-list `nav` or `tiles`, an unknown 
 block that names two palettes, or a
 `group_role` no server names all raise at startup and stop the web UI from installing. The message
 names the offending key.
+
+!!! note "A long menu takes a second row"
+    The top bar holds the site's name, the menu, the pilot search and the visitor's own controls on
+    one line. A menu of **six entries or more** no longer fits beside them, so the menu moves to a
+    row of its own, at every window width, on its own band with the current page marked by a gold
+    tab. Nothing leaves the page and nothing is cut off; the bar is taller by that one row. A site
+    with four or five entries keeps the single line, with the same gold tab on the current page.
+
+    The **Pilots** page carries that same search box again under its title, submitting the same
+    address with the same suggestions: a visitor who came to that page to find a pilot does not have
+    to look back up at the bar.
 
 !!! note "`tiles` changes nothing yet"
     `tiles:` is parsed, validated against the five ids and carried on the site, but no page reads it
@@ -314,15 +325,15 @@ Group-1:
 ```
 
 ```yaml
-# config/services/webservice.yaml
-DEFAULT:
-  frontend: true
-  sites:
-    root: {}                                      # servers with no managed_by
-    guards:
-      slug: guards
-      group_role: "5th Guards"                    # served at /guards
+# config/site.yaml
+sites:
+  root: {}                                      # servers with no managed_by
+  guards:
+    slug: guards
+    group_role: "5th Guards"                    # served at /guards
 ```
+
+`frontend: true` stays in `config/services/webservice.yaml`; the sites themselves live in `config/site.yaml`.
 
 Two consequences worth knowing before a report looks like a defect:
 
@@ -330,6 +341,30 @@ Two consequences worth knowing before a report looks like a defect:
   shows" is usually the rule working.
 - A `managed_by` written as a scalar (`managed_by: 5th Guards`) is read as a one-element list, with
   one warning naming the server. Write it as a list.
+
+### A hidden server
+
+`servers.yaml` also decides which servers the public listings leave out. A server block may carry
+`hidden: true`:
+
+```yaml
+# config/servers.yaml
+Secret Ops:
+  port: 10308
+  hidden: true
+```
+
+A hidden server belongs to no site, so it is absent from every page a site serves — the fleet list
+and the one-server page, the overview, the leaderboard, the players page, the radar map and the
+replays library. Two listings outside the site follow the same rule: the REST API's `GET /servers`
+and the DCS and DCS-SRS update announcements name visible servers only.
+
+Management is unaffected. The console (the fleet, the dashboard, the server page and the Site
+settings card) and the Discord commands and their server pickers still read the server, and its own
+status embed is unchanged.
+
+The key is inherited from `DEFAULT` and defaults to `false`, so an installation that never sets it
+lists every server as before.
 
 ### A site with no servers
 
@@ -367,11 +402,10 @@ The leaderboard's default metric does **not** follow the character in this build
 choice always wins there, and the default stays the site's own.
 
 ```yaml
-# config/services/webservice.yaml
-DEFAULT:
-  sites:
-    root:
-      character: pve        # a PvE community: targets and airframe hours lead
+# config/site.yaml
+sites:
+  root:
+    character: pve        # a PvE community: targets and airframe hours lead
 ```
 
 ## Branding
@@ -509,37 +543,43 @@ the installation root: the schema's example spells `config/site/crest.png`, whic
 Two files: the site's block and its crest beside it.
 
 ```yaml
+# config/site.yaml
+sites:
+  guards:
+    slug: guards
+    group_role: "5th Guards"
+    branding:
+      title: 5th Guards
+      logo: site/crest.png
+      footer_links:
+        - {label: Imprint, href: /imprint}
+        - {label: Discord, href: "https://discord.gg/example"}
+    theme:
+      expert: |
+        --ground: #10141c;
+        --stage: #0b0f15;
+        --band: #1b2230;
+        --panel: #161d29;
+        --panel-2: #1d2534;
+        --line: #2b3648;
+        --line-2: #3d4a60;
+        --fg: #eef2f8;
+        --fg-2: #ccd4e0;
+        --fg-3: #a3aebf;
+        --brass: #6ea8ff;
+        --brass-hi: #9cc4ff;
+        --brass-dim: #3f6ea8;
+        --brass-wash: rgba(110, 168, 255, .12);
+    lang: en
+    character: pvp
+```
+
+The site also needs the web UI installed, which is a different file:
+
+```yaml
 # config/services/webservice.yaml
 DEFAULT:
   frontend: true
-  sites:
-    guards:
-      slug: guards
-      group_role: "5th Guards"
-      branding:
-        title: 5th Guards
-        logo: site/crest.png
-        footer_links:
-          - {label: Imprint, href: /imprint}
-          - {label: Discord, href: "https://discord.gg/example"}
-      theme:
-        expert: |
-          --ground: #10141c;
-          --stage: #0b0f15;
-          --band: #1b2230;
-          --panel: #161d29;
-          --panel-2: #1d2534;
-          --line: #2b3648;
-          --line-2: #3d4a60;
-          --fg: #eef2f8;
-          --fg-2: #ccd4e0;
-          --fg-3: #a3aebf;
-          --brass: #6ea8ff;
-          --brass-hi: #9cc4ff;
-          --brass-dim: #3f6ea8;
-          --brass-wash: rgba(110, 168, 255, .12);
-      lang: en
-      character: pvp
 ```
 
 The `expert` value is the body of the sheet: the server wraps it in `:root { … }` and serves it at
@@ -548,7 +588,9 @@ The `expert` value is the body of the sheet: the server wraps it in `:root { …
 
 ```
 config/
-├── services/webservice.yaml
+├── site.yaml
+├── services/
+│   └── webservice.yaml
 └── site/
     └── crest.png
 ```
@@ -585,10 +627,11 @@ site is anonymous, so a plain `<a href>` is enough.
 
 ### Put it in a frame
 
-The service sends no frame-blocking header. Verified on a live response: an `X-Frame-Options`
-header is absent, no `Content-Security-Policy` with `frame-ancestors` is sent, and the only headers
-the page carries are `content-type` and `vary: Cookie`. So an `<iframe>` renders the site inside
-your own page.
+The service sends no `X-Frame-Options` header, and its one `Content-Security-Policy` direction is
+`frame-ancestors`: a site that declares no `embed:` block answers `frame-ancestors 'self'`, so only
+its own origin may frame it and a plain `<iframe>` from your domain is refused by the browser. To
+frame a site from your own domain, declare that domain in the site's `embed:` block — see
+[Embedding a site on another website](#embedding-a-site-on-another-website), below.
 
 ```html
 <div style="position:relative;width:100%;aspect-ratio:16/10">
@@ -603,13 +646,14 @@ The wrapper is what makes it responsive: `aspect-ratio` gives the frame a height
 width, and the absolutely positioned iframe fills it. `title` is the accessible name a screen
 reader announces; `loading="lazy"` keeps the frame from fetching until it is scrolled near.
 
-Two limits come with a frame, and neither is a bug:
+Two limits come with a hand-written frame, and neither is a bug:
 
 - **The site's own top bar comes with it** — brand, menu, search, language pill and the sign-in
-  chip, 72 px tall inside the frame. To embed just a table, use the API below instead.
+  chip, 72 px tall inside the frame. The embed widget below removes the chrome.
 - **A fixed-height frame cannot grow with the page.** The site is one scrolling document; an iframe
-  is a window of a fixed size onto it, so the reader scrolls twice. Size the frame for the content
-  you expect to be looked at, not for the whole page.
+  is a window of a fixed size onto it, so the reader scrolls twice. The embed widget below resizes
+  the frame to its content, so size a hand-written frame for the content you expect to be looked at,
+  not for the whole page.
 
 ### Read the numbers from the API
 
@@ -706,6 +750,92 @@ and `next`:
   console path or another site's prefix — lands on the site's root instead.
 - The address is `<site>/language`, so the root site's switch is the installation's fixed
   `/language`, which is the same route with the same cookie.
+
+## Embedding a site on another website
+
+A client's site can appear inside a page you already run: one live page of the site, with the site's
+own chrome — top bar, menu, search box, language pill, sign-in chip and footer — removed, so only the
+page's content shows. The page keeps querying its own live data; nothing is copied.
+
+### The permission, in the site's block
+
+A site is framed by another origin only after the site declares that origin. The block lives in
+`config/site.yaml`, the file the **Public site** page owns:
+
+```yaml
+# config/site.yaml
+sites:
+  group1:
+    slug: group1
+    group_role: "5th Guards"
+    embed:
+      origins: ["https://5thguards.example"]
+```
+
+`embed.origins` is the list of origins allowed to frame this site. `origins:` is required and must
+name at least one origin — an `embed:` block that names none, an empty list and a missing `origins:`
+are all refused at startup. To declare no embedding, remove the whole `embed:` key. The same key is
+offered on the site's card; see [In the console](#in-the-console).
+
+!!! note "The block's legacy home"
+    The same `sites:` block is still read from `DEFAULT:` in `config/services/webservice.yaml` while
+    `config/site.yaml` does not exist — the legacy home described under
+    [Turning it on](#turning-it-on).
+
+### What the browser enforces
+
+One `Content-Security-Policy` direction decides who may frame a site: `frame-ancestors`. A site that
+declares `embed.origins` answers `frame-ancestors 'self' <its origins>`; a site that declares none
+answers `frame-ancestors 'self'`, so only its own origin may frame it. No `X-Frame-Options` header is
+sent — it cannot name a per-site origin list, and `SAMEORIGIN` would block every customer's domain.
+
+Each origin is written into that direction **verbatim**, which is why it must be a bare origin: a
+browser matches the framing page's origin as one string — scheme, host and port — so a value carrying
+a path, a query or a trailing slash never matches and the frame stays blocked. Write
+`https://5thguards.example`, never `https://5thguards.example/leaderboard`.
+
+### The two lines to paste
+
+One element and one script, wherever the widget should appear on the host page:
+
+```html
+<div data-dcssb="https://host/group1/leaderboard" data-theme="light"></div>
+<script src="https://host/static/embed.js" defer></script>
+```
+
+The div names the page; the script, loaded once, builds and drives every widget on the page.
+
+| Attribute | On | Meaning |
+|:----------|:---|:--------|
+| `data-dcssb` | the div | The address of the page to show, e.g. `https://host/group1/leaderboard`. `embed.js` adds `?embed=1` itself, keeping any query the address already carries. |
+| `data-theme` | the div | `light` or `dark`; absent keeps the page's own theme. |
+| `data-height` | the div | The frame's starting height in pixels; absent means `420`. |
+| `data-title` | the div | The frame's accessible name; absent means the host name. |
+| `src` | the script | `https://host/static/embed.js`, with `defer`. |
+
+`embed.js` builds the iframe, follows the window's width changes and resizes each frame to the height
+that frame reports, so a reader scrolls the host page once instead of a fixed frame twice. One page
+may carry several widgets; the script binds its listeners once however many times it is loaded.
+
+### What an embed may show
+
+- **Public pages only.** The embed mode serves the site's public pages. The viewer's own pages —
+  `/me`, its AAR download, a private trap sheet, the squadron apply/withdraw/manage doors — answer
+  the site's not-found page under `?embed=1`, exactly as they do for any visitor who may not open
+  them.
+- **One whole page per frame.** An embed is one page of the site with its chrome removed. There is
+  no block-level snippet — no lone table, server strip or board — to drop into your own markup.
+- **The menu still decides.** A page exists where the site's `nav` links to it, so an embed of a page
+  the menu does not offer answers the site's not-found page, like a direct visit.
+- **The attribution stays.** An embedded page keeps its `Powered by DCSServerBot` footer; no key
+  removes it.
+
+### In the console
+
+Settings → **Public site** → the site → the **Embedding** block. One block per site: a tick,
+*Allow other websites to embed this site*, and one editable row per origin. The tick decides whether
+the `embed:` block exists at all and the rows are its `origins`; unticking the box removes the whole
+key. A value shown is a value editable in place.
 
 ## Gotchas
 

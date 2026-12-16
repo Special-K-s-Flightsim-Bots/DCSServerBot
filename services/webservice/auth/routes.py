@@ -40,6 +40,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .. import i18n, mount, permissions, session
+from ..api_auth import request_client
 from . import discord_oauth
 
 __all__ = ["LOGIN_PATH", "LOGOUT_PATH", "LOGIN_ALIAS", "LOGOUT_ALIAS", "LOGIN_TEMPLATE",
@@ -311,7 +312,7 @@ def add_routes(router: APIRouter) -> APIRouter:
         # without paying for it — which is also what stops a scripted flood from burning the CPU.
         from . import login_throttle
         throttle = login_throttle(request)
-        client = request.client.host if request.client else None
+        client = request_client(request)
         if throttle.is_locked(client):
             seconds = throttle.seconds_left(client)
             log.warning("auth: refusing %s %s - this client is locked out for another %s second(s) "

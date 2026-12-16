@@ -124,14 +124,14 @@
       </div>
       {% for node in load.nodes %}
       <div class="ld-tr{{ ' ld-row-on' if node.online else ' ld-row-off' }}" role="row">
-        <span role="cell"><b>{{ node.name }}</b>{% if node.master %} <span class="ld-tag">{{ _(load.nodes_card.master) }}</span>{% endif %}</span>
+        <span role="cell"><b>{{ node.name }}</b>{% if node.master %} <span class="ld-tag">{{ _(load.nodes_card.master) }}</span>{% endif %}{% if node.pool_name %} <span class="ld-tag">{{ node.pool_name }}</span>{% endif %}</span>
         <span role="cell"><span class="ld-state {{ 'on' if node.online else 'off' }}"><i></i>{{ _(node.state) }}</span></span>
         <span role="cell" class="num">{{ node.pool }}</span>
         <span role="cell" class="num">{{ node.queued }}</span>
         <span role="cell" class="num">{{ node.wait }}</span>
         <span role="cell" class="num">{{ node.dcs_queue }}</span>
         <span role="cell" class="num">{{ node.asyncio_queue }}</span>
-        <span role="cell">{% if node.spark %}<svg class="ld-spark" viewBox="0 0 118 26" aria-hidden="true" focusable="false">{% for line in node.spark %}<polyline points="{{ line }}" fill="none" class="ld-total"></polyline>{% endfor %}</svg>{% else %}<span class="ld-none">{{ load.no_value }}</span>{% endif %}</span>
+        <span role="cell">{% if node.lead %}{% if node.spark %}<svg class="ld-spark" viewBox="0 0 118 26" aria-hidden="true" focusable="false">{% for line in node.spark %}<polyline points="{{ line }}" fill="none" class="ld-total"></polyline>{% endfor %}</svg>{% else %}<span class="ld-none">{{ load.no_value }}</span>{% endif %}{% endif %}</span>
       </div>
       {% endfor %}
     </div>

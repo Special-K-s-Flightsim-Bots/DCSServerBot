@@ -46,7 +46,10 @@ class SlotBlockingListener(EventListener["SlotBlocking"]):
                 """)
                 batch = []
                 rows = await cursor.fetchall()
-                members = await self.bot.get_members(r[1] for r in rows if r[1] != '-1')
+                linked = [r[1] for r in rows if r[1] != '-1']
+                # every linked player must be seen here: this sync feeds the mission's VIP list,
+                # so it asks for the whole set instead of the default fetch window
+                members = await self.bot.get_members(linked, budget=len(linked))
                 for row in rows:
                     member = members.get(row[1])
                     if not member:
@@ -213,11 +216,12 @@ class SlotBlockingListener(EventListener["SlotBlocking"]):
         if not config or config.get('payback', False):
             return
         if data['eventName'] == 'S_EVENT_BIRTH':
-            initiator = data['initiator']
+            initiator = data.get('initiator') or {}
             # check if they are a human player
-            if 'name' not in initiator:
+            name = initiator.get('name')
+            if not name:
                 return
-            player: CreditPlayer = cast(CreditPlayer, server.get_player(name=initiator['name'], active=True))
+            player: CreditPlayer = cast(CreditPlayer, server.get_player(name=name, active=True))
             # only pilots have to "pay" for their plane
             if player and player.sub_slot == 0:
                 asyncio.create_task(self._pay_for_plane(server, player, payback=False))

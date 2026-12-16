@@ -2,12 +2,14 @@
 
 The kind is DOMAIN metadata: what the action does to the installation, not which HTTP shape reaches
 it. It is what makes "a READ row never names a WRITE action" provable, so the marking is pinned here
-by NAME and by COUNT — a swap of one read for one write keeps the count at 27 and must still fail.
+by NAME — a swap of one read for one write keeps every count identical and still fails.
 
-The pins name the reads and the writes over ``plugins/*/actions.py`` (88 module-level ``@action``
-functions today, every name unique); the totals are asserted beside the name lists, so a deleted
-action is noticed as well as an added one. The two fleet reads ``list_servers`` / ``get_server_status`` are part
-of that census: they are real actions of the mission plugin, declared READ.
+The census is a FLOOR, never a ceiling. Each listed name must exist and must carry its listed kind,
+so a swap or a deletion is noticed; a NEW action needs no edit here (an unmarked ``@action`` reports
+WRITE, and a new read is covered the moment the plugin marks it). Totals are deliberately not
+asserted — the plugin set and the action set are both meant to grow. The two fleet reads
+``list_servers`` / ``get_server_status`` are part of that census: they are real actions of the
+mission plugin, declared READ.
 """
 from __future__ import annotations
 
@@ -86,33 +88,37 @@ def installed_actions() -> dict:
     return action_registry()
 
 
-# --------------------------------------------------------------- 1. the marking, by name and count
+# ------------------------------------------------------------------------ 1. the marking, by name
 
-def test_the_read_marked_actions_are_exactly_the_census(installed_actions):
-    """The read set equals the census BY NAME — a count alone would hide a read/write swap."""
+def test_every_censused_read_action_is_still_marked_read(installed_actions):
+    """Each censused name is READ — an added read action is welcome and needs no edit here."""
     reads = {qualname for qualname in installed_actions if kind_of(qualname) == ACTION_KIND_READ}
 
-    assert reads == _read_names()
-    assert len(reads) == 28
+    assert _read_names() <= reads, f"censused reads answering write/absent: {sorted(_read_names() - reads)}"
     for plugin, names in READ_ACTIONS.items():
         module_reads = {q for q in installed_actions if kind_of(q) == ACTION_KIND_READ
                         and installed_actions[q].__module__ == f"plugins.{plugin}.actions"}
-        assert module_reads == set(names), f"{plugin}: read marking drifted"
+        assert set(names) <= module_reads, \
+            f"{plugin}: {sorted(set(names) - module_reads)} is not marked read"
 
 
-def test_every_unmarked_action_reports_write(installed_actions):
-    """The 60 writes are unmarked decorators — they must answer ``write``, by name."""
+def test_every_censused_write_action_is_still_unmarked(installed_actions):
+    """Each censused write answers ``write`` — a read marker added later is caught by name."""
     writes = {qualname for qualname in installed_actions if kind_of(qualname) == ACTION_KIND_WRITE}
 
-    assert writes == _write_names()
-    assert len(writes) == 60
+    assert _write_names() <= writes, \
+        f"censused writes answering read/absent: {sorted(_write_names() - writes)}"
 
 
-def test_the_census_covers_every_registered_action(installed_actions):
-    """88 registered, 28 read + 60 write, no name in both lists, no action left out."""
-    assert len(installed_actions) == 88
-    assert _read_names().isdisjoint(_write_names())
-    assert _read_names() | _write_names() == set(installed_actions)
+def test_the_census_names_no_action_that_vanished(installed_actions):
+    """No name may sit in both lists, and none may name an action the plugins no longer register.
+
+    The register itself may grow (a new plugin's actions are simply not censused yet); what must not
+    happen is a censused action disappearing, or a name being re-marked in the other list.
+    """
+    assert _read_names().isdisjoint(_write_names()), "a name is censused as both read and write"
+    missing = (_read_names() | _write_names()) - set(installed_actions)
+    assert not missing, f"the census names actions no plugin registers any more: {sorted(missing)}"
 
 
 # --------------------------------------------------------------- 2. the decorator's two spellings

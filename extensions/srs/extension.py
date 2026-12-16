@@ -780,6 +780,8 @@ class SRS(InstallableExtension, FileSystemEventHandler):
                     servers = []
                     for instance in self.node.instances.values():
                         if instance.locals.get('extensions', {}).get(self.name) and instance.locals['extensions'][self.name].get('enabled', True):
+                            if instance.server.hidden:
+                                continue
                             servers.append(instance.server.display_name)
                     embed = discord.Embed(
                         colour=discord.Colour.blue(),

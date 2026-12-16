@@ -185,9 +185,14 @@ def bus():
     previous = ServiceRegistry._singletons.get(ServiceBus)
     stub = StubBus()
     ServiceRegistry._singletons[ServiceBus] = stub
+    # the site reads the WEBSERVICE's pool, so this test serves it from the stub bus's own
+    from services.webservice import db_pool
+    previous_pool = db_pool._pool
+    db_pool._pool = types.SimpleNamespace(connection=lambda: stub.apool.connection())
     try:
         yield stub
     finally:
+        db_pool._pool = previous_pool
         if previous is None:
             ServiceRegistry._singletons.pop(ServiceBus, None)
         else:
@@ -599,7 +604,7 @@ def test_the_nav_offers_only_the_pages_this_build_serves(config_dir, bus):
     assert 'href="/"' in nav and ">Overview<" in nav
     for served in ("/rankings", "/players"):
         assert served in nav, f"the nav omits '{served}', whose page this build serves"
-    assert "/squadrons" not in markup, "the nav offers a page this build does not serve"
+    assert 'href="/squads"' in nav, "the site's squadrons entry does not link its own address"
 
 
 def test_the_group_site_nav_links_stay_inside_its_prefix(config_dir, bus):
@@ -1629,11 +1634,17 @@ def rendered(tmp_path_factory):
     (config / "servers.yaml").write_text(SERVERS_YAML, encoding="utf-8")
 
     previous = ServiceRegistry._singletons.get(ServiceBus)
-    ServiceRegistry._singletons[ServiceBus] = StubBus()
+    stub = StubBus()
+    ServiceRegistry._singletons[ServiceBus] = stub
+    # the site reads the WEBSERVICE's pool, so this render serves it from the stub bus's own
+    from services.webservice import db_pool
+    previous_pool = db_pool._pool
+    db_pool._pool = types.SimpleNamespace(connection=lambda: stub.apool.connection())
     try:
         app, _ = build(config)
         document = {"overview": page_markup(app, "/"), "leaderboard": page_markup(app, "/rankings")}
     finally:
+        db_pool._pool = previous_pool
         if previous is None:
             ServiceRegistry._singletons.pop(ServiceBus, None)
         else:

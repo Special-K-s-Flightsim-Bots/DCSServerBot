@@ -57,6 +57,7 @@ else:
 
 import argparse
 import getpass
+import hashlib
 import hmac
 import logging
 import secrets
@@ -80,6 +81,7 @@ __all__ = [
     "SCHEME", "DEFAULT_ITERATIONS", "MIN_ITERATIONS", "MAX_ITERATIONS", "MAX_PASSWORD_LENGTH",
     "LocalUser", "LocalAuthBackend", "local_backend", "parse_users",
     "hash_password", "verify_password", "is_password_hash", "parse_password_hash",
+    "password_fingerprint",
     "known_role_names", "read_bot_roles", "BUILTIN_ROLE_NAMES", "main",
 ]
 
@@ -164,6 +166,11 @@ def parse_password_hash(encoded: Any) -> tuple[int, bytes, bytes] | None:
 
 def is_password_hash(encoded: Any) -> bool:
     return parse_password_hash(encoded) is not None
+
+
+def password_fingerprint(encoded: Any) -> str:
+    """A short, stable fingerprint of a stored password hash (changes when the hash changes)."""
+    return hashlib.sha256(str(encoded or "").encode("utf-8")).hexdigest()[:16]
 
 
 def verify_password(password: str, encoded: Any) -> bool:
@@ -274,6 +281,14 @@ class LocalAuthBackend(AuthBackend):
             log.warning("auth: refusing %s %s - the session names local user %r, who is no longer "
                         "configured", request.method, request.url.path, username)
             return None
+        stored_fingerprint = ref.get("fingerprint")
+        if stored_fingerprint is not None and (
+                not isinstance(stored_fingerprint, str)
+                or not hmac.compare_digest(stored_fingerprint,
+                                           password_fingerprint(user.password_hash))):
+            log.warning("auth: refusing %s %s - the session for local user %r was minted before "
+                        "the stored password changed", request.method, request.url.path, username)
+            return None
         return self._identity(user)
 
     def verify_credentials(self, request, username: str, password: str) -> Identity | None:
@@ -327,7 +342,8 @@ class LocalAuthBackend(AuthBackend):
         else:
             scope = Scope.restricted(())
         return Identity(subject=user.username, backend=self.name, roles=frozenset(user.roles),
-                        display_name=user.username, scope=scope)
+                        display_name=user.username, scope=scope,
+                        session_fingerprint=password_fingerprint(user.password_hash))
 
 
 # --------------------------------------------------------------------------- configuration

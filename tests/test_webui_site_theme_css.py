@@ -327,6 +327,59 @@ def test_the_length_cap_is_the_models_own():
     assert refusal.line is None, "the cap is the whole block's, not one line's"
 
 
+# ------------------------------------------------------------ the uploaded sheet's validator
+
+#: constructs a full stylesheet may not carry; each sentence is the expert policy's own.
+SHEET_REFUSALS: tuple[tuple[str, str], ...] = (
+    ("--hero-glow: url(site/glow.png);", "url() is not accepted"),
+    ('.panel { background: url("https://host/x.png"); }', "url() is not accepted"),
+    ('@import url("https://host/x.css");', "an at-rule is not accepted"),
+    ('@font-face { font-family: "Site"; }', "an at-rule is not accepted"),
+    ("--accent: expression(alert(1));", "expression() is not accepted"),
+    ("--accent: javascript:alert(1);", "javascript: is not accepted"),
+    ("--accent: -moz-binding foo;", "-moz-binding is not accepted"),
+    ("--accent: behavior:expr;", "behavior: is not accepted"),
+    ("--accent: #fff !important;", "!important is not accepted"),
+    ("--accent: <b>;", "'<' and '>' are not accepted"),
+)
+
+
+def test_sheet_validation_refuses_every_construct_the_expert_policy_refuses():
+    for text, expected in SHEET_REFUSALS:
+        refusal = theme_css.validate_sheet(text)
+        assert refusal is not None, f"accepted a sheet it must refuse: {text!r}"
+        assert refusal.line == 1, f"{text!r} was reported on line {refusal.line}"
+        assert expected in refusal.message, (
+            f"{text!r} was refused with the wrong sentence: {refusal.message!r}")
+    # ONE policy: the same construct answers the same sentence on both paths
+    same = "--hero-glow: url(site/glow.png);"
+    assert theme_css.validate_sheet(same).message == theme_css.validate(same).message
+
+
+def test_sheet_validation_names_the_line_the_construct_sits_on():
+    refusal = theme_css.validate_sheet("--ground: #17120d;\n\n--fg: url(site/x.png);\n")
+    assert refusal is not None
+    assert refusal.line == 3
+    assert "Line 3" in refusal.message
+
+
+def test_sheet_validation_accepts_component_rules_and_custom_properties():
+    assert theme_css.validate_sheet(SHEET_TEXT) is None
+    assert theme_css.validate_sheet("--brass: #7a4bd1;\n--fg: #f5eee1;\n") is None
+    assert theme_css.validate_sheet("") is None
+    assert theme_css.validate_sheet(None) is None
+
+
+def test_a_refused_uploaded_sheet_serves_the_default_palette(config_dir, caplog):
+    import logging
+
+    _write_sheet(config_dir, "--hero-glow: url(site/glow.png);")
+    with caplog.at_level(logging.WARNING, logger="services.webservice.theme_css"):
+        served = theme_css.compose(sites.Theme(sheet=sites.SHEET_LEAF), config_dir)
+    assert served == theme_css.preset_sheet(theme_css.DEFAULT_PRESET)
+    assert any("url()" in record.getMessage() for record in caplog.records)
+
+
 # ------------------------------------------------------------------------- the composer
 
 def test_the_composer_refuses_two_sources():

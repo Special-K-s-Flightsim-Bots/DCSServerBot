@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import io
 import pathlib
+import subprocess
 import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -49,8 +50,54 @@ SCHEMA_GLOBS = ("schemas/*.yaml", "*/schemas/*.yaml", "*/*/schemas/*.yaml")
 SCHEMA_SKIP_PARTS = {".git", "__pycache__", "node_modules", ".pytest_cache", "vendor"}
 
 
+def _git_output(*args: str) -> bytes | None:
+    """Run git in the repository root; ``None`` when git is unavailable or the call fails."""
+    try:
+        done = subprocess.run(["git", "-C", str(REPO_ROOT), *args], capture_output=True)
+    except (OSError, ValueError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def _head_schema_files() -> list[pathlib.Path] | None:
+    """The schema files as COMMITTED in HEAD — or ``None`` when this is not a git checkout.
+
+    The catalogs describe the shippable tree, so an unfinished edit (a new description being tried
+    out, or a draft plugin directory that is not committed yet) must not make every language look
+    out of date. In a git checkout the committed schema set and its committed contents are what the
+    scan reads; outside git every schema on disk is scanned, as before.
+    """
+    listed = _git_output("ls-tree", "-r", "--name-only", "-z", "HEAD")
+    if listed is None:
+        return None
+    paths: list[pathlib.Path] = []
+    for name in listed.decode("utf-8").split("\0"):
+        if not name or not name.endswith(".yaml"):
+            continue
+        parts = name.split("/")
+        if SCHEMA_SKIP_PARTS & set(parts):
+            continue
+        candidate = pathlib.PurePosixPath(name)
+        if not any(candidate.match(pattern) for pattern in SCHEMA_GLOBS):
+            continue
+        paths.append(REPO_ROOT / name)
+    return sorted(paths)
+
+
+def schema_file_text(path: pathlib.Path) -> str:
+    """The text of *path* as committed in HEAD, falling back to the working copy outside git."""
+    rel = path.relative_to(REPO_ROOT).as_posix()
+    blob = _git_output("show", f"HEAD:{rel}")
+    if blob is not None:
+        return blob.decode("utf-8")
+    return path.read_text(encoding="utf-8")
+
+
 def schema_files() -> list[pathlib.Path]:
-    """Every schema file, in a stable order (repository-relative path)."""
+    """Every shippable schema file, in a stable order (repository-relative path)."""
+    committed = _head_schema_files()
+    if committed is not None:
+        return committed
     found: set[pathlib.Path] = set()
     for pattern in SCHEMA_GLOBS:
         for path in REPO_ROOT.glob(pattern):
@@ -110,7 +157,7 @@ def collect() -> list[dict]:
     for path in schema_files():
         rel = path.relative_to(REPO_ROOT).as_posix()
         try:
-            document = yaml.load(path.read_text(encoding="utf-8"))
+            document = yaml.load(schema_file_text(path))
         except Exception as error:                      # a broken schema is the validator's business
             print(f"  ! skipped {rel}: {error}", file=sys.stderr)
             continue

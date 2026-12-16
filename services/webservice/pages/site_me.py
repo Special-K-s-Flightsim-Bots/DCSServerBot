@@ -26,6 +26,8 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
+from core.http_names import content_disposition
+
 from .. import i18n, site_reads
 from ..site_pages import (ME_AAR_PATH, ME_PATH, NAV_PATHS, SEARCH_PATH, identity, page_offered,
                           player_url, pool,
@@ -547,7 +549,8 @@ def aar_route(router: APIRouter, site: Any) -> str:
         finally:
             file.fp.close()
         return Response(content=data, media_type="application/pdf",
-                        headers={"Content-Disposition": f'attachment; filename="{file.filename}"'})
+                        headers={"Content-Disposition":
+                                 content_disposition(file.filename, "AAR.pdf")})
 
     router.add_api_route(path, site_me_aar, methods=["GET"], response_class=Response,
                          name=f"site-me-aar-{site.key}")

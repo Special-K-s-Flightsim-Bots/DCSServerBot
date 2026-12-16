@@ -671,18 +671,19 @@ def _root_card(result, *, node_name: str) -> dict | None:
     success = bool(getattr(result, "success", False))
     rows = mod_model.installed_rows(packages or (), mod_model.ROOT_FOLDER) if success else []
     link = node_page_url(node_name)
+    node = escape(node_name)
     return {
-        "heading": {"msgid": i18n._("Root mods on {node}"), "params": {"node": node_name}},
+        "heading": {"msgid": i18n._("Root mods on {node}"), "params": {"node": node}},
         "count": len(rows),
         "sentence": ({"msgid": i18n._("{count} root mod(s) are installed on {node} — they are active "
                                       "in this server too, and they are changed on the node's own "
                                       "page."),
-                      "params": {"count": len(rows), "node": node_name}}
+                      "params": {"count": len(rows), "node": node}}
                      if success and rows else
-                     {"msgid": mod_model.NO_ROOT_MODS, "params": {"node": node_name}}
+                     {"msgid": mod_model.NO_ROOT_MODS, "params": {"node": node}}
                      if success else
                      {"msgid": i18n._("The root mods of {node} could not be read."),
-                      "params": {"node": node_name}}),
+                      "params": {"node": node}}),
         "failure": "" if success else readmodels.text(getattr(result, "message", "")),
         "link": link,
         "link_text": _sentence(i18n._("Root mods on {node} →"), node=node_name),
@@ -1022,7 +1023,7 @@ def _write_context(request: Request) -> ActionContext:
         raise HTTPException(status_code=403, detail=actions_page.REFUSAL_NO_IDENTITY)
     base = actions_page.context_for(request)
     ctx = ActionContext.from_web(identity, base.node, base.bus)
-    return replace(ctx, _scope=base._scope, _roles=base._roles)
+    return replace(ctx, _scope=base._scope, _roles=base._roles, _db_pool=base._db_pool)
 
 
 def _notice(request: Request, message: str, *, ok: bool, audit: str = "") -> None:

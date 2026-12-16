@@ -294,7 +294,8 @@ async def test_a_cookieless_request_is_refused_with_a_reason_at_debug(config_dir
 
 @pytest.mark.asyncio
 async def test_the_session_stores_a_reference_and_never_the_roles(config_dir):
-    app, registrar = _build(config_dir, _config([_user("specialk", ["Admin"])]))
+    users = [_user("specialk", ["Admin"])]
+    app, registrar = _build(config_dir, _config(users))
     router = APIRouter()
 
     @router.get("/probe/whoami")
@@ -311,7 +312,9 @@ async def test_the_session_stores_a_reference_and_never_the_roles(config_dir):
         payload = (await client.get("/probe/whoami"))
         assert payload.status_code == 200, (payload.status_code, payload.text)
         payload = payload.json()
-    assert payload["ref"] == {"backend": "local", "subject": "specialk"}
+    assert payload["ref"] == {"backend": "local", "subject": "specialk",
+                              "fingerprint": local_auth.password_fingerprint(
+                                  users[0]["password_hash"])}
     assert payload["roles"] == ["Admin"]
 
 
@@ -359,6 +362,42 @@ def test_breakglass_grants_admin_and_nothing_else(config_dir):
     assert manager.backend("breakglass") is not None
     assert manager.login(None, "emergency", "letmein").roles == frozenset({"Admin"})
     assert manager.login(None, "emergency", "nope") is None
+
+
+def test_every_password_backend_pays_the_same_kdf_work_per_attempt(config_dir, monkeypatch):
+    """A login attempt costs the same PBKDF2 work whether the username is unknown, local, or
+    break-glass: any difference is a username-enumeration oracle on the unauthenticated form."""
+    config = _config([_user("specialk", ["Admin"])],
+                     breakglass={"enabled": True, "username": "emergency",
+                                 "password_hash": _hash("letmein")})
+    app, _ = _build(config_dir, config)
+    manager = app.state.webui_auth
+    local_auth._decoy_hash()  # warm the lazily built decoy before counting
+    calls: list[tuple] = []
+    real_derive = local_auth._derive
+
+    def counting_derive(*args, **kwargs):
+        calls.append(args)
+        return real_derive(*args, **kwargs)
+
+    monkeypatch.setattr(local_auth, "_derive", counting_derive)
+    counts: dict[str, int] = {}
+    for username in ("nobody", "specialk", "emergency"):
+        calls.clear()
+        assert manager.login(None, username, "wrong-password") is None
+        counts[username] = len(calls)
+    assert len(set(counts.values())) == 1, counts
+    assert counts == {"nobody": 2, "specialk": 2, "emergency": 2}, counts
+
+
+def test_breakglass_username_is_compared_after_normalisation(config_dir):
+    config = _config([_user("specialk", ["Admin"])],
+                     breakglass={"enabled": True, "username": "emergency",
+                                 "password_hash": _hash("letmein")})
+    app, _ = _build(config_dir, config)
+    manager = app.state.webui_auth
+    assert manager.login(None, "  emergency  ", "letmein") is not None
+    assert manager.login(None, "emergency", "wrong") is None
 
 
 def test_breakglass_false_is_disabled(config_dir):
@@ -475,3 +514,61 @@ async def _csrf_token(client) -> str:
     assert match, "the login form must render the CSRF field"
     assert match.group(1), "the rendered CSRF token must not be empty"
     return match.group(1)
+
+
+# ------------------------------------------------------- password change revokes sessions
+
+@pytest.mark.asyncio
+async def test_changing_the_stored_password_hash_refuses_an_existing_local_session(config_dir):
+    permissions.declare_capability("probe.admin", ("Admin",))
+    original_hash = _hash(PASSWORD)
+    rotated_hash = _hash(PASSWORD)
+    assert original_hash != rotated_hash
+    cookie = None
+    results = []
+    for entry_hash in (original_hash, original_hash, rotated_hash):
+        user = {"username": "specialk", "password_hash": entry_hash, "roles": ["Admin"]}
+        app, registrar = _build(config_dir, _config([user]))
+        registrar.register_pages("probe", simple_router("/probe/admin"),
+                                 capabilities={"/probe/admin": "probe.admin"})
+        async with asgi_client(app) as client:
+            if cookie is None:
+                token = await _csrf_token(client)
+                login = await client.post(auth_routes.LOGIN_PATH,
+                                          data={"username": "specialk", "password": PASSWORD,
+                                                "_csrf_token": token})
+                assert login.status_code == 303
+                cookie = client.cookies.get(COOKIE_NAME)
+            else:
+                client.cookies.set(COOKIE_NAME, cookie)
+            results.append((await client.get("/probe/admin")).status_code)
+    assert results == [200, 200, 403], results
+
+
+@pytest.mark.asyncio
+async def test_changing_the_breakglass_password_hash_refuses_an_existing_session(config_dir):
+    permissions.declare_capability("probe.admin", ("Admin",))
+    original_hash = _hash("letmein")
+    rotated_hash = _hash("letmein")
+    assert original_hash != rotated_hash
+    cookie = None
+    results = []
+    for entry_hash in (original_hash, original_hash, rotated_hash):
+        config = _config([], local_enabled=False)
+        config["auth"]["breakglass"] = {"enabled": True, "username": "emergency",
+                                        "password_hash": entry_hash}
+        app, registrar = _build(config_dir, config)
+        registrar.register_pages("probe", simple_router("/probe/admin"),
+                                 capabilities={"/probe/admin": "probe.admin"})
+        async with asgi_client(app) as client:
+            if cookie is None:
+                token = await _csrf_token(client)
+                login = await client.post(auth_routes.LOGIN_PATH,
+                                          data={"username": "emergency", "password": "letmein",
+                                                "_csrf_token": token})
+                assert login.status_code == 303
+                cookie = client.cookies.get(COOKIE_NAME)
+            else:
+                client.cookies.set(COOKIE_NAME, cookie)
+            results.append((await client.get("/probe/admin")).status_code)
+    assert results == [200, 200, 403], results

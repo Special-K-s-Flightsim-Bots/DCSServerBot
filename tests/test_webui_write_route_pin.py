@@ -88,17 +88,18 @@ def _shell_merges(stem: str) -> bool:
     """Whether the module that registers *stem*'s routes merges its ``capabilities()``.
 
     Read from the real modules: the aggregated shape is a declaration only if the registrar actually
-    consumes it, so a page cannot satisfy this pin by defining a function nobody calls. Two
-    registrars answer — ``shell._core_router`` for the console's own pages, and
-    ``pages/settings.add_routes`` for the settings group (whose site page joins there).
+    consumes it, so a page cannot satisfy this pin by defining a function nobody calls. Three
+    registrars answer — ``shell._core_router`` for the console's own pages, ``pages/settings.add_routes``
+    for the settings group, and ``site_pages._build_router`` for the public site's pages.
     """
-    for relative in ("shell.py", "pages/settings.py"):
+    for relative in ("shell.py", "pages/settings.py", "site_pages.py"):
         try:
             text = (WEBSERVICE_DIR / relative).read_text(encoding="utf-8")
-        except OSError:                                 # pragma: no cover - both always ship
+        except OSError:                                 # pragma: no cover - all three always ship
             continue
         if f"capabilities.update({stem}_page.capabilities())" in text \
-                or f"declared.update({stem}_page.capabilities())" in text:
+                or f"declared.update({stem}_page.capabilities())" in text \
+                or f"capabilities.update({stem}.capabilities(" in text:
             return True
     return False
 

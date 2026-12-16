@@ -11,6 +11,13 @@ mapping:
         background: white on dark_blue
         border: white
     mapping:
+      refresh:
+        type: float
+        nullable: false
+        range: {min: 0.5, max: 10}
+        desc: Seconds between two frames of the console dashboard. 0.5 is the fastest, 10 the
+          slowest; anything outside that range is clamped to it.
+        example: "1.0"
       servers:
         type: map
         nullable: false

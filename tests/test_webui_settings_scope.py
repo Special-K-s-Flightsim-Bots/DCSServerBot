@@ -24,6 +24,8 @@ import re
 import types
 from pathlib import Path
 
+from markupsafe import escape
+
 #: the repository root, resolved from this file - never a hardcoded home directory.
 _REPO = Path(__file__).resolve().parents[1]
 
@@ -335,6 +337,68 @@ def test_two_plain_maps_are_a_choice_and_the_picker_offers_both_with_their_sente
 
 
 # ============================================================= 2. the rendered plugin cogwheel page
+
+HOSTILE_MARKUP = "<b>&"
+
+
+class _ScopeRequest:
+    session: dict = {}
+    app = types.SimpleNamespace(state=types.SimpleNamespace())
+
+
+def test_the_scope_note_escapes_the_scope_label():
+    scope = {"kind": "override", "label": HOSTILE_MARKUP, "plain": False}
+    note = settings_page._scope_note(_ScopeRequest(), scope)
+    assert "<b>&lt;b&gt;&amp;</b>" in note
+    assert "<b><b>&</b>" not in note
+    assert "&amp;lt;" not in note
+    assert scope["label"] == HOSTILE_MARKUP
+
+
+def test_an_autoescaped_render_of_the_scope_label_is_unchanged():
+    from jinja2 import Environment
+
+    scope = {"kind": "override", "label": HOSTILE_MARKUP, "plain": False}
+    settings_page._scope_note(_ScopeRequest(), scope)
+    rendered = Environment(autoescape=True).from_string("{{ label }}").render(
+        label=scope["label"])
+    assert rendered == str(escape(HOSTILE_MARKUP))
+
+
+HOSTILE_NODES_YAML = """\
+dcs-a-01:
+  listen_address: 127.0.0.1
+  listen_port: 10042
+  instances:
+    "Syria<b>&":
+      home: /home/a-syria
+      bot_port: 6666
+      webgui_port: 8086
+      dcs_port: 10306
+  extensions:
+    RealWeather:
+      installation: "D:/DCS/realweather"
+      autoupdate: true
+"""
+
+
+@pytest.mark.asyncio
+async def test_the_node_scope_note_escapes_the_instance_name(scope_dir, node_data):
+    from test_webui_node_page import _fleet_source
+
+    (scope_dir / "nodes.yaml").write_text(HOSTILE_NODES_YAML, encoding="utf-8")
+    app = _app(scope_dir)
+    app.state.webui_source_provider = _fleet_source
+    async with asgi_client(app) as client:
+        await _login(client, "staff")
+        response = await client.get("/nodes/dcs-a-01?tab=1")
+    assert response.status_code == 200, response.text[:400]
+    page = response.text
+    assert "<b>Syria&lt;b&gt;&amp;</b>" in page
+    assert "<b>Syria<b>&" not in page
+    assert "Instance Syria&lt;b&gt;&amp;" in page
+    assert "&amp;lt;b&amp;gt;" not in page
+
 
 @pytest.mark.asyncio
 async def test_the_plugin_cogwheel_renders_the_tabs_and_omits_the_default_prefix(scope_dir, node_data):

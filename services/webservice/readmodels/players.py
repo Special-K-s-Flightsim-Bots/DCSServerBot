@@ -27,7 +27,7 @@ the returned records and renders them. Three rules they all obey:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping, Sequence
 from urllib.parse import quote
 
@@ -38,6 +38,7 @@ from .model import NO_PLAYERS_MESSAGE, PlayerView
 from .servers import server_url
 
 __all__ = ["PLAYERS_HREF_PREFIX", "player_url", "players_online", "player_views", "playtime_text",
+           "NEW_PLAYER_DAYS", "MIN_NEW_PLAYER_DAYS", "MAX_NEW_PLAYER_DAYS", "new_player_days",
            "DirectoryRow", "DirectoryView", "directory_view",
            "IdentityEntry", "BanState", "WatchState", "PlayerDetailView", "player_detail",
            "PlaytimeEntry", "CountEntry", "SessionEntry", "PlayerStatisticsView",
@@ -74,6 +75,33 @@ def player_url(ucid) -> str:
     through the path segment instead of truncating it or opening a query string.
     """
     return mount.url(f"{PLAYERS_HREF_PREFIX}{quote(str(ucid), safe='')}")
+
+
+#: THE "NEW" WINDOW: a player whose ``first_seen`` is inside this many days is new. The configured
+#: value (``players.new_days`` of the service config) is the one in force; these are its default and
+#: the bounds :func:`new_player_days` holds a hand-edited value to.
+NEW_PLAYER_DAYS = 7
+MIN_NEW_PLAYER_DAYS = 1
+MAX_NEW_PLAYER_DAYS = 365
+
+
+def new_player_days(value: Any) -> int:
+    """*value* as a usable window in days: the default for anything unreadable or out of range.
+
+    A configured value is DATA from a hand-editable file, so it is never trusted to be a number: an
+    absent, non-numeric, zero, negative or beyond-:data:`MAX_NEW_PLAYER_DAYS` value answers
+    :data:`NEW_PLAYER_DAYS`, which is what keeps a typo from widening the view to the whole database
+    or narrowing it to nothing.
+    """
+    if value is None or isinstance(value, bool):
+        return NEW_PLAYER_DAYS
+    try:
+        days = int(value)
+    except (TypeError, ValueError):
+        return NEW_PLAYER_DAYS
+    if days < MIN_NEW_PLAYER_DAYS or days > MAX_NEW_PLAYER_DAYS:
+        return NEW_PLAYER_DAYS
+    return days
 
 
 #: The seat a player currently occupies is read from ``unit_display_name`` ALONE — never
@@ -243,6 +271,7 @@ class DirectoryRow:
     discord_id: int
     discord: str
     first_seen: str
+    first_seen_at: str
     last_seen: str
     last_seen_at: str
     playtime_seconds: int | None
@@ -251,6 +280,7 @@ class DirectoryRow:
     watched: bool
     vip: bool
     state: str
+    new: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,8 +307,29 @@ class DirectoryView:
         return f"{self.shown} of {self.total} players"
 
 
-def _directory_row(entry: Any) -> DirectoryRow:
-    """One raw directory record as the table reads it."""
+def _utc(value: Any) -> datetime | None:
+    """*value* as an aware UTC timestamp, or ``None`` when it is not one.
+
+    The database's stamps are read as UTC (a naive value is UTC by the console's own convention), so
+    the marker's comparison never depends on the process's local zone.
+    """
+    if not isinstance(value, datetime):
+        return None
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+def _now() -> datetime:
+    """The instant the "new" window is measured back from (UTC)."""
+    return datetime.now(timezone.utc)
+
+
+def _directory_row(entry: Any, new_after: datetime | None = None) -> DirectoryRow:
+    """One raw directory record as the table reads it.
+
+    ``new_after`` is the cut-off the caller computed ONCE for the whole page: a row whose
+    ``first_seen`` is at or after it is new, and a row the read has no ``first_seen`` for is never
+    new (a stamp nobody measured cannot be inside a window).
+    """
     raw_ucids = _field(entry, "ucids") or ()
     ucids = tuple(item for item in (text(ucid) for ucid in raw_ucids) if item)
     raw_names = _field(entry, "names") or ()
@@ -293,6 +344,8 @@ def _directory_row(entry: Any) -> DirectoryRow:
     watched = bool(_field(entry, "watched"))
     vip = bool(_field(entry, "vip"))
     seconds = _seconds(_field(entry, "playtime"))
+    first_seen = _field(entry, "first_seen")
+    seen_at = _utc(first_seen)
     return DirectoryRow(
         key=text(_field(entry, "player_key")) or ucid,
         # the source's own name; the read orders the group by ``last_seen`` so the first is the
@@ -303,7 +356,8 @@ def _directory_row(entry: Any) -> DirectoryRow:
         ucid_count=len(ucids),
         discord_id=discord_number,
         discord="" if discord_number < 0 else str(discord_number),
-        first_seen=_stamp(_field(entry, "first_seen")),
+        first_seen=_stamp(first_seen),
+        first_seen_at=_iso(first_seen),
         last_seen=_stamp(_field(entry, "last_seen")),
         last_seen_at=_iso(_field(entry, "last_seen")),
         playtime_seconds=seconds,
@@ -312,17 +366,23 @@ def _directory_row(entry: Any) -> DirectoryRow:
         watched=watched,
         vip=vip,
         state=_state_tokens(banned, watched, vip),
+        new=new_after is not None and seen_at is not None and seen_at >= new_after,
     )
 
 
-def directory_view(data: Mapping | None) -> DirectoryView:
+def directory_view(data: Mapping | None, *, new_days: int = NEW_PLAYER_DAYS) -> DirectoryView:
     """The directory read's answer as one page: rows in the read's order, plus its range.
 
     *data* is the action's ``data`` mapping. A missing or unreadable answer is an EMPTY page of one
     (``0 of 0``), never an exception: the console renders the same shape whatever the read said.
+
+    *new_days* is the window the ``new`` marker is measured over: the cut-off is computed ONCE here,
+    so every row of one page is judged against the same instant. An out-of-range value answers the
+    default rather than an empty view.
     """
     source = data if isinstance(data, Mapping) else {}
-    rows = tuple(_directory_row(entry) for entry in (source.get("rows") or ()))
+    new_after = _now() - timedelta(days=new_player_days(new_days))
+    rows = tuple(_directory_row(entry, new_after) for entry in (source.get("rows") or ()))
     try:
         total = max(int(source.get("total") or 0), 0)
     except (TypeError, ValueError):

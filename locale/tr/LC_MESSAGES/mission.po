@@ -884,3 +884,15 @@ msgstr "User {} banned on all sunucus "
 
 msgid "Watch Details"
 msgstr "Watch Details"
+
+msgid "User {} unbanned on {}."
+msgstr "Kullanıcı {} için {} sunucusundaki yasak kaldırıldı."
+
+msgid "User {} was not banned on {}."
+msgstr "Kullanıcı {} için {} sunucusunda yasak yoktu."
+
+msgid "Cancelled — nothing was applied."
+msgstr "İptal edildi — hiçbir şey uygulanmadı."
+
+msgid "The pick timed out, so nothing was applied."
+msgstr "Seçim zaman aşımına uğradı, bu yüzden hiçbir şey uygulanmadı."

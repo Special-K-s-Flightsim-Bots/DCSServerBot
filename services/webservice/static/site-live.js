@@ -111,3 +111,20 @@
     if (!document.hidden) tick();
   });
 })();
+
+/* A FRAMED DOCUMENT STATES ITS OWN HEIGHT. An embed page runs inside a host's box, and the box is
+ * sized by the message below — on load, whenever the document's own size changes and on a window
+ * resize. The parent decides which origin may size it (this page names no receiver), and a page
+ * opened on its own (`body.embed` absent, or no parent) posts nothing at all. */
+(function () {
+  if (!document.body || !document.body.classList.contains("embed")) return;
+  function post() {
+    if (window.parent === window) return;
+    window.parent.postMessage(
+      {type: "dcssb-embed-height", height: Math.ceil(document.documentElement.scrollHeight)}, "*");
+  }
+  window.addEventListener("load", post);
+  window.addEventListener("resize", post);
+  if (window.ResizeObserver) new ResizeObserver(post).observe(document.documentElement);
+  post();
+})();

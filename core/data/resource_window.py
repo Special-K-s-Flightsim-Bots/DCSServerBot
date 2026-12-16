@@ -8,6 +8,10 @@ What lives here is *taking* and *releasing* a resource, the reading a follower m
 back, and the two actions that reading leads to. The stopping itself is the maintenance manager's — never re-implemented
 here — because this module owns only *which* servers and *when*; running the installer belongs to the update path.
 
+What this module DOES own is the window's **flag ownership**: the maintenance flags a step-down sets, and therefore the
+only ones its restore may clear. It is held in a module-level registry (see :class:`WindowHold`) from step-down until
+restore, because nothing in the database says who set a flag.
+
 Two death signals, two different jobs, deliberately not one mechanism used twice:
 
 * the **advisory lock** decides *who* runs the update. It is atomic and it dies with its session, which is what a
@@ -26,6 +30,7 @@ import logging
 import time
 
 from contextlib import suppress
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NamedTuple
 
 from psycopg import AsyncConnection, sql
@@ -35,6 +40,7 @@ from core.data.resources import ResourceRegistry
 
 if TYPE_CHECKING:
     from core.data.impl.nodeimpl import NodeImpl
+    from core.data.server import Server
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +57,73 @@ WINDOW_WAIT = 300.0
 
 #: What the players of a follower's servers are told when a shared installation is taken down.
 WINDOW_MESSAGE = "The DCS installation is being updated - this server is going down in {}"
+
+
+#: ``{(node name, resource id): WindowHold}`` — the maintenance flags one open window owns.
+#:
+#: Module-level on purpose, for the same reason as ``core.data.maintenance``'s power record: the
+#: follower builds a fresh ``ResourceWindowProtocol`` every cycle, so the protocol cannot hold it,
+#: and an undeclared attribute on the node dataclass is a landmine for ``__eq__`` and every transport
+#: that carries a node object. The window's own consequence, stated plainly: a process that restarts
+#: between step-down and restore holds no hold, clears no flag, and says so.
+_window_holds: dict[tuple[str, str], "WindowHold"] = {}
+
+
+@dataclass
+class WindowHold:
+    """The flag ownership of ONE open window: what it set, and what it stopped.
+
+    ``manager``  the manager that owns the flags of this window (its ``power_on`` clears them);
+    ``flagged``  the servers whose ``maintenance`` flag THIS window set — the only ones it may clear;
+    ``stopped``  the servers this window stopped — the only ones it may start again.
+    """
+
+    manager: ServerMaintenanceManager
+    flagged: list[Server] = field(default_factory=list)
+    stopped: list[Server] = field(default_factory=list)
+
+
+def window_hold(node: "NodeImpl", resource_id: str) -> WindowHold | None:
+    """The flag ownership this process holds for the window on *resource_id* of *node*, if any.
+
+    Only ever the hold of THIS node object: a stale entry under the same name (another process's window, a
+    node rebuilt in tests) belongs to a set of server objects that are not ours to start or to unflag.
+    """
+    hold = _window_holds.get((str(node.name), str(resource_id)))
+    if hold is None or getattr(hold.manager, 'node', None) is not node:
+        return None
+    return hold
+
+
+def hold_window(node: "NodeImpl", resource_id: str, manager: ServerMaintenanceManager) -> WindowHold:
+    """Start (or continue) recording what this window flags and stops, and return its hold.
+
+    An existing hold is KEPT: a step-down that runs twice for the same window — a cycle whose ack was
+    lost, a retried update — unions into what the first one recorded instead of forgetting a flag it
+    would then never clear.
+    """
+    key = (str(node.name), str(resource_id))
+    hold = _window_holds.get(key)
+    if hold is None or getattr(hold.manager, 'node', None) is not node:
+        hold = _window_holds[key] = WindowHold(manager=manager)
+    else:
+        hold.manager = manager
+    return hold
+
+
+def release_window_hold(node: "NodeImpl", resource_id: str) -> None:
+    """Forget this window's hold. Called once it is restored, whatever the outcome of the restore."""
+    _window_holds.pop((str(node.name), str(resource_id)), None)
+
+
+def _recorded(target: list, servers) -> list:
+    """Union *servers* into *target* by name — never a duplicate, never a re-order."""
+    names = {getattr(server, 'name', None) for server in target}
+    for server in servers:
+        if getattr(server, 'name', None) not in names:
+            target.append(server)
+            names.add(getattr(server, 'name', None))
+    return target
 
 
 def lock_key(resource_id: str) -> int:
@@ -392,21 +465,32 @@ class ResourceWindowProtocol:
             await self._audit(f"stepped down nothing at {await self._path(resource_id)} on node {self.node.name}: "
                               f"no server was in service for {await self._holding(resource_id)}.")
             return 0
-        # flag=False deliberately: the start gate is what keeps a server from coming up during a window, and the
-        # maintenance flag would be a second guard whose ownership has to be tracked across a reboot to be cleared
-        # correctly. One guard, one owner.
-        outcome = await manager.power_off(servers, flag=False, stop=True)
+        # flag=True: the flag is what tells the scheduler to stay off while the window is open. Without it the
+        # master's state loop keeps starting scheduled servers, each start is refused by the start gate, and the
+        # scheduler is left in LOADING — which publishes the node as having a server up. The gate stays as the
+        # last line of defence, not as the only one.
+        down = [server for server in servers if not manager.in_service(server)]
+        outcome = await manager.power_off(servers, flag=True, stop=True)
+        # The dependents that were already down when the window opened are flagged too: their own schedule must
+        # not start them mid-window either. A server that already carried the flag is NOT ours — ``flag_only``
+        # leaves it untouched and does not return it, so ``restore`` can never clear a hand-set flag.
+        flagged = _recorded(list(outcome.flagged),
+                            [server for server in await manager.flag_only(down)
+                             if server not in outcome.already_flagged])
         # Everything below is measured over what this operation HANDLED — the servers that were in service when
         # the window opened. Mixing the sets up is how a window starts a server nobody asked to start:
-        #   * a server that was already down before the window is NOT ours: it is neither recorded (restore()
-        #     starts exactly the recorded names, so recording it is the very act that starts it) nor published
-        #     as up;
+        #   * a server that was already down before the window is NOT ours to start: it is neither recorded
+        #     (restore() starts exactly the recorded names, so recording it is the very act that starts it) nor
+        #     published as up — it is only flagged, which restore() clears again;
         #   * "went down" is the POST-state test, so a server that refused to stop is never recorded as stepped
         #     down, and it stays visible in the published count — a hopeful 0 there is what would let an update
         #     run under a live server.
         went_down = [server for server in outcome.handled if not manager.in_service(server)]
         still_up = [server for server in outcome.handled if manager.in_service(server)]
         stopped = [str(server.name) for server in went_down if getattr(server, 'name', None)]
+        hold = hold_window(self.node, resource_id, manager)
+        _recorded(hold.flagged, flagged)
+        _recorded(hold.stopped, went_down)
         await self.registry.set_dependents_state(resource_id, 'stepped_down', stopped)
         await self.registry.set_servers_up(resource_id, len(still_up))
         await self.windows.ack(resource_id)
@@ -420,17 +504,38 @@ class ResourceWindowProtocol:
         return len(went_down)
 
     async def restore(self, resource_id: str) -> int:
-        """Bring back exactly the dependents this node marked as stepped down — never more.
+        """Bring back exactly the dependents this node stopped, and clear exactly the flags this window set.
 
-        The list comes from the table rather than from memory: this node may well have rebooted since it stepped down,
-        and whatever it did *not* stop must not be started here.
+        The servers come from the table rather than from memory: this node may well have rebooted since it stepped
+        down, and whatever it did *not* stop must not be started here. The FLAGS cannot come from the table — nothing
+        records who set one — so they come from the window's hold, held in this module from step-down to here. A
+        hand-set flag is never in the hold, so it is never cleared and its server is never started (``power_on``'s
+        own rule).
+
+        With no hold (this process did not step down, so it owns no flag — a restart between the halves) the fallback
+        is the pre-flag behaviour: start exactly the recorded ``stepped_down`` rows, clear nothing, and say so once.
         """
         names = {name for _kind, name, _state in
                  await self.registry.dependents(resource_id, states=('stepped_down',))}
-        manager = ServerMaintenanceManager(self.node, message=WINDOW_MESSAGE)
-        servers = [server for server in manager.node_servers()
-                   if server is not None and getattr(server, 'name', None) in names]
-        outcome = await manager.power_on(servers, start=servers, skip_running=True)
+        hold = window_hold(self.node, resource_id)
+        try:
+            if hold is None:
+                self.log.warning(f"- No flag ownership is held for the window on {resource_id}: no maintenance flag "
+                                 f"is cleared and only the recorded servers are started.")
+                manager = ServerMaintenanceManager(self.node, message=WINDOW_MESSAGE)
+                servers = [server for server in manager.node_servers()
+                           if server is not None and getattr(server, 'name', None) in names]
+                outcome = await manager.power_on(servers, start=servers, skip_running=True)
+            else:
+                manager = hold.manager
+                servers = [server for server in manager.node_servers()
+                           if server is not None and getattr(server, 'name', None) in names]
+                outcome = await manager.power_on(servers, clear=hold.flagged, start=hold.stopped,
+                                                 skip_running=True)
+        finally:
+            # The hold dies with the window, on every exit path: a flag it recorded and did not clear here must never
+            # be cleared by a LATER window that happens to hold the same (node, resource).
+            release_window_hold(self.node, resource_id)
         await self.registry.set_dependents_state(resource_id, 'in_service', names)
         # ... and the acknowledgement goes with the record: a restored node is no longer stepped down.
         await self.windows.unack(resource_id)

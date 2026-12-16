@@ -27,6 +27,12 @@ __all__ = [
 THEATRES = {}
 
 
+def _lua_key(key) -> tuple[int, str]:
+    """A Lua table key as a sort key: numeric keys in numeric order, the rest after them."""
+    text = str(key)
+    return (0, f"{int(text):012d}") if text.lstrip("-").isdigit() else (1, text)
+
+
 class MizFile:
 
     def __init__(self, filename: str | None = None):
@@ -445,6 +451,41 @@ class MizFile:
         if not isinstance(current, dict):
             current = {}
         self.mission['forcedOptions'] = current | values
+
+    @property
+    def options_view(self) -> str | None:
+        """The mission's F10 view: ``forcedOptions.optionsView``, else ``difficulty.optionsView``.
+
+        A mission stores the view twice — the one it ENFORCES under ``mission.forcedOptions`` and the
+        one it DEFAULTS to in the separate ``options`` member under ``difficulty`` — and the enforced
+        value wins. ``None`` means the mission stores no view in either place, which is not the same
+        as storing ``optview_onlymap``; the value is returned as stored, never normalised.
+        """
+        forced = self.forcedOptions.get('optionsView')
+        if isinstance(forced, str) and forced:
+            return forced
+        default = self.difficulty.get('optionsView')
+        return default if isinstance(default, str) and default else None
+
+    @property
+    def options_view_extended(self) -> list[dict]:
+        """The ``optionsViewExtended`` rows as stored, in the mission's own role order.
+
+        Six rows in the editor's order (pilot, JTAC, tactical commander, observer, spectator,
+        airboss), each a map carrying ``f10ViewOption`` and ``visibleUnitLayersMask``. Lua writes the
+        table as a sequence or as a map of 1-based keys, so both are answered in index order; the
+        mask is handed over exactly as stored, because its 15 indices are undocumented and a guess
+        about them would be a secrecy decision made by a reader. A mission with no extended table
+        answers an empty list.
+        """
+        rows = self.forcedOptions.get('optionsViewExtended')
+        if rows is None:
+            rows = self.difficulty.get('optionsViewExtended')
+        if not rows:
+            return []
+        if isinstance(rows, dict):
+            rows = [rows[key] for key in sorted(rows, key=_lua_key)]
+        return [dict(row) for row in rows if isinstance(row, dict)]
 
     @property
     def miscellaneous(self) -> dict:

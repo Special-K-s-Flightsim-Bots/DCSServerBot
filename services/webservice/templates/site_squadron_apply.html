@@ -25,6 +25,7 @@
       <section class="panel c8">
         <div class="hd"><h2>{% trans %}Your application{% endtrans %}</h2><span class="meta">{{ model.name }}</span></div>
         <form class="sq-form" method="post" action="">
+          <input type="hidden" name="{{ model.csrf_field }}" value="{{ model.csrf_token }}">
           <label class="lbl" for="sq-note">{% trans %}Why do you want to join, and what do you fly?{% endtrans %}</label>
           <textarea class="sq-msg" id="sq-note" name="message" maxlength="{{ model.max_chars }}"
             placeholder="{% trans %}I fly the Hornet and the Tomcat, mostly evenings CET.{% endtrans %}"></textarea>

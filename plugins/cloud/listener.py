@@ -18,9 +18,15 @@ _ = get_translation(__name__.split('.')[1])
 
 class CloudListener(EventListener["Cloud"]):
 
+    #: how long one ``cloud_register`` may take before it is logged and abandoned; below the
+    #: ServiceBus 60 s watchdog, so a stuck registration is owned rather than killed by the bus
+    REGISTER_TIMEOUT: float = 20.0
+
     def __init__(self, plugin: "Cloud"):
         super().__init__(plugin)
         self.updates: dict[str, datetime] = {}
+        #: servers with a registration still running; no second one starts while it is here
+        self.registering: set[str] = set()
 
     async def _cloud_register(self, *, ucid: str, name: str, discord_id: int) -> None:
         """
@@ -273,17 +279,34 @@ class CloudListener(EventListener["Cloud"]):
             return
         asyncio.create_task(self.update_cloud_data(server, player))
 
+    async def _cloud_register_mission(self, server: Server) -> None:
+        """
+        Send the registration of the current mission, bounded in time and logged on failure.
+        """
+        try:
+            await asyncio.wait_for(
+                server.run_on_extension(extension='Cloud', method='cloud_register'),
+                timeout=self.REGISTER_TIMEOUT)
+        except ValueError:
+            self.log.debug("Cloud extension disabled, no cloud registration sent.")
+        except asyncio.TimeoutError:
+            self.log.warning(f"Cloud registration of server {server.name} timed out after "
+                             f"{self.REGISTER_TIMEOUT} s.")
+        except Exception as ex:
+            self.log.warning(f"Cloud registration of server {server.name} failed: {ex}")
+        finally:
+            self.registering.discard(server.name)
+
     @event(name="getMissionUpdate")
     async def getMissionUpdate(self, server: Server, _: dict) -> None:
         if not self.updates.get(server.name):
             self.updates[server.name] = datetime.now(tz=timezone.utc)
         if (datetime.now(tz=timezone.utc) - self.updates[server.name]).total_seconds() > 240:
-            try:
-                await server.run_on_extension(extension='Cloud', method='cloud_register')
-            except ValueError:
-                self.log.debug("Cloud extension disabled, no cloud registration sent.")
-                pass
-            self.updates[server.name] = datetime.now(tz=timezone.utc)
+            if server.name not in self.registering:
+                # stamped before the attempt, so a cancelled or timed-out registration still throttles
+                self.updates[server.name] = datetime.now(tz=timezone.utc)
+                self.registering.add(server.name)
+                asyncio.create_task(self._cloud_register_mission(server))
 
     @event(name="onPlayerUnbanned")
     async def onPlayerUnbanned(self, _server: Server, data: dict) -> None:

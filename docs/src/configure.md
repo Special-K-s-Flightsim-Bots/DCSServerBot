@@ -28,7 +28,8 @@ Start from the commented samples in `samples/` — `samples/main.yaml`, `samples
 
 `servers.yaml` is one block per server, and `DEFAULT` holds what every server inherits — the in-game
 messages for instance. A key in a server's own block wins over `DEFAULT`. A key no block states
-falls back to the bot's built-in default.
+falls back to the bot's built-in default. `hidden` in `servers.yaml` is a working example: set once
+in `DEFAULT` it reaches every server, and a server's own block overrides it.
 
 Why split `nodes.yaml` and `servers.yaml` at all? Because a server is not its process: moving a server
 to another instance or another machine is a configuration change, not a migration.
