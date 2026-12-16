@@ -290,13 +290,14 @@ def test_the_json_sibling_carries_the_same_header(config_dir, bus):
     assert csp(response) == GROUP_CSP
 
 
-def test_a_path_that_belongs_to_no_site_carries_no_header(config_dir, bus):
-    """No global header: the console's mount and the installation's fixed surface are untouched."""
+def test_a_path_that_belongs_to_no_site_carries_the_default_header(config_dir, bus):
+    """The console's mount and the installation's fixed surface carry the baseline framing policy."""
     app, _ = build(config_dir, embed_config())
 
     for path in ("/console", "/auth/login", "/static/site.css", "/i18n/messages.js"):
         response = get(app, path)
-        assert not response.headers.get_list("content-security-policy"), path
+        assert response.headers.get_list("content-security-policy") == ["frame-ancestors 'none'"], \
+            path
 
 
 def test_two_sites_never_exchange_origins(config_dir, bus):

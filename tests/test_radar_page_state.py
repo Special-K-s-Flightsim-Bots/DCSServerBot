@@ -74,8 +74,9 @@ def test_the_clock_falls_back_to_the_elapsed_clock_with_a_string_date():
     assert cell["clock"] == "00:01:30", cell
 
 
-def test_no_mission_prints_a_zero_clock():
-    assert site_radar.mission_cell(None)["clock"] == "00:00:00"
+def test_no_mission_prints_no_clock_rather_than_a_zero():
+    """An absent mission has no clock; a zero clock would read as a real time."""
+    assert site_radar.mission_cell(None)["clock"] == site_radar.ABSENT
 
 
 # ------------------------------------------------------------------ every frame re-syncs the clock

@@ -236,7 +236,7 @@ def test_the_four_log_rows_are_declared(admin_rows):
     neither, so a forgotten keyword cannot leave a log open.
     """
     declared = {(row.method, row.path, row.action, row.risk, row.min_auth, row.mcp, row.owner)
-                for row in admin_rows}
+                for row in admin_rows if '/logs' in row.path}
     assert declared == {
         ("GET", "/servers/{server_name}/logs", "list_server_logs", Risk.PERSONAL, "", False, "admin"),
         ("GET", "/servers/{server_name}/logs/{file}", "read_server_log", Risk.PERSONAL, "", False, "admin"),

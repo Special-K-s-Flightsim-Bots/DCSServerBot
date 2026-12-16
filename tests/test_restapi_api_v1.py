@@ -802,6 +802,7 @@ PERSONAL_ROWS = {
     ("userstats", "/players/{ucid}/stats"),
     ("userstats", "/players/{ucid}/standing"),
     ("userstats", "/players/{ucid}/progress"),
+    ("userstats", "/players/{ucid}/sorties"),
     ("userstats", "/players/{ucid}/modules"),
     ("userstats", "/players/{ucid}/weapons"),
     ("userstats", "/players/{ucid}/squadrons"),

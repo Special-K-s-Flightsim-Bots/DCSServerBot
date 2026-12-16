@@ -202,25 +202,50 @@ class _Manager:
     in_service = staticmethod(resource_window.ServerMaintenanceManager.in_service)
 
     def __init__(self, node, *, message=None, **_kwargs):
+        self.node = node
         self.servers = list(getattr(node, 'servers', []))
 
     def node_servers(self):
         return list(self.servers)
 
-    async def power_off(self, servers, **kwargs):
+    async def power_off(self, servers, *, flag=True, stop=None):
+        handled, stopped, flagged, already = [], [], [], []
         for server in servers:
-            server.status = Status.SHUTDOWN
-        return types.SimpleNamespace(stopped=list(servers), handled=list(servers))
+            if not self.in_service(server):
+                continue
+            handled.append(server)
+            if flag:
+                if getattr(server, 'maintenance', False):
+                    already.append(server)
+                else:
+                    server.maintenance = True
+                    flagged.append(server)
+            if stop is not False:
+                server.status = Status.SHUTDOWN
+                stopped.append(server)
+        return types.SimpleNamespace(stopped=stopped, handled=handled, flagged=flagged,
+                                     already_flagged=already, failed=[])
 
-    async def power_on(self, servers, **kwargs):
-        started = [server for server in servers if not self.in_service(server)]
+    async def flag_only(self, servers):
+        flagged = []
+        for server in servers:
+            if server is not None and not getattr(server, 'maintenance', False):
+                server.maintenance = True
+                flagged.append(server)
+        return flagged
+
+    async def power_on(self, servers, *, clear=(), start=(), **kwargs):
+        for server in clear:
+            server.maintenance = False
+        started = [server for server in servers if not self.in_service(server) and server in start]
         for server in started:
             server.status = Status.RUNNING
-        return types.SimpleNamespace(started=started, skipped=[], cleared=[])
+        return types.SimpleNamespace(started=started, skipped=[], cleared=list(clear))
 
 
 def _server(name: str, running: bool = True):
-    return types.SimpleNamespace(name=name, status=Status.RUNNING if running else Status.SHUTDOWN)
+    return types.SimpleNamespace(name=name, status=Status.RUNNING if running else Status.SHUTDOWN,
+                                 maintenance=False)
 
 
 class _WindowNode:

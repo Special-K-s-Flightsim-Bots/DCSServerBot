@@ -32,7 +32,8 @@ class HighscoreCredits(report.GraphElement):
                 values = []
                 await cursor.execute(sql, {"server_name": server_name})
                 rows = await cursor.fetchall()
-                members = await self.bot.get_members(r['discord_id'] for r in rows if r['discord_id'] != '-1')
+                members = await self.bot.get_members((r['discord_id'] for r in rows if r['discord_id'] != '-1'),
+                                                     fetch=False)
                 for row in rows:
                     member = members.get(int(row['discord_id']))
                     name = member.display_name if member else row['name']

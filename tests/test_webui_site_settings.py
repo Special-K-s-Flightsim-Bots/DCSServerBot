@@ -103,8 +103,16 @@ def config_dir(tmp_path):
 
 
 def _hash() -> str:
-    return local_auth.hash_password("correct horse battery staple",
-                                    iterations=local_auth.MIN_ITERATIONS)
+    """ONE hash per test process: a session's password fingerprint survives only while the stored
+    hash is byte-identical, and several fixtures in one test build separate applications."""
+    global _PASSWORD_HASH
+    if _PASSWORD_HASH is None:
+        _PASSWORD_HASH = local_auth.hash_password("correct horse battery staple",
+                                                   iterations=local_auth.MIN_ITERATIONS)
+    return _PASSWORD_HASH
+
+
+_PASSWORD_HASH: str | None = None
 
 
 def _users() -> list[dict]:

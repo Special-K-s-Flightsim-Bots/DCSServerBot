@@ -455,7 +455,7 @@ p:last-child { margin-bottom: 0; }
    the document's scroll height. `.filefield-name` is where `/static/filepick.js` writes the chosen
    names. */
 .filefield { position: relative; display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
-.filefield-input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+.filefield-input { position: absolute; width: var(--hair-w); height: var(--hair-w); padding: 0; margin: calc(var(--hair-w) * -1);
   overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .filefield label.btn { cursor: pointer; }
 .filefield-input:focus-visible + label.btn { outline: var(--focus-w) solid var(--brass); outline-offset: var(--hair-w); }

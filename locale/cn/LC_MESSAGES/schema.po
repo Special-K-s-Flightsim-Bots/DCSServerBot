@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 15:38+0100\n"
+"POT-Creation-Date: 2026-12-16 09:18+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: cn\n"
@@ -298,7 +298,7 @@ msgid "Allowed slot changes within the observation window."
 msgstr "观察窗口内允许的席位更换次数。"
 
 #. nodes_schema:regex;(.+).DCS.allow_unsafe_api.[0]
-#: schemas/nodes_schema.yaml:393
+#: schemas/nodes_schema.yaml:399
 msgid "Allowed unsafe API feature."
 msgstr "允许使用的不安全 API 功能。"
 
@@ -378,17 +378,17 @@ msgid "Announcement body text."
 msgstr "公告正文。"
 
 #. nodes_schema:regex;(.+).DCS.announce.description
-#: schemas/nodes_schema.yaml:322
+#: schemas/nodes_schema.yaml:328
 msgid "Announcement embed description."
 msgstr "公告嵌入的描述。"
 
 #. nodes_schema:regex;(.+).DCS.announce.footer
-#: schemas/nodes_schema.yaml:328
+#: schemas/nodes_schema.yaml:334
 msgid "Announcement embed footer text."
 msgstr "公告嵌入的页脚文本。"
 
 #. nodes_schema:regex;(.+).DCS.announce.title
-#: schemas/nodes_schema.yaml:316
+#: schemas/nodes_schema.yaml:322
 msgid "Announcement embed title."
 msgstr "公告嵌入的标题。"
 
@@ -418,6 +418,7 @@ msgstr "适用于本节点的每个实例。"
 #. discord_schema:schema;element_schema
 #. firewall_schema:schema;element_schema
 #. flightplan_schema:schema;element_schema
+#. foothold_schema:schema;element_schema
 #. funkman_schema:schema;element_schema
 #. greenieboard_schema:schema;element_schema
 #. logbook_schema:schema;element_schema
@@ -444,7 +445,7 @@ msgstr "适用于本节点的每个实例。"
 #: plugins/competitive/schemas/competitive_schema.yaml:14
 #: plugins/creditsystem/schemas/creditsystem_schema.yaml:37
 #: plugins/discord/schemas/discord_schema.yaml:4 plugins/flightplan/schemas/flightplan_schema.yaml:45
-#: plugins/funkman/schemas/funkman_schema.yaml:75
+#: plugins/foothold/schemas/foothold_schema.yaml:14 plugins/funkman/schemas/funkman_schema.yaml:75
 #: plugins/greenieboard/schemas/greenieboard_schema.yaml:172
 #: plugins/logbook/schemas/logbook_schema.yaml:5 plugins/logistics/schemas/logistics_schema.yaml:5
 #: plugins/lotatc/schemas/lotatc_schema.yaml:14 plugins/mission/schemas/mission_schema.yaml:13
@@ -471,6 +472,7 @@ msgstr "适用于所有实例。"
 #. creditsystem_schema:schema;instance_schema
 #. cron_schema:schema;instance_schema
 #. firewall_schema:schema;instance_schema
+#. foothold_schema:schema;instance_schema
 #. funkman_schema:schema;instance_schema
 #. greenieboard_schema:schema;instance_schema
 #. lotatc_schema:schema;instance_schema
@@ -495,7 +497,7 @@ msgstr "适用于所有实例。"
 #: plugins/admin/schemas/admin_schema.yaml:73 plugins/anticheat/schemas/anticheat_schema.yaml:5
 #: plugins/competitive/schemas/competitive_schema.yaml:5
 #: plugins/creditsystem/schemas/creditsystem_schema.yaml:28
-#: plugins/funkman/schemas/funkman_schema.yaml:5
+#: plugins/foothold/schemas/foothold_schema.yaml:5 plugins/funkman/schemas/funkman_schema.yaml:5
 #: plugins/greenieboard/schemas/greenieboard_schema.yaml:163
 #: plugins/lotatc/schemas/lotatc_schema.yaml:5 plugins/mission/schemas/mission_schema.yaml:5
 #: plugins/missionstats/schemas/missionstats_schema.yaml:5 plugins/motd/schemas/motd_schema.yaml:200
@@ -588,7 +590,7 @@ msgid "Auto-activate a filed plan when the pilot takes off."
 msgstr "飞行员起飞时自动激活已提交的飞行计划。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan
-#: schemas/nodes_schema.yaml:470
+#: schemas/nodes_schema.yaml:476
 msgid "Auto-add new mission files found in the missions folder."
 msgstr "自动添加任务文件夹中发现的新任务文件。"
 
@@ -670,7 +672,7 @@ msgid "Auto-update DCS Olympus when a new version is available online."
 msgstr "在线有新版本时自动更新 DCS Olympus。"
 
 #. nodes_schema:regex;(.+).DCS.autoupdate
-#: schemas/nodes_schema.yaml:292
+#: schemas/nodes_schema.yaml:298
 msgid "Auto-update DCS on this node when a new version is available."
 msgstr "有新版本时自动更新此节点上的 DCS。"
 
@@ -763,7 +765,7 @@ msgid "Background style of the servers panel."
 msgstr "服务器面板的背景样式。"
 
 #. nodes_schema:regex;(.+).database.num_workers
-#: schemas/nodes_schema.yaml:264
+#: schemas/nodes_schema.yaml:270
 msgid "Background worker threads of the async pool; unset derives half of pool_max."
 msgstr ""
 
@@ -932,7 +934,7 @@ msgid "CSAR timeout in seconds for landing away from an airfield."
 msgstr "远离机场降落时的 CSAR 超时（秒）。"
 
 #. nodes_schema:regex;(.+).database.max_waiting
-#: schemas/nodes_schema.yaml:258
+#: schemas/nodes_schema.yaml:264
 msgid "Callers allowed to queue for a pool connection before new ones are refused; 0 means unlimited."
 msgstr ""
 
@@ -1341,7 +1343,7 @@ msgid "Core affinity assigned to the Sneaker process."
 msgstr "分配给 Sneaker 进程的核心亲和性。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.quality
-#: schemas/nodes_schema.yaml:533
+#: schemas/nodes_schema.yaml:539
 msgid "Core quality for this instance (higher is better)."
 msgstr "此实例的核心质量（越高越好）。"
 
@@ -1473,12 +1475,12 @@ msgid "Customizations squadrons can buy, keyed by preset name."
 msgstr "中队可购买的定制项，以预设名称为键。"
 
 #. nodes_schema:regex;(.+).DCS.password
-#: schemas/nodes_schema.yaml:379
+#: schemas/nodes_schema.yaml:385
 msgid "DCS account password, stored as a secret by the bot."
 msgstr "DCS 账户密码，由机器人作为机密保存。"
 
 #. nodes_schema:regex;(.+).DCS.user
-#: schemas/nodes_schema.yaml:373
+#: schemas/nodes_schema.yaml:379
 msgid "DCS account username, only needed in special setups."
 msgstr "DCS 账户用户名，仅在特殊配置下需要。"
 
@@ -1488,7 +1490,7 @@ msgid "DCS atmosphere preset index (0 standard, 1 tropical)."
 msgstr "DCS 大气预设索引（0 标准，1 热带）。"
 
 #. nodes_schema:regex;(.+).DCS.allow_dostring_in
-#: schemas/nodes_schema.yaml:398
+#: schemas/nodes_schema.yaml:404
 msgid "DCS environments in which loadstring is allowed."
 msgstr "允许使用 loadstring 的 DCS 环境。"
 
@@ -1503,17 +1505,17 @@ msgid "DCS gRPC password, set automatically (deprecated)."
 msgstr "DCS gRPC 密码，自动设置（已弃用）。"
 
 #. nodes_schema:regex;(.+).DCS
-#: schemas/nodes_schema.yaml:275
+#: schemas/nodes_schema.yaml:281
 msgid "DCS installation and update settings for this node."
 msgstr "此节点的 DCS 安装与更新设置。"
 
 #. nodes_schema:regex;(.+).instances
-#: schemas/nodes_schema.yaml:415
+#: schemas/nodes_schema.yaml:421
 msgid "DCS instances running on this node."
 msgstr "在此节点上运行的 DCS 实例。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).dcs_port
-#: schemas/nodes_schema.yaml:446
+#: schemas/nodes_schema.yaml:452
 msgid "DCS port of this instance."
 msgstr "此实例的 DCS 端口。"
 
@@ -1693,7 +1695,7 @@ msgid "Delivery detection radius in meters."
 msgstr "投送检测半径（米）。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).affinity
-#: schemas/nodes_schema.yaml:506
+#: schemas/nodes_schema.yaml:512
 msgid "Deprecated CPU affinity for DCS_Server.exe; use auto_affinity."
 msgstr "已弃用的 DCS_Server.exe CPU 亲和性；请使用 auto_affinity。"
 
@@ -1723,7 +1725,7 @@ msgid "Deprecated; use the times setting with timezone UTC."
 msgstr "已弃用；请使用带时区 UTC 的 times 设置。"
 
 #. nodes_schema:regex;(.+).DCS.desanitize
-#: schemas/nodes_schema.yaml:362
+#: schemas/nodes_schema.yaml:368
 msgid "Desanitize MissionScripting.lua after each update."
 msgstr "每次更新后取消 MissionScripting.lua 的限制。"
 
@@ -1844,7 +1846,7 @@ msgid "Directory where Tacview is installed."
 msgstr "Tacview 安装所在的目录。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).missions_dir
-#: schemas/nodes_schema.yaml:460
+#: schemas/nodes_schema.yaml:466
 msgid "Directory where the bot scans for missions."
 msgstr "机器人扫描任务的目录。"
 
@@ -1881,7 +1883,7 @@ msgid "Discord OAuth login; the second door into the console."
 msgstr "Discord OAuth 登录；进入控制台的第二道门。"
 
 #. nodes_schema:regex;(.+).DCS.announce
-#: schemas/nodes_schema.yaml:297
+#: schemas/nodes_schema.yaml:303
 msgid "Discord announcement posted after a DCS update."
 msgstr "DCS 更新后发布的 Discord 公告。"
 
@@ -1916,7 +1918,7 @@ msgid "Discord channel ID or name for the reports."
 msgstr "用于报告的 Discord 频道 ID 或名称。"
 
 #. nodes_schema:regex;(.+).DCS.announce.channel
-#: schemas/nodes_schema.yaml:310
+#: schemas/nodes_schema.yaml:316
 msgid "Discord channel ID that receives the update announcement."
 msgstr "接收更新公告的 Discord 频道 ID。"
 
@@ -2516,7 +2518,7 @@ msgid "Enforce ATC frequencies and raise no_atc_usage events."
 msgstr "强制使用 ATC 频率并触发 no_atc_usage 事件。"
 
 #. nodes_schema:regex;(.+).DCS.allow_dostring_in.[0]
-#: schemas/nodes_schema.yaml:407
+#: schemas/nodes_schema.yaml:413
 msgid "Environment that may use loadstring."
 msgstr "可以使用 loadstring 的环境。"
 
@@ -3099,7 +3101,7 @@ msgstr "消息的显示方式，聊天中或弹窗。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_observer
 #. servers_schema:regex;(.+).autoscan_observer
-#: schemas/nodes_schema.yaml:476 schemas/servers_schema.yaml:508
+#: schemas/nodes_schema.yaml:482 schemas/servers_schema.yaml:508
 msgid ""
 "How the missions folder is watched. auto uses polling when the folder is a network share (UNC, "
 "mapped drive or a junction into one) and file notifications otherwise."
@@ -3316,7 +3318,7 @@ msgid "Kill message; may hold {points} and {victim}."
 msgstr "击杀消息；可包含 {points} 和 {victim}。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).max_hung_minutes
-#: schemas/nodes_schema.yaml:500
+#: schemas/nodes_schema.yaml:506
 msgid "Kill the server after this many minutes of unresponsiveness."
 msgstr "服务器无响应这么多分钟后将其终止。"
 
@@ -3368,7 +3370,7 @@ msgid "Let the bot create and manage your Windows firewall rules."
 msgstr "让机器人创建并管理 Windows 防火墙规则。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).mission_rewrite
-#: schemas/nodes_schema.yaml:465
+#: schemas/nodes_schema.yaml:471
 msgid "Let the bot rewrite missions on the fly without a restart."
 msgstr "让机器人在运行中无需重启即可改写任务。"
 
@@ -3537,8 +3539,17 @@ msgstr "最大云层密度（0-10）。"
 msgid "Maximum concurrent tasks a single player may hold."
 msgstr "单个玩家可同时持有的最大任务数。"
 
+#. nodes_schema:regex;(.+).database.pool_max_sync
+#: schemas/nodes_schema.yaml:245
+msgid ""
+"Maximum connections of this node's synchronous pool, which draws from the same connection limit "
+"as the async pool. 2-4 is enough for a normal install: the pool serves short single-statement "
+"reads and never holds a connection across other work. Unset it is derived from pool_max as "
+"min(10, pool_max), so it is never wider than the async pool it shadows."
+msgstr ""
+
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.max_cores
-#: schemas/nodes_schema.yaml:527
+#: schemas/nodes_schema.yaml:533
 msgid "Maximum cores for this instance."
 msgstr "此实例的最大核心数。"
 
@@ -3583,7 +3594,7 @@ msgid "Maximum idle time for database connections."
 msgstr "数据库连接的最大空闲时间。"
 
 #. nodes_schema:regex;(.+).database.max_idle
-#: schemas/nodes_schema.yaml:251
+#: schemas/nodes_schema.yaml:257
 msgid "Maximum idle time of a pooled database connection."
 msgstr "池化数据库连接的最大空闲时间。"
 
@@ -3635,8 +3646,12 @@ msgstr "为 Node.js 保留的最大核心数。"
 
 #. main_schema:database.pool_max
 #: schemas/main_schema.yaml:102
-msgid "Maximum number of database connections allowed in the pool."
-msgstr "连接池中允许的最大数据库连接数。"
+msgid ""
+"Maximum number of database connections allowed in the pool. When this block's url points at a "
+"different database than the node's (a federated install), this IS the maximum of the federation "
+"(ClusterPool) pool that connects to it; the pool does not exist when both urls name the same "
+"database."
+msgstr ""
 
 #. servers_schema:schema;settings_schema.maxPlayers
 #: schemas/servers_schema.yaml:34
@@ -3853,7 +3868,7 @@ msgid "Minimum cloud density (0-10)."
 msgstr "最小云层密度（0-10）。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity.min_cores
-#: schemas/nodes_schema.yaml:521
+#: schemas/nodes_schema.yaml:527
 msgid "Minimum cores for this instance."
 msgstr "此实例的最小核心数。"
 
@@ -4394,7 +4409,7 @@ msgid "Numeric score used to rank this landing grade."
 msgstr "用于为该着舰评分排名的数值分数。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).priority
-#: schemas/nodes_schema.yaml:539
+#: schemas/nodes_schema.yaml:545
 msgid "OS process priority for DCS_Server.exe."
 msgstr "DCS_Server.exe 的操作系统进程优先级。"
 
@@ -4785,7 +4800,7 @@ msgid "Path of a file or directory copied into the mission."
 msgstr "复制到任务中的文件或目录的路径。"
 
 #. nodes_schema:regex;(.+).DCS.installation
-#: schemas/nodes_schema.yaml:287
+#: schemas/nodes_schema.yaml:293
 msgid "Path to the DCS World installation on this node."
 msgstr "此节点上 DCS World 安装的路径。"
 
@@ -4820,7 +4835,7 @@ msgid "Path to the elements to iterate over (the reference)."
 msgstr "要遍历的元素路径（即引用）。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).home
-#: schemas/nodes_schema.yaml:453
+#: schemas/nodes_schema.yaml:459
 msgid "Path to the instance's Saved Games directory."
 msgstr "实例的 Saved Games 目录路径。"
 
@@ -4907,7 +4922,7 @@ msgid "Per-event chat messages and sounds sent during a match."
 msgstr "对局期间按事件发送的聊天消息和声音。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).auto_affinity
-#: schemas/nodes_schema.yaml:511
+#: schemas/nodes_schema.yaml:517
 msgid "Per-instance CPU affinity overrides."
 msgstr "按实例的 CPU 亲和性覆盖设置。"
 
@@ -5118,7 +5133,7 @@ msgid "Port for the Tacview remote control."
 msgstr "Tacview 远程控制的端口。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).webgui_port
-#: schemas/nodes_schema.yaml:439
+#: schemas/nodes_schema.yaml:445
 msgid "Port of the DCS WebGUI for this instance."
 msgstr "此实例的 DCS WebGUI 端口。"
 
@@ -5153,7 +5168,7 @@ msgid "Port the bot listens on for node-to-node connections."
 msgstr "机器人监听节点间连接的端口。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).bot_port
-#: schemas/nodes_schema.yaml:432
+#: schemas/nodes_schema.yaml:438
 msgid "Port the bot uses to communicate with this instance."
 msgstr "机器人用于与此实例通信的端口。"
 
@@ -5547,6 +5562,11 @@ msgstr "加入时要求玩家名称中带有中队标签。"
 msgid "Reserve this slot for VIP members only."
 msgstr "仅为此 VIP 成员保留此席位。"
 
+#. foothold_schema:schema;element_schema.regex;(.+)
+#: plugins/foothold/schemas/foothold_schema.yaml:19
+msgid "Reserved for future Foothold plugin settings; version 0.1 defines none."
+msgstr ""
+
 #. servers_schema:schema;settings_schema.listLoop
 #: schemas/servers_schema.yaml:24
 msgid "Restart the mission list from the top after the last mission."
@@ -5576,7 +5596,7 @@ msgid ""
 msgstr "已废弃并被忽略。节点级带宽信号仅发出通知；它从不封禁服务器。仍含此键的文件可继续加载，日志会提及一次，下次保存时将其移除。"
 
 #. nodes_schema:regex;(.+).database.max_reties
-#: schemas/nodes_schema.yaml:245
+#: schemas/nodes_schema.yaml:251
 msgid "Retries to connect to the database on startup."
 msgstr "启动时连接数据库的重试次数。"
 
@@ -5632,7 +5652,7 @@ msgstr "授予此账户的角色名称，启动时校验。"
 
 #. lotatc_schema:schema;node_lotatc_schema.announce.mention.[0]
 #. nodes_schema:regex;(.+).DCS.announce.mention.[0]
-#: extensions/lotatc/schemas/lotatc_schema.yaml:74 schemas/nodes_schema.yaml:340
+#: extensions/lotatc/schemas/lotatc_schema.yaml:74 schemas/nodes_schema.yaml:346
 msgid "Role or user name to mention."
 msgstr "要提及的角色或用户名。"
 
@@ -5702,7 +5722,7 @@ msgid "Roles or users mentioned in the announcement."
 msgstr "公告中提及的角色或用户。"
 
 #. nodes_schema:regex;(.+).DCS.announce.mention
-#: schemas/nodes_schema.yaml:333
+#: schemas/nodes_schema.yaml:339
 msgid "Roles or users to mention in the announcement."
 msgstr "公告中要提及的角色或用户。"
 
@@ -5823,7 +5843,7 @@ msgstr "未启用 intent 时成员解析的缓存秒数。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_stable_timeout
 #. servers_schema:regex;(.+).autoscan_stable_timeout
-#: schemas/nodes_schema.yaml:488 schemas/servers_schema.yaml:520
+#: schemas/nodes_schema.yaml:494 schemas/servers_schema.yaml:520
 msgid "Seconds a new mission file may keep growing before autoscan gives up on it."
 msgstr "新任务文件在自动扫描放弃等待之前允许继续增长的秒数。"
 
@@ -5925,7 +5945,7 @@ msgstr "主节点与代理节点心跳间隔的秒数。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).autoscan_poll_interval
 #. servers_schema:regex;(.+).autoscan_poll_interval
-#: schemas/nodes_schema.yaml:482 schemas/servers_schema.yaml:514
+#: schemas/nodes_schema.yaml:488 schemas/servers_schema.yaml:514
 msgid "Seconds between polls of the missions folder (polling observer only)."
 msgstr "轮询任务文件夹的间隔秒数（仅轮询观察器）。"
 
@@ -6353,7 +6373,7 @@ msgid "Single-character prefix used for legacy chat commands."
 msgstr "用于旧版聊天命令的单字符前缀。"
 
 #. nodes_schema:regex;(.+).database.executor_threads
-#: schemas/nodes_schema.yaml:270
+#: schemas/nodes_schema.yaml:276
 msgid ""
 "Size of asyncio's default executor, shared by every asyncio.to_thread blocking call in the "
 "process, not only database work; unset keeps the interpreter's min(32, cpu_count + 4)."
@@ -6421,7 +6441,7 @@ msgid "Squadron grouping settings used for group statistics."
 msgstr "用于群组统计的中队分组设置。"
 
 #. nodes_schema:regex;(.+).DCS.minimized
-#: schemas/nodes_schema.yaml:367
+#: schemas/nodes_schema.yaml:373
 msgid "Start DCS servers minimized."
 msgstr "以最小化方式启动 DCS 服务器。"
 
@@ -6794,7 +6814,7 @@ msgid "Time period covered, e.g. day, month or a campaign name."
 msgstr "覆盖的时间段，例如日、月或战役名称。"
 
 #. nodes_schema:regex;(.+).DCS.update_window
-#: schemas/nodes_schema.yaml:345
+#: schemas/nodes_schema.yaml:351
 msgid "Time windows in which DCS updates are allowed."
 msgstr "允许进行 DCS 更新的时间窗口。"
 
@@ -6822,7 +6842,7 @@ msgid "Timezone used for all schedule times (default is local)."
 msgstr "用于所有计划时间的时区（默认为本地）。"
 
 #. nodes_schema:regex;(.+).DCS.update_window.timezone
-#: schemas/nodes_schema.yaml:356
+#: schemas/nodes_schema.yaml:362
 msgid "Timezone used to interpret the update windows."
 msgstr "用于解读更新窗口的时区。"
 
@@ -7004,7 +7024,7 @@ msgid ""
 msgstr ""
 
 #. nodes_schema:regex;(.+).DCS.allow_unsafe_api
-#: schemas/nodes_schema.yaml:384
+#: schemas/nodes_schema.yaml:390
 msgid "Unsafe DCS API features allowed for scripts."
 msgstr "允许脚本使用的不安全 DCS API 功能。"
 
@@ -7153,7 +7173,7 @@ msgid "Username sent in the authentication header."
 msgstr "在认证请求头中发送的用户名。"
 
 #. nodes_schema:regex;(.+).instances.regex;(.+).server_user
-#: schemas/nodes_schema.yaml:494
+#: schemas/nodes_schema.yaml:500
 msgid "Username shown as the sender of server-side messages."
 msgstr "显示为服务器端消息发送者的用户名。"
 
@@ -7681,6 +7701,38 @@ msgstr ""
 
 #~ msgid "Local address and port Sneaker listens on."
 #~ msgstr ""
+
+#~ msgid ""
+#~ "Maximum connections of the cluster pool of a "
+#~ "federated node; it draws from the same connection"
+#~ " limit as the async pool."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Maximum connections of the cluster pool of a "
+#~ "federated node; it draws from the same connection"
+#~ " limit as the async pool. Unset it is "
+#~ "derived from pool_max as min(4, pool_max)."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Maximum connections of the federation (ClusterPool) "
+#~ "database pool, which connects to the url in "
+#~ "this same main.yaml block. Unset it derives max(2,"
+#~ " min(4, pool_max)) from this block's pool_max. The "
+#~ "pool does not exist when main.yaml's url points "
+#~ "at the same database as the node's url (a "
+#~ "non-federated install)."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Maximum connections of this node's synchronous pool, "
+#~ "which draws from the same connection limit as "
+#~ "the async pool."
+#~ msgstr ""
+
+#~ msgid "Maximum number of database connections allowed in the pool."
+#~ msgstr "连接池中允许的最大数据库连接数。"
 
 #~ msgid "Minimum inbound byte rate before a byte-rate attack is considered."
 #~ msgstr "视为字节速率攻击所需的最小入站字节速率。"

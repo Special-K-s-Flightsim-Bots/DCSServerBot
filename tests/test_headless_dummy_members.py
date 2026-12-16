@@ -197,7 +197,7 @@ def test_headless_command_tree_accepts_registration():
 #: Members ``DCSServerBot`` has that a headless install has no equivalent for, deliberately:
 #: the audit poller, the role-config self-check, and the discord.py event hooks.
 NO_HEADLESS_EQUIVALENT = {
-    'audit_poll', 'before_audit_poll', 'check_roles', 'synced',
+    'audit_poll', 'before_audit_poll', 'check_roles', 'synced', 'schedule_plot_warm_up',
     'on_ready', 'on_error', 'on_command_error', 'on_app_command_error',
 }
 
