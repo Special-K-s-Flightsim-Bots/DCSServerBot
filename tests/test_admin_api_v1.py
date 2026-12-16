@@ -30,6 +30,7 @@ from typing import Any, cast
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 
 import core.actions as actions_module
@@ -58,8 +59,11 @@ WITHHELD_NODE_ACTIONS = frozenset({
 
 API_KEY = "test-api-key"
 SHARED_KEY = "the-shared-token-key"
-JWT_SECRET = "jwt-signing-secret-0123456789abcdef"
 KID = "test-kid"
+
+#: The asymmetric key pair the fake JWKS client hands out (JWKS entries are asymmetric only).
+_RSA_PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+_RSA_PUBLIC_KEY = _RSA_PRIVATE_KEY.public_key()
 JWKS_URL = "https://jwks.invalid/.well-known/jwks.json"
 NODE_NAME = "NODE-1"
 
@@ -81,14 +85,14 @@ class _FakeJWKClient:
     def get_signing_key(self, kid: str):
         if kid != KID:
             raise KeyError(f"no such kid: {kid}")
-        return types.SimpleNamespace(key=JWT_SECRET, algorithm_name="HS256")
+        return types.SimpleNamespace(key=_RSA_PUBLIC_KEY, algorithm_name="RS256")
 
 
 def _token(*, key: str = SHARED_KEY, kid: str = KID) -> str:
     now = int(time.time())
     return jwt.encode({"key": key, "sub": "node-api", "aud": "dcssb",
                        "iat": now, "exp": now + 3600},
-                      JWT_SECRET, algorithm="HS256", headers={"kid": kid})
+                      _RSA_PRIVATE_KEY, algorithm="RS256", headers={"kid": kid})
 
 
 #: the headers a JWT-bearing caller sends

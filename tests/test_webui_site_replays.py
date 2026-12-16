@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import html
 import logging
+import os
 import re
 import types
 import zipfile
@@ -886,6 +887,9 @@ async def test_the_download_answers_the_files_bytes(bus, config_dir, tmp_path):
                          ids=["quote", "newline", "non-ascii"])
 async def test_a_hostile_stored_name_still_answers_a_legal_header(bus, config_dir, tmp_path, stored):
     """The recording's stored name is not header material: the header stays legal and readable."""
+    if os.name == "nt" and any(ch in '<>:"/\\|?*' or ord(ch) < 32 for ch in stored):
+        pytest.skip("a file name with this character cannot exist on Windows; "
+                    "test_http_names.py pins the header builder for it directly")
     export = tmp_path / "export"
     (export / "2024-06").mkdir(parents=True)
     (export / "2024-06" / stored).write_bytes(b"FileType=text/acmi/tacview\n")

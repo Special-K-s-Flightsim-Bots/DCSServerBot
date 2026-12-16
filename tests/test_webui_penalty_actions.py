@@ -78,7 +78,7 @@ class _Cursor:
     async def fetchall(self):
         return list(self._rows)
 
-    async def __aiter__(self):
+    def __aiter__(self):
         return self
 
     async def __anext__(self):
@@ -108,11 +108,18 @@ class _Conn:
 
 
 class Store:
-    """An ``apool`` double over the penalty log and the players' Discord link."""
+    """An ``apool`` double over the penalty log, the players' Discord link and their presence.
 
-    def __init__(self, *, rows=None, players=None):
+    ``flown`` is the set of ``(ucid, server)`` pairs the player statistics record: the presence
+    bound the console's player read applies to a scoped caller. Unset means every known player has
+    flown on ``SRS-1``.
+    """
+
+    def __init__(self, *, rows=None, players=None, flown=None):
         self.rows: list[tuple[str, str, str, float]] = list(rows or ())
         self.players = dict(players or {UCID: -1})
+        self.flown: set[tuple[str, str]] = ({(ucid, SERVER) for ucid in self.players}
+                                            if flown is None else set(flown))
         self.statements: list[tuple[str, object]] = []
 
     def connection(self):
@@ -137,6 +144,21 @@ class Store:
             link = params[0]
             return [{"ucid": name} for name, discord in self.players.items()
                     if discord == link], -1
+        if "SELECT ucid, name, discord_id, manual, first_seen, last_seen, vip" in statement:
+            ucid = (params or {}).get("ucid")
+            if ucid not in self.players:
+                return [], -1
+            return [{"ucid": ucid, "name": ucid, "discord_id": self.players[ucid],
+                     "manual": False, "first_seen": None, "last_seen": None, "vip": False}], -1
+        if "SELECT ucid, name, manual" in statement and "WHERE discord_id" in statement:
+            link = (params or {}).get("discord_id")
+            return [{"ucid": name, "name": name, "manual": False}
+                    for name, discord in self.players.items() if discord == link], -1
+        if "FROM statistics" in statement and "JOIN missions" in statement:
+            servers = set((params or {}).get("servers") or ())
+            ucids = set((params or {}).get("ucids") or ())
+            present = any((name, srv) in self.flown for name in ucids for srv in servers)
+            return [{"present": present}], -1
         return [], -1
 
     def inserted(self) -> list[tuple]:
@@ -392,11 +414,12 @@ async def test_the_reference_falls_back_to_the_first_server_by_name_across_the_b
 
 @pytest.mark.asyncio
 async def test_the_reference_ignores_the_callers_scope_and_the_callers_bus(bot_stub):
-    """The reference is an installation fact: a caller scoped to nothing still writes, and the
-    server named on the row comes from the fleet — never from the caller's own view."""
-    store = Store()
+    """The reference is an installation fact: a caller scoped to their own server writes on a row
+    naming the fleet's reference, never the server of the caller's own view."""
+    store = Store(flown={(UCID, "ONLY-IN-MY-VIEW")})
     ctx = context(store, scope=Scope(managed=("Host C",)),
-                  servers={"ONLY-IN-MY-VIEW": server("ONLY-IN-MY-VIEW", remote=True)})
+                  servers={"ONLY-IN-MY-VIEW": server("ONLY-IN-MY-VIEW", remote=True,
+                                                     managed=("Host C",))})
     with installed(Fleet()):
         result = await punish_player(ctx, UCID, 5, "teamkill")
     assert result.success is True, result.message

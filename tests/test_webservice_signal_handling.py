@@ -68,11 +68,13 @@ def test_capture_signals_registers_no_process_handler(monkeypatch):
 
     monkeypatch.setattr(signal, "signal", spy)
 
-    # the spy is live: uvicorn's own implementation registers SIGINT/SIGTERM, and restores them
+    # the spy is live: uvicorn's own implementation registers every signal it handles (SIGINT and
+    # SIGTERM everywhere; SIGBREAK too on Windows), and restores them
+    from uvicorn.server import HANDLED_SIGNALS
     stock = uvicorn.Server(config=uvicorn.Config(app=lambda scope, receive, send: None))
     with stock.capture_signals():
         pass
-    assert calls == [signal.SIGINT, signal.SIGTERM, signal.SIGINT, signal.SIGTERM], \
+    assert calls == list(HANDLED_SIGNALS) * 2, \
         "the spy must see uvicorn registering its handlers, or it proves nothing"
 
     calls.clear()

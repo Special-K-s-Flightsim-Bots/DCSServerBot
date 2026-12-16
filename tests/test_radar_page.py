@@ -706,3 +706,244 @@ def test_the_label_never_prints_a_class_word(tmp_path):
     (drawn,), _tiles = _drawn(tmp_path, [{"frame": _drawn_frame(row)}])
     assert "FixedWing" not in drawn["svg"]
     assert "FL85" in drawn["svg"]
+
+
+# ------------------------------------------------------------------------------- the measurement line
+#
+# The overlay's measurement line is driven with REAL mouse events in headless Chromium: the page,
+# its sheet and its stream are served by the harness at ``services/radar/cli/render_page.py`` (the
+# module is imported, never modified). Each pin reads the computed styles and ``window.__scope``
+# state off the live page after the genuine gesture, not a synthesised call.
+
+INTERACTION_PROBE = r'''import importlib.util, json, sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("radar_render_harness", sys.argv[1])
+harness = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(harness)
+
+from playwright.sync_api import sync_playwright
+
+steps = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+
+EMPTY_JS = """() => {
+  const s = document.getElementById('scope').getBoundingClientRect();
+  for (let j = 0.15; j <= 0.85; j += 0.05) {
+    for (let i = 0.15; i <= 0.85; i += 0.05) {
+      const x = s.left + s.width * i, y = s.top + s.height * j;
+      const el = document.elementFromPoint(x, y);
+      if (el && el.id === 'scope') return {x: x, y: y};
+    }
+  }
+  return null;
+}"""
+HIT_JS = """(id) => {
+  const h = document.querySelector('#overlay .hit[data-id="' + String(id) + '"]');
+  if (!h) return null;
+  const r = h.getBoundingClientRect();
+  return {x: r.left + r.width / 2, y: r.top + r.height / 2};
+}"""
+STYLE_JS = """(sel) => {
+  const el = document.querySelector(sel);
+  if (!el) return null;
+  const cs = getComputedStyle(el);
+  return { stroke: cs.stroke, strokeWidth: cs.strokeWidth, fill: cs.fill,
+           strokeDasharray: cs.strokeDasharray, opacity: cs.opacity,
+           fontFamily: cs.fontFamily, fontSize: cs.fontSize };
+}"""
+STATE_JS = r"""() => {
+  const card = document.getElementById('card');
+  return {
+    link: window.__scope.link(),
+    card_visible: !!(card && !card.hidden),
+    card_text: card ? card.textContent.replace(/\s+/g, ' ').trim() : ''
+  };
+}"""
+LAB_JS = """() => {
+  const n = document.querySelector('.lnklab');
+  return n ? n.textContent : null;
+}"""
+
+def hit_center(page, tid):
+    pt = page.evaluate(HIT_JS, tid)
+    if not pt:
+        raise RuntimeError("no hit area for track %s" % tid)
+    return pt
+
+def empty_point(page):
+    pt = page.evaluate(EMPTY_JS)
+    if not pt:
+        raise RuntimeError("no empty map point found")
+    return pt
+
+def state(page):
+    return page.evaluate(STATE_JS)
+
+server, base = harness.serve(harness.build_app("optview_all"))
+results = []
+try:
+    with sync_playwright() as play:
+        browser = play.chromium.launch()
+        page = browser.new_page(viewport={"width": 1920, "height": 1400})
+        page.goto(base + "/radar", wait_until="load")
+        page.wait_for_function("window.__scope !== undefined", timeout=15000)
+        page.wait_for_timeout(400)
+        page.evaluate("(f) => window.__scope.feed(f)", harness.KEYFRAME)
+        page.wait_for_timeout(300)
+        for step in steps:
+            act = step["action"]
+            if act in ("link", "mid_drag"):
+                a = hit_center(page, step["from"])
+                target = step.get("to")
+                b = hit_center(page, target) if target is not None else {
+                    "x": a["x"] + 120, "y": a["y"] + 60}
+                page.mouse.move(a["x"], a["y"])
+                page.mouse.down()
+                mx = (a["x"] + b["x"]) / 2
+                my = (a["y"] + b["y"]) / 2
+                page.mouse.move(mx, my, steps=4)
+                page.wait_for_timeout(30)
+                rubber = page.evaluate(STYLE_JS, ".lnkrubber")
+                if act == "mid_drag":
+                    page.mouse.up()
+                    page.wait_for_timeout(60)
+                    page.keyboard.press("Escape")
+                    results.append({"action": act, "rubber": rubber, "state": state(page)})
+                    continue
+                page.mouse.move(b["x"], b["y"], steps=4)
+                page.mouse.up()
+                page.wait_for_timeout(60)
+                results.append({
+                    "action": act,
+                    "mid_rubber": rubber,
+                    "state": state(page),
+                    "lnkline": page.evaluate(STYLE_JS, ".lnkline"),
+                    "lnkend": page.evaluate(STYLE_JS, ".lnkend"),
+                    "lnklab": page.evaluate(STYLE_JS, ".lnklab"),
+                    "lab_text": page.evaluate(LAB_JS),
+                })
+            elif act == "pan":
+                p = empty_point(page)
+                page.mouse.move(p["x"], p["y"])
+                page.mouse.down()
+                page.mouse.move(p["x"] + step.get("dx", 80), p["y"] + step.get("dy", 0), steps=6)
+                page.mouse.up()
+                page.wait_for_timeout(60)
+                results.append({"action": act, "state": state(page)})
+            elif act == "click_map":
+                p = empty_point(page)
+                page.mouse.click(p["x"], p["y"])
+                page.wait_for_timeout(60)
+                results.append({"action": act, "state": state(page)})
+            elif act == "click_hit":
+                c = hit_center(page, step["id"])
+                page.mouse.click(c["x"], c["y"])
+                page.wait_for_timeout(60)
+                results.append({"action": act, "state": state(page)})
+            elif act == "escape":
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(30)
+                results.append({"action": act, "state": state(page)})
+            elif act == "boxzoom":
+                p = empty_point(page)
+                page.keyboard.down("Shift")
+                page.mouse.move(p["x"], p["y"])
+                page.mouse.down()
+                page.mouse.move(p["x"] + step.get("dx", 140), p["y"] + step.get("dy", 110), steps=6)
+                page.mouse.up()
+                page.keyboard.up("Shift")
+                page.wait_for_timeout(60)
+                results.append({"action": act, "state": state(page)})
+            else:
+                raise RuntimeError("unknown action %s" % act)
+        browser.close()
+finally:
+    server.should_exit = True
+print(json.dumps(results))
+'''
+
+
+def _interact(tmp_path, steps):
+    """Run *steps* against the real served page with real mouse events; one result per step."""
+    ensure_playwright_browser()
+    steps_file = tmp_path / "steps.json"
+    steps_file.write_text(json.dumps(steps), encoding="utf-8")
+    script = tmp_path / "interaction_probe.py"
+    script.write_text(INTERACTION_PROBE, encoding="utf-8")
+    finished = subprocess.run([sys.executable, str(script), str(HARNESS), str(steps_file)],
+                              capture_output=True, text=True, encoding="utf-8", timeout=300)
+    assert finished.returncode == 0, finished.stderr[-4000:]
+    lines = [line for line in finished.stdout.splitlines() if line.startswith("[")]
+    assert lines, finished.stdout[-4000:]
+    return json.loads(lines[-1])
+
+
+def test_the_measurement_line_paints_and_its_label_is_not_black(tmp_path):
+    """A link made by press-drag-release between two hit areas draws with the scope's ink."""
+    (made,) = _interact(tmp_path, [{"action": "link", "from": 1, "to": 2}])
+    assert made["state"]["link"] == {"a": "1", "b": "2"}, made["state"]
+    assert made["lnkline"] is not None, "the measurement line did not draw"
+    assert made["lnkline"]["stroke"] != "none", made["lnkline"]
+    assert made["lnkline"]["fill"] == "none", made["lnkline"]
+    assert made["lnkline"]["strokeDasharray"] != "none", "the line is not dashed"
+    assert made["lnkend"] is not None and made["lnkend"]["stroke"] != "none", made["lnkend"]
+    assert made["lnkend"]["fill"] == "none", made["lnkend"]
+    assert made["lnklab"] is not None, "the measurement label did not draw"
+    assert made["lnklab"]["fill"] != "rgb(0, 0, 0)", made["lnklab"]
+    assert made["lnklab"]["fontSize"] == "10.5px", made["lnklab"]
+    assert made["lab_text"], "the label carries no bearing or distance"
+
+
+def test_the_rubber_band_paints_while_drawing_a_link(tmp_path):
+    """Mid-drag the rubber band exists and carries a stroke."""
+    (mid,) = _interact(tmp_path, [{"action": "mid_drag", "from": 1, "to": 2}])
+    assert mid["rubber"] is not None, "no rubber band while dragging a link"
+    assert mid["rubber"]["stroke"] != "none", mid["rubber"]
+    assert mid["rubber"]["fill"] == "none", mid["rubber"]
+
+
+def test_a_pan_drag_on_empty_map_leaves_the_link_intact(tmp_path):
+    """A press-move-release pan on open map is not a click on open map."""
+    made, panned = _interact(tmp_path, [
+        {"action": "link", "from": 1, "to": 2},
+        {"action": "pan", "dx": 80, "dy": 0},
+    ])
+    assert made["state"]["link"] == {"a": "1", "b": "2"}, made["state"]
+    assert panned["state"]["link"] == {"a": "1", "b": "2"}, "a pan drag cleared the measurement line"
+
+
+def test_a_plain_click_on_open_map_still_clears_the_link(tmp_path):
+    made, clicked = _interact(tmp_path, [
+        {"action": "link", "from": 1, "to": 2},
+        {"action": "click_map"},
+    ])
+    assert made["state"]["link"] == {"a": "1", "b": "2"}, made["state"]
+    assert clicked["state"]["link"] is None, "a plain click on open map did not clear the link"
+
+
+def test_escape_still_clears_the_measurement_line(tmp_path):
+    made, escaped = _interact(tmp_path, [
+        {"action": "link", "from": 1, "to": 2},
+        {"action": "escape"},
+    ])
+    assert made["state"]["link"] == {"a": "1", "b": "2"}, made["state"]
+    assert escaped["state"]["link"] is None, "Escape did not clear the measurement line"
+
+
+def test_a_plain_click_pins_a_card_and_a_pan_keeps_it_pinned(tmp_path):
+    clicked, panned = _interact(tmp_path, [
+        {"action": "click_hit", "id": 1},
+        {"action": "pan", "dx": 80, "dy": 0},
+    ])
+    assert clicked["state"]["card_visible"], "a plain click on a contact did not pin its card"
+    assert "VIPER 11" in clicked["state"]["card_text"], clicked["state"]
+    assert panned["state"]["card_visible"], "a pan drag unpinned the card"
+
+
+def test_a_shift_box_zoom_release_leaves_the_link_intact(tmp_path):
+    made, zoomed = _interact(tmp_path, [
+        {"action": "link", "from": 1, "to": 2},
+        {"action": "boxzoom", "dx": 140, "dy": 110},
+    ])
+    assert made["state"]["link"] == {"a": "1", "b": "2"}, made["state"]
+    assert zoomed["state"]["link"] == {"a": "1", "b": "2"}, "a box-zoom release cleared the link"

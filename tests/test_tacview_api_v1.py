@@ -24,6 +24,7 @@ Pinned:
 from __future__ import annotations
 
 import datetime
+import os
 import sys
 import types
 from typing import Any
@@ -585,6 +586,9 @@ async def test_the_download_serves_the_files_exact_bytes(rows, tmp_path):
                          ids=["quote", "newline", "non-ascii"])
 async def test_a_hostile_stored_name_still_answers_a_legal_header(rows, tmp_path, stored):
     """A recording name from the index is untrusted: the header stays legal and readable."""
+    if os.name == "nt" and any(ch in '<>:"/\\|?*' or ord(ch) < 32 for ch in stored):
+        pytest.skip("a file name with this character cannot exist on Windows; "
+                    "test_http_names.py pins the header builder for it directly")
     root = tmp_path / "export"
     (root / "2024-06").mkdir(parents=True)
     write_acmi(root / "2024-06" / stored)

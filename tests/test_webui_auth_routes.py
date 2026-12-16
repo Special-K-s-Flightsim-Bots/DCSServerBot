@@ -453,7 +453,9 @@ async def test_a_local_login_starts_a_fresh_session(config_dir):
     The concrete pre-login entries here are the CSRF token the login form itself mints, plus
     ``pre_login_marker`` standing in for any other pre-login content.
     """
-    app, registrar = _build(config_dir)
+    config = _config()
+    users = config["auth"]["local"]["users"]
+    app, registrar = _build(config_dir, config)
     registrar.register_pages("probe", _probe_router(),
                              capabilities={"/probe/session": permissions.PUBLIC,
                                            "/probe/seed": permissions.PUBLIC})
@@ -472,7 +474,9 @@ async def test_a_local_login_starts_a_fresh_session(config_dir):
         assert response.headers["location"] == "/probe/admin", "the landing still works"
         after = (await client.get("/probe/session")).json()["session"]
 
-    assert after == {auth.SESSION_IDENTITY_KEY: {"backend": "local", "subject": "specialk"}}, \
+    assert after == {auth.SESSION_IDENTITY_KEY: {
+        "backend": "local", "subject": "specialk",
+        "fingerprint": local_auth.password_fingerprint(users[0]["password_hash"])}}, \
         f"pre-login session content survived the login: {after}"
 
 
@@ -482,9 +486,10 @@ async def test_a_break_glass_login_starts_a_fresh_session_too(config_dir):
     second login path), so it must be fixed by the same clear -- asserted separately, with the
     local backend disabled, so a future split of the two cannot regress this silently."""
     config = _config(users=None)
+    breakglass_hash = _hash("letmein")
     config["auth"]["local"] = {"enabled": False, "users": []}
     config["auth"]["breakglass"] = {"enabled": True, "username": "emergency",
-                                    "password_hash": _hash("letmein")}
+                                    "password_hash": breakglass_hash}
     app, registrar = _build(config_dir, config)
     assert app.state.webui_auth.backend("local") is None
     assert app.state.webui_auth.backend("breakglass") is not None
@@ -503,8 +508,9 @@ async def test_a_break_glass_login_starts_a_fresh_session_too(config_dir):
         assert response.status_code == 303
         after = (await client.get("/probe/session")).json()["session"]
 
-    assert after == {auth.SESSION_IDENTITY_KEY: {"backend": "breakglass",
-                                                 "subject": "emergency"}}, \
+    assert after == {auth.SESSION_IDENTITY_KEY: {
+        "backend": "breakglass", "subject": "emergency",
+        "fingerprint": local_auth.password_fingerprint(breakglass_hash)}}, \
         f"pre-login session content survived the break-glass login: {after}"
 
 
@@ -598,3 +604,30 @@ def _unguarded_write_router() -> APIRouter:
         return {"ok": True}
 
     return router
+
+
+# ---------------------------------------------------- the throttle buckets forwarded clients apart
+
+@pytest.mark.asyncio
+async def test_the_login_throttle_buckets_two_forwarded_clients_separately(config_dir):
+    """Two clients forwarded through the same loopback proxy must not share one lockout bucket."""
+    app, _ = _build(config_dir)
+    async with asgi_client(app) as client:
+        token = await _csrf_token(client)
+        first = {"X-Forwarded-For": "203.0.113.9"}
+        second = {"X-Forwarded-For": "203.0.113.10"}
+        for _ in range(5):
+            response = await client.post(auth_routes.LOGIN_PATH,
+                                         data={"username": "specialk", "password": "wrong",
+                                               "_csrf_token": token}, headers=first)
+            assert response.status_code == 401
+        locked = await client.post(auth_routes.LOGIN_PATH,
+                                   data={"username": "specialk", "password": "wrong",
+                                         "_csrf_token": token}, headers=first)
+        assert locked.status_code == 429, f"the first client must be locked out: {locked.status_code}"
+
+        other = await client.post(auth_routes.LOGIN_PATH,
+                                  data={"username": "specialk", "password": PASSWORD,
+                                        "_csrf_token": token}, headers=second)
+        assert other.status_code == 303, \
+            f"a second forwarded client inherited the first client's lockout: {other.status_code}"

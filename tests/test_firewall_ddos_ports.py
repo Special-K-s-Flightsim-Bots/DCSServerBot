@@ -436,8 +436,8 @@ def test_schema_accepts_the_new_keys_and_refuses_an_out_of_range_override(tmp_pa
     # The validator reads nodes.yaml/servers.yaml from ./config on first use, so
     # the test runs in a scratch directory that has the two files it needs.
     (tmp_path / 'config').mkdir()
-    (tmp_path / 'config' / 'nodes.yaml').write_text(json.dumps({'TestNode': {'instances': {}}}))
-    (tmp_path / 'config' / 'servers.yaml').write_text(json.dumps({'Server 1': {}}))
+    (tmp_path / 'config' / 'nodes.yaml').write_text(json.dumps({'TestNode': {'instances': {}}}), encoding="utf-8")
+    (tmp_path / 'config' / 'servers.yaml').write_text(json.dumps({'Server 1': {}}), encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     schema = str(Path(__file__).resolve().parents[1] / SCHEMA)
 
@@ -469,8 +469,8 @@ def test_schema_accepts_the_new_keys_and_refuses_an_out_of_range_override(tmp_pa
 
 def test_the_shipped_sample_config_still_validates(tmp_path, monkeypatch):
     (tmp_path / 'config').mkdir()
-    (tmp_path / 'config' / 'nodes.yaml').write_text(json.dumps({'TestNode': {'instances': {}}}))
-    (tmp_path / 'config' / 'servers.yaml').write_text(json.dumps({'Server 1': {}}))
+    (tmp_path / 'config' / 'nodes.yaml').write_text(json.dumps({'TestNode': {'instances': {}}}), encoding="utf-8")
+    (tmp_path / 'config' / 'servers.yaml').write_text(json.dumps({'Server 1': {}}), encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     root = Path(__file__).resolve().parents[1]
 

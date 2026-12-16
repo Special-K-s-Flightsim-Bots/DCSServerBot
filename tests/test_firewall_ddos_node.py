@@ -592,8 +592,8 @@ def test_a_manual_block_is_not_an_automatic_one():
 def _config_dir(tmp_path, monkeypatch) -> str:
     """A config tree the service can read, with the two files the validator needs."""
     (tmp_path / 'config').mkdir()
-    (tmp_path / 'config' / 'nodes.yaml').write_text(json.dumps({'TestNode': {'instances': {}}}))
-    (tmp_path / 'config' / 'servers.yaml').write_text(json.dumps({'Server 1': {}}))
+    (tmp_path / 'config' / 'nodes.yaml').write_text(json.dumps({'TestNode': {'instances': {}}}), encoding="utf-8")
+    (tmp_path / 'config' / 'servers.yaml').write_text(json.dumps({'Server 1': {}}), encoding="utf-8")
     (tmp_path / 'services').mkdir()
     monkeypatch.chdir(tmp_path)
     return str(tmp_path)

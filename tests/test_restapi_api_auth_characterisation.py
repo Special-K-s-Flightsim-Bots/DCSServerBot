@@ -39,6 +39,7 @@ from typing import Any, cast
 import httpx
 import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import APIRouter, Depends, FastAPI
 from starlette.requests import Request
 
@@ -52,10 +53,14 @@ from services.webservice.registry import include_router_counted
 
 API_KEY = "the-api-key"
 SHARED_KEY = "the-shared-token-key"      # the `key` claim a valid JWT must carry
-JWT_SECRET = "jwt-signing-secret-0123456789abcdef"   # the JWKS key the fake client hands out
+JWT_SECRET = "jwt-signing-secret-0123456789abcdef"   # a symmetric key: must never verify
 WRONG_SECRET = "another-signing-secret-0123456789ab"
 KID = "test-kid"
 JWKS_URL = "https://jwks.invalid/.well-known/jwks.json"
+
+#: The asymmetric key pair the fake JWKS client hands out (JWKS entries are asymmetric only).
+_RSA_PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+_RSA_PUBLIC_KEY = _RSA_PRIVATE_KEY.public_key()
 
 #: the endpoint config key the probe drives; ``path.lstrip("/")`` is what legacy passes down
 ENDPOINT_KEY = "instance/missions"
@@ -72,14 +77,14 @@ class _FakeJWKClient:
     def get_signing_key(self, kid: str):
         if kid != KID:
             raise KeyError(f"no such kid: {kid}")
-        return types.SimpleNamespace(key=JWT_SECRET, algorithm_name="HS256")
+        return types.SimpleNamespace(key=_RSA_PUBLIC_KEY, algorithm_name="RS256")
 
 
-def _token(*, key: str = SHARED_KEY, kid: str = KID, secret: str = JWT_SECRET) -> str:
+def _token(*, key: str = SHARED_KEY, kid: str = KID) -> str:
     now = int(time.time())
     return jwt.encode({"key": key, "sub": "characterisation", "aud": "dcssb",
                        "iat": now, "exp": now + 3600},
-                      secret, algorithm="HS256", headers={"kid": kid})
+                      _RSA_PRIVATE_KEY, algorithm="RS256", headers={"kid": kid})
 
 
 #: credential name -> the headers a caller sends
@@ -1417,4 +1422,104 @@ def test_an_ascii_configured_key_is_silent(caplog):
     ApiAuthPolicy.from_plugin_config({"auth": {"api_key": API_KEY}})
 
     assert _policy_lines(caplog) == [], f"an ASCII key logged {_policy_lines(caplog)}"
+
+
+# ============================ proxy-aware local classification and hardened JWT checks
+
+
+class _RsaJWKClient:
+    """A JWKS client handing out the RSA public key with its asymmetric algorithm name."""
+
+    def __init__(self, url: str):
+        self.url = url
+
+    def get_signing_key(self, kid: str):
+        if kid != KID:
+            raise KeyError(f"no such kid: {kid}")
+        return types.SimpleNamespace(key=_RSA_PUBLIC_KEY, algorithm_name="RS256")
+
+
+class _SymmetricJWKClient:
+    """A JWKS client advertising a symmetric algorithm (HS256)."""
+
+    def __init__(self, url: str):
+        self.url = url
+
+    def get_signing_key(self, kid: str):
+        if kid != KID:
+            raise KeyError(f"no such kid: {kid}")
+        return types.SimpleNamespace(key=JWT_SECRET, algorithm_name="HS256")
+
+
+def _rsa_token(*, key: str = SHARED_KEY, kid: str = KID, exp: bool = True,
+               private_key=_RSA_PRIVATE_KEY) -> str:
+    now = int(time.time())
+    claims: dict[str, Any] = {"key": key, "sub": "characterisation", "aud": "dcssb", "iat": now}
+    if exp:
+        claims["exp"] = now + 3600
+    return jwt.encode(claims, private_key, algorithm="RS256", headers={"kid": kid})
+
+
+async def _ask_probe_with_headers(app: FastAPI, peer, headers: dict[str, str]) -> tuple[int, str]:
+    transport = httpx.ASGITransport(app=app, client=peer)
+    async with httpx.AsyncClient(transport=transport, base_url="https://testserver") as client:
+        response = await client.get("/probe", headers=headers)
+    body = response.json()
+    return response.status_code, body.get("detail", "") if isinstance(body, dict) else body
+
+
+_PROXY_SCOPE_CONFIG = {
+    "auth": {"api_key": API_KEY, "jwt": {"key": SHARED_KEY, "jwks_url": JWKS_URL}},
+    "security": {"trusted": ["10.0.0.0/8"],
+                 "default": {"local": "none", "trusted": "api_key", "remote": "jwt"}},
+}
+
+
+def test_a_loopback_peer_with_a_forwarding_header_is_not_classified_local():
+    """A same-host proxy is itself the loopback peer: a forwarded request must not be local."""
+    _, _, app = build_verifier(_PROXY_SCOPE_CONFIG)
+
+    answer = _run(_ask_probe_with_headers(app, ("127.0.0.1", 54321),
+                                          {"X-Forwarded-For": "203.0.113.9"}))
+
+    assert answer == (403, "Invalid authentication"), \
+        f"a loopback peer carrying X-Forwarded-For must not be local: {answer}"
+
+
+def test_a_direct_loopback_peer_without_a_forwarding_header_is_still_local():
+    """Control: no forwarding header means the loopback peer really is local."""
+    _, _, app = build_verifier(_PROXY_SCOPE_CONFIG)
+
+    answer = _run(_ask_probe_with_headers(app, ("127.0.0.1", 54321), {}))
+
+    assert answer == (200, "probe"), f"a direct loopback peer must stay local: {answer}"
+
+
+def test_a_jwt_without_an_exp_claim_is_refused():
+    """``exp`` is mandatory: a token that never expires is not a session credential."""
+    policy = ApiAuthPolicy.from_plugin_config(plugin_config("jwt", True))
+    policy = dataclasses.replace(policy, jwks_client=_RsaJWKClient(JWKS_URL))
+    verifier = ApiVerifier(policy, logging.getLogger("tests.api_auth"))
+    request = _bare_request(
+        headers=[(b"authorization", f"Bearer {_rsa_token(exp=False)}".encode())],
+        client=PROBE_PEER)
+
+    assert _run(verifier.authenticate(request)) is None, \
+        "a JWT with no exp claim must be refused"
+
+
+def test_a_symmetric_algorithm_jwks_entry_is_refused():
+    """The JWKS algorithm is intersected with the asymmetric allow-list, so HS256 never verifies."""
+    policy = ApiAuthPolicy.from_plugin_config(plugin_config("jwt", True))
+    policy = dataclasses.replace(policy, jwks_client=_SymmetricJWKClient(JWKS_URL))
+    verifier = ApiVerifier(policy, logging.getLogger("tests.api_auth"))
+    now = int(time.time())
+    token = jwt.encode({"key": SHARED_KEY, "sub": "characterisation", "aud": "dcssb",
+                        "iat": now, "exp": now + 3600},
+                       JWT_SECRET, algorithm="HS256", headers={"kid": KID})
+    request = _bare_request(headers=[(b"authorization", f"Bearer {token}".encode())],
+                            client=PROBE_PEER)
+
+    assert _run(verifier.authenticate(request)) is None, \
+        "a symmetric-algorithm JWKS entry must be refused"
 

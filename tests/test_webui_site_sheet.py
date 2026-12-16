@@ -77,18 +77,14 @@ sites:
     slug: others
 """
 
-#: the sheet a benign upload sends: component rules, an at-rule and a url(), so the pin proves the
-#: file is stored and served as written rather than token-by-token.
+#: the sheet a benign upload sends: component rules and a custom property the sheet policy accepts,
+#: so the pin proves the file is stored and served as written rather than token-by-token.
 BENIGN = """\
 :root {
   --brass: #7a4bd1;
 }
 .hero h1 {
   letter-spacing: 0.02em;
-}
-@font-face {
-  font-family: "Site";
-  src: url("/static/site-font.woff2");
 }
 """
 
@@ -602,12 +598,37 @@ async def test_the_head_states_the_sheet_and_the_payload_carries_its_words(app, 
 
 
 @pytest.mark.asyncio
-async def test_the_row_states_that_the_sheet_is_served_as_written(app, config_dir):
-    """The page says plainly what it does not do — the sheet is not checked."""
+async def test_the_row_states_that_the_sheet_is_checked_and_served_as_written(app, config_dir):
+    """The page states the accepted-sheet contract: checked at the door, served as written."""
     async with client(app) as http:
         await sign_in(http, ADMIN)
         html = await open_page(http)
     window = html[html.index('data-sc-sheet="'):]
     assert "served exactly as you wrote it" in window, \
-        "the row does not say the sheet is unchecked"
-    assert "@font-face" in window, "the row does not name what an unchecked sheet can carry"
+        "the row does not say the sheet is served as written"
+    assert "after a check" in window and "are refused" in window, \
+        "the row does not say the sheet is checked"
+    assert "@import" in window and "url()" in window and "markup" in window, \
+        "the row does not name what the check refuses"
+
+
+@pytest.mark.parametrize("payload, reason", [
+    pytest.param("@import url(\"/evil.css\");\n.hero { color: #fff; }\n",
+                 "an at-rule is not accepted", id="at-import"),
+    pytest.param(".hero { background: url(\"/static/bg.png\"); }\n",
+                 "url() is not accepted", id="url-fetch"),
+])
+@pytest.mark.asyncio
+async def test_a_sheet_the_policy_refuses_is_refused_and_nothing_is_staged(
+        app, config_dir, assets, monkeypatch, payload, reason):
+    """A sheet carrying an at-rule or a url() fetch is refused at the door; nothing is staged."""
+    calls = no_writes(monkeypatch)
+    async with client(app) as http:
+        await sign_in(http, ADMIN)
+        reply = await upload(http, await open_page(http), "guards", payload.encode("utf-8"))
+        landed = await open_page(http)
+    assert reply.status_code == 303
+    assert reason in notice_of(landed), notice_of(landed)
+    assert calls == [], f"a refused sheet reached the writer: {calls}"
+    assert not (assets / sites.SHEET_LEAF).exists()
+    assert stored_theme(config_dir, "guards") == {}, "a refused sheet left a theme block behind"

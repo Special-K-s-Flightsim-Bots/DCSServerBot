@@ -20,11 +20,11 @@ import pytest
 
 from urllib.parse import urlencode
 
-from services.webservice import sites
+from services.webservice import mount, sites
 from services.webservice.pages import site_config as site_page
 
 from test_webui_site_settings import (  # noqa: F401 - fixtures and helpers imported on purpose
-    ADMIN, app, config_dir, site_file, open_page, notice_of, post, save_path, sign_in_as,
+    ADMIN, app, config_dir, site_file, open_page, notice_of, post, save_path, sign_in_as, token_of,
 )
 from test_webui_write_pause import client, sign_in  # noqa: F401 - fixtures imported on purpose
 
@@ -220,3 +220,81 @@ async def test_a_form_that_could_not_draw_the_block_leaves_it_alone(app, embedde
         assert reply.status_code == 303
 
     assert block_of(embedded)[SITE]["embed"] == {"origins": ["https://first.example"]}
+
+
+# --------------------------------------------------------- the uploaded sheet's content policy
+
+LEGIT_SHEET = "--brass: #7a4bd1;\n--fg: #f5eee1;\n"
+
+
+def sheet_upload_path() -> str:
+    return mount.url(site_page.SITE_SHEET_UPLOAD_PATH)
+
+
+def sheet_file(config_dir):
+    return config_dir / sites.ASSET_DIR / sites.SHEET_LEAF
+
+
+async def upload_sheet(http, html: str, key: str, payload: bytes,
+                       filename: str = "theme.css", content_type: str = "text/css"):
+    return await http.post(sheet_upload_path(),
+                           data={"_csrf_token": token_of(html), "_site": key},
+                           files={site_page.SITE_SHEET_FILE_FIELD: (filename, payload,
+                                                                     content_type)})
+
+
+@pytest.mark.asyncio
+async def test_a_sheet_with_url_is_refused_and_nothing_is_staged(app, config_dir, monkeypatch):
+    target = sheet_file(config_dir)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(LEGIT_SHEET, encoding="utf-8")
+    before = target.read_bytes()
+    calls: list = []
+    monkeypatch.setattr(site_page, "stage_sheet_file",
+                        lambda payload, where: calls.append((where, len(payload))))
+    async with client(app) as http:
+        await sign_in_as(http, ADMIN)
+        reply = await upload_sheet(http, await open_page(http), SITE,
+                                   b"--brass: url(https://host/x.png);\n")
+        landed = await open_page(http)
+    assert reply.status_code == 303
+    assert "url() is not accepted" in notice_of(landed), notice_of(landed)
+    assert calls == [], f"a refused sheet reached the writer: {calls}"
+    assert target.read_bytes() == before, "a refused sheet replaced the file in force"
+    assert block_of(config_dir / sites.SITE_FILE)[SITE].get("theme", {}).get("sheet") is None
+
+
+@pytest.mark.asyncio
+async def test_a_sheet_with_an_at_rule_is_refused_and_nothing_is_staged(
+        app, config_dir, monkeypatch):
+    target = sheet_file(config_dir)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(LEGIT_SHEET, encoding="utf-8")
+    before = target.read_bytes()
+    calls: list = []
+    monkeypatch.setattr(site_page, "stage_sheet_file",
+                        lambda payload, where: calls.append((where, len(payload))))
+    async with client(app) as http:
+        await sign_in_as(http, ADMIN)
+        reply = await upload_sheet(
+            http, await open_page(http), SITE,
+            b'@import url("https://host/x.css");\n')
+        landed = await open_page(http)
+    assert reply.status_code == 303
+    assert "at-rule is not accepted" in notice_of(landed), notice_of(landed)
+    assert calls == [], f"a refused sheet reached the writer: {calls}"
+    assert target.read_bytes() == before, "a refused sheet replaced the file in force"
+    assert block_of(config_dir / sites.SITE_FILE)[SITE].get("theme", {}).get("sheet") is None
+
+
+@pytest.mark.asyncio
+async def test_a_custom_property_sheet_is_still_accepted(app, config_dir):
+    async with client(app) as http:
+        await sign_in_as(http, ADMIN)
+        reply = await upload_sheet(http, await open_page(http), SITE,
+                                   LEGIT_SHEET.encode("utf-8"))
+        landed = await open_page(http)
+    assert reply.status_code == 303
+    assert "The sheet was uploaded" in notice_of(landed), notice_of(landed)
+    assert sheet_file(config_dir).read_text(encoding="utf-8") == LEGIT_SHEET
+    assert block_of(config_dir / sites.SITE_FILE)[SITE]["theme"]["sheet"] == sites.SHEET_LEAF

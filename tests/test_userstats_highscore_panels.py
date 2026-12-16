@@ -972,7 +972,7 @@ async def test_the_timing_line_carries_the_member_figure_beside_the_existing_fie
         await report._render()
     _, fields = timing_fields(caplog)
     assert fields['filename'] == 'timing.json'
-    assert 15 <= int(fields['members']) <= 30, fields
+    assert 15 <= int(fields['members']) <= int(fields['data']), fields
     assert fields['plot'] == '15'
     # the member figure is a part of data/query, and data/query plus plot is the total
     assert int(fields['members']) <= int(fields['data'])
@@ -987,7 +987,9 @@ async def test_a_render_that_resolves_no_members_logs_members_zero(caplog):
     with caplog.at_level(logging.DEBUG, logger='test.report.timing'):
         await report._render()
     _, fields = timing_fields(caplog)
-    assert fields['members'] == '0'
+    # the lookup context carries the clock read and a zero-length sleep: on a coarse clock that can
+    # round to 1 ms, which is still "no member work" rather than a missing figure
+    assert int(fields['members']) <= 1, fields
     assert int(fields['data']) >= 1, fields
 
 

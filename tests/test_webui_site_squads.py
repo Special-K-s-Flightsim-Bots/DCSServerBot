@@ -822,3 +822,136 @@ async def test_every_squadron_write_route_sends_a_stranger_to_the_sign_in_door(b
     for answer in (apply_page, withdraw, manage):
         assert answer.status_code == 307, answer.text[:200]
         assert answer.headers["location"], "a redirect to the sign-in door carries no target"
+
+
+# ------------------------------------------------------------------- the CSRF guard on the writes
+
+class _StubAuth:
+    """An identity layer that resolves every request as one signed-in pilot."""
+
+    def __init__(self, who):
+        self.who = who
+
+    def authenticate(self, request):
+        return self.who
+
+
+def _sign_in(app):
+    """Bind one signed-in identity to *app*; the session cookie is what the CSRF guard checks."""
+    app.state.webui_auth = _StubAuth(
+        types.SimpleNamespace(subject="111222333444555666", backend="discord",
+                              roles=frozenset()))
+    return app
+
+
+def _csrf(markup: str) -> str:
+    """The CSRF token a rendered form carries."""
+    found = re.search(r'name="_csrf_token" value="([^"]*)"', markup)
+    assert found is not None, "the form carries no CSRF field"
+    return found.group(1)
+
+
+def _squadron_stubs(monkeypatch, state):
+    """Stub every squadron read and write the routes call, recording each write in *state*."""
+    calls = {"apply": [], "withdraw": [], "decide": []}
+    state["calls"] = calls
+
+    async def my_ucids(_resolved, _db, _subject):
+        return ["u-1"]
+
+    async def detail(_resolved, _db, _squadron_id):
+        return {"id": 1, "name": "303rd Fighter Wing"}
+
+    async def command(_db, _wanted, _ucids):
+        return state.get("command")
+
+    async def mine(_db, _wanted, _ucids):
+        return state.get("mine")
+
+    async def apply(db, wanted, ucid, message):
+        calls["apply"].append((wanted, ucid, message))
+        return 11
+
+    async def player_name(_db, _ucid):
+        return ""
+
+    async def withdraw(db, wanted, ucids):
+        calls["withdraw"].append((wanted, tuple(ucids)))
+        return True
+
+    async def inbox(_db, _wanted):
+        return state.get("inbox") or []
+
+    async def decide(db, wanted, application_id, ucid, approve, note, via):
+        calls["decide"].append((wanted, application_id, approve))
+        return {"id": application_id}
+
+    monkeypatch.setattr(site_reads, "my_ucids", my_ucids)
+    monkeypatch.setattr(site_reads, "squadron_detail", detail)
+    monkeypatch.setattr(site_reads, "squadron_command", command)
+    monkeypatch.setattr(site_reads, "squadron_application_mine", mine)
+    monkeypatch.setattr(site_reads, "apply_to_squadron", apply)
+    monkeypatch.setattr(site_reads, "player_name", player_name)
+    monkeypatch.setattr(site_reads, "withdraw_application", withdraw)
+    monkeypatch.setattr(site_reads, "squadron_application_inbox", inbox)
+    monkeypatch.setattr(site_reads, "decide_application", decide)
+    return calls
+
+
+@pytest.mark.asyncio
+async def test_every_squadron_write_route_refuses_a_post_without_a_csrf_token(bus, config_dir,
+                                                                              monkeypatch):
+    """A signed-in POST with no token answers 403 and writes nothing, on all three routes."""
+    state = {"command": None, "mine": None, "inbox": [{"id": 7, "name": "Pilot"}]}
+    calls = _squadron_stubs(monkeypatch, state)
+    app = _sign_in(build(config_dir)[0])
+    base = f"{site_pages.SQUADRON_PATH}/1"
+    async with asgi_client(app) as http:
+        apply_box = await http.post(f"{base}/apply", data={"message": "let me in"})
+        withdraw_box = await http.post(f"{base}/withdraw")
+        manage_box = await http.post(f"{base}/manage",
+                                     data={"application_id": "7", "decision": "approve"})
+    assert apply_box.status_code == 403, apply_box.text[:200]
+    assert withdraw_box.status_code == 403, withdraw_box.text[:200]
+    assert manage_box.status_code == 403, manage_box.text[:200]
+    assert calls["apply"] == [] and calls["withdraw"] == [] and calls["decide"] == [], \
+        "a tokenless POST reached the write"
+
+
+@pytest.mark.asyncio
+async def test_squadron_pages_render_their_forms_and_a_valid_token_still_succeeds(bus, config_dir,
+                                                                                  monkeypatch):
+    """The GET pages render 200 without a token and each form carries the session's field."""
+    state = {"command": None, "mine": None,
+             "inbox": [{"id": 7, "name": "Pilot", "status": "pending"}]}
+    calls = _squadron_stubs(monkeypatch, state)
+    app = _sign_in(build(config_dir)[0])
+    base = f"{site_pages.SQUADRON_PATH}/1"
+    async with asgi_client(app) as http:
+        apply_page = await http.get(f"{base}/apply")
+        state["mine"] = {"status": "pending", "created_at": "2026-12-01T09:00:00"}
+        detail_page = await http.get(base)
+        state["mine"] = None
+        state["command"] = {"rank": "CO"}
+        manage_page = await http.get(f"{base}/manage")
+        assert apply_page.status_code == 200
+        assert detail_page.status_code == 200
+        assert manage_page.status_code == 200
+        apply_token = _csrf(apply_page.text)
+        assert _csrf(detail_page.text), "the withdraw form carries no CSRF field"
+        manage_token = _csrf(manage_page.text)
+        state["command"] = None
+        apply_box = await http.post(f"{base}/apply",
+                                    data={"_csrf_token": apply_token, "message": "let me in"})
+        withdraw_box = await http.post(f"{base}/withdraw",
+                                       data={"_csrf_token": apply_token})
+        state["command"] = {"rank": "CO"}
+        manage_box = await http.post(f"{base}/manage",
+                                     data={"_csrf_token": manage_token,
+                                           "application_id": "7", "decision": "approve"})
+    assert apply_box.status_code == 303, apply_box.text[:200]
+    assert withdraw_box.status_code == 303, withdraw_box.text[:200]
+    assert manage_box.status_code == 303, manage_box.text[:200]
+    assert calls["apply"] == [(1, "u-1", "let me in")]
+    assert calls["withdraw"] == [(1, ("u-1",))]
+    assert calls["decide"] == [(1, 7, True)]

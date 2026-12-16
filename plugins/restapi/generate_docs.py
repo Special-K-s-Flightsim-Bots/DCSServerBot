@@ -468,7 +468,11 @@ def _response_name(route: Any) -> str:
     if origin in (list, typing.Sequence):
         args = typing.get_args(model)
         return f"list[{_type_text(args[0]) if args else 'any'}]"
-    return getattr(model, "__name__", str(model))
+    if origin in (typing.Union, types.UnionType):
+        # a union's printable spelling differs by Python version (``Union`` on 3.14, ``str | None``
+        # on 3.11), so render it through the same type reader the parameters use
+        return _type_text(model)
+    return getattr(model, "__name__", None) or _type_text(model)
 
 
 def _declared_example(model: Any) -> Any:

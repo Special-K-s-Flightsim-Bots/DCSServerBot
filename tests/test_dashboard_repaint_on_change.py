@@ -189,7 +189,11 @@ class _FakeLive:
 
     def _paint(self, renderable) -> None:
         width, height = self.size_provider() if self.size_provider else (132, 40)
-        console = Console(record=True, file=io.StringIO(), width=width, height=height)
+        # legacy_windows=False keeps rich's recorded size independent of the host console's VT
+        # capability (on legacy Windows rich subtracts one column, which would make the width here
+        # 99 while the fake console reports 100)
+        console = Console(record=True, file=io.StringIO(), width=width, height=height,
+                          legacy_windows=False)
         console.print(renderable)
         self.frames.append("".join(segment.text for segment in console._record_buffer))
 

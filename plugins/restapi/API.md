@@ -253,7 +253,7 @@ Who may call a route is `max(the risk class's floor, the configured policy)`: a 
 | `nick` | `string` | query | **Yes** | - | Nick |
 | `date` | `string \| None` | query | No | - | Date |
 
-**Response:** `Union`
+**Response:** `string | None`
 
 ---
 

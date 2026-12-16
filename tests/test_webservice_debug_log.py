@@ -11,8 +11,8 @@ blocked nothing.
 WHAT IS PINNED, through the real ``WebService`` built from a real ``webservice.yaml``:
 
 * with ``debug: true`` one request produces EXACTLY one line carrying the address the server
-  reports, a ``[proxied]``/``[direct]`` marker, the method, the path, the query, the status and the
-  User-Agent;
+  reports, a ``[proxied]``/``[direct]`` marker, the method, the path, the status and the
+  User-Agent — never the query string;
 * the marker is ``[proxied]`` for a request carrying ``CF-Connecting-IP`` or ``X-Forwarded-For``,
   and for the shape a trusted proxy's rewrite leaves behind — reported client equal to the claimed
   value;
@@ -134,7 +134,9 @@ async def test_one_request_prints_one_line_naming_the_caller(tmp_path, caplog):
         f"the line names the address the server reports: {match['address']!r}"
     assert match["marker"] == PROXIED
     assert match["method"] == "GET"
-    assert match["target"] == "/probe?a=1&b=2"
+    assert match["target"] == "/probe", \
+        f"the access line must carry the path only, not the query string: {match['target']!r}"
+    assert "a=1" not in match["target"] and "b=2" not in match["target"]
     assert match["status"] == "200"
     assert match["ua"] == AGENT
     assert 0 <= int(match["ms"]) < 5000, f"the wall time is not a duration: {match['ms']}"
@@ -304,3 +306,49 @@ def test_the_uvicorn_config_keeps_its_own_proxy_settings(tmp_path):
     assert svc.server.config.proxy_headers is True
     assert svc.server.config.forwarded_allow_ips == os.environ.get("FORWARDED_ALLOW_IPS",
                                                                   "127.0.0.1,::1")
+
+
+# ------------------------------------------------- loopback bind with local: none warns at startup
+
+def _write_restapi_default(tmp_path, level: str) -> None:
+    plugins = tmp_path / "plugins"
+    plugins.mkdir(exist_ok=True)
+    (plugins / "restapi.yaml").write_text(
+        f"DEFAULT:\n  security:\n    default:\n      local: {level}\n", encoding="utf-8")
+
+
+def _local_none_warnings(caplog) -> list[str]:
+    return [record.getMessage() for record in caplog.records
+            if record.levelno == logging.WARNING
+            and "security.default.local" in record.getMessage()
+            and "resolves to 'none'" in record.getMessage()]
+
+
+def test_a_loopback_bind_with_local_none_warns_at_startup(tmp_path, caplog):
+    _write_restapi_default(tmp_path, "none")
+    with caplog.at_level(logging.WARNING):
+        boot(tmp_path, "", frontend="false")
+    warnings = _local_none_warnings(caplog)
+    assert len(warnings) == 1, f"expected one startup warning, got {warnings}"
+    assert "127.0.0.1" in warnings[0], warnings[0]
+
+
+def test_a_loopback_bind_with_local_api_key_does_not_warn(tmp_path, caplog):
+    _write_restapi_default(tmp_path, "api_key")
+    with caplog.at_level(logging.WARNING):
+        boot(tmp_path, "", frontend="false")
+    assert _local_none_warnings(caplog) == []
+
+
+# ---------------------------------------------------- the shipped sample leaves debug off
+
+def test_the_sample_webservice_config_sets_debug_false():
+    """The sample must not ship ``debug: true``: it would expose /docs, /redoc and /openapi.json."""
+    import yaml
+
+    sample = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                          "samples", "services", "webservice.yaml")
+    with open(sample, encoding="utf-8") as handle:
+        config = yaml.safe_load(handle)
+    assert config["DEFAULT"]["debug"] is False, \
+        f"the sample webservice.yaml must set debug: false, got {config['DEFAULT'].get('debug')!r}"

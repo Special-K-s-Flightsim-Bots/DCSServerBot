@@ -426,7 +426,7 @@ def test_the_report_survives_a_dead_helper(monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_the_plugin_ships_the_register_table():
-    tables = (REPO / 'plugins' / 'firewall' / 'db' / 'tables.sql').read_text()
+    tables = (REPO / 'plugins' / 'firewall' / 'db' / 'tables.sql').read_text(encoding="utf-8")
     assert 'CREATE TABLE IF NOT EXISTS ddos_blocks' in tables
     assert 'UNIQUE (node, ip)' in tables
 
@@ -436,8 +436,8 @@ def test_the_migration_is_named_after_the_installed_version():
     # holds, so a firewall installed at 1.0 reads ddos_blocks from update_v1.0.sql.
     update = (REPO / 'plugins' / 'firewall' / 'db' / 'update_v1.0.sql')
     assert update.exists(), "an installed 1.0 plugin has no other way to the table"
-    assert 'CREATE TABLE IF NOT EXISTS ddos_blocks' in update.read_text()
-    assert 'UNIQUE (node, ip)' in update.read_text()
+    assert 'CREATE TABLE IF NOT EXISTS ddos_blocks' in update.read_text(encoding="utf-8")
+    assert 'UNIQUE (node, ip)' in update.read_text(encoding="utf-8")
 
 
 def test_the_plugin_version_is_past_the_migration():
@@ -446,7 +446,7 @@ def test_the_plugin_version_is_past_the_migration():
 
 
 def test_the_register_is_a_copy_of_the_table_not_the_authority():
-    source = (REPO / 'services' / 'firewall' / 'service.py').read_text()
+    source = (REPO / 'services' / 'firewall' / 'service.py').read_text(encoding="utf-8")
     body = source.split('async def _expire_auto_blocks', 1)[1].split('def _update_welford_single', 1)[0]
     assert 'await self._sync_auto_blocks()' in body, \
         "an expiry must read the register first, not only the copy"

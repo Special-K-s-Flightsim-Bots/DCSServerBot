@@ -7854,8 +7854,8 @@ msgid "A .css file the site serves as its palette, stored with the site's assets
 msgstr "Un fichier .css que le site sert comme palette, stocké avec les ressources du site."
 
 #: services/webservice/pages/site_config.py
-msgid "The sheet is served exactly as you wrote it — nothing is checked. It may carry @font-face, url() and component rules, and the browser loads what it names from this installation's own origin. The expert sheet below is the validated path."
-msgstr "La feuille est servie exactement telle que vous l'avez écrite — rien n'est vérifié. Elle peut contenir @font-face, url() et des règles de composants, et le navigateur charge ce qu'elle nomme depuis l'origine de cette installation. La feuille experte ci-dessous est la voie validée."
+msgid "The sheet is served exactly as you wrote it, after a check: at-rules such as @import or @font-face, url() and external fetches, script vectors, !important and markup are refused. It may carry component rules and selectors. The expert sheet below is the validated path."
+msgstr "La feuille est servie exactement telle que vous l'avez écrite, après une vérification : les règles @ comme @import ou @font-face, url() et les récupérations externes, les vecteurs de script, !important et le balisage sont refusés. Elle peut contenir des règles de composants et des sélecteurs. La feuille experte ci-dessous est la voie validée."
 
 #: services/webservice/pages/site_config.py
 msgid "The site serves the uploaded file %(name)s."
@@ -10628,6 +10628,12 @@ msgstr "Voilure tournante"
 msgid "No mission is running on this server"
 msgstr "Aucune mission n'est en cours d'exécution sur ce serveur"
 
+msgid "The server is paused"
+msgstr "Le serveur est en pause"
+
+msgid "The server is not running"
+msgstr "Le serveur n'est pas en cours d'exécution"
+
 msgid "The recording's file is no longer available on the node that holds it."
 msgstr "Le fichier de cet enregistrement n'est plus disponible sur le nœud qui le conserve."
 
@@ -10635,14 +10641,429 @@ msgstr "Le fichier de cet enregistrement n'est plus disponible sur le nœud qui 
 msgid "This recording is too long to trim one flight out of it quickly, so only the whole file is offered here. Download it above and trim it in Tacview."
 msgstr "Cet enregistrement est trop long pour en extraire rapidement un vol, donc seul le fichier complet est proposé ici. Téléchargez-le ci-dessus et découpez-le dans Tacview."
 
-msgid "Exit fullscreen"
-msgstr "Quitter le plein écran"
+#: plugins/tickets/webui.py
+msgid "{count} message(s)"
+msgstr "{count} message(s)"
+
+#: plugins/tickets/webui.py
+msgid "{count} new"
+msgstr "{count} nouveau(x)"
+
+#: plugins/tickets/webui.py
+msgid "{shown} of {total} ticket(s) shown"
+msgstr "{shown} ticket(s) sur {total} affiché(s)"
+
+#: plugins/tickets/webui.py
+msgid "A closed ticket takes no new replies. Its record stays here."
+msgstr "Un ticket fermé n'accepte plus de réponse. Son historique reste ici."
+
+#: plugins/tickets/webui.py
+msgid "A note for the staff of this queue"
+msgstr "Une note pour l'équipe de cette file"
+
+#: plugins/tickets/webui.py
+msgid "Add the note"
+msgstr "Ajouter la note"
+
+#: plugins/tickets/webui.py
+msgid "Back to the inbox"
+msgstr "Retour à la boîte de réception"
+
+#: plugins/tickets/webui.py
+msgid "Close the ticket"
+msgstr "Fermer le ticket"
+
+#: plugins/tickets/webui.py
+msgid "Close this ticket"
+msgstr "Fermer ce ticket"
+
+#: plugins/tickets/webui.py
+msgid "Closed"
+msgstr "Fermé"
+
+#: plugins/tickets/webui.py
+msgid "Closed by {who} on {when}"
+msgstr "Fermé par {who} le {when}"
+
+#: plugins/tickets/webui.py
+msgid "Conversation"
+msgstr "Conversation"
+
+#: plugins/tickets/webui.py
+msgid "Every ticket filed on this installation, whichever door it came through."
+msgstr "Tous les tickets de cette installation, quelle que soit la porte d'entrée."
+
+#: plugins/tickets/webui.py
+msgid "Filed"
+msgstr "Ouvert le"
+
+#: plugins/tickets/webui.py
+msgid "Last"
+msgstr "Dernier"
+
+#: plugins/tickets/webui.py
+msgid "Messages"
+msgstr "Messages"
+
+#: plugins/tickets/webui.py
+msgid "No ticket matches this view."
+msgstr "Aucun ticket ne correspond à cette vue."
+
+#: plugins/tickets/webui.py
+msgid "Nothing has been filed on this installation yet."
+msgstr "Aucun ticket n'a encore été ouvert sur cette installation."
+
+#: plugins/tickets/webui.py
+msgid "Off — this reply is visible to the reporter."
+msgstr "Désactivé — l'auteur voit cette réponse."
+
+#: plugins/tickets/webui.py
+msgid "On — the reporter never sees this. It stays with the ticket."
+msgstr "Activé — l'auteur ne voit jamais ceci. La note reste sur le ticket."
+
+#: plugins/tickets/webui.py
+msgid "Queue"
+msgstr "File"
+
+#: plugins/tickets/webui.py
+msgid "Read"
+msgstr "Lu"
+
+#: plugins/tickets/webui.py
+msgid "Reason (optional)"
+msgstr "Motif (facultatif)"
+
+#: plugins/tickets/webui.py
+msgid "Reply to the reporter"
+msgstr "Réponse à l'auteur"
+
+#: plugins/tickets/webui.py
+msgid "Reporter"
+msgstr "Auteur"
+
+#: plugins/tickets/webui.py
+msgid "Resolution: {resolution}"
+msgstr "Résolution : {resolution}"
+
+#: plugins/tickets/webui.py
+msgid "Send reply"
+msgstr "Envoyer la réponse"
+
+#: plugins/tickets/webui.py
+msgid "Staff note"
+msgstr "Note d'équipe"
+
+#: plugins/tickets/webui.py
+msgid "Staff note — the reporter never sees this"
+msgstr "Note d'équipe — l'auteur ne voit jamais ceci"
+
+#: plugins/tickets/webui.py
+msgid "The reporter reads it with the closure. The transcript is kept either way."
+msgstr "L'auteur la lit avec la clôture. L'historique est conservé dans tous les cas."
+
+#: plugins/tickets/webui.py
+msgid "This is the frozen record, kept when the ticket was closed."
+msgstr "Ceci est l'historique figé, conservé à la fermeture du ticket."
+
+#: plugins/tickets/webui.py
+msgid "This ticket"
+msgstr "Ce ticket"
+
+#: plugins/tickets/webui.py
+msgid "Ticket"
+msgstr "Ticket"
+
+#: plugins/tickets/webui.py
+msgid "Ticket not found."
+msgstr "Ticket introuvable."
+
+#: plugins/tickets/webui.py
+msgid "Tickets"
+msgstr "Tickets"
+
+#: plugins/tickets/webui.py
+msgid "Transcript"
+msgstr "Historique"
+
+#: plugins/tickets/webui.py
+msgid "Unread"
+msgstr "Non lu"
+
+#: plugins/tickets/webui.py
+msgid "by Discord"
+msgstr "par Discord"
+
+#: plugins/tickets/webui.py
+msgid "by the console"
+msgstr "par la console"
+
+#: plugins/tickets/webui.py
+msgid "by the website"
+msgstr "par le site"
+
+#: plugins/tickets/webui.py
+msgid "reporter"
+msgstr "auteur"
+
+#: plugins/tickets/webui.py
+msgid "staff"
+msgstr "équipe"
+
+#: plugins/tickets/webui.py
+msgid "system"
+msgstr "système"
+
+
+#: services/webservice/pages/access.py
+msgid "the ticket inbox and one ticket, for the queues you hold"
+msgstr "la boîte de réception des tickets et un ticket, pour les files que vous gérez"
+
+#: services/webservice/pages/access.py
+msgid "close a ticket and freeze its transcript"
+msgstr "fermer un ticket et figer son historique"
+
+
+msgid "Support"
+msgstr "Support"
+
+msgid "You have not filed a ticket yet."
+msgstr "Vous n'avez pas encore ouvert de ticket."
+
+msgid ""
+"A ticket stays here after it is closed, with the whole conversation. The "
+"files it carried are removed when it closes, so the record keeps their "
+"names and not their contents."
+msgstr ""
+"Un ticket reste ici après sa fermeture, avec toute la conversation. Les "
+"fichiers qu'il contenait sont supprimés à la fermeture : le dossier garde "
+"leurs noms, pas leur contenu."
+
+msgid ""
+"The files this ticket carried were removed when it was closed. The record "
+"keeps their names, not their contents."
+msgstr ""
+"Les fichiers de ce ticket ont été supprimés à sa fermeture. Le dossier "
+"garde leurs noms, pas leur contenu."
+
+msgid "Sign in to file and follow your tickets."
+msgstr "Connectez-vous pour ouvrir et suivre vos tickets."
+
+msgid ""
+"A ticket is filed with the account you sign in with, and the answer arrives "
+"here and in Discord."
+msgstr ""
+"Le ticket est ouvert avec le compte avec lequel vous vous connectez ; la "
+"réponse arrive ici et sur Discord."
+
+msgid "The ticket desk is not available on this site."
+msgstr "Le guichet de tickets n'est pas disponible sur ce site."
+
+msgid "That ticket was not found on this site."
+msgstr "Ce ticket est introuvable sur ce site."
+
+msgid "The upload is larger than this page accepts."
+msgstr "L'envoi est plus volumineux que ce que cette page accepte."
+
+msgid "The ticket desk is not available yet."
+msgstr "Le guichet de tickets n'est pas encore disponible."
+
+msgid "Still open"
+msgstr "Encore ouvert"
+
+msgid "this website"
+msgstr "ce site"
+
+msgid "the console"
+msgstr "la console"
+
+msgid "What is this about?"
+msgstr "De quoi s'agit-il ?"
+
+msgid "The type decides who is told."
+msgstr "Le type décide qui est prévenu."
+
+msgid "This is the account the ticket is filed with and answered as."
+msgstr "C'est le compte avec lequel le ticket est ouvert et la réponse envoyée."
+
+msgid "Subject"
+msgstr "Objet"
+
+msgid "What happened?"
+msgstr "Que s'est-il passé ?"
+
+msgid "Open a ticket"
+msgstr "Ouvrir un ticket"
+
+msgid "Open a new ticket"
+msgstr "Ouvrir un nouveau ticket"
+
+msgid "Send the ticket"
+msgstr "Envoyer le ticket"
+
+msgid "My tickets"
+msgstr "Mes tickets"
+
+msgid "Everything you filed on this site, newest first."
+msgstr "Tout ce que vous avez ouvert sur ce site, du plus récent au plus ancien."
+
+msgid "Last reply"
+msgstr "Dernière réponse"
+
+msgid "All my tickets"
+msgstr "Tous mes tickets"
+
+msgid "The ticket"
+msgstr "Le ticket"
+
+msgid "Reply"
+msgstr "Répondre"
+
+
+msgid ""
+"This ticket is closed, so it takes no new replies. Open a new ticket if the "
+"same thing happens again."
+msgstr ""
+"Ce ticket est clos et n'accepte pas de nouvelles réponses. Ouvrez un nouveau "
+"ticket si cela se reproduit."
+
+msgid ""
+"Everyone who can answer a ticket on this site is told, and the answer "
+"appears on this page."
+msgstr ""
+"Tous ceux qui peuvent répondre à un ticket sur ce site sont prévenus, et la "
+"réponse apparaît sur cette page."
+
+msgid "Only the staff of this site read the tickets filed here."
+msgstr "Seule l'équipe de ce site lit les tickets ouverts ici."
+
+msgid "No ticket type is configured, so a ticket cannot be filed."
+msgstr ""
+"Aucun type de ticket n'est configuré, un ticket ne peut donc pas être "
+"ouvert."
+
+msgid "The ban appeal is the only ticket type here, and it is offered to banned players."
+msgstr ""
+"Le seul type de ticket ici est le recours contre un bannissement, et il "
+"est proposé aux joueurs bannis."
+
+
+msgid "Tickets · #%(id)s"
+msgstr "Tickets · #%(id)s"
+
+msgid "%(count)s message(s)"
+msgstr "%(count)s message(s)"
+
+msgid "closed this"
+msgstr "a clos ce ticket"
+
+msgid "Your in-game name"
+msgstr "Votre nom en jeu"
+
+msgid "The name you fly under"
+msgstr "Le nom sous lequel vous volez"
+
+msgid "When did it happen?"
+msgstr "Quand cela s'est-il produit ?"
+
+msgid "For example: yesterday around 20:40"
+msgstr "Par exemple : hier vers 20h40"
+
+msgid "not stated"
+msgstr "non précisé"
+
+msgid "Which server?"
+msgstr "Quel serveur ?"
+
+#: plugins/tickets/webui.py
+msgid "Accepted"
+msgstr "Accepté"
+
+#: plugins/tickets/webui.py
+msgid "Accepted by"
+msgstr "Accepté par"
+
+#: plugins/tickets/webui.py
+msgid "Attach files"
+msgstr "Joindre des fichiers"
+
+#: plugins/tickets/webui.py
+msgid "Choose files…"
+msgstr "Choisir des fichiers…"
+
+#: plugins/tickets/webui.py
+msgid "removed when the ticket was closed"
+msgstr "supprimé à la fermeture du ticket"
+
+#: plugins/tickets/webui.py
+msgid "Closing deletes this ticket's attachments. The thread keeps their names, so the record still says what arrived."
+msgstr "Fermer supprime les pièces jointes de ce ticket. Le fil conserve leurs noms, le dossier dit donc toujours ce qui est arrivé."
+
+#: plugins/tickets/webui.py
+msgid "Search a name, a Discord id or a ucid"
+msgstr "Rechercher un nom, un identifiant Discord ou un ucid"
+
+#: plugins/tickets/webui.py
+msgid "Search tickets"
+msgstr "Rechercher des tickets"
+
+#: plugins/tickets/webui.py
+msgid "Every status is shown while a search is active."
+msgstr "Tous les états sont affichés tant qu'une recherche est active."
+
+#: plugins/tickets/webui.py
+msgid "Back to the queue"
+msgstr "Retour à la file"
+
+#: plugins/tickets/webui.py
+msgid "Hide this message from the reporter"
+msgstr "Masquer ce message au déclarant"
+
+#: plugins/tickets/webui.py
+msgid "Forward this ticket"
+msgstr "Transférer ce ticket"
+
+#: plugins/tickets/webui.py
+msgid "Hand this ticket to"
+msgstr "Confier ce ticket à"
+
+#: plugins/tickets/webui.py
+msgid "Forward it"
+msgstr "Transférer"
+
+#: plugins/tickets/webui.py
+msgid "No other staff member is available to take this ticket."
+msgstr "Aucun autre membre de l'équipe n'est disponible pour prendre ce ticket."
+
+#: services/webservice/pages/dashboard.py
+msgid "%(count)d ticket(s) with a new answer in your queues"
+msgstr "%(count)d ticket(s) avec une nouvelle réponse dans vos files"
+
+#: services/webservice/templates/base.html
+msgid "Menu"
+msgstr "Menu"
+
+msgid "Open + accepted"
+msgstr "Ouverts + acceptés"
+
+msgid "You have no open or accepted tickets."
+msgstr "Vous n'avez aucun ticket ouvert ni accepté."
+
+msgid "You have no closed tickets."
+msgstr "Vous n'avez aucun ticket fermé."
+
+msgid "The desk closed this ticket."
+msgstr "Le guichet de tickets a fermé ce ticket."
+
+#: services/webservice/templates/site_tickets.html
+msgid "%(n)s files chosen"
+msgstr "%(n)s fichiers choisis"
+
+msgid "The ticket desk could not be read."
+msgstr "Le guichet des tickets n'a pas pu être lu."
 
 msgid "Fullscreen"
 msgstr "Plein écran"
 
-msgid "The server is not running"
-msgstr "Le serveur n'est pas en cours d'exécution"
+msgid "Exit fullscreen"
+msgstr "Quitter le plein écran"
 
-msgid "The server is paused"
-msgstr "Le serveur est en pause"

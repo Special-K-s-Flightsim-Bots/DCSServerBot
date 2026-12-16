@@ -131,8 +131,9 @@ def _cfg_mapped_files() -> list[Path]:
         if ":" not in section:
             continue
         _method, pattern = (part.strip() for part in section.split(":", 1))
-        # babel's ``**.py`` is "any depth"; pathlib only recurses on a whole ``**`` component
-        for candidate in {pattern, pattern.replace("**.", "**/*.")}:
+        # babel's ``**.py`` is "any depth"; pathlib only recurses on a whole ``**`` component, and
+        # Python 3.11 refuses ``**.html`` outright, so translate it and never try the raw pattern
+        for candidate in {pattern.replace("**.", "**/*.")}:
             files.extend(path for path in sorted(REPO.glob(candidate)) if path.is_file())
     return files
 

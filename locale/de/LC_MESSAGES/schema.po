@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 09:18+0100\n"
+"POT-Creation-Date: 2026-12-16 10:26+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -413,7 +413,6 @@ msgid "Applies to every instance of this node."
 msgstr "Gilt für jede Instanz dieses Knotens."
 
 #. admin_schema:schema;element_schema
-#. anticheat_schema:schema;element_schema
 #. cleanup_schema:schema;element_schema
 #. competitive_schema:schema;element_schema
 #. creditsystem_schema:schema;element_schema
@@ -421,7 +420,6 @@ msgstr "Gilt für jede Instanz dieses Knotens."
 #. discord_schema:schema;element_schema
 #. firewall_schema:schema;element_schema
 #. flightplan_schema:schema;element_schema
-#. foothold_schema:schema;element_schema
 #. funkman_schema:schema;element_schema
 #. greenieboard_schema:schema;element_schema
 #. logbook_schema:schema;element_schema
@@ -444,11 +442,10 @@ msgstr "Gilt für jede Instanz dieses Knotens."
 #. ups_schema:schema;element_schema
 #. userstats_schema:schema;element_schema
 #. voting_schema:schema;element_schema
-#: plugins/admin/schemas/admin_schema.yaml:91 plugins/anticheat/schemas/anticheat_schema.yaml:14
-#: plugins/competitive/schemas/competitive_schema.yaml:14
+#: plugins/admin/schemas/admin_schema.yaml:91 plugins/competitive/schemas/competitive_schema.yaml:14
 #: plugins/creditsystem/schemas/creditsystem_schema.yaml:37
 #: plugins/discord/schemas/discord_schema.yaml:4 plugins/flightplan/schemas/flightplan_schema.yaml:45
-#: plugins/foothold/schemas/foothold_schema.yaml:14 plugins/funkman/schemas/funkman_schema.yaml:75
+#: plugins/funkman/schemas/funkman_schema.yaml:75
 #: plugins/greenieboard/schemas/greenieboard_schema.yaml:172
 #: plugins/logbook/schemas/logbook_schema.yaml:5 plugins/logistics/schemas/logistics_schema.yaml:5
 #: plugins/lotatc/schemas/lotatc_schema.yaml:14 plugins/mission/schemas/mission_schema.yaml:13
@@ -469,13 +466,11 @@ msgid "Applies to every instance."
 msgstr "Gilt für alle Instanzen."
 
 #. admin_schema:schema;instance_schema
-#. anticheat_schema:schema;instance_schema
 #. cleanup_schema:schema;instance_schema
 #. competitive_schema:schema;instance_schema
 #. creditsystem_schema:schema;instance_schema
 #. cron_schema:schema;instance_schema
 #. firewall_schema:schema;instance_schema
-#. foothold_schema:schema;instance_schema
 #. funkman_schema:schema;instance_schema
 #. greenieboard_schema:schema;instance_schema
 #. lotatc_schema:schema;instance_schema
@@ -497,10 +492,9 @@ msgstr "Gilt für alle Instanzen."
 #. ups_schema:schema;instance_schema
 #. userstats_schema:schema;instance_schema
 #. voting_schema:schema;instance_schema
-#: plugins/admin/schemas/admin_schema.yaml:73 plugins/anticheat/schemas/anticheat_schema.yaml:5
-#: plugins/competitive/schemas/competitive_schema.yaml:5
+#: plugins/admin/schemas/admin_schema.yaml:73 plugins/competitive/schemas/competitive_schema.yaml:5
 #: plugins/creditsystem/schemas/creditsystem_schema.yaml:28
-#: plugins/foothold/schemas/foothold_schema.yaml:5 plugins/funkman/schemas/funkman_schema.yaml:5
+#: plugins/funkman/schemas/funkman_schema.yaml:5
 #: plugins/greenieboard/schemas/greenieboard_schema.yaml:163
 #: plugins/lotatc/schemas/lotatc_schema.yaml:5 plugins/mission/schemas/mission_schema.yaml:5
 #: plugins/missionstats/schemas/missionstats_schema.yaml:5 plugins/motd/schemas/motd_schema.yaml:200
@@ -548,11 +542,6 @@ msgstr "Argumente, die an den Befehl oder das Spielereignis übergeben werden."
 #: plugins/commands/schemas/commands_schema.yaml:16
 msgid "Arguments passed to the command; supports placeholders."
 msgstr "Argumente, die an den Befehl übergeben werden; unterstützt Platzhalter."
-
-#. anticheat_schema:schema;element_schema.detectors.g_limit_default
-#: plugins/anticheat/schemas/anticheat_schema.yaml:67
-msgid "Assumed airframe limit in g when no type table entry exists."
-msgstr ""
 
 #. olympus_schema:schema;instance_olympus_schema.frontend.mapLayers.regex;(.+).attribution
 #: extensions/olympus/schemas/olympus_schema.yaml:322
@@ -1236,11 +1225,6 @@ msgstr "Koalition, die den Hinweis erhält."
 #: services/music/schemas/music_schema.yaml:95
 msgid "Coalition this radio is played for."
 msgstr "Koalition, für die dieses Funkgerät abgespielt wird."
-
-#. anticheat_schema:schema;element_schema.enabled
-#: plugins/anticheat/schemas/anticheat_schema.yaml:19
-msgid "Collect behavioural evidence on this server. No finding ever sanctions a player."
-msgstr ""
 
 #. greenieboard_schema:schema;default_schema.theme
 #. greenieboard_schema:schema;element_schema.theme
@@ -2230,11 +2214,6 @@ msgstr "Discord-Webhook-Token für diese Alarme."
 msgid "Display name of the badge."
 msgstr "Anzeigename des Abzeichens."
 
-#. anticheat_schema:schema;element_schema.weapons.gun_max_range_m
-#: plugins/anticheat/schemas/anticheat_schema.yaml:127
-msgid "Distance beyond which a gun hit is reported as a finding."
-msgstr ""
-
 #. slotblocking_schema:schema;element_schema.balancing.activation_threshold
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:190
 msgid "Do not balance while fewer than this many players are online."
@@ -3067,11 +3046,6 @@ msgstr ""
 #. tickets_schema:schema;tickets_attachments_schema.max_files
 #: plugins/tickets/schemas/tickets_schema.yaml:125
 msgid "How many files one ticket may hold at the same time."
-msgstr ""
-
-#. anticheat_schema:schema;element_schema.flush_seconds
-#: plugins/anticheat/schemas/anticheat_schema.yaml:37
-msgid "How many seconds of samples are shipped to the bot in one message."
 msgstr ""
 
 #. radar_schema:schema;element_schema.publish_hz
@@ -3973,11 +3947,6 @@ msgstr "Minimale Anzahl für Node.js reservierter Kerne."
 msgid "Minimum number of database connections kept in the pool."
 msgstr "Minimale Anzahl an Datenbankverbindungen im Pool."
 
-#. anticheat_schema:schema;element_schema.detectors.cooldown_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:91
-msgid "Minimum seconds between two findings of the same detector for one player."
-msgstr ""
-
 #. realweather_schema:schema;instance_realweather_schema.options.weather.dust.visibility-minimum
 #: extensions/realweather/schemas/realweather_schema.yaml:808
 msgid "Minimum visibility in meters with dust."
@@ -4188,20 +4157,10 @@ msgstr "Spieler zurück zu Zuschauern verschieben, wenn sie SRS verlassen."
 msgid "Multiplier applied to credits earned on proper landings."
 msgstr "Multiplikator für Guthaben aus korrekten Landungen."
 
-#. anticheat_schema:schema;element_schema.detectors.g_margin
-#: plugins/anticheat/schemas/anticheat_schema.yaml:73
-msgid "Multiplier applied to the airframe limit before a turn rate counts as a finding."
-msgstr ""
-
 #. realweather_schema:schema;instance_realweather_schema.options.weather.wind.scale-factor
 #: extensions/realweather/schemas/realweather_schema.yaml:622
 msgid "Multiplier applied to the generated wind speed."
 msgstr "Multiplikator, der auf die erzeugte Windgeschwindigkeit angewendet wird."
-
-#. anticheat_schema:schema;element_schema.detectors.displacement_margin
-#: plugins/anticheat/schemas/anticheat_schema.yaml:85
-msgid "Multiplier on the displacement a sample interval can plausibly cover."
-msgstr ""
 
 #. srs_schema:schema;instance_srs_schema.global_lobby_frequencies
 #. srs_schema:schema;node_srs_schema.global_lobby_frequencies
@@ -4928,11 +4887,6 @@ msgstr ""
 msgid "Per-coalition ATC frequencies used when enforce_atc is on."
 msgstr "ATC-Frequenzen pro Koalition, die bei aktivem enforce_atc genutzt werden."
 
-#. anticheat_schema:schema;element_schema.detectors
-#: plugins/anticheat/schemas/anticheat_schema.yaml:43
-msgid "Per-detector overrides. Omit a key to keep the built-in default."
-msgstr ""
-
 #. tournament_schema:schema;element_schema.events
 #: plugins/tournament/schemas/tournament_schema.yaml:89
 msgid "Per-event chat messages and sounds sent during a match."
@@ -5585,11 +5539,6 @@ msgstr "Erfordert einen Staffel-Tag im Spielernamen zum Beitritt."
 msgid "Reserve this slot for VIP members only."
 msgstr "Diesen Slot nur für VIP-Mitglieder reservieren."
 
-#. foothold_schema:schema;element_schema.regex;(.+)
-#: plugins/foothold/schemas/foothold_schema.yaml:19
-msgid "Reserved for future Foothold plugin settings; version 0.1 defines none."
-msgstr ""
-
 #. servers_schema:schema;settings_schema.listLoop
 #: schemas/servers_schema.yaml:24
 msgid "Restart the mission list from the top after the last mission."
@@ -5630,11 +5579,6 @@ msgstr "Verbindungsversuche zur Datenbank beim Start."
 #: schemas/servers_schema.yaml:355
 msgid "Rewrite the mission file before loading it."
 msgstr "Die Missionsdatei vor dem Laden neu schreiben."
-
-#. anticheat_schema:schema;element_schema.detectors.fuel_gauge_floor
-#: plugins/anticheat/schemas/anticheat_schema.yaml:49
-msgid "Rise above the fuel gauge's own resolution, as a fraction of capacity, that counts as a finding."
-msgstr ""
 
 #. bot_schema:autorole.linked
 #: services/bot/schemas/bot_schema.yaml:65
@@ -5832,11 +5776,6 @@ msgstr "SRS-Frequenzen, auf denen SkyEye sendet."
 msgid "SRS server address, set automatically (deprecated)."
 msgstr "SRS-Serveradresse, automatisch gesetzt (veraltet)."
 
-#. anticheat_schema:schema;element_schema.samples_per_second
-#: plugins/anticheat/schemas/anticheat_schema.yaml:31
-msgid "Sampling rate for player aircraft. Five is the calibrated default; two is the low-cost fallback."
-msgstr ""
-
 #. tournament_schema:schema;element_schema.balance_multiplier
 #: plugins/tournament/schemas/tournament_schema.yaml:78
 msgid "Scale credit rewards by the TrueSkill rating difference."
@@ -5856,11 +5795,6 @@ msgstr "Geplante Aktionen und die Cron-Zeiten, zu denen sie laufen."
 #: schemas/servers_schema.yaml:553
 msgid "Seconds a PAUSE-on-start server runs before pausing again."
 msgstr "Sekunden, die ein Server mit PAUSE beim Start läuft, bevor er erneut pausiert."
-
-#. anticheat_schema:schema;element_schema.weapons.window_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:121
-msgid "Seconds a launch stays correlated with the impact that follows it."
-msgstr ""
 
 #. webservice_schema:DEFAULT.auth.discord.member_ttl
 #: services/webservice/schemas/webservice_schema.yaml:760
@@ -5889,13 +5823,6 @@ msgstr ""
 msgid "Seconds a popup message stays visible."
 msgstr "Sekunden, die eine Popup-Nachricht sichtbar bleibt."
 
-#. anticheat_schema:schema;element_schema.detectors.fuel_give_up_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:55
-msgid ""
-"Seconds a rise has to persist before it is evidence; a shorter one is treated as a gauge or "
-"script glitch."
-msgstr ""
-
 #. music_schema:schema;element_schema.radios.regex;(.+).startup_wait
 #: services/music/schemas/music_schema.yaml:111
 msgid "Seconds a track waits for SRS to be up before the attempt is given up."
@@ -5909,11 +5836,6 @@ msgstr "Sekunden, in denen ein Opfer die letzte Aktion im Spiel vergeben kann."
 #. radar_schema:schema;element_schema.weapons.ttl_seconds
 #: services/radar/schemas/radar_schema.yaml:75
 msgid "Seconds a weapon is kept after its last update."
-msgstr ""
-
-#. anticheat_schema:schema;element_schema.detectors.spawn_cooldown_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:109
-msgid "Seconds after an incident before another one can be raised on the same server."
 msgstr ""
 
 #. punishment_schema:schema;element_schema.reslot_window
@@ -6019,11 +5941,6 @@ msgstr "Sekunden zwischen Aktualisierungen des Pretense-Status-Embeds."
 msgid "Seconds left before the voting closes."
 msgstr "Verbleibende Sekunden, bevor die Abstimmung schließt."
 
-#. anticheat_schema:schema;element_schema.detectors.flatline_window_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:61
-msgid "Seconds of constant fuel while flying that counts as a statistical finding."
-msgstr ""
-
 #. tournament_schema:schema;element_schema.delayed_start
 #: plugins/tournament/schemas/tournament_schema.yaml:56
 msgid "Seconds pilots get to prepare their planes before the start."
@@ -6085,11 +6002,6 @@ msgstr ""
 #: plugins/punishment/schemas/punishment_schema.yaml:43
 msgid "Seconds to wait for repair after ejecting without being hit."
 msgstr "Sekunden, die nach dem Aussteigen ohne Treffer auf Reparatur gewartet wird."
-
-#. anticheat_schema:schema;element_schema.detectors.spawn_window_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:97
-msgid "Seconds within which un-attributed births have to land to count as one incident."
-msgstr ""
 
 #. nodes_schema:regex;(.+).cluster.heartbeat_timeout
 #: schemas/nodes_schema.yaml:115
@@ -7024,11 +6936,6 @@ msgstr "URL-Vorlage der Kacheln dieser Kartenebene."
 msgid "URL-safe path segment of the site; the root site's is empty."
 msgstr ""
 
-#. anticheat_schema:schema;element_schema.detectors.spawn_min_events
-#: plugins/anticheat/schemas/anticheat_schema.yaml:103
-msgid "Un-attributed births inside the window that raise a critical incident."
-msgstr ""
-
 #. olympus_schema:schema;instance_olympus_schema.backend.port
 #: extensions/olympus/schemas/olympus_schema.yaml:183
 msgid "Unique TCP port for Olympus internal communication."
@@ -7327,11 +7234,6 @@ msgstr "Warnungstext; {item}, {what} und {when} werden ersetzt."
 #: extensions/loganalyser/schemas/loganalyser_schema.yaml:59
 msgid "Warning time in seconds before the restart."
 msgstr "Warnzeit in Sekunden vor dem Neustart."
-
-#. anticheat_schema:schema;element_schema.weapons
-#: plugins/anticheat/schemas/anticheat_schema.yaml:115
-msgid "Weapon correlation overrides."
-msgstr ""
 
 #. realweather_schema:schema;instance_realweather_schema.realweather.mission.brief
 #. realweather_schema:schema;node_realweather_schema.realweather.mission.brief
@@ -7655,11 +7557,6 @@ msgstr "Windgeschwindigkeit in Bodennähe in m/s."
 msgid "Wind stability factor between 0.0 and 1.0."
 msgstr "Windstabilitätsfaktor zwischen 0.0 und 1.0."
 
-#. anticheat_schema:schema;element_schema.detectors.g_window_s
-#: plugins/anticheat/schemas/anticheat_schema.yaml:79
-msgid "Window over which an over-limit load factor has to hold to count as sustained."
-msgstr ""
-
 #. bot_schema:reports.num_workers
 #: services/bot/schemas/bot_schema.yaml:125
 msgid "Worker threads used to render generated reports."
@@ -7716,19 +7613,23 @@ msgstr ""
 msgid "managed_by values this account may see and act on."
 msgstr "managed_by-Werte, die dieses Konto sehen und bearbeiten darf."
 
-#. anticheat_schema:schema;element_schema.profile
-#: plugins/anticheat/schemas/anticheat_schema.yaml:25
-msgid "standard collects evidence; tournament additionally expects a client agent (reserved)."
-msgstr ""
+#~ msgid "Assumed airframe limit in g when no type table entry exists."
+#~ msgstr ""
 
 #~ msgid "Block every running server on a node-wide bandwidth attack."
 #~ msgstr "Bei einem knotenweiten Bandbreitenangriff jeden laufenden Server blockieren."
+
+#~ msgid "Collect behavioural evidence on this server. No finding ever sanctions a player."
+#~ msgstr ""
 
 #~ msgid "Core affinity assigned to the Sneaker process."
 #~ msgstr "Dem SRS-Prozess zugewiesene Kernaffinität."
 
 #~ msgid "Core quality to prefer (0=low, 1=normal, 2=high)."
 #~ msgstr "Bevorzugte Kernqualität (0=E, 1=normal, 2=high)."
+
+#~ msgid "Distance beyond which a gun hit is reported as a finding."
+#~ msgstr ""
 
 #~ msgid "Dust haze density from 0 (none) to 10 (thick)."
 #~ msgstr "Staubdichte von 0 (keine) bis 10 (dicht)."
@@ -7738,6 +7639,9 @@ msgstr ""
 
 #~ msgid "How long a closed ticket is kept, in days (0 keeps it for ever)."
 #~ msgstr "Wie lange ein geschlossenes Ticket aufbewahrt wird, in Tagen (0 bewahrt es für immer auf)."
+
+#~ msgid "How many seconds of samples are shipped to the bot in one message."
+#~ msgstr ""
 
 #~ msgid "Leaderboard metric ids the site offers."
 #~ msgstr "Ids der Ranglisten-Metriken, die die Seite anbietet."
@@ -7790,6 +7694,15 @@ msgstr ""
 #~ " Der Standardwert unterscheidet sich je nach Port-"
 #~ "Art."
 
+#~ msgid "Minimum seconds between two findings of the same detector for one player."
+#~ msgstr ""
+
+#~ msgid "Multiplier applied to the airframe limit before a turn rate counts as a finding."
+#~ msgstr ""
+
+#~ msgid "Multiplier on the displacement a sample interval can plausibly cover."
+#~ msgstr ""
+
 #~ msgid "Name of the Sneaker extension in status embeds."
 #~ msgstr "Name der SRS-Erweiterung in Status-Embeds."
 
@@ -7804,6 +7717,9 @@ msgstr ""
 
 #~ msgid "Path to the Sneaker executable."
 #~ msgstr "Pfad zur Lardoon-Programmdatei."
+
+#~ msgid "Per-detector overrides. Omit a key to keep the built-in default."
+#~ msgstr ""
 
 #~ msgid "Pinned CPU cores for Sneaker (deprecated)."
 #~ msgstr "Fest zugewiesene CPU-Kerne für SkyEye (veraltet)."
@@ -7831,6 +7747,38 @@ msgstr ""
 #~ "the instance is not scanned."
 #~ msgstr ""
 
+#~ msgid "Reserved for future Foothold plugin settings; version 0.1 defines none."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Rise above the fuel gauge's own resolution, as "
+#~ "a fraction of capacity, that counts as a "
+#~ "finding."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Sampling rate for player aircraft. Five is the "
+#~ "calibrated default; two is the low-cost fallback."
+#~ msgstr ""
+
+#~ msgid "Seconds a launch stays correlated with the impact that follows it."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Seconds a rise has to persist before it is "
+#~ "evidence; a shorter one is treated as a gauge"
+#~ " or script glitch."
+#~ msgstr ""
+
+#~ msgid "Seconds after an incident before another one can be raised on the same server."
+#~ msgstr ""
+
+#~ msgid "Seconds of constant fuel while flying that counts as a statistical finding."
+#~ msgstr ""
+
+#~ msgid "Seconds within which un-attributed births have to land to count as one incident."
+#~ msgstr ""
+
 #~ msgid "Serve the API docs endpoints and uvicorn's access log."
 #~ msgstr "API-Dokumentationsendpunkte und Uvicorns Access-Log ausliefern."
 
@@ -7849,6 +7797,18 @@ msgstr ""
 #~ msgid "Token-only stylesheet; relative to the config directory."
 #~ msgstr ""
 
+#~ msgid "Un-attributed births inside the window that raise a critical incident."
+#~ msgstr ""
+
+#~ msgid "Weapon correlation overrides."
+#~ msgstr ""
+
 #~ msgid "Which overview sections the site shows; an absent id is on."
 #~ msgstr "Welche Übersichtsabschnitte die Seite zeigt; eine fehlende Id ist an."
+
+#~ msgid "Window over which an over-limit load factor has to hold to count as sustained."
+#~ msgstr ""
+
+#~ msgid "standard collects evidence; tournament additionally expects a client agent (reserved)."
+#~ msgstr ""
 

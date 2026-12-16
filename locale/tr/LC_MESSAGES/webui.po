@@ -13329,8 +13329,8 @@ msgid "A .css file the site serves as its palette, stored with the site's assets
 msgstr "Sitenin paleti olarak sunduğu, sitenin varlıklarıyla birlikte saklanan bir .css dosyası."
 
 #: services/webservice/pages/site_config.py
-msgid "The sheet is served exactly as you wrote it — nothing is checked. It may carry @font-face, url() and component rules, and the browser loads what it names from this installation's own origin. The expert sheet below is the validated path."
-msgstr "Stil sayfası tam olarak yazdığınız gibi sunulur — hiçbir şey denetlenmez. @font-face, url() ve bileşen kuralları içerebilir ve tarayıcı adını verdiği şeyleri bu kurulumun kendi kaynağından yükler. Aşağıdaki uzman stil sayfası doğrulanan yoldur."
+msgid "The sheet is served exactly as you wrote it, after a check: at-rules such as @import or @font-face, url() and external fetches, script vectors, !important and markup are refused. It may carry component rules and selectors. The expert sheet below is the validated path."
+msgstr "Stil sayfası bir denetimden sonra tam olarak yazdığınız gibi sunulur: @import veya @font-face gibi at kuralları, url() ve dış getirmeler, betik vektörleri, !important ve işaretleme reddedilir. Bileşen kuralları ve seçiciler içerebilir. Aşağıdaki uzman stil sayfası doğrulanan yoldur."
 
 #: services/webservice/pages/site_config.py
 msgid "The site serves the uploaded file %(name)s."
@@ -15601,6 +15601,12 @@ msgstr "Döner kanat"
 msgid "No mission is running on this server"
 msgstr "Bu sunucuda çalışan bir görev yok"
 
+msgid "The server is paused"
+msgstr "Sunucu duraklatıldı"
+
+msgid "The server is not running"
+msgstr "Sunucu çalışmıyor"
+
 msgid "The recording's file is no longer available on the node that holds it."
 msgstr "Bu kaydın dosyası, onu barındıran düğümde artık kullanılamıyor."
 
@@ -15608,14 +15614,425 @@ msgstr "Bu kaydın dosyası, onu barındıran düğümde artık kullanılamıyor
 msgid "This recording is too long to trim one flight out of it quickly, so only the whole file is offered here. Download it above and trim it in Tacview."
 msgstr "Bu kayıt, tek bir uçuşu hızlıca kesmek için çok uzun; bu yüzden burada yalnızca dosyanın tamamı sunulur. Yukarıdan indirip Tacview'de kesin."
 
-msgid "Exit fullscreen"
-msgstr "Tam ekrandan çık"
+#: plugins/tickets/webui.py
+msgid "{count} message(s)"
+msgstr "{count} mesaj"
+
+#: plugins/tickets/webui.py
+msgid "{count} new"
+msgstr "{count} yeni"
+
+#: plugins/tickets/webui.py
+msgid "{shown} of {total} ticket(s) shown"
+msgstr "{shown} / {total} talep gösteriliyor"
+
+#: plugins/tickets/webui.py
+msgid "A closed ticket takes no new replies. Its record stays here."
+msgstr "Kapatılmış talep yeni yanıt almaz. Kaydı burada kalır."
+
+#: plugins/tickets/webui.py
+msgid "A note for the staff of this queue"
+msgstr "Bu kuyruğun ekibine not"
+
+#: plugins/tickets/webui.py
+msgid "Add the note"
+msgstr "Notu ekle"
+
+#: plugins/tickets/webui.py
+msgid "Back to the inbox"
+msgstr "Gelen kutusuna dön"
+
+#: plugins/tickets/webui.py
+msgid "Close the ticket"
+msgstr "Talebi kapat"
+
+#: plugins/tickets/webui.py
+msgid "Close this ticket"
+msgstr "Bu talebi kapat"
+
+#: plugins/tickets/webui.py
+msgid "Closed"
+msgstr "Kapalı"
+
+#: plugins/tickets/webui.py
+msgid "Closed by {who} on {when}"
+msgstr "{who} tarafından {when} tarihinde kapatıldı"
+
+#: plugins/tickets/webui.py
+msgid "Conversation"
+msgstr "Konuşma"
+
+#: plugins/tickets/webui.py
+msgid "Every ticket filed on this installation, whichever door it came through."
+msgstr "Bu kurulumda açılan her talep, hangi kapıdan geldiyse gelsin."
+
+#: plugins/tickets/webui.py
+msgid "Filed"
+msgstr "Açılış"
+
+#: plugins/tickets/webui.py
+msgid "Last"
+msgstr "Son"
+
+#: plugins/tickets/webui.py
+msgid "Messages"
+msgstr "Mesajlar"
+
+#: plugins/tickets/webui.py
+msgid "No ticket matches this view."
+msgstr "Bu görünüme uyan talep yok."
+
+#: plugins/tickets/webui.py
+msgid "Nothing has been filed on this installation yet."
+msgstr "Bu kurulumda henüz hiç talep açılmadı."
+
+#: plugins/tickets/webui.py
+msgid "Off — this reply is visible to the reporter."
+msgstr "Kapalı — bu yanıtı bildiren kişi görür."
+
+#: plugins/tickets/webui.py
+msgid "On — the reporter never sees this. It stays with the ticket."
+msgstr "Açık — bildiren kişi bunu asla görmez. Talepte kalır."
+
+#: plugins/tickets/webui.py
+msgid "Queue"
+msgstr "Kuyruk"
+
+#: plugins/tickets/webui.py
+msgid "Read"
+msgstr "Okundu"
+
+#: plugins/tickets/webui.py
+msgid "Reason (optional)"
+msgstr "Gerekçe (isteğe bağlı)"
+
+#: plugins/tickets/webui.py
+msgid "Reply to the reporter"
+msgstr "Bildiren kişiye yanıt"
+
+#: plugins/tickets/webui.py
+msgid "Reporter"
+msgstr "Bildiren"
+
+#: plugins/tickets/webui.py
+msgid "Resolution: {resolution}"
+msgstr "Çözüm: {resolution}"
+
+#: plugins/tickets/webui.py
+msgid "Send reply"
+msgstr "Yanıtı gönder"
+
+#: plugins/tickets/webui.py
+msgid "Staff note"
+msgstr "Ekip notu"
+
+#: plugins/tickets/webui.py
+msgid "Staff note — the reporter never sees this"
+msgstr "Ekip notu — bildiren kişi bunu asla görmez"
+
+#: plugins/tickets/webui.py
+msgid "The reporter reads it with the closure. The transcript is kept either way."
+msgstr "Bildiren kişi bunu kapanışla birlikte okur. Kayıt her durumda tutulur."
+
+#: plugins/tickets/webui.py
+msgid "This is the frozen record, kept when the ticket was closed."
+msgstr "Bu, talep kapatılırken saklanan dondurulmuş kayıttır."
+
+#: plugins/tickets/webui.py
+msgid "This ticket"
+msgstr "Bu talep"
+
+#: plugins/tickets/webui.py
+msgid "Ticket"
+msgstr "Talep"
+
+#: plugins/tickets/webui.py
+msgid "Ticket not found."
+msgstr "Talep bulunamadı."
+
+#: plugins/tickets/webui.py
+msgid "Tickets"
+msgstr "Talepler"
+
+#: plugins/tickets/webui.py
+msgid "Transcript"
+msgstr "Kayıt"
+
+#: plugins/tickets/webui.py
+msgid "Unread"
+msgstr "Okunmamış"
+
+#: plugins/tickets/webui.py
+msgid "by Discord"
+msgstr "Discord üzerinden"
+
+#: plugins/tickets/webui.py
+msgid "by the console"
+msgstr "konsol üzerinden"
+
+#: plugins/tickets/webui.py
+msgid "by the website"
+msgstr "web sitesi üzerinden"
+
+#: plugins/tickets/webui.py
+msgid "reporter"
+msgstr "bildiren"
+
+#: plugins/tickets/webui.py
+msgid "staff"
+msgstr "ekip"
+
+#: plugins/tickets/webui.py
+msgid "system"
+msgstr "sistem"
+
+
+#: services/webservice/pages/access.py
+msgid "the ticket inbox and one ticket, for the queues you hold"
+msgstr "talep gelen kutusu ve tek bir talep, yönettiğin kuyruklar için"
+
+#: services/webservice/pages/access.py
+msgid "close a ticket and freeze its transcript"
+msgstr "bir talebi kapatmak ve kaydını dondurmak"
+
+
+msgid "Support"
+msgstr "Destek"
+
+msgid "You have not filed a ticket yet."
+msgstr "Henüz bir talep oluşturmadın."
+
+msgid ""
+"A ticket stays here after it is closed, with the whole conversation. The "
+"files it carried are removed when it closes, so the record keeps their "
+"names and not their contents."
+msgstr ""
+"Bir talep kapatıldıktan sonra da tüm konuşmasıyla burada kalır. Taşıdığı "
+"dosyalar kapatılırken silinir; kayıt dosyaların adlarını saklar, "
+"içeriklerini değil."
+
+msgid ""
+"The files this ticket carried were removed when it was closed. The record "
+"keeps their names, not their contents."
+msgstr ""
+"Bu talebin taşıdığı dosyalar kapatılırken silindi. Kayıt dosyaların "
+"adlarını saklar, içeriklerini değil."
+
+msgid "Sign in to file and follow your tickets."
+msgstr "Talep oluşturmak ve takip etmek için giriş yap."
+
+msgid ""
+"A ticket is filed with the account you sign in with, and the answer arrives "
+"here and in Discord."
+msgstr "Talep, giriş yaptığın hesapla oluşturulur; yanıt burada ve Discord'da gelir."
+
+msgid "The ticket desk is not available on this site."
+msgstr "Talep masası bu sitede kullanılamıyor."
+
+msgid "That ticket was not found on this site."
+msgstr "Bu talep bu sitede bulunamadı."
+
+msgid "The upload is larger than this page accepts."
+msgstr "Yükleme, bu sayfanın kabul ettiğinden daha büyük."
+
+msgid "The ticket desk is not available yet."
+msgstr "Talep masası henüz kullanılamıyor."
+
+msgid "Still open"
+msgstr "Hâlâ açık"
+
+msgid "this website"
+msgstr "bu site"
+
+msgid "the console"
+msgstr "konsol"
+
+msgid "What is this about?"
+msgstr "Konu ne?"
+
+msgid "The type decides who is told."
+msgstr "Tür, kimin haberdar edileceğini belirler."
+
+msgid "This is the account the ticket is filed with and answered as."
+msgstr "Talep bu hesapla oluşturulur ve yanıt bu hesaba gelir."
+
+msgid "Subject"
+msgstr "Konu"
+
+msgid "What happened?"
+msgstr "Ne oldu?"
+
+msgid "Open a ticket"
+msgstr "Talep oluştur"
+
+msgid "Open a new ticket"
+msgstr "Yeni talep oluştur"
+
+msgid "Send the ticket"
+msgstr "Talebi gönder"
+
+msgid "My tickets"
+msgstr "Taleplerim"
+
+msgid "Everything you filed on this site, newest first."
+msgstr "Bu sitede oluşturduğun her şey, en yenisi önce."
+
+msgid "Last reply"
+msgstr "Son yanıt"
+
+msgid "All my tickets"
+msgstr "Tüm taleplerim"
+
+msgid "The ticket"
+msgstr "Talep"
+
+msgid "Reply"
+msgstr "Yanıtla"
+
+
+msgid ""
+"This ticket is closed, so it takes no new replies. Open a new ticket if the "
+"same thing happens again."
+msgstr ""
+"Bu talep kapandı, yeni yanıt almaz. Aynı şey tekrar olursa yeni bir talep "
+"oluştur."
+
+msgid ""
+"Everyone who can answer a ticket on this site is told, and the answer "
+"appears on this page."
+msgstr ""
+"Bu sitede bir talebi yanıtlayabilecek herkes haberdar edilir ve yanıt bu "
+"sayfada görünür."
+
+msgid "Only the staff of this site read the tickets filed here."
+msgstr "Burada oluşturulan talepleri yalnızca bu sitenin ekibi okur."
+
+msgid "No ticket type is configured, so a ticket cannot be filed."
+msgstr "Yapılandırılmış talep türü yok, bu yüzden talep oluşturulamaz."
+
+msgid "The ban appeal is the only ticket type here, and it is offered to banned players."
+msgstr ""
+"Buradaki tek bilet türü ban itirazıdır ve yalnızca banlanmış oyunculara "
+"sunulur."
+
+
+msgid "Tickets · #%(id)s"
+msgstr "Talepler · #%(id)s"
+
+msgid "%(count)s message(s)"
+msgstr "%(count)s mesaj"
+
+msgid "closed this"
+msgstr "bunu kapattı"
+
+msgid "Your in-game name"
+msgstr "Oyun içi adın"
+
+msgid "The name you fly under"
+msgstr "Uçtuğun isim"
+
+msgid "When did it happen?"
+msgstr "Ne zaman oldu?"
+
+msgid "For example: yesterday around 20:40"
+msgstr "Örneğin: dün 20:40 civarı"
+
+msgid "not stated"
+msgstr "belirtilmedi"
+
+msgid "Which server?"
+msgstr "Hangi sunucu?"
+
+#: plugins/tickets/webui.py
+msgid "Accepted"
+msgstr "Kabul edildi"
+
+#: plugins/tickets/webui.py
+msgid "Accepted by"
+msgstr "Kabul eden"
+
+#: plugins/tickets/webui.py
+msgid "Attach files"
+msgstr "Dosya ekle"
+
+#: plugins/tickets/webui.py
+msgid "Choose files…"
+msgstr "Dosya seç…"
+
+#: plugins/tickets/webui.py
+msgid "removed when the ticket was closed"
+msgstr "talep kapatılırken kaldırıldı"
+
+#: plugins/tickets/webui.py
+msgid "Closing deletes this ticket's attachments. The thread keeps their names, so the record still says what arrived."
+msgstr "Kapatmak bu talebin eklerini siler. Konuşma adlarını korur, böylece kayıt neyin geldiğini söylemeye devam eder."
+
+#: plugins/tickets/webui.py
+msgid "Search a name, a Discord id or a ucid"
+msgstr "Bir ad, Discord id veya ucid ara"
+
+#: plugins/tickets/webui.py
+msgid "Search tickets"
+msgstr "Talepleri ara"
+
+#: plugins/tickets/webui.py
+msgid "Every status is shown while a search is active."
+msgstr "Arama etkinken tüm durumlar gösterilir."
+
+#: plugins/tickets/webui.py
+msgid "Back to the queue"
+msgstr "Kuyruğa dön"
+
+#: plugins/tickets/webui.py
+msgid "Hide this message from the reporter"
+msgstr "Bu mesajı bildiren kişiden gizle"
+
+#: plugins/tickets/webui.py
+msgid "Forward this ticket"
+msgstr "Bu talebi ilet"
+
+#: plugins/tickets/webui.py
+msgid "Hand this ticket to"
+msgstr "Bu talebi şuna ilet"
+
+#: plugins/tickets/webui.py
+msgid "Forward it"
+msgstr "İlet"
+
+#: plugins/tickets/webui.py
+msgid "No other staff member is available to take this ticket."
+msgstr "Bu talebi devralacak başka bir ekip üyesi yok."
+
+#: services/webservice/pages/dashboard.py
+msgid "%(count)d ticket(s) with a new answer in your queues"
+msgstr "%(count)d biletin kuyruklarında yeni bir yanıt var"
+
+#: services/webservice/templates/base.html
+msgid "Menu"
+msgstr "Menü"
+
+msgid "Open + accepted"
+msgstr "Açık + kabul edilmiş"
+
+msgid "You have no open or accepted tickets."
+msgstr "Açık veya kabul edilmiş talebin yok."
+
+msgid "You have no closed tickets."
+msgstr "Kapalı talebin yok."
+
+msgid "The desk closed this ticket."
+msgstr "Talep masası bu talebi kapattı."
+
+#: services/webservice/templates/site_tickets.html
+msgid "%(n)s files chosen"
+msgstr "%(n)s dosya seçildi"
+
+msgid "The ticket desk could not be read."
+msgstr "Talep masası okunamadı."
 
 msgid "Fullscreen"
 msgstr "Tam ekran"
 
-msgid "The server is not running"
-msgstr "Sunucu çalışmıyor"
+msgid "Exit fullscreen"
+msgstr "Tam ekrandan çık"
 
-msgid "The server is paused"
-msgstr "Sunucu duraklatıldı"
