@@ -89,7 +89,7 @@ async def test_start_and_stop_write_one_recording_through_the_new_client(tmp_pat
         path = await Tacview.stop_recording(extension)
 
     assert received[0] == (b"XtraLib.Stream.0\nTacview.RealTimeTelemetry.0\nRecorder\n"
-                           b"38E095A027BAF2BC\x00")
+                           b"38e095a027baf2bc\x00")
     assert path == str(tmp_path / "export" / "Tacview-test.acmi")
     assert Path(path).read_bytes() == STREAM.encode("utf-8")
     recording = scan(path)

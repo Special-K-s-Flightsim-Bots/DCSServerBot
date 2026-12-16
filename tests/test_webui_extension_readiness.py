@@ -2,12 +2,13 @@
 
 WHAT THIS PINS
 
-* READINESS IS COMPUTED, never "a block exists". The extension's own ``NODE_CONFIG_DICT`` /
-  ``CONFIG_DICT`` entries marked ``required: True`` are the authority — exactly what the Discord
-  command's modal asks for before it enables — and the schema's ``required: true`` is read only when
-  the extension declares no dict for that scope. An SRS node block with no ``installation`` is
-  therefore INCOMPLETE even though the schema accepts it, and a GitHub block without ``repo``/
-  ``target`` is incomplete through the schema fallback (its module cannot be imported here).
+* READINESS IS COMPUTED, never "a block exists". The extension's SCHEMA is the authority: only keys
+  the scope's schema marks ``required: true`` can stop the switch, and a schema-required key with a
+  declared default (class dict or schema) is satisfied when absent. The class dict's ``required``
+  flag is the Discord modal's "cannot be blank" marker, not a schema requirement. An SRS instance
+  block without ``gui_server``/``autoconnect`` and a Tacview block without ``tacviewPlaybackDelay``
+  are therefore complete, SkyEye's schema-required ``installation`` is not, and a GitHub block
+  without ``repo``/``target`` is incomplete through the schema.
 * THE THREE CARD STATES: ``not configured`` (the ``+ Add`` tile), ``incomplete`` (the switch in the
   shared component's non-actionable state plus ONE warning naming the empty keys and the tab holding
   them, the cogwheel as the door), ``complete`` (a live switch).
@@ -41,26 +42,44 @@ from test_webui_node_page_extension_switch import (_add_option_form, _card, _car
 
 
 def _nodes(*, srs_installation: str = "", github: bool = False,
-           srs_node_block: bool = True) -> str:
+           srs_node_block: bool = True, srs_instance_defaults: bool = True,
+           tacview: bool = False, trackfile_target: str = "/opt/track",
+           skyeye: bool = False) -> str:
     """A ``nodes.yaml`` holding the card states side by side on ONE instance tab.
 
     ``dcs-a-01``'s node block configures SRS — ``SRS: {}`` unless *srs_installation* names an existing
-    directory, which is what makes the card complete (*srs_node_block* FALSE drops the node-level block
-    entirely, so SRS becomes an ADD choice there). The Syria instance configures SRS (every required
-    ``port``/``gui_server``/``autoconnect`` value filled) and Trackfile (complete). Neither
-    ``LogAnalyser`` nor ``Cloud`` is configured anywhere: they are the bot's DEFAULT extensions and are
-    ON regardless.
+    directory (*srs_node_block* FALSE drops the node-level block entirely, so SRS becomes an ADD choice
+    there). The Syria instance configures SRS (with the class-dict ``gui_server``/``autoconnect``
+    booleans unless *srs_instance_defaults* is FALSE) and Trackfile (complete unless
+    *trackfile_target* is an explicit blank). Neither ``LogAnalyser`` nor ``Cloud`` is configured
+    anywhere: they are the bot's DEFAULT extensions and are ON regardless.
+
+    *tacview* adds an instance Tacview block without ``tacviewPlaybackDelay``.
+
+    *skyeye* adds a node SkyEye block without its schema-required ``installation`` and an instance
+    SkyEye block (instance scope has no required key of its own).
 
     *github* adds a GitHub block holding ONLY a key its schema defines (``filter``) and neither
     ``repo`` nor ``target`` — which the schema itself refuses, so that document is for RENDER pins
     only: a save of it would be refused by the validator, not by the readiness gate.
     """
-    if not srs_node_block:
-        extensions_block = ""
-    elif srs_installation:
-        extensions_block = f"  extensions:\n    SRS:\n      installation: {srs_installation}\n"
-    else:
-        extensions_block = "  extensions:\n    SRS: {}\n"
+    node_extensions = []
+    if srs_node_block:
+        if srs_installation:
+            node_extensions.append(f"    SRS:\n      installation: {srs_installation}\n")
+        else:
+            node_extensions.append("    SRS: {}\n")
+    if skyeye:
+        node_extensions.append("    SkyEye:\n      autoupdate: false\n")
+    extensions_block = ("  extensions:\n" + "".join(node_extensions)) if node_extensions else ""
+    srs_instance = "        SRS:\n          port: 5002\n"
+    if srs_instance_defaults:
+        srs_instance += ("          gui_server: false\n"
+                         "          autoconnect: true\n")
+    if tacview:
+        srs_instance += "        Tacview:\n          enabled: true\n"
+    if skyeye:
+        srs_instance += "        SkyEye:\n          enabled: true\n"
     github_block = "        GitHub:\n          filter: '*.lua'\n" if github else ""
     return (
         "dcs-a-01:\n"
@@ -74,14 +93,11 @@ def _nodes(*, srs_installation: str = "", github: bool = False,
         "      webgui_port: 8086\n"
         "      dcs_port: 10306\n"
         "      extensions:\n"
-        "        SRS:\n"
-        "          port: 5002\n"
-        "          gui_server: false\n"
-        "          autoconnect: true\n"
+        f"{srs_instance}"
         f"{github_block}"
         "        Trackfile:\n"
         "          enabled: true\n"
-        "          target: /opt/track\n"
+        f'          target: "{trackfile_target}"\n'
         "dcs-b-01:\n"
         "  listen_address: 127.0.0.1\n"
         "  listen_port: 10043\n"
@@ -115,25 +131,25 @@ def _unresolvable(*_args, **_kwargs):
 # ======================================================= 1. readiness per scope, computed
 
 @pytest.mark.asyncio
-async def test_an_srs_with_an_empty_node_block_is_incomplete_and_names_installation(
+async def test_a_skyeye_without_its_schema_required_node_key_is_incomplete(
         node_dir, node_data):  # noqa: F811
-    """``NODE_CONFIG_DICT['installation']`` is ``required: True``, so an SRS whose node block is ``{}``
-    is NOT ready even though its schema validates clean: the card is locked (no form, no POST), says
-    so, names the empty key AND the Node-wide tab it is filled on, and keeps its cogwheel as the door
-    it already had — the lock adds no control of its own.
+    """``node_skyeye_schema`` marks ``installation`` ``required: true``, so a SkyEye whose node block
+    omits it is NOT ready: the card is locked (no form, no POST), says so, names the empty key AND the
+    Node-wide tab it is filled on, and keeps its cogwheel as the door it already had — the lock adds
+    no control of its own.
     """
-    _write_nodes(node_dir, _nodes())
+    _write_nodes(node_dir, _nodes(skyeye=True))
     app = _app(node_dir)
     async with asgi_client(app) as client:
         await _login(client, "staff")
         page = await _get(client, _page_url("dcs-a-01", tab=1))
-    card = _card(page, "SRS")
-    assert card is not None, "SRS is not a card on the instance tab"
-    body = _body(page, "SRS")
+    card = _card(page, "SkyEye")
+    assert card is not None, "SkyEye is not a card on the instance tab"
+    body = _body(page, "SkyEye")
     assert node_settings_page.NODE_PAGE_EXTENSION_NEEDS_SETUP in body, "the lock's word is missing"
     assert "installation" in body, "the warning does not name the empty key"
     assert "Node-wide tab" in body, "the warning does not name the tab holding the value"
-    assert _switch_form(page, "SRS") == {}, "an incomplete card posted a switch form"
+    assert _switch_form(page, "SkyEye") == {}, "an incomplete card posted a switch form"
     assert 'class="st-sw off-fixed"' in card["body"], "the locked switch is not the inert span"
     assert 'class="st-cog"' in card["body"], "the cogwheel (the door) is gone"
 
@@ -153,6 +169,59 @@ async def test_an_srs_with_installation_set_is_complete_and_switchable(node_dir,
     assert _switch_form(page, "SRS")["fields"][
         node_settings_page.NODE_PAGE_EXTENSION_ACTION_FIELD] \
         == node_settings_page.NODE_PAGE_EXTENSION_DISABLE
+
+
+@pytest.mark.asyncio
+async def test_an_srs_without_the_dict_required_bools_is_complete_and_switchable(
+        node_dir, node_data):  # noqa: F811
+    """The SRS instance schema declares no required key, so the class-dict ``gui_server`` and
+    ``autoconnect`` modal flags cannot lock the card; the switch stays a plain POST."""
+    _write_nodes(node_dir, _nodes(srs_instance_defaults=False))
+    app = _app(node_dir)
+    async with asgi_client(app) as client:
+        await _login(client, "staff")
+        page = await _get(client, _page_url("dcs-a-01", tab=1))
+    body = _body(page, "SRS")
+    assert node_settings_page.NODE_PAGE_EXTENSION_NEEDS_SETUP not in body, "SRS is locked"
+    assert "gui_server" not in body and "autoconnect" not in body, body
+    assert "st-warn" not in _card(page, "SRS")["body"], "a ready card carries a warning line"
+    assert _switch_form(page, "SRS")["fields"][
+        node_settings_page.NODE_PAGE_EXTENSION_ACTION_FIELD] \
+        == node_settings_page.NODE_PAGE_EXTENSION_DISABLE
+
+
+@pytest.mark.asyncio
+async def test_a_tacview_without_playback_delay_is_complete(node_dir, node_data):  # noqa: F811
+    """The Tacview instance schema declares no required key, so the class-dict
+    ``tacviewPlaybackDelay`` modal flag cannot lock the card."""
+    _write_nodes(node_dir, _nodes(tacview=True))
+    app = _app(node_dir)
+    async with asgi_client(app) as client:
+        await _login(client, "staff")
+        page = await _get(client, _page_url("dcs-a-01", tab=1))
+    body = _body(page, "Tacview")
+    assert node_settings_page.NODE_PAGE_EXTENSION_NEEDS_SETUP not in body, "Tacview is locked"
+    assert "tacviewPlaybackDelay" not in body, body
+    assert "st-warn" not in _card(page, "Tacview")["body"], "a ready card carries a warning line"
+    assert _switch_form(page, "Tacview")["fields"][
+        node_settings_page.NODE_PAGE_EXTENSION_ACTION_FIELD] \
+        == node_settings_page.NODE_PAGE_EXTENSION_DISABLE
+
+
+@pytest.mark.asyncio
+async def test_an_explicitly_blank_schema_required_string_is_still_missing(
+        node_dir, node_data):  # noqa: F811
+    """``_is_empty`` keeps its meaning: Trackfile's schema REQUIRES ``target``, and an explicitly
+    present whitespace-only value is a hole, not a value."""
+    _write_nodes(node_dir, _nodes(trackfile_target="   "))
+    app = _app(node_dir)
+    async with asgi_client(app) as client:
+        await _login(client, "staff")
+        page = await _get(client, _page_url("dcs-a-01", tab=1))
+    body = _body(page, "Trackfile")
+    assert node_settings_page.NODE_PAGE_EXTENSION_NEEDS_SETUP in body
+    assert "target" in body, "the warning does not name the blank required key"
+    assert _switch_form(page, "Trackfile") == {}, "a locked card posted a switch form"
 
 
 @pytest.mark.asyncio
@@ -231,17 +300,17 @@ async def test_a_crafted_enable_or_disable_on_an_incomplete_card_is_refused(node
     the right scope) for an extension whose required value is empty is REFUSED with the file
     byte-identical — both directions, the same discipline the scope guard already applies.
     """
-    _write_nodes(node_dir, _nodes())
+    _write_nodes(node_dir, _nodes(skyeye=True))
     path = node_dir / "nodes.yaml"
     before = path.read_text(encoding="utf-8")
     app = _app(node_dir)
     async with asgi_client(app) as client:
         await _login(client, "staff")
         page = await _get(client, _page_url("dcs-a-01", tab=1))
-        enable = await _switch(client, "dcs-a-01", 1, "SRS",
+        enable = await _switch(client, "dcs-a-01", 1, "SkyEye",
                                node_settings_page.NODE_PAGE_EXTENSION_ENABLE,
                                node_settings_page.NODE_PAGE_SCOPE_INSTANCE_PREFIX + "Syria", page)
-        disable = await _switch(client, "dcs-a-01", 1, "SRS",
+        disable = await _switch(client, "dcs-a-01", 1, "SkyEye",
                                 node_settings_page.NODE_PAGE_EXTENSION_DISABLE,
                                 node_settings_page.NODE_PAGE_SCOPE_INSTANCE_PREFIX + "Syria", page)
         shown = await _get(client, _page_url("dcs-a-01", tab=1))
@@ -284,9 +353,10 @@ async def test_add_seeds_the_dicts_declared_defaults(node_dir, node_data):  # no
 
 @pytest.mark.asyncio
 async def test_an_add_whose_required_key_has_no_default_is_a_LINK_not_a_click(node_dir, node_data):  # noqa: F811
-    """DKS's ``key`` declares no default, so a block created from the bare seed could never be valid:
-    its row is a LINK to the extension's page (where the key is typed), and a crafted ``add`` is
-    REFUSED before the patch with the file byte-identical — in OUR words, never pykwalify's sentence.
+    """GitHub's ``repo`` is schema-required and declares no default, so a block created from the bare
+    seed could never be valid: its row is a LINK to the extension's page (where the key is typed), and
+    a crafted ``add`` is REFUSED before the patch with the file byte-identical — in OUR words, never
+    pykwalify's sentence.
     """
     _write_nodes(node_dir, _nodes())
     path = node_dir / "nodes.yaml"
@@ -295,11 +365,11 @@ async def test_an_add_whose_required_key_has_no_default_is_a_LINK_not_a_click(no
     async with asgi_client(app) as client:
         await _login(client, "staff")
         page = await _get(client, _page_url("dcs-a-01", tab=1))
-        row = _add_option_form(page, "DKS")
-        assert row == {}, "DKS is offered as a one-click write"
-        assert "/nodes/dcs-a-01/extensions/DKS?scope=instance:Syria" in page, \
-            "DKS is not a link to its own page for this instance"
-        reply = await _switch(client, "dcs-a-01", 1, "DKS",
+        row = _add_option_form(page, "GitHub")
+        assert row == {}, "GitHub is offered as a one-click write"
+        assert "/nodes/dcs-a-01/extensions/GitHub?scope=instance:Syria" in page, \
+            "GitHub is not a link to its own page for this instance"
+        reply = await _switch(client, "dcs-a-01", 1, "GitHub",
                               node_settings_page.NODE_PAGE_EXTENSION_ADD,
                               node_settings_page.NODE_PAGE_SCOPE_INSTANCE_PREFIX + "Syria", page)
         shown = await _get(client, _page_url("dcs-a-01", tab=1))
@@ -402,15 +472,34 @@ async def test_the_disabled_action_falls_back_to_the_config_patch_and_offers_the
 
 def test_the_readiness_helper_reads_the_effective_value_of_both_blocks():
     """``_extension_missing_keys`` merges the instance block OVER the node block (the order the runtime
-    resolves an extension's config in) and attributes each empty key to the tab that holds it."""
+    resolves an extension's config in), attributes each empty key to the tab that holds it, satisfies
+    an absent schema-required key that declares a default, and keeps an explicit blank missing.
+    """
+    trackfile = node_settings_page._tab_extension_fields("dcs-a-01", "Syria", "Trackfile")
     missing = node_settings_page._extension_missing_keys(
-        "SRS", (), node_block={"installation": ""},
-        instance_block={"port": 5002, "gui_server": False, "autoconnect": True}, node_scope=True)
-    assert missing == [("installation", node_settings_page.NODE_PAGE_DICT_SCOPE_NODE)]
+        "Trackfile", trackfile, node_block=None,
+        instance_block={"enabled": True}, node_scope=False)
+    assert missing == [("target", node_settings_page.NODE_PAGE_DICT_SCOPE_INSTANCE)]
     # the node-level value SATISFIES the key: the merge is over, not "the instance block only"
     assert node_settings_page._extension_missing_keys(
-        "SRS", (), node_block={"installation": "/opt/srs"},
-        instance_block={"port": 5002, "gui_server": False, "autoconnect": True}) == []
+        "Trackfile", trackfile, node_block={"target": "/opt/track"},
+        instance_block={"enabled": True}, node_scope=False) == []
+    # an explicitly present blank string is still missing
+    assert node_settings_page._extension_missing_keys(
+        "Trackfile", trackfile, node_block={"target": "   "},
+        instance_block={"enabled": True}, node_scope=False) == \
+        [("target", node_settings_page.NODE_PAGE_DICT_SCOPE_INSTANCE)]
+    # a schema-required key declared in the class dict with a default is satisfied when absent
+    github = node_settings_page._tab_extension_fields("dcs-a-01", "Syria", "GitHub")
+    assert node_settings_page._extension_missing_keys(
+        "GitHub", github, instance_block={"filter": "*.lua"}, node_scope=False) == \
+        [("repo", node_settings_page.NODE_PAGE_DICT_SCOPE_INSTANCE)]
+    # the node scope reads the NODE schema's controls, not the instance partial's
+    skyeye_node = node_settings_page._tab_extension_fields("dcs-a-01", None, "SkyEye")
+    assert node_settings_page._extension_missing_keys(
+        "SkyEye", (), node_fields=skyeye_node,
+        instance_block={"enabled": True}) == \
+        [("installation", node_settings_page.NODE_PAGE_DICT_SCOPE_NODE)]
     # ``False`` is a VALUE, not a hole — a required bool default is a decision
     assert node_settings_page._is_empty(False) is False
     assert node_settings_page._is_empty("   ") is True

@@ -8,13 +8,15 @@ parsed time frames; a recorder or a live map consumes those frames without touch
 from __future__ import annotations
 
 import asyncio
+import zlib
 from pathlib import Path
 from typing import AsyncIterator
 
 from core.tacview.acmi import frame_from_lines, header_from_lines
 from core.tacview.models import Frame, Header
 
-__all__ = ["RealtimeClient", "crc64_ecma", "tacview_password_hash"]
+__all__ = ["RealtimeClient", "crc32_iso_hdlc", "crc64_ecma", "tacview_password_hash",
+           "tacview_password_hash_crc32"]
 
 CRC64_POLY = 0x42F0E1EBA9EA3693
 CRC64_INIT = 0xFFFFFFFFFFFFFFFF
@@ -37,8 +39,18 @@ def crc64_ecma(data: bytes) -> int:
 
 
 def tacview_password_hash(password: str) -> str:
-    """The 16-digit uppercase hex hash Tacview expects for a telemetry password (UTF-16LE input)."""
-    return f"{crc64_ecma(password.encode('utf-16le')):016X}"
+    """The lowercase, unpadded CRC-64/WE hex hash of a telemetry password (UTF-16LE input)."""
+    return f"{crc64_ecma(password.encode('utf-16le')):x}"
+
+
+def crc32_iso_hdlc(data: bytes) -> int:
+    """CRC-32 (ISO-HDLC), as the 32-bit telemetry password hash of DCS-hosted exporters."""
+    return zlib.crc32(data) & 0xFFFFFFFF
+
+
+def tacview_password_hash_crc32(password: str) -> str:
+    """The lowercase, unpadded CRC-32/ISO-HDLC hex hash of a telemetry password (UTF-16LE input)."""
+    return f"{crc32_iso_hdlc(password.encode('utf-16le')):x}"
 
 
 #: The lines a host repeats when it starts a new recording inside an open stream.
@@ -69,13 +81,46 @@ class RealtimeClient:
         self._buffer = bytearray()
         self._pending: str | None = None
         self._closed = False
+        #: index of the handshake digest used for the current connection (CRC-64/WE first)
+        self._digest_index = 0
+        #: set once any ACMI stream byte arrived on the current connection
+        self._stream_started = False
         #: set once :meth:`record` has the file open, or its attempt has ended
         self.recording_started = asyncio.Event()
 
     # -- connection --------------------------------------------------------- #
 
     async def connect(self) -> None:
-        """Open the socket and complete the handshake, discarding the host's greeting."""
+        """Open the socket and complete the handshake, discarding the host's greeting.
+
+        The CRC-64/WE digest is tried first. A connection whose handshake is refused is replaced
+        by the CRC-32/ISO-HDLC digest once; when that is refused too the :class:`ConnectionError`
+        reaches the caller.
+        """
+        self._closed = False
+        self._buffer.clear()
+        self._pending = None
+        self._stream_started = False
+        self._digest_index = 0
+        digests = self._handshake_digests()
+        while True:
+            try:
+                await self._handshake(digests[self._digest_index])
+                return
+            except ConnectionError:
+                await self._close_socket()
+                if self._digest_index + 1 >= len(digests):
+                    raise
+                self._digest_index += 1
+
+    def _handshake_digests(self) -> tuple[str, ...]:
+        """The password digests to try in order: none, CRC-64/WE then CRC-32/ISO-HDLC."""
+        if not self.password:
+            return ("0",)
+        return (tacview_password_hash(self.password),
+                tacview_password_hash_crc32(self.password))
+
+    async def _handshake(self, digest: str) -> None:
         self.reader, self.writer = await asyncio.wait_for(
             asyncio.open_connection(self.host, self.port), timeout=self.connect_timeout)
         greeting = await self._read_until(b"\x00", 4096)
@@ -84,7 +129,7 @@ class RealtimeClient:
         leftover = greeting[1]
         if leftover:
             self._buffer.extend(leftover)
-        digest = tacview_password_hash(self.password) if self.password else "0"
+            self._stream_started = True
         handshake = (
             "XtraLib.Stream.0\n"
             "Tacview.RealTimeTelemetry.0\n"
@@ -93,6 +138,16 @@ class RealtimeClient:
         ).encode("utf-8")
         self.writer.write(handshake)
         await self.writer.drain()
+
+    async def _close_socket(self) -> None:
+        if self.writer is not None:
+            self.writer.close()
+            try:
+                await self.writer.wait_closed()
+            except (ConnectionError, OSError):
+                pass
+        self.reader = None
+        self.writer = None
 
     async def _read_until(self, terminator: bytes, limit: int) -> tuple[bytes, bytes] | None:
         reader = self.reader
@@ -111,14 +166,7 @@ class RealtimeClient:
 
     async def close(self) -> None:
         self._closed = True
-        if self.writer is not None:
-            self.writer.close()
-            try:
-                await self.writer.wait_closed()
-            except (ConnectionError, OSError):
-                pass
-        self.reader = None
-        self.writer = None
+        await self._close_socket()
 
     # -- stream ------------------------------------------------------------- #
 
@@ -134,6 +182,7 @@ class RealtimeClient:
             chunk = await self.reader.read(65536)
             if not chunk:
                 return None
+            self._stream_started = True
             self._buffer.extend(chunk)
             if len(self._buffer) > self.max_buffer:
                 raise BufferError(f"{self.host}: no line end within {self.max_buffer} bytes")
@@ -152,7 +201,21 @@ class RealtimeClient:
         A host that echoes its own greeting into the stream, or a client that joined a stream
         already in flight, can put something else first; the preamble starts at ``FileType=``, so
         anything before it is dropped rather than parsed as a property.
+
+        A host that refuses the handshake closes the socket before any stream byte arrives; the
+        client then reconnects once with the next digest (CRC-32/ISO-HDLC after CRC-64/WE) and
+        reads the preamble again.
         """
+        while True:
+            try:
+                return await self._read_preamble_lines()
+            except ConnectionError:
+                if not self._reconnect_with_next_digest():
+                    raise
+                await self._close_socket()
+                await self._handshake(self._handshake_digests()[self._digest_index])
+
+    async def _read_preamble_lines(self) -> list[str]:
         lines: list[str] = []
         while True:
             line = await self._readline()
@@ -166,6 +229,17 @@ class RealtimeClient:
                 continue
             lines.append(text)
         return lines
+
+    def _reconnect_with_next_digest(self) -> bool:
+        """Advance to the next password digest; whether one remains for this connection."""
+        if (not self.password or self._stream_started
+                or self._digest_index + 1 >= len(self._handshake_digests())):
+            return False
+        self._digest_index += 1
+        self._buffer.clear()
+        self._pending = None
+        self._stream_started = False
+        return True
 
     async def frame_blocks(self) -> AsyncIterator[str]:
         """Yield every time frame as the text that arrived: ``#offset`` and its own lines.

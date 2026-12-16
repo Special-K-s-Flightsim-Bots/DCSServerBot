@@ -31,7 +31,13 @@ from core.tacview.models import (
     Recording,
     Track,
 )
-from core.tacview.realtime import RealtimeClient, crc64_ecma, tacview_password_hash
+from core.tacview.realtime import (
+    RealtimeClient,
+    crc32_iso_hdlc,
+    crc64_ecma,
+    tacview_password_hash,
+    tacview_password_hash_crc32,
+)
 
 __all__ = [
     "AIRCRAFT_TYPE_MARKERS",
@@ -45,6 +51,7 @@ __all__ = [
     "Track",
     "closed_archive",
     "collect_tracks",
+    "crc32_iso_hdlc",
     "crc64_ecma",
     "frame_from_lines",
     "header_from_lines",
@@ -59,6 +66,7 @@ __all__ = [
     "scan",
     "serialize_object",
     "tacview_password_hash",
+    "tacview_password_hash_crc32",
     "trim",
     "trim_stream",
     "zip_closed",
