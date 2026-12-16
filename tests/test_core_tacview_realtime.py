@@ -11,7 +11,14 @@ from datetime import datetime
 
 import pytest
 
-from core.tacview import RealtimeClient, crc64_ecma, scan, tacview_password_hash
+from core.tacview import (
+    RealtimeClient,
+    crc32_iso_hdlc,
+    crc64_ecma,
+    scan,
+    tacview_password_hash,
+    tacview_password_hash_crc32,
+)
 
 GREETING = b"XtraLib.Stream.0\nTacview.RealTimeTelemetry.0\ngciserver\n\x00"
 
@@ -30,7 +37,91 @@ FileVersion=2.2
 def test_password_hash_matches_the_documented_vector():
     # Tacview's documentation: password "test" -> 0x38e095a027baf2bc
     assert crc64_ecma("test".encode("utf-16le")) == 0x38E095A027BAF2BC
-    assert tacview_password_hash("test") == "38E095A027BAF2BC"
+    assert tacview_password_hash("test") == "38e095a027baf2bc"
+    assert tacview_password_hash("local") == "16d6497244e5930b"
+    assert crc32_iso_hdlc("local".encode("utf-16le")) == 0xE528F7A6
+    assert tacview_password_hash_crc32("local") == "e528f7a6"
+    # a value shorter than 16 digits keeps no zero padding
+    assert tacview_password_hash_crc32("c") == "f092a9b"
+
+
+async def _hash_host(expected: str, *,
+                     response: bytes = STREAM.encode("utf-8")) -> tuple[asyncio.Server, int, list[bytes]]:
+    """A host that accepts the stream only for *expected* and closes right after any other digest."""
+    digests: list[bytes] = []
+
+    async def handler(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.write(GREETING)
+        await writer.drain()
+        try:
+            handshake = await reader.readuntil(b"\x00")
+        except (asyncio.IncompleteReadError, ConnectionError):
+            writer.close()
+            return
+        digest = handshake.split(b"\n")[-1].rstrip(b"\x00")
+        digests.append(digest)
+        if digest.decode() == expected:
+            writer.write(response)
+            await writer.drain()
+            await asyncio.sleep(0.05)
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except (ConnectionError, OSError):
+            pass
+
+    server = await asyncio.start_server(handler, "127.0.0.1", 0)
+    return server, server.sockets[0].getsockname()[1], digests
+
+
+@pytest.mark.asyncio
+async def test_client_retries_with_the_crc32_hash_when_the_crc64_handshake_is_closed():
+    server, port, digests = await _hash_host(tacview_password_hash_crc32("local"))
+    async with server:
+        client = RealtimeClient("127.0.0.1", port, password="local")
+        await client.connect()
+        header = await client.header()
+        frames = [frame async for frame in client.frames()]
+        await client.close()
+    assert digests == [b"16d6497244e5930b", b"e528f7a6"]
+    assert header.file_version == "2.2"
+    assert [frame.offset for frame in frames] == [0.5, 1.5]
+
+
+@pytest.mark.asyncio
+async def test_client_connects_on_the_first_attempt_against_a_crc64_host():
+    server, port, digests = await _hash_host(tacview_password_hash("test"))
+    async with server:
+        client = RealtimeClient("127.0.0.1", port, password="test")
+        await client.connect()
+        header = await client.header()
+        await client.close()
+    assert digests == [b"38e095a027baf2bc"]
+    assert header.file_version == "2.2"
+
+
+@pytest.mark.asyncio
+async def test_a_later_reconnect_cycle_retries_the_crc32_hash_again():
+    server, port, digests = await _hash_host(tacview_password_hash_crc32("local"))
+    async with server:
+        for _ in range(2):
+            client = RealtimeClient("127.0.0.1", port, password="local")
+            await client.connect()
+            await client.header()
+            await client.close()
+    assert digests == [b"16d6497244e5930b", b"e528f7a6", b"16d6497244e5930b", b"e528f7a6"]
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_password_on_both_hashes_fails_without_looping():
+    server, port, digests = await _hash_host("no-such-hash")
+    async with server:
+        client = RealtimeClient("127.0.0.1", port, password="local")
+        with pytest.raises(ConnectionError):
+            await asyncio.wait_for(client.connect(), timeout=5)
+            await asyncio.wait_for(client.header(), timeout=5)
+        await client.close()
+    assert digests == [b"16d6497244e5930b", b"e528f7a6"]
 
 
 async def _serve(response: bytes, received: list[bytes], *,
@@ -63,7 +154,7 @@ async def test_client_handshakes_and_yields_frames():
         await client.connect()
         await asyncio.wait_for(got_handshake.wait(), timeout=5)
         assert received[0] == (
-            b"XtraLib.Stream.0\nTacview.RealTimeTelemetry.0\nBot\n38E095A027BAF2BC\x00")
+            b"XtraLib.Stream.0\nTacview.RealTimeTelemetry.0\nBot\n38e095a027baf2bc\x00")
         header = await client.header()
         assert header.file_version == "2.2"
         assert header.reference_time == datetime(2026, 12, 1, 19, 0, 0)
@@ -85,6 +176,7 @@ async def test_client_sends_a_zero_digest_without_a_password():
         await asyncio.wait_for(got_handshake.wait(), timeout=5)
         assert received[0].endswith(b"\n0\x00")
         await client.close()
+    assert len(received) == 1
 
 
 @pytest.mark.asyncio

@@ -240,9 +240,11 @@ class Field:
     """One control the page renders, and the path in the document it reads/writes.
 
     ``path`` is the tuple of keys from the document root; a ``*`` token marks "one element of a
-    sequence (by index) or one regex entry (by free-text key)". ``name`` is that path joined with
-    ``.`` — the key a template uses to look its current value up and to name the form field (the
-    submit path prefixes it with ``f.``).
+    sequence (by index) or one regex entry (by free-text key)". ``name`` is that path with each
+    token escaped and joined with ``.`` (:func:`encode_path`) — the key a template uses to look
+    its current value up and to name the form field (the submit path prefixes it with ``f.``). A
+    token carrying ``.`` or ``%`` (an instance name, an operator's regex key) therefore survives
+    the round trip through the form.
     """
 
     key: str
@@ -300,7 +302,7 @@ class Field:
 
     @property
     def name(self) -> str:
-        return ".".join(self.path)
+        return encode_path(self.path)
 
     @property
     def has_default(self) -> bool:

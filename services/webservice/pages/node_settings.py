@@ -1143,12 +1143,11 @@ _ABSENT = object()
 
 
 # ------------------------------------------------------------------ READINESS: a block is not readiness
-# THE RUNTIME IS TOLD WHAT AN EXTENSION NEEDS IN TWO PLACES THAT DISAGREE. Its own ``NODE_CONFIG_DICT``
-# / ``CONFIG_DICT`` marks each field ``required: True`` — exactly what the Discord command's modal asks
-# for before it enables — while its schema marks some of the same keys ``required: true`` and MANY ARE
-# MISSING IT (an SRS node block with no ``installation`` validates CLEAN, while a GitHub block without
-# ``repo``/``target`` is refused). So the extension's OWN dict is the authority, and the schema is read
-# only for a scope the extension declares no dict for. ``enabled`` is not a required key anywhere.
+# THE SCHEMA IS THE AUTHORITY. The class's ``NODE_CONFIG_DICT`` / ``CONFIG_DICT`` marks fields
+# ``required: True`` as the Discord modal's "cannot be blank" marker; those flags are not schema
+# requirements (SRS and Tacview declare no required key at all, while GitHub requires ``repo`` and
+# ``target``). Only a key the scope's schema marks ``required: true`` can stop the switch, and a
+# required key with a declared default (class dict or schema) is satisfied when absent.
 #: ``(lower-cased name, scope) → that scope's declared dict`` — ``None`` when the extension's class
 #: could not be resolved (an import failure, or a module that is not installed here). MEMOISED per
 #: process: a page must not import every extension module per request, and the answer cannot change
@@ -1186,21 +1185,25 @@ def _extension_config_dict(name: str, scope: str) -> dict | None:
 
 
 def _extension_required_keys(name: str, scope: str, fields=()) -> tuple[tuple[str, str], ...]:
-    """The ``(key, tab)`` pairs *scope* requires a VALUE for — the extension's own dict first.
+    """The ``(key, tab)`` pairs *scope*'s SCHEMA marks ``required: true``.
 
     ``tab`` is the scope token the value is filled in (:data:`NODE_PAGE_DICT_SCOPE_NODE` for a key of
-    ``NODE_CONFIG_DICT``, :data:`NODE_PAGE_DICT_SCOPE_INSTANCE` for one of ``CONFIG_DICT``), which the
-    card's warning turns into the tab's own label. The schema's ``required: true`` is consulted ONLY
-    when the extension declares no dict for that scope, and *fields* is then that scope's schema
-    controls (already resolved by the caller) — an extension the schema does not name needs nothing.
+    the node block, :data:`NODE_PAGE_DICT_SCOPE_INSTANCE` for one of the instance block), which the
+    card's warning turns into the tab's own label. *fields* is that scope's schema controls (already
+    resolved by the caller) — an extension the schema does not name needs nothing, and the class
+    dict's modal ``required`` flag is not consulted. ``enabled`` is not a required key anywhere.
     """
-    declared = _extension_config_dict(name, scope)
-    if declared is not None:
-        return tuple((str(key), scope) for key, spec in declared.items()
-                     if isinstance(spec, dict) and spec.get("required")
-                     and str(key) != "enabled")
     return tuple((str(field.key), scope) for field in fields or ()
                  if getattr(field, "required", False) and str(field.key) != "enabled")
+
+
+def _extension_has_default(name: str, scope: str, key: str, field=None) -> bool:
+    """Whether *key* declares a default in the class dict or in its schema field."""
+    declared = _extension_config_dict(name, scope) or {}
+    spec = declared.get(key)
+    if isinstance(spec, dict) and "default" in spec:
+        return True
+    return field is not None and getattr(field, "default", None) is not None
 
 
 def _extension_defaults(name: str, scope: str) -> dict:
@@ -1281,9 +1284,8 @@ def _extension_add_plan(ext_name: str, fields, scope: str) -> tuple[configgen.Fi
     SAME tree the extension's own configuration page renders. A requirement is anything the block an
     add SEEDS cannot satisfy:
 
-    * the extension's own dict WINS for a key it declares — a required key WITH a declared ``default``
-      is seeded and is no requirement, one without a default is;
-    * a required LEAF no dict declares a default for is a requirement;
+    * the extension's own dict supplies the seeded ``default``; a schema-required key WITH a declared
+      ``default`` (class dict or schema) is seeded and is no requirement, one without a default is;
     * a declared ``default`` the schema's own ``func`` REJECTS is not seedable either, so it is one;
     * a required FIXED-ALTERNATIVE container is one, which is the requirement pykwalify reports as a
       missing ``regex;`` key (``Cannot find required key 'regex;(backend|server)'``);
@@ -1296,7 +1298,8 @@ def _extension_add_plan(ext_name: str, fields, scope: str) -> tuple[configgen.Fi
     required checks demand, so the ``+ Add`` row is a one-click write
     (:func:`_add_extension_block`); a non-empty one means no click can produce a valid block, so the
     row is a LINK to the extension's own page, where the fields have room and the save creates the
-    block. The split is decided by the SCHEMA's requirements, never by an extension's name.
+    block. The split is decided by the SCHEMA's requirements, never by an extension's class dict or
+    name.
     """
     declared = _extension_config_dict(ext_name, scope) or {}
     plan: list[configgen.Field] = []
@@ -1304,22 +1307,22 @@ def _extension_add_plan(ext_name: str, fields, scope: str) -> tuple[configgen.Fi
         key = str(field.key)
         raw = declared.get(key)
         spec: dict = raw if isinstance(raw, dict) else {}
+        has_default = "default" in spec or getattr(field, "default", None) is not None
         if field.kind == configgen.KIND_REGEX:
-            if field.section_required and "default" not in spec:
+            if field.section_required and not has_default:
                 plan.append(field)
             continue
-        required = spec.get("required") if spec else field.required
-        if key == "enabled" or not required:
+        if key == "enabled" or not field.required:
             continue
         if field.kind == configgen.KIND_MAP:
             # a required map cannot be seeded: its keys are the schema's, not the add's, so a one-click
             # add writes a block pykwalify then refuses for the missing key
-            if "default" not in spec:
+            if not has_default:
                 plan.append(field)
             continue
         if field.kind not in _ADD_ASKABLE_KINDS:
             continue
-        if "default" not in spec or not _default_accepted(field, spec["default"]):
+        if not has_default or ("default" in spec and not _default_accepted(field, spec["default"])):
             plan.append(field)
     return tuple(plan)
 
@@ -1337,29 +1340,41 @@ def _is_empty(value) -> bool:
 
 
 def _extension_missing_keys(name: str, fields=(), *, node_block=None, instance_block=None,
-                            node_scope: bool = True) -> list[tuple[str, str]]:
-    """The required keys still EMPTY for one extension in the selected scope, each with its tab.
+                            node_scope: bool = True, node_fields=None,
+                            instance_fields=None) -> list[tuple[str, str]]:
+    """The schema-required keys still EMPTY for one extension, each with its tab.
 
     The value a key carries is the EFFECTIVE one: the instance block merged OVER the node block, the
     order ``ServerImpl.load_extension`` resolves an extension's config in — so a node-level default
     satisfies a required key and an instance-level value wins over it.
 
-    *node_scope* FALSE skips the node-scope lookup: the node-scope fallback judges by the node
-    schema's controls, and an extension the two schema blocks declare INSTANCE-only has no node
-    controls of its own (its keys are filled on the extension's own tab, which is where they must be
-    reported).
+    A schema-required key with a declared default (class dict or schema) is satisfied when ABSENT,
+    because the code implements it; an explicitly present blank string is still missing
+    (:func:`_is_empty`). *node_fields* / *instance_fields* are the two scopes' schema controls; when
+    omitted they fall back to *fields*.
+
+    *node_scope* FALSE skips the node-scope lookup: the node-scope lookup judges by the node schema's
+    controls, and an extension the two schema blocks declare INSTANCE-only has no node controls of
+    its own (its keys are filled on the extension's own tab, which is where they must be reported).
     """
     effective: dict = {}
     for block in (node_block, instance_block):
         if isinstance(block, dict):
             effective.update(block)
     missing: list[tuple[str, str]] = []
-    for scope, applies in ((NODE_PAGE_DICT_SCOPE_NODE, node_scope),
-                           (NODE_PAGE_DICT_SCOPE_INSTANCE, True)):
+    scope_inputs = (
+        (NODE_PAGE_DICT_SCOPE_NODE, node_scope, fields if node_fields is None else node_fields),
+        (NODE_PAGE_DICT_SCOPE_INSTANCE, True, fields if instance_fields is None else instance_fields),
+    )
+    for scope, applies, scope_fields in scope_inputs:
         if not applies:
             continue
-        for key, tab in _extension_required_keys(name, scope, fields):
-            if _is_empty(effective.get(key, _ABSENT)):
+        by_key = {str(field.key): field for field in scope_fields or ()}
+        for key, tab in _extension_required_keys(name, scope, scope_fields):
+            value = effective.get(key, _ABSENT)
+            if value is _ABSENT and _extension_has_default(name, scope, key, by_key.get(key)):
+                continue
+            if _is_empty(value):
                 missing.append((key, tab))
     return missing
 
@@ -1395,11 +1410,10 @@ def _declares_node_scope(ext_name: str) -> bool:
 
 
 def _tab_extension_fields(doc_key: str, instance: str | None, ext_name: str) -> tuple:
-    """One extension's schema controls in the SELECTED scope — the fallback readiness judges by them.
+    """One extension's schema controls in the SELECTED scope — the fields readiness judges by them.
 
-    Only reached when the extension's class could not be resolved (see
-    :func:`_extension_required_keys`); a name the scope's schema does not place yields ``()``, and the
-    write's own schema validation still decides in that case.
+    A name the scope's schema does not place yields ``()``, and the write's own schema validation
+    still decides in that case.
     """
     element = node_tree(doc_key).children[0]
     container = (_node_wide_extensions(element, doc_key) if instance is None
@@ -1723,11 +1737,14 @@ def node_page_context(request: Request, node_name: str, tab_index: int = 0) -> d
         # ``load_extension`` merges the node block UNDER the instance block.
         missing: list[tuple[str, str]] = []
         if instance is not None:
+            node_scope = ext_scopes.get(name.lower()) in (catalog.SCOPE_NODE, catalog.SCOPE_BOTH)
             missing = _extension_missing_keys(
                 name, section["fields"],
                 node_block=configgen.value_at(document, (key or node_name, "extensions", name)),
                 instance_block=configgen.value_at(document, section["base"]),
-                node_scope=ext_scopes.get(name.lower()) in (catalog.SCOPE_NODE, catalog.SCOPE_BOTH))
+                node_scope=node_scope,
+                node_fields=(_tab_extension_fields(key or node_name, None, name)
+                             if node_scope else None))
         view = scopes.scope_view(section["fields"], document)
         extensions.append({
             "name": name,
@@ -1954,12 +1971,15 @@ async def _save_extension_switch(request: Request, form, existing, doc_key: str,
         # THE LOCK IS A SERVER RULE: an extension whose required values of EITHER scope are still
         # empty is refused here, exactly as its card cannot post — so a crafted enable can never start
         # an extension the page shows as not ready, and nothing is written.
+        node_scope = _declares_node_scope(ext_name)
         missing = _extension_missing_keys(
             ext_name, _tab_extension_fields(doc_key, instance, ext_name),
             node_block=configgen.value_at(existing, (key, "extensions", ext_name)),
             instance_block=(configgen.value_at(existing, _extension_base(doc_key, scope, ext_name))
                             if instance is not None else None),
-            node_scope=_declares_node_scope(ext_name))
+            node_scope=node_scope,
+            node_fields=(_tab_extension_fields(doc_key, None, ext_name)
+                         if instance is not None and node_scope else None))
         if missing:
             _notice(request, i18n.translate(request, NODE_PAGE_EXTENSION_NOT_READY,
                                             name=ext_name,
@@ -2783,9 +2803,10 @@ def _collapse_presets_choice(form, document):
             values.append(extra)
         name = "f." + path
         if not values:
-            if _document_carries(document, tuple(path.split("."))):
+            tokens = configgen.decode_path(path)
+            if _document_carries(document, tokens):
                 derived.append(("f." + configgen.REMOVED_COMPANION,
-                                configgen.encode_path(tuple(path.split(".")))))
+                                configgen.encode_path(tokens)))
         elif len(values) == 1:
             derived.append((name, values[0]))
             derived.append((name + "." + configgen.FORM_COMPANION, "scalar"))
