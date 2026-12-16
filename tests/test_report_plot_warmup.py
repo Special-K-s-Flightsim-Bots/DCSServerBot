@@ -6,7 +6,7 @@ WHAT THIS SUITE PINS
 * it returns instead of raising when matplotlib fails, and logs the failure;
 * the ready handler schedules the warm-up exactly once, in the background, and never awaits it on
   the start-up path;
-* the warm-up cost is reported at INFO, once per process start;
+* the warm-up cost is reported at DEBUG, once per process start;
 * a real figure rendered after the warm-up is a figure of its own: it saves its own PNG and leaves
   no figure behind.
 
@@ -97,25 +97,25 @@ async def test_the_ready_handler_schedules_the_warm_up_once_and_does_not_await_i
 
 
 @pytest.mark.asyncio
-async def test_the_ready_handler_logs_one_info_line_with_milliseconds_and_cache(caplog):
+async def test_the_ready_handler_logs_one_debug_line_with_milliseconds_and_cache(caplog):
     bot = _WarmBot()
     bot.log = logging.getLogger(LOGGER_NAME)
-    with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
+    with caplog.at_level(logging.DEBUG, logger=LOGGER_NAME):
         await bot._warm_plot_path()
     records = [record for record in caplog.records if record.name == LOGGER_NAME]
     line = next(record for record in records if 'Plot path warm' in record.getMessage())
-    assert line.levelno == logging.INFO, \
-        f"the warm-up cost is not reported at INFO: {logging.getLevelName(line.levelno)}"
+    assert line.levelno == logging.DEBUG, \
+        f"the warm-up cost is not reported at DEBUG: {logging.getLevelName(line.levelno)}"
     message = line.getMessage()
     assert 'ms' in message, message
     assert elements.matplotlib_cache_dir() in message, message
 
 
 @pytest.mark.asyncio
-async def test_the_warm_up_cost_is_logged_at_info_once_per_start(caplog):
+async def test_the_warm_up_cost_is_logged_at_debug_once_per_start(caplog):
     bot = _WarmBot()
     bot.log = logging.getLogger(LOGGER_NAME)
-    with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
+    with caplog.at_level(logging.DEBUG, logger=LOGGER_NAME):
         first = bot.schedule_plot_warm_up()
         assert first is not None, "the first start did not schedule the warm-up"
         second = bot.schedule_plot_warm_up()

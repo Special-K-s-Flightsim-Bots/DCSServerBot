@@ -406,8 +406,8 @@ If you have more than 10.000 player, you have to set `privileged_intents: false`
     async def _warm_plot_path(self) -> None:
         """Render one throwaway figure off the loop so the first report does not pay the one-off."""
         milliseconds = await asyncio.get_running_loop().run_in_executor(PLOT_EXECUTOR, warm_plot_path)
-        self.log.info(f'- Plot path warm in {milliseconds:.0f} ms, '
-                      f'matplotlib cache: {matplotlib_cache_dir()}')
+        self.log.debug(f'- Plot path warm in {milliseconds:.0f} ms, '
+                       f'matplotlib cache: {matplotlib_cache_dir()}')
 
     def schedule_plot_warm_up(self) -> asyncio.Task | None:
         """Schedule the plot warm-up of this process in the background, at most once.

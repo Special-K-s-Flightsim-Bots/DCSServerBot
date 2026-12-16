@@ -5,7 +5,6 @@ import os
 import time
 import uvicorn
 
-from collections.abc import Mapping
 from contextlib import contextmanager, suppress
 from core import Service, ServiceRegistry, NodeImpl, DEFAULT_TAG, Port, PortType
 from fastapi import FastAPI, HTTPException, Depends
@@ -29,45 +28,13 @@ DEFAULT_LISTEN = '0.0.0.0'
 DEFAULT_PORT = 9876
 
 #: The headers, in precedence order, naming the client a request CLAIMS to come from. Both are
-#: caller-controlled: they are a LABEL for the debug access line, and ``api_auth`` uses their
-#: PRESENCE (never the value) to refuse the ``local`` scope — a loopback peer carrying one is
-#: classified from the forwarded address instead.
+#: caller-controlled: they only MARK the debug access line as describing a forwarded address and
+#: are never read by any policy — ``request.client.host`` stays the only address the busy-refusal
+#: line and ``api_auth`` use.
 CLAIMED_CLIENT_HEADERS: tuple[str, ...] = ("cf-connecting-ip", "x-forwarded-for")
 
 #: The debug access line's marker for the address it prints (see :func:`proxy_marker`).
 PROXIED, DIRECT = "[proxied]", "[direct]"
-
-#: The REST API plugin's config file, relative to the node's config dir.
-RESTAPI_PLUGIN_CONFIG = os.path.join('plugins', 'restapi.yaml')
-
-
-def _is_loopback_listen(listen) -> bool:
-    """Whether a bind address is loopback-only (only local callers and a same-host proxy reach it)."""
-    text = str(listen or '').strip()
-    if text.lower() == 'localhost':
-        return True
-    try:
-        return ipaddress.ip_address(text).is_loopback
-    except ValueError:
-        return False
-
-
-def _restapi_local_level(config_dir: str) -> str | None:
-    """The resolved ``security.default.local`` of the REST API plugin, or None when not installed."""
-    path = os.path.join(config_dir, RESTAPI_PLUGIN_CONFIG)
-    if not os.path.isfile(path):
-        return None
-    try:
-        with open(path, encoding='utf-8') as infile:
-            data = new_yaml().load(infile)
-    except Exception:
-        return None
-    block = data.get(DEFAULT_TAG) if isinstance(data, Mapping) else None
-    security = block.get('security') if isinstance(block, Mapping) else None
-    default = security.get('default') if isinstance(security, Mapping) else None
-    if not isinstance(default, Mapping):
-        return 'none' if 'default' not in (security or {}) else 'jwt'
-    return default.get('local', 'jwt')
 
 
 def claimed_client(request: Request) -> str:
@@ -119,13 +86,14 @@ def request_agent(request: Request) -> str:
 
 
 def request_target(request: Request) -> str:
-    """The request's path only, as one sanitised field; any query string is discarded.
+    """The method's target: path plus ``?query``, as one sanitised field.
 
     The path is DECODED percent-encoding, so ``%0A`` would arrive as a real newline: printing it
     through :func:`printable` is what keeps one request on one log line.
     """
     path = request.scope.get("path") or request.url.path
-    return printable(path)
+    query = request.url.query
+    return printable(f"{path}?{query}" if query else path)
 
 
 class SignalFreeServer(uvicorn.Server):
@@ -220,7 +188,6 @@ class WebService(Service):
         #: the ready-time scope audit's task — created in ``start()``, cancelled in ``stop()``
         self.scope_task = None
         if cfg:
-            self._warn_local_none_behind_loopback(cfg)
             self.app = self._create_app()
             self.config = Config(
                 app=self.app,
@@ -236,24 +203,6 @@ class WebService(Service):
             self.server = SignalFreeServer(config=self.config)
         else:
             self.app = None
-
-    def _warn_local_none_behind_loopback(self, cfg: dict) -> None:
-        """Warn when loopback callers are unauthenticated while a same-host proxy may relay them.
-
-        A loopback bind is the one deployment where a reverse proxy on the same host is the only
-        way external traffic arrives; if the REST API treats loopback as ``none``, a proxy that
-        omits the forwarding header would hand every external caller that scope.
-        """
-        listen = cfg.get('listen', DEFAULT_LISTEN)
-        if not _is_loopback_listen(listen):
-            return
-        if _restapi_local_level(self.node.config_dir) != 'none':
-            return
-        self.log.warning(
-            f"{self.name}: REST API `security.default.local` resolves to 'none' while the web "
-            f"service listens on loopback ({listen}). A same-host reverse proxy reaches it "
-            f"through loopback: set `local: api_key` (or `jwt`), or make the proxy send "
-            f"X-Forwarded-For.")
 
     def install(self):
         """Create the service config a REST API installation needs, and nothing else.
@@ -533,8 +482,8 @@ class WebService(Service):
         except Exception:
             self.log.exception("WebService: the render warm-up failed; the first page will pay it.")
             return
-        self.log.info(f"WebService: render warm-up done — {parsed} schemas parsed, "
-                      f"{checked} notices checked, {templates} templates compiled in {seconds:.1f}s.")
+        self.log.debug(f"WebService: render warm-up done — {parsed} schemas parsed, "
+                       f"{checked} notices checked, {templates} templates compiled in {seconds:.1f}s.")
 
     async def _audit_scope_when_ready(self) -> None:
         """Run the per-server scope audit once the bot is READY.

@@ -851,7 +851,7 @@ def test_the_service_starts_and_stops_without_opening_a_socket(tmp_path, caplog)
         await subject.stop()
         return started
 
-    with caplog.at_level(logging.INFO, logger=radar_service.__name__):
+    with caplog.at_level(logging.DEBUG, logger=radar_service.__name__):
         started = asyncio.run(go())
 
     assert started is True
@@ -1052,7 +1052,7 @@ def test_a_site_that_does_not_offer_the_page_reads_nothing_and_bakes_nothing(tmp
             await asyncio.sleep(0)
         return subject._idle, subject.schedule.is_running(), dict(subject._readers)
 
-    with caplog.at_level(logging.INFO, logger=radar_service.__name__):
+    with caplog.at_level(logging.DEBUG, logger=radar_service.__name__):
         idle, scheduled, readers = asyncio.run(go())
 
     assert idle is True
@@ -1080,7 +1080,7 @@ def test_no_site_file_reads_telemetry_and_bakes_nothing(tmp_path, caplog, monkey
         await subject.stop()
         return started
 
-    with caplog.at_level(logging.INFO, logger=radar_service.__name__):
+    with caplog.at_level(logging.DEBUG, logger=radar_service.__name__):
         started = asyncio.run(go())
 
     assert subject._page_offered is None
@@ -1107,7 +1107,7 @@ def test_an_unreadable_site_file_reads_telemetry_and_bakes_nothing(tmp_path, cap
         await subject.stop()
         return started
 
-    with caplog.at_level(logging.INFO, logger=radar_service.__name__):
+    with caplog.at_level(logging.DEBUG, logger=radar_service.__name__):
         started = asyncio.run(go())
 
     assert subject._page_offered is None

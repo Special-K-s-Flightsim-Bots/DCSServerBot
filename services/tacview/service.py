@@ -1162,11 +1162,11 @@ class TacviewService(Service):
         await super().start()
         if page_offered(self.node.config_dir, "replays") is False:
             self._idle = True
-            self.log.info("Tacview index: no enabled site offers the replays page - the service "
-                          "stays idle. Add 'replays' to a site's menu to index recordings.")
+            self.log.debug("Tacview index: no enabled site offers the replays page - the service "
+                           "stays idle. Add 'replays' to a site's menu to index recordings.")
             return
         if not self.locals:
-            self.log.info("Tacview index: no services/tacview.yaml - nothing to index.")
+            self.log.debug("Tacview index: no services/tacview.yaml - nothing to index.")
             return
         self._report_roots()
         utils.safe_start(self.schedule)
@@ -1184,7 +1184,7 @@ class TacviewService(Service):
                              "services/tacview.yaml needs an 'index' block. Nothing is indexed.")
             return
         for root in configured:
-            self.log.info(f"Tacview index: scanning {root.path} every {root.minutes} minute(s)")
+            self.log.debug(f"Tacview index: scanning {root.path} every {root.minutes} minute(s)")
 
     async def stop(self, *args, **kwargs):
         await utils.safe_cancel(self.schedule)
@@ -1201,7 +1201,7 @@ class TacviewService(Service):
         if not self._ticked:
             self._ticked = True
             # once per start: proves the task loop itself fires, which is otherwise invisible
-            self.log.info("Tacview index: scheduler running.")
+            self.log.debug("Tacview index: scheduler running.")
         if not self.locals:
             return
         try:

@@ -150,7 +150,7 @@ async def test_the_radar_does_not_bake_with_no_config_file_at_all(tmp_path, monk
     subject.locals = {}
     subject._in_registry_cascade = True
 
-    with caplog.at_level(logging.INFO, logger="services.radar.service"):
+    with caplog.at_level(logging.DEBUG, logger="services.radar.service"):
         await subject.start()
         try:
             assert subject._idle is False

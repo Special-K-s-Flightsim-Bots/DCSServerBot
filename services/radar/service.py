@@ -712,24 +712,25 @@ class RadarService(Service):
         offered = self._page_offered = page_offered(config_dir, "radar")
         if offered is False:
             self._idle = True
-            log.info("Radar: no enabled site offers the radar page - the service stays idle. "
-                     "Add 'radar' to a site's menu to turn the moving map on.")
+            log.debug("Radar: no enabled site offers the radar page - the service stays idle. "
+                      "Add 'radar' to a site's menu to turn the moving map on.")
             return
-        self._report()
-        utils.safe_start(self.schedule)
         if offered is None:
             # no site block here: this node cannot know the page is wanted, and a bake is gigabytes
             # of CPU spent on a guess. The reader still runs — a node that holds no site block is
             # still the node that reads its own telemetry.
-            log.info("Radar: %s, so the radar tiles are not baked at this start; the reader still "
-                     "reads telemetry until a site block offers the page.", site_gap(config_dir))
+            log.debug("Radar: %s, so the radar tiles are not baked at this start; the reader still "
+                      "reads telemetry until a site block offers the page.", site_gap(config_dir))
+            utils.safe_start(self.schedule)
             return
-        log.info("Radar: an enabled site offers the radar page - the reader starts.")
+        self._report()
+        utils.safe_start(self.schedule)
+        log.debug("Radar: an enabled site offers the radar page - the reader starts.")
         if not self._settings().get("auto_bake", True):
-            log.info("Radar: auto_bake is off in radar.yaml - the tiles are not baked at this start.")
+            log.debug("Radar: auto_bake is off in radar.yaml - the tiles are not baked at this start.")
             return
-        log.info("Radar: service starting - tiles root %s, auto_bake on. No services/radar.yaml "
-                 "is required; every value has a default.", self.tiles_root())
+        log.debug("Radar: service starting - tiles root %s, auto_bake on. No services/radar.yaml "
+                  "is required; every value has a default.", self.tiles_root())
         self._start_bake()
 
     def config_root(self) -> Path:
@@ -828,7 +829,7 @@ class RadarService(Service):
                         "no telemetry is read on this node.")
             return
         for name in configured:
-            log.info(f"Radar: reading telemetry of {name} when its server runs.")
+            log.debug(f"Radar: reading telemetry of {name} when its server runs.")
 
     # -- reconciliation ----------------------------------------------------- #
 
@@ -845,7 +846,7 @@ class RadarService(Service):
             self._start_bake()
         if not self._ticked:
             self._ticked = True
-            log.info("Radar: reconcile running.")
+            log.debug("Radar: reconcile running.")
         try:
             await self.reconcile()
         except Exception:
@@ -884,7 +885,7 @@ class RadarService(Service):
                 self._readers[name] = reader
             if not reader.running:
                 reader.start()
-                log.info(f"Radar: {name}: reading telemetry on {READER_HOST}:{target.port}.")
+                log.debug(f"Radar: {name}: reading telemetry on {READER_HOST}:{target.port}.")
         # an instance that is gone from this node keeps no reader at all
         for name in [key for key in self._readers if key not in instances]:
             reader = self._readers.pop(name)
@@ -930,7 +931,7 @@ class RadarService(Service):
         if self._reasons.get(name) == reason:
             return
         self._reasons[name] = reason
-        log.info(f"Radar: {name}: no telemetry reader ({reason}).")
+        log.debug(f"Radar: {name}: no telemetry reader ({reason}).")
 
     def page_settings(self, server: Any = None) -> dict:
         """The effective ``radar.yaml`` settings for page-side reads: the ``viewers`` policy, the

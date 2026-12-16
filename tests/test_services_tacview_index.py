@@ -646,12 +646,12 @@ def test_the_first_tick_says_the_scheduler_runs(caplog):
     service.apool = FakePool(FakeConnection())     # the migration gate's read
     service.log = logging.getLogger("tacview.probe")
 
-    with caplog.at_level(logging.INFO, logger="tacview.probe"):
+    with caplog.at_level(logging.DEBUG, logger="tacview.probe"):
         asyncio.run(service.tick())
         asyncio.run(service.tick())
 
-    info = [r.message for r in caplog.records if r.levelno == logging.INFO]
-    assert info == ["Tacview index: scheduler running."]
+    debug = [r.message for r in caplog.records if r.levelno == logging.DEBUG]
+    assert "Tacview index: scheduler running." in debug
 
 
 def test_a_run_that_never_finishes_is_abandoned_with_a_line(monkeypatch, caplog):
@@ -692,7 +692,7 @@ def test_the_service_names_the_directories_it_scans(tmp_path, caplog):
             locals={"extensions": {"Tacview": {"tacviewExportPath": str(tmp_path)}}})})
     service.log = logging.getLogger("tacview.probe")
 
-    with caplog.at_level(logging.INFO, logger="tacview.probe"):
+    with caplog.at_level(logging.DEBUG, logger="tacview.probe"):
         service._report_roots()
 
     assert f"Tacview index: scanning {os.path.abspath(str(tmp_path))} every 5 minute(s)" in caplog.text
