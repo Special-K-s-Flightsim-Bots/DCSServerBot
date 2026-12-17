@@ -139,23 +139,21 @@ def test_application_id_is_derived_from_the_token():
 
 def test_the_guild_data_shape_offers_no_category_and_no_everyone():
     """``_as_guild_data`` drops category channels and role kind that must never be offered."""
-    import discord
     from types import SimpleNamespace
 
-    def channel(cid, name, kind=discord.ChannelType.text, category=None, position=0):
-        return SimpleNamespace(id=cid, name=name, type=kind, category=category, position=position)
+    def channel(cid, name, kind=0, parent=None, position=0):
+        return {"id": cid, "name": name, "type": kind, "parent_id": parent, "position": position}
 
     def role(name, default=False, managed=False, integration=False):
         return SimpleNamespace(name=name, is_default=lambda: default,
                                is_bot_managed=lambda: managed,
                                is_integration=lambda: integration)
 
-    category = SimpleNamespace(name="TEXT")
     guild = SimpleNamespace(name="G")
     data = discord_step._as_guild_data(
         GUILD, guild,
-        [channel(1, "general"), channel(2, "TEXT", kind=discord.ChannelType.category),
-         channel(3, "bot-status", category=category, position=-1)],
+        [channel(1, "general"), channel(2, "TEXT", kind=4),
+         channel(3, "bot-status", parent=2, position=-1)],
         [role("@everyone", default=True), role("Admin"), role("Bot", managed=True),
          role("Integration", integration=True)],
         [(GUILD, "G")])
@@ -165,47 +163,171 @@ def test_the_guild_data_shape_offers_no_category_and_no_everyone():
     assert data.guilds == ((GUILD, "Test Guild"),) or data.guilds == ((GUILD, "G"),)
 
 
-@pytest.mark.asyncio
-async def test_the_bot_admin_state_comes_from_its_own_membership_or_is_unknown():
-    """``_bot_administrator`` reads the bot's own member; an unknown id or a failed read is NOT admin.
+def _admin_role(rid, name, *, admin=False, default=False):
+    """A fetched role carrying the attributes the read reduction and the admin decision read."""
+    return types.SimpleNamespace(
+        id=rid, name=name,
+        is_default=lambda: default, is_bot_managed=lambda: False,
+        is_integration=lambda: False,
+        permissions=discord.Permissions(administrator=admin),
+    )
 
-    The bot's id is its own user id, with the application id as the fallback; an id that is unknown,
-    and a member read that raises, both yield ``None`` — the honest ``unknown`` — never ``False``
-    masquerading as ``True`` and never a guess in either direction.
-    """
+
+class _FakeReadHTTP:
+    def __init__(self, channels, member, member_error):
+        self._channels, self._member, self._member_error = channels, member, member_error
+
+    async def get_all_guild_channels(self, guild_id):
+        assert int(guild_id) == GUILD, "the channel read must ask for the requested guild"
+        return list(self._channels)
+
+    async def get_member(self, guild_id, member_id):
+        assert int(guild_id) == GUILD
+        assert member_id == 42, "the read must ask for the bot's OWN id"
+        if self._member_error is not None:
+            raise self._member_error
+        return self._member
+
+
+def _install_fake_read_client(monkeypatch, *, channels, roles=(), owner_id=0, member=None,
+                              member_error=None, bot_id=42, guild_name="Test Guild"):
+    """Replace ``discord.Client`` with a fake that serves the REST-only guild read."""
     import discord
 
-    class Member:
-        def __init__(self, admin: bool):
-            self.guild_permissions = discord.Permissions(administrator=admin)
+    seen: dict = {}
 
-    class Guild:
-        owner_id = 0
+    class FakeGuild:
+        id = GUILD
+        name = guild_name
 
-        def __init__(self, member=None, error=None):
-            self._member, self._error = member, error
+        def __init__(self):
+            self.owner_id = owner_id
 
-        async def fetch_member(self, member_id):
-            assert member_id == 42, "the read must ask for the bot's OWN id"
-            if self._error is not None:
-                raise self._error
-            return self._member
+        async def fetch_roles(self):
+            return list(roles)
 
-    class Client:
-        def __init__(self, *, user_id=None, application_id=None):
-            self.user = types.SimpleNamespace(id=user_id) if user_id else None
-            self.application_id = application_id
+        async def fetch_channels(self):
+            # the discord.py behaviour this read must not depend on: a channel type discord.py
+            # cannot model (14 = GUILD_DIRECTORY) aborts the whole fetch with InvalidData
+            for channel in channels:
+                if channel.get("type") == 14:
+                    raise discord.InvalidData(
+                        f"Unknown channel type {channel['type']} for channel ID {channel['id']}.")
+            return []
 
-    assert await discord_step._bot_administrator(Client(user_id=42), Guild(Member(True))) is True
-    assert await discord_step._bot_administrator(Client(user_id=42), Guild(Member(False))) is False
-    # the application id stands in for a missing user id (the bot's id, derived from the token)
-    assert await discord_step._bot_administrator(
-        Client(application_id=42), Guild(Member(True))) is True
-    # no id at all: unknown, never admin
-    assert await discord_step._bot_administrator(Client(), Guild(Member(True))) is None
-    # the member read fails: unknown, never admin
-    assert await discord_step._bot_administrator(
-        Client(user_id=42), Guild(error=RuntimeError("boom"))) is None
+    class FakeClient:
+        def __init__(self, *, intents=None):
+            self.user = types.SimpleNamespace(id=bot_id) if bot_id else None
+            self.application_id = None
+            self.http = _FakeReadHTTP(channels, member if member is not None else {},
+                                      member_error)
+            self.guild = FakeGuild()
+            self.guilds = [self.guild]
+            self.closed = False
+
+        async def login(self, token):
+            seen["token"] = token
+
+        async def close(self):
+            self.closed = True
+
+        async def fetch_guilds(self, limit=200):
+            for guild in self.guilds:
+                yield guild
+
+        async def fetch_guild(self, guild_id, with_counts=False):
+            assert int(guild_id) == GUILD
+            return self.guild
+
+    monkeypatch.setattr(discord, "Client", FakeClient)
+    return seen
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_channel_type_does_not_abort_the_guild_read(monkeypatch):
+    """A channel type discord.py cannot model is still a selectable channel, never a failed read."""
+    channels = [
+        {"id": 100, "name": "TEXT", "type": 4, "position": 0},
+        {"id": 200, "name": "general", "type": 0, "parent_id": 100, "position": 1},
+        {"id": 300, "name": "directory", "type": 14, "parent_id": 100, "position": 2},
+    ]
+    seen = _install_fake_read_client(monkeypatch, channels=channels)
+    data = await discord_step._read(TOKEN, GUILD)
+    assert seen["token"] == TOKEN
+    by_id = {option.id: option for option in data.channels}
+    assert set(by_id) == {200, 300}              # the type-14 channel is kept as an option
+    assert by_id[300].name == "directory"
+    assert by_id[300].category == "TEXT"         # its category resolved from parent_id
+    assert by_id[200].category == "TEXT"
+    again, code = await discord_step._read_guild(TOKEN, GUILD)
+    assert code == "", "an unknown channel type must not classify the read as unreachable"
+    assert isinstance(again, discord_step.GuildData)
+    assert set(c.id for c in again.channels) == {200, 300}
+
+
+@pytest.mark.asyncio
+async def test_bot_is_admin_true_from_a_listed_administrator_role(monkeypatch):
+    roles = [_admin_role(10, "Admin", admin=True), _admin_role(0, "@everyone", default=True)]
+    _install_fake_read_client(monkeypatch, channels=[], roles=roles, member={"roles": ["10"]})
+    data, code = await discord_step._read_guild(TOKEN, GUILD)
+    assert code == "" and data.bot_is_admin is True
+
+
+@pytest.mark.asyncio
+async def test_bot_is_admin_false_when_no_held_role_has_administrator(monkeypatch):
+    roles = [_admin_role(10, "Admin", admin=True), _admin_role(0, "@everyone", default=True)]
+    _install_fake_read_client(monkeypatch, channels=[], roles=roles, member={"roles": []})
+    data, code = await discord_step._read_guild(TOKEN, GUILD)
+    assert code == "" and data.bot_is_admin is False
+
+
+@pytest.mark.asyncio
+async def test_bot_is_admin_is_none_when_the_member_read_raises(monkeypatch):
+    _install_fake_read_client(monkeypatch, channels=[], roles=[],
+                              member_error=RuntimeError("boom"))
+    data, code = await discord_step._read_guild(TOKEN, GUILD)
+    assert code == "" and data.bot_is_admin is None
+
+
+@pytest.mark.asyncio
+async def test_bot_is_admin_true_for_the_guild_owner(monkeypatch):
+    _install_fake_read_client(monkeypatch, channels=[], roles=[], owner_id=42, member={"roles": []})
+    data, code = await discord_step._read_guild(TOKEN, GUILD)
+    assert code == "" and data.bot_is_admin is True
+
+
+@pytest.mark.asyncio
+async def test_bot_is_admin_true_from_the_default_role_even_with_no_listed_roles(monkeypatch):
+    roles = [_admin_role(0, "@everyone", admin=True, default=True)]
+    _install_fake_read_client(monkeypatch, channels=[], roles=roles, member={"roles": []})
+    data, code = await discord_step._read_guild(TOKEN, GUILD)
+    assert code == "" and data.bot_is_admin is True
+
+
+@pytest.mark.asyncio
+async def test_bot_is_admin_is_none_when_the_bot_id_is_unknown(monkeypatch):
+    roles = [_admin_role(10, "Admin", admin=True)]
+    _install_fake_read_client(monkeypatch, channels=[], roles=roles, member={"roles": ["10"]},
+                              bot_id=None)
+    data, code = await discord_step._read_guild(TOKEN, GUILD)
+    assert code == "" and data.bot_is_admin is None
+
+
+@pytest.mark.asyncio
+async def test_the_plain_channel_layout_still_reads_with_the_admin_flag(monkeypatch):
+    channels = [
+        {"id": 100, "name": "TEXT", "type": 4, "position": 1},
+        {"id": 200, "name": "general", "type": 0, "parent_id": 100, "position": 2},
+        {"id": 201, "name": "voice", "type": 2, "parent_id": 100, "position": 3},
+    ]
+    roles = [_admin_role(10, "Admin", admin=True), _admin_role(0, "@everyone", default=True)]
+    _install_fake_read_client(monkeypatch, channels=channels, roles=roles,
+                              member={"roles": ["10"]})
+    data, code = await discord_step._read_guild(TOKEN, GUILD)
+    assert code == ""
+    assert [(c.name, c.category) for c in data.channels] == [("general", "TEXT"),
+                                                             ("voice", "TEXT")]
+    assert data.bot_is_admin is True
 
 
 # ------------------------------------------------------------------------------ the pickers: step 6
@@ -299,27 +421,18 @@ async def test_going_back_and_changing_the_token_refetches(monkeypatch, tmp_path
 # ------------------------------------------------- the read: the category comes from the list
 
 def test_the_category_name_is_resolved_from_the_fetched_channels_not_the_guild_cache():
-    """The HTTP-only read leaves the guild's channel cache empty, so ``channel.category`` is None.
+    """The raw channel payload carries only ``parent_id``; the parent's name comes from the same list.
 
-    The parent category must therefore be resolved from the category channels of the fetched list —
-    the name that becomes the ``<optgroup>`` label — not from ``channel.category``.
+    The parent category must therefore be resolved from the category dicts of the fetched list —
+    the name that becomes the ``<optgroup>`` label — by id.
     """
-    class Chan:
-        def __init__(self, cid, name, kind, parent=None, position=0):
-            self.id = cid
-            self.name = name
-            self.type = kind
-            self.category_id = parent
-            self.position = position
-            self.category = None          # exactly what the real read leaves behind
-
     channels = [
-        Chan(100, "Admin", discord.ChannelType.category, position=1),
-        Chan(101, "Ops", discord.ChannelType.category, position=2),
-        Chan(200, "admin", discord.ChannelType.text, parent=100, position=1),
-        Chan(201, "admin", discord.ChannelType.text, parent=101, position=2),
-        Chan(202, "general", discord.ChannelType.text, parent=100, position=3),
-        Chan(203, "loose", discord.ChannelType.text, parent=None, position=4),
+        {"id": 100, "name": "Admin", "type": 4, "position": 1},
+        {"id": 101, "name": "Ops", "type": 4, "position": 2},
+        {"id": 200, "name": "admin", "type": 0, "parent_id": 100, "position": 1},
+        {"id": 201, "name": "admin", "type": 0, "parent_id": 101, "position": 2},
+        {"id": 202, "name": "general", "type": 0, "parent_id": 100, "position": 3},
+        {"id": 203, "name": "loose", "type": 0, "parent_id": None, "position": 4},
     ]
     data = discord_step._as_guild_data(GUILD, types.SimpleNamespace(name="G"), channels, [], [])
     by_id = {c.id: c for c in data.channels}
