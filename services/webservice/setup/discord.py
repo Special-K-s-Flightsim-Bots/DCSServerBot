@@ -334,10 +334,13 @@ async def _read(token: str, guild_id: int) -> GuildData:
     ``Intents.none()`` and no ``connect()``: this is an HTTP client, never a gateway session. ``login``
     IS the validation (it is the ``GET /users/@me`` the token is checked by). The bot's OWN guild list
     is read FIRST, so the no-guild and too-many-guilds states are classified as themselves rather than
-    as the ``NotFound``/``Forbidden`` the requested-guild read raises for both of them. The bot's own
-    membership is then read so the step knows whether it already holds Administrator
-    (:func:`_bot_administrator`); a failure there yields ``None``, never a guess. The client is always
-    closed in a ``finally`` so neither the aiohttp session nor the token it carries outlives the call.
+    as the ``NotFound``/``Forbidden`` the requested-guild read raises for both of them. Channels are
+    read as the raw REST payload (``GET /guilds/<id>/channels``) rather than discord.py channel
+    objects, so a channel type the library cannot model cannot abort the read. The bot's own
+    membership is then read from its member payload and the roles just fetched, so the step knows
+    whether it already holds Administrator (:func:`_bot_administrator`); a failure there yields
+    ``None``, never a guess. The client is always closed in a ``finally`` so neither the aiohttp
+    session nor the token it carries outlives the call.
     """
     import discord
 
@@ -351,20 +354,21 @@ async def _read(token: str, guild_id: int) -> GuildData:
             raise MultipleGuilds(guilds)
         # fetch_guild alone carries NO channels/roles (its own docstring), so both are read explicitly
         guild = await client.fetch_guild(guild_id, with_counts=True)
-        channels = await guild.fetch_channels()
+        channels = await client.http.get_all_guild_channels(int(guild.id))
         roles = await guild.fetch_roles()
-        admin = await _bot_administrator(client, guild)
+        admin = await _bot_administrator(client, guild, roles)
         return _as_guild_data(guild_id, guild, channels, roles, guilds, admin)
     finally:
         await client.close()
 
 
-async def _bot_administrator(client, guild) -> bool | None:
-    """Whether the bot holds Administrator in *guild*, read over the token's own client.
+async def _bot_administrator(client, guild, roles) -> bool | None:
+    """Whether the bot holds Administrator in *guild*, decided from the fetched *roles*.
 
-    The bot's OWN member is read (``GET /guilds/<id>/members/<bot_id>``, no privileged intent) and
-    its guild permissions come from discord.py, which applies the guild-owner rule and the
-    Administrator implication. ``None`` when the bot's id is unknown or the member read fails — an
+    The bot's OWN member is read as raw JSON (``GET /guilds/<id>/members/<bot_id>``, no privileged
+    intent); its ``roles`` key lists the role ids the member holds. The answer is ``True`` when the
+    bot owns the guild, or when the default role or any fetched role whose id is in that list carries
+    the Administrator permission. ``None`` when the bot's id is unknown or the member read fails — an
     UNDETERMINED permission state is never reported as Administrator.
     """
     bot_id = getattr(getattr(client, "user", None), "id", None) or getattr(client, "application_id",
@@ -372,12 +376,23 @@ async def _bot_administrator(client, guild) -> bool | None:
     if not bot_id:
         return None
     try:
-        member = await guild.fetch_member(int(bot_id))
+        member = await client.http.get_member(guild.id, int(bot_id))
     except Exception as ex:  # noqa: BLE001 - an unreadable state is not "admin"
         log.warning("Setup tour: the bot's own membership could not be read (%s).",
                     type(ex).__name__)
         return None
-    return bool(member.guild_permissions.administrator)
+    owner_id = getattr(guild, "owner_id", None)
+    if owner_id is not None and int(owner_id) == int(bot_id):
+        return True
+    member_roles = {str(role_id) for role_id in (member.get("roles") or ())}
+    for role in roles:
+        is_default = getattr(role, "is_default", lambda: False)()
+        is_held = str(getattr(role, "id", "")) in member_roles
+        if not (is_default or is_held):
+            continue
+        if getattr(getattr(role, "permissions", None), "administrator", False):
+            return True
+    return False
 
 
 async def _guild_list(client) -> tuple[tuple[int, str], ...]:
@@ -434,43 +449,38 @@ async def leave_others(token, keep_id) -> dict | None:
 
 def _as_guild_data(guild_id: int, guild, channels, roles, guilds,
                    bot_is_admin: bool | None = None) -> GuildData:
-    """Reduce the discord.py objects to the plain, id/name-only shape the pickers render.
+    """Reduce the raw guild channel payload to the plain, id/name-only shape the pickers render.
 
-    Category channels are dropped as options (they are the ``<optgroup>`` labels), ``@everyone`` and
-    every bot-managed/integration role are dropped, and ordering is Discord's own (position, then
-    name). *bot_is_admin* is passed through as read (``None`` when it could not be determined).
+    *channels* is the REST payload of ``GET /guilds/<id>/channels`` — dicts carrying ``id``, ``name``,
+    ``type``, ``parent_id`` and ``position``. A ``type`` of 4 is a category (it names the
+    ``<optgroup>`` label); every other entry, INCLUDING a type this code does not know, becomes a
+    ``ChannelOption``, and an entry without an ``id`` or a ``name`` is skipped. Category channels are
+    dropped as options, ``@everyone`` and every bot-managed/integration role are dropped, and ordering
+    is Discord's own (position, then name). *bot_is_admin* is passed through as read (``None`` when it
+    could not be determined).
 
-    THE CATEGORY NAME IS RESOLVED FROM THE FETCHED LIST, NOT FROM ``channel.category``. On this
-    HTTP-only read the guild's channel cache is empty (``fetch_channels`` returns the channels but
-    does not add them to ``guild._channels``), so ``channel.category`` — which is
-    ``guild.get_channel(category_id)`` — is always ``None``. The parent is therefore looked up by id
-    in the category channels of the very list being reduced; the ``channel.category`` lookup is only
-    a fallback for a caller that passes a populated guild.
+    THE CATEGORY NAME IS RESOLVED FROM THE FETCHED LIST BY ID. The parent is looked up in the category
+    entries of the very list being reduced, so no channel object or guild cache is involved.
     """
-    import discord
-
     category_names: dict[int, str] = {}
-    for channel in channels:
-        if getattr(channel, "type", None) != discord.ChannelType.category:
+    for entry in channels:
+        if entry.get("type") != 4:
             continue
-        if getattr(channel, "id", None) is None or not getattr(channel, "name", None):
+        cid, name = entry.get("id"), entry.get("name")
+        if cid is None or not name:
             continue
-        category_names[int(channel.id)] = str(channel.name)
+        category_names[int(cid)] = str(name)
 
     options: list[tuple[int, str, str, int]] = []
-    for channel in channels:
-        if getattr(channel, "type", None) == discord.ChannelType.category:
+    for entry in channels:
+        if entry.get("type") == 4:
             continue
-        name = getattr(channel, "name", None)
-        if getattr(channel, "id", None) is None or not name:
+        cid, name = entry.get("id"), entry.get("name")
+        if cid is None or not name:
             continue
-        parent = getattr(channel, "category_id", None)
-        if parent is not None and int(parent) in category_names:
-            category = category_names[int(parent)]
-        else:
-            category = getattr(getattr(channel, "category", None), "name", "") or ""
-        options.append((int(getattr(channel, "position", 0) or 0), str(name), str(category),
-                        int(channel.id)))
+        parent = entry.get("parent_id")
+        category = category_names.get(int(parent), "") if parent is not None else ""
+        options.append((int(entry.get("position") or 0), str(name), category, int(cid)))
     options.sort(key=lambda row: (row[0], row[1].casefold()))
     channel_options = tuple(ChannelOption(id=row[3], name=row[1], category=row[2]) for row in options)
 
