@@ -1,10 +1,13 @@
 import asyncio
 import os
 
+from collections.abc import Mapping
 from core import const, report, Status, Server, utils, ServiceRegistry, Plugin, Side, cache_with_expiration
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from services.bot import BotService
 from typing import cast
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 STATUS_IMG = {
@@ -25,12 +28,60 @@ STATUS_IMG = {
 }
 
 
+def site_link(config_dir, server) -> str | None:
+    """The server's public-site address, or ``None`` when the site is off or not addressable.
+
+    Reads the node's own configuration: ``auth.public_base_url`` and ``frontend: true`` in
+    ``services/webservice.yaml``, then the first enabled site whose membership rule carries this
+    server. The target is that site's base URL: the root for the root site, ``/<slug>/`` for a
+    group site. Any failure answers ``None`` so the embed renders as it does without a public site.
+    """
+    try:
+        from core.utils.yaml_helper import new_yaml
+        from services.webservice.sites import load_sites
+
+        if not config_dir:
+            return None
+        path = Path(config_dir) / "services" / "webservice.yaml"
+        if not path.is_file():
+            return None
+        document = new_yaml().load(path.read_text(encoding="utf-8")) or {}
+        if not isinstance(document, Mapping):
+            return None
+        block = document.get("DEFAULT")
+        if not isinstance(block, Mapping):
+            return None
+        auth = block.get("auth")
+        origin = auth.get("public_base_url") if isinstance(auth, Mapping) else None
+        origin = str(origin or "").strip().rstrip("/")
+        parts = urlsplit(origin)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            return None
+        if block.get("frontend") is not True:
+            return None
+        catalog = load_sites(block, config_dir=config_dir)
+        name = str(getattr(server, "name", "") or "")
+        for site in catalog.sites:
+            if not site.enabled:
+                continue
+            if name not in site.members({name: server}):
+                continue
+            return f"{origin}{site.prefix}/"
+        return None
+    except Exception:
+        return None
+
+
 class Init(report.EmbedElement):
     async def render(self, server: Server):
         num_players = len(server.get_active_players())
+        author_args = {}
+        url = site_link(self.node.config_dir, server)
+        if url is not None:
+            author_args['url'] = url
         self.embed.set_author(
             name=f"{server.name} [{num_players}/{utils.player_slots(server.settings.get('maxPlayers', 16))}]",
-            icon_url=STATUS_IMG[server.status])
+            icon_url=STATUS_IMG[server.status], **author_args)
         if server.status in [Status.PAUSED, Status.RUNNING] and server.current_mission:
             self.embed.description = f"Mission: \"{server.current_mission.display_name}\""
         else:
