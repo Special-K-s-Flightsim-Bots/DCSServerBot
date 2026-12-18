@@ -487,16 +487,18 @@ class Verdict:
     happened: str
     action: str
     facts: tuple[str, ...] = ()
+    instruction: bool = True
 
     def render(self, pool: str | None = None, node: str | None = None,
                observed: str | None = None) -> str:
-        """Two lines: what happened (with its numbers and facts), then ``Do this: <edit>``.
+        """Two lines: what happened (with its numbers and facts), then the second line.
 
-        *pool* and *node* close the first line and fill the node into the edit; *observed* is the
-        pool's own measurement and leads the first line, so the numbers in the operator's own pool
-        are the subject and the server-wide figure in *facts* is only its context. Both are
-        optional so a caller that only logs the verdict still gets a complete sentence and its
-        instruction.
+        The second line is ``Do this: <edit>`` when the verdict carries an instruction, and the
+        action's own closing sentence when it does not (a recovery). *pool* and *node* close the
+        first line and fill the node into the edit; *observed* is the pool's own measurement and
+        leads the first line, so the numbers in the operator's own pool are the subject and the
+        server-wide figure in *facts* is only its context. Both are optional so a caller that only
+        logs the verdict still gets a complete sentence and its second line.
         """
         head = self.happened
         if self.facts:
@@ -507,9 +509,13 @@ class Verdict:
             segments.append(f"{pool} on {node}")
         elif pool or node:
             segments.append(str(pool or node))
-        action = self.action.replace(NODE_PLACEHOLDER, node or "this node")
         body = " \u2014 ".join(segments)
-        return f"{body}\nDo this: {action}"
+        return f"{body}\n{self.instruction_line(node)}"
+
+    def instruction_line(self, node: str | None = None) -> str:
+        """The complete second line: ``Do this: <edit>``, or the action's own closing sentence."""
+        action = self.action.replace(NODE_PLACEHOLDER, node or "this node")
+        return f"Do this: {action}" if self.instruction else action
 
 
 @dataclass
@@ -807,7 +813,8 @@ def should_warn(state: PoolState, *, available: int, wait_ms: float, minutes_zer
 
     ``wait_ms`` is the minute's total wait and ``queued`` the requests that had to wait; the alert
     compares their mean (``wait_ms / queued``) with ``alert_wait_ms``. A burst whose mean stays
-    below the per-request threshold is reported once as ``LEVEL_NOTE`` (logged, never pushed): the
+    below the per-request threshold is reported once as ``LEVEL_NOTE`` (logged at DEBUG, never
+    pushed): the
     total can be large only because many requests each waited a few milliseconds. A full pool is
     not by itself a fault: ``LEVEL_WARN`` needs one of the empty minutes in which a caller waited.
     A pool that stays full without delaying anybody is ``LEVEL_NOTE``, once per incident, and its
