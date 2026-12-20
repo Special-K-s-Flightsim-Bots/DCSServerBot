@@ -461,6 +461,24 @@ class ServiceBus(Service):
         self.node.all_nodes[node.name] = None
         self.log.info(f"- Remote node {node.name} unregistered.")
 
+    @staticmethod
+    def _reported_name_is_stated(server: ServerImpl, reported_name: Any) -> bool:
+        """Whether the name DCS reported in its registration is a stated one.
+
+        Only a name that ``serverSettings.lua`` states through a clean luadata parse counts; a
+        missing/default name or one that came from the regex fallback parser is never a rename
+        trigger.
+        """
+        if not utils.is_stated_server_name(reported_name):
+            return False
+        try:
+            settings = server.settings
+        except Exception:
+            return False
+        if getattr(settings, 'used_fallback_parser', False):
+            return False
+        return utils.stated_server_name(settings) == str(reported_name).strip()
+
     async def register_server(self, data: dict) -> bool:
         server_name = data['server_name']
 
@@ -549,7 +567,23 @@ class ServiceBus(Service):
                 _server_name = (await cursor.fetchone())[0]
 
         if _server_name and _server_name != server_name:
-            if utils.findDCSInstances(_server_name) and not self.servers.get(_server_name):
+            if not self._reported_name_is_stated(server, server_name):
+                # An unstated name is never a rename trigger: keep the stored identity (or abort
+                # when that name is already live).
+                if self.servers.get(_server_name):
+                    self.log.warning(f'Registration of server "{server_name}" aborted due to conflict.')
+                    self.servers.pop(server_name, None)
+                    return False
+                self.log.warning(f'Server "{server_name}" reported an unstated name; keeping the '
+                                 f'stored name "{_server_name}" instead of renaming.')
+                try:
+                    self.rename_server(server, _server_name)
+                except Exception as ex:
+                    self.log.warning(f'Registration of server "{server_name}" aborted due to conflict: {ex}')
+                    self.servers.pop(server_name, None)
+                    return False
+                server.name = _server_name
+            elif utils.findDCSInstances(_server_name) and not self.servers.get(_server_name):
                 self.log.info(f'Auto-renaming server "{_server_name}" to "{server_name}"')
                 await server.rename(server_name)
             else:

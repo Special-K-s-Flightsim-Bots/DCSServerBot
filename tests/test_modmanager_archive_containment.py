@@ -80,7 +80,7 @@ def _zip(root: Path, entries: dict[str, str]) -> Path:
 
 @pytest.mark.parametrize("base,candidate,expected", [
     ("/dcs", "Mods/x.lua", True),
-    ("/dcs", "Mods/../x.lua", True),
+    ("/dcs", "Mods/../x.lua", False),
     ("/dcs/", "Mods/x.lua", True),
     ("/dcs", "./x.lua", True),
     ("/dcs", "../evil.txt", False),

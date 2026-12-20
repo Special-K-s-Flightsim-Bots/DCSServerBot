@@ -3090,7 +3090,6 @@ msgstr "Auf diesen Servern wurde noch kein Einsatz aufgezeichnet."
 msgid "Every flight counts — a takeoff, or an air start where the event log records it. One bar per week of the same window, the current week drawn in the brighter fill."
 msgstr "Jeder Flug zählt — ein Start, oder ein Beginn in der Luft, wo das Ereignisprotokoll ihn festhält. Ein Balken pro Woche desselben Zeitraums, die aktuelle Woche in der helleren Füllung."
 
-
 #: services/webservice/templates/site_overview.html:76
 msgid "Our pilots' time in the air on these servers, from the first mission to today."
 msgstr "Die Flugzeit unserer Piloten auf diesen Servern, von der ersten Mission bis heute."
@@ -13609,7 +13608,6 @@ msgstr "Die Farbe zeigt, wer mitliest: alle, nur Rot, nur Blau — Spieler könn
 msgid "Type a line to the players on this server…  (Enter sends, Shift+Enter breaks the line)"
 msgstr "Schreibe eine Zeile an die Spieler auf diesem Server…  (Eingabe sendet, Umschalt+Eingabe bricht die Zeile)"
 
-
 #: services/webservice/templates/_missions_filter.html
 msgid "Filter missions"
 msgstr "Missionen filtern"
@@ -13645,7 +13643,6 @@ msgstr "in diesem Zeitraum geflogen"
 
 msgid "ended otherwise"
 msgstr "anders beendet"
-
 
 msgid "{count} kills"
 msgstr "{count} Abschüsse"
@@ -13992,8 +13989,6 @@ msgstr "Jedes Seil"
 msgid "Clean fifty"
 msgstr "Fünfzig sauber"
 
-
-
 msgid "one column per trap"
 msgstr "eine Spalte pro Landung"
 
@@ -14143,8 +14138,6 @@ msgstr "Jede Staffel, ihre Mitglieder und ihre beiden Kommandoposten."
 msgid "Create a squadron"
 msgstr "Staffel anlegen"
 
-
-
 #: services/webservice/pages/squadrons.py:144
 msgid "Discord role"
 msgstr "Discord-Rolle"
@@ -14170,8 +14163,6 @@ msgstr "Stellvertreter"
 #: services/webservice/pages/squadrons.py:89
 msgid "open"
 msgstr "offen"
-
-
 
 #: services/webservice/pages/squadrons.py:95
 msgid "No squadron exists yet."
@@ -14248,10 +14239,8 @@ msgstr ""
 msgid "Not done (that player is not on this squadron's roster)."
 msgstr "Nicht ausgeführt (dieser Spieler ist nicht im Kader dieser Staffel)."
 
-
 msgid "That squadron was not found."
 msgstr "Diese Staffel wurde nicht gefunden."
-
 
 msgid "Image"
 msgstr "Bild"
@@ -14276,7 +14265,6 @@ msgid "This member holds the {rank} post. The removal clears it, and the squadro
 msgstr ""
 "Dieses Mitglied hat das Amt {rank} inne. Das Entfernen gibt es frei, und "
 "die Staffel bleibt ohne {rank}, bis jemand anderes zugewiesen wird."
-
 
 #: services/webservice/pages/actions.py
 msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
@@ -14958,7 +14946,6 @@ msgstr "Flugzeuge in dieser Aufzeichnung"
 msgid "All recordings"
 msgstr "Alle Aufzeichnungen"
 
-
 #: services/webservice/templates/site_replays.html:47
 msgid "Callsign, e.g. Viper"
 msgstr "Rufzeichen, z. B. Viper"
@@ -14998,9 +14985,6 @@ msgstr "Aufzeichnung"
 #: services/webservice/templates/site_replays.html:82
 msgid "Recordings"
 msgstr "Aufzeichnungen"
-
-
-
 
 #: services/webservice/templates/site_replays_record.html:44
 msgid "Size"
@@ -15130,7 +15114,6 @@ msgstr ""
 "Der Radardienst läuft auf diesem Knoten nicht, deshalb werden keine "
 "Kartenkacheln erzeugt"
 
-
 msgid "Mission time"
 msgstr "Missionszeit"
 
@@ -15164,13 +15147,11 @@ msgstr "Radar läuft nicht"
 msgid "Recentre"
 msgstr "Zentrieren"
 
-
 msgid "Show only this pilot"
 msgstr "Nur diesen Piloten zeigen"
 
 msgid "Symbols"
 msgstr "Symbole"
-
 
 msgid "Zoom in"
 msgstr "Vergrößern"
@@ -15423,7 +15404,6 @@ msgstr "Team"
 msgid "system"
 msgstr "System"
 
-
 #: services/webservice/pages/access.py
 msgid "the ticket inbox and one ticket, for the queues you hold"
 msgstr "der Ticket-Posteingang und ein Ticket, für die Warteschlangen, die du verwaltest"
@@ -15431,7 +15411,6 @@ msgstr "der Ticket-Posteingang und ein Ticket, für die Warteschlangen, die du v
 #: services/webservice/pages/access.py
 msgid "close a ticket and freeze its transcript"
 msgstr "ein Ticket schließen und seinen Verlauf einfrieren"
-
 
 msgid "Support"
 msgstr "Support"
@@ -15528,7 +15507,6 @@ msgstr "Das Ticket"
 msgid "Reply"
 msgstr "Antwort"
 
-
 msgid ""
 "This ticket is closed, so it takes no new replies. Open a new ticket if the "
 "same thing happens again."
@@ -15555,7 +15533,6 @@ msgid "The ban appeal is the only ticket type here, and it is offered to banned 
 msgstr ""
 "Die einzige Ticket-Art hier ist der Einspruch gegen eine Sperre, und er "
 "wird gesperrten Spielern angeboten."
-
 
 msgid "Tickets · #%(id)s"
 msgstr "Tickets · #%(id)s"
@@ -15677,3 +15654,548 @@ msgstr "Vollbild"
 msgid "Exit fullscreen"
 msgstr "Vollbild beenden"
 
+msgid "+ Add row"
+msgstr "+ Zeile hinzufügen"
+
+msgid "Config file"
+msgstr "Konfigurationsdatei"
+
+msgid "Could not save: {error}"
+msgstr "Speichern fehlgeschlagen: {error}"
+
+msgid "Create from the mission's Config"
+msgstr "Aus der Config der Mission erstellen"
+
+msgid "Created from the Config embedded in {mission}."
+msgstr "Erstellt aus der Config in {mission}."
+
+msgid "Created {path} from the mission's Config."
+msgstr "{path} aus der Config der Mission erstellt."
+
+msgid "DCS instance"
+msgstr "DCS-Instanz"
+
+msgid "Disabled: {reason}."
+msgstr "Deaktiviert: {reason}."
+
+msgid "Discard changes"
+msgstr "Änderungen verwerfen"
+
+msgid "Foothold"
+msgstr "Foothold"
+
+msgid "Foothold manager"
+msgstr "Foothold-Manager"
+
+msgid "Foothold release"
+msgstr "Foothold-Version"
+
+msgid "Help"
+msgstr "Hilfe"
+
+msgid "Key"
+msgstr "Schlüssel"
+
+msgid "Lua syntax is valid."
+msgstr "Die Lua-Syntax ist gültig."
+
+msgid "Mission file"
+msgstr "Missionsdatei"
+
+msgid "Mission version"
+msgstr "Missionsversion"
+
+msgid "Missions in {server}"
+msgstr "Missionen in {server}"
+
+msgid "Missions/ · map {map} · Foothold {release} · mission {version}"
+msgstr "Missions/ · Karte {map} · Foothold {release} · Mission {version}"
+
+msgid "New row"
+msgstr "Neue Zeile"
+
+msgid "No Foothold mission in this server's Missions/ folder."
+msgstr "Keine Foothold-Mission im Missions/-Ordner dieses Servers."
+
+msgid "No pending changes."
+msgstr "Keine ausstehenden Änderungen."
+
+msgid "No server is assigned to this account."
+msgstr "Diesem Konto ist kein Server zugewiesen."
+
+msgid "Not available in this round"
+msgstr "In diesem Durchgang nicht verfügbar"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "On"
+msgstr "An"
+
+msgid "Open the editor"
+msgstr "Editor öffnen"
+
+msgid "Remove selected"
+msgstr "Ausgewählte entfernen"
+
+msgid "Restore defaults"
+msgstr "Standardwerte wiederherstellen"
+
+msgid "Save becomes available when a setting differs from the file."
+msgstr "Speichern wird verfügbar, sobald eine Einstellung von der Datei abweicht."
+
+msgid "Saved — wrote {path}."
+msgstr "Gespeichert — {path} geschrieben."
+
+msgid "Scoped by managed_by · only servers naming {tokens} are offered."
+msgstr "Beschränkt durch managed_by · nur Server, die {tokens} nennen, werden angeboten."
+
+msgid "Select row {name}"
+msgstr "Zeile {name} auswählen"
+
+msgid "Template"
+msgstr "Vorlage"
+
+msgid "That server or mission was not found."
+msgstr "Dieser Server oder diese Mission wurde nicht gefunden."
+
+msgid "The Saves config already exists."
+msgstr "Die Saves-Konfiguration existiert bereits."
+
+msgid "The Saves config could not be created: {error}"
+msgstr "Die Saves-Konfiguration konnte nicht erstellt werden: {error}"
+
+msgid "The config inside the .miz is never written; this file is the mission's external config."
+msgstr "Die Config in der .miz wird niemals geschrieben; diese Datei ist die externe Konfiguration der Mission."
+
+msgid "Validate"
+msgstr "Prüfen"
+
+msgid "Validate found a problem: {error}"
+msgstr "Prüfung fand ein Problem: {error}"
+
+msgid "active now"
+msgstr "aktuell aktiv"
+
+msgid "is not created yet."
+msgstr "wurde noch nicht erstellt."
+
+msgid "modified"
+msgstr "geändert"
+
+msgid "not created yet"
+msgstr "noch nicht erstellt"
+
+msgid "older release"
+msgstr "ältere Version"
+
+msgid "save a Foothold mission's Saves config and create it from its Config"
+msgstr "die Saves-Konfiguration einer Foothold-Mission speichern und aus ihrer Config erstellen"
+
+msgid "the Foothold mission picker and its Config editor, for the servers you hold"
+msgstr "die Foothold-Missionsauswahl und ihren Config-Editor für die Server, die du verwaltest"
+
+msgid "unsaved"
+msgstr "ungespeichert"
+
+msgid "{count} Foothold mission(s)"
+msgstr "{count} Foothold-Mission(en)"
+
+msgid "{count} unsaved change(s)"
+msgstr "{count} ungespeicherte Änderung(en)"
+
+msgid "{nodes} node(s) · {servers} server(s)"
+msgstr "{nodes} Knoten · {servers} Server"
+
+msgid "{nodes} node(s) · {servers} server(s) in your scope"
+msgstr "{nodes} Knoten · {servers} Server in deinem Bereich"
+
+msgid "{sections} sections · {settings} settings"
+msgstr "{sections} Abschnitte · {settings} Einstellungen"
+
+msgid "Commented out"
+msgstr "Auskommentiert"
+
+msgid "Search or type an id"
+msgstr "ID suchen oder eingeben"
+
+msgid "Select all"
+msgstr "Alle auswählen"
+
+msgid "Comment out selected"
+msgstr "Auswahl auskommentieren"
+
+msgid "Enable selected"
+msgstr "Auswahl aktivieren"
+
+msgid "Filter ids"
+msgstr "IDs filtern"
+
+msgid "commented"
+msgstr "auskommentiert"
+
+msgid "{count} items"
+msgstr "{count} Einträge"
+
+msgid "{count} commented"
+msgstr "{count} auskommentiert"
+
+msgid "{n} selected"
+msgstr "{n} ausgewählt"
+
+msgid "Nothing in this list yet — search or type an id below."
+msgstr "Noch nichts in dieser Liste — suche unten oder gib eine ID ein."
+
+msgid "No commented-out candidates."
+msgstr "Keine auskommentierten Kandidaten."
+
+msgid "not in the list — the file holds each as -- \"id\","
+msgstr "nicht in der Liste — die Datei enthält jede als -- \"id\","
+
+msgid "{value} is already in this list."
+msgstr "{value} ist bereits in dieser Liste."
+
+msgid "{value} is commented out — enable it from the list below."
+msgstr "{value} ist auskommentiert — aktiviere es in der Liste unten."
+
+msgid "No catalog match — Add takes the id as typed."
+msgstr "Kein Katalogtreffer — die ID wird beim Hinzufügen so übernommen."
+
+msgid "Select {value}"
+msgstr "{value} auswählen"
+
+msgid "Select {value} (commented out)"
+msgstr "{value} auswählen (auskommentiert)"
+
+msgid "+ Add template"
+msgstr "+ Vorlage hinzufügen"
+
+msgid "1 Config file"
+msgstr "1 Konfigurationsdatei"
+
+msgid "2 Config files"
+msgstr "2 Konfigurationsdateien"
+
+msgid "A mission with that name already exists."
+msgstr "Eine Mission mit diesem Namen existiert bereits."
+
+msgid "Added {name} to the server's Missions folder."
+msgstr "{name} wurde dem Missions-Ordner des Servers hinzugefügt."
+
+msgid "Allowed aircraft"
+msgstr "Erlaubte Flugzeuge"
+
+msgid "Already matches"
+msgstr "Entspricht bereits"
+
+msgid "Amount"
+msgstr "Anzahl"
+
+msgid "Applied matching scalar values from older preset {name}."
+msgstr "Passende Skalarwerte aus der älteren Voreinstellung {name} übernommen."
+
+msgid "Applied preset {name}."
+msgstr "Voreinstellung {name} übernommen."
+
+msgid "Apply Era defaults"
+msgstr "Era-Standardwerte übernehmen"
+
+msgid "Apply template and Shop defaults for this Era?"
+msgstr "Vorlagen- und Shop-Standardwerte für diese Era übernehmen?"
+
+msgid "Back to editor"
+msgstr "Zurück zum Editor"
+
+msgid "Back to Foothold manager"
+msgstr "Zurück zum Foothold-Manager"
+
+msgid "Callsign"
+msgstr "Rufzeichen"
+
+msgid "Change server or Config"
+msgstr "Server oder Konfiguration wechseln"
+
+msgid "Changed"
+msgstr "Geändert"
+
+msgid "Choose a mission ZIP"
+msgstr "Missions-ZIP wählen"
+
+msgid "Choose a server, then open its Normal or WW2 Config."
+msgstr "Wähle einen Server und öffne dann seine normale Konfiguration oder seine WW2-Konfiguration."
+
+msgid "Choose a source and the instances to update. Review the changes before saving."
+msgstr "Wähle eine Quelle und die Instanzen, die aktualisiert werden sollen. Prüfe die Änderungen vor dem Speichern."
+
+msgid "Choose a source in Foothold manager to create this Config."
+msgstr "Wähle eine Quelle im Foothold-Manager, um diese Konfiguration zu erstellen."
+
+msgid "Choose a valid mission filename. Start with a letter or number and use only A–Z, 0–9, spaces, dots, underscores, hyphens and parentheses (up to 186 characters before .miz)."
+msgstr "Wähle einen gültigen Missionsdateinamen. Beginne mit einem Buchstaben oder einer Zahl und verwende nur A–Z, 0–9, Leerzeichen, Punkte, Unterstriche, Bindestriche und Klammern (bis zu 186 Zeichen vor .miz)."
+
+msgid "Choose an installed mission in Mission management to check files-only compatibility."
+msgstr "Wähle in der Missionsverwaltung eine installierte Mission, um die Kompatibilität des Datei-Updates zu prüfen."
+
+msgid "Choose at least one setting to restore."
+msgstr "Wähle mindestens eine Einstellung zum Wiederherstellen."
+
+msgid "Choose one or more instances and how to import their Config."
+msgstr "Wähle eine oder mehrere Instanzen und wie ihre Konfiguration importiert werden soll."
+
+msgid "Choose settings to reset using the defaults embedded in {mission}."
+msgstr "Wähle die Einstellungen, die mit den in {mission} eingebetteten Standardwerten zurückgesetzt werden sollen."
+
+msgid "Config exists"
+msgstr "Konfiguration vorhanden"
+
+msgid "Confirm removal"
+msgstr "Entfernung bestätigen"
+
+msgid "Could not import: {error}"
+msgstr "Import fehlgeschlagen: {error}"
+
+msgid "Could not read the Saves folder."
+msgstr "Der Saves-Ordner konnte nicht gelesen werden."
+
+msgid "Create from mission"
+msgstr "Aus Mission erstellen"
+
+msgid "Create the missing Config from this mission’s defaults."
+msgstr "Erstelle die fehlende Konfiguration aus den Standardwerten dieser Mission."
+
+msgid "Create updated copy"
+msgstr "Aktualisierte Kopie erstellen"
+
+msgid "Created"
+msgstr "Erstellt"
+
+msgid "Current value"
+msgstr "Aktueller Wert"
+
+msgid "Destination Config"
+msgstr "Zielkonfiguration"
+
+msgid "Edit the Config shared by missions of this type on the selected instance."
+msgstr "Bearbeite die Konfiguration, die sich Missionen dieses Typs auf der gewählten Instanz teilen."
+
+msgid "Embedded Config"
+msgstr "Eingebettete Konfiguration"
+
+msgid "Enter a filename only. The .miz extension is added automatically."
+msgstr "Gib nur einen Dateinamen ein. Die Erweiterung .miz wird automatisch angehängt."
+
+msgid "Era"
+msgstr "Era"
+
+msgid "Files-only update"
+msgstr "Nur-Dateien-Update"
+
+msgid "From the embedded Config"
+msgstr "Aus der eingebetteten Konfiguration"
+
+msgid "From this instance’s saved Config"
+msgstr "Aus der gespeicherten Konfiguration dieser Instanz"
+
+msgid "Full mission download"
+msgstr "Vollständiger Mission-Download"
+
+msgid "Install mission"
+msgstr "Mission installieren"
+
+msgid "Installed {name} and updated {config}."
+msgstr "{name} installiert und {config} aktualisiert."
+
+msgid "Installed {name}. Config update failed. {error}"
+msgstr "{name} installiert. Konfigurationsaktualisierung fehlgeschlagen. {error}"
+
+msgid "Item"
+msgstr "Eintrag"
+
+msgid "Keep compatible values and back up the existing Config to .bak before updating it."
+msgstr "Kompatible Werte behalten und die bestehende Konfiguration vor dem Aktualisieren als .bak sichern."
+
+msgid "Keep current rows"
+msgstr "Aktuelle Zeilen behalten"
+
+msgid "Keep each instance's values"
+msgstr "Werte jeder Instanz behalten"
+
+msgid "Leave unchecked to skip writing the Config. Missions of this type share the same Config on this instance."
+msgstr "Leer lassen, um das Schreiben der Konfiguration zu überspringen. Missionen dieses Typs teilen sich auf dieser Instanz dieselbe Konfiguration."
+
+msgid "Linked setting: {label}. Controls amount by active player count."
+msgstr "Verknüpfte Einstellung: {label}. Steuert die Menge anhand der aktiven Spielerzahl."
+
+msgid "Mission default"
+msgstr "Missionsstandard"
+
+msgid "Mission destination"
+msgstr "Missionsziel"
+
+msgid "Mission update failed: {error}"
+msgstr "Mission-Aktualisierung fehlgeschlagen: {error}"
+
+msgid "Mission updates"
+msgstr "Mission-Aktualisierungen"
+
+msgid "Mission ZIP"
+msgstr "Missions-ZIP"
+
+msgid "Name your mission"
+msgstr "Benenne deine Mission"
+
+msgid "Needs mission defaults"
+msgstr "Benötigt Missionsstandardwerte"
+
+msgid "No Config entry"
+msgstr "Kein Konfigurationseintrag"
+
+msgid "No Config files"
+msgstr "Keine Konfigurationsdateien"
+
+msgid "No era set"
+msgstr "Keine Era festgelegt"
+
+msgid "No values selected"
+msgstr "Keine Werte ausgewählt"
+
+msgid "Normandy uses the WW2 Config"
+msgstr "Normandy verwendet die WW2-Konfiguration"
+
+msgid "Open the release on GitHub"
+msgstr "Release auf GitHub öffnen"
+
+msgid "Preset action failed: {error}"
+msgstr "Voreinstellungsaktion fehlgeschlagen: {error}"
+
+msgid "Preset {name} already matches the saved Config."
+msgstr "Voreinstellung {name} entspricht bereits der gespeicherten Konfiguration."
+
+msgid "Published mission packages are unavailable."
+msgstr "Veröffentlichte Missionspakete sind nicht verfügbar."
+
+msgid "Read only"
+msgstr "Nur lesen"
+
+msgid "Remove the saved preset {name}?"
+msgstr "Gespeicherte Voreinstellung {name} entfernen?"
+
+msgid "Remove the selected stage row?"
+msgstr "Ausgewählte Stufenzeile entfernen?"
+
+msgid "Removed preset {name}."
+msgstr "Voreinstellung {name} entfernt."
+
+msgid "Restored {count} value(s) from the mission's embedded Config."
+msgstr "{count} Wert(e) aus der eingebetteten Konfiguration der Mission wiederhergestellt."
+
+msgid "Review installation"
+msgstr "Installation prüfen"
+
+msgid "Review the installation again. The package, destination or Config may have changed."
+msgstr "Prüfe die Installation erneut. Paket, Ziel oder Konfiguration können sich geändert haben."
+
+msgid "Review the mission, era and Config before installing. Nothing is written during review."
+msgstr "Prüfe Mission, Era und Konfiguration vor der Installation. Während der Prüfung wird nichts geschrieben."
+
+msgid "Rows are read from top to bottom. The first row where active players is less than or equal to Up to players controls the amount."
+msgstr "Zeilen werden von oben nach unten gelesen. Die erste Zeile, in der die aktiven Spieler kleiner oder gleich „Bis zu Spieler“ sind, bestimmt die Menge."
+
+msgid "Save new preset"
+msgstr "Neue Voreinstellung speichern"
+
+msgid "Save or discard your pending Config changes first."
+msgstr "Speichere oder verwirf zuerst deine ausstehenden Konfigurationsänderungen."
+
+msgid "Save up to three presets for this Config. Applying a preset saves it to this instance."
+msgstr "Speichere bis zu drei Voreinstellungen für diese Konfiguration. Das Anwenden einer Voreinstellung speichert sie auf dieser Instanz."
+
+msgid "Saved preset {name}."
+msgstr "Voreinstellung {name} gespeichert."
+
+msgid "Search by aircraft or template ID"
+msgstr "Nach Flugzeug- oder Vorlagen-ID suchen"
+
+msgid "Skipped because the Config changed"
+msgstr "Übersprungen, weil sich die Konfiguration geändert hat"
+
+msgid "Source mission"
+msgstr "Quellmission"
+
+msgid "Source server"
+msgstr "Quellserver"
+
+msgid "The embedded Config changed. Open the import page again."
+msgstr "Die eingebettete Konfiguration hat sich geändert. Öffne die Importseite erneut."
+
+msgid "The embedded Config has no different values this editor can restore."
+msgstr "Die eingebettete Konfiguration hat keine abweichenden Werte, die dieser Editor wiederherstellen kann."
+
+msgid "The mission defaults changed. Open Restore defaults again."
+msgstr "Die Missionsstandardwerte haben sich geändert. Öffne „Standardwerte wiederherstellen“ erneut."
+
+msgid "The preset is missing or changed. Open Presets again."
+msgstr "Die Voreinstellung fehlt oder hat sich geändert. Öffne „Voreinstellungen“ erneut."
+
+msgid "The release has no verified files-only package."
+msgstr "Das Release hat kein verifiziertes Nur-Dateien-Paket."
+
+msgid "The release or source mission changed. Review Mission updates again."
+msgstr "Das Release oder die Quellmission hat sich geändert. Prüfe die Mission-Aktualisierungen erneut."
+
+msgid "The selected mission's embedded Config could not be read."
+msgstr "Die eingebettete Konfiguration der gewählten Mission konnte nicht gelesen werden."
+
+msgid "The selected {family} mission matches the published {version} source."
+msgstr "Die gewählte {family}-Mission entspricht der veröffentlichten {version}-Quelle."
+
+msgid "The warehouse picker needs the mission catalog and location rules."
+msgstr "Die Lagerauswahl benötigt den Missionskatalog und die Standortregeln."
+
+msgid "This Config does not describe the linked columns needed to edit this table."
+msgstr "Diese Konfiguration beschreibt nicht die verknüpften Spalten, die zum Bearbeiten dieser Tabelle benötigt werden."
+
+msgid "This Config does not specify an editor for this flight table."
+msgstr "Diese Konfiguration legt keinen Editor für diese Flugtabelle fest."
+
+msgid "This Config has no saved presets."
+msgstr "Diese Konfiguration hat keine gespeicherten Voreinstellungen."
+
+msgid "This Config has no supported difficulty levels with player and amount rows."
+msgstr "Diese Konfiguration hat keine unterstützten Schwierigkeitsstufen mit Spieler- und Mengenzeilen."
+
+msgid "This Config uses a different callsign or escort format, or lacks its template sources."
+msgstr "Diese Konfiguration verwendet ein anderes Rufzeichen- oder Geleitformat oder entbehrt seine Vorlagenquellen."
+
+msgid "This instance's Config could not be read."
+msgstr "Die Konfiguration dieser Instanz konnte nicht gelesen werden."
+
+msgid "This mission does not match a source listed in foothold-files.json."
+msgstr "Diese Mission entspricht keiner Quelle in foothold-files.json."
+
+msgid "Up to players"
+msgstr "Bis zu Spieler"
+
+msgid "Update Config"
+msgstr "Konfiguration aktualisieren"
+
+msgid "Update Config after download"
+msgstr "Konfiguration nach Download aktualisieren"
+
+msgid "Update from Config File"
+msgstr "Aus Konfigurationsdatei aktualisieren"
+
+msgid "Update from MIZ"
+msgstr "Aus MIZ aktualisieren"
+
+msgid "Updated"
+msgstr "Aktualisiert"
+
+msgid "Use mission defaults"
+msgstr "Missionsstandardwerte verwenden"
+
+msgid "used"
+msgstr "verwendet"
+
+msgid "Will create Config"
+msgstr "Konfiguration wird erstellt"

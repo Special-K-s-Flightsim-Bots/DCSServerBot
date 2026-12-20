@@ -165,6 +165,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (i18n._("Setup"), (
         "settings.view", "settings.write", "settings.file.view", "settings.file.write",
         "site.view", "site.write", "site.structure", "site.expert", "site.passwords",
+        "foothold.view", "foothold.write",
     )),
     (i18n._("Data"), (
         "statistics.view", "logs.view", "presets.view", "presets.write",
@@ -255,6 +256,8 @@ DESCRIPTIONS: dict[str, str] = {
     "squadrons.write": i18n._("create a squadron and set its CO, its XO and its lock"),
     "tickets.view": i18n._("the ticket inbox and one ticket, for the queues you hold"),
     "tickets.close": i18n._("close a ticket and freeze its transcript"),
+    "foothold.view": i18n._("the Foothold mission picker and its Config editor, for the servers you hold"),
+    "foothold.write": i18n._("save a Foothold mission's Saves config and create it from its Config"),
     CAPABILITY_VIEW: i18n._("this page"),
     CAPABILITY_WRITE: i18n._("changes on this page"),
 }

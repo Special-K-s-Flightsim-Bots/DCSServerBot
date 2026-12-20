@@ -597,8 +597,12 @@ class ServerImpl(Server):
             outfile.write("usersTable = " + luadata.serialize(data, 'utf-8', indent='\t', indent_level=0))
 
     def _prepare(self):
-        if self.settings.get('name', 'DCS Server') != self.name:
-            self.settings['name'] = self.name
+        settings = self.settings
+        stated = utils.stated_server_name(settings,
+                                          clean_parse=not getattr(settings, 'used_fallback_parser', False))
+        if stated is None and settings.get('name') != self.name:
+            self.log.warning(f"Server {self.name}: serverSettings.lua states no usable name, restoring it.")
+            settings['name'] = self.name
         # enable persistence
         if not self.settings.get('advanced'):
             self.settings['advanced'] = {}

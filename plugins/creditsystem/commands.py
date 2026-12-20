@@ -62,7 +62,6 @@ class CreditSystem(Plugin[CreditSystemListener]):
                    member: app_commands.Transform[discord.Member | str, utils.UserTransformer] | None = None):
         if member:
             if member != interaction.user and not utils.check_roles(self.bot.roles['DCS Admin'], interaction.user):
-                # noinspection PyUnresolvedReferences
                 await interaction.response.send_message(_('You need the DCS Admin role to use this command!'),
                                                         ephemeral=True)
                 return
@@ -72,7 +71,6 @@ class CreditSystem(Plugin[CreditSystemListener]):
             else:
                 ucid = await self.bot.get_ucid_by_member(member)
                 if not ucid:
-                    # noinspection PyUnresolvedReferences
                     await interaction.response.send_message(
                         _("Member {} is not linked to any DCS user!").format(member.mention),
                         ephemeral=True)
@@ -82,7 +80,6 @@ class CreditSystem(Plugin[CreditSystemListener]):
             ucid = await self.bot.get_ucid_by_member(member)
             if not ucid:
                 _mission = self.bot.cogs['Mission']
-                # noinspection PyUnresolvedReferences
                 await interaction.response.send_message(_("Use {} to link your account.").format(
                     (await utils.get_command(self.bot, name=_mission.linkme.name)).mention
                 ), ephemeral=True)
@@ -90,7 +87,6 @@ class CreditSystem(Plugin[CreditSystemListener]):
         data = await self.get_credits(ucid)
         name = member.mention if isinstance(member, discord.Member) else member
         if not data:
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(_('{} has no campaign credits.').format(name), ephemeral=True)
             return
         embed = discord.Embed(title=_("Campaign Credits for {}").format(name), color=discord.Color.blue())
@@ -116,21 +112,18 @@ class CreditSystem(Plugin[CreditSystemListener]):
             embed.add_field(name=_('Event'), value=events)
             embed.add_field(name=_('Credits'), value=deltas)
             embed.set_footer(text=_('Log shows the last 10 events only.'))
-        # noinspection PyUnresolvedReferences
         await interaction.response.send_message(embed=embed, ephemeral=utils.get_ephemeral(interaction))
 
     async def _admin_donate(self, interaction: discord.Interaction, to: discord.Member, donation: int):
         ephemeral = utils.get_ephemeral(interaction)
         receiver = await self.bot.get_ucid_by_member(to)
         if not receiver:
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(
                 _('{} needs to properly link their DCS account to receive donations.').format(
                     utils.escape_string(to.display_name)), ephemeral=ephemeral)
             return
         data = await self.get_credits(receiver)
         if not data:
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(_('It seems like there is no campaign running on your server(s).'),
                                                     ephemeral=ephemeral)
             return
@@ -146,7 +139,6 @@ class CreditSystem(Plugin[CreditSystemListener]):
                                       ])
         else:
             n = 0
-        # noinspection PyUnresolvedReferences
         await interaction.response.defer(ephemeral=ephemeral)
         p_receiver: CreditPlayer | None = None
         for server in self.bot.servers.values():
@@ -221,29 +213,24 @@ class CreditSystem(Plugin[CreditSystemListener]):
             await self._admin_donate(interaction, to, donation)
             return
         if interaction.user == to:
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(_("You can't donate to yourself."), ephemeral=True)
             return
         if donation < 1:
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(_("Your donation has to be > 0."), ephemeral=True)
             return
         receiver = await self.bot.get_ucid_by_member(to)
         if not receiver:
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(
                 _('{} needs to properly link their DCS account to receive donations.').format(utils.escape_string(
                     to.display_name)), ephemeral=True)
             return
         donor = await self.bot.get_ucid_by_member(interaction.user)
         if not donor:
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(_('You need to properly link your DCS account to give donations!'),
                                                     ephemeral=True)
             return
         data = await self.get_credits(donor)
         if not data:
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(_("You don't have any credit points to donate."), ephemeral=True)
             return
         elif len(data) > 1:
@@ -254,7 +241,6 @@ class CreditSystem(Plugin[CreditSystemListener]):
                                       ])
         else:
             n = 0
-        # noinspection PyUnresolvedReferences
         await interaction.response.defer()
         if data[n]['credits'] < donation:
             await interaction.followup.send(

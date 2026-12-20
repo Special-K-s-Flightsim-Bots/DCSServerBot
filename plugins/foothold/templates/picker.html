@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
+{% block head %}
+<style>
+  .fh-configs { display:grid; gap:1rem; min-width:0; grid-template-columns:minmax(0,1fr); }
+  .fh-configs .card { margin:0; }
+  .fh-configs .hd, .fh-file, .fh-links { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; }
+  .fh-file { padding:1.1rem; justify-content:space-between; }
+  .fh-file + .fh-file { border-top:1px solid var(--line); }
+  .fh-file b { overflow-wrap:anywhere; }
+  .fh-configs small { display:block; color:var(--text-2); margin-top:.32rem; }
+  .fh-configs .fh-manage { color:inherit; text-decoration:none; }
+  .fh-configs .fh-manage:hover { background:var(--nav-active); }
+  .fh-configs .pick-tbl { overflow-x:auto; }
+  .fh-configs .pick-m td:first-child { overflow-wrap:anywhere; min-width:10rem; white-space:normal; }
+  .fh-configs .pick-m .tag { display:inline-block; white-space:nowrap; }
+  .fh-configs .pick-m td { vertical-align:middle; padding:.82rem .9rem; }
+  .fh-configs .fh-actions { text-align:right; width:1%; white-space:nowrap; }
+  .fh-actions .btn { padding:7px 12px; gap:10px; }
+  .fh-actions:has(:popover-open) .btn { background:var(--nav-active); border-color:var(--accent); }
+  .fh-actions:has(:popover-open) .btn svg { transform:rotate(180deg); color:var(--accent); }
+  .fh-actions .menu { width:min(284px,calc(100vw - 28px)); max-height:calc(100dvh - 28px); overflow:auto; }
+  .fh-actions .menu:popover-open { inset:0; margin:auto; }
+  @supports (top:anchor(bottom)) {
+    .fh-actions .menu:popover-open { inset:anchor(bottom) anchor(right) auto auto; margin:7px 0;
+      position-try-fallbacks:flip-block, flip-inline, flip-block flip-inline; }
+  }
+  .fh-actions .menu .mi { padding:11px 12px; gap:13px; align-items:center; font-size:14px; text-decoration:none; }
+  .fh-actions .menu .mi svg { width:19px; height:19px; color:var(--text-2); }
+  .fh-actions .menu .mi .hint { color:var(--text-2); font-size:12.5px; }
+  .fh-actions .menu hr { margin:4px 9px; border:0; border-top:1px solid var(--line-2); }
+  @supports not selector(:popover-open) {
+    .fh-actions .btn { display:none; }
+  }
+  .fh-configs .pick-m[data-selected] { background:var(--nav-active); }
+</style>
+{% endblock %}
+{% macro mission_action(url, label, hint, icon) %}
+<a class="mi" href="{{ url }}">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ icon }}"/></svg>
+  <span class="lbl">{{ label }}<span class="hint">{{ hint }}</span></span>
+</a>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ _(page_title) }}</h1>
+  {% if not servers_empty %}<div class="sub">{{ _(lead) }}</div>{% endif %}
+</div>
+
+{% include "_notice.html" %}
+
+{% if servers_empty %}
+<div class="card pick-empty">
+  <div class="bd">
+    <span class="pick-empty-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor"
+           stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-server"/></svg>
+    </span>
+    <p>{{ _(text.empty) }}</p>
+  </div>
+</div>
+{% else %}
+<div class="pick">
+  <div class="pick-grid">
+    <div class="card">
+      <div class="hd"><h3>{{ _(text.servers_head) }}</h3><div class="spacer"></div>
+        <span class="tag">{{ say(caption) }}</span></div>
+      <div class="bd">
+        {% if scope_line %}<p class="pick-scope">{{ say(scope_line) }}</p>{% endif %}
+        <ul class="pick-tree">
+          {% for node in tree %}
+          <li class="pick-node">
+            <span class="pick-node-n">{{ node.name }}</span>
+            {% if node.host %}<span class="pick-node-m mono">{{ node.host }}</span>{% endif %}
+            <ul>
+              {% for inst in node.instances %}
+              {% set grouped = inst.servers|length > 1 or inst.servers[0].name|lower != inst.name|lower %}
+              {% if grouped %}
+              <li class="pick-inst"><span class="pick-inst-n">{{ inst.name }}
+                <span class="pick-node-m">· {{ _(text.dcs_instance) }}</span></span>
+                <ul>
+              {% endif %}
+                  {% for srv in inst.servers %}
+                  <li><label class="pick-srv"><input type="radio" name="{{ server_param }}"
+                      value="{{ srv.name }}" data-pick-server
+                      data-href="{{ picker_path }}?{{ server_param }}={{ srv.name|urlencode }}"
+                      {% if srv.name == selected_server %}checked{% endif %}>
+                    <span class="pick-srv-n">{{ srv.name }}</span>
+                    <span class="pick-srv-st"><span class="dot {{ srv.dot }}" aria-hidden="true"></span>{{ srv.word }}</span>
+                    <span class="pick-srv-s">{% if srv.count is string %}{{ _(srv.count) }}{% else %}{{ say(srv.count) }}{% endif %}</span>
+                  </label></li>
+                  {% endfor %}
+              {% if grouped %}
+                </ul>
+              </li>
+              {% endif %}
+              {% endfor %}
+            </ul>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+
+    <div class="fh-configs">
+      <div class="card">
+        <div class="hd"><h3>{{ _("Configuration files") }}</h3><div class="spacer"></div>
+          <span class="mono">Missions/Saves/</span></div>
+        {% if config_error %}
+        <div class="bd" role="status">{{ _(config_error) }}</div>
+        {% else %}
+        {% for file in configs %}
+        <div class="fh-file">
+          <div><b>{{ file.filename }}</b>
+            <small>{{ file.variant }} · {{ _("Present") if file.present else _("Missing") }}</small></div>
+          <div class="fh-links">
+            {% if file.present %}
+            <a class="btn primary" href="{{ file.open_url }}">{{ _(text.open_editor) }}</a>
+            {% elif can_write %}
+            <a class="btn" href="{{ file.create_url }}">{{ _("Create from mission") }}</a>
+            <a class="btn" href="{{ file.import_url }}">{{ _("Import from file") }}</a>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+      </div>
+      <div class="card">
+        <a class="fh-file fh-manage" href="{{ close_url if managed else manage_url }}" aria-expanded="{{ 'true' if managed else 'false' }}">
+          <div><b>{{ _("Mission management") }}</b>
+            <small>{{ _("Uploads, downloads, updates and mission defaults") if can_write and upload_url else _("Downloads, updates and mission defaults") }}</small></div>
+          <span aria-hidden="true">{{ '▴' if managed else '▾' }}</span>
+        </a>
+      {% if managed %}
+      <div class="hd"><h3>{{ say(text.missions_head_sentence) }}{% if variant %} · {{ variant }}{% endif %}</h3><div class="spacer"></div>
+        {% if missions %}<span class="tag">{{ say(text.foothold_count_sentence) }}</span>{% endif %}
+        {% if can_write %}
+        <a class="btn" href="{{ updates_url }}">{{ _("Download a mission") }}</a>
+        {% if upload_url %}{% include "foothold/_mission_file.html" %}{% endif %}
+        {% endif %}
+      </div>
+      {% if missions %}
+      <div class="tbl pick-tbl">
+        <table>
+          <thead><tr>
+            <th>{{ _(text.mission) }}</th>
+            <th>{{ _(text.release) }}</th>
+            <th>{{ _(text.version) }}</th>
+            <th>{{ _(text.map) }}</th>
+            <th>{{ _("Config") }}</th>
+            {% if can_write %}<th>{{ _("Actions") }}</th>{% endif %}
+          </tr></thead>
+          <tbody>
+            {% for m in missions %}
+            <tr class="pick-m"{% if m.selected %} data-selected{% endif %}>
+              <td><b>{{ m.name }}</b>
+                {% if m.active %} <span class="tag a">{{ _(text.active_now) }}</span>{% endif %}
+                {% if m.older %} <span class="cfg-badge warn">{{ _(text.older_release) }}</span>{% endif %}
+              </td>
+              <td class="mono">{{ m.release }}</td>
+              <td class="mono">{{ m.mission_version }}</td>
+              <td>{{ m.map }}</td>
+              <td>{{ m.variant }}</td>
+              {% if can_write %}
+              <td class="fh-actions">
+                {% set menu_id = 'fh-actions-' ~ loop.index %}
+                <button type="button" class="btn" popovertarget="{{ menu_id }}" style="anchor-name: --{{ menu_id }}"
+                        aria-label="{{ _('Actions') }} · {{ m.name }}">
+                  {{ _("Actions") }}
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg>
+                </button>
+                <div class="menu" id="{{ menu_id }}" popover style="position-anchor: --{{ menu_id }}">
+                  {% if m.saves_present %}
+                  {{ mission_action(m.restore_url, _("Restore defaults"), _("Reset selected settings"), "M3 4v6h6M3 10a9 9 0 1 1 2.4 8.2") }}
+                  {{ mission_action(m.import_url, _("Update Config"), _("Use this mission as the source"), "M14 2H5v20h14V7z M14 2v5h5 M9 14l2.5 2.5L16 12") }}
+                  {% else %}
+                  {{ mission_action(m.create_url, _("Create Config"), _("Start with this mission’s defaults"), "M14 2H5v20h14V7z M14 2v5h5 M9 14h6m-3-3v6") }}
+                  {% endif %}
+                  <hr>
+                  {{ mission_action(m.updates_url, _(text.updates), _("Check for a newer release"), "M12 3v12m-5-5 5 5 5-5 M4 15v5h16v-5") }}
+                </div>
+              </td>
+              {% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% if missions_error or not missions or restore_task or variant %}
+      <div class="bd">
+        {% if missions_error %}
+        <div class="notice" role="status">{{ _(missions_error) }}</div>
+        {% elif not missions %}
+        <p class="sub">{{ _("No matching installed mission.") if variant else _(text.no_missions) }}</p>
+        {% endif %}
+        {% if restore_task %}<p class="sub">{{ _("Open Actions beside the mission you want to use and choose Restore defaults.") }}</p>{% endif %}
+        {% if variant %}<div class="page-actions"><a class="btn" href="{{ manage_url }}">{{ _("Show all missions") }}</a></div>{% endif %}
+      </div>
+      {% endif %}
+      {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ script_src }}" defer></script>{% endblock %}

@@ -1,0 +1,18 @@
+{# Use the console's translator first. Older webui catalogs lack some plugin messages. #}
+{% import "foothold/_translations.html" as catalog %}
+{% set local = catalog.languages.get(language.current if language is defined and language else 'en', {}) %}
+{% macro translate(key, source) -%}
+  {%- set translated = _(source) -%}
+  {{- local.get(key, source) if translated == source else translated -}}
+{%- endmacro %}
+
+{% macro messages(page) -%}
+  {%- set labels = {} -%}
+  {%- for group in ['common', page] -%}
+    {%- for key, source in catalog.english[group].items() -%}
+      {%- set translated = _(source) -%}
+      {%- set _unused = labels.update({key: local.get(key, source) if translated == source else translated}) -%}
+    {%- endfor -%}
+  {%- endfor -%}
+  <span hidden id="fh-messages" data-labels='{{ labels | tojson }}'></span>
+{%- endmacro %}

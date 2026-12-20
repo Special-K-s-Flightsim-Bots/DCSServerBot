@@ -10,7 +10,6 @@ import zipfile
 from aiohttp import ClientSession, ClientResponseError
 from contextlib import suppress
 from core import ServiceRegistry, Service, Server, Status, ServiceInstallationError, utils, proxy, Node, Instance
-from core.utils import resolve_within
 from enum import Enum
 from filecmp import cmp
 from functools import total_ordering
@@ -147,19 +146,19 @@ class _EscapingArchiveEntry(Exception):
         self.entry = entry
 
 
-def _resolved_below(base: object, name: object) -> str | None:
-    """The RESOLVED path *name* may be written to or read from below *base*, or ``None``.
+def _lexical_below(base: object, name: object) -> str | None:
+    """The joined path *name* NAMES below *base*, or ``None`` when it names a place elsewhere.
 
     An archive entry name and an ``install.log`` line are content, not a caller's identity: both are
-    joined onto a tree, so both are decided here before the join is used. A separator is a separator
-    in either direction — Windows spells it ``\\`` where POSIX reads an ordinary character — so the
-    name is folded to ``/`` and joined segment by segment. An empty name, a NUL, a rooted name and a
-    drive-qualified name never name a place below a tree.
+    joined onto a tree, so the NAME is decided here before the join is used. It has to stay below
+    *base* as a name: a separator is a separator in either direction — Windows spells it ``\\``
+    where POSIX reads an ordinary character — so the name is folded to ``/`` and joined segment by
+    segment. An empty name, a NUL, a rooted name, a drive-qualified name and any ``..`` segment
+    never name a place below it: after a link is followed, ``..`` climbs above the folder the link
+    points at, which is not where the link was aimed.
 
-    The decision is :func:`core.utils.resolve_within`'s, taken on the RESOLVED pair: a folder below
-    *base* that is a link or a junction pointing out of it is refused, where a lexical ``abspath`` +
-    ``commonpath`` pair accepts the joined string. The value answered is the resolved one, so a caller
-    that hands it to a writer follows the route that was checked and no second one.
+    No link is followed here: the answer is the path as the name spells it, so a caller can ask
+    whether the entry itself is a link before it acts on the entry.
     """
     base_text = str(base or "").strip()
     text = str(name if name is not None else "").strip()
@@ -170,7 +169,59 @@ def _resolved_below(base: object, name: object) -> str | None:
         return None
     if len(folded) > 1 and folded[1] == ":" and folded[0].isalpha():
         return None
-    return resolve_within(base_text, os.path.join(base_text, *folded.split("/")))
+    segments = folded.split("/")
+    if ".." in segments:
+        return None
+    joined = os.path.join(base_text, *segments)
+    folded_base = os.path.normcase(os.path.normpath(base_text))
+    folded_name = os.path.normcase(os.path.normpath(joined))
+    if folded_name == folded_base:
+        return None
+    try:
+        if os.path.commonpath([folded_name, folded_base]) != folded_base:
+            return None
+    except ValueError:                          # different drives: no common path exists at all
+        return None
+    return os.path.normpath(joined)
+
+
+def _resolved_below(base: object, name: object) -> str | None:
+    """The RESOLVED path *name* may be written to or read from below *base*, or ``None``.
+
+    The name is judged by :func:`_lexical_below`. A link below the tree is NOT judged: a symbolic
+    link or a Windows junction there was created by the operator — an archive cannot create one — so
+    following it is their decision, which is how folders shared between instances work. The value
+    answered is the RESOLVED path, so a caller that hands it to a writer follows the route the link
+    names and no second one.
+    """
+    joined = _lexical_below(base, name)
+    if joined is None:
+        return None
+    try:
+        return os.path.realpath(joined)
+    except (OSError, ValueError):
+        return None
+
+
+def _prune_empty_dirs(path: str, stop: str) -> None:
+    """Remove *path* and its now-empty parents, stopping below *stop*.
+
+    A link or junction is never removed and never climbed through, and nothing at or above *stop*
+    is touched, so a prune cannot carry on out of the installation.
+    """
+    folded_stop = os.path.normcase(os.path.normpath(stop))
+    current = os.path.normpath(path)
+    while True:
+        folded = os.path.normcase(current)
+        if folded == folded_stop or not folded.startswith(folded_stop + os.sep):
+            return
+        if os.path.islink(current) or not os.path.isdir(current):
+            return
+        try:
+            os.rmdir(current)                   # fails while the directory is not empty
+        except OSError:
+            return
+        current = os.path.dirname(current)
 
 
 @total_ordering
@@ -737,8 +788,8 @@ class ModManagerService(Service):
                 for name in zfile.namelist():
                     if os.path.basename(name).lower() == 'thumbs.db':
                         continue
-                    # an archive name may only be replayed against the trees it stays below, judged on
-                    # its resolved form so a link below either tree cannot carry it out
+                    # an archive name may only be replayed against the trees it names a place below; a
+                    # link or junction below a tree is the operator's own and is followed
                     if _resolved_below(target, name) is None or \
                             _resolved_below(packages_path, name) is None:
                         self.log.warning(
@@ -813,10 +864,10 @@ class ModManagerService(Service):
                     # ignore all Thumbs.db files
                     if os.path.basename(_name).lower() == 'thumbs.db':
                         continue
-                    # an entry name is archive content: it may only name a place below both trees, and
-                    # the whole archive is read before anything is written, so a refusal leaves the
-                    # installation untouched instead of half-written. Both joints are decided on the
-                    # RESOLVED path and that value is what the write below uses
+                    # an entry name is archive content: it may only NAME a place below both trees,
+                    # and the whole archive is read before anything is written, so a refusal leaves
+                    # the installation untouched instead of half-written. A link or junction below a
+                    # tree is the operator's own and is followed; the write below uses the resolved path
                     written = _resolved_below(target, _name)
                     backup = _resolved_below(packages_path, _name)
                     if written is None or backup is None:
@@ -834,9 +885,13 @@ class ModManagerService(Service):
                         shutil.copyfile(orig, dest)
                     else:
                         if parent and not parent in create_dirs:
+                            # only a directory the install creates is logged: a folder that was
+                            # already there (a shared or pre-existing one) is not the install's
+                            created = not os.path.isdir(parent)
                             os.makedirs(parent, exist_ok=True)
                             create_dirs.add(parent)
-                            log_entries.append(f"w {os.path.dirname(_name)}\n")
+                            if created:
+                                log_entries.append(f"w {os.path.dirname(_name)}\n")
                         if _name.endswith('/'):
                             continue
                         log_entries.append(f"w {_name}\n")
@@ -878,6 +933,10 @@ class ModManagerService(Service):
                             os.makedirs(dest_parent, exist_ok=True)
                             created_dirs.add(dest_parent)
                         shutil.copy(orig, dest)
+                    elif os.path.isdir(source) and os.path.isdir(orig):
+                        # a directory that was already there is not logged: the install did not
+                        # create it, so the uninstall does not remove it
+                        continue
                     else:
                         log_entries.append("w {}\n".format(name.replace('\\', '/')))
                 return ignore_list
@@ -1082,9 +1141,9 @@ class ModManagerService(Service):
         def _apply_actions() -> int:
             skipped = 0
             for action, filename in reversed(actions):
-                # a log line is content: a name leaving either tree is never removed or overwritten.
-                # The joints are decided on the RESOLVED path, and the resolved value is what the
-                # removal, the directory prune and the restore below act on
+                # a log line is content: a name that leaves either tree is never removed or
+                # overwritten. A link or junction below a tree is the operator's own and is
+                # followed; the removal, the directory prune and the restore act on the resolved path
                 file = _resolved_below(target, filename)
                 if file is None:
                     skipped += 1
@@ -1100,14 +1159,21 @@ class ModManagerService(Service):
                             f"- install.log entry {filename!r} names a place outside "
                             f"{packages_path}, skipped.")
                         continue
-                if action == 'w':
-                    if os.path.isfile(file):
-                        os.remove(file)
-                    elif os.path.isdir(file):
-                        with suppress(Exception):
-                            # avoid loading the full directory listing when only emptiness matters
-                            if next(os.scandir(file), None) is None:
-                                os.removedirs(file)
+                if action == 'w' and os.path.isfile(file):
+                    os.remove(file)
+                elif action == 'w' and os.path.isdir(file):
+                    # a directory that IS a link or junction is the operator's shared folder:
+                    # neither the link nor the directory it points at is removed, and the prune
+                    # below stops at the installation and at every link on the way
+                    lexical = _lexical_below(target, filename)
+                    if lexical is None:
+                        continue
+                    if os.path.islink(lexical):
+                        continue
+                    with suppress(Exception):
+                        # avoid loading the full directory listing when only emptiness matters
+                        if next(os.scandir(lexical), None) is None:
+                            _prune_empty_dirs(lexical, target)
                 elif action == 'x' and source is not None:
                     try:
                         shutil.copy(source, file)

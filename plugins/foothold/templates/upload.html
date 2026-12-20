@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Upload a mission") }} — {{ _(page_title) }}{% endblock %}
+{% block head %}
+<style>
+  .fh-upload { max-width:76rem; display:grid; gap:1rem; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
+  .fh-upload .card, .fh-upload h1 { margin:0; }
+  .fh-upload .hd, .fh-u-line { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; }
+  .fh-u-line { flex-direction:row; justify-content:space-between; }
+  .fh-upload .bd { display:grid; gap:1rem; grid-template-columns:minmax(0,1fr); padding:1rem; }
+  .fh-upload .cfg-ctx-k { display:block; font-weight:600; margin-bottom:.35rem; }
+  .fh-upload .cfg-input { width:100%; min-width:0; }
+  .fh-upload .cfg-sub { display:block; color:var(--text-2); font-size:.8rem; margin-top:.3rem; }
+  .fh-upload .fh-box { background:var(--ground-2); border:1px solid var(--line); border-radius:8px; padding:.85rem; }
+  .fh-upload .fh-check { display:flex; gap:.65rem; align-items:baseline; cursor:pointer; }
+  .fh-upload input[type=checkbox] { margin:.22rem 0 0; accent-color:var(--accent); align-self:flex-start; }
+  .fh-upload .fh-detected { color:var(--ok); border-color:currentColor; margin-right:.45rem; }
+  .fh-upload .fh-active { color:var(--accent); border-color:var(--accent); background:var(--nav-active); }
+  .fh-upload .fh-footer { padding:.85rem 1rem; border-top:1px solid var(--line); background:var(--panel-2); }
+  .fh-upload .cfg-tbl { max-height:40vh; }
+  .fh-upload .cfg-tbl td { padding:.42rem .65rem; white-space:normal; }
+  .fh-upload .cfg-tbl th { position:sticky; top:0; background:var(--panel-2); }
+  .fh-upload .cfg-tbl td:last-child { color:var(--accent); }
+  .fh-upload #foothold-name-error { color:var(--danger); }
+  .fh-upload .cfg-hint { color:var(--text-2); font-size:.8rem; margin:.2rem 0 0 1.5rem; }
+  .fh-upload .fh-options { width:min(43rem,calc(100% - 2rem)); max-height:calc(100dvh - 2rem);
+    padding:0; color:inherit; border:0; background:var(--panel); border-radius:var(--radius);
+    box-shadow:0 12px 64px #0007; overflow:auto; }
+  .fh-options::backdrop { background:rgba(3,8,16,.68); }
+  .fh-options .fh-footer { position:sticky; bottom:0; }
+  .fh-options .fh-rotation { padding-top:.9rem; border-top:1px solid var(--line); }
+  .fh-upload .file-pick { color:var(--link); }
+</style>
+{% endblock %}
+{% block content %}
+{% from "foothold/_messages.html" import translate with context %}
+{% set reviewing = changes is not none %}
+<div class="fh-upload">
+  <div class="page-head fh-u-line">
+    <h1>{{ _(page_title) }}</h1>
+    <div><b>{{ selected_server }}</b> &nbsp; <span class="dot {{ status[0] }}"></span> {{ status[1] }}</div>
+  </div>
+  {% include "_notice.html" %}
+  {% if reviewing %}
+  <div class="card"><div class="hd">
+    <h3>{{ _("Configuration files") }}</h3><span class="mono">Missions/Saves/</span>
+    <div class="spacer"></div><b>{{ variant }}</b>
+    <span class="tag">{{ _("Present") if plan.current.present else _("Missing") }}</span>
+  </div></div>
+  {% endif %}
+  {% if not reviewing %}<dialog class="fh-options" aria-labelledby="fh-options-title" open>{% endif %}
+  <div class="card">
+    <div class="hd">
+      <h3 id="fh-options-title">{{ _("Review Config changes") if reviewing else _("Upload a mission to {server}").replace("{server}", selected_server) }}</h3>
+      {% if reviewing %}<span class="tag">{{ variant }} · {{ map_name }}</span>{% endif %}
+      <div class="spacer"></div>
+      {% if not reviewing %}
+      <span class="tag">{{ variant }}</span>
+      {% endif %}
+    </div>
+    {% if not reviewing %}
+    <div class="bd">
+      <div>
+        <span class="cfg-ctx-k">{{ _("Mission from this computer") }}</span>
+        <div class="fh-u-line fh-box">
+          <div><b>{{ plan.name }}</b>
+            <span class="cfg-sub"><span class="tag fh-detected">{{ _("Foothold detected") }}</span>
+              {{ map_name }} · {{ version }}{% if release != version %} · {{ _("Release") }} {{ release }}{% endif %}
+              {% if plan.era %} · {{ plan.era }}{% endif %}</span>
+          </div>
+          {% include "foothold/_mission_file.html" %}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+    <form method="post" action="{{ upload_url }}">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <input type="hidden" name="{{ server_param }}" value="{{ selected_server }}">
+      <input type="hidden" name="upload_id" value="{{ plan.revision }}">
+      {% if reviewing %}
+      <input type="hidden" name="download_name" value="{{ filename }}">
+      <input type="hidden" name="update_config" value="1">
+      {% if add_rotation %}<input type="hidden" name="add_rotation" value="1">{% endif %}
+      {% if load_options and load_options[0] %}<input type="hidden" name="autostart" value="1">{% endif %}
+      {% if load_options and load_options[1] %}<input type="hidden" name="load" value="1">{% endif %}
+      <div class="bd">
+        <div class="fh-u-line fh-box">
+          <div><span class="cfg-ctx-k">{{ _("Save mission as") }}</span><b>{{ filename }}</b>
+            <span class="cfg-sub">{{ plan_directory }}</span></div>
+          <div>{% if add_rotation %}{{ _("Add to rotation") }}{% if load_options and load_options[0] %} · {{ _("Load at next start") }}{% endif %}{% if load_options and load_options[1] %} · {{ _("Load now") }}{% endif %}{% elif autoscan %}{{ _("The server may add this mission automatically.") }}{% else %}{{ _("Leave rotation unchanged") }}{% endif %}</div>
+        </div>
+        <div><span class="cfg-ctx-k">{{ _("Config source") }}</span>{{ plan.name }} · <span class="mono">{{ plan.entry }}</span></div>
+        <div><span class="cfg-ctx-k">{{ _("Destination Config") }}</span><b class="mono">{{ config_path }}</b>
+          <span class="cfg-sub">{{ _("Missions of this type share this Config on this server. Only use missions you trust. The embedded Config includes Lua code.") }}</span>
+          {% if plan.current.present and not unchanged %}<span class="cfg-sub">{{ _("Compatible settings are kept. The current Config will be backed up to .bak.") }}</span>{% endif %}
+        </div>
+        {% if changes %}
+        {% include "foothold/_config_changes.html" %}
+        {% elif unchanged %}<div>{{ _("The Config already matches. Only the mission will be saved.") }}</div>
+        {% else %}<div>{{ _("No visible settings change. The embedded Config file will replace the current one.") }}</div>{% endif %}
+      </div>
+      {% else %}
+      <div class="bd" style="padding-top:0">
+        <div>
+          <label class="cfg-ctx-k" for="foothold-upload-name">{{ _("Filename on server") }}</label>
+          <input class="cfg-input mono" id="foothold-upload-name" name="download_name" required autocomplete="off"
+                 spellcheck="false" value="{{ filename }}" aria-describedby="foothold-name-error fh-name-hint"
+                 data-invalid="{{ translate('invalidName', invalid_name) }}" data-conflict="{{ conflict }}" data-exists="{{ translate('nameTaken', exists) }}">
+          <div id="foothold-name-error" role="alert">{% if invalid %}{{ translate('invalidName', invalid_name) }}{% elif conflict %}{{ translate('nameTaken', exists) }}{% endif %}</div>
+          <span id="fh-name-hint" class="cfg-sub">{{ _(hint) }}</span>
+        </div>
+        <div>
+          {% include "foothold/_rotation.html" %}
+        </div>
+        <label class="fh-check fh-box">
+          <input type="checkbox" name="update_config" value="1"{% if update_config %} checked{% endif %}>
+          <span><b>{{ _("Update") if plan.current.present else _("Create") }} {{ config_name }}</b>
+            <span class="cfg-sub">{{ _("Keep compatible settings. Review new defaults before saving.") if plan.current.present else _("Review the mission defaults before creating the missing Config.") }}</span>
+          </span>
+        </label>
+      </div>
+      {% endif %}
+      <div class="fh-u-line fh-footer">
+        <span class="cfg-sub" data-upload-hint data-review="{{ _('Review both files before anything is written.') }}">{{ _("Loading now will interrupt the current mission.") if reviewing and load_options and load_options[1] else _("Check the destination before confirming.") }}</span>
+        <div class="fh-u-line">
+          {% if reviewing %}
+          <button type="submit" class="btn" name="upload_action" value="back">{{ _("Back") }}</button>
+          <button type="submit" class="btn primary" name="upload_action" value="confirm">{% if unchanged %}{{ _("Upload mission") }}{% elif plan.current.present %}{{ _("Upload & update Config") }}{% else %}{{ _("Upload & create Config") }}{% endif %}</button>
+          {% else %}
+          <button type="submit" class="btn" name="upload_action" value="cancel" formnovalidate>{{ _("Cancel") }}</button>
+          <button type="submit" class="btn primary" name="upload_action" value="mission"
+                  data-upload="{{ _('Upload mission') }}" data-review="{{ _('Review changes') }}">{{ _("Review changes") if update_config else _("Upload mission") }}</button>
+          {% endif %}
+        </div>
+      </div>
+    </form>
+  </div>
+  {% if not reviewing %}</dialog>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ script_src }}" defer></script>{% endblock %}

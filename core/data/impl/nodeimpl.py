@@ -990,15 +990,23 @@ class NodeImpl(Node):
         for server_name, instances in duplicates.items():
             self.log.warning("Duplicate server \"{}\" defined in instance {}!".format(
                 server_name, ', '.join(instances)))
-        # remove all (old) instances before node start to avoid duplicates
-        async with self.apool.connection() as conn:
-            await conn.execute("""
-                DELETE FROM instances WHERE node = %s
-            """, (self.name,))
-        # initialize the nodes
+        # remove stale instances before node start to avoid duplicates
         config_file = os.path.join(self.config_dir, 'nodes.yaml')
+        instance_configs = self.locals.pop('instances', {})
+        # rows of instances absent from this node's nodes.yaml block are deleted; rows of
+        # configured instances keep their stored server_name across the boot
+        async with self.apool.connection() as conn:
+            if instance_configs:
+                await conn.execute("""
+                    DELETE FROM instances WHERE node = %s AND instance <> ALL(%s)
+                """, (self.name, list(instance_configs)))
+            else:
+                await conn.execute("""
+                    DELETE FROM instances WHERE node = %s
+                """, (self.name,))
+        # initialize the nodes
         initialized: list[Instance] = []
-        for _name, _element in self.locals.pop('instances', {}).items():
+        for _name, _element in instance_configs.items():
             try:
                 instance = self.instances[_name] = DataObjectFactory().new(InstanceImpl, node=self, name=_name, locals=_element)
                 initialized.append(instance)
