@@ -18,7 +18,6 @@ import os
 import pkgutil
 import re
 import secrets
-import shutil
 import ssl
 import string
 import sys
@@ -922,24 +921,82 @@ class SettingsDict(dict):
         if not len(self):
             self.log.error("- Writing of {} aborted due to empty set.".format(os.path.basename(self.path)))
             return
-        tmpfd, tmpname = tempfile.mkstemp()
-        os.close(tmpfd)
-        if self.path.lower().endswith('.lua'):
-            with open(tmpname, mode='wb') as outfile:
-                outfile.write((f"{self.root} = " + luadata.serialize(self, indent='\t',
-                                                                     indent_level=0)).encode('utf-8'))
-        elif self.path.lower().endswith('.yaml'):
-            with open(tmpname, mode="w", encoding='utf-8') as outfile:
-                new_yaml().dump(self, outfile)
-        if not os.path.exists(self.path):
-            self.log.info(f"- Creating {self.path} as it did not exist yet.")
+        target = os.path.abspath(self.path)
+        directory = os.path.dirname(target) or os.curdir
+        filename = os.path.basename(target)
+        is_lua = self.path.lower().endswith('.lua')
+        is_yaml = self.path.lower().endswith('.yaml')
+
         try:
-            shutil.copy2(tmpname, self.path)
-            self.mtime = os.path.getmtime(self.path)
-        except Exception as ex:
-            self.log.exception(ex)
+            st = os.stat(target)
+            identity = (st.st_mode & 0o7777, st.st_uid, st.st_gid)
+        except FileNotFoundError:
+            identity = None
+
+        def serialize():
+            if is_lua:
+                return (f"{self.root} = " + luadata.serialize(
+                    self, indent='\t', indent_level=0)).encode('utf-8')
+            if is_yaml:
+                import io
+                buffer = io.StringIO()
+                new_yaml().dump(dict(self), buffer)
+                return buffer.getvalue().encode('utf-8')
+            return b''
+
+        def apply_identity(name):
+            if identity is not None:
+                os.chmod(name, identity[0])
+                chown = getattr(os, 'chown', None)
+                if chown is not None:
+                    try:
+                        chown(name, identity[1], identity[2])
+                    except OSError:
+                        pass
+            else:
+                umask = os.umask(0)
+                os.umask(umask)
+                os.chmod(name, 0o666 & ~umask)
+
+        def write_temp(data):
+            fd, name = tempfile.mkstemp(dir=directory, prefix='.' + filename + '.', suffix='.tmp')
+            try:
+                with os.fdopen(fd, 'wb') as outfile:
+                    outfile.write(data)
+                    outfile.flush()
+                    os.fsync(outfile.fileno())
+                apply_identity(name)
+            except BaseException:
+                try:
+                    os.remove(name)
+                except OSError:
+                    pass
+                raise
+            return name
+
+        tmp_name = None
+        bak_tmp = None
+        try:
+            tmp_name = write_temp(serialize())
+            if identity is not None:
+                with open(target, 'rb') as infile:
+                    previous = infile.read()
+                if previous:
+                    bak_tmp = write_temp(previous)
+                    os.replace(bak_tmp, target + '.bak')
+                    bak_tmp = None
+            if not os.path.exists(target):
+                self.log.info(f"- Creating {self.path} as it did not exist yet.")
+            os.replace(tmp_name, target)
+            tmp_name = None
+            self.mtime = os.path.getmtime(target)
         finally:
-            os.remove(tmpname)
+            for leftover in (tmp_name, bak_tmp):
+                if leftover:
+                    try:
+                        os.remove(leftover)
+                    except OSError:
+                        pass
 
     @property
     def bus(self) -> "ServiceBus":
