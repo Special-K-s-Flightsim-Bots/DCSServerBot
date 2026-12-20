@@ -617,6 +617,8 @@ def _download_name(name: str, era: str) -> str:
         return name
     stem = _ERA_AND_LANGUAGE.sub("", name[:-4]).strip("_- ") or "Mission"
     tag = re.sub(r'[<>:"/\\|?*\s\x00-\x1f]', "", era)
+    if tag == "WW2" and stem.casefold().startswith("wwii_normandy_foothold_"):
+        tag = ""
     result = f"{stem}_{tag}.miz" if tag else f"{stem}.miz"
     if not _safe_mission_name(result):
         raise ValueError("The Config era does not produce a valid mission filename.")
