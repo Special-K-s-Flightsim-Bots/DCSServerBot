@@ -1,27 +1,23 @@
 """Release weapon catalog for the Foothold bucket editor.
 
-``load(release_tag)`` fetches the release asset
-``https://github.com/leka1986/Lekas-Foothold/releases/download/<tag>/foothold-weapon-catalog.json``
-with a 6 s timeout and validates it strictly: schema 1, ``releaseTag`` equal to the requested
-tag, at most 5000 ids, every id matching ``weapons.<lowercase-category>.<rest>`` and 10..250
-characters long, duplicates dropped. Any failure returns ``()``.
+The editor uses the latest published catalog independently of mission and Config
+stamps. Downloads must match the published size and SHA-256, schema and release
+tag. If a refresh fails, keep the last verified list in memory.
 
-The release tag is attacker-controlled (the mission stamp is a ``.miz`` comment), so only a
-strict version tag is accepted before any URL is built. Results, successful or not, are cached
-in-process per tag for ``CACHE_TTL`` seconds so a slow or unreachable GitHub is not paid on
-every editor render.
+Explicit load(release_tag) requests remain isolated from the editor's latest list.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
 from typing import Any, Mapping
 
-CATALOG_URL = (
-    "https://github.com/leka1986/Lekas-Foothold/releases/download/{tag}/"
-    "foothold-weapon-catalog.json"
-)
+from . import releases
+
+CATALOG_NAME = "foothold-weapon-catalog.json"
+CATALOG_URL = f"{releases.RELEASE_URL}/download/{{tag}}/{CATALOG_NAME}"
 TIMEOUT_SECONDS = 6.0
 SCHEMA_VERSION = 1
 MAX_IDS = 5000
@@ -34,12 +30,15 @@ CACHE_TTL = 60.0
 #: Upper bound on cached tags; the oldest entry is evicted first.
 CACHE_MAX = 64
 
-_ID_RE = re.compile(r"^weapons\.[a-z0-9_]+\.[^\s]+$")
+_ID_RE = re.compile(r"weapons\.[a-z0-9_]+\.\S+(?: +\S+)*")
 #: Accepted release tag shape: ``v`` optional, 2..4 numeric components, at most MAX_TAG_LENGTH chars.
 MAX_TAG_LENGTH = 32
 _TAG_RE = re.compile(r"^v?\d+(?:\.\d+){1,3}$")
 
 _CACHE: dict[str, tuple[float, tuple[str, ...]]] = {}
+_last_asset: releases.ReleaseAsset | None = None
+_last_good: tuple[str, ...] = ()
+_pending: asyncio.Task[tuple[str, ...]] | None = None
 
 
 class BodyTooLarge(Exception):
@@ -48,7 +47,13 @@ class BodyTooLarge(Exception):
 
 def clear_cache() -> None:
     """Drop every cached catalog result."""
+    global _last_asset, _last_good, _pending
+    if _pending is not None:
+        _pending.cancel()
+        _pending = None
     _CACHE.clear()
+    _last_asset = None
+    _last_good = ()
 
 
 def _cache_get(tag: str) -> tuple[bool, tuple[str, ...]]:
@@ -116,7 +121,7 @@ def parse(body: Any, release_tag: str) -> tuple[str, ...]:
             return ()
         if not (MIN_ID_LENGTH <= len(item) <= MAX_ID_LENGTH):
             return ()
-        if not _ID_RE.match(item):
+        if not _ID_RE.fullmatch(item):
             return ()
         if item in seen:
             continue
@@ -125,33 +130,47 @@ def parse(body: Any, release_tag: str) -> tuple[str, ...]:
     return tuple(result)
 
 
-def _session(timeout: float):
-    """Return an aiohttp client session with a total *timeout*."""
-    import aiohttp
-
-    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout))
+async def _verified_ids(asset: releases.ReleaseAsset, tag: str) -> tuple[str, ...]:
+    body = await releases.download(asset, max_bytes=MAX_BODY_BYTES)
+    return parse(body, tag)
 
 
-async def _fetch(url: str) -> bytes:
-    """Stream *url* into memory; raise past MAX_BODY_BYTES, on any non-200 or transport error."""
-    import aiohttp
+async def load_latest() -> tuple[str, ...]:
+    """Share a single refresh even when one editor request is cancelled."""
+    global _pending
+    if _cache_get("latest")[0]:
+        return _last_good
+    if _pending is None or _pending.done():
+        _pending = asyncio.create_task(_refresh_latest())
+    return await asyncio.shield(_pending)
 
-    async with _session(TIMEOUT_SECONDS) as session:
-        async with session.get(url, allow_redirects=True) as response:
-            if response.status != 200:
-                raise aiohttp.ClientResponseError(
-                    response.request_info, response.history, status=response.status,
-                    message=f"HTTP {response.status}", headers=response.headers)
-            chunks: list[bytes] = []
-            total = 0
-            async for chunk in response.content.iter_any():
-                if not chunk:
-                    continue
-                total += len(chunk)
-                if total > MAX_BODY_BYTES:
-                    raise BodyTooLarge(f"response body exceeds {MAX_BODY_BYTES} bytes")
-                chunks.append(chunk)
-            return b"".join(chunks)
+
+async def _refresh_latest() -> tuple[str, ...]:
+    global _last_asset, _last_good, _pending
+    retry_key = "latest"
+    try:
+        async with asyncio.timeout(TIMEOUT_SECONDS):
+            release = await releases.latest()
+            asset = release.assets.get(CATALOG_NAME)
+            if asset is None or asset == _last_asset:
+                return _last_good
+            # A replacement under the same tag can have a different digest.
+            retry_key = asset.digest
+            if _cache_get(retry_key)[0]:
+                return _last_good
+            ids = await _verified_ids(asset, release.tag)
+            if ids:
+                _last_asset, _last_good = asset, ids
+            else:
+                _cache_put(retry_key, ())
+    except (OSError, RuntimeError, ValueError) as error:
+        # releases.latest() already caches its own lookup errors.
+        if retry_key != "latest" or not isinstance(error, ValueError):
+            _cache_put(retry_key, ())
+    finally:
+        if _pending is asyncio.current_task():
+            _pending = None
+    return _last_good
 
 
 async def load(release_tag: str) -> tuple[str, ...]:
@@ -163,10 +182,12 @@ async def load(release_tag: str) -> tuple[str, ...]:
     if hit:
         return cached
     try:
-        body = await _fetch(CATALOG_URL.format(tag=tag))
-    except Exception:
-        ids: tuple[str, ...] = ()
-    else:
-        ids = parse(body, tag)
+        async with asyncio.timeout(TIMEOUT_SECONDS):
+            url = f"https://api.github.com/repos/{releases.REPO}/releases/tags/{tag}"
+            release = releases.parse_release(await releases._fetch(url, 1024 * 1024))
+            asset = release.assets.get(CATALOG_NAME)
+            ids = await _verified_ids(asset, tag) if asset and release.tag == tag else ()
+    except (OSError, RuntimeError, ValueError):
+        ids = ()
     _cache_put(tag, ids)
     return ids
