@@ -1555,12 +1555,11 @@ def _equipment_tabs(fields, doc, values, locations: bool) -> list[str]:
             field["equipment"] = "Aircraft"
         if field["equipment"] != "Aircraft":
             weapons.update(field.get("suggestions", ()))
-    # Offer IDs from sibling lists without adding them to the destination Config.
+    # Offer published and sibling list IDs without adding them to the destination Config.
     buckets = [f for f in fields if f.get("weapon")]
-    known = {item["value"] for f in buckets for item in f["active"] + f["candidates"]}
     for bucket in buckets:
         existing = {item["value"] for item in bucket["active"] + bucket["candidates"]}
-        bucket["candidates"].extend({"value": value, "suggested": True} for value in known - existing)
+        bucket["candidates"].extend({"value": value, "suggested": True} for value in weapons - existing)
         bucket["candidates"].sort(key=lambda item: (item["value"].upper(), item["value"]))
         bucket["counts"]["commented"] = len(bucket["candidates"])
     if locations:
@@ -1742,11 +1741,9 @@ async def editor_context(request: Request) -> dict[str, Any]:
     )
     if target.present:
         doc = configdoc.parse(target.text)
-        release_tag = ("" if direct else mission.release) or (
-            doc.stamps["release"].value if "release" in doc.stamps else "")
-        catalog = await weaponcatalog.load(release_tag) if release_tag else ()
+        catalog = await weaponcatalog.load_latest() if any(key in doc for key in _WEAPON_LISTS) else ()
         metadata = await _read_display_metadata(server.node, target.path)
-        sections, total = _build_sections(request, doc, catalog=catalog, release_tag=release_tag, **metadata)
+        sections, total = _build_sections(request, doc, catalog=catalog, **metadata)
         additions = missions.config_additions(server, target)
         if additions:
             for section in sections:
