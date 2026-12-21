@@ -17351,3 +17351,9 @@ msgstr "araçlar"
 
 msgid "{count} instances"
 msgstr "{count} örnek"
+
+msgid "Mission changed after review."
+msgstr "Görev incelemeden sonra değişti."
+
+msgid "Source changed while making the copy."
+msgstr "Kopya oluşturulurken kaynak görev değişti."

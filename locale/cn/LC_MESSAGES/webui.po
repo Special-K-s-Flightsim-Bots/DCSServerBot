@@ -15102,3 +15102,9 @@ msgstr "载具"
 
 msgid "{count} instances"
 msgstr "{count} 个实例"
+
+msgid "Mission changed after review."
+msgstr "任务在检查后已更改。"
+
+msgid "Source changed while making the copy."
+msgstr "创建副本时，源任务发生了变化。"

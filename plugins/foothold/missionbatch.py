@@ -441,11 +441,12 @@ class Item:
     message: str = ""
     source_hash: str = ""
     written: str = ""
+    source_path: str = field(default="", init=False)
 
 
 async def inventory(server, rules, tag, first):
     items = []
-    installed = await missions.list_foothold_missions(server)
+    installed = await missions._list_missions(server, for_update=True)
     for info in installed:
         rule = rules.get((info.release, info.map))
         item = Item(first + len(items), info, rule)
@@ -500,8 +501,10 @@ async def review(server, item, plans):
         plans[rule.source] = plan
     plan = plans[rule.source]
     _check(plan.rule == rule, "Ambiguous transition.")
-    data = await server.node.read_file(path)
+    source = await missions.update_source(server, path)
+    data = await server.node.read_file(source)
     await asyncio.to_thread(build_copy, plan, data, review=True)
+    item.source_path = source
     item.source_hash = files.digest(data)
 
 
@@ -513,12 +516,19 @@ async def verify_written(server, item, *, rotating=False):
     _check(item.written and files.digest(actual) == item.written, "Could not verify the new copy. Check the destination.")
 
 
+async def _reviewed_source(server, path, item, message):
+    source = await missions.update_source(server, path)
+    _check(source == item.source_path, message)
+    data = await server.node.read_file(source)
+    _check(files.digest(data) == item.source_hash, message)
+    return data
+
+
 async def install(server, item, plans):
     path, dest = await _location(server, item)
-    data = await server.node.read_file(path)
-    _check(item.source_hash and files.digest(data) == item.source_hash, "Mission changed after review.")
+    data = await _reviewed_source(server, path, item, "Mission changed after review.")
     output = await asyncio.to_thread(build_copy, plans[item.rule.source], data)
-    _check(files.digest(await server.node.read_file(path)) == item.source_hash, "Source changed while making the copy.")
+    await _reviewed_source(server, path, item, "Source changed while making the copy.")
     await _check_destination(server, dest)
     status = await missions._write_bytes(server.node, dest, output, overwrite=False, suffix=".miz")
     _check(missions._status_label(status) != "FILE_EXISTS", "Destination already exists.")

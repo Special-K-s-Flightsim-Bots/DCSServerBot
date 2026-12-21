@@ -40,6 +40,7 @@ __all__ = [
     "TargetText",
     "WriteResult",
     "list_foothold_missions",
+    "update_source",
     "find_mission",
     "saves_path",
     "read_target",
@@ -341,8 +342,31 @@ async def _active_mission_file(server) -> str | None:
     return await getter()
 
 
+async def update_source(server, path: str, *, listings: dict | None = None) -> str:
+    """Resolve the pre-preset mission without creating a backup or reading another node's disk."""
+    if not getattr(server, "is_remote", False):
+        from core import utils
+        return await asyncio.to_thread(utils.get_orig_file, path, create_file=False) or path
+
+    # get_orig_file checks the local filesystem. Ask the owning agent for the same sibling.
+    # Share a listing per folder during discovery only. Review and creation always check afresh.
+    directory, name = posixpath.split(_posix(path))
+    backup = posixpath.join(directory, ".dcssb", name + ".orig")
+    if listings is None:
+        found = await server.node.list_files(directory, pattern=f".dcssb/{glob.escape(name)}.orig")
+        return backup if found else path
+    if directory not in listings:
+        found = await server.node.list_files(directory, pattern=".dcssb/*.orig")
+        listings[directory] = {_posix(entry[0]) for entry in found}
+    return backup if backup in listings[directory] else path
+
+
 async def list_foothold_missions(server) -> list[MissionInfo]:
     """Every Foothold campaign ``.miz`` in *server*'s Missions folder, with its live flags."""
+    return await _list_missions(server, for_update=False)
+
+
+async def _list_missions(server, *, for_update: bool) -> list[MissionInfo]:
     base_dir = await server.get_missions_dir()
     ignore = [".dcssb"]
     locals_ = getattr(server, "locals", None) or {}
@@ -354,11 +378,13 @@ async def list_foothold_missions(server) -> list[MissionInfo]:
     active_file = await _active_mission_file(server)
     active_key = _logical_key(active_file) if active_file else None
     probes: dict[str, bool] = {}
+    originals = {} if for_update else None
     missions: list[MissionInfo] = []
     for path in files:
         if not str(path).casefold().endswith(".miz"):
             continue
-        parsed = await _parsed_mission(server, path)
+        source = await update_source(server, path, listings=originals) if for_update else path
+        parsed = await _parsed_mission(server, source)
         if parsed is None:
             continue
         saves_file = _saves_filename(parsed.config_entry, parsed.map)

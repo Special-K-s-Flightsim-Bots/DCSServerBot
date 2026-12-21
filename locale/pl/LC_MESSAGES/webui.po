@@ -12262,3 +12262,9 @@ msgstr "pojazdy"
 
 msgid "{count} instances"
 msgstr "{count} instancji"
+
+msgid "Mission changed after review."
+msgstr "Misja została zmieniona po sprawdzeniu."
+
+msgid "Source changed while making the copy."
+msgstr "Misja źródłowa została zmieniona podczas tworzenia kopii."
