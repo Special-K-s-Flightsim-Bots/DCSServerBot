@@ -130,16 +130,46 @@
     });
   });
 
-  var rotation = document.querySelector('.fh-rotation [name="add_rotation"]');
-  if (rotation) {
-    var loadOptions = rotation.form.querySelector('[data-load-options]');
+  document.querySelectorAll('.fh-rotation [name$="add_rotation"]').forEach(function (rotation) {
+    var loadOptions = rotation.closest('.fh-rotation').querySelector('[data-load-options]');
+    var launch = loadOptions.querySelector('[data-launch]');
     function refreshRotation() {
+      if (launch) {
+        var rows = rotation.closest('[data-server]').querySelectorAll('[name="mission_id"]:checked');
+        rotation.disabled = !rows.length;
+        if (rotation.disabled) rotation.checked = false;
+      }
       loadOptions.hidden = loadOptions.disabled = !rotation.checked;
       if (!rotation.checked) loadOptions.querySelectorAll('input').forEach(function (box) { box.checked = false; });
+      if (launch) {
+        var select = launch.querySelector('select');
+        var enabled = !!loadOptions.querySelector('input:checked');
+        launch.hidden = select.disabled = !enabled;
+        select.required = enabled;
+        var ids = Array.from(rows, function (box) { return box.value; });
+        Array.from(select.options).forEach(function (opt) {
+          opt.hidden = opt.disabled = !!opt.value && !ids.includes(opt.value);
+        });
+        if (!enabled) select.value = '';
+        else if (ids.length === 1) select.value = ids[0];
+        else if (!ids.includes(select.value)) select.value = '';
+      }
     }
-    rotation.addEventListener('change', refreshRotation);
+    (launch ? rotation.closest('[data-server]') : rotation).addEventListener('change', refreshRotation);
     refreshRotation();
-  }
+  });
+  document.querySelectorAll('[data-batch-select]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      button.form.querySelectorAll('[name="mission_id"]').forEach(function (box) {
+        box.checked = button.dataset.batchSelect === 'all';
+      });
+      button.form.querySelectorAll('[data-server]').forEach(function (server) {
+        server.dispatchEvent(new Event('change', {bubbles: true}));
+      });
+    });
+  });
+  var batchStep = document.querySelector('form[data-advance-batch]');
+  if (batchStep) batchStep.requestSubmit();
 
   function bindMissionName(nameField) {
     var proposedName = document.querySelector('[data-mission-filename]');
@@ -150,7 +180,8 @@
       if (!/\.miz$/i.test(name)) name += '.miz';
       var valid = /^[A-Za-z0-9][A-Za-z0-9_. ()-]{0,185}\.miz$/i.test(name) &&
         !/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]) *\./i.test(name);
-      var taken = name.toLowerCase() === nameField.dataset.conflict.toLowerCase();
+      var variants = nameField.form.querySelector('[name="use_profiles"]:checked');
+      var taken = !variants && name.toLowerCase() === nameField.dataset.conflict.toLowerCase();
       var error = !valid ? nameField.dataset.invalid : taken ? nameField.dataset.exists : '';
       if (proposedName) proposedName.textContent = valid ? name : '';
       nameError.textContent = error;
@@ -205,6 +236,9 @@
     tabs.forEach(function (tab) {
       tab.addEventListener('click', function () { showReviewTab(tab.getAttribute('aria-controls')); });
     });
+    review.querySelectorAll('[data-go]').forEach(function (button) {
+      button.addEventListener('click', function () { showReviewTab(button.dataset.go); });
+    });
     review.addEventListener('invalid', function (event) {
       showReviewTab(event.target.closest('#fh-options') ? 'fh-options' : 'fh-files');
     }, true);
@@ -214,7 +248,7 @@
     var role = review.querySelector('[data-f10-role]');
     function showLayers() {
       if (!extended) return;
-      extended.hidden = extended.disabled = view.value !== 'optview_extended';
+      extended.hidden = extended.disabled = (view.value || view.dataset.default) !== 'optview_extended';
       if (extended.hidden) return;
       extended.querySelectorAll('[data-f10-panel]').forEach(function (panel) {
         panel.hidden = panel.dataset.f10Panel !== role.value;
@@ -239,28 +273,37 @@
         return box.disabled ? mask.value[bit] : box.checked ? '1' : '0';
       }).join('');
     });
+    var useOptions = review.querySelector('[name="use_options"]');
+    var optionEditor = review.querySelector('#fh-option-editor');
     var resetOptions = review.querySelector('[data-reset-options]');
     var updateConfig = review.querySelector('[name="update_config"]');
     var configPreview = review.querySelector('[data-config-preview]');
     var refreshOptions = function () {
+      var customize = useOptions && useOptions.checked;
+      if (optionEditor) optionEditor.hidden = optionEditor.disabled = !customize;
       showLayers();
       if (configPreview) configPreview.hidden = !updateConfig.checked;
       var count = 0;
       dcsOptions.forEach(function (input) {
-        input.closest('label').toggleAttribute('data-changed', !!input.value);
-        if (input.value) count++;
+        var changed = customize && !!input.value;
+        input.closest('.fh-option').toggleAttribute('data-changed', changed);
+        if (changed) count++;
       });
       var badge = review.querySelector('[data-option-count]');
+      var variants = review.querySelector('[name="use_profiles"]:checked');
       badge.hidden = count === 0;
-      review.querySelector('[data-custom-mission]').hidden = count === 0;
+      review.querySelector('[data-custom-mission]').hidden = count === 0 && !variants;
       badge.textContent = count;
       if (resetOptions) resetOptions.disabled = !count;
+      review.querySelector('[data-options-quick]').textContent = count;
+      var summary = count ? message('dcsOptions', {n: count}) : labels.keepDcs;
+      if (optionEditor) review.querySelector('[data-options-status]').textContent = summary;
       review.querySelector('[data-install-summary]').textContent =
         (updateConfig.checked ? updateConfig.dataset.checkedSummary : updateConfig.dataset.uncheckedSummary) + ' · ' +
         Array.from(review.querySelectorAll('.fh-rotation input:checked'), function (box) {
           return box.dataset.summary + ' · ';
         }).join('') +
-        (count ? message('dcsOptions', {n: count}) : labels.keepDcs);
+        summary;
     };
     if (resetOptions) resetOptions.addEventListener('click', function () {
       dcsOptions.forEach(function (input) { input.value = ''; });
@@ -271,6 +314,7 @@
       refreshOptions();
     });
     review.addEventListener('change', refreshOptions);
+    review.addEventListener('fh-refresh', refreshOptions);
     refreshOptions();
     bindMissionName(downloadName);
     downloadName.focus();

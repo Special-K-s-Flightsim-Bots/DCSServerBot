@@ -1,16 +1,24 @@
 {% set options = load_options|default((false, false)) %}
+{% set prefix = rotation_prefix|default('') %}
 {% if can_rotate|default(false) %}
 <div class="fh-rotation" style="margin-top:.55rem">
-  <label style="display:flex;align-items:baseline;gap:.55rem"><input type="checkbox" name="add_rotation" value="1" data-summary="{{ _('Add to rotation') }}"{% if add_rotation %} checked{% endif %}>
+  <label style="display:flex;align-items:baseline;gap:.55rem"><input type="checkbox" name="{{ prefix }}add_rotation" value="1" data-summary="{{ _('Add to rotation') }}"{% if add_rotation %} checked{% endif %}>
     <b>{{ _("Add to rotation") }}</b></label>
   <div class="cfg-hint">{{ _("List this file in Missions. The first entry in an empty rotation becomes the start mission.") }}</div>
   <fieldset data-load-options{% if not add_rotation %} disabled hidden{% endif %} style="margin:.7rem 0 0 .45rem;border:0;border-left:2px solid var(--line);padding:0 0 0 .95rem">
-    <label style="display:flex;align-items:baseline;gap:.55rem"><input type="checkbox" name="autostart" value="1" data-summary="{{ _('Load at next start') }}"{% if options[0] %} checked{% endif %}>
+    <label style="display:flex;align-items:baseline;gap:.55rem"><input type="checkbox" name="{{ prefix }}autostart" value="1" data-summary="{{ _('Load at next start') }}"{% if options[0] %} checked{% endif %}>
       <b>{{ _("Load it when the server next starts") }}</b></label>
     <div class="cfg-hint">{{ _("Make this the start mission for this server.") }}</div>
-    <label style="display:flex;align-items:baseline;gap:.55rem;margin-top:.7rem"><input type="checkbox" name="load" value="1" data-summary="{{ _('Load now') }}"{% if options[1] %} checked{% endif %}>
+    <label style="display:flex;align-items:baseline;gap:.55rem;margin-top:.7rem"><input type="checkbox" name="{{ prefix }}load" value="1" data-summary="{{ _('Load now') }}"{% if options[1] %} checked{% endif %}>
       <b>{{ _("Load it now") }}</b></label>
     <div class="cfg-hint">{{ _("Interrupts the current mission for connected players. Available while running, paused or stopped.") }}</div>
+    {% if prefix %}
+    <label data-launch hidden>{{ _("Mission to load") }}
+      <select name="{{ prefix }}launch" disabled><option value="">{{ _("Choose a selected copy") }}</option>
+      {% for entry in batch_group.rows if not entry.message %}<option value="{{ entry.index }}">{{ entry.output }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
   </fieldset>
 </div>
 {% else %}<div class="cfg-hint">{{ _("Adding to rotation is unavailable for this account or server.") }}</div>{% endif %}

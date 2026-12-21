@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from weakref import WeakValueDictionary
 
-from . import configdoc, configimport, filesupdate, missionoptions, releases
+from . import configdoc, configimport, filesupdate, missionoptions, missionweather, releases
 
 __all__ = [
     "CACHE_TTL",
@@ -617,6 +617,8 @@ def _download_name(name: str, era: str) -> str:
         return name
     stem = _ERA_AND_LANGUAGE.sub("", name[:-4]).strip("_- ") or "Mission"
     tag = re.sub(r'[<>:"/\\|?*\s\x00-\x1f]', "", era)
+    if tag == "WW2" and stem.casefold().startswith("wwii_normandy_foothold_"):
+        tag = ""
     result = f"{stem}_{tag}.miz" if tag else f"{stem}.miz"
     if not _safe_mission_name(result):
         raise ValueError("The Config era does not produce a valid mission filename.")
@@ -767,14 +769,38 @@ async def write_updated_config(server, target, current: TargetText, text: str, *
     return result
 
 
+async def _install_variants(server, plan, data, variants):
+    for name in variants:
+        download_filename(name)
+        if await _saves_exists(server.node, plan.directory, name):
+            return WriteResult(ok=False, path=name, status="already_present")
+    written = []
+    try:
+        raw, edits = await asyncio.to_thread(missionweather.prepare, data, variants.values())
+        for name, changes in zip(variants, edits):
+            copy = await asyncio.to_thread(missionweather.render, data, raw, changes)
+            result = await install_mission(server, name, copy)
+            if not result.ok:
+                if not written:
+                    return result
+                raise ValueError(f"{name}: {result.error or result.status}")
+            written.append(name)
+            del copy
+    except (OSError, RuntimeError, ValueError, KeyError, zipfile.BadZipFile, NotImplementedError) as error:
+        if written:
+            raise ValueError(f"Installed only {', '.join(written)}. Config and rotation skipped. {error}") from error
+        raise ValueError(f"Could not prepare mission copies. {error}") from error
+    return result
+
+
 async def install_download(server, plan: MissionDownload, *, update_config: bool,
-                           filename: str | None = None, options=None) -> tuple[WriteResult, WriteResult | None]:
+                           filename: str | None = None, options=None, variants=None) -> tuple[WriteResult, WriteResult | None]:
     """Preflight the optional merge, then write it only after a new mission was installed."""
     try:
         name = download_filename(plan.name if filename is None else filename)
     except ValueError:
         return WriteResult(ok=False, path="", status="invalid_name"), None
-    if plan.exists and name.casefold() == plan.name.casefold():
+    if not variants and plan.exists and name.casefold() == plan.name.casefold():
         return WriteResult(ok=False, path=_join(plan.directory, plan.name), status="already_present"), None
     current = plan.current
     target = {"config_entry": plan.entry}
@@ -786,7 +812,10 @@ async def install_download(server, plan: MissionDownload, *, update_config: bool
             data = await asyncio.to_thread(missionoptions.apply, data, plan.options, options)
         except (KeyError, zipfile.BadZipFile, NotImplementedError) as error:
             raise ValueError("Could not verify the mission options copy.") from error
-    result = await install_mission(server, name, data)
+    if variants:
+        result = await _install_variants(server, plan, data, variants)
+    else:
+        result = await install_mission(server, name, data)
     if not result.ok or not update_config or (current.present and current.text == text):
         return result, None
     try:

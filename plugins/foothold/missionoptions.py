@@ -89,7 +89,8 @@ def _validated(options):
 # table, skipping comments, strings and nested tables, then parse its small body.
 _MARKERS = re.compile(
     rb"""--\[(=*)\[.*?\]\1\]|--[^\r\n]*|\[(=*)\[.*?\]\2\]|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[{}]"""
-    rb"""|(?:\[\s*["'](forcedOptions|difficulty)["']\s*\]|\b(forcedOptions|difficulty)\b)\s*=\s*""", re.S)
+    rb"""|(?:\[\s*["'](forcedOptions|difficulty|weather|date|start_time)["']\s*\]"""
+    rb"""|\b(forcedOptions|difficulty|weather|date|start_time)\b)\s*=\s*""", re.S)
 
 
 @dataclass(frozen=True)
@@ -100,30 +101,46 @@ class Block:
 
 
 def _block(raw, root, key):
+    offset, spans = root_spans(raw, root, {key})
+    start, end = spans.get(key, (offset, offset))
+    return Block(start, end, _parse(raw[start:end].decode("utf-8") or "{}"))
+
+
+def root_spans(raw, root, keys):
+    """Find requested top-level values in a single pass over a large mission."""
     header = re.match(rb"(?:\xef\xbb\xbf)?\s*" + root + rb"\s*=\s*\{", raw)
     if not header:
         raise ValueError("Expected a literal DCS table.")
-    depth, start, end = 1, None, None
+    depth, pending, spans = 1, None, {}
     for token in _MARKERS.finditer(raw, header.end()):
-        if depth == 1 and (token[3] or token[4]) == key:
-            if start is not None or raw[token.end():token.end() + 1] != b"{":
-                raise ValueError("Expected one literal DCS option table.")
+        key = token[3] or token[4]
+        if depth == 1 and key in keys:
             start = token.end()
+            if pending or key in spans:
+                raise ValueError("Duplicate mission setting.")
+            if key == b"start_time":
+                number = re.match(rb"\d+(?:\.\d+)?(?=\s*[,;}])", raw[start:start + 128])
+                if not number:
+                    raise ValueError("Expected a numeric mission start time.")
+                spans[key] = (start, start + number.end())
+            elif raw[start:start + 1] != b"{":
+                raise ValueError("Expected one literal DCS option table.")
+            else:
+                pending = key
         elif token[0] == b"{":
             depth += 1
         elif token[0] == b"}":
             depth -= 1
-            if depth == 1 and start is not None and end is None:
-                end = token.end()
+            if depth == 1 and pending:
+                spans[pending] = (start, token.end())
+                pending = None
             if depth == 0:
                 if not re.fullmatch(rb"(?:\s|;|--[^\n]*)*", raw[token.end():]):
                     raise ValueError("Unexpected content after the DCS table.")
                 break
-    if depth or (start is not None and end is None):
+    if depth or pending:
         raise ValueError("Incomplete DCS option table.")
-    if start is None:
-        start = end = header.end()
-    return Block(start, end, _parse(raw[start:end].decode("utf-8") or "{}"))
+    return header.end(), spans
 
 
 def _parse(body):
@@ -164,6 +181,22 @@ def f10_roles(block, selected):
         mask = "".join("1" if layers.get(bit, True) else "0" for bit in range(15))
         result.append(dict(id=role, label=name, choices=_F10_VIEWS, original_view=view, original_mask=mask,
                            view=selected.get(f"f10.{role}.view", view), mask=selected.get(f"f10.{role}.mask", mask)))
+    return result
+
+
+def snapshot(block):
+    """Represent all supported overrides, including absent entries, for a reusable preset."""
+    if block is None:
+        return {}
+    values = block.doc.setting("block").value
+    result = {}
+    for key in _VALUES:
+        source = values.get("Supercarrier", {}) if key in _CARRIER else values
+        result[key] = _code(source[key]) if key in source else "player"
+    if result["optionsView"] == "optview_extended":
+        for role in f10_roles(block, {}):
+            result[f"f10.{role['id']}.view"] = role["view"]
+            result[f"f10.{role['id']}.mask"] = role["mask"]
     return result
 
 

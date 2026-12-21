@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
+{% block head %}
+<style>
+.fh-batch { max-width:80rem; display:grid; gap:1rem }
+.fh-batch .card, .fh-batch form, .fh-batch fieldset { min-width:0 }
+.fh-batch .bd { display:grid; gap:.7rem; min-width:0 }
+.fh-batch .cfg-tools { flex-wrap:wrap; gap:.6rem }
+.fh-batch .fh-row { display:grid; grid-template-columns:1.2fr 1fr; gap:1rem; padding:.75rem 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.fh-batch input { accent-color:var(--accent) }
+.fh-batch label { cursor:pointer }
+.fh-batch .cfg-hint { display:block; margin-top:.3rem }
+.fh-batch .warn { color:var(--accent) }
+.fh-batch progress { width:100%; accent-color:var(--accent) }
+.fh-batch [hidden] { display:none !important }
+.fh-batch [data-launch] select { width:min(100%,36rem); margin-top:.6rem }
+@media(max-width:700px){ .fh-batch .fh-row { grid-template-columns:1fr; gap:.3rem } }
+</style>
+{% endblock %}
+{% block content %}
+{% from "foothold/_messages.html" import messages with context %}
+{{ messages('download') }}
+<div class="fh-batch">
+  <h1>{{ _(page_title) }}{% if job %} · {{ job.release.tag }}{% endif %}</h1>
+  {% if error %}<p role="alert" class="warn">{{ _(error) }}</p>{% endif %}
+  {% if job %}
+  {% set checking = job.phase == 'checking' %}
+  {% set running = checking or job.phase == 'writing' %}
+  {% set selecting = job.phase == 'select' %}
+  {% set overview = namespace(count=0) %}
+  <form class="fh-batch" data-fh-validation method="post" action="{{ batch_url }}"{% if running %} data-advance-batch{% endif %}>
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <input type="hidden" name="batch_id" value="{{ token }}">
+    {% if running %}
+    <div class="card"><div class="bd" role="status">
+      <b>{{ _("Checking missions") if checking else _("Creating copies") }} · {{ job.count - job.queue|length }} / {{ job.count }}</b>
+      <progress value="{{ job.count - job.queue|length }}" max="{{ job.count }}"></progress>
+      {{ job.queue[0][0].server }} · {{ job.queue[0][1].info.relative_path }}
+      <span class="cfg-hint">{{ _("Keep this tab open. Closing it stops the batch after the current step. Completed copies stay in place.") }}</span>
+      <noscript><button class="btn">{{ _("Continue") }}</button></noscript>
+    </div></div>
+    {% else %}
+    {% if selecting %}
+    <p>{{ _("Choose missions to check against the Publisher’s original files. The review makes no changes.") }}</p>
+    <div class="cfg-tools">
+      <button type="button" class="btn" data-batch-select="all">{{ _("Select all candidates") }}</button>
+      <button type="button" class="btn" data-batch-select="clear">{{ _("Clear") }}</button>
+    </div>
+    {% elif job.phase == 'confirm' %}
+    <p>{{ _("Only verified copies will be created. Originals, local briefings, pictures, weather and external Config files stay in place.") }}</p>
+    {% else %}<h2>{{ _("Update results") }}</h2>{% endif %}
+    {% for batch_group in job.groups %}
+    {% set rotation_prefix = loop.index0|string ~ '.' %}
+    <section class="card" data-server>
+      <div class="hd"><h3>{{ batch_group.server }}</h3><div class="spacer"></div><span class="tag">{{ batch_group.node }} · {{ batch_group.instance }}</span></div>
+      <div class="bd">
+        {% if batch_group.notice %}<span role="status">{{ _(batch_group.notice) }}</span>{% endif %}
+        {% if not batch_group.rows and not batch_group.notice %}{{ _("No Foothold missions found.") }}{% endif %}
+        {% for entry in batch_group.rows %}
+        <div class="fh-row">
+          <div><label>
+            {% if selecting and not entry.message %}<input type="checkbox" name="mission_id" value="{{ entry.index }}">{% endif %}
+            <strong>{{ entry.info.relative_path }}</strong>
+          </label>
+          {% if entry.info.active %}<span class="tag">{{ _("active now") }}</span>{% endif %}
+          <span class="cfg-hint">{{ entry.info.map }} · {{ entry.info.release }}</span></div>
+          <div>
+            {% if entry.message %}<span class="warn">{{ _(entry.message) }}</span>
+              {% if entry.written %}<span class="cfg-hint">{{ entry.output }}</span>{% endif %}
+            {% else %}
+              {% set overview.count = overview.count + 1 %}
+              <b>{{ _("Created") if entry.written else _("New copy") }}</b> · {{ entry.output }}
+              {% set c = entry.rule.change %}
+              <span class="cfg-hint">{{ _("Scripts") }}{% if c.planes %} · {{ c.planes }} {{ _("CAP groups") }}{% endif %}{% if c.vehicles %} · {{ c.vehicles }} {{ _("vehicles") }}{% endif %}{% if c.zones %} · {{ c.zones }} {{ _("subzones") }}{% endif %}{% if c.moose %} · Moose_Foothold.lua{% endif %}</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+        {% if selecting and batch_group.ready %}
+          {% set autoscan = batch_group.autoscan %}
+          {% set add_rotation = false %}
+          {% include "foothold/_rotation.html" %}
+        {% elif job.phase == "confirm" and batch_group.rotation %}
+          {% if batch_group.ready|length != batch_group.rows|length %}
+          <b class="warn">{{ _("Rotation and load will be skipped on this server because the selection includes conflicts.") }}</b>
+          {% else %}
+          <b>{{ _("Add to rotation") }}</b>
+          {% if batch_group.rotation.get('autostart') %}<span>{{ _("Load at next start") }} · {{ batch_group.launch.output }}</span>{% endif %}
+          {% if batch_group.rotation.get('load') %}<b class="warn">{{ _("Load now") }} · {{ batch_group.launch.output }}</b>{% endif %}
+          {% endif %}
+        {% endif %}
+      </div>
+    </section>
+    {% endfor %}
+    {% if job.phase == 'confirm' and job.immediate %}
+    <label class="warn"><input type="checkbox" name="interrupt" value="1" required>
+      {{ _("I confirm that loading now will interrupt connected players on these servers.") }}</label>
+    {% for g in job.immediate %}<strong>{{ g.server }} · {{ g.launch.output }}</strong>{% endfor %}
+    {% endif %}
+    <div class="cfg-tools">
+      {% if job.phase != 'done' %}<button class="btn" name="cancel" value="1" formnovalidate>{{ _("Cancel") }}</button>{% endif %}
+      {% if selecting and overview.count %}<button class="btn primary">{{ _("Review selected missions") }}</button>
+      {% elif job.phase == 'confirm' and overview.count %}<button class="btn primary" name="create" value="1">{{ _("Create verified copies") }} ({{ overview.count }}){% if job.immediate %} · {{ _("Load now") }}{% endif %}</button>{% endif %}
+    </div>
+    {% endif %}
+  </form>
+  {% endif %}
+  {% if not job or not running %}<div class="cfg-tools"><a href="{{ picker_url }}" class="btn">{{ _("Back to Foothold manager") }}</a>
+  {% if not job or not selecting %}<a href="{{ batch_url }}" class="btn">{{ _("Start a new review") }}</a>{% endif %}</div>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ script_src }}" defer></script>{% endblock %}
