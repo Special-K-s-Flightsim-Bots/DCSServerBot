@@ -114,6 +114,44 @@ def _save_verified(primary: Path, source: Path, current: bytes, target: Path, da
         raise ValueError("Could not verify the new mission file.")
 
 
+def _install_verified(primary: Path, source: Path, current: bytes, target: Path, data: bytes,
+                      config: Path, entry: str, plan) -> None:
+    """Run on the owning node. Agent node.read_file would return a transfer ID."""
+    from core.utils import configwrite
+    from plugins.foothold import configdoc, configimport, filesupdate, missionbatch, missions
+
+    try:
+        original = config.read_bytes()
+    except FileNotFoundError:
+        original = None
+    saved = missions.TargetText(str(config), missions._decode_text(original or b""), original is not None,
+                                revision=filesupdate.digest(original) if original is not None else None)
+    update = missionbatch.prepare_config(entry, [plan], saved)
+    markers = Path(str(config) + ".new.json")
+    pending = ""
+    if saved.present and update.changed:
+        try:
+            previous = missions.pending_items(markers.read_bytes(), saved.revision)
+        except FileNotFoundError:
+            previous = {}
+        added = configimport.additions(configimport.read_config(saved.text), configdoc.parse(update.text))
+        pending = missions.pending_update(saved, update.text, added, previous)
+
+    _save_verified(primary, source, current, target, data)
+    if not saved.present:
+        config.parent.mkdir(parents=True, exist_ok=True)
+        if _write_new(str(config), update.text.encode("utf-8")) != UploadStatus.OK:
+            raise ValueError("The instance Config appeared during the update.")
+        return
+    if config.read_bytes() != original:
+        raise ValueError("The instance Config changed during the update.")
+    if update.changed:
+        if pending:
+            configwrite._atomic_write(markers, pending)
+        stat = config.stat()
+        configwrite._atomic_write(config, update.text, mode=stat.st_mode & 0o7777, owner=(stat.st_uid, stat.st_gid))
+
+
 class Foothold(Extension):
 
     CONFIG_DICT = {
@@ -330,7 +368,9 @@ class Foothold(Extension):
         updated = await asyncio.to_thread(missions.parse_mission_bytes, data)
         if not self._matches(updated, latest.tag, parsed.map, variant, missions):
             raise ValueError("The updated mission does not match the selected mission type and release.")
-        await asyncio.to_thread(_save_verified, primary, source, current, target, data)
+        config = Path(await missions.saves_path(self.server, missions.ConfigTarget(variant)))
+        await asyncio.to_thread(_install_verified, primary, source, current, target, data,
+                                config, updated.config_entry, plan)
         return target
 
     async def _download(self, latest, asset, current: bytes, canonical_name: str,

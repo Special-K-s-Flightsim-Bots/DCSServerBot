@@ -90,7 +90,7 @@
         if (local && picker.files.length) document.querySelector('[data-file-title]').textContent = picker.files[0].name;
         importForm.querySelector('[data-source-mission]').hidden = local;
         importForm.querySelectorAll('[name="import_mode"]').forEach(function (mode) {
-          mode.disabled = (mode.value === 'file') !== local;
+          mode.disabled = (mode.value === 'file' || mode.value === 'template') !== local;
         });
       }
       if (fileSource || mizPanels.length) {
@@ -325,6 +325,7 @@
   if (!form) return;
 
   var saveButton = form.querySelector('.cfg-save');
+  var reviewedButton = form.querySelector('[name="review_additions"]');
   var validateButton = form.querySelector('[data-validate]');
   var validation = form.querySelector('[data-validation]');
   if (validateButton && validateButton.getAttribute('formaction') !== '#') {
@@ -558,6 +559,7 @@
       }
     });
     if (saveButton) saveButton.disabled = total === 0;
+    if (reviewedButton) reviewedButton.disabled = total !== 0;
     reviewButtons.forEach(function (button) {
       button.disabled = total !== 0;
       button.title = total === 0 ? '' : button.getAttribute('data-config-review-pending');

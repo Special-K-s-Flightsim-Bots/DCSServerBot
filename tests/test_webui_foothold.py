@@ -229,7 +229,7 @@ class Seam:
                 hashlib.sha256(text.encode("utf-8")).hexdigest())
 
     async def write_target(self, server, mission, text, *, create_only=False,
-                           expected_revision=None):
+                           expected_revision=None, make_backup=True, pending=""):
         name = getattr(mission, "name", None) or "Config"
         self.writes.append((server.name, name, text))
         path = self._saves_path(server)
@@ -391,6 +391,134 @@ async def test_files_only_preview_and_install_use_the_original(config_dir, monke
     assert reply.status_code == 303
     (target, _, overwrite), = server.node.writes
     assert target == "/dcs-01/DCS Main/Missions/Day - v2.0.0 (files).miz" and not overwrite
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["next_start", "multi", "stale", "write_failed", "markers_failed", "copy_failed",
+                                  "unchanged"])
+async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypatch, case):
+    from unittest.mock import AsyncMock
+    from plugins.foothold import missionbatch as batch, releases
+    from test_foothold_missionbatch import BINDINGS, CONFIG, OLD, archive, entries, package
+
+    old, new = entries("v1.0"), entries("v1.1", True)
+    defaults = new[batch.ROOT + CONFIG] + SYNTHETIC[SYNTHETIC.index("-- ==="):]
+    new[batch.ROOT + CONFIG] = defaults
+    source, left = package("v1.0", old)
+    target, right = package("v1.1", new)
+    change = dict(planes=1, vehicles=1, zones=1, moose="ResKey_Action_1", scripts=BINDINGS)
+    transition = dict(source=left, target=right, map="Syria Extended", change=change)
+    files = {left["name"]: source, right["name"]: target,
+             batch.MANIFEST: json.dumps(dict(schema=1, release="v1.1", transitions=[transition])).encode()}
+    assets = {n: releases.ReleaseAsset(n, f"{releases.RELEASE_URL}/download/v1.1/{n}", len(b),
+                                       hashlib.sha256(b).hexdigest()) for n, b in files.items() if n != left["name"]}
+    monkeypatch.setattr(releases, "latest", AsyncMock(return_value=releases.Release("v1.1", assets)))
+    monkeypatch.setattr(releases, "download", AsyncMock(side_effect=lambda asset, **kw: files[asset.name]))
+    servers = _cluster()[:2 if case == "multi" else 1]
+    original = archive(old)
+    current = defaults.encode() if case == "unchanged" else (
+        old[batch.ROOT + CONFIG] + defaults[defaults.index("-- ==="):defaults.index("-- Supported maps.")]
+    ).replace('"Modern"', '"Coldwar"').encode()
+    data = {}
+    writes = []
+    missions.clear_cache()
+    for i, server in enumerate(servers):
+        server.is_remote = True
+        directory = await server.get_missions_dir()
+        data[directory + "/Day_1.0.miz"] = original
+        if i == 0:
+            config = directory + "/Saves/" + CONFIG
+            data[config] = current
+            if case == "multi":
+                data[directory + "/Night_1.0.miz"] = original
+
+        async def listing(path, *, pattern, **kwargs):
+            return [], [p for p in data if p.startswith(path + "/") and p.endswith(pattern.lstrip("*"))]
+
+        async def read(path):
+            if path not in data:
+                raise FileNotFoundError(path)
+            return data[path]
+
+        async def write(path, tmp, *, overwrite):
+            writes.append(path)
+            assert overwrite == (path in data or path.endswith(".new.json"))
+            if (case == "write_failed" and path == config) or (case == "markers_failed" and path.endswith(".new.json")):
+                return "FAILED"
+            data[path] = b"corrupt" if case == "copy_failed" else Path(tmp).read_bytes()
+            return "OK"
+
+        server.node.list_directory = listing
+        server.node.read_file = read
+        server.node.write_file = write
+
+    async def resolve(request, form, server):
+        return types.SimpleNamespace(qualname="add_mission"), None, server.name, foothold_page._load_options(form)
+
+    async def rotate(*args, **kwargs):
+        assert b"v1.1" in data[config]
+        return types.SimpleNamespace(success=True, message="Next start scheduled.")
+
+    rotation = AsyncMock(side_effect=rotate)
+    monkeypatch.setattr(foothold_page, "_resolve_rotation", resolve)
+    monkeypatch.setattr(foothold_page, "_rotation_action", lambda request: True)
+    monkeypatch.setattr(foothold_page.actions_page, "call_action", rotation)
+    path = foothold_page.BATCH_PATH
+    async with asgi_client(_app(config_dir, servers)) as http:
+        await sign_in(http, "specialk")
+
+        async def step(page, **form):
+            return await http.post(path, data={"_csrf_token": token_of(page.text),
+                                               "batch_id": _hidden(page.text, "batch_id"), **form})
+
+        page = await http.get(path)
+        ids = re.findall(r'name="mission_id" value="(\d+)"', page.text)
+        assert len(ids) == (3 if case == "multi" else 1)
+        page = await step(page, mission_id=ids, **{"0.add_rotation": "1", "0.autostart": "1", "0.launch": ids[0]})
+        for _ in ids[1:]:
+            page = await step(page)
+        assert "Create verified copies" in page.text and "without a backup" in page.text
+        assert not writes
+        if case == "stale":
+            data[config] = b"-- edited after review\n" + current
+        page = await step(page, create="1")
+        for _ in ids[1:]:
+            page = await step(page)
+        assert not any(p.endswith(".bak") for p in writes)
+        for server in servers:
+            assert data[(await server.get_missions_dir()) + "/Day_1.0.miz"] == original
+        if case in ("stale", "write_failed", "markers_failed", "copy_failed"):
+            assert page.status_code == 200 and "Rotation and load skipped" in page.text
+            assert data[config].endswith(current)
+            assert config not in writes or case == "write_failed"
+            rotation.assert_not_awaited()
+            return
+        assert rotation.await_count == (2 if case == "multi" else 1)
+        assert rotation.await_args.kwargs["path"] == "Day_1.1.miz"
+        assert rotation.await_args.kwargs["autostart"] and not rotation.await_args.kwargs["load"]
+        assert writes.count(config) == (0 if case == "unchanged" else 1)
+        if case == "multi":
+            assert page.status_code == 200 and page.text.count("Open the editor") == 2
+            assert data[(await servers[1].get_missions_dir()) + "/Saves/" + CONFIG] == defaults.encode()
+        else:
+            assert page.status_code == 303 and "config=Normal" in page.headers["location"]
+            editor = await http.get(page.headers["location"])
+            assert editor.status_code == 200 and "Next start scheduled" in editor.text
+            assert ("data-new-items=" in editor.text) == (case != "unchanged")
+            if case == "next_start":
+                assert "Mark additions as reviewed" in editor.text
+                server.node.remove_file = AsyncMock(side_effect=data.pop)
+                post = dict(_csrf_token=token_of(editor.text), server=server.name, config="Normal",
+                            config_revision="stale", review_additions="1")
+                await http.post(foothold_page.SAVE_PATH, data=post)
+                server.node.remove_file.assert_not_awaited()
+                post["config_revision"] = hashlib.sha256(data[config]).hexdigest()
+                reply = await http.post(foothold_page.SAVE_PATH, data=post)
+                assert reply.status_code == 303 and config + ".new.json" not in data
+                editor = await http.get(reply.headers["location"])
+                assert "data-new-items=" not in editor.text and writes.count(config) == 1
+        if case != "unchanged":
+            assert b'Era = "Coldwar"' in data[config] and b"PvP = false" in data[config]
 
 
 @pytest.mark.asyncio
@@ -1246,6 +1374,7 @@ async def test_upload_confirm_requires_the_reviewed_target(config_dir, monkeypat
         token = await _editor_token(http, a)
         page = await _inspect_upload(http, a, token)
         assert page.status_code == 200, page.text[:400]
+        assert re.search(r'type="checkbox" name="update_config"[^>]*checked', page.text)
         upload_id = _hidden(page.text, "upload_id")
         early = await _upload_step(http, a, token, upload_id, "confirm", update_config="1")
         assert early.status_code == 303
@@ -1421,6 +1550,155 @@ _RESTORE_GUARD_CURRENT = _RESTORE_GUARD_HEAD + (
     "Funds = 100\n"
 )
 _RESTORE_GUARD_SOURCE = _RESTORE_GUARD_HEAD + "PvP = false\nFunds = 200\n"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["single", "multi", "permission", "stale", "single_miz", "multi_miz"])
+async def test_template_keeps_instance_settings_and_compares_only_one_target(config_dir, monkeypatch, case):
+    from unittest.mock import AsyncMock, Mock
+
+    _allow_upload(monkeypatch)
+    miz = case.endswith("_miz")
+    multi = case.startswith("multi")
+    servers = _cluster()[:2 if multi else 1]
+    compare = Mock(wraps=foothold_page._mission_differences)
+    monkeypatch.setattr(foothold_page, "_mission_differences", compare)
+    defaults = _RESTORE_GUARD_HEAD + """Era = "Modern"
+FootholdLocale = "EN"
+EnableWingMan = false
+-- @gui label="Wingman player limit" disabledWhen="EnableWingMan:false"
+WingManMaxPlayers = 1
+"""
+    incoming = defaults + "NewSetting = true\n"
+    targets, saved = [], {}
+    for server, era in zip(servers, ("Coldwar", "Modern")):
+        old = defaults.replace("Modern", era).replace("Players = 1", "Players = 5")
+        server.node.read_file = AsyncMock(return_value=old.encode())
+        targets.append(json.dumps([server.name, hashlib.sha256(old.encode()).hexdigest()]))
+
+    async def write(node, path, data, **kwargs):
+        saved[node.name, path] = data.decode()
+        return "OK"
+
+    monkeypatch.setattr(missions, "_write_bytes", write)
+    path = foothold_page.IMPORT_PATH
+    async with asgi_client(_app(config_dir, servers)) as http:
+        await sign_in(http, "specialk")
+        params = dict(server=servers[0].name, config="Normal")
+        page = await http.get(path, params=dict(params, source="miz") if miz else params)
+        form = dict(params, _csrf_token=token_of(page.text), import_target=targets)
+        if miz:
+            plan = types.SimpleNamespace(name="Mission.miz", entry="l10n/DEFAULT/Foothold Config.lua",
+                                         defaults=incoming, revision="a" * 64)
+            monkeypatch.setattr(foothold_page, "_inspect_mission_file", AsyncMock(return_value=(plan, None)))
+            form.update(source="local_miz", import_mode="keep")
+            files = {"file": ("Mission.miz", b"MIZ")}
+        else:
+            assert _hidden(page.text, "import_mode") == "template"
+            form.update(import_mode="template")
+            files = {"config_file": ("Foothold Config.lua", incoming.encode())}
+        review = await http.post(path, data=dict(form, import_action="review"), files=files)
+        assert review.status_code == 200 and not saved
+        assert 'name="file_data"' not in review.text
+        assert compare.call_count == (0 if multi else 1)
+        assert ('class="mono fh-proposed"' in review.text) == (not multi)
+        if multi:
+            assert "Apply to 2 instances" in review.text
+        if case == "permission":
+            monkeypatch.setattr(foothold_page, "_mission_action", lambda request, key: None)
+        if case == "stale":
+            servers[0].node.read_file.return_value = b"-- changed"
+        reply = await http.post(path, data=dict(form, import_action="apply",
+                                                source_revision=_hidden(review.text, "source_revision")))
+        if case == "permission":
+            assert reply.status_code == 403 and not saved
+            return
+        if case == "stale":
+            assert "Failed Config updates" in reply.text and not saved
+            return
+        assert reply.status_code == (200 if multi else 303)
+        assert compare.call_count == (0 if multi else 1)
+        for server, era in zip(servers, ("Coldwar", "Modern")):
+            files = {path: data for (node, path), data in saved.items() if node == server.node.name}
+            config = next(path for path in files if path.endswith(".lua"))
+            assert files[config] == incoming.replace("Modern", era).replace("Players = 1", "Players = 5")
+            assert "NewSetting" in files[config + ".new.json"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["single", "multi", "limit_only", "forged", "stale"])
+async def test_file_import_keeps_newly_locked_settings_and_reports_failures(config_dir, monkeypatch, case):
+    from unittest.mock import AsyncMock
+
+    text = _RESTORE_GUARD_HEAD + """Era = "Coldwar"
+FootholdLocale = "EN"
+EnableWingMan = true
+-- @gui label="Wingman player limit" disabledWhen="EnableWingMan:false"
+WingManMaxPlayers = 2
+-- @gui label="Wingman cost" disabledWhen="EnableWingMan:false"
+WingManCost = 25
+Extra = 3
+"""
+    incoming = (text.replace("= true", "= false").replace("Players = 2", "Players = 1")
+                .replace("Cost = 25", "Cost = 10").replace("Extra = 3", "Extra = 4"))
+    servers = _cluster()[:2 if case in ("multi", "stale") else 1]
+    if case == "multi":
+        incoming = incoming.replace("Coldwar", "Modern")
+    revision = hashlib.sha256(text.encode()).hexdigest()
+    targets = [json.dumps([server.name, revision]) for server in servers]
+    saved = {}
+    for server in servers:
+        server.node.read_file = AsyncMock(return_value=text.encode())
+
+    async def write(node, path, data, **kwargs):
+        saved[path] = data.decode()
+        return "OK"
+
+    monkeypatch.setattr(missions, "_write_bytes", write)
+    path = foothold_page.IMPORT_PATH
+    async with asgi_client(_app(config_dir, servers)) as http:
+        await sign_in(http, "specialk")
+        params = dict(server=servers[0].name, config="Normal")
+        page = await http.get(path, params=params)
+        form = dict(params, _csrf_token=token_of(page.text), source_revision=revision, import_mode="file",
+                    import_target=targets)
+        review = await http.post(path, data=dict(form, import_action="review"),
+                                 files={"config_file": ("Foothold Config.lua", incoming.encode())})
+        assert review.status_code == 200 and not saved
+        assert review.text.count("Wingman player limit, Wingman cost") == len(servers)
+        if case == "multi":
+            assert review.text.count("Coldwar → Modern") == 2
+        apply = dict(form, import_action="apply", file_name=_hidden(review.text, "file_name"),
+                     file_data=_hidden(review.text, "file_data"))
+        if case == "stale":
+            servers[1].node.read_file.return_value = (text + "-- edited\n").encode()
+        if len(servers) == 1:
+            choices = re.findall(r'name="value.0" value="(\d+)"', review.text)
+            assert len(choices) == 4
+            apply["value.0"] = (["-1"] if case == "forged" else
+                                [str(text.index("2\n"))] if case == "limit_only" else choices)
+        reply = await http.post(path, data=apply)
+        if case in ("forged", "stale"):
+            assert reply.status_code == 200 and 'class="notice bad" role="alert"' in reply.text
+            assert 'class="fh-error"' in reply.text and "Failed Config updates" in reply.text
+            assert not any(servers[-1].node.name in p for p in saved)
+            if case == "forged":
+                assert not saved
+                return
+        elif case == "multi":
+            assert reply.status_code == 200 and reply.text.count("Skipped hidden or locked settings") == 2
+        else:
+            assert reply.status_code == 303
+            editor = await http.get(reply.headers["location"])
+            assert ("Skipped hidden or locked settings" in editor.text) == (case == "single")
+        outputs = [v for k, v in saved.items() if k.endswith(".lua")]
+        assert len(outputs) == (2 if case == "multi" else 1)
+        for output in outputs:
+            if case == "limit_only":
+                assert output == text.replace("Players = 2", "Players = 1")
+            else:
+                expected = text.replace("= true", "= false").replace("Extra = 3", "Extra = 4")
+                assert output == (expected.replace("Coldwar", "Modern") if case == "multi" else expected)
 
 
 @pytest.mark.asyncio
@@ -1634,6 +1912,7 @@ async def test_updates_review_renders_relative_paths(config_dir, monkeypatch, tm
             "mission_asset": asset.name})
         assert reply.status_code == 200, reply.text[:500]
         body = html.unescape(reply.text)
+        assert re.search(r'type="checkbox" name="update_config"[^>]*checked', body)
         assert str(tmp_path) not in body
         assert "Missions/Saves/Foothold Config.lua" in body
 

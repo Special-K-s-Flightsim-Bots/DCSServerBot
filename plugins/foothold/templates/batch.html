@@ -47,7 +47,7 @@
       <button type="button" class="btn" data-batch-select="clear">{{ _("Clear") }}</button>
     </div>
     {% elif job.phase == 'confirm' %}
-    <p>{{ _("Only verified copies will be created. Originals, local briefings, pictures, weather and external Config files stay in place.") }}</p>
+    <p>{{ _("Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept.") }}</p>
     {% else %}<h2>{{ _("Update results") }}</h2>{% endif %}
     {% for batch_group in job.groups %}
     {% set rotation_prefix = loop.index0|string ~ '.' %}
@@ -73,6 +73,23 @@
               {% set c = entry.rule.change %}
               <span class="cfg-hint">{{ _("Scripts") }}{% if c.planes %} · {{ c.planes }} {{ _("CAP groups") }}{% endif %}{% if c.vehicles %} · {{ c.vehicles }} {{ _("vehicles") }}{% endif %}{% if c.zones %} · {{ c.zones }} {{ _("subzones") }}{% endif %}{% if c.moose %} · Moose_Foothold.lua{% endif %}</span>
             {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+        {% for target, update in batch_group.configs.items() %}
+        <div class="fh-row">
+          <strong class="mono">Missions/Saves/{{ target.filename }}</strong>
+          <div class="cfg-tools">
+          {% if job.phase == 'confirm' %}
+            {% if not update.changed %}{{ _("Already matches") }}
+            {% elif update.current.present %}{{ _("Update Config") }}
+            {% else %}{{ _("Will create Config") }}{% endif %}
+          {% elif update.editor %}
+            <span>{{ _(update.status) }}</span>
+            <a class="btn" href="{{ update.editor }}">{{ _("Open the editor") }}</a>
+          {% else %}
+            <span class="warn">{{ _(update.status) if update.status else _("Unchanged") }}</span>
+          {% endif %}
           </div>
         </div>
         {% endfor %}

@@ -935,6 +935,9 @@
     <span class="cfg-foot-actions">
       {% if can_write %}
       <button class="cfg-save btn" type="submit" formaction="{{ save_path }}" disabled>{{ _(text.save) }}</button>
+      {% if has_additions %}
+      <button class="btn" type="submit" name="review_additions" value="1" formnovalidate>{{ _("Mark additions as reviewed") }}</button>
+      {% endif %}
       {% endif %}
       <button type="button" class="btn" data-discard hidden>{{ _(text.discard) }}</button>
       {% set jump_label = translate('jumpTop', 'Jump to top') %}

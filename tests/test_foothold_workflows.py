@@ -461,6 +461,130 @@ def test_configrules_visibility_locks_and_era_defaults():
     assert configrules.displayed_boolean(True, lock, locked=True) is True
 
 
+@pytest.mark.parametrize(("good", "broken"), [
+    ('"F-5E",', '"F-5E"'),
+    ('"F-5E",', '"F-5E",,'),
+    ('"F-5E",', '“F-5E”,'),
+    ('"F-5E",', '"F-5E,'),
+    ('"F-5E",', 'F-5E",'),
+    ('["Always"] = true,', '["Always"] true,'),
+    ('["Always"] = true,', '["Always"] = true'),
+    ('}\n-- @gui', '\n-- @gui'),
+    ('}\nFunds', '\nFunds'),
+])
+def test_recover_config_before_merging_keeps_later_choices(good, broken):
+    original = _CONFIG_RULES_TEXT + """-- @gui editor="bucket"
+Planes = {
+    "F-5E", -- player
+    "MiG-21",
+}
+Funds = 33
+NextTable = {
+    "default",
+}
+"""
+    damaged = original.replace(good, broken, 1)
+    assert not configdoc.check_syntax(damaged).ok
+    recovered = configimport.read_config(damaged)
+    assert recovered.setting("Funds").value == 33
+    assert recovered.setting("Templates").table.rows[0].value is True
+    assert [row.value for row in recovered.setting("Planes").string_list.active] == ["F-5E", "MiG-21"]
+    new = configdoc.parse(original.replace("33", "99"))
+    assert missions.merged_config("l10n/DEFAULT/Foothold Config.lua", new, recovered, "") == original
+
+
+def test_config_repair_preserves_valid_input_and_refuses_ambiguous_code():
+    text = _CONFIG_RULES_TEXT + 'Notes = [=[\nData = {\n“Leave this”,,\n]=]\n'
+    assert configimport.read_config(text).text == text
+    for bad in ('\x00', 'if true then', 'Funds = ??', 'return “invalid”'):
+        with pytest.raises(ValueError):
+            configimport.read_config(text + bad)
+
+
+@pytest.mark.parametrize("duplicate", [True, False])
+def test_duplicate_repair_preserves_effective_player_rows_only_in_damaged_table(duplicate):
+    template = _CONFIG_RULES_TEXT.replace('editor="checkboxTable"', 'editor="checkboxTable" installPolicy="replaceTable"')
+    extra = '    ["Player CAP"] = true,\n'
+    if duplicate:
+        extra += '    ["Always"] = false,\n'
+    current = template.replace("}\n", extra + "}\n")
+    merged = configimport.merge(configimport.read_config(template), configimport.read_config(current))
+    result = configimport.read_config(merged).setting("Templates").rows
+    assert [r.value for r in result if r.key == "Always"] == [not duplicate]
+    assert [r.value for r in result if r.key == "Player CAP"] == ([True] if duplicate else [])
+
+
+def test_incoming_untick_rule_migrates_legacy_switch_without_resetting_explicit_rows():
+    current = _CONFIG_RULES_TEXT + "NoSA10AndSA11 = true\n"
+    incoming = _CONFIG_RULES_TEXT.replace(
+        'Templates = {', '-- @gui untickRowsWhen="NoSA10AndSA11:true:Always|SA-10|SA-11"\nTemplates = {'
+    ).replace("}\n", '    ["SA-10"] = true,\n    ["SA-11"] = false, -- eras = Modern;\n}\n')
+    saved = configimport.merge(configdoc.parse(incoming), configdoc.parse(current))
+    rows = {r.key: r.value for r in configimport.read_config(saved).setting("Templates").rows}
+    assert rows["Always"] and not rows["SA-10"] and not rows["SA-11"]
+
+
+@pytest.mark.parametrize(("policy", "enabled"), [
+    ("mergeRows", ["Common", "New", "Player"]),
+    ("keepTable", ["Player"]),
+    ("replaceTable", ["Common", "New"]),
+])
+def test_incoming_policy_controls_lists_and_forced_values(policy, enabled):
+    settings = _CONFIG_RULES_TEXT + """-- @gui editor="bucket" installPolicy="replaceTable"
+Planes = {
+    "Player",
+    -- "Common",
+}
+Funds = 33
+"""
+    incoming = _CONFIG_RULES_TEXT + f"""-- @gui editor="bucket" installPolicy="{policy}"
+Planes = {{
+    "Common",
+    "New"
+}}
+-- @gui installPolicy="forceValue"
+Funds = 99
+"""
+    text = configimport.merge(configdoc.parse(incoming), configdoc.parse(settings))
+    result = configimport.read_config(text)
+    assert result.setting("Funds").value == 99
+    assert result.setting("Planes").gui.install_policy == policy
+    assert [r.value for r in result.setting("Planes").string_list.active] == enabled
+
+
+def test_incoming_escort_choices_use_final_era_after_migrating_legacy_altitude():
+    current = _CONFIG_RULES_TEXT.replace('"Modern"', '"Coldwar"') + """
+EscortTypeByPlayerType = {
+    ["A"] = {false, 7000},
+    ["B"] = {true, "Player blue", 7000, "Player red"},
+}
+"""
+    incoming = _CONFIG_RULES_TEXT + """
+-- @gui editor="bucket"
+Planes = {
+    "A",
+    "B",
+}
+BlueCapPlaneEnabled = {
+    ["Modern"] = true,
+    -- @gui choiceDefaultWhen="Era:Coldwar"
+    ["Coldwar"] = true,
+}
+RedCapPlaneEnabled = {
+    ["Red"] = true,
+}
+-- @gui tupleChoices="2:BlueCapPlaneEnabled:Planes|3:RedCapPlaneEnabled:Planes"
+EscortTypeByPlayerType = {
+    ["A"] = {true, "Modern", "Red"},
+    ["B"] = {false, "Modern", "Red"},
+}
+"""
+    saved = configimport.merge(configdoc.parse(incoming), configdoc.parse(current))
+    rows = configimport.read_config(saved).setting("EscortTypeByPlayerType").rows
+    assert rows[0].value == [False, "Coldwar", "Red"]
+    assert rows[1].value == [True, "Player blue", "Player red"]
+
+
 def test_configimport_merge_keeps_compatible_values_and_additions_marks_new_items():
     old = configdoc.parse(_CONFIG_RULES_TEXT)
     new = configdoc.parse(
@@ -477,6 +601,45 @@ def test_configimport_merge_keeps_compatible_values_and_additions_marks_new_item
     added = configimport.additions(old, merged)
     assert added.get("NewSetting") == []
     assert "Fresh" in added.get("Templates", [])
+
+
+def test_config_upgrade_keeps_mixed_choices_and_adds_aircraft_unticked():
+    settings = _CONFIG_RULES_TEXT.replace('"Modern"', '"Coldwar"') + """
+-- Valid values only: false | true | "random"
+HideSAMOnMFD = false
+-- @gui editor="bucket" installPolicy="keepTable"
+allowedPlanesBlueColdwarPvP = {
+    "F-5E",
+    -- "MiG-21",
+}
+"""
+    incoming = settings.replace("MFD = false", 'MFD = "random"').replace(
+        '    -- "MiG-21",', '    "MiG-21",\n    "MV-22B",') + """
+-- @gui editor="bucket" newItemPolicy="commentWhenVisible" visibleWhen="Era:Coldwar"
+NewPlanes = {
+    "F-16",
+}
+"""
+    previous = configdoc.parse(settings)
+    merged = configdoc.parse(configimport.merge(configdoc.parse(incoming), previous))
+    assert merged.setting("HideSAMOnMFD").value is False
+    planes = merged.setting("allowedPlanesBlueColdwarPvP").string_list
+    assert [row.value for row in planes.active] == ["F-5E"]
+    assert [row.value for row in planes.commented] == ["MiG-21", "MV-22B"]
+    assert not merged.setting("NewPlanes").string_list.active
+    assert configimport.additions(previous, merged)["allowedPlanesBlueColdwarPvP"] == ["MV-22B"]
+
+
+def test_pending_additions_survive_another_release_and_drop_removed_rows():
+    old = missions.TargetText("example", _CONFIG_RULES_TEXT, True, revision="old")
+    pending = {"Templates": ["Always", "removed"], "PvP": [], "obsolete": []}
+    text = old.text.replace("Templates = {", 'Templates = {\n    ["Added"] = true,')
+    raw = missions.pending_update(old, text, {"Templates": ["Added"]}, pending).encode()
+    assert missions.pending_items(raw, "old") == pending
+    assert missions.pending_items(raw, filesupdate.digest(text.encode())) == {
+        "Templates": ["Always", "Added"], "PvP": []}
+    assert not missions.pending_items(raw, "stale")
+    assert not missions.pending_items(b"bad json", "old")
 
 
 def test_rotation_and_load_options_are_off_by_default():

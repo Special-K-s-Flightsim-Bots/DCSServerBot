@@ -99,23 +99,42 @@ the same Config writer.
   compatible settings into the mission's Config. **Use mission defaults** replaces
   the entire external Config, including the era.
 - **Update Config → Update from Config File…** accepts a matching Normal or WW2
-  UTF-8 Lua file up to 512 KB. The destination's rules determine which settings,
-  keyed rows and supported cells can be copied. Lists, scripts and layout stay
-  in place. A missing Config needs trusted mission defaults as its starting point.
-  The bot checks syntax without running the uploaded Lua file.
+  UTF-8 Lua file up to 512 KB. With mission upload permission, choose a trusted
+  release Config. It supplies the new layout, scripts and defaults. Each instance
+  keeps its own era and compatible settings. Without mission upload permission,
+  this action only copies editable values into the destination, which can include
+  the era. Hidden or locked settings are skipped. Use an installed MIZ to upgrade
+  the release in that case.
 
 The selected server is checked initially. Review a single destination to see
-changes, choose individual values for a Lua import and return to the editor
-after applying. For multiple destinations, review the server names, paths and
-actions. A Lua import applies all compatible values to each selected Config.
+changes and return to the editor after applying. For multiple destinations,
+review the server names, paths and actions.
 Open each successful instance from the results. A destination that changed on
 disk during review is skipped.
 
-After a mission-based update, **NEW** highlights additions to an existing Config
-in the editor. **View first addition** opens the relevant section. The bot keeps
-these markers in memory for the saved revision. Saving another revision, cache
-eviction or restarting the bot clears them. Creating a Config or importing
-existing values from a Lua file does not mark settings as new.
+The bot checks Lua 5.1 syntax without running the Config. For invalid input it
+tries limited repairs to literal table entries and missing table separators.
+If the result still fails the syntax check, the Config stays unchanged.
+
+After an upgrade, **NEW** highlights additions to an existing Config in the
+editor. **View first addition** opens the relevant section. The web manager
+and verified automatic updates keep the identifiers in a
+small .new.json file beside each Config. These markers survive restarts.
+**Mark additions as reviewed** clears them without changing your Config.
+Saving a different revision also clears the highlights. Creating a Config or
+copying individual values does not mark settings as new.
+
+The incoming Config supplies the install rules. For keyed tables,
+`mergeRows` keeps compatible player rows and adds release rows.
+`replaceTable` uses the incoming set of keys and keeps compatible choices
+for matching keys. `keepTable` preserves the instance table and `forceValue`
+uses the incoming value.
+
+New AI aircraft follow the instance era. A Modern-only aircraft starts
+unticked in Coldwar. Existing selections keep their saved values. For visible
+aircraft lists with `commentWhenVisible`, new items start unticked. Verified
+updates also check the previous published Config when it matches the instance
+release, so a deleted aircraft does not reappear as a new addition.
 
 The web editor supports changes to existing linked Shop rows. Adding or removing
 linked Shop items and the desktop's separate aircraft requirement review are still
@@ -133,9 +152,10 @@ updated or created, its editor opens automatically.
 **Full mission download** reads a mission ZIP from the latest published
 Lekas-Foothold release, verifies the asset digest, and writes the `.miz` to the
 selected server’s Missions folder after confirmation. Review the name suggested
-from this instance’s era, rename the copy if desired and optionally update the
-external Config. Existing mission files are never overwritten. The optional Config
-update runs only after installation. Check the result for both steps.
+from this instance’s era and rename the copy if desired. Existing mission files
+are never overwritten. Uploads and downloads start with the Config update
+checked. Uncheck it to leave the external Config alone. The bot checks the merge
+before installation and writes the Config only after the mission is installed.
 
 **Add to rotation** is off by default. When checked, the plugin requests the
 Missions tab’s existing add action after installation, using the final filename.
@@ -200,9 +220,17 @@ against the original before allowing a copy.
   key, added red AI CAP groups, specific vehicle replacements and moved circular
   subzones. Conflicting IDs, edited scripts and other changes to protected groups,
   triggers or zones require manual review or a full download.
-* **Create verified copies** writes new files and leaves originals and external
-  Configs alone. A partial batch keeps successful copies. Closing the tab stops
-  later steps. Start a new review to check what remains.
+* **Create verified copies** keeps the original missions. After a new copy is
+  verified, the web manager automatically merges its Config into the instance's
+  Saves folder, keeping compatible settings and adding new defaults. It creates
+  missing Configs and writes each Normal or WW2 Config once without a backup.
+  Review alone writes nothing. A successful update of one Config opens the
+  editor with additions marked **NEW**. For multiple Configs or partial results,
+  use **Open the editor** beside each successful Config on **Update results**.
+* A partial batch keeps successful copies. Closing the tab stops later steps.
+  If a Config changes after review or fails to save, the batch skips rotation
+  and loading on that server. Use **Actions → Update Config** on the new copy
+  to review the Config separately.
 * Rotation is optional and requires permission to add missions. On each server
   choose **Add to rotation** and optionally **Load it when the server next starts**
   or **Load it now**. Select one copy per server for either or both load options.

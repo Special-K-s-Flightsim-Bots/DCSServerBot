@@ -351,7 +351,19 @@ async def test_mission_at_or_newer_than_latest_is_unchanged(tmp_path, network, i
 @pytest.fixture
 def verified_release(network):
     source, left = package("v6.7.5", entries("v6.7.5"))
-    target, right = package("v6.7.7", entries("v6.7.7", True))
+    incoming = entries("v6.7.7", True)
+    incoming[missionbatch.ROOT + "Foothold Config.lua"] += (
+        "-- ============================================================================\n"
+        "-- Mission options\n"
+        "-- ============================================================================\n"
+        'Era = "Modern"\nPvP = true\nNewFeature = true\n'
+        '-- @gui label="CAP" editor="checkboxTable" confirmSetRowsByEra="true"\n'
+        'RedCapPlaneEnabled = {\n    ["Existing"] = false, -- eras = Modern;\n'
+        '    ["J-11A PL-12"] = true, -- eras = Modern;\n'
+        '    ["J-11A R-77"] = true, -- eras = Modern;\n'
+        '    ["Su-30 R-77"] = true, -- eras = Modern;\n'
+        '    ["Mirage F1EE"] = false, -- eras = Coldwar|Modern;\n}\n')
+    target, right = package("v6.7.7", incoming)
     change = dict(planes=1, vehicles=1, zones=1, moose="ResKey_Action_1", scripts=BINDINGS)
     row = dict(source=left, target=right, map="Syria Extended", change=change)
     manifest = json.dumps(dict(schema=1, release="v6.7.7", transitions=[row])).encode()
@@ -362,6 +374,43 @@ def verified_release(network):
         _asset(missionbatch.MANIFEST, manifest),
     ])
     return network
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("era", ["Coldwar", "Modern", "invalid", "newer"])
+async def test_verified_auto_update_preserves_instance_era_and_new_items(tmp_path, verified_release, audit_bot, era):
+    directory = tmp_path / "Missions"
+    old = directory / "Syria 6.7.5.miz"
+    new = directory / "Syria 6.7.7.miz"
+    config = directory / "Saves" / "Foothold Config.lua"
+    original = (f'-- Foothold release: v6.7.5\n-- ========================================\n'
+                f'-- Mission options\n-- ========================================\nEra = "{era}"\nPvP = false\n'
+                'RedCapPlaneEnabled = {\n    ["Existing"] = true,\n}\n').encode()
+    if era == "invalid":
+        original += b"broken = = 3\n"
+    if era == "newer":
+        original = original.replace(b"v6.7.5", b"v7.0.0")
+    server = FakeServer(str(directory), FakeNode({str(old): archive(entries("v6.7.5")),
+                                                 str(config): original}), [str(old)])
+    result = await _extension(server).get_mission_file(str(old))
+    markers = config.with_suffix(".lua.new.json")
+    if era in ("invalid", "newer"):
+        assert result == str(old) and not new.exists() and not markers.exists()
+        assert not server.replaced and config.read_bytes() == original
+        return
+    assert result == str(new) and server.mission_list == [str(new)]
+    saved = config.read_bytes()
+    assert b"v6.7.7" in saved and b"PvP = false" in saved and f'Era = "{era}"'.encode() in saved
+    assert b'["Existing"] = true' in saved
+    for aircraft in ("J-11A PL-12", "J-11A R-77", "Su-30 R-77"):
+        expected = "true" if era == "Modern" else "false"
+        assert f'["{aircraft}"] = {expected}'.encode() in saved
+    assert b'["Mirage F1EE"] = true' in saved
+    assert not config.with_suffix(".lua.bak").exists()
+    assert not server.node.reads and not server.node.writes
+    assert missions.pending_items(markers.read_bytes(), filesupdate.digest(saved)) == {
+        "NewFeature": [], "RedCapPlaneEnabled": ["J-11A PL-12", "J-11A R-77", "Su-30 R-77", "Mirage F1EE"]}
+    assert not missions.pending_items(markers.read_bytes(), filesupdate.digest(original))
 
 
 @pytest.mark.asyncio
@@ -1108,6 +1157,7 @@ async def test_apply_mission_changes_updates_the_slot_before_dcs_starts(tmp_path
 
     srv = object.__new__(ServerImpl)
     srv.name = "SRS-1"
+    srv._instance = types.SimpleNamespace(home=str(tmp_path))
     srv.node = node
     srv.log = logging.getLogger("tests.startup.foothold")
     srv.locals = {}

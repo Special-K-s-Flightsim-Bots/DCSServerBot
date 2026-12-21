@@ -14797,8 +14797,8 @@ msgstr "仅列出匹配且可编辑的值。未勾选的值保持当前设置。
 msgid "Only the Config layout or metadata changes."
 msgstr "仅配置的布局或元数据发生变化。"
 
-msgid "Only verified copies will be created. Originals, local briefings, pictures, weather and external Config files stay in place."
-msgstr "只会创建已验证的副本。原始文件、本地简报、图片、天气和外部配置文件保持不变。"
+msgid "Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept."
+msgstr "已验证的副本会保留简报、图片和天气。各共享配置会自动更新，保留兼容的设置，且不创建备份。"
 
 msgid "Open Actions beside the mission you want to use and choose Restore defaults."
 msgstr "在你要使用的任务旁打开“操作”并选择“恢复默认值”。"
@@ -15108,3 +15108,59 @@ msgstr "任务在检查后已更改。"
 
 msgid "Source changed while making the copy."
 msgstr "创建副本时，源任务发生了变化。"
+
+#: plugins/foothold/webui.py:201
+msgid "Selected missions have different defaults for the same Config."
+msgstr "所选任务对同一配置使用了不同的默认值。"
+
+#: plugins/foothold/webui.py:202
+msgid "Check the existing Config before updating this mission."
+msgstr "请先检查现有配置，再更新此任务。"
+
+#: plugins/foothold/webui.py:203
+msgid "The existing Config is newer than this release."
+msgstr "现有配置比此发布版本更新。"
+
+#: plugins/foothold/webui.py:204
+msgid "Could not review the instance Config."
+msgstr "无法检查此实例的配置。"
+
+#: plugins/foothold/webui.py:3404
+msgid "Could not update the instance Config."
+msgstr "无法更新此实例的配置。"
+
+#: plugins/foothold/webui.py:205
+msgid "Invalid mission Config."
+msgstr "任务配置无效。"
+
+#: plugins/foothold/webui.py:206
+msgid "This Config update would change the current era."
+msgstr "此次配置更新会更改当前年代。"
+
+#: plugins/foothold/webui.py:3448
+msgid "Rotation and load skipped because a mission or Config update failed."
+msgstr "任务或配置更新失败，已跳过轮换和加载。"
+
+#: plugins/foothold/templates/import.html:117
+msgid "Skipped hidden or locked settings"
+msgstr "已跳过隐藏或锁定的设置"
+
+#: plugins/foothold/templates/import.html:62
+msgid "Failed Config updates"
+msgstr "配置更新失败"
+
+#: plugins/foothold/templates/import.html:135
+msgid "This copies settings from the file, including the era if selected. To upgrade a release and keep each instance’s values, use Update from MIZ."
+msgstr "此操作将从文件中复制设置，包括选中的年代。要升级版本并保留各实例的设置，请使用“从 MIZ 更新”。"
+
+#: plugins/foothold/templates/import.html:167
+msgid "If all values are selected, these settings become hidden or locked and will be skipped."
+msgstr "如果选中所有值，以下设置将被隐藏或锁定，导入时会跳过这些设置。"
+
+#: plugins/foothold/templates/editor.html:939
+msgid "Mark additions as reviewed"
+msgstr "将新增项标记为已查看"
+
+#: plugins/foothold/templates/import.html:44
+msgid "Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings."
+msgstr "请使用可信的 Lua 文件。该文件提供新配置及其脚本。每个实例都会保留自己的时代和兼容设置。"

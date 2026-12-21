@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import glob
 import io
+import json
 import os
 import posixpath
 import re
@@ -655,7 +656,11 @@ def _mission_era(entry, current, defaults):
     if _saves_filename(entry, "") == CONFIG_WW2:
         era = "WW2"
     else:
-        doc = configdoc.parse(current.text if current.present else defaults)
+        try:
+            doc = configimport.read_config(current.text if current.present else defaults)
+        except ValueError:
+            # Allow the operator to install the mission with the Config update unchecked.
+            return ""
         era = doc.setting("Era").value.strip() if "Era" in doc and doc.setting("Era").value_type == "string" else ""
     return era
 
@@ -759,13 +764,32 @@ async def install_mission(server, name: str, data: bytes) -> WriteResult:
 
 def proposed_config(plan: MissionDownload) -> str:
     """Build the same checked Saves text for preview and installation."""
-    current = plan.current
-    text = plan.defaults
-    if current.present:
-        text = configimport.merge(configdoc.parse(text), configdoc.parse(current.text))
-        if plan.era and _saves_filename(plan.entry, "") != CONFIG_WW2:
+    previous = configimport.read_config(plan.current.text) if plan.current.present else None
+    return merged_config(plan.entry, configimport.read_config(plan.defaults), previous, plan.era)
+
+
+def merged_config(entry: str, defaults: configdoc.ConfigDocument, previous: configdoc.ConfigDocument | None,
+                  era: str, *, clean: configdoc.ConfigDocument | None = None) -> str:
+    """Keep compatible instance settings and validate the resulting Config before installation."""
+    ww2 = config_variant(entry) == "WW2"
+    if not defaults.sections or ("Era" in defaults) == ww2 or ("AllowedWW2Planes" in defaults) != ww2:
+        raise ValueError("Invalid mission Config.")
+    text = defaults.text
+    if previous is not None:
+        if ("Era" in previous) == ww2 or ("AllowedWW2Planes" in previous) != ww2:
+            raise ValueError("Check the existing Config before updating this mission.")
+        old, new = previous.stamps.get("release"), defaults.stamps.get("release")
+        if old and new and filesupdate._version(old.value) > filesupdate._version(new.value):
+            raise ValueError("The existing Config is newer than this release.")
+        if not ww2:
+            saved = previous.setting("Era")
+            if saved.value_type != "string" or not saved.value.strip():
+                raise ValueError("Check the existing Config before updating this mission.")
+            era = era or saved.value
+        text = configimport.merge(defaults, previous, clean=clean)
+        if not ww2:
             merged = configdoc.parse(text)
-            if "Era" not in merged or merged.setting("Era").value != plan.era:
+            if "Era" not in merged or merged.setting("Era").value != era:
                 raise ValueError("This Config update would change the current era.")
     syntax = validate_text(text)
     if not syntax.ok:
@@ -773,21 +797,83 @@ def proposed_config(plan: MissionDownload) -> str:
     return text
 
 
-def config_additions(server, target: TargetText) -> dict:
+def pending_items(raw: bytes, revision: str) -> dict:
+    """Only show identifiers for the exact Config that introduced them."""
+    try:
+        records = json.loads(raw)
+    except (ValueError, RecursionError):
+        return {}
+    items = records.get(revision) if isinstance(records, dict) else None
+    if not isinstance(items, dict) or not all(
+            isinstance(rows, list) and all(isinstance(row, str) for row in rows) for rows in items.values()):
+        return {}
+    return items
+
+
+def pending_update(current: TargetText, text: str, added: dict, pending: dict) -> str:
+    """Keep unreviewed additions through consecutive releases. Never store Config values."""
+    items = dict(added)
+    if pending:
+        saved = configdoc.parse(text)
+        for key, rows in pending.items():
+            field = saved.settings_by_key.get(key)
+            if field is None:
+                continue
+            if not rows:
+                items[key] = []
+                continue
+            if field.string_list:
+                available = {r.value for r in field.string_list.active + field.string_list.commented}
+            else:
+                available = {str(r.key) for r in field.rows}
+            remaining = [r for r in rows if r in available]
+            if remaining:
+                items[key] = remaining + items.get(key, [])
+    if not items:
+        return ""
+    # Stage before replacing the Config. If the write fails the previous revision still works.
+    records = {current.revision: pending} if pending else {}
+    records[sha256(text.encode("utf-8")).hexdigest()] = items
+    return json.dumps(records, ensure_ascii=False)
+
+
+async def config_additions(server, target: TargetText) -> dict:
     key = (server.node.name, _posix(target.path).casefold())
     revision, items = _CONFIG_ADDITIONS.get(key, (None, {}))
-    return items if target.revision == revision else {}
+    if revision == target.revision:
+        return items
+    try:
+        raw = await server.node.read_file(target.path + ".new.json")
+    except FileNotFoundError:
+        return {}
+    return pending_items(raw, target.revision) if isinstance(raw, bytes) else {}
+
+
+async def mark_reviewed(server, target: TargetText) -> bool:
+    key = (server.node.name, _posix(target.path).casefold())
+    lock = _CONFIG_WRITE_LOCKS.setdefault(key, asyncio.Lock())
+    async with lock:
+        current = await _read_text_file(server.node, target.path)
+        if current.revision != target.revision:
+            return False
+        if await config_additions(server, current):
+            await server.node.remove_file(glob.escape(target.path + ".new.json"))
+            _CONFIG_ADDITIONS.pop(key, None)
+        return True
 
 
 async def write_updated_config(server, target, current: TargetText, text: str, *, previous=None,
-                               values_only=False) -> WriteResult:
+                               values_only=False, make_backup=True, remember=False) -> WriteResult:
     """Only a successful replacement can introduce new settings or list entries."""
     added = {}
     if current.present and not values_only:
-        added = configimport.additions(previous or configdoc.parse(current.text), configdoc.parse(text))
+        added = configimport.additions(previous or configimport.read_config(current.text), configdoc.parse(text))
+    pending = ""
+    if remember and current.present:
+        pending = pending_update(current, text, added, await config_additions(server, current))
     result = await write_target(server, target, text, create_only=not current.present,
-                                expected_revision=current.revision)
-    if result.ok and added:
+                                expected_revision=current.revision, make_backup=make_backup, pending=pending)
+    if result.ok and added and not remember:
         if len(_CONFIG_ADDITIONS) >= CACHE_MAX:
             _CONFIG_ADDITIONS.pop(next(iter(_CONFIG_ADDITIONS)))
         key = (server.node.name, _posix(result.path).casefold())
@@ -845,7 +931,7 @@ async def install_download(server, plan: MissionDownload, *, update_config: bool
     if not result.ok or not update_config or (current.present and current.text == text):
         return result, None
     try:
-        config = await write_updated_config(server, target, current, text)
+        config = await write_updated_config(server, target, current, text, remember=True)
     except (OSError, RuntimeError, ValueError) as error:
         config = WriteResult(ok=False, path=current.path, status="write_failed", error=str(error))
     return result, config
@@ -857,7 +943,7 @@ async def install_files_copy(server, mission: MissionInfo, tag: str, data: bytes
 
 
 async def write_target(server, mission, text: str, *, create_only: bool = False,
-                       expected_revision: str | None = None) -> WriteResult:
+                       expected_revision: str | None = None, make_backup: bool = True, pending: str = "") -> WriteResult:
     """Validate text, then create or update the selected instance's Saves Config."""
     node = server.node
     if not isinstance(text, str):
@@ -897,12 +983,16 @@ async def write_target(server, mission, text: str, *, create_only: bool = False,
             if revision != expected_revision:
                 return WriteResult(ok=False, path=path, status="stale")
         backup: str | None = None
-        if existing is not None:
+        if existing is not None and make_backup:
             backup = path + ".bak"
             backup_status = await _write_bytes(node, backup, existing, overwrite=True)
             if not _upload_ok(backup_status):
                 return WriteResult(ok=False, path=path, status="backup_failed",
                                    error=f"Could not write the backup: {_status_label(backup_status)}")
+        if pending:
+            status = await _write_bytes(node, path + ".new.json", pending.encode("utf-8"), overwrite=True, suffix=".json")
+            if not _upload_ok(status):
+                return WriteResult(False, path, "write_failed", error="Could not save new Config items.")
         status = await _write_bytes(node, path, data, overwrite=True)
         if not _upload_ok(status):
             return WriteResult(ok=False, path=path, status="write_failed", backup=backup,

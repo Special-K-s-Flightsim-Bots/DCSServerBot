@@ -113,11 +113,11 @@
       <p><label><input type="checkbox" name="update_config" value="1"
                        data-checked-summary="{{ _('Update Config') if review.current.present else _('Create Config') }}"
                        data-unchecked-summary="{{ _('Keep Config unchanged') if review.current.present else _('Skip Config creation') }}"
-                       {% if update_config %}checked{% endif %}{% if config_error %} disabled{% endif %}>
+                       {% if update_config %}checked{% endif %}>
         <b>{{ _(text.update_config) if review.current.present else _("Create Config from this mission") }}</b></label></p>
       <p class="cfg-sub">{{ _(text.config_action) }}</p>
       <p class="cfg-sub">{{ _(text.note) }}</p>
-      {% if config_error %}<p role="alert">{{ config_error }}</p>
+      {% if config_error %}<p class="notice bad" role="alert">{{ config_error }}</p>
       {% else %}
       <div data-config-preview{% if not update_config %} hidden{% endif %}>
         {% if changes %}{% include "foothold/_config_changes.html" %}

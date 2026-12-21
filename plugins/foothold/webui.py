@@ -198,6 +198,12 @@ UPDATES_CHANGED = i18n._("The release or source mission changed. Review Mission 
 # Babel cannot see the dynamic entry.message in batch.html or its source in missionbatch.py.
 i18n._("Mission changed after review.")
 i18n._("Source changed while making the copy.")
+i18n._("Selected missions have different defaults for the same Config.")
+i18n._("Check the existing Config before updating this mission.")
+i18n._("The existing Config is newer than this release.")
+i18n._("Could not review the instance Config.")
+i18n._("Invalid mission Config.")
+i18n._("This Config update would change the current era.")
 UPDATES_WRITTEN = i18n._("Added {name} to the server's Missions folder.")
 UPDATES_EXISTS = i18n._("A mission with that name already exists.")
 UPDATES_COPY = i18n._("Create updated copy")
@@ -1755,7 +1761,8 @@ async def editor_context(request: Request) -> dict[str, Any]:
         catalog = await weaponcatalog.load_latest() if any(key in doc for key in _WEAPON_LISTS) else ()
         metadata = await _read_display_metadata(server.node, target.path)
         sections, total = _build_sections(request, doc, catalog=catalog, **metadata)
-        additions = missions.config_additions(server, target)
+        additions = await missions.config_additions(server, target)
+        context["has_additions"] = bool(additions)
         if additions:
             for section in sections:
                 for field in section["fields"]:
@@ -1933,15 +1940,22 @@ def _config_choices(doc, source, hidden_categories=(), *, rules=None):
     return doc.default_values(source, eligible=eligible)
 
 
-def _restore_selection(doc, source, selected, hidden):
-    text = doc.restore_default_values(selected, validate=False)
-    if selected:
+def _restore_selection(doc, source, selected, hidden, *, skipped=None):
+    # File imports may change a controller and its dependents together. Recheck
+    # the remaining choices after removing a locked controller. Only shrink the
+    # original selection, never enable a previously unavailable value.
+    while selected:
+        text = doc.restore_default_values(selected, validate=False)
         final = _values_map(configdoc.parse(text))
         allowed = set(_config_choices(doc, source, hidden, rules=final))
-        for item in selected:
-            if item not in allowed:
-                raise ValueError(f"{item.label} would be hidden or locked. Leave it unchecked or apply the controlling setting first.")
-    return text
+        blocked = [item for item in selected if item not in allowed]
+        if not blocked:
+            return text
+        if skipped is None:
+            raise ValueError(f"{blocked[0].label} would be hidden or locked. Leave it unchecked or apply the controlling setting first.")
+        skipped.extend(item.label for item in blocked)
+        selected = [item for item in selected if item in allowed]
+    return doc.text
 
 
 def _apply_linked_scalars(original, working, posted, values):
@@ -2830,11 +2844,10 @@ def _download_review(request, server, mission, release, asset, plan, *, filename
     config_error = ""
     try:
         proposed = configdoc.parse(missions.proposed_config(plan))
-        before = configdoc.parse(plan.current.text) if plan.current.present else None
+        before = configimport.read_config(plan.current.text) if plan.current.present else None
         changes = list(_mission_differences(before, proposed))
     except ValueError as error:
         config_error = str(error)
-        update_config = False
     conflict = "" if invalid else filename or (plan.name if plan.exists else "")
     era_source = UPDATES_ERA_SAVED if plan.current.present else UPDATES_ERA_DEFAULT
     if plan.era == "WW2":
@@ -2878,6 +2891,7 @@ def _import_context(request, server, mission, *, choices=(), results=(), source_
         request, crumb=dashboard_page.crumb(dashboard_page.CRUMB_GROUP, i18n._("Setup"), TITLE),
         page_title=title if direct else IMPORT, lead=IMPORT_LEAD,
         miz=miz, entry=entry, local_miz=miz and bool(_mission_action(request, "mission_upload")),
+        can_install_template=bool(_mission_action(request, "mission_upload")),
         file_only=direct and not miz, direct=direct, bases=bases, base=base, base_error=base_error,
         source_config=mission.filename if direct else mission.config_entry.replace("\\", "/"),
         editor_url=_picker_url(request, server) if direct and not back_to_editor else _editor_url(request, server, mission),
@@ -2914,7 +2928,7 @@ async def _file_base(request, server, config, base):
 
 
 async def _uploaded_config(form, applying, reference):
-    # A browser upload is a source of typed values only. Never install its Lua program.
+    # Installing this as a template requires the same permission as a local MIZ.
     limit = 512 * 1024
     if applying:
         filename = _form_value(form, "file_name")
@@ -2934,10 +2948,7 @@ async def _uploaded_config(form, applying, reference):
     if not filename.lower().endswith(".lua") or not 0 < len(raw) <= limit or b"\x00" in raw or raw.startswith(b"\x1b"):
         raise ValueError("Choose a UTF-8 Lua Config up to 512 KB.")
     text = raw.decode("utf-8-sig")
-    syntax = missions.validate_text(text)
-    if not syntax.ok:
-        raise ValueError(syntax.error)
-    incoming = configdoc.parse(text)
+    incoming = configimport.read_config(text)
     if isinstance(reference, missions.ConfigTarget):
         normal, ww2 = reference.variant == "Normal", reference.variant == "WW2"
     else:
@@ -3127,6 +3138,13 @@ def add_routes(router: APIRouter) -> APIRouter:
         if not revision or revision != target.revision:
             _notice(request, STALE_CONFIG, ok=False)
             return _redirect_editor(request, server, mission)
+        if _form_value(form, "review_additions") == "1":
+            try:
+                if not await missions.mark_reviewed(server, target):
+                    _notice(request, STALE_CONFIG, ok=False)
+            except (OSError, RuntimeError) as error:
+                _notice(request, _say_translate(request, SAVE_FAILED, error=str(error)), ok=False)
+            return _redirect_editor(request, server, mission)
         metadata = await _read_display_metadata(server.node, target.path)
         text, errors = await asyncio.to_thread(
             _apply_posted_form, target.text, form,
@@ -3258,7 +3276,7 @@ def add_routes(router: APIRouter) -> APIRouter:
                 request.session["foothold_upload"] = token
                 pending_uploads[token] = (target, plan, info, None)
                 _schedule_eviction(pending_uploads, upload_timers, token)
-                return _upload_review(request, server, plan, info, conflict=plan.name if plan.exists else "")
+                return _upload_review(request, server, plan, info, update=True, conflict=plan.name if plan.exists else "")
 
             pending = pending_uploads.get(token)
             if token != previous or pending is None or pending[0] != target:
@@ -3288,7 +3306,7 @@ def add_routes(router: APIRouter) -> APIRouter:
                     raise ValueError(UPDATES_CONFIRM)
                 if step == "mission":
                     text = missions.proposed_config(plan)
-                    before = configdoc.parse(current.text) if current.present else None
+                    before = configimport.read_config(current.text) if current.present else None
                     after = configdoc.parse(text)
                     ww2 = missions.config_variant(plan.entry) == "WW2"
                     if (not after.sections or "FootholdLocale" not in after
@@ -3377,6 +3395,20 @@ def add_routes(router: APIRouter) -> APIRouter:
             job.groups.append(group)
         return batch_page(request, job)
 
+    async def update_batch_config(request, server, target, update):
+        try:
+            result = await missionbatch.apply_config(server, target, update)
+        except Exception:
+            update.status = i18n._("Could not update the instance Config.")
+            return
+        if not result.ok:
+            update.status = (IMPORT_STALE if result.status in ("stale", "already_present")
+                             else i18n._("Could not update the instance Config."))
+            return
+        update.status = (IMPORT_UNCHANGED if not update.changed else
+                         IMPORT_READY if update.current.present else i18n._("Created"))
+        update.editor = _editor_url(request, server, target)
+
     async def advance_batch(request, job):
         group, item = job.queue.pop(0)
         server = _find_server(request, group.server)
@@ -3400,19 +3432,35 @@ def add_routes(router: APIRouter) -> APIRouter:
             item.message = str(exc)
         except Exception:
             item.message = "Could not verify or create this mission. Check the source, destination and node."
-        if job.phase == "writing" and rotation and (not job.queue or job.queue[0][0] is not group):
-            if any(r.message or not r.written for r in group.rows):
-                group.notice = "Rotation and load skipped because some missions could not be updated."
-            else:
+        last_in_group = not job.queue or job.queue[0][0] is not group
+        if job.phase == "checking" and last_in_group:
+            await missionbatch.review_configs(server, group, job.plans)
+        if job.phase == "writing" and item.written and not item.message:
+            update = group.configs[item.config]
+            if not update.status:
+                await update_batch_config(request, server, item.config, update)
+        if job.phase == "writing" and last_in_group:
+            complete = all(r.written and not r.message for r in group.rows) and all(
+                update.editor for update in group.configs.values())
+            if rotation and not complete:
+                group.notice = i18n._("Rotation and load skipped because a mission or Config update failed.")
+            elif rotation:
                 try:
                     for row in group.rows:
                         await missionbatch.verify_written(server, row, rotating=True)
                     copies = [row.output for row in group.rows]
-                    group.notice, _ = await _installation_notice(
+                    group.notice, complete = await _installation_notice(
                         request, None, None, rotation, copies=copies,
                         launch=group.launch.output if group.launch else copies[-1], notify=False)
                 except Exception:
+                    complete = False
                     group.notice = "Could not finish rotation. Check the server’s mission list."
+            if complete and len(job.groups) == 1 and len(group.configs) == 1:
+                target, update = next(iter(group.configs.items()))
+                message = group.notice or _say_translate(request, UPDATES_WRITTEN,
+                                                         name=", ".join(r.output for r in group.rows))
+                _notice(request, f"{message} {target.filename} · {i18n.translate(request, update.status)}", ok=True)
+                return RedirectResponse(update.editor, status_code=303)
         if not job.queue:
             job.phase = "confirm" if job.phase == "checking" else "done"
         return batch_page(request, job)
@@ -3534,7 +3582,7 @@ def add_routes(router: APIRouter) -> APIRouter:
                 asset, plan = await _review_package(server, release, name, create)
                 if action == "review":
                     return _download_review(request, server, mission, release, asset, plan,
-                                            create=create, update_config=bool(create))
+                                            create=create, update_config=True)
                 if plan.revision != reviewed:
                     _notice(request, UPDATES_CONFIRM, ok=False)
                     return RedirectResponse(url, status_code=303)
@@ -3675,7 +3723,7 @@ def add_routes(router: APIRouter) -> APIRouter:
             _notice(request, _say_translate(request, message, name=name), ok=True)
         return RedirectResponse(url, status_code=303)
 
-    # A Config-only MIZ review holds just the inspected Lua on the server, never the mission bytes.
+    # A template review holds only the inspected Lua on the server, never the mission bytes.
     pending_configs = {}
     config_timers = {}
 
@@ -3684,17 +3732,18 @@ def add_routes(router: APIRouter) -> APIRouter:
         server, mission = await _load_post_target(request, request.query_params, allow_config=True)
         direct = isinstance(mission, missions.ConfigTarget)
         miz = direct and request.query_params.get("source") == "miz"
+        needs_defaults = direct and not miz and not _mission_action(request, "mission_upload")
         bases = []
         base_error = ""
         try:
             if direct:
                 current = await missions.read_saves(server, mission)
                 source_revision = current.revision or ""
-                if miz or not current.present:
+                if miz or (needs_defaults and not current.present):
                     installed, error = await _installed_sources(request, server, mission)
                     bases.extend(("miz:" + item["ref"], item["ref"]) for item in installed)
                     base_error = error or ""
-                if not miz and not current.present:
+                if needs_defaults and not current.present:
                     try:
                         release = await releases.latest()
                         bases.extend(("zip:" + asset.name, asset.name) for asset in _mission_assets(release, mission))
@@ -3707,8 +3756,8 @@ def add_routes(router: APIRouter) -> APIRouter:
             return _redirect_editor(request, server, mission)
         choices = []
         seen = set()
-        # A missing Config imported from Lua still needs the chosen instance's trusted base.
-        single_create = direct and not miz and not current.present
+        # A values-only import still needs the chosen instance's trusted base.
+        single_create = needs_defaults and not current.present
         for candidate in ([server] if single_create else _scoped_servers(request)):
             name = _server_name(candidate)
             path = await missions.saves_path(candidate, mission)
@@ -3718,7 +3767,7 @@ def add_routes(router: APIRouter) -> APIRouter:
             seen.add(key)
             try:
                 existing = current if direct and candidate is server else await missions.read_saves(candidate, mission)
-                needs_base = direct and not miz and not single_create and not existing.present
+                needs_base = needs_defaults and not single_create and not existing.present
                 choices.append({"name": name, "path": path,
                                 "choice": None if needs_base else json.dumps([name, existing.revision]),
                                 "status": i18n._("Needs mission defaults") if needs_base else
@@ -3743,10 +3792,13 @@ def add_routes(router: APIRouter) -> APIRouter:
         applying = action == "apply"
         miz = direct and mode in ("keep", "replace")
         source_kind = _form_value(form, "source")
+        local_upload = mode == "template" or (miz and source_kind == "local_miz")
+        variant = mission.variant if direct else missions.config_variant(mission.config_entry, mission.map)
         if miz:
             url += "&source=miz"
         scoped = {_server_name(item): item for item in _scoped_servers(request)}
-        if ((miz and source_kind not in ("local_miz", "installed")) or not selected or len(selected) > len(scoped) or mode not in ("keep", "replace", "file")
+        if ((miz and source_kind not in ("local_miz", "installed")) or not selected or len(selected) > len(scoped)
+                or mode not in ("keep", "replace", "file", "template")
                 or action not in ("review", "apply")):
             _notice(request, IMPORT_SELECT, ok=False)
             return RedirectResponse(url, status_code=303)
@@ -3777,7 +3829,7 @@ def add_routes(router: APIRouter) -> APIRouter:
         try:
             entry = ""
             source_name = ""
-            if miz and source_kind == "local_miz":
+            if local_upload:
                 if not _mission_action(request, "mission_upload") or not _allowed(request, CAPABILITY_WRITE):
                     raise HTTPException(status_code=403, detail="Mission upload is unavailable.")
                 base_ref = ""
@@ -3786,6 +3838,11 @@ def add_routes(router: APIRouter) -> APIRouter:
                     if request.session.get("foothold_miz") != source_revision or source_revision not in pending_configs:
                         raise ValueError(IMPORT_STALE_SOURCE)
                     source_name, entry, source_text = pending_configs[source_revision]
+                elif mode == "template":
+                    target = missions.ConfigTarget(variant)
+                    source_name, _, document = await _uploaded_config(form, False, target)
+                    entry, source_text = f"l10n/DEFAULT/{target.filename}", document.text
+                    source_revision = secrets.token_urlsafe(24)
                 else:
                     plan, _ = await _inspect_mission_file(server, form)
                     source_name, entry, source_text = plan.name, plan.entry, plan.defaults
@@ -3809,23 +3866,24 @@ def add_routes(router: APIRouter) -> APIRouter:
                 else:
                     source_text, source_revision = await _file_base(request, server, mission, base_ref)
             else:
-                _, source_text, source_revision = await missions.read_mission_defaults(server, mission)
+                entry, source_text, source_revision = await missions.read_mission_defaults(server, mission)
         except (OSError, RuntimeError, ValueError) as error:
             _notice(request, _say_translate(request, IMPORT_FAILED, error=str(error)) if direct else RESTORE_READ_FAILED, ok=False)
             return RedirectResponse(url, status_code=303)
-        if (applying or (not miz and not base_ref)) and source_revision != _form_value(form, "source_revision"):
+        if (applying or (not miz and not local_upload and not base_ref)) and source_revision != _form_value(form, "source_revision"):
             _notice(request, IMPORT_STALE_SOURCE, ok=False)
             return RedirectResponse(url, status_code=303)
         source = None
         if source_text is not None:
-            syntax = missions.validate_text(source_text)
-            if not syntax.ok:
-                _notice(request, _say_translate(request, IMPORT_FAILED, error=syntax.error), ok=False)
+            try:
+                source = configimport.read_config(source_text)
+                source_text = source.text
+            except ValueError as error:
+                _notice(request, _say_translate(request, IMPORT_FAILED, error=str(error)), ok=False)
                 return RedirectResponse(url, status_code=303)
-            source = configdoc.parse(source_text)
-        if miz:
-            ww2 = mission.variant == "WW2"
-            if (missions.config_variant(entry) != mission.variant or not source.sections
+        if miz or mode == "template":
+            ww2 = variant == "WW2"
+            if (missions.config_variant(entry) != variant or not source.sections
                     or "FootholdLocale" not in source or ("Era" in source) == ww2
                     or ("AllowedWW2Planes" in source) != ww2):
                 _notice(request, i18n.translate(request, "Choose a mission matching this Config type."), ok=False)
@@ -3844,21 +3902,22 @@ def add_routes(router: APIRouter) -> APIRouter:
         if applying and request.session.pop("foothold_import", None) != review_id:
             _notice(request, IMPORT_SELECT, ok=False)
             return RedirectResponse(url, status_code=303)
-        if applying and miz and source_kind == "local_miz":
+        if applying and local_upload:
             pending_configs.pop(source_revision, None)
             _cancel_eviction(config_timers, source_revision)
             request.session.pop("foothold_miz", None)
         results, plans = [], []
-        variant = mission.variant if direct else missions.config_variant(mission.config_entry, mission.map)
         for index, (candidate, revision, path) in enumerate(targets):
             name = _server_name(candidate)
             ok = False
+            skipped = []
             try:
                 current = await missions.read_saves(candidate, mission)
                 if current.revision != revision or current.present != (revision is not None):
                     message = IMPORT_STALE
                 else:
-                    previous = configdoc.parse(current.text) if current.present else None
+                    parse_previous = configdoc.parse if mode == "replace" else configimport.read_config
+                    previous = parse_previous(current.text) if current.present else None
                     text = source_text
                     if mode == "file":
                         base = previous or source
@@ -3868,41 +3927,44 @@ def add_routes(router: APIRouter) -> APIRouter:
                         metadata = await _read_display_metadata(candidate.node, path)
                         hidden = metadata.get("hidden_categories", ())
                         differences = _config_choices(base, incoming, hidden)
-                        if applying:
-                            requested = ({str(item.start) for item in differences} if multi else
-                                         set(_form_values(form, f"value.{index}")))
+                        chosen = differences
+                        if applying and not multi:
+                            requested = set(_form_values(form, f"value.{index}"))
                             chosen = [item for item in differences if str(item.start) in requested]
                             if len(chosen) != len(requested):
                                 raise ValueError(IMPORT_STALE)
                             if not chosen and current.present:
-                                if not multi:
-                                    results.append(dict(name=name, path=path, message=IMPORT_NO_VALUES, ok=True,
-                                                        editor=_editor_url(request, candidate, missions.ConfigTarget(variant))))
-                                    continue
-                                text = current.text
-                            if chosen:
-                                text = _restore_selection(base, incoming, chosen, hidden)
-                    elif previous and mode == "keep":
-                        text = configimport.merge(source, previous)
+                                results.append(dict(name=name, path=path, message=IMPORT_NO_VALUES, ok=True,
+                                                    editor=_editor_url(request, candidate, missions.ConfigTarget(variant))))
+                                continue
+                        text = _restore_selection(base, incoming, chosen, hidden, skipped=skipped)
+                    elif mode in ("keep", "template"):
+                        text = missions.merged_config(entry, source, previous, "")
                     if not applying:
                         if multi:
-                            # No per-setting values, checkboxes or counts in an instance overview.
-                            changed = bool(differences or not current.present) if mode == "file" else text != current.text
+                            era_change = None
+                            if mode == "file" and previous and "Era" in previous:
+                                before = previous.setting("Era").value
+                                after = configdoc.parse(text).setting("Era").value
+                                if before != after:
+                                    era_change = (before, after)
+                            changed = not current.present or text != current.text
                             plans.append(dict(name=name, path=path, index=index, present=current.present,
-                                              changed=changed, differences=[]))
+                                              changed=changed, differences=[], skipped=skipped, era_change=era_change))
                             continue
                         if mode != "file":
                             proposed = source if text == source_text else configdoc.parse(text)
                             differences = list(_mission_differences(previous, proposed))
                         plans.append(dict(name=name, path=path, index=index, present=current.present,
                                           changed=bool(differences or not current.present) if mode == "file" else text != current.text,
-                                          differences=differences))
+                                          differences=differences, skipped=skipped))
                         continue
                     if current.present and text == current.text:
                         message, ok = IMPORT_UNCHANGED, True
                     else:
                         result = await missions.write_updated_config(candidate, mission, current, text,
-                                                                     previous=previous, values_only=mode == "file")
+                                                                     previous=previous, values_only=mode == "file",
+                                                                     remember=mode != "file")
                         ok = result.ok
                         if ok:
                             message = IMPORT_READY if current.present else i18n._("Created")
@@ -3914,11 +3976,15 @@ def add_routes(router: APIRouter) -> APIRouter:
                 message = _say_translate(request, IMPORT_FAILED, error=str(error))
             edit = _editor_url(request, candidate, missions.ConfigTarget(variant)) if ok else ""
             if applying and ok and not multi:
-                _notice(request, i18n.translate(request, message), ok=True)
+                notice = i18n.translate(request, message)
+                if skipped:
+                    notice += " · " + i18n.translate(request, i18n._("Skipped hidden or locked settings")) + " · " + ", ".join(skipped)
+                _notice(request, notice, ok=True)
                 return RedirectResponse(edit, status_code=303)
-            results.append({"name": name, "path": path, "message": message, "ok": ok, "editor": edit})
+            results.append({"name": name, "path": path, "message": message, "ok": ok, "editor": edit,
+                            "skipped": skipped if ok else []})
         if not applying and not results:
-            if miz and source_kind == "local_miz":
+            if local_upload:
                 previous_source = request.session.get("foothold_miz")
                 pending_configs.pop(previous_source, None)
                 _cancel_eviction(config_timers, previous_source)

@@ -4,6 +4,7 @@ import io
 import json
 import unittest
 import zipfile
+import zlib
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -100,6 +101,8 @@ class CopyTests(unittest.TestCase):
 
     def test_compatible_copy_and_exact_rename(self):
         plan = batch.prepare(self.rule, self.source, self.target)
+        entry = batch.ROOT + CONFIG
+        self.assertEqual(zlib.decompress(plan.prior_configs[entry]), self.old[entry].encode())
         static = group("f15", 10)
         local = archive({**self.old, "mission": mission(static=static), batch.ROOT+"dictionary": "local",
                          "KNEEBOARD/IMAGES/a.png": b"picture", "options": b"settings", "warehouses": b"local"})
@@ -152,6 +155,43 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         self.two = batch.Item(1, None, None, output="B.miz")
         self.server = batch.Group("Server", "Node", "Instance", False, [self.one, self.two])
         self.job = batch.Batch(None, [self.server])
+
+    def test_shared_config_accepts_map_stamp_only_and_refuses_incompatible_defaults(self):
+        entry = batch.ROOT + CONFIG
+        defaults = (entries("v1.1", True)[entry] +
+                    '-- ========================================\n-- Mission options\n'
+                    '-- ========================================\nEra = "Modern"\nPvP = true\n')
+        current = missions.TargetText("Saves/" + CONFIG, defaults.replace("Modern", "Coldwar"), True)
+
+        def plan(text):
+            return SimpleNamespace(rule=SimpleNamespace(old="v1.0", new="v1.1"),
+                                   blobs={entry: zlib.compress(text.encode())}, prior_configs={})
+
+        shared = [plan(defaults), plan(defaults.replace("Syria Extended", "Caucasus"))]
+        self.assertEqual(batch.prepare_config(entry, shared, current).text, current.text)
+        with self.assertRaisesRegex(ValueError, "different defaults"):
+            batch.prepare_config(entry, [*shared, plan(defaults.replace("true", "false"))], current)
+        with self.assertRaisesRegex(ValueError, "existing Config"):
+            batch.prepare_config(entry, shared, replace(current, text="AllowedWW2Planes = {}\n"))
+
+    def test_previous_release_distinguishes_removed_planes_from_new_ones(self):
+        entry = batch.ROOT + CONFIG
+        layout = ('-- ========================================\n-- Mission options\n'
+                  '-- ========================================\nEra = "Coldwar"\n'
+                  '-- @gui editor="bucket" installPolicy="mergeRows" visibleWhen="Era:Coldwar" '
+                  'newItemPolicy="commentWhenVisible"\nPlanes = {\n    "F-5E",\n    "A-10A",\n}\n')
+        original = entries("v1.0")[entry] + layout
+        saved = original.replace('    "A-10A",\n', '')
+        current = missions.TargetText("Saves/" + CONFIG, saved, True)
+        defaults = entries("v1.1", True)[entry] + layout.replace('}\n', '    "MV-22B",\n}\n')
+        plan = SimpleNamespace(rule=SimpleNamespace(old="v1.0", new="v1.1"),
+                               blobs={entry: zlib.compress(defaults.encode())},
+                               prior_configs={entry: zlib.compress(original.encode())})
+        updated = batch.prepare_config(entry, [plan], current).text
+        self.assertNotIn("A-10A", updated)
+        self.assertIn('-- "MV-22B"', updated)
+        other = replace(current, text=saved.replace("v1.0", "v0.9"))
+        self.assertIn('-- "A-10A"', batch.prepare_config(entry, [plan], other).text)
 
     def test_paths(self):
         for src, dst in (("Day/Training 1.0.miz", "Day/Training 1.1.miz"), ("Night.miz", "Night_1.1.miz")):

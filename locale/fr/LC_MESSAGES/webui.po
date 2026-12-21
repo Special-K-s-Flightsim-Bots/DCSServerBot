@@ -7390,8 +7390,8 @@ msgid "Only the Config layout or metadata changes."
 msgstr "Seuls la disposition ou les métadonnées de la Config changent."
 
 #: plugins/foothold/templates/batch.html:50
-msgid "Only verified copies will be created. Originals, local briefings, pictures, weather and external Config files stay in place."
-msgstr "Seules des copies vérifiées seront créées. Les originaux, briefings locaux, images, météo et fichiers de Config externes restent en place."
+msgid "Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept."
+msgstr "Les copies vérifiées conservent les briefings, les images et la météo. Chaque configuration partagée est mise à jour automatiquement sans sauvegarde. Les réglages compatibles sont conservés."
 
 #: plugins/foothold/templates/picker.html:198
 msgid "Open Actions beside the mission you want to use and choose Restore defaults."
@@ -12646,3 +12646,59 @@ msgstr "La mission a été modifiée après la vérification."
 
 msgid "Source changed while making the copy."
 msgstr "La mission source a été modifiée pendant la création de la copie."
+
+#: plugins/foothold/webui.py:201
+msgid "Selected missions have different defaults for the same Config."
+msgstr "Les missions sélectionnées ont des valeurs par défaut différentes pour la même configuration."
+
+#: plugins/foothold/webui.py:202
+msgid "Check the existing Config before updating this mission."
+msgstr "Vérifiez la configuration existante avant de mettre à jour cette mission."
+
+#: plugins/foothold/webui.py:203
+msgid "The existing Config is newer than this release."
+msgstr "La configuration existante est plus récente que cette version."
+
+#: plugins/foothold/webui.py:204
+msgid "Could not review the instance Config."
+msgstr "Impossible de vérifier la configuration de l’instance."
+
+#: plugins/foothold/webui.py:3404
+msgid "Could not update the instance Config."
+msgstr "Impossible de mettre à jour la configuration de l’instance."
+
+#: plugins/foothold/webui.py:205
+msgid "Invalid mission Config."
+msgstr "Configuration de mission non valide."
+
+#: plugins/foothold/webui.py:206
+msgid "This Config update would change the current era."
+msgstr "Cette mise à jour de la configuration changerait l’époque actuelle."
+
+#: plugins/foothold/webui.py:3448
+msgid "Rotation and load skipped because a mission or Config update failed."
+msgstr "La rotation et le chargement ont été ignorés suite à l’échec de la mise à jour d’une mission ou d’une configuration."
+
+#: plugins/foothold/templates/import.html:117
+msgid "Skipped hidden or locked settings"
+msgstr "Réglages masqués ou verrouillés ignorés"
+
+#: plugins/foothold/templates/import.html:62
+msgid "Failed Config updates"
+msgstr "Échecs de mise à jour de la configuration"
+
+#: plugins/foothold/templates/import.html:135
+msgid "This copies settings from the file, including the era if selected. To upgrade a release and keep each instance’s values, use Update from MIZ."
+msgstr "Les réglages du fichier seront copiés, y compris l’époque si elle est sélectionnée. Pour changer de version en conservant les valeurs de chaque instance, utilisez « Mettre à jour depuis le MIZ »."
+
+#: plugins/foothold/templates/import.html:167
+msgid "If all values are selected, these settings become hidden or locked and will be skipped."
+msgstr "Si vous sélectionnez toutes les valeurs, ces réglages seront masqués ou verrouillés et seront donc ignorés."
+
+#: plugins/foothold/templates/editor.html:939
+msgid "Mark additions as reviewed"
+msgstr "Marquer les ajouts comme vérifiés"
+
+#: plugins/foothold/templates/import.html:44
+msgid "Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings."
+msgstr "Utilisez un fichier Lua de confiance. Il fournit la nouvelle configuration, scripts compris. Chaque instance conserve son époque et ses paramètres compatibles."
