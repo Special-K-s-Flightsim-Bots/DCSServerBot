@@ -498,7 +498,8 @@ async def test_bucket_renders_two_panes_and_a_catalog_search_field(
     assert 'checked' not in crow
     assert 'cfg-list-id' in crow
     assert 'data-list-filter' in body
-    assert 'placeholder="Search available weapons by DCS ID"' in body
+    assert 'placeholder="Search by weapon, aircraft, or DCS ID"' in body
+    assert 'data-weapon-type' in body and 'data-weapon-nav' in body
     assert "Available weapons" in body
     # the old hint for WarehouseWeaponCaps-style buckets is gone
     assert foothold_page.WAREHOUSE_HINT not in body
@@ -1128,6 +1129,125 @@ class _BrowserPage:
         if self._play is not None:
             self._play.stop()
         return False
+
+
+@pytest.mark.parametrize(("term", "ids"), [
+    ("tald", {"ADM_141A", "ADM_141B"}),
+    ("talds", {"ADM_141A", "ADM_141B"}),
+    ("harm", {"AGM_88", "POBIT_F16V_AGM88E", "POBIT_F16V_AGM88F", "POBIT_F16V_SIAW"}),
+    ("fox 3", {"AIM_120", "AIM_120C", "AIM_54", "AIM_54A_Mk47", "AIM_54A_Mk60", "AIM_54C_Mk47",
+               "AIM_54C_Mk60", "MICA_R", "P_77", "PL-12", "SD-10"}),
+    ("maverick", {"AGM_65" + model for model in "ABDEFGHKL"}),
+    ("phoenix", {"AIM_54", "AIM_54A_Mk47", "AIM_54A_Mk60", "AIM_54C_Mk47", "AIM_54C_Mk60"}),
+])
+def test_weapon_names_are_search_metadata_only(term, ids):
+    found = {key for key, (terms, _) in weaponcatalog.search_metadata().items()
+             if any(term in name.casefold() for name in terms)}
+    assert found == {"weapons.missiles." + weapon for weapon in ids}
+
+
+def test_weapon_search_includes_checked_and_available_new_rows(config_dir, monkeypatch):
+    import asyncio
+
+    active = "weapons.missiles.POBIT_F16V_AGM88E"
+    inactive = "weapons.missiles.POBIT_F16V_AGM88F"
+    sample = FIXTURE.replace("weapons.bombs.OLD", active).replace("weapons.missiles.AIM_120", inactive)
+
+    async def additions(server, target):
+        return {"ForbiddWeaponsInAllEra": [active, inactive]}
+
+    monkeypatch.setattr(foothold_page.missions, "config_additions", additions)
+    catalog = (active, inactive, "weapons.missiles.POBIT_F16V_SIAW", "weapons.missiles.AGM_88",
+               "weapons.missiles.P_77", "weapons.missiles.AIM_120C", "weapons.missiles.POBIT_F16V_AIM120D")
+    response = asyncio.run(_render(config_dir, monkeypatch, sample, catalog=catalog))
+    script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
+    markup = re.sub(r"<script\b.*?</script>", "", response.text, flags=re.S)
+    with _BrowserPage(markup + "<script>" + script + "</script>") as page:
+        page.set_default_timeout(3000)
+        bucket = page.locator('[data-weapon="Forbidden"]')
+        search = bucket.locator('[data-list-filter]')
+        for term in ("HARM", "ARM", "AGM_88", "anti-radar"):
+            search.fill(term)
+            assert bucket.locator('[data-weapon-hit]').get_attribute("data-value") == active
+            assert bucket.locator('[data-list="commented"] li[data-value]:visible').count() == 3
+        for weapon, variant in ((active, "E"), (inactive, "F")):
+            row = bucket.locator(f'li[data-value="{weapon}"]')
+            assert row.locator('.fh-new').is_visible()
+            assert row.locator('.cfg-list-id').inner_text() == f"POBIT F16V AGM88{variant} HARM"
+            assert row.locator('input').is_checked() == (weapon == active)
+        for term in ("fox 3", "Fox3", "Fox-3", "Fox Three"):
+            search.fill(term)
+            matches = bucket.locator('[data-list="commented"] li[data-value]:visible')
+            assert set(matches.evaluate_all("rows => rows.map(row => row.dataset.value)")) == set(catalog[4:6])
+        assert bucket.locator('[data-bucket-op]').count() == 0
+
+
+def test_weapon_search_both_panes_and_locations(config_dir, monkeypatch):
+    import asyncio
+
+    sample = FIXTURE.replace("weapons.bombs.OLD", "weapons.missiles.Vikhr_M") + '''
+WarehouseWeaponsAllowedAtAirbases = { ["Test"] = { ["weapons.bombs.RN-24"] = { "One" } } }
+WarehouseWeaponLocationAirbases = { ["Test"] = { "One", "Two" } }
+'''
+    response = asyncio.run(_render(config_dir, monkeypatch, sample))
+    script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
+    markup = re.sub(r"<script\b.*?</script>", "", response.text, flags=re.S)
+    with _BrowserPage(markup + "<script>" + script + "</script>") as page:
+        page.set_default_timeout(3000)
+        bucket = page.locator('[data-weapon="Forbidden"]')
+        search = bucket.locator('[data-list-filter]')
+        active = bucket.locator('[data-list="active"]')
+        available = bucket.locator('[data-list="commented"]')
+        for term in ("Vikhr_M", "9m127", "vikhr", "Ka-50", "Black Shark", "laser"):
+            search.fill(term)
+            assert active.locator('[data-weapon-current]').get_attribute('data-value') == "weapons.missiles.Vikhr_M"
+            assert active.locator('[data-weapon-hit] .cfg-list-id').inner_text() == "9M127 Vikhr"
+            assert active.locator('[data-list-pick]:checked').count() == 2
+            assert active.locator('[data-list-none]').is_hidden()
+            assert "Forbidden" in available.locator('[data-list-none]').text_content()
+        for term in ("Hornet", "F-16", "GPS", "JDAM"):
+            search.fill(term)
+            found = available.locator('li[data-value]:visible').evaluate_all("rows => rows.map(r => r.dataset.value)")
+            assert set(found) == (set(CATALOG) if term in ("Hornet", "F-16") else {"weapons.bombs.GBU_38"})
+            assert active.locator('[data-weapon-hit]').count() == 0
+        search.fill("weapons.")
+        assert active.locator('[data-weapon-hit]').count() == 2
+        first = active.locator('[data-weapon-current]').get_attribute('data-value')
+        label = active.locator('[data-weapon-current] .cfg-list-id')
+        assert label.get_attribute('title') == first
+        assert label.evaluate("el => getComputedStyle(el, '::after').content") == "none"
+        search.press("Enter")
+        assert active.locator('[data-weapon-current]').get_attribute('data-value') != first
+        search.press("Shift+Enter")
+        assert active.locator('[data-weapon-current]').get_attribute('data-value') == first
+        assert search.evaluate("el => el === document.activeElement")
+        search.fill("")
+        bucket.locator('[data-weapon-type]').select_option(label="Missiles")
+        assert active.locator('[data-weapon-hit]').count() == 1
+        bucket.locator('[data-weapon-type]').select_option(index=0)
+        assert active.locator('[data-weapon-hit]').count() == 0
+        assert bucket.locator('[data-remove-aircraft]').is_disabled()
+        assert page.locator('.cfg-save').is_disabled()
+        assert page.locator('[data-bucket-op]').count() == 0
+        bucket.locator('[data-custom-aircraft]').click()
+        bucket.locator('[data-list-add]').fill("GPS")
+        assert bucket.locator('[data-list-op="add"]').is_disabled()
+        bucket.locator('[data-weapon-suggestions] button').click()
+        assert search.input_value() == "weapons.bombs.GBU_38"
+        search.fill("Vikhr")
+        active.locator('[data-weapon-current] input').click()
+        assert available.locator('li[data-value]:visible').get_attribute('data-value') == "weapons.missiles.Vikhr_M"
+        assert page.locator('[data-bucket-op]').input_value() == "weapons.missiles.Vikhr_M"
+        available.locator('li[data-value]:visible input').click()
+        assert active.locator('[data-weapon-current]').count() == 1
+        assert page.locator('[data-bucket-op]').count() == 0
+        page.locator('[data-equipment-tab="Locations"]').click()
+        picker = page.locator('[data-locations]')
+        picker.locator('[data-location-weapon]').fill("KA50")
+        picker.locator('[data-weapon-suggestions] button').click()
+        picker.locator('[data-warehouses] input').first.check()
+        picker.locator('[data-location-apply]').click()
+        assert 'weapons.missiles.Vikhr_M' in page.locator('input[name="location"]').input_value()
 
 
 @pytest.mark.parametrize("choice", ["yes", "later"])

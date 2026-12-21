@@ -85,6 +85,19 @@
   #foothold-form [data-aircraft-list] .cfg-list-pick input:enabled { cursor:pointer; }
   #foothold-form [data-aircraft-list] .cfg-list-id { flex-grow:0; }
   #foothold-form [data-aircraft-list] [data-list="active"] .cfg-list-id { color:var(--text); }
+  #foothold-form [data-weapon] { --hit:light-dark(#007570,#51ddd1); }
+  #foothold-form [data-weapon] [data-list-filter] { flex:1 1 15rem; min-width:0; }
+  #foothold-form [data-weapon-type] { width:auto; }
+  #foothold-form [data-weapon-nav]:not([hidden]) { display:flex; gap:.3rem; align-items:center; color:var(--hit); }
+  #foothold-form [data-weapon-hit] .cfg-list-pick {
+    background:color-mix(in srgb,var(--hit) 12%,transparent); border-radius:var(--radius-s);
+  }
+  #foothold-form [data-weapon-hit] .cfg-list-pick::after {
+    content:""; flex:none; margin-left:auto; width:.95rem; height:.95rem; background:var(--hit);
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='6' cy='6' r='4.4'/%3E%3Cpath d='M9.3 9.3L15 15'/%3E%3C/svg%3E") center/contain no-repeat;
+  }
+  #foothold-form [data-weapon-suggestions] { max-height:12rem; overflow:auto; flex-basis:100%; }
+  #foothold-form [data-weapon-suggestions] button { width:100%; text-align:left; justify-content:start; white-space:normal; }
   #foothold-form [data-aircraft-change] { flex:none; border-radius:.2rem; padding:0 .25rem; font-weight:700; }
   #foothold-form [data-aircraft-change="added"] { color:var(--ok); background:var(--ok-wash); border-color:var(--ok-line); }
   #foothold-form [data-aircraft-list] [data-required-by] { color:var(--link); background:none; border:0; padding:0; }
@@ -116,6 +129,9 @@
 {% block content %}
 {% from "foothold/_messages.html" import messages, translate, load_notice with context %}
 {{ messages('editor') }}
+{% if weapon_search is defined and weapon_search %}
+<span hidden id="fh-weapon-search" data-index='{{ weapon_search | tojson }}'></span>
+{% endif %}
 <div class="page-head">
   <h1 id="fh-editor-title" tabindex="-1">{{ _(page_title) }}</h1>
   <div class="sub">{{ _(lead) }}
@@ -690,14 +706,16 @@
                     </select>
                   </label>
                   <div class="cfg-switches">
-                    <input class="cfg-input mono" data-location-weapon list="location-weapons"
-                           aria-label="{{ _('DCS weapon ID') }}" placeholder="{{ _('Search or enter an exact DCS weapon ID') }}">
+                    <input class="cfg-input mono" data-location-weapon autocomplete="off"
+                           aria-label="{{ _('DCS weapon ID') }}" placeholder="{{ translate('weaponSearch', 'Search by weapon, aircraft, or DCS ID') }}">
+                    <select class="cfg-input" data-weapon-type aria-label="{{ translate('allTypes', 'All types') }}"></select>
                     <datalist id="location-weapons">
                       {% for weapon in field.weapons %}
                       <option value="{{ weapon }}"></option>
                       {% endfor %}
                     </datalist>
                     <button class="btn" type="button" data-location-add>{{ _('Add weapon') }}</button>
+                    <div data-weapon-suggestions hidden></div>
                   </div>
                   <div class="cfg-switches" data-location-selected></div>
                   <div data-warehouses></div>
@@ -734,12 +752,18 @@
                   </div>
                   <div class="cfg-switches" id="custom-{{ field.field_id }}" data-aircraft-add hidden>
                     <input type="text" class="cfg-input mono" data-list-add autocomplete="off" spellcheck="false"
-                           placeholder="{{ id_label }}" aria-label="{{ id_label }}"{% if field.weapon %} list="location-weapons"{% endif %}>
+                           placeholder="{{ id_label }}" aria-label="{{ id_label }}">
                     <button type="button" class="btn" data-list-op="add" disabled>{{ _(text.bucket_add) }}</button>
                     <span class="cfg-hint" data-aircraft-error role="status"></span>
+                    {% if field.weapon %}<div data-weapon-suggestions hidden></div>{% endif %}
                   </div>
+                  {% if field.weapon %}<div class="cfg-switches">{% endif %}
                   <input type="search" class="cfg-input" data-list-filter autocomplete="off" spellcheck="false"
-                         placeholder="{{ _('Search available weapons by DCS ID') if field.weapon else _('Search available aircraft by name or DCS ID') }}" aria-label="{{ _('Search available weapons') if field.weapon else _('Search available aircraft') }}">
+                         placeholder="{{ translate('weaponSearch', 'Search by weapon, aircraft, or DCS ID') if field.weapon else _('Search available aircraft by name or DCS ID') }}" aria-label="{{ translate('weaponSearch', 'Search by weapon, aircraft, or DCS ID') if field.weapon else _('Search available aircraft') }}">
+                  {% if field.weapon %}
+                    <select class="cfg-input" data-weapon-type aria-label="{{ translate('allTypes', 'All types') }}"></select>
+                  </div>
+                  {% endif %}
                   {% set available = translate('weaponList', 'Available weapons') if field.weapon else translate('aircraftList', 'Available aircraft') %}
                   {% set active = weapon_label or (translate('allowedList', field.active_label) if field.active_label == 'Allowed aircraft' else _(field.active_label)) %}
                   {% for which, title, items in [('commented', available, field.candidates), ('active', active, field.active)] %}
@@ -747,6 +771,13 @@
                     <div class="cfg-list-hd">
                       <span class="cfg-list-t">{{ title }}</span><span class="spacer"></span>
                       <span class="cfg-list-n" data-list-n>{{ items | length }}</span>
+                      {% if field.weapon and which == 'active' %}
+                      <span class="cfg-list-n" data-weapon-nav hidden>
+                        <span role="status" aria-atomic="true"></span>
+                        <button class="btn" type="button" data-prev aria-label="{{ translate('prevMatch', 'Previous match') }}">↑</button>
+                        <button class="btn" type="button" data-next aria-label="{{ translate('nextMatch', 'Next match') }}">↓</button>
+                      </span>
+                      {% endif %}
                     </div>
                     <ul class="cfg-list-rows" data-list-rows aria-label="{{ title }}">
                       {% for item in items %}

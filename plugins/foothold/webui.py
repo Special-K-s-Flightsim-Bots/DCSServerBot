@@ -53,6 +53,7 @@ from services.webservice import scope as scope_module
 from services.webservice.readmodels import model as readmodel
 
 from . import configdoc, configimport, configrules, filesupdate, guimetadata, missionoptions, missions, releases, weaponcatalog
+from . import actions as foothold_actions
 from . import missionbatch, missionprofiles, missionweather
 
 __all__ = [
@@ -68,6 +69,8 @@ TEMPLATE_DIR = Path(__file__).parent / "templates"
 STATIC_DIR = Path(__file__).parent / "static"
 
 PICKER_PATH = "/foothold"
+LATEST_PATH = "/foothold/latest"
+REMOVE_PATH = "/foothold/remove"
 EDITOR_PATH = "/foothold/editor"
 OPEN_PATH = "/foothold/open"
 CREATE_PATH = "/foothold/create"
@@ -567,6 +570,34 @@ async def _picker_tree(servers: list) -> tuple[list[dict], dict[str, set[str]], 
     return nodes, config_cache, config_errors
 
 
+def _removal_target(server, name, index, revision):
+    target = (_node_name(server), _instance_name(server), _server_name(server), name, index, revision)
+    return sha256(json.dumps(target).encode()).hexdigest()
+
+
+async def _removal_choices(request, server, items):
+    """Use the Missions tab's logical names, including .dcssb entries and nested folders."""
+    if not items or not _allowed(request, CAPABILITY_WRITE):
+        return {}
+    action = _mission_action(request, "mission_delete_bulk")
+    if not action or actions_page.state_of(server.status) not in action.statuses:
+        return {}
+    result = await actions_page.mission_list(request, _server_name(server))
+    if not result or not result.success:
+        return {}
+    rotation = {}
+    for entry in result.data["missions"]:
+        key = missions._logical_key(entry["name"])
+        # A duplicate in the rotation could leave a dangling reference after disk deletion.
+        rotation[key] = None if entry["current"] or key in rotation else entry["index"]
+    choices = {}
+    for item in items:
+        index = rotation.get(missions._logical_key(item.relative_path), 0)
+        if index is not None and foothold_actions.removable_file(item):
+            choices[item.relative_path] = index
+    return choices
+
+
 async def picker_context(request: Request) -> dict[str, Any]:
     servers = _scoped_servers(request)
     name_param = _text(request.query_params.get(SERVER_PARAM)).strip()
@@ -612,6 +643,25 @@ async def picker_context(request: Request) -> dict[str, Any]:
         tokens = ", ".join(sorted(str(token) for token in scope.tokens))
         scope_line = _sentence(SCOPED_BY, tokens=tokens)
 
+    choices = await _removal_choices(request, selected, missions_selected)
+    remove_name = request.query_params.get("remove")
+    removal = None
+    if remove_name:
+        item = _find_mission(missions_selected, remove_name)
+        if not item or remove_name not in choices:
+            raise _not_found(request)
+        index = choices[remove_name]
+        try:
+            revision = await foothold_actions.mission_revision(selected, item)
+        except OSError:
+            revision = ""
+        if not revision:
+            raise HTTPException(status_code=409, detail=MISSION_LIST_FAILED)
+        target = _removal_target(selected, remove_name, index, revision)
+        removal = dict(name=remove_name, index=index, revision=revision,
+                       token=actions_page.mint_confirm_token(request, REMOVE_PATH, target),
+                       path=mount.url(REMOVE_PATH, app=request.app))
+
     releases = [item.release for item in missions_selected if item.release]
     newest = _release_key(max(releases, key=_release_key)) if releases else None
     rows = []
@@ -628,6 +678,9 @@ async def picker_context(request: Request) -> dict[str, Any]:
             "create_url": _editor_url(request, selected, item),
             "active": item.active,
             "older": older and not item.active,
+            "rotated": bool(choices.get(item.relative_path)),
+            "remove_url": (picker + "&manage=1&remove=" + _query_quote(item.relative_path)
+                           if item.relative_path in choices else ""),
             "release": release,
             "mission_version": version,
             "map": map_name,
@@ -675,6 +728,8 @@ async def picker_context(request: Request) -> dict[str, Any]:
         missions=rows,
         missions_error=missions_error,
         configs=configs, config_error=config_errors.get(_server_name(selected)) if selected else None,
+        removal=removal, latest_path=mount.url(LATEST_PATH, app=request.app),
+        active_release=next((item.release for item in missions_selected if item.active), ""),
         managed=managed, manage_url=picker + "&manage=1", close_url=picker,
         variant=config.variant if config else "", restore_task=request.query_params.get("task") == "restore",
         open_path=mount.url(OPEN_PATH, app=request.app),
@@ -1760,7 +1815,10 @@ async def editor_context(request: Request) -> dict[str, Any]:
     )
     if target.present:
         doc = configdoc.parse(target.text)
-        catalog = await weaponcatalog.load_latest() if any(key in doc for key in _WEAPON_LISTS) else ()
+        has_weapons = any(key in doc for key in _WEAPON_LISTS)
+        catalog = await weaponcatalog.load_latest() if has_weapons else ()
+        if has_weapons or _LOCATION_RULES in doc:
+            context["weapon_search"] = await asyncio.to_thread(weaponcatalog.search_metadata)
         metadata = await _read_display_metadata(server.node, target.path)
         sections, total = _build_sections(request, doc, catalog=catalog, **metadata)
         additions = await missions.config_additions(server, target)
@@ -3107,6 +3165,8 @@ def capabilities() -> dict[str, str]:
     declare()
     return {
         PICKER_PATH: CAPABILITY_VIEW,
+        LATEST_PATH: CAPABILITY_VIEW,
+        REMOVE_PATH: CAPABILITY_WRITE,
         EDITOR_PATH: CAPABILITY_VIEW,
         OPEN_PATH: CAPABILITY_VIEW,
         SCRIPT_PATH: CAPABILITY_VIEW,
@@ -3184,6 +3244,66 @@ def add_routes(router: APIRouter) -> APIRouter:
         if not status:
             raise _not_found(request)
         return JSONResponse(status, headers={"Cache-Control": "no-store"})
+
+    @router.post(REMOVE_PATH, dependencies=[Depends(session.csrf_protect)], name="foothold-remove")
+    async def remove_mission(request: Request):
+        action = _mission_action(request, "mission_delete_bulk")
+        if not action or not _allowed(request, CAPABILITY_WRITE):
+            raise HTTPException(status_code=403, detail="Mission removal is unavailable.")
+        form = await request.form()
+        resolved = await actions_page._resolve_mission_write(request, form, action)
+        if isinstance(resolved, RedirectResponse):
+            return resolved
+        ctx, canonical, server = resolved
+        name = _form_value(form, "name")
+        revision = _form_value(form, "revision")
+        index = _form_value(form, "index")
+        disk = _form_value(form, "delete_from_disk") == "1"
+        if not re.fullmatch(r"0|[1-9][0-9]{0,8}", index) or (index == "0" and not disk):
+            raise HTTPException(status_code=400, detail=actions_page.REFUSAL_CONFIRM_REQUIRED)
+        index = int(index)
+        target = _removal_target(server, name, index, revision)
+        if not actions_page.consume_confirm_token(request, REMOVE_PATH, target,
+                                                  _form_value(form, actions_page.CONFIRM_FIELD)):
+            raise HTTPException(status_code=403, detail=actions_page.REFUSAL_CONFIRM_REQUIRED)
+        url = _picker_url(request, server) + "&manage=1"
+        if index:
+            item = await _resolve_mission(request, server, name)
+            choices = await _removal_choices(request, server, [item])
+            try:
+                unchanged = (choices.get(name) == index
+                             and await foothold_actions.mission_revision(server, item) == revision)
+            except OSError:
+                unchanged = False
+            if not unchanged:
+                reason = i18n._("Mission changed or in use. Refresh the mission list.")
+                _notice(request, i18n.translate(request, reason), ok=False)
+                return RedirectResponse(url, status_code=303)
+            result = await actions_page.call_action(
+                action.qualname, ctx, audit_result=True, server_name=canonical, missions=[index],
+                expected_names={index: name}, delete_from_disk=disk)
+        else:
+            result = await actions_page.call_action(
+                "delete_foothold_file", ctx, audit_result=True, server_name=canonical, name=name, revision=revision)
+        _notice(request, result.message, ok=result.success)
+        return RedirectResponse(url, status_code=303)
+
+    @router.get(LATEST_PATH, name="foothold-latest")
+    async def latest_release(request: Request):
+        # The picker stays usable while the existing cached release lookup runs.
+        active = request.query_params.get("active", "")
+        try:
+            tag = (await releases.latest()).tag
+        except ValueError:
+            return JSONResponse({"status": "unavailable"}, headers={"Cache-Control": "no-store"})
+        status, label = "latest", i18n._("Latest release · {version}")
+        if len(active) <= 24 and re.fullmatch(r"v?[0-9]+(?:\.[0-9]+){1,3}", active):
+            if _release_key(active) < _release_key(tag):
+                status, label = "available", i18n._("{version} available")
+            elif _release_key(active) == _release_key(tag):
+                status, label = "current", i18n._("Up to date · {version}")
+        return JSONResponse({"status": status, "label": _say_translate(request, label, version=tag)},
+                            headers={"Cache-Control": "no-store"})
 
     @router.get(PICKER_PATH, response_class=HTMLResponse, name="page-foothold")
     async def _picker(request: Request):

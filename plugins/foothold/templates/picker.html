@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_icons.html" as icons %}
 {% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
 {% block head %}
 <style>
@@ -11,6 +12,8 @@
   .fh-configs small { display:block; color:var(--text-2); margin-top:.32rem; }
   .fh-configs .fh-manage { color:inherit; text-decoration:none; }
   .fh-configs .fh-manage:hover { background:var(--nav-active); }
+  .fh-configs [data-status="available"] { color:var(--accent); border-color:currentColor; }
+  .fh-configs [data-status="current"] { color:var(--ok); }
   .fh-configs .pick-tbl { overflow-x:auto; }
   .fh-configs .pick-m td:first-child { overflow-wrap:anywhere; min-width:10rem; white-space:normal; }
   .fh-configs .pick-m .tag { display:inline-block; white-space:nowrap; }
@@ -28,6 +31,14 @@
   .fh-actions .menu .mi { padding:11px 12px; gap:13px; align-items:center; font-size:14px; text-decoration:none; }
   .fh-actions .menu .mi svg { width:19px; height:19px; color:var(--text-2); }
   .fh-actions .menu .mi .hint { color:var(--text-2); font-size:12.5px; }
+  .fh-actions .menu .fh-remove .mi, .fh-actions .menu .fh-remove svg { color:var(--danger-text); }
+  #fh-removal { width:min(550px,calc(100vw - 28px)); padding:0; border:0; color:var(--text); background:transparent; }
+  #fh-removal::backdrop { background:rgba(0,0,0,.62); }
+  #fh-removal .dlg { width:100%; overflow-wrap:anywhere; }
+  #fh-removal .hd { font-weight:600; }
+  #fh-removal .btn:disabled { opacity:.48; cursor:not-allowed; }
+  #fh-removal label { display:flex; gap:9px; align-items:baseline; }
+  #fh-removal small { display:block; margin-top:5px; color:var(--text-2); }
   .fh-actions .menu hr { margin:4px 9px; border:0; border-top:1px solid var(--line-2); }
   @supports not selector(:popover-open) {
     .fh-actions .btn { display:none; }
@@ -83,7 +94,7 @@
                   {% for srv in inst.servers %}
                   <li><label class="pick-srv"><input type="radio" name="{{ server_param }}"
                       value="{{ srv.name }}" data-pick-server
-                      data-href="{{ picker_path }}?{{ server_param }}={{ srv.name|urlencode }}"
+                      data-href="{{ picker_path }}?{{ server_param }}={{ srv.name|urlencode }}{% if managed %}&amp;manage=1{% endif %}"
                       {% if srv.name == selected_server %}checked{% endif %}>
                     <span class="pick-srv-n">{{ srv.name }}</span>
                     <span class="pick-srv-st"><span class="dot {{ srv.dot }}" aria-hidden="true"></span>{{ srv.word }}</span>
@@ -129,13 +140,17 @@
         <a class="fh-file fh-manage" href="{{ close_url if managed else manage_url }}" aria-expanded="{{ 'true' if managed else 'false' }}">
           <div><b>{{ _("Mission management") }}</b>
             <small>{{ _("Uploads, downloads, updates and mission defaults") if can_write and upload_url else _("Downloads, updates and mission defaults") }}</small></div>
-          <span aria-hidden="true">{{ '▴' if managed else '▾' }}</span>
+          <span class="fh-links">
+            <span class="tag" role="status" data-latest="{{ latest_path }}" data-active="{{ active_release or '' }}"
+                  data-offline="{{ _('Release check unavailable') }}">{{ _("Checking release…") }}</span>
+            <span aria-hidden="true">{{ '▴' if managed else '▾' }}</span>
+          </span>
         </a>
       {% if managed %}
       <div class="hd"><h3>{{ say(text.missions_head_sentence) }}{% if variant %} · {{ variant }}{% endif %}</h3><div class="spacer"></div>
         {% if missions %}<span class="tag">{{ say(text.foothold_count_sentence) }}</span>{% endif %}
         {% if can_write %}
-        <a class="btn" href="{{ batch_url }}">{{ _("Update missions") }}</a>
+        <a class="btn" href="{{ batch_url }}" data-update-missions>{{ _("Update missions") }}</a>
         <a class="btn" href="{{ updates_url }}">{{ _("Download a mission") }}</a>
         {% if upload_url %}{% include "foothold/_mission_file.html" %}{% endif %}
         {% endif %}
@@ -179,6 +194,17 @@
                   {% endif %}
                   <hr>
                   {{ mission_action(m.updates_url, _(text.updates), _("Check for a newer release"), "M12 3v12m-5-5 5 5 5-5 M4 15v5h16v-5") }}
+                  {% if m.remove_url %}
+                  <hr>
+                  <div class="fh-remove">
+                    {{ mission_action(m.remove_url, _("Remove mission…") if m.rotated else _("Delete mission…"),
+                                      _("Remove from rotation or delete files") if m.rotated else _("Delete files from disk"),
+                                      "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7") }}
+                  </div>
+                  {% elif m.active %}
+                  <hr>
+                  <small class="mi">{{ _("The active mission is protected.") }}</small>
+                  {% endif %}
                 </div>
               </td>
               {% endif %}
@@ -204,6 +230,47 @@
     </div>
   </div>
 </div>
+{% endif %}
+{% if removal %}
+<dialog id="fh-removal" aria-labelledby="fh-remove-title">
+  <form class="dlg" method="post" action="{{ removal.path }}">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <input type="hidden" name="{{ server_param }}" value="{{ selected_server }}">
+    <input type="hidden" name="name" value="{{ removal.name }}">
+    <input type="hidden" name="index" value="{{ removal.index }}">
+    <input type="hidden" name="revision" value="{{ removal.revision }}">
+    <input type="hidden" name="_confirm_token" value="{{ removal.token }}">
+    <div class="hd" id="fh-remove-title">
+      {{ icons.act('warn') }}
+      <span>{{ _("Remove mission from rotation?") if removal.index else _("Delete mission from disk?") }}</span>
+    </div>
+    <div class="bd">
+      <p><b>{{ selected_server }}</b></p>
+      <p class="target">{{ removal.name }}</p>
+      <p>{{ _("The bot logs this action and your name.") }}</p>
+      <div class="dlg-warn">
+        {% if removal.index %}
+        {{ _("Removing the mission takes it out of rotation. If you keep the files, auto-scan may add it back.") }}
+        {% else %}
+        {{ _("This mission is outside the rotation. Deleting it permanently removes its files from the server.") }}
+        {% endif %}
+      </div>
+      <label>
+        <input type="checkbox" name="delete_from_disk" value="1"{% if not removal.index %} required{% endif %}>
+        <span>{{ _("Also delete the mission files from disk") if removal.index else _("Permanently delete these mission files") }}
+          <small>{{ _("Deletes the mission, its .dcssb copy and .orig backup. This cannot be undone. The Config and campaign saves stay in place.") }}</small>
+        </span>
+      </label>
+    </div>
+    <div class="ft">
+      <div class="dlg-buttons">
+        <a class="btn" href="{{ manage_url }}" autofocus>{{ _("Cancel") }}</a>
+        <div class="spacer"></div>
+        <button class="btn danger" type="submit" data-delete-label="{{ _('Remove and delete') }}"{% if not removal.index %} disabled{% endif %}>{{ _("Remove mission") if removal.index else _("Delete mission") }}</button>
+      </div>
+    </div>
+  </form>
+</dialog>
 {% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ script_src }}" defer></script>{% endblock %}
