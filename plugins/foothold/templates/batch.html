@@ -47,10 +47,11 @@
       <button type="button" class="btn" data-batch-select="clear">{{ _("Clear") }}</button>
     </div>
     {% elif job.phase == 'confirm' %}
-    <p>{{ _("Only verified copies will be created. Originals, local briefings, pictures, weather and external Config files stay in place.") }}</p>
+    <p>{{ _("Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept.") }}</p>
     {% else %}<h2>{{ _("Update results") }}</h2>{% endif %}
     {% for batch_group in job.groups %}
     {% set rotation_prefix = loop.index0|string ~ '.' %}
+    {% set load_review = load_reviews.get(batch_group.server) %}
     <section class="card" data-server>
       <div class="hd"><h3>{{ batch_group.server }}</h3><div class="spacer"></div><span class="tag">{{ batch_group.node }} · {{ batch_group.instance }}</span></div>
       <div class="bd">
@@ -76,6 +77,23 @@
           </div>
         </div>
         {% endfor %}
+        {% for target, update in batch_group.configs.items() %}
+        <div class="fh-row">
+          <strong class="mono">Missions/Saves/{{ target.filename }}</strong>
+          <div class="cfg-tools">
+          {% if job.phase == 'confirm' %}
+            {% if not update.changed %}{{ _("Already matches") }}
+            {% elif update.current.present %}{{ _("Update Config") }}
+            {% else %}{{ _("Will create Config") }}{% endif %}
+          {% elif update.editor %}
+            <span>{{ _(update.status) }}</span>
+            <a class="btn" href="{{ update.editor }}">{{ _("Open the editor") }}</a>
+          {% else %}
+            <span class="warn">{{ _(update.status) if update.status else _("Unchanged") }}</span>
+          {% endif %}
+          </div>
+        </div>
+        {% endfor %}
         {% if selecting and batch_group.ready %}
           {% set autoscan = batch_group.autoscan %}
           {% set add_rotation = false %}
@@ -86,21 +104,20 @@
           {% else %}
           <b>{{ _("Add to rotation") }}</b>
           {% if batch_group.rotation.get('autostart') %}<span>{{ _("Load at next start") }} · {{ batch_group.launch.output }}</span>{% endif %}
-          {% if batch_group.rotation.get('load') %}<b class="warn">{{ _("Load now") }} · {{ batch_group.launch.output }}</b>{% endif %}
+          {% if batch_group.rotation.get('load') %}
+          <strong>{{ _("Mission to load") }} · {{ batch_group.launch.output }}</strong>
+          {% set prefix = batch_group.launch.index|string ~ '.' %}
+          {% include "foothold/_load_choices.html" %}
+          {% endif %}
           {% endif %}
         {% endif %}
       </div>
     </section>
     {% endfor %}
-    {% if job.phase == 'confirm' and job.immediate %}
-    <label class="warn"><input type="checkbox" name="interrupt" value="1" required>
-      {{ _("I confirm that loading now will interrupt connected players on these servers.") }}</label>
-    {% for g in job.immediate %}<strong>{{ g.server }} · {{ g.launch.output }}</strong>{% endfor %}
-    {% endif %}
     <div class="cfg-tools">
       {% if job.phase != 'done' %}<button class="btn" name="cancel" value="1" formnovalidate>{{ _("Cancel") }}</button>{% endif %}
       {% if selecting and overview.count %}<button class="btn primary">{{ _("Review selected missions") }}</button>
-      {% elif job.phase == 'confirm' and overview.count %}<button class="btn primary" name="create" value="1">{{ _("Create verified copies") }} ({{ overview.count }}){% if job.immediate %} · {{ _("Load now") }}{% endif %}</button>{% endif %}
+      {% elif job.phase == 'confirm' and overview.count %}<button class="btn primary" name="create" value="1">{{ _("Create verified copies") }} ({{ overview.count }}){% if job.immediate %} · {{ _("Load") }}{% endif %}</button>{% endif %}
     </div>
     {% endif %}
   </form>

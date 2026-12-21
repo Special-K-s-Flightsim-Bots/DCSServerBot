@@ -140,11 +140,17 @@ def editor_rule(gui: GuiAttributes, values: Mapping[str, str], *, setting_key: s
 def escort_columns(doc: ConfigDocument, values: Mapping[str, str]) -> list[dict]:
     """Resolve the Config's two CAP sources, their defaults, and eligible player aircraft."""
     setting = doc.setting("EscortTypeByPlayerType")
-    specs = setting.gui.tuple_choices
-    if [spec.index for spec in specs] != [2, 3]:
-        return []
     if any(not isinstance(row.value, list) or len(row.value) not in (2, 3)
            or not isinstance(row.value[0], bool) for row in setting.rows):
+        return []
+    return escort_choices(doc, values)
+
+
+def escort_choices(doc: ConfigDocument, values: Mapping[str, str]) -> list[dict]:
+    """Resolve the incoming choice rules even while migrating old escort row layouts."""
+    setting = doc.setting("EscortTypeByPlayerType")
+    specs = setting.gui.tuple_choices
+    if [spec.index for spec in specs] != [2, 3]:
         return []
     labels = dict(item.split(":", 1) for item in setting.gui.get("tupleChoiceLabels", "").split("|") if ":" in item)
     visible = dict(item.split(":", 1) for item in setting.gui.get("tupleChoiceVisibleWhen", "").split("|") if ":" in item)

@@ -28,6 +28,8 @@
   .fh-update .fh-instance { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; padding:.9rem 0; border-top:1px solid var(--line); }
   .fh-update .fh-instance > :first-child { flex:0 1 16rem; overflow-wrap:anywhere; }
   .fh-update .fh-instance .mono { flex:1 1 24rem; font-size:.82rem; color:var(--text-2); }
+  .fh-update .fh-instance .fh-error { flex:1 0 100%; color:var(--danger); overflow-wrap:anywhere; }
+  .fh-update .fh-skipped { width:100%; overflow-wrap:anywhere; color:var(--accent); }
   .fh-update .fh-target { display:flex; align-items:center; gap:.6rem; }
   .fh-update .fh-review-actions { border-top:1px solid var(--line); padding-top:1rem; justify-content:space-between; }
   .fh-update .fh-proposed { color:var(--accent); }
@@ -37,6 +39,10 @@
 {% from "foothold/_messages.html" import messages, translate with context %}
 {{ messages('import') }}
 {% set file_only = file_only|default(false) %}
+{% set file_mode = "template" if can_install_template else "file" %}
+{% macro template_note() %}
+  <p class="cfg-sub">{{ _("Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings.") }}</p>
+{% endmacro %}
 {% macro config_picker(disabled=false) %}
   <span class="file-pick-control" data-file-pick>
     <input type="file" id="fh-config-file" name="config_file" class="file-input-sr"
@@ -52,6 +58,15 @@
   {% elif not results %}<div class="sub">{{ _(lead) }}</div>{% endif %}
 </div>
 {% include "_notice.html" %}
+{% if results %}
+{% set failed = results|rejectattr('ok')|list %}
+{% if failed %}
+<div class="notice bad" role="alert">
+  <span class="dot dead" aria-hidden="true"></span>
+  <strong class="notice-msg">{{ _("Failed Config updates") }} · {{ failed|length }} / {{ results|length }}</strong>
+</div>
+{% endif %}
+{% endif %}
 <div class="cfg-ctx">
   {% if direct or file_only %}
   {% if miz and source_filename %}
@@ -99,9 +114,11 @@
     <h3>{{ _(text.destination) }}</h3>
     {% for row in results %}
     <div class="fh-instance">
-      <div><b>{{ row.name }}</b><div class="cfg-sub">{{ _(row.message) }}</div></div>
+      <div><b>{{ row.name }}</b>{% if row.ok %}<div class="cfg-sub">{{ _(row.message) }}</div>{% endif %}</div>
       <span class="mono">{{ row.path }}</span>
       {% if row.editor %}<a class="btn" href="{{ row.editor }}">{{ _("Open the editor") }}</a>{% endif %}
+      {% if not row.ok %}<strong class="fh-error">{{ _(row.message) }}</strong>
+      {% elif row.skipped %}<span class="fh-skipped">{{ _("Skipped hidden or locked settings") }} · {{ row.skipped|join(", ") }}</span>{% endif %}
     </div>
     {% endfor %}
     <a class="btn" href="{{ import_url }}">{{ _(page_title) if file_only else _(text.import) }}</a>
@@ -119,13 +136,17 @@
       {% if review.filename %}
       <input type="hidden" name="file_name" value="{{ review.filename }}">
       <input type="hidden" name="file_data" value="{{ review.encoded }}">
+      <p>{{ _("This copies settings from the file, including the era if selected. To upgrade a release and keep each instance’s values, use Update from MIZ.") }}</p>
       {% endif %}
       {% if review.multi %}
-      <h3>{{ _("Copy compatible values to each Config") if review.filename else _(text.keep if review.mode == 'keep' else text.replace) }}</h3>
+      <h3>{{ _("Copy compatible values to each Config") if review.filename else _(text.replace if review.mode == 'replace' else text.keep) }}</h3>
+      {% if review.mode == 'template' %}{{ template_note() }}{% endif %}
       <p class="cfg-sub">{{ _("Open each editor after saving to see its changes.") }}</p>
       {% for plan in review.plans %}
       <div class="fh-instance"><b>{{ plan.name }}</b><span class="mono">{{ plan.path }}</span>
         <span class="tag">{{ _("Unchanged") if not plan.changed else _("Create") if not plan.present else _("Replace") if review.mode == "replace" else _("Update") }}</span>
+        {% if plan.era_change %}<strong class="fh-skipped">{{ _("Era") }} · {{ plan.era_change|join(" → ") }}</strong>{% endif %}
+        {% if plan.skipped %}<span class="fh-skipped">{{ _("Skipped hidden or locked settings") }} · {{ plan.skipped|join(", ") }}</span>{% endif %}
       </div>
       {% endfor %}
       {% else %}
@@ -142,12 +163,15 @@
       <p class="cfg-sub">{{ _("The values already match. Apply to create the Config from the mission defaults.") if not review.plans[0].present else _("The matching editable values are already the same. No files will be created or updated.") }}</p>
       {% endif %}
       {% else %}
-      <h3>{{ _(text.keep if review.mode == 'keep' else text.replace) }}</h3>
+      <h3>{{ _(text.replace if review.mode == 'replace' else text.keep) }}</h3>
+      {% if review.mode == 'template' %}{{ template_note() }}{% else %}
       <p class="cfg-sub">{{ _("The embedded Config supplies the new layout and rules. Tables are shown as a summary.") }}</p>
+      {% endif %}
       {% endif %}
       {% for plan in review.plans %}
       <h3>{{ plan.name }} · {% if not plan.changed %}{{ _("Unchanged") }}{% elif plan.present %}{{ _("Update") }}{% else %}{{ _("Create") }}{% endif %}</h3>
       <p class="mono">{{ plan.path }}</p>
+      {% if plan.skipped %}<p class="fh-skipped">{{ _("If all values are selected, these settings become hidden or locked and will be skipped.") }} {{ plan.skipped|join(", ") }}</p>{% endif %}
       {% if plan.differences %}
       <div class="cfg-tbl"><table>
         <thead><tr><th>{{ _("Setting") }} · {{ plan.differences|length }}</th>
@@ -199,9 +223,10 @@
       </div>
       {% if base_error %}<p role="status">{{ _(base_error) }}</p>{% endif %}
       {% elif file_only %}
-      <input type="hidden" name="import_mode" value="file">
+      <input type="hidden" name="import_mode" value="{{ file_mode }}">
       <h3>{{ _("Config file on this computer") }}</h3>
       {{ config_picker() }}
+      {% if can_install_template %}{{ template_note() }}{% else %}
       <p class="cfg-sub">{{ _("Only compatible, editable settings are copied. Scripts and lists stay with the destination Config.") }}</p>
       {% if not source_revision %}
       <h3><label for="fh-base">{{ _("Mission defaults for the new Config") }}</label></h3>
@@ -214,6 +239,7 @@
       </select>
       {% else %}<p>{{ _("No matching mission defaults are available.") }}</p>{% endif %}
       {% endif %}
+      {% endif %}
       {% else %}
       <h3>{{ _("Update from") }}</h3>
       <div class="fh-modes">
@@ -222,7 +248,9 @@
       </div>
       <div data-source-file hidden>
         {{ config_picker(disabled=true) }}
+        {% if can_install_template %}{{ template_note() }}{% else %}
         <p class="cfg-sub">{{ _("Choose a Normal or WW2 Config matching this mission. Select one instance to review individual values. New instances start with the mission defaults.") }}</p>
+        {% endif %}
       </div>
       {% endif %}
       {% if not file_only %}
@@ -234,7 +262,7 @@
         <p class="cfg-sub" data-keep-note>{{ _("Carry compatible settings forward into the mission's Config. New settings use mission defaults.") }}</p>
         <p class="cfg-sub" data-replace-note hidden>{{ _("Replace the entire external Config with the mission defaults, including the era.") }}</p>
       </div>
-      {% if not miz %}<input type="hidden" name="import_mode" value="file" disabled>{% endif %}
+      {% if not miz %}<input type="hidden" name="import_mode" value="{{ file_mode }}" disabled>{% endif %}
       {% endif %}
       <h3>{{ _("Destination instances") }}</h3>
       <p class="cfg-tools">
@@ -259,7 +287,7 @@
         </tbody>
       </table></div>
       <div class="cfg-tools">
-        {% if (not miz or local_miz or bases) and (not file_only or bases or source_revision) %}
+        {% if (not miz or local_miz or bases) and (not file_only or can_install_template or bases or source_revision) %}
         <button class="btn primary" type="submit" name="import_action" value="review" data-many="{{ _('Review instances') }}">{{ _("Review changes") }}</button>
         {% endif %}
         <span class="cfg-sub" data-import-count aria-live="polite"></span>

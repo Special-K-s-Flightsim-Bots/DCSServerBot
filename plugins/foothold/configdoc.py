@@ -803,13 +803,13 @@ def _tokenize(text: str) -> list[_Token]:
             tokens.append(_Token("[", "[", i, i + 1, line))
             i += 1
             continue
-        if char.isdigit() or (char == "." and i + 1 < n and text[i + 1].isdigit()):
+        if char in "0123456789" or (char == "." and i + 1 < n and text[i + 1] in "0123456789"):
             match = number_re.match(text, i)
             raw = match.group(0)
             tokens.append(_Token("NUMBER", raw, i, i + len(raw), line))
             i += len(raw)
             continue
-        if char.isalpha() or char == "_":
+        if char.isascii() and (char.isalpha() or char == "_"):
             match = _NAME_RE.match(text, i)
             raw = match.group(0)
             tokens.append(_Token("NAME", raw, i, i + len(raw), line))

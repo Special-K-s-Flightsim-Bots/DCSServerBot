@@ -668,7 +668,7 @@
     const load = form.elements.load?.checked || form.elements.autostart?.checked;
     $('[data-confirm-tasks]').textContent = $('[data-install-summary]').textContent
       + (load ? ' · ' + labels.loadTarget + ' · ' + launch.value : '');
-    $('[data-interrupt]').hidden = !form.elements.load?.checked;
+    $('[data-interrupt]').hidden = !form.elements.load?.checked || form.elements.load_choice?.value === 'later';
     openPanel('confirm', labels.installPreview, submit.textContent, async () => {
       if (use.checked) await request('check', {profiles:form.elements.profiles.value, download_name:nameInput.value});
       dialog.close();

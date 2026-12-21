@@ -81,12 +81,20 @@
       <input type="hidden" name="update_config" value="1">
       {% if add_rotation %}<input type="hidden" name="add_rotation" value="1">{% endif %}
       {% if load_options and load_options[0] %}<input type="hidden" name="autostart" value="1">{% endif %}
-      {% if load_options and load_options[1] %}<input type="hidden" name="load" value="1">{% endif %}
+      {% if load_options and load_options[1] %}
+      <input type="hidden" name="load" value="1">
+      <input type="hidden" name="load_choice" value="{{ preferences.choice }}">
+      <input type="hidden" name="modify_mission" value="{{ '1' if preferences.extensions else '0' }}">
+      {% if preferences.replace_pending %}<input type="hidden" name="replace_pending" value="1">{% endif %}
+      {% endif %}
       <div class="bd">
         <div class="fh-u-line fh-box">
           <div><span class="cfg-ctx-k">{{ _("Save mission as") }}</span><b>{{ filename }}</b>
             <span class="cfg-sub">{{ plan_directory }}</span></div>
-          <div>{% if add_rotation %}{{ _("Add to rotation") }}{% if load_options and load_options[0] %} · {{ _("Load at next start") }}{% endif %}{% if load_options and load_options[1] %} · {{ _("Load now") }}{% endif %}{% elif autoscan %}{{ _("The server may add this mission automatically.") }}{% else %}{{ _("Leave rotation unchanged") }}{% endif %}</div>
+          <div>{% if add_rotation %}{{ _("Add to rotation") }}{% if load_options and load_options[0] %} · {{ _("Load at next start") }}{% endif %}
+            {% if load_options and load_options[1] %} · {{ _("Load when empty or at next restart") if preferences.choice == 'later' else _("Load now") }}
+            {% if preferences.extensions %} · {{ _(load_review.extensions.label) }}{% endif %}{% endif %}
+            {% elif autoscan %}{{ _("The server may add this mission automatically.") }}{% else %}{{ _("Leave rotation unchanged") }}{% endif %}</div>
         </div>
         <div><span class="cfg-ctx-k">{{ _("Config source") }}</span>{{ plan.name }} · <span class="mono">{{ plan.entry }}</span></div>
         <div><span class="cfg-ctx-k">{{ _("Destination Config") }}</span><b class="mono">{{ config_path }}</b>
@@ -120,7 +128,7 @@
       </div>
       {% endif %}
       <div class="fh-u-line fh-footer">
-        <span class="cfg-sub" data-upload-hint data-review="{{ _('Review both files before anything is written.') }}">{{ _("Loading now will interrupt the current mission.") if reviewing and load_options and load_options[1] else _("Check the destination before confirming.") }}</span>
+        <span class="cfg-sub" data-upload-hint data-review="{{ _('Review both files before anything is written.') }}">{{ _("Loading now will interrupt the current mission.") if reviewing and load_options and load_options[1] and preferences.choice != 'later' else _("Check the destination before confirming.") }}</span>
         <div class="fh-u-line">
           {% if reviewing %}
           <button type="submit" class="btn" name="upload_action" value="back">{{ _("Back") }}</button>

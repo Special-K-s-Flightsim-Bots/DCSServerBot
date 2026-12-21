@@ -13,7 +13,7 @@ import zlib
 from copy import copy
 from dataclasses import dataclass, field, replace
 
-from . import filesupdate as files, missions, releases
+from . import configdoc, configimport, filesupdate as files, missions, releases
 
 MANIFEST = "foothold-mission-updates.json"
 ROOT = "l10n/DEFAULT/"
@@ -295,10 +295,12 @@ class Plan:
     additions: dict
     replacements: dict
     blobs: dict
+    prior_configs: dict = field(default_factory=dict)
 
     @property
     def size(self):
-        return sum(len(x) for group in (self.blobs, self.additions, self.replacements) for x in group.values())
+        return sum(len(x) for group in (self.blobs, self.additions, self.replacements, self.prior_configs)
+                   for x in group.values())
 
 
 def _read_archive(data, asset, tag, digest, label):
@@ -328,6 +330,7 @@ def prepare(rule: Transition, source: bytes, target: bytes) -> Plan:
         target_hashes = _proof(new, right, previous)
         expected = hashes.copy()
         blobs = {}
+        prior_configs = {}
         for k, filename in incoming.items():
             src, dst = ROOT + scripts[k], ROOT + filename
             prior = expected.pop(src)
@@ -336,6 +339,8 @@ def prepare(rule: Transition, source: bytes, target: bytes) -> Plan:
             expected[dst] = target_hashes[dst]
             if dst != src or prior != expected[dst]:
                 blobs[dst] = zlib.compress(new.read(dst), 1)
+                if filename in missions.CONFIG_FILES.values():
+                    prior_configs[dst] = zlib.compress(old.read(src), 1)
         _check(expected == target_hashes, "Unexpected archive member change.")
         raw = new.read("mission")
         a, b = _parse(old.read("mission")), _parse(raw)
@@ -348,7 +353,7 @@ def prepare(rule: Transition, source: bytes, target: bytes) -> Plan:
 
         _identities(a, [_at(b, p) for p in planes])
         return Plan(rule, refs, hashes, statics, _protected(a, statics), _protected(b, statics),
-                    spans(planes), spans(changed), blobs)
+                    spans(planes), spans(changed), blobs, prior_configs)
 
 
 def _patch(raw, doc, plan):
@@ -442,6 +447,10 @@ class Item:
     source_hash: str = ""
     written: str = ""
     source_path: str = field(default="", init=False)
+
+    @property
+    def config(self):
+        return missions.ConfigTarget(missions.config_variant(self.info.config_entry, self.info.map))
 
 
 async def inventory(server, rules, tag, first):
@@ -541,6 +550,18 @@ async def install(server, item, plans):
 
 
 @dataclass
+class ConfigUpdate:
+    current: missions.TargetText
+    text: str
+    status: str = ""
+    editor: str = ""
+
+    @property
+    def changed(self):
+        return not self.current.present or self.text != self.current.text
+
+
+@dataclass
 class Group:
     server: str
     node: str
@@ -550,10 +571,71 @@ class Group:
     notice: str = ""
     rotation: dict = field(default_factory=dict)
     launch: Item | None = None
+    configs: dict[missions.ConfigTarget, ConfigUpdate] = field(default_factory=dict)
 
     @property
     def ready(self):
         return [r for r in self.rows if not r.message]
+
+
+def prepare_config(entry, plans, current):
+    # The publisher's verified replacement scripts are already in memory. Missions
+    # sharing a Saves file may have different map stamps, but must agree on defaults.
+    defaults = first_body = None
+    ww2 = missions.config_variant(entry) == "WW2"
+    for plan in plans:
+        text = missions._decode_text(zlib.decompress(plan.blobs[entry]))
+        doc = configimport.read_config(text)
+        _check(doc.stamps.get("release") and doc.stamps["release"].value == plan.rule.new
+               and doc.sections and ("Era" in doc) != ww2 and ("AllowedWW2Planes" in doc) == ww2,
+               "Invalid mission Config.")
+        if len(plans) > 1:
+            body = [line for i, line in enumerate(doc.lines) if i != doc.stamp_lines.get("map")]
+            if first_body is not None and body != first_body:
+                raise ValueError("Selected missions have different defaults for the same Config.")
+            first_body = body
+        if defaults is None:
+            defaults = doc
+    previous = configimport.read_config(current.text) if current.present else None
+    # A shared Saves Config can be from a different release than the selected MIZ.
+    # Use only an unambiguous, verified baseline matching the saved release.
+    clean = None
+    stamp = previous.stamps.get("release") if previous else None
+    if stamp:
+        candidates = {p.prior_configs[entry] for p in plans
+                      if p.rule.old == stamp.value and entry in p.prior_configs}
+        if len(candidates) == 1:
+            clean = configimport.read_config(missions._decode_text(zlib.decompress(candidates.pop())))
+            if clean.stamps.get("release") is None or clean.stamps["release"].value != stamp.value:
+                clean = None
+    return ConfigUpdate(current, missions.merged_config(entry, defaults, previous, "", clean=clean))
+
+
+async def review_configs(server, group, plans):
+    by_target = {}
+    for row in group.ready:
+        by_target.setdefault(row.config, []).append(row)
+    for target, rows in by_target.items():
+        try:
+            current = await missions.read_saves(server, target)
+            sources = dict.fromkeys(r.rule.source for r in rows)
+            group.configs[target] = await asyncio.to_thread(
+                prepare_config, rows[0].info.config_entry, [plans[s] for s in sources], current)
+        except Exception as exc:
+            for row in rows:
+                row.message = str(exc) if isinstance(exc, ValueError) else "Could not review the instance Config."
+
+
+async def apply_config(server, target, update):
+    """Run only after the new copy has passed read-back verification."""
+    current = update.current
+    if await missions.saves_path(server, target) != current.path:
+        return missions.WriteResult(False, current.path, "stale")
+    if not update.changed:
+        latest = await missions.read_saves(server, target)
+        same = latest.revision == current.revision
+        return missions.WriteResult(same, current.path, "unchanged" if same else "stale")
+    return await missions.write_updated_config(server, target, current, update.text, make_backup=False, remember=True)
 
 
 @dataclass

@@ -26,20 +26,24 @@ MyNode:
 When the bot loads a mission with extensions enabled, Foothold checks the selected mission's
 embedded Config stamps against the latest published release. Publishing a release does not
 interrupt a running mission. A successful update creates a new `.miz` beside the original
-and moves its rotation slot to the new file. The original and external Config stay in place.
+and moves its rotation slot to the new file. The original mission stays in place.
 
 * **Verified updates.** When the release includes `foothold-mission-updates.json`, the extension
   uses the web manager's update rules and downloads both map archives to verify the changes.
   Compatible local edits, including briefings, weather, mission options and extra `DTC/*.dtc`
   files, stay in the copy. A custom name keeps its own versioned filename, so day and night
-  missions remain separate.
+  missions remain separate. After verifying the new copy the extension updates the instance's
+  Normal or WW2 Config without a backup before switching the slot. It keeps compatible settings,
+  applies the current era to new AI aircraft and creates a missing Config from release defaults.
+  Open the web Config editor to review **NEW** items even after restarting the bot.
 * **Review required.** If the manifest has no matching update, verification fails or the new
   filename or its bot backup already exists, the extension keeps the selected mission.
+  A Config failure also keeps the old rotation entry. A verified copy already written stays on disk.
   Check the node log for details. The bot also sends a warning to the audit log when available.
   Review the mission in the Foothold manager before choosing a full download.
 * **Older releases without this manifest.** The extension still uses an exact
   `foothold-files.json` match when available. Otherwise it selects the full release mission,
-  which can omit local customizations.
+  which can omit local customizations. This older path leaves the external Config alone.
 
 The update is skipped, and the selected mission loads unchanged, when the mission is not a
 Foothold mission, is already on the latest release or newer, has no matching release asset for its

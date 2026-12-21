@@ -10,6 +10,7 @@ import threading
 import types
 import zipfile
 from pathlib import Path
+from unittest.mock import AsyncMock
 from urllib.parse import urlsplit
 
 import pytest
@@ -168,6 +169,12 @@ class FakeServer:
         self.instance = types.SimpleNamespace(name=instance, home=f"/{node_name}/{instance}")
         self.locals = {"managed_by": list(managed_by)} if managed_by else {}
         self.players = {}
+        self.extensions = {}
+        self.on_empty = {}
+        self.restart_pending = False
+
+    def is_populated(self):
+        return self.status in (Status.RUNNING, Status.PAUSED) and bool(self.players)
 
     async def get_missions_dir(self):
         return f"/{self.node.name}/{self.instance.name}/Missions"
@@ -229,7 +236,7 @@ class Seam:
                 hashlib.sha256(text.encode("utf-8")).hexdigest())
 
     async def write_target(self, server, mission, text, *, create_only=False,
-                           expected_revision=None):
+                           expected_revision=None, make_backup=True, pending=""):
         name = getattr(mission, "name", None) or "Config"
         self.writes.append((server.name, name, text))
         path = self._saves_path(server)
@@ -281,7 +288,7 @@ class Seam:
         self.uploads.append((server.name, name, len(data)))
         return plan, info
 
-    async def install_download(self, server, plan, *, update_config, filename=None, options=None):
+    async def install_download(self, server, plan, *, update_config, filename=None, options=None, variants=None):
         name = missions.download_filename(plan.name if filename is None else filename)
         path = f"{plan.directory}/{name}"
         self.install_calls.append((server.name, name, update_config, options))
@@ -338,6 +345,26 @@ def _cluster():
     return a, b
 
 
+def _enable_load(server, monkeypatch):
+    """Keep the real mission actions and Scheduler. Only the DCS boundary is a double."""
+    from test_scheduler_no_reload import build as build_scheduler
+
+    scheduler = build_scheduler(monkeypatch)
+    monkeypatch.setattr(foothold_page, "_scheduler", lambda: scheduler)
+    server.current_mission = types.SimpleNamespace(filename="old.miz", display_name="Old")
+    rotation = ["old.miz"]
+
+    async def add(path, *, autostart):
+        rotation.append(path)
+        return rotation
+
+    server.addMission = AsyncMock(side_effect=add)
+    server.getMissionList = AsyncMock(return_value=rotation)
+    server.setStartIndex = AsyncMock()
+    server.loadMission = AsyncMock(return_value=True)
+    return scheduler
+
+
 def _app(config_dir, cluster, *, users=None):
     saved = dict(contributors.contributors())
     contributors.set_contributors({foothold_page.OWNER: foothold_page.register_pages})
@@ -391,6 +418,240 @@ async def test_files_only_preview_and_install_use_the_original(config_dir, monke
     assert reply.status_code == 303
     (target, _, overwrite), = server.node.writes
     assert target == "/dcs-01/DCS Main/Missions/Day - v2.0.0 (files).miz" and not overwrite
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["next_start", "multi", "stale", "write_failed", "markers_failed", "copy_failed",
+                                  "unchanged", "load", "later", "mixed_load"])
+async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypatch, case):
+    from unittest.mock import AsyncMock
+    from plugins.foothold import missionbatch as batch, releases
+    from test_foothold_missionbatch import BINDINGS, CONFIG, OLD, archive, entries, package
+
+    old, new = entries("v1.0"), entries("v1.1", True)
+    defaults = new[batch.ROOT + CONFIG] + SYNTHETIC[SYNTHETIC.index("-- ==="):]
+    new[batch.ROOT + CONFIG] = defaults
+    source, left = package("v1.0", old)
+    target, right = package("v1.1", new)
+    change = dict(planes=1, vehicles=1, zones=1, moose="ResKey_Action_1", scripts=BINDINGS)
+    transition = dict(source=left, target=right, map="Syria Extended", change=change)
+    files = {left["name"]: source, right["name"]: target,
+             batch.MANIFEST: json.dumps(dict(schema=1, release="v1.1", transitions=[transition])).encode()}
+    assets = {n: releases.ReleaseAsset(n, f"{releases.RELEASE_URL}/download/v1.1/{n}", len(b),
+                                       hashlib.sha256(b).hexdigest()) for n, b in files.items() if n != left["name"]}
+    monkeypatch.setattr(releases, "latest", AsyncMock(return_value=releases.Release("v1.1", assets)))
+    monkeypatch.setattr(releases, "download", AsyncMock(side_effect=lambda asset, **kw: files[asset.name]))
+    servers = _cluster()[:2 if case in ("multi", "mixed_load") else 1]
+    original = archive(old)
+    current = defaults.encode() if case == "unchanged" else (
+        old[batch.ROOT + CONFIG] + defaults[defaults.index("-- ==="):defaults.index("-- Supported maps.")]
+    ).replace('"Modern"', '"Coldwar"').encode()
+    data = {}
+    writes = []
+    missions.clear_cache()
+    for i, server in enumerate(servers):
+        server.is_remote = True
+        directory = await server.get_missions_dir()
+        data[directory + "/Day_1.0.miz"] = original
+        if i == 0:
+            config = directory + "/Saves/" + CONFIG
+            data[config] = current
+            if case == "multi":
+                data[directory + "/Night_1.0.miz"] = original
+
+        async def listing(path, *, pattern, **kwargs):
+            return [], [p for p in data if p.startswith(path + "/") and p.endswith(pattern.lstrip("*"))]
+
+        async def read(path):
+            if path not in data:
+                raise FileNotFoundError(path)
+            return data[path]
+
+        async def write(path, tmp, *, overwrite):
+            writes.append(path)
+            assert overwrite == (path in data or path.endswith(".new.json"))
+            if (case == "write_failed" and path == config) or (case == "markers_failed" and path.endswith(".new.json")):
+                return "FAILED"
+            data[path] = b"corrupt" if case == "copy_failed" else Path(tmp).read_bytes()
+            return "OK"
+
+        server.node.list_directory = listing
+        server.node.read_file = read
+        server.node.write_file = write
+
+    async def resolve(request, form, server):
+        return types.SimpleNamespace(qualname="add_mission"), None, server.name, foothold_page._load_options(form)
+
+    async def rotate(*args, **kwargs):
+        assert b"v1.1" in data[config]
+        return types.SimpleNamespace(success=True, message="Next start scheduled.")
+
+    rotation = AsyncMock(side_effect=rotate)
+    loading = case in ("load", "later", "mixed_load")
+    if loading:
+        if case == "mixed_load":
+            servers[1].status = Status.PAUSED
+        for server in servers:
+            server.players[2] = object()
+            scheduler = _enable_load(server, monkeypatch)
+    else:
+        monkeypatch.setattr(foothold_page, "_resolve_rotation", resolve)
+        monkeypatch.setattr(foothold_page, "_rotation_action", lambda request: True)
+        monkeypatch.setattr(foothold_page.actions_page, "call_action", rotation)
+    path = foothold_page.BATCH_PATH
+    async with asgi_client(_app(config_dir, servers)) as http:
+        await sign_in(http, "specialk")
+
+        async def step(page, **form):
+            return await http.post(path, data={"_csrf_token": token_of(page.text),
+                                               "batch_id": _hidden(page.text, "batch_id"), **form})
+
+        page = await http.get(path)
+        ids = re.findall(r'name="mission_id" value="(\d+)"', page.text)
+        assert len(ids) == (3 if case == "multi" else len(servers))
+        option = "load" if loading else "autostart"
+        selection = {"0.add_rotation": "1", f"0.{option}": "1", "0.launch": ids[0]}
+        if case == "mixed_load":
+            selection.update({"1.add_rotation": "1", "1.load": "1", "1.launch": ids[1]})
+        page = await step(page, mission_id=ids, **selection)
+        for _ in ids[1:]:
+            page = await step(page)
+        assert "Create verified copies" in page.text and "without a backup" in page.text
+        assert not writes
+        if case == "mixed_load":
+            assert page.text.count("People are flying!") == 2
+            choices = {ids[0] + ".load_choice": "yes", ids[0] + ".modify_mission": "1"}
+            page = await step(page, create="1", **choices)
+            assert "Confirm the selected immediate loads" in page.text and not writes
+            choices.update({ids[1] + ".load_choice": "later", ids[1] + ".modify_mission": "0"})
+            page = await step(page, create="1", **choices)
+            page = await step(page)
+            assert page.status_code == 200 and page.text.count("Open the editor") == 2
+            servers[0].loadMission.assert_awaited_once()
+            assert servers[0].loadMission.await_args.kwargs["modify_mission"] is True
+            assert not servers[0].on_empty
+            servers[1].loadMission.assert_not_awaited()
+            assert servers[1].on_empty == dict(method="load", mission_id=2, run_extensions=False, use_orig=True)
+            return
+        if case in ("load", "later"):
+            assert "People are flying!" in page.text and "Load when empty" in page.text
+            page = await step(page, create="1")
+            assert "Confirm the selected immediate loads" in page.text and not writes
+            choice = "yes" if case == "load" else "later"
+            page = await step(page, create="1", **{ids[0]+".load_choice": choice, ids[0]+".modify_mission": "0"})
+            assert page.status_code == 303 and config in writes
+            if case == "later":
+                server.loadMission.assert_not_awaited()
+                server.setStartIndex.assert_awaited_once_with(2)
+                assert server.on_empty == dict(method="load", mission_id=2, run_extensions=False, use_orig=True)
+                server.players.clear()
+                from plugins.scheduler.listener import SchedulerListener
+                listener = types.SimpleNamespace(plugin=scheduler, log=scheduler.log)
+                await SchedulerListener.onServerEmpty.callback(listener, server, {})
+                await asyncio.sleep(0)
+                assert not server.on_empty
+            server.loadMission.assert_awaited_once()
+            assert server.loadMission.await_args.kwargs["modify_mission"] is False
+            assert server.loadMission.await_args.kwargs["use_orig"] is True
+            return
+        if case == "stale":
+            data[config] = b"-- edited after review\n" + current
+        page = await step(page, create="1")
+        for _ in ids[1:]:
+            page = await step(page)
+        assert not any(p.endswith(".bak") for p in writes)
+        for server in servers:
+            assert data[(await server.get_missions_dir()) + "/Day_1.0.miz"] == original
+        if case in ("stale", "write_failed", "markers_failed", "copy_failed"):
+            assert page.status_code == 200 and "Rotation and load skipped" in page.text
+            assert data[config].endswith(current)
+            assert config not in writes or case == "write_failed"
+            rotation.assert_not_awaited()
+            return
+        assert rotation.await_count == (2 if case == "multi" else 1)
+        assert rotation.await_args.kwargs["path"] == "Day_1.1.miz"
+        assert rotation.await_args.kwargs["autostart"] and not rotation.await_args.kwargs["load"]
+        assert writes.count(config) == (0 if case == "unchanged" else 1)
+        if case == "multi":
+            assert page.status_code == 200 and page.text.count("Open the editor") == 2
+            assert data[(await servers[1].get_missions_dir()) + "/Saves/" + CONFIG] == defaults.encode()
+        else:
+            assert page.status_code == 303 and "config=Normal" in page.headers["location"]
+            editor = await http.get(page.headers["location"])
+            assert editor.status_code == 200 and "Next start scheduled" in editor.text
+            assert ("data-new-items=" in editor.text) == (case != "unchanged")
+            if case == "next_start":
+                assert "Mark additions as reviewed" in editor.text
+                server.node.remove_file = AsyncMock(side_effect=data.pop)
+                post = dict(_csrf_token=token_of(editor.text), server=server.name, config="Normal",
+                            config_revision="stale", review_additions="1")
+                await http.post(foothold_page.SAVE_PATH, data=post)
+                server.node.remove_file.assert_not_awaited()
+                post["config_revision"] = hashlib.sha256(data[config]).hexdigest()
+                reply = await http.post(foothold_page.SAVE_PATH, data=post)
+                assert reply.status_code == 303 and config + ".new.json" not in data
+                editor = await http.get(reply.headers["location"])
+                assert "data-new-items=" not in editor.text and writes.count(config) == 1
+        if case != "unchanged":
+            assert b'Era = "Coldwar"' in data[config] and b"PvP = false" in data[config]
+
+
+@pytest.mark.asyncio
+async def test_leaving_a_category_only_reviews_its_own_config_fields(config_dir, monkeypatch):
+    a, b = _cluster()
+    normal, ww2 = (missions.ConfigTarget(name) for name in ("Normal", "WW2"))
+    config = await missions.saves_path(a, normal)
+    other = await missions.saves_path(a, ww2)
+    lua = (SYNTHETIC + '\n-- @gui label="RED CAP Templates" editor="checkboxTable"\n'
+           'RedCapPlaneEnabled = {\n    ["Mirage F1EE"] = true,\n}\n'
+           '-- @gui label="BLUE CAP Templates" editor="checkboxTable"\n'
+           'BlueCapPlaneEnabled = {\n    ["Two"] = false,\n}\n').encode()
+    revision = hashlib.sha256(lua).hexdigest()
+    additions = {"RedCapPlaneEnabled": ["Mirage F1EE"], "BlueCapPlaneEnabled": ["Two"], "Era": []}
+    markers = json.dumps({revision: additions}).encode()
+    files = {config: lua, config + ".new.json": markers, other + ".new.json": markers}
+
+    async def read(path):
+        if path not in files:
+            raise FileNotFoundError(path)
+        return files[path]
+
+    async def write(path, source, *, overwrite):
+        assert path == config + ".new.json" and overwrite
+        files[path] = Path(source).read_bytes()
+        return "OK"
+
+    a.node.read_file = read
+    a.node.write_file = AsyncMock(side_effect=write)
+    a.node.remove_file = AsyncMock(side_effect=files.pop)
+    monkeypatch.setattr(foothold_page.weaponcatalog, "load", AsyncMock(return_value=()))
+    async with asgi_client(_app(config_dir, [a, b])) as http:
+        await sign_in(http, "specialk")
+        url = foothold_page.EDITOR_PATH + f"?server={a.name}&config=Normal"
+        editor = await http.get(url)
+        assert editor.text.count("data-new-items=") == 3
+        post = dict(_csrf_token=token_of(editor.text), server=a.name, config="Normal",
+                    config_revision="stale", review_additions="1",
+                    review_key=["RedCapPlaneEnabled", "BlueCapPlaneEnabled"])
+        assert not (await http.post(foothold_page.SAVE_PATH, data=post)).json()["ok"]
+        a.node.write_file.assert_not_awaited()
+        post["config_revision"] = revision
+        a.node.write_file.side_effect = OSError("marker write refused")
+        assert not (await http.post(foothold_page.SAVE_PATH, data=post)).json()["ok"]
+        assert files[config + ".new.json"] == markers
+        a.node.write_file.side_effect = write
+        reply = await http.post(foothold_page.SAVE_PATH, data=post)
+        assert reply.status_code == 200 and reply.json()["ok"]
+        assert missions.pending_items(files[config + ".new.json"], revision) == {"Era": []}
+        assert (await http.post(foothold_page.SAVE_PATH, data=post)).json()["ok"]
+        assert a.node.write_file.await_count == 2  # refused, saved, no duplicate write
+        assert (await http.get(url)).text.count("data-new-items=") == 1
+        post["review_key"] = ["Era"]
+        reply = await http.post(foothold_page.SAVE_PATH, data=post)
+        assert reply.json()["ok"] and config + ".new.json" not in files
+        assert "data-new-items=" not in (await http.get(url)).text
+        assert files == {config: lua, other + ".new.json": markers}
+        assert not b.node.writes
 
 
 @pytest.mark.asyncio
@@ -1235,6 +1496,30 @@ async def test_upload_cancel_and_eviction_drop_the_pending_review(config_dir, mo
 
 
 @pytest.mark.asyncio
+async def test_upload_confirmation_binds_the_load_choice(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    server, _ = _cluster()
+    seam.missions_by_server[server.name] = [_mission()]
+    _enable_load(server, monkeypatch)
+    server.players[2] = object()
+    async with asgi_client(_app(config_dir, [server])) as http:
+        await sign_in(http, "specialk")
+        token = await _editor_token(http, server)
+        page = await _inspect_upload(http, server, token)
+        assert "People are flying!" in page.text
+        token_id = _hidden(page.text, "upload_id")
+        options = dict(update_config="1", add_rotation="1", load="1", load_choice="later", modify_mission="0")
+        review = await _upload_step(http, server, token, token_id, "mission", **options)
+        assert _hidden(review.text, "load_choice") == "later" and _hidden(review.text, "modify_mission") == "0"
+        for change in (dict(load_choice="yes"), dict(modify_mission="1")):
+            await _upload_step(http, server, token, token_id, "confirm", **(options | change))
+            assert not seam.installs
+        await _upload_step(http, server, token, token_id, "confirm", **options)
+        assert server.on_empty == dict(method="load", mission_id=2, run_extensions=False, use_orig=True)
+        server.loadMission.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_upload_confirm_requires_the_reviewed_target(config_dir, monkeypatch):
     seam = Seam().install(monkeypatch)
     _allow_upload(monkeypatch)
@@ -1246,6 +1531,7 @@ async def test_upload_confirm_requires_the_reviewed_target(config_dir, monkeypat
         token = await _editor_token(http, a)
         page = await _inspect_upload(http, a, token)
         assert page.status_code == 200, page.text[:400]
+        assert re.search(r'type="checkbox" name="update_config"[^>]*checked', page.text)
         upload_id = _hidden(page.text, "upload_id")
         early = await _upload_step(http, a, token, upload_id, "confirm", update_config="1")
         assert early.status_code == 303
@@ -1424,6 +1710,155 @@ _RESTORE_GUARD_SOURCE = _RESTORE_GUARD_HEAD + "PvP = false\nFunds = 200\n"
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["single", "multi", "permission", "stale", "single_miz", "multi_miz"])
+async def test_template_keeps_instance_settings_and_compares_only_one_target(config_dir, monkeypatch, case):
+    from unittest.mock import AsyncMock, Mock
+
+    _allow_upload(monkeypatch)
+    miz = case.endswith("_miz")
+    multi = case.startswith("multi")
+    servers = _cluster()[:2 if multi else 1]
+    compare = Mock(wraps=foothold_page._mission_differences)
+    monkeypatch.setattr(foothold_page, "_mission_differences", compare)
+    defaults = _RESTORE_GUARD_HEAD + """Era = "Modern"
+FootholdLocale = "EN"
+EnableWingMan = false
+-- @gui label="Wingman player limit" disabledWhen="EnableWingMan:false"
+WingManMaxPlayers = 1
+"""
+    incoming = defaults + "NewSetting = true\n"
+    targets, saved = [], {}
+    for server, era in zip(servers, ("Coldwar", "Modern")):
+        old = defaults.replace("Modern", era).replace("Players = 1", "Players = 5")
+        server.node.read_file = AsyncMock(return_value=old.encode())
+        targets.append(json.dumps([server.name, hashlib.sha256(old.encode()).hexdigest()]))
+
+    async def write(node, path, data, **kwargs):
+        saved[node.name, path] = data.decode()
+        return "OK"
+
+    monkeypatch.setattr(missions, "_write_bytes", write)
+    path = foothold_page.IMPORT_PATH
+    async with asgi_client(_app(config_dir, servers)) as http:
+        await sign_in(http, "specialk")
+        params = dict(server=servers[0].name, config="Normal")
+        page = await http.get(path, params=dict(params, source="miz") if miz else params)
+        form = dict(params, _csrf_token=token_of(page.text), import_target=targets)
+        if miz:
+            plan = types.SimpleNamespace(name="Mission.miz", entry="l10n/DEFAULT/Foothold Config.lua",
+                                         defaults=incoming, revision="a" * 64)
+            monkeypatch.setattr(foothold_page, "_inspect_mission_file", AsyncMock(return_value=(plan, None)))
+            form.update(source="local_miz", import_mode="keep")
+            files = {"file": ("Mission.miz", b"MIZ")}
+        else:
+            assert _hidden(page.text, "import_mode") == "template"
+            form.update(import_mode="template")
+            files = {"config_file": ("Foothold Config.lua", incoming.encode())}
+        review = await http.post(path, data=dict(form, import_action="review"), files=files)
+        assert review.status_code == 200 and not saved
+        assert 'name="file_data"' not in review.text
+        assert compare.call_count == (0 if multi else 1)
+        assert ('class="mono fh-proposed"' in review.text) == (not multi)
+        if multi:
+            assert "Apply to 2 instances" in review.text
+        if case == "permission":
+            monkeypatch.setattr(foothold_page, "_mission_action", lambda request, key: None)
+        if case == "stale":
+            servers[0].node.read_file.return_value = b"-- changed"
+        reply = await http.post(path, data=dict(form, import_action="apply",
+                                                source_revision=_hidden(review.text, "source_revision")))
+        if case == "permission":
+            assert reply.status_code == 403 and not saved
+            return
+        if case == "stale":
+            assert "Failed Config updates" in reply.text and not saved
+            return
+        assert reply.status_code == (200 if multi else 303)
+        assert compare.call_count == (0 if multi else 1)
+        for server, era in zip(servers, ("Coldwar", "Modern")):
+            files = {path: data for (node, path), data in saved.items() if node == server.node.name}
+            config = next(path for path in files if path.endswith(".lua"))
+            assert files[config] == incoming.replace("Modern", era).replace("Players = 1", "Players = 5")
+            assert "NewSetting" in files[config + ".new.json"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["single", "multi", "limit_only", "forged", "stale"])
+async def test_file_import_keeps_newly_locked_settings_and_reports_failures(config_dir, monkeypatch, case):
+    from unittest.mock import AsyncMock
+
+    text = _RESTORE_GUARD_HEAD + """Era = "Coldwar"
+FootholdLocale = "EN"
+EnableWingMan = true
+-- @gui label="Wingman player limit" disabledWhen="EnableWingMan:false"
+WingManMaxPlayers = 2
+-- @gui label="Wingman cost" disabledWhen="EnableWingMan:false"
+WingManCost = 25
+Extra = 3
+"""
+    incoming = (text.replace("= true", "= false").replace("Players = 2", "Players = 1")
+                .replace("Cost = 25", "Cost = 10").replace("Extra = 3", "Extra = 4"))
+    servers = _cluster()[:2 if case in ("multi", "stale") else 1]
+    if case == "multi":
+        incoming = incoming.replace("Coldwar", "Modern")
+    revision = hashlib.sha256(text.encode()).hexdigest()
+    targets = [json.dumps([server.name, revision]) for server in servers]
+    saved = {}
+    for server in servers:
+        server.node.read_file = AsyncMock(return_value=text.encode())
+
+    async def write(node, path, data, **kwargs):
+        saved[path] = data.decode()
+        return "OK"
+
+    monkeypatch.setattr(missions, "_write_bytes", write)
+    path = foothold_page.IMPORT_PATH
+    async with asgi_client(_app(config_dir, servers)) as http:
+        await sign_in(http, "specialk")
+        params = dict(server=servers[0].name, config="Normal")
+        page = await http.get(path, params=params)
+        form = dict(params, _csrf_token=token_of(page.text), source_revision=revision, import_mode="file",
+                    import_target=targets)
+        review = await http.post(path, data=dict(form, import_action="review"),
+                                 files={"config_file": ("Foothold Config.lua", incoming.encode())})
+        assert review.status_code == 200 and not saved
+        assert review.text.count("Wingman player limit, Wingman cost") == len(servers)
+        if case == "multi":
+            assert review.text.count("Coldwar → Modern") == 2
+        apply = dict(form, import_action="apply", file_name=_hidden(review.text, "file_name"),
+                     file_data=_hidden(review.text, "file_data"))
+        if case == "stale":
+            servers[1].node.read_file.return_value = (text + "-- edited\n").encode()
+        if len(servers) == 1:
+            choices = re.findall(r'name="value.0" value="(\d+)"', review.text)
+            assert len(choices) == 4
+            apply["value.0"] = (["-1"] if case == "forged" else
+                                [str(text.index("2\n"))] if case == "limit_only" else choices)
+        reply = await http.post(path, data=apply)
+        if case in ("forged", "stale"):
+            assert reply.status_code == 200 and 'class="notice bad" role="alert"' in reply.text
+            assert 'class="fh-error"' in reply.text and "Failed Config updates" in reply.text
+            assert not any(servers[-1].node.name in p for p in saved)
+            if case == "forged":
+                assert not saved
+                return
+        elif case == "multi":
+            assert reply.status_code == 200 and reply.text.count("Skipped hidden or locked settings") == 2
+        else:
+            assert reply.status_code == 303
+            editor = await http.get(reply.headers["location"])
+            assert ("Skipped hidden or locked settings" in editor.text) == (case == "single")
+        outputs = [v for k, v in saved.items() if k.endswith(".lua")]
+        assert len(outputs) == (2 if case == "multi" else 1)
+        for output in outputs:
+            if case == "limit_only":
+                assert output == text.replace("Players = 2", "Players = 1")
+            else:
+                expected = text.replace("= true", "= false").replace("Extra = 3", "Extra = 4")
+                assert output == (expected.replace("Coldwar", "Modern") if case == "multi" else expected)
+
+
+@pytest.mark.asyncio
 async def test_restore_route_refuses_a_crafted_choice_that_becomes_hidden(config_dir, monkeypatch):
     seam = Seam().install(monkeypatch)
     seam.text = _RESTORE_GUARD_CURRENT
@@ -1596,6 +2031,76 @@ async def test_a_missing_saves_directory_stays_absent_in_the_picker(config_dir, 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["empty", "now", "later", "join", "leave", "pending", "replace", "no_scheduler", "retry"])
+async def test_download_load_uses_mission_actions(config_dir, monkeypatch, case):
+    seam = Seam().install(monkeypatch)
+    server, _ = _cluster()
+    scheduler = _enable_load(server, monkeypatch)
+    if case == "no_scheduler":
+        monkeypatch.setattr(foothold_page, "_scheduler", lambda: None)
+    if case not in ("empty", "join"):
+        server.players[2] = object()
+    if case in ("pending", "replace"):
+        server.on_empty = {"method": "shutdown"}
+    mission = _mission()
+    seam.missions_by_server[server.name] = [mission]
+    plan, _ = await seam.review_upload(server, "New.miz", b"MIZ")
+    release = foothold_page.releases.Release("v2.0.0", {})
+    monkeypatch.setattr(foothold_page.releases, "latest", AsyncMock(return_value=release))
+    monkeypatch.setattr(foothold_page, "_review_package",
+                        AsyncMock(return_value=(types.SimpleNamespace(name="New.zip"), plan)))
+    async with asgi_client(_app(config_dir, [server])) as http:
+        await sign_in(http, "specialk")
+        form = dict(_csrf_token=await _editor_token(http, server), server=server.name,
+                    mission=mission.relative_path, release_tag=release.tag, mission_asset="New.zip")
+        page = await http.post(foothold_page.UPDATES_PATH, data=dict(form, update_action="review"))
+        assert page.status_code == 200 and 'data-load-choices' in page.text
+        assert ("People are flying!" in page.text) == server.is_populated()
+        assert re.search(r'name="modify_mission" value="1"[^>]+checked', page.text)
+        if case == "no_scheduler":
+            assert "Load when empty" not in page.text
+        if case == "retry":
+            conflict = WriteResult(ok=False, path=plan.name, status="already_present")
+            monkeypatch.setattr(missions, "install_download", AsyncMock(return_value=(conflict, None)))
+            page = await http.post(foothold_page.UPDATES_PATH, data=dict(
+                form, update_action="mission", review_revision=plan.revision, download_name=plan.name,
+                add_rotation="1", load="1", load_choice="later", modify_mission="0"))
+            assert page.status_code == 200 and re.search(r'name="load_choice" value="later"[^>]+checked', page.text)
+            assert not re.search(r'name="modify_mission" value="1"[^>]+checked', page.text)
+            server.loadMission.assert_not_awaited()
+            return
+        if case in ("now", "pending", "replace", "no_scheduler"):
+            form.update(load_choice="yes")
+        if case == "replace":
+            assert 'name="replace_pending"' in page.text
+            form.update(replace_pending="1")
+        if case in ("later", "leave"):
+            form.update(load_choice="later")
+        if case == "leave":
+            server.players.clear()
+        if case == "join":
+            server.players[3] = object()
+        page = await http.post(foothold_page.UPDATES_PATH, data=dict(
+            form, update_action="mission", review_revision=plan.revision, download_name=plan.name,
+            add_rotation="1", load="1", update_config="1"))
+        assert page.status_code == 303 and len(seam.installs) == 1
+        if case in ("join", "pending"):
+            server.loadMission.assert_not_awaited()
+            assert server.on_empty == ({"method": "shutdown"} if case == "pending" else {})
+            return
+        if case == "later":
+            server.loadMission.assert_not_awaited()
+            server.setStartIndex.assert_awaited_once_with(2)
+            server.players.clear()
+            await scheduler.run_action(server, server.on_empty)
+        elif case in ("replace", "leave"):
+            assert not server.on_empty
+        server.loadMission.assert_awaited_once()
+        assert server.loadMission.await_args.kwargs["modify_mission"] is True
+        assert server.loadMission.await_args.kwargs["use_orig"] is True
+
+
+@pytest.mark.asyncio
 async def test_updates_review_renders_relative_paths(config_dir, monkeypatch, tmp_path):
     seam = Seam().install(monkeypatch)
     a, b = _cluster()
@@ -1634,6 +2139,7 @@ async def test_updates_review_renders_relative_paths(config_dir, monkeypatch, tm
             "mission_asset": asset.name})
         assert reply.status_code == 200, reply.text[:500]
         body = html.unescape(reply.text)
+        assert re.search(r'type="checkbox" name="update_config"[^>]*checked', body)
         assert str(tmp_path) not in body
         assert "Missions/Saves/Foothold Config.lua" in body
 

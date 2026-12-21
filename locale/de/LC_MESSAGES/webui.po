@@ -3498,9 +3498,41 @@ msgstr "Geschwindigkeiten am Boden und auf 1.600 ft sind gekoppelt. Höhere Schi
 msgid "Height units"
 msgstr "Höheneinheiten"
 
-#: plugins/foothold/templates/batch.html:97
-msgid "I confirm that loading now will interrupt connected players on these servers."
-msgstr "Ich bestätige, dass das sofortige Laden verbundene Spieler auf diesen Servern unterbricht."
+#: plugins/foothold/templates/_load_choices.html
+msgid "People are flying!"
+msgstr "Es sind Spieler im Flug!"
+
+#: plugins/foothold/templates/_load_choices.html
+msgid "Load when empty or at next restart"
+msgstr "Laden, wenn der Server leer ist oder beim nächsten Neustart"
+
+#: plugins/foothold/templates/_load_choices.html
+msgid "Another server action is pending. Continue and replace any action queued for when the server is empty."
+msgstr "Eine andere Serveraktion steht aus. Fortfahren und die für den leeren Server vorgemerkte Aktion ersetzen."
+
+#: plugins/foothold/webui.py
+msgid "Confirm the selected immediate loads before continuing."
+msgstr "Bestätige vor dem Fortfahren, welche Missionen sofort geladen werden sollen."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Another server action is pending."
+msgstr "Laden übersprungen. Eine andere Serveraktion steht aus."
+
+#: plugins/foothold/webui.py
+msgid "The mission was not loaded. Check server status."
+msgstr "Die Mission wurde nicht geladen. Prüfe den Serverstatus."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Loading when empty is unavailable."
+msgstr "Laden übersprungen. Das Laden bei leerem Server ist nicht verfügbar."
+
+#: plugins/foothold/webui.py
+msgid "{name} will load when the server is empty or on the next restart."
+msgstr "{name} wird geladen, sobald der Server leer ist oder beim nächsten Neustart."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Players joined during the review."
+msgstr "Laden übersprungen. Während der Überprüfung sind Spieler beigetreten."
 
 #: plugins/foothold/templates/_review_dialog.html:98
 msgid "Ice crystal preset"
@@ -3731,8 +3763,8 @@ msgid "Only the Config layout or metadata changes."
 msgstr "Nur das Layout oder die Metadaten der Konfiguration ändern sich."
 
 #: plugins/foothold/templates/batch.html:50
-msgid "Only verified copies will be created. Originals, local briefings, pictures, weather and external Config files stay in place."
-msgstr "Es werden nur geprüfte Kopien erstellt. Originale, lokale Briefings, Bilder, Wetter und externe Konfigurationsdateien bleiben unangetastet."
+msgid "Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept."
+msgstr "Geprüfte Kopien behalten Briefings, Bilder und Wetter bei. Jede gemeinsam genutzte Konfiguration wird automatisch ohne Sicherung aktualisiert. Kompatible Einstellungen bleiben erhalten."
 
 #: plugins/foothold/templates/picker.html:198
 msgid "Open Actions beside the mission you want to use and choose Restore defaults."
@@ -17237,3 +17269,59 @@ msgstr "Die Mission wurde nach der Prüfung geändert."
 
 msgid "Source changed while making the copy."
 msgstr "Die Quellmission wurde während des Kopierens geändert."
+
+#: plugins/foothold/webui.py:201
+msgid "Selected missions have different defaults for the same Config."
+msgstr "Die ausgewählten Missionen haben unterschiedliche Standardwerte für dieselbe Konfiguration."
+
+#: plugins/foothold/webui.py:202
+msgid "Check the existing Config before updating this mission."
+msgstr "Prüfe die vorhandene Konfiguration, bevor du diese Mission aktualisierst."
+
+#: plugins/foothold/webui.py:203
+msgid "The existing Config is newer than this release."
+msgstr "Die vorhandene Konfiguration ist neuer als diese Version."
+
+#: plugins/foothold/webui.py:204
+msgid "Could not review the instance Config."
+msgstr "Die Konfiguration der Instanz konnte nicht geprüft werden."
+
+#: plugins/foothold/webui.py:3404
+msgid "Could not update the instance Config."
+msgstr "Die Konfiguration der Instanz konnte nicht aktualisiert werden."
+
+#: plugins/foothold/webui.py:205
+msgid "Invalid mission Config."
+msgstr "Ungültige Missionskonfiguration."
+
+#: plugins/foothold/webui.py:206
+msgid "This Config update would change the current era."
+msgstr "Diese Aktualisierung der Konfiguration würde die aktuelle Epoche ändern."
+
+#: plugins/foothold/webui.py:3448
+msgid "Rotation and load skipped because a mission or Config update failed."
+msgstr "Rotation und Laden wurden übersprungen, weil eine Mission oder Konfiguration nicht aktualisiert werden konnte."
+
+#: plugins/foothold/templates/import.html:117
+msgid "Skipped hidden or locked settings"
+msgstr "Übersprungene ausgeblendete oder gesperrte Einstellungen"
+
+#: plugins/foothold/templates/import.html:62
+msgid "Failed Config updates"
+msgstr "Fehlgeschlagene Konfigurationsaktualisierungen"
+
+#: plugins/foothold/templates/import.html:135
+msgid "This copies settings from the file, including the era if selected. To upgrade a release and keep each instance’s values, use Update from MIZ."
+msgstr "Die Einstellungen werden aus der Datei übernommen, einschließlich der Epoche, falls ausgewählt. Wähle „Aus MIZ aktualisieren“, um bei einem Versionswechsel die Werte jeder Instanz zu behalten."
+
+#: plugins/foothold/templates/import.html:167
+msgid "If all values are selected, these settings become hidden or locked and will be skipped."
+msgstr "Wenn alle Werte ausgewählt sind, werden diese Einstellungen ausgeblendet oder gesperrt und daher übersprungen."
+
+#: plugins/foothold/templates/editor.html:939
+msgid "Mark additions as reviewed"
+msgstr "Ergänzungen als geprüft markieren"
+
+#: plugins/foothold/templates/import.html:44
+msgid "Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings."
+msgstr "Verwende eine vertrauenswürdige Lua-Datei. Sie liefert die neue Konfiguration einschließlich der Skripte. Jede Instanz behält ihre Epoche und die kompatiblen Einstellungen."

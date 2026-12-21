@@ -16872,8 +16872,32 @@ msgstr "Yer ve 1.600 ft hızları bağlıdır. Üst katmanlar bağımsız kalır
 msgid "Height units"
 msgstr "Yükseklik birimleri"
 
-msgid "I confirm that loading now will interrupt connected players on these servers."
-msgstr "Şimdi yüklemenin bu sunuculardaki bağlı oyuncuların bağlantısını kesintiye uğratacağını onaylıyorum."
+msgid "People are flying!"
+msgstr "Oyuncular uçuşta!"
+
+msgid "Load when empty or at next restart"
+msgstr "Sunucu boşalınca veya bir sonraki yeniden başlatmada yükle"
+
+msgid "Another server action is pending. Continue and replace any action queued for when the server is empty."
+msgstr "Sunucuda başka bir işlem bekliyor. Devam et ve sunucu boşaldığında yapılacak işlemi değiştir."
+
+msgid "Confirm the selected immediate loads before continuing."
+msgstr "Devam etmeden önce hemen yüklenecek görevleri onayla."
+
+msgid "Load skipped. Another server action is pending."
+msgstr "Yükleme atlandı. Sunucuda başka bir işlem bekliyor."
+
+msgid "The mission was not loaded. Check server status."
+msgstr "Görev yüklenmedi. Sunucu durumunu kontrol et."
+
+msgid "Load skipped. Loading when empty is unavailable."
+msgstr "Yükleme atlandı. Sunucu boşalınca yükleme seçeneği kullanılamıyor."
+
+msgid "{name} will load when the server is empty or on the next restart."
+msgstr "{name} sunucu boşalınca veya bir sonraki yeniden başlatmada yüklenecek."
+
+msgid "Load skipped. Players joined during the review."
+msgstr "Yükleme atlandı. İnceleme sırasında oyuncular katıldı."
 
 msgid "Ice crystal preset"
 msgstr "Buz kristali ön ayarı"
@@ -17046,8 +17070,8 @@ msgstr "Yalnızca eşleşen, düzenlenebilir değerler listelenir. İşaretsiz d
 msgid "Only the Config layout or metadata changes."
 msgstr "Yalnızca yapılandırmanın düzeni veya üst verileri değişir."
 
-msgid "Only verified copies will be created. Originals, local briefings, pictures, weather and external Config files stay in place."
-msgstr "Yalnızca doğrulanmış kopyalar oluşturulacak. Orijinaller, yerel brifingler, resimler, hava durumu ve harici yapılandırma dosyaları yerinde kalır."
+msgid "Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept."
+msgstr "Doğrulanmış kopyalar brifinglerinizi, resimlerinizi ve hava durumunu korur. Her paylaşılan yapılandırma yedek alınmadan otomatik olarak güncellenir. Uyumlu ayarlar korunur."
 
 msgid "Open Actions beside the mission you want to use and choose Restore defaults."
 msgstr "Kullanmak istediğiniz görevin yanındaki İşlemler'i açın ve Varsayılanları geri yükle'yi seçin."
@@ -17357,3 +17381,59 @@ msgstr "Görev incelemeden sonra değişti."
 
 msgid "Source changed while making the copy."
 msgstr "Kopya oluşturulurken kaynak görev değişti."
+
+#: plugins/foothold/webui.py:201
+msgid "Selected missions have different defaults for the same Config."
+msgstr "Seçilen görevlerin aynı yapılandırma için farklı varsayılan değerleri var."
+
+#: plugins/foothold/webui.py:202
+msgid "Check the existing Config before updating this mission."
+msgstr "Bu görevi güncellemeden önce mevcut yapılandırmayı kontrol edin."
+
+#: plugins/foothold/webui.py:203
+msgid "The existing Config is newer than this release."
+msgstr "Mevcut yapılandırma bu sürümden daha yeni."
+
+#: plugins/foothold/webui.py:204
+msgid "Could not review the instance Config."
+msgstr "Sunucu örneğinin yapılandırması incelenemedi."
+
+#: plugins/foothold/webui.py:3404
+msgid "Could not update the instance Config."
+msgstr "Sunucu örneğinin yapılandırması güncellenemedi."
+
+#: plugins/foothold/webui.py:205
+msgid "Invalid mission Config."
+msgstr "Geçersiz görev yapılandırması."
+
+#: plugins/foothold/webui.py:206
+msgid "This Config update would change the current era."
+msgstr "Bu yapılandırma güncellemesi mevcut dönemi değiştirir."
+
+#: plugins/foothold/webui.py:3448
+msgid "Rotation and load skipped because a mission or Config update failed."
+msgstr "Görev veya yapılandırma güncellemesi başarısız olduğu için rotasyon ve yükleme atlandı."
+
+#: plugins/foothold/templates/import.html:117
+msgid "Skipped hidden or locked settings"
+msgstr "Atlanan gizli veya kilitli ayarlar"
+
+#: plugins/foothold/templates/import.html:62
+msgid "Failed Config updates"
+msgstr "Başarısız yapılandırma güncellemeleri"
+
+#: plugins/foothold/templates/import.html:135
+msgid "This copies settings from the file, including the era if selected. To upgrade a release and keep each instance’s values, use Update from MIZ."
+msgstr "Ayarlar dosyadan kopyalanır. Seçiliyse dönem de kopyalanır. Sürümü güncellerken her sunucu örneğinin değerlerini korumak için “MIZ'den güncelle” seçeneğini kullanın."
+
+#: plugins/foothold/templates/import.html:167
+msgid "If all values are selected, these settings become hidden or locked and will be skipped."
+msgstr "Tüm değerleri seçerseniz bu ayarlar gizlenir veya kilitlenir ve atlanır."
+
+#: plugins/foothold/templates/editor.html:939
+msgid "Mark additions as reviewed"
+msgstr "Eklenenleri incelendi olarak işaretle"
+
+#: plugins/foothold/templates/import.html:44
+msgid "Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings."
+msgstr "Güvenilir bir Lua dosyası kullanın. Bu dosya, betikler dahil yeni yapılandırmayı sağlar. Her sunucu örneği kendi dönemini ve uyumlu ayarlarını korur."

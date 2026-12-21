@@ -11783,8 +11783,32 @@ msgstr "Prędkości przy ziemi i na 1 600 ft są powiązane. Górne warstwy pozo
 msgid "Height units"
 msgstr "Jednostki wysokości"
 
-msgid "I confirm that loading now will interrupt connected players on these servers."
-msgstr "Potwierdzam, że wczytanie teraz przerwie połączenie graczom na tych serwerach."
+msgid "People are flying!"
+msgstr "Gracze są w powietrzu!"
+
+msgid "Load when empty or at next restart"
+msgstr "Wczytaj po opuszczeniu serwera przez graczy lub przy następnym restarcie"
+
+msgid "Another server action is pending. Continue and replace any action queued for when the server is empty."
+msgstr "Na serwerze oczekuje inna operacja. Kontynuuj i zastąp operację zaplanowaną na moment opuszczenia serwera przez graczy."
+
+msgid "Confirm the selected immediate loads before continuing."
+msgstr "Przed kontynuowaniem potwierdź, które misje mają zostać wczytane natychmiast."
+
+msgid "Load skipped. Another server action is pending."
+msgstr "Pominięto wczytywanie. Na serwerze oczekuje inna operacja."
+
+msgid "The mission was not loaded. Check server status."
+msgstr "Nie wczytano misji. Sprawdź stan serwera."
+
+msgid "Load skipped. Loading when empty is unavailable."
+msgstr "Pominięto wczytywanie. Opcja wczytania po opuszczeniu serwera przez graczy jest niedostępna."
+
+msgid "{name} will load when the server is empty or on the next restart."
+msgstr "Misja {name} zostanie wczytana po opuszczeniu serwera przez graczy lub przy następnym restarcie."
+
+msgid "Load skipped. Players joined during the review."
+msgstr "Pominięto wczytywanie. Podczas przeglądu dołączyli gracze."
 
 msgid "Ice crystal preset"
 msgstr "Szablon kryształków lodu"
@@ -11957,8 +11981,8 @@ msgstr "Wyświetlane są tylko pasujące, edytowalne wartości. Odznaczone warto
 msgid "Only the Config layout or metadata changes."
 msgstr "Zmienia się tylko układ lub metadane Config."
 
-msgid "Only verified copies will be created. Originals, local briefings, pictures, weather and external Config files stay in place."
-msgstr "Utworzone zostaną tylko zweryfikowane kopie. Oryginały, lokalne briefingi, obrazy, pogoda i zewnętrzne pliki Config pozostają na miejscu."
+msgid "Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept."
+msgstr "Zweryfikowane kopie zachowują odprawy, obrazy i pogodę. Każda współdzielona konfiguracja jest aktualizowana automatycznie bez tworzenia kopii zapasowej. Zgodne ustawienia pozostają bez zmian."
 
 msgid "Open Actions beside the mission you want to use and choose Restore defaults."
 msgstr "Otwórz Akcje obok misji, której chcesz użyć, i wybierz Przywróć wartości domyślne."
@@ -12268,3 +12292,59 @@ msgstr "Misja została zmieniona po sprawdzeniu."
 
 msgid "Source changed while making the copy."
 msgstr "Misja źródłowa została zmieniona podczas tworzenia kopii."
+
+#: plugins/foothold/webui.py:201
+msgid "Selected missions have different defaults for the same Config."
+msgstr "Wybrane misje mają różne wartości domyślne dla tej samej konfiguracji."
+
+#: plugins/foothold/webui.py:202
+msgid "Check the existing Config before updating this mission."
+msgstr "Przed aktualizacją tej misji sprawdź obecną konfigurację."
+
+#: plugins/foothold/webui.py:203
+msgid "The existing Config is newer than this release."
+msgstr "Obecna konfiguracja jest nowsza niż to wydanie."
+
+#: plugins/foothold/webui.py:204
+msgid "Could not review the instance Config."
+msgstr "Nie udało się sprawdzić konfiguracji instancji."
+
+#: plugins/foothold/webui.py:3404
+msgid "Could not update the instance Config."
+msgstr "Nie udało się zaktualizować konfiguracji instancji."
+
+#: plugins/foothold/webui.py:205
+msgid "Invalid mission Config."
+msgstr "Nieprawidłowa konfiguracja misji."
+
+#: plugins/foothold/webui.py:206
+msgid "This Config update would change the current era."
+msgstr "Ta aktualizacja konfiguracji zmieniłaby obecną epokę."
+
+#: plugins/foothold/webui.py:3448
+msgid "Rotation and load skipped because a mission or Config update failed."
+msgstr "Pominięto rotację i wczytywanie z powodu błędu aktualizacji misji lub konfiguracji."
+
+#: plugins/foothold/templates/import.html:117
+msgid "Skipped hidden or locked settings"
+msgstr "Pominięte ustawienia ukryte lub zablokowane"
+
+#: plugins/foothold/templates/import.html:62
+msgid "Failed Config updates"
+msgstr "Nieudane aktualizacje konfiguracji"
+
+#: plugins/foothold/templates/import.html:135
+msgid "This copies settings from the file, including the era if selected. To upgrade a release and keep each instance’s values, use Update from MIZ."
+msgstr "Ustawienia zostaną skopiowane z pliku wraz z epoką, jeśli ją zaznaczono. Aby przejść na nową wersję i zachować wartości każdej instancji, użyj opcji „Zaktualizuj z MIZ”."
+
+#: plugins/foothold/templates/import.html:167
+msgid "If all values are selected, these settings become hidden or locked and will be skipped."
+msgstr "Po wybraniu wszystkich wartości te ustawienia zostaną ukryte lub zablokowane i będą pominięte."
+
+#: plugins/foothold/templates/editor.html:939
+msgid "Mark additions as reviewed"
+msgstr "Oznacz nowe elementy jako sprawdzone"
+
+#: plugins/foothold/templates/import.html:44
+msgid "Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings."
+msgstr "Użyj zaufanego pliku Lua. Zawiera on nową konfigurację wraz ze skryptami. Każda instancja zachowa swoją epokę i zgodne ustawienia."
