@@ -3,7 +3,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/Special-K-s-Flightsim-Bots/DCSServerBot?logo=GitHub)](https://github.com/Special-K-s-Flightsim-Bots/DCSServerBot/releases/latest)
 [![Discord](https://img.shields.io/discord/722748768113393664?logo=Discord)](https://discord.gg/h2zGDH9szZ)
 [![License](https://img.shields.io/github/license/Special-K-s-Flightsim-Bots/DCSServerBot)](https://raw.githubusercontent.com/Special-K-s-Flightsim-Bots/DCSServerBot/refs/heads/master/LICENSE)
-[![AI Assisted](https://shields.io)](#ai-disclosure)
+[![AI Assisted](https://img.shields.io/badge/AI-assisted-informational)](#ai-disclosure)
 
 **Manage your DCS World servers from Discord — or entirely without it.**
 
