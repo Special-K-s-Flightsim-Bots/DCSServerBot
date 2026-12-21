@@ -290,6 +290,11 @@ msgstr "Görev betiklerinde eval() fonksiyonuna izin ver. Varsayılan değer fal
 msgid "Allow uploading .miz files to the server."
 msgstr "Sunucuya .miz dosyalarının yüklenmesine izin ver."
 
+#. foothold_schema:schema;element_schema.uploads.enabled
+#: plugins/foothold/schemas/foothold_schema.yaml:94
+msgid "Allow uploading Foothold Config .lua files to the server."
+msgstr "Sunucuya Foothold yapılandırma .lua dosyalarının yüklenmesine izin ver."
+
 #. userstats_schema:schema;element_schema.squadrons.self_join
 #: plugins/userstats/schemas/userstats_schema.yaml:87
 msgid "Allow users to join and leave squadrons on their own."
@@ -1985,6 +1990,11 @@ msgstr "Duyurunun paylaşılacağı Discord kanal kimliği."
 msgid "Discord channel id the update announcement is posted to."
 msgstr "Güncelleme duyurusunun paylaşılacağı Discord kanal kimliği."
 
+#. foothold_schema:schema;element_schema.uploads.channel
+#: plugins/foothold/schemas/foothold_schema.yaml:99
+msgid "Discord channel that accepts Foothold Config uploads."
+msgstr "Foothold yapılandırma yüklemelerini kabul eden Discord kanalı."
+
 #. mission_schema:schema;element_schema.uploads.channel
 #: plugins/mission/schemas/mission_schema.yaml:63
 msgid "Discord channel that accepts mission uploads."
@@ -2813,6 +2823,11 @@ msgstr "Moose AIRBOSS'un yakalama çizelgelerini (trapsheets) yazdığı klasör
 #: extensions/lotatc/schemas/lotatc_schema.yaml:63
 msgid "Footer text of the update announcement embed."
 msgstr "Güncelleme duyurusu gömülü mesajının (embed) altbilgi metni."
+
+#. foothold_schema:schema;element_schema.uploads
+#: plugins/foothold/schemas/foothold_schema.yaml:84
+msgid "Foothold Config upload handling."
+msgstr "Foothold yapılandırma dosyaları yükleme işleme ayarları."
 
 #. foothold_schema:schema;element_schema.saves_dir
 #: plugins/foothold/schemas/foothold_schema.yaml:17
@@ -5809,6 +5824,11 @@ msgstr "Bu öğeyi indirmesine izin verilen roller."
 #: plugins/commands/schemas/commands_schema.yaml:127
 msgid "Roles allowed to run this command."
 msgstr "Bu komutu çalıştırmasına izin verilen roller."
+
+#. foothold_schema:schema;element_schema.uploads.discord
+#: plugins/foothold/schemas/foothold_schema.yaml:103
+msgid "Roles allowed to upload Foothold Config files."
+msgstr "Foothold yapılandırma dosyalarını yüklemeye izin verilen roller."
 
 #. admin_schema:schema;uploads.discord
 #: plugins/admin/schemas/admin_schema.yaml:63

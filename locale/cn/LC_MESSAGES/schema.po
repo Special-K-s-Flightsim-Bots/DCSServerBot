@@ -287,6 +287,11 @@ msgstr "允许在任务脚本中使用 eval() 函数。默认是 false。"
 msgid "Allow uploading .miz files to the server."
 msgstr "允许将 .miz 文件上传到服务器。"
 
+#. foothold_schema:schema;element_schema.uploads.enabled
+#: plugins/foothold/schemas/foothold_schema.yaml:94
+msgid "Allow uploading Foothold Config .lua files to the server."
+msgstr "允许将 Foothold Config .lua 文件上传到服务器。"
+
 #. userstats_schema:schema;element_schema.squadrons.self_join
 #: plugins/userstats/schemas/userstats_schema.yaml:87
 msgid "Allow users to join and leave squadrons on their own."
@@ -1974,6 +1979,11 @@ msgstr "发布公告的 Discord 频道 ID。"
 msgid "Discord channel id the update announcement is posted to."
 msgstr "发布更新公告的 Discord 频道 ID。"
 
+#. foothold_schema:schema;element_schema.uploads.channel
+#: plugins/foothold/schemas/foothold_schema.yaml:99
+msgid "Discord channel that accepts Foothold Config uploads."
+msgstr "接受 Foothold Config 上传的 Discord 频道。"
+
 #. mission_schema:schema;element_schema.uploads.channel
 #: plugins/mission/schemas/mission_schema.yaml:63
 msgid "Discord channel that accepts mission uploads."
@@ -2800,6 +2810,11 @@ msgstr "Moose AIRBOSS 写入其 trapsheet 的文件夹。"
 #: extensions/lotatc/schemas/lotatc_schema.yaml:63
 msgid "Footer text of the update announcement embed."
 msgstr "更新公告嵌入的页脚文本。"
+
+#. foothold_schema:schema;element_schema.uploads
+#: plugins/foothold/schemas/foothold_schema.yaml:84
+msgid "Foothold Config upload handling."
+msgstr "Foothold Config 上传处理。"
 
 #. foothold_schema:schema;element_schema.saves_dir
 #: plugins/foothold/schemas/foothold_schema.yaml:17
@@ -5766,6 +5781,11 @@ msgstr "允许下载此条目的角色。"
 #: plugins/commands/schemas/commands_schema.yaml:127
 msgid "Roles allowed to run this command."
 msgstr "允许运行此命令的角色。"
+
+#. foothold_schema:schema;element_schema.uploads.discord
+#: plugins/foothold/schemas/foothold_schema.yaml:103
+msgid "Roles allowed to upload Foothold Config files."
+msgstr "允许上传 Foothold Config 文件的角色。"
 
 #. admin_schema:schema;uploads.discord
 #: plugins/admin/schemas/admin_schema.yaml:63

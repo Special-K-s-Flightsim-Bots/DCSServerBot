@@ -291,6 +291,11 @@ msgstr "Permite a função eval() nos scripts de missão. O padrão é false."
 msgid "Allow uploading .miz files to the server."
 msgstr "Permite o upload de arquivos .miz para o servidor."
 
+#. foothold_schema:schema;element_schema.uploads.enabled
+#: plugins/foothold/schemas/foothold_schema.yaml:94
+msgid "Allow uploading Foothold Config .lua files to the server."
+msgstr "Permite o upload de arquivos .lua de configuração do Foothold para o servidor."
+
 #. userstats_schema:schema;element_schema.squadrons.self_join
 #: plugins/userstats/schemas/userstats_schema.yaml:87
 msgid "Allow users to join and leave squadrons on their own."
@@ -1982,6 +1987,11 @@ msgstr "ID do canal do Discord onde o anúncio é publicado."
 msgid "Discord channel id the update announcement is posted to."
 msgstr "ID do canal do Discord onde o anúncio de atualização é publicado."
 
+#. foothold_schema:schema;element_schema.uploads.channel
+#: plugins/foothold/schemas/foothold_schema.yaml:99
+msgid "Discord channel that accepts Foothold Config uploads."
+msgstr "Canal do Discord que aceita uploads de configuração do Foothold."
+
 #. mission_schema:schema;element_schema.uploads.channel
 #: plugins/mission/schemas/mission_schema.yaml:63
 msgid "Discord channel that accepts mission uploads."
@@ -2810,6 +2820,11 @@ msgstr "Pasta onde o Moose AIRBOSS grava suas trapsheets."
 #: extensions/lotatc/schemas/lotatc_schema.yaml:63
 msgid "Footer text of the update announcement embed."
 msgstr "Texto de rodapé do embed do anúncio de atualização."
+
+#. foothold_schema:schema;element_schema.uploads
+#: plugins/foothold/schemas/foothold_schema.yaml:84
+msgid "Foothold Config upload handling."
+msgstr "Tratamento do upload de arquivos de configuração do Foothold."
 
 #. foothold_schema:schema;element_schema.saves_dir
 #: plugins/foothold/schemas/foothold_schema.yaml:17
@@ -5807,6 +5822,11 @@ msgstr "Cargos autorizados a baixar esta entrada."
 #: plugins/commands/schemas/commands_schema.yaml:127
 msgid "Roles allowed to run this command."
 msgstr "Cargos autorizados a executar este comando."
+
+#. foothold_schema:schema;element_schema.uploads.discord
+#: plugins/foothold/schemas/foothold_schema.yaml:103
+msgid "Roles allowed to upload Foothold Config files."
+msgstr "Cargos autorizados a enviar arquivos de configuração do Foothold."
 
 #. admin_schema:schema;uploads.discord
 #: plugins/admin/schemas/admin_schema.yaml:63

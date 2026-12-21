@@ -5,6 +5,7 @@ import discord
 import json
 import os
 import psycopg
+import re
 
 from core import Plugin, utils, Report, Status, Server, Coalition, Channel, command, Group, get_translation, PlayerType, \
     Player, ConfigModal
@@ -22,6 +23,15 @@ from .upload import GameMasterUploadHandler
 from .views import CampaignModal, ScriptModal, MessageModal, MessageView
 
 _ = get_translation(__name__.split('.')[1])
+
+#: Foothold Config attachments are owned by the Foothold plugin's uploader, never a GameMaster script.
+FOOTHOLD_CONFIG_PATTERN = re.compile(r'^foothold[ _-]*config.*\.lua$', re.IGNORECASE)
+
+
+def is_foothold_config(filename: str) -> bool:
+    """True for a Foothold Config .lua attachment name (handled by the Foothold plugin)."""
+    basename = os.path.basename(str(filename).replace('\\', '/'))
+    return bool(FOOTHOLD_CONFIG_PATTERN.fullmatch(basename))
 
 
 async def scriptfile_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
@@ -665,6 +675,8 @@ class GameMaster(Plugin[GameMasterEventListener]):
                     schema = json.loads(await infile.read())
                 for attachment in message.attachments:
                     if attachment.filename.endswith('.lua'):
+                        if is_foothold_config(attachment.filename):
+                            continue
                         attachments.append(attachment)
                         continue
                     async with aiohttp.ClientSession() as session:
@@ -691,7 +703,7 @@ class GameMaster(Plugin[GameMasterEventListener]):
                         config.get('script_dir', os.path.join(await handler.server.get_missions_dir(), 'Scripts')),
                         server=server, instance=server.instance
                     )
-                    await handler.upload(base_dir)
+                    await handler.upload(base_dir, attachments=attachments)
                     return
                 except Exception as ex:
                     self.log.exception(ex)

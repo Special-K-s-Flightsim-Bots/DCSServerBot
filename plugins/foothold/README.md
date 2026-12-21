@@ -257,6 +257,54 @@ against the original before allowing a copy.
   can leave entries added, but skips the requested load. The bot's own autoscan
   can still add files independently.
 
+## Upload a Foothold Config file through Discord
+
+Drag and drop a Lua file in a server's admin channel (or the configured `uploads.channel`).
+The attachment name must start with `Foothold Config` and end in `.lua` —
+`Foothold Config.lua` for the Normal variant and `Foothold Config WW2.lua` for the WW2
+variant; release-suffixed names are accepted too. Ordinary `.lua` scripts are left to the
+GameMaster plugin.
+
+The plugin replies publicly to the upload with an “about to be uploaded” prompt and two
+uploader-only buttons, **Review uploaded Foothold Config** and **Cancel**. The prompt carries no
+Config values or preview and expires after 5 minutes (300 seconds). Nothing is downloaded or
+written until the uploader presses Review; other members get an ephemeral refusal. **Cancel**
+discards the upload before anything is read or written: the uploader gets an ephemeral
+“Cancelled, nothing was changed.” notice and both the prompt and the upload message are deleted.
+When the prompt expires, the prompt and the upload message are deleted as well and nothing is
+written. No direct message is sent.
+
+Pressing the button defers ephemerally, then downloads and validates the file. Validation
+errors and the unchanged-Config notice are sent ephemerally; the public prompt and the upload
+message are deleted at that point. The Normal or WW2 variant is read from the file content,
+not from the name: a Config must carry `FootholdLocale` and exactly one of `Era` (Normal) or
+`AllowedWW2Planes` (WW2). Files over 512 KB, binary content, invalid Lua or a Config of the
+other variant are refused ephemerally. Uploads are limited to `uploads.discord` roles
+(default `DCS Admin`) and can be disabled with `uploads.enabled: false` in
+`config/plugins/foothold.yaml`.
+
+The uploaded Config is the new Config: its values, layout and new settings are applied as
+uploaded. Settings and list entries that do not exist in the previous Saves Config yet are
+marked **NEW** in the web editor. An uploaded release older than the existing Config is
+refused. For a valid changed Config, an ephemeral preview in the channel shows the server,
+target file and variant, incoming release, whether the Config will be created or updated, and
+the changed-value and new-setting counts (with the added setting keys, capped at ten). Only
+the user who uploaded the file can press **Apply** or **Cancel** on that preview; the
+confirmation expires after 120 seconds. Apply re-reads the Saves Config before writing, so if
+the Config changed while you were reviewing it nothing is overwritten and you are asked to
+upload the file again. The previous file is backed up beside it. If the uploaded Config is
+identical to the existing one, the Config is not rewritten and no preview is shown. The
+public upload and button prompt are removed immediately after the ephemeral confirmation is
+posted; the ephemeral message is edited in place to the result of Apply, Cancel or the
+timeout, and nothing is posted publicly or sent by direct message. No mission is loaded: the
+next mission start uses the updated Config, and mission `.miz` files, the mission list and
+rotation stay untouched.
+
+When the web admin console is enabled (`frontend: true` in `config/services/webservice.yaml`),
+the ephemeral preview, the unchanged-Config notice and the result of Apply carry an
+**Open in admin console** link button that opens that server and variant's Foothold editor;
+when the console is disabled no link button is shown.
+
 ## Foothold report
 
 The plugin also posts the Foothold campaign report: one Discord message per configured server,

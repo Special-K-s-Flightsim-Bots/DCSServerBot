@@ -367,6 +367,16 @@
 #                              without a rank (the Rank table needs credits and skips
 #                              them), and /foothold player works for them.
 #
+#   uploads          - Upload Foothold Config.lua files through Discord (optional)
+#                      enabled: false ignores uploaded Foothold Config files (default: true)
+#                      discord: Discord role names allowed to upload (default: DCS Admin)
+#                      channel: optional server channel that accepts Config uploads
+#                      Files must be named "Foothold Config.lua" or "Foothold Config WW2.lua"
+#                      (any name starting with "Foothold Config"). The Normal or WW2 variant is
+#                      read from the file content. The existing Saves Config keeps its settings
+#                      and incoming defaults are added; new settings are marked NEW in the web
+#                      editor. Nothing is loaded: the next mission start uses the new Config.
+#
 # ZONE DISPLAY NOTES:
 #   - Neutral zones are counted in the progress bar as ⬜ but not listed.
 #   - Suspended zones are shown fully filled at the bottom of each column.
@@ -418,6 +428,10 @@ DEFAULT:
   show_player_cmd_hint: true  # false = disabled  |  true = show /foothold player reminder in footer
   player_cmd_hint_text: "Type /foothold player to see your own stats."  # Text shown in the footer when show_player_cmd_hint is true
   show_unranked_pilots: true  # false = only pilots with a record in Foothold_Ranks.lua  |  true = also list pilots only the campaign save knows
+#  uploads:  # Discord upload of Foothold Config.lua files (see the header)
+#    enabled: true  # false = ignore uploaded Foothold Config files
+#    discord:
+#      - DCS Admin  # roles allowed to upload a Foothold Config
 #  excluded_ucids:
 
 DCS_Server:                             # instance name from nodes.yaml
@@ -466,6 +480,11 @@ DCS_Server:                             # instance name from nodes.yaml
 #  player_cmd_hint_text: "Type /foothold player to see your own stats."
 #  enable_updates: true                  # false = switch this instance off
                                           # (e.g. duplicate config on another agent box)
+#  uploads:                              # optional per-server overrides (DEFAULT is kept)
+#    enabled: true
+#    discord:
+#      - DCS Admin
+#    channel: 1234567890123456789        # only this channel accepts Config uploads
 
 
 #DCS_Server_2:                          # second instance (if applicable)

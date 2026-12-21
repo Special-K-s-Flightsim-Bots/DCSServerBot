@@ -77,6 +77,35 @@ schema;element_schema:
     show_player_cmd_hint: {type: bool, nullable: false, desc: 'true adds a footer line reminding players of /foothold player'}
     player_cmd_hint_text: {type: str, nullable: false, desc: 'Text of that footer line'}
     show_unranked_pilots: {type: bool, nullable: false, desc: 'true also lists pilots that only the campaign save knows (no record in Foothold_Ranks.lua), without a rank'}
+    # Discord upload of Foothold Config .lua files
+    uploads:
+      type: map
+      nullable: false
+      desc: 'Foothold Config upload handling.'
+      example: |
+        enabled: true
+        channel: 112233445566778899
+        discord:
+          - DCS Admin
+      mapping:
+        enabled:
+          type: bool
+          nullable: false
+          desc: 'Allow uploading Foothold Config .lua files to the server.'
+          example: "true"
+        channel:
+          type: int
+          nullable: false
+          desc: 'Discord channel that accepts Foothold Config uploads.'
+          example: "112233445566778899"
+        discord:
+          type: seq
+          desc: 'Roles allowed to upload Foothold Config files.'
+          example: |
+            - DCS Admin
+          sequence:
+            - type: text
+              nullable: false
 
 type: map
 func: check_main_structure
