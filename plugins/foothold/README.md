@@ -4,12 +4,9 @@ The Foothold plugin adds **Setup → Foothold** to the DCSServerBot web console.
 Select a server and open its Normal or WW2 Config directly. **Mission management**
 lists installed mission files and provides downloads, updates and mission defaults.
 
-## Test setup
+## Installation
 
-Apply this overlay to a test checkout that already has Special K’s original v7 overlay
-and compatible DCSServerBot development web console. Enable the plugin in
-`config/main.yaml` using the existing `opt_plugins` list, then start the test bot using
-its usual procedure.
+Enable the plugin in `config/main.yaml` using the `opt_plugins` list:
 
 ```yaml
 opt_plugins:
@@ -120,6 +117,12 @@ these markers in memory for the saved revision. Saving another revision, cache
 eviction or restarting the bot clears them. Creating a Config or importing
 existing values from a Lua file does not mark settings as new.
 
+The web editor supports changes to existing linked Shop rows. Adding or removing
+linked Shop items and the desktop's separate aircraft requirement review are still
+desktop workflows. Standard grids accept one new row per table per save. Difficulty
+levels can accept several new rows. Older escort tuples with a separate altitude
+field need the desktop migration before they can be edited here.
+
 ## Mission updates
 
 **Upload a mission** checks a local Foothold `.miz` before installation. In the
@@ -161,34 +164,6 @@ embedded Lua members in a new, release-labelled `.miz`. The original mission,
 the external Config in Saves and the server’s active mission selection stay as they
 were. A source that was edited or repacked requires a full mission download.
 
-## Test-bot walkthrough
-
-From the bot checkout root, run the focused offline tests:
-
-```console
-python -m unittest discover -s tests -p "test_foothold_*.py"
-```
-
-1. Open **Setup → Foothold** using an admin and a scoped manager account. Confirm
-   each account sees the expected servers and the scoped account can only use its granted actions.
-2. Open each Config directly. Change one value and save. Check the
-   selected instance’s Saves file and its `.bak`. Open the same Config in two
-   tabs and confirm the second save asks you to reopen it.
-3. Switch PvP on and off in a Normal Config and inspect CTLD Items and Max saved.
-   Choose Coldwar with **Apply Era defaults**, check the changed categories, then
-   check **Keep current rows** and Discard. Restore one value, then save and apply
-   a preset. Import to a checked subset and check that only those instances changed.
-4. In **Mission updates**, test a byte-identical published source listed in the latest
-   manifest and a repacked copy of it. Verify the supported source produces a new
-   `.miz` with its original intact and the repacked source is ineligible. Try a full
-   mission download. Select the new mission explicitly in the test bot and verify it loads.
-
-The web editor supports changes to existing linked Shop rows. Adding or removing
-linked Shop items and the desktop's separate aircraft requirement review are still
-desktop workflows. Standard grids accept one new row per table per save. Difficulty
-levels can accept several new rows. Older escort tuples with a separate altitude
-field need the desktop migration before they can be edited here.
-
 ## Foothold report
 
 The plugin also posts the Foothold campaign report: one Discord message per configured server,
@@ -206,27 +181,27 @@ An update cycle polls the saves folder's file metadata with one `node.list_files
 pulls, parses and edits Discord when a save file's size or modification time changed, when the
 rendered configuration or map changed, or when a trigger forces a refresh: the first cycle after
 plugin load or for a newly seen server, a mission status change, the daily reset boundary,
-`/fh_report update`, or a rotating multi-group `report_layout`. Unchanged cycles read no files
+`/foothold update`, or a rotating multi-group `report_layout`. Unchanged cycles read no files
 and make no Discord edit; files this plugin writes under `.fhc/fhr_*` are not part of the change
 signature. Nodes without `list_files` (older DCSServerBot versions) fall back to reading the
 files every cycle. A rotating multi-group `report_layout` disables the metadata change gate for
 that server: every cycle refreshes because the table rotation itself is a change.
 
-Slash commands (group `/fh_report`):
+Slash commands (group `/foothold`):
 
-- `/fh_report player` — a player's rank, session and career stats (admins can look up another
+- `/foothold player` — a player's rank, session and career stats (admins can look up another
   player by name).
-- `/fh_report podium` — who held a given daily-history position between two dates.
-- `/fh_report update` — admin: refresh the server's report embed now.
-- `/fh_report sessions` — admin: the recorded sessions with filters and the pilots' results.
-- `/fh_report session_close` — admin: end the running session now and start the next one.
-- `/fh_report session_delete` — admin: delete a finished session from the history.
-- `/fh_report session_reopen` — admin: make a finished session the running one again.
-- `/fh_report session_edit` — admin: correct the map or the dates of a session.
+- `/foothold podium` — who held a given daily-history position between two dates.
+- `/foothold update` — admin: refresh the server's report embed now.
+- `/foothold sessions` — admin: the recorded sessions with filters and the pilots' results.
+- `/foothold session_close` — admin: end the running session now and start the next one.
+- `/foothold session_delete` — admin: delete a finished session from the history.
+- `/foothold session_reopen` — admin: make a finished session the running one again.
+- `/foothold session_edit` — admin: correct the map or the dates of a session.
 
 ## Code map
 
-- `report.py` implements the Foothold report (saves parsing, ranking, embeds, `/fh_report` commands).
+- `report.py` implements the Foothold report (saves parsing, ranking, embeds, `/foothold` commands).
 - `webui.py`, `templates/` and `static/foothold.js` implement the console flow.
 - `configdoc.py`, `configrules.py` and `guimetadata.py` handle parsing, edits, rules and fallback choices.
 - `configimport.py` merges compatible settings during an instance import.
@@ -234,3 +209,9 @@ Slash commands (group `/fh_report`):
 - `missionoptions.py` reads and applies DCS options to reviewed full downloads.
 - `releases.py` and `filesupdate.py` read release assets and produce verified mission copies.
 - `weaponcatalog.py` fetches and caches weapon suggestions.
+
+## Credits
+
+- Foothold missions and the Config Manager: **Leka** — <https://github.com/leka1986/Lekas-Foothold>
+- Original Foothold report plugin, merged into this plugin with the author's permission:
+  **Pier_Paolo** — <https://github.com/pierpaolobirdi/fh_report-dcsserverbot-plugin>

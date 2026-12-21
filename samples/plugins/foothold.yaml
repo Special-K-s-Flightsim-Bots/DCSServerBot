@@ -37,7 +37,7 @@
 # OPTIONAL per server:
 #   saves_dir           - Override Foothold saves path (default: auto-resolved from instance home)
 #   commands_channel_id - Extra channel(s) (besides channel_id itself) where
-#                         /fh_report player and /fh_report podium may be used
+#                         /foothold player and /foothold podium may be used
 #                         for THIS server. Comma-separated list, or a YAML list.
 #                         Two independent things, decided separately:
 #                           - WHICH CHANNELS are allowed — governed purely by
@@ -70,7 +70,7 @@
 #             or override per server block. Listed below in the same order
 #             they appear in the DEFAULT block.
 #
-#   admin            - Who can query other players' stats with /fh_report player
+#   admin            - Who can query other players' stats with /foothold player
 #                      (default: "Admin"). Comma-separated list where each
 #                      entry can be a Discord role name (as defined in DCSSB)
 #                      or a specific username.
@@ -331,7 +331,7 @@
 #                      nothing is shown and nothing breaks.
 #                      false = hidden everywhere
 #                      true  = shown: "n BoB" in the stats card (it also needs show_pilot_card,
-#                              show_session_card and/or show_daily_card), and in /fh_report
+#                              show_session_card and/or show_daily_card), and in /foothold
 #                              player the BoB row of the stats table, the Blue-on-Blue section
 #                              and a line in Career Stats.
 #                      A config without this line counts as true.
@@ -350,13 +350,13 @@
 #                              actually post.
 #                              Can be set in DEFAULT (e.g. false) and turned on
 #                              only for the instances that should have it.
-#   show_player_cmd_hint - Show a reminder of /fh_report player in the embed
+#   show_player_cmd_hint - Show a reminder of /foothold player in the embed
 #                      footer                                        (default: true)
 #                      false = disabled
 #                      true  = adds a second line to the footer reminding
 #                              players they can check their own stats.
 #   player_cmd_hint_text - Customize the footer reminder text        (default:
-#                      "Type /fh_report player to see your own stats.")
+#                      "Type /foothold player to see your own stats.")
 #   show_unranked_pilots - Also list pilots that only the campaign save knows  (default: true)
 #                      Foothold keeps no ranks when its config has RankingSystem = false
 #                      (and a new pilot has none yet), so Foothold_Ranks.lua has no
@@ -365,7 +365,7 @@
 #                      false = only pilots with a record in Foothold_Ranks.lua
 #                      true  = they are also listed in the Session and Daily tables,
 #                              without a rank (the Rank table needs credits and skips
-#                              them), and /fh_report player works for them.
+#                              them), and /foothold player works for them.
 #
 # ZONE DISPLAY NOTES:
 #   - Neutral zones are counted in the progress bar as ⬜ but not listed.
@@ -415,8 +415,8 @@ DEFAULT:
   session_history_min_points: 200  # A session whose pilots add up to fewer season points is not recorded (0 = record all)
   show_punishment: false  # false = disabled  |  true = show punishment badges in leaderboard
   show_bob: true  # false = hide  |  true = show Blue on Blue (BoB) counts from DCSSB Mission Statistics
-  show_player_cmd_hint: true  # false = disabled  |  true = show /fh_report player reminder in footer
-  player_cmd_hint_text: "Type /fh_report player to see your own stats."  # Text shown in the footer when show_player_cmd_hint is true
+  show_player_cmd_hint: true  # false = disabled  |  true = show /foothold player reminder in footer
+  player_cmd_hint_text: "Type /foothold player to see your own stats."  # Text shown in the footer when show_player_cmd_hint is true
   show_unranked_pilots: true  # false = only pilots with a record in Foothold_Ranks.lua  |  true = also list pilots only the campaign save knows
 #  excluded_ucids:
 
@@ -425,7 +425,7 @@ DCS_Server:                             # instance name from nodes.yaml
   campaign_name: "Operation — FootHold"  # Foot embed
 #  admin: Admin, SomeSpecificUser        # default: "Admin" if omitted
 #  saves_dir:                           # auto-resolved — override only if needed
-#  commands_channel_id:                 # extra channel(s) allowed for /fh_report player & podium
+#  commands_channel_id:                 # extra channel(s) allowed for /foothold player & podium
 #    - 1234567890123456789
 #    - 1234567890123456780
 #  report_layout: R
@@ -463,7 +463,7 @@ DCS_Server:                             # instance name from nodes.yaml
 #  excluded_ucids:
 #    - abcdef1234567890abcdef1234567890   # UCID to hide
 #  show_player_cmd_hint: true
-#  player_cmd_hint_text: "Type /fh_report player to see your own stats."
+#  player_cmd_hint_text: "Type /foothold player to see your own stats."
 #  enable_updates: true                  # false = switch this instance off
                                           # (e.g. duplicate config on another agent box)
 
@@ -506,5 +506,5 @@ DCS_Server:                             # instance name from nodes.yaml
 #  show_bob: true
 #  excluded_ucids:
 #  show_player_cmd_hint: true
-#  player_cmd_hint_text: "Type /fh_report player to see your own stats."
+#  player_cmd_hint_text: "Type /foothold player to see your own stats."
 #  enable_updates: true

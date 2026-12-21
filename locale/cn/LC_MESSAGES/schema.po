@@ -2605,8 +2605,8 @@ msgstr "红方阵营的外部 AWACS 密码。"
 
 #. foothold_schema:schema;element_schema.commands_channel_id
 #: plugins/foothold/schemas/foothold_schema.yaml:18
-msgid "Extra channel(s), besides channel_id, where /fh_report player and podium may be used"
-msgstr "除 channel_id 之外，还可使用 /fh_report player 和 podium 的额外频道"
+msgid "Extra channel(s), besides channel_id, where /foothold player and podium may be used"
+msgstr "除 channel_id 之外，还可使用 /foothold player 和 podium 的额外频道"
 
 #. logistics_schema:schema;element_schema.markers
 #: plugins/logistics/schemas/logistics_schema.yaml:79
@@ -7764,8 +7764,8 @@ msgstr "此账户可查看和操作的 managed_by 值。"
 
 #. foothold_schema:schema;element_schema.show_player_cmd_hint
 #: plugins/foothold/schemas/foothold_schema.yaml:77
-msgid "true adds a footer line reminding players of /fh_report player"
-msgstr "true 添加一行提醒玩家使用 /fh_report player 的页脚"
+msgid "true adds a footer line reminding players of /foothold player"
+msgstr "true 添加一行提醒玩家使用 /foothold player 的页脚"
 
 #. foothold_schema:schema;element_schema.show_unranked_pilots
 #: plugins/foothold/schemas/foothold_schema.yaml:79

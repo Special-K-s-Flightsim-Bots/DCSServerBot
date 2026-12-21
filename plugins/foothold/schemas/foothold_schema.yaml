@@ -15,7 +15,7 @@ schema;element_schema:
     campaign_name: {type: str, nullable: false, desc: 'Name shown in the title and footer of the report'}
     # Optional per server
     saves_dir: {type: str, desc: 'Foothold saves folder; leave empty to find it automatically from the instance'}   # an empty value means auto-resolve
-    commands_channel_id: {type: any, func: text_or_list, desc: 'Extra channel(s), besides channel_id, where /fh_report player and podium may be used'}
+    commands_channel_id: {type: any, func: text_or_list, desc: 'Extra channel(s), besides channel_id, where /foothold player and podium may be used'}
     admin: {type: any, nullable: false, func: str_or_list, desc: 'Discord role name(s) and/or username(s) allowed to look up other players, comma-separated or a list'}
     enable_updates: {type: bool, nullable: false, desc: 'false switches this instance off completely (no reads, no posts, no edits)'}
     disable_updates: {type: any, func: deprecated, enum: ['Use "enable_updates" instead (the opposite value).']}
@@ -74,7 +74,7 @@ schema;element_schema:
       type: seq
       sequence:
         - {type: str, nullable: false, unique: true}
-    show_player_cmd_hint: {type: bool, nullable: false, desc: 'true adds a footer line reminding players of /fh_report player'}
+    show_player_cmd_hint: {type: bool, nullable: false, desc: 'true adds a footer line reminding players of /foothold player'}
     player_cmd_hint_text: {type: str, nullable: false, desc: 'Text of that footer line'}
     show_unranked_pilots: {type: bool, nullable: false, desc: 'true also lists pilots that only the campaign save knows (no record in Foothold_Ranks.lua), without a rank'}
 

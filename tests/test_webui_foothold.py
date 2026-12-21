@@ -1,0 +1,1617 @@
+"""The `/foothold` console page: registration, scope offer/refusal, editor states and the Saves write."""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import html
+import json
+import re
+import threading
+import types
+import zipfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+
+from core import Status
+from conftest import asgi_client, contributors, permissions, stub_identity
+from services.webservice import readmodels
+from services.webservice.scope import Scope
+from plugins.foothold import configdoc, missions
+from plugins.foothold import webui as foothold_page
+from plugins.foothold.missions import MissionInfo, TargetText, WriteResult
+from test_webui_write_pause import build, config_dir, sign_in, token_of  # noqa: F401
+
+SYNTHETIC = """\
+-- Foothold release: v6.7.2
+-- Foothold mission version: v6.7.2
+-- Foothold map: Afghanistan
+
+-- ============================================================================
+-- Mission options
+-- ============================================================================
+
+-- Help prose for Era.
+-- Second help line.
+Era = "Modern"
+
+-- Supported maps.
+-- @gui label="PvP"
+PvP = false
+
+-- @gui label="Foothold locale" validValues="English (EN)=EN | German (DE)=DE"
+FootholdLocale = "EN"
+
+-- @gui label="Numeric bounded" min="1" max="10" step="0.5"
+BoundedNumber = 5
+
+-- @gui label="Locked Field" disabledWhen="Era:Modern"
+LockedField = false
+
+-- @gui label="Locked templates" editor="checkboxTable" disabledWhen="Era:Modern"
+LockedTemplates = {
+    ["One"] = false,
+}
+
+-- @gui label="Start From Incirlik" visibleWhen="StartNormal:true"
+StartFromIncirlik = false
+StartNormal = true
+
+-- ============================================================================
+-- PvP settings
+-- ============================================================================
+
+-- @gui label="Starting Territory Per Coalition" visibleWhen="PvP:true" validValues="30% Red / 30% Blue / 40% neutral=30 | 50% Red / 50% Blue / 0% neutral=50"
+PvPStartingTerritoryPercent = 50
+
+-- @gui label="Starting Funds" visibleWhen="PvP:true"
+StartupFunds = {
+    ["Blue"] = 1000,
+    ["Red"] = 1000,
+}
+
+-- ============================================================================
+-- Frequencies
+-- ============================================================================
+
+-- @gui label="Tanker radios" editor="fieldTable" fields="frequencyMHz:Frequency MHz:number|tacanChannel:TACAN (Y):number"
+TankerRadioSettings = {
+    ["Blue Arco"] = { frequencyMHz = 260, tacanChannel = 101 },
+    ["Shell"] = { frequencyMHz = 253, tacanChannel = 103 },
+}
+
+-- ============================================================================
+-- Ground Units
+-- ============================================================================
+
+-- @gui label="RED SAM templates" editor="checkboxTable"
+RedTemplateEnabled = {
+    ["SA-2"] = true, -- SA-2 [All]
+    ["SA-3"] = false, -- SA-3 [All]
+}
+
+-- ============================================================================
+-- F10 Map
+-- ============================================================================
+
+-- @gui label="Warehouse limits"
+WarehouseLimits = {
+    ["Ammo"] = 100,
+    ["Fuel"] = 50,
+}
+
+ConnectionMapStyle = "default"
+
+-- ============================================================================
+-- AI Flights
+-- ============================================================================
+
+-- @gui label="AI flight cap"
+AiFlightCap = {
+    ["One"] = 1,
+}
+"""
+
+
+_REPO = Path(foothold_page.__file__).resolve().parent.parent.parent
+ICONS = _REPO / "services" / "webservice" / "templates" / "_icons.html"
+NAV_GLYPHS_BLOCK = re.compile(r"\{% set NAV_GLYPHS = \{(.*?)\n\} %\}", re.S)
+
+
+def _sprite_keys() -> set[str]:
+    """The glyph names the shipped sprite declares: the keys of `NAV_GLYPHS` in `_icons.html`."""
+    block = NAV_GLYPHS_BLOCK.search(ICONS.read_text(encoding="utf-8"))
+    assert block, "_icons.html declares no NAV_GLYPHS table"
+    return set(re.findall(r"^  '([a-z_]+)':", block.group(1), re.M))
+
+
+def test_the_glyph_the_rail_entry_names_is_in_the_shipped_sprite():
+    """The rail entry's drawing exists in `NAV_GLYPHS`: an unknown name renders an empty span."""
+    keys = _sprite_keys()
+    assert foothold_page.NAV_GLYPH in keys, (
+        f"NAV_GLYPH {foothold_page.NAV_GLYPH!r} is not in NAV_GLYPHS: the rail entry would draw nothing")
+
+
+class FakeNode:
+    def __init__(self, name: str):
+        self.name = name
+        self.writes: list[tuple[str, str, bool]] = []
+
+    async def read_file(self, path):
+        raise FileNotFoundError(path)
+
+    async def list_directory(self, path, *, pattern=None, traverse=False, ignore=None):
+        return [], []
+
+    async def list_files(self, path, *, pattern="*"):
+        return []
+
+    async def create_directory(self, path):
+        return None
+
+    async def remove_file(self, path):
+        return None
+
+    async def write_file(self, target, source, overwrite=False):
+        self.writes.append((target, source, overwrite))
+        return "OK"
+
+
+class FakeServer:
+    def __init__(self, name, managed_by=(), *, status=Status.RUNNING, node_name="dcs-01",
+                 instance="DCS Main"):
+        self.name = name
+        self.display_name = name
+        self.status = status
+        self.node = FakeNode(node_name)
+        self.instance = types.SimpleNamespace(name=instance, home=f"/{node_name}/{instance}")
+        self.locals = {"managed_by": list(managed_by)} if managed_by else {}
+        self.players = {}
+
+    async def get_missions_dir(self):
+        return f"/{self.node.name}/{self.instance.name}/Missions"
+
+
+class FakeCluster:
+    def __init__(self, servers):
+        self.servers = list(servers)
+
+    def source(self):
+        return readmodels.LiveSource(servers=tuple(self.servers), instances=(), nodes={},
+                                     node=None, log_path=None)
+
+
+class Seam:
+    def __init__(self):
+        self.present = True
+        self.text = SYNTHETIC
+        self.missions_by_server: dict[str, list[MissionInfo]] = {}
+        self.fail_servers: set[str] = set()
+        self.targets: dict[str, str] = {}
+        self.writes: list[tuple] = []
+        self.defaults_text: str | None = None
+        self.presets: dict[str, str] = {}
+        self.preset_writes: list[tuple] = []
+        self.uploads: list[tuple] = []
+        self.installs: list[tuple] = []
+        self.install_calls: list[tuple] = []
+        self.recorded_uploads: list[tuple] = []
+        self.config_backup: str | None = None
+
+    async def list_foothold_missions(self, server):
+        if server.name in self.fail_servers:
+            raise RuntimeError("node unreachable")
+        return list(self.missions_by_server.get(server.name, ()))
+
+    @property
+    def revision(self):
+        if not self.present:
+            return None
+        return hashlib.sha256(self.text.encode("utf-8")).hexdigest()
+
+    def _saves_path(self, server):
+        return self.targets.get(
+            server.name,
+            f"/{server.node.name}/{server.instance.name}/Missions/Saves/Foothold Config.lua")
+
+    async def read_target(self, server, mission):
+        path = self._saves_path(server)
+        return TargetText(path=path, text=self.text, present=self.present,
+                          revision=self.revision)
+
+    async def read_saves(self, server, mission):
+        return await self.read_target(server, mission)
+
+    async def read_mission_defaults(self, server, mission):
+        text = self.text if self.defaults_text is None else self.defaults_text
+        return ("l10n/DEFAULT/Foothold Config.lua", text,
+                hashlib.sha256(text.encode("utf-8")).hexdigest())
+
+    async def write_target(self, server, mission, text, *, create_only=False,
+                           expected_revision=None):
+        name = getattr(mission, "name", None) or "Config"
+        self.writes.append((server.name, name, text))
+        path = self._saves_path(server)
+        if expected_revision is not None and expected_revision != self.revision:
+            return WriteResult(ok=False, path=path, status="stale")
+        self.text = text
+        return WriteResult(ok=True, path=path, status="ok")
+
+    async def list_presets(self, server, mission):
+        return sorted(self.presets, key=str.casefold)
+
+    async def read_preset(self, server, mission, name):
+        path = self._saves_path(server).rsplit("/", 1)[0] + f"/Foothold Presets/Normal/{name}.lua"
+        if name not in self.presets:
+            return TargetText(path=path, text="", present=False)
+        text = self.presets[name]
+        return TargetText(path=path, text=text, present=True,
+                          revision=hashlib.sha256(text.encode("utf-8")).hexdigest())
+
+    async def save_preset(self, server, mission, name, target):
+        path = self._saves_path(server).rsplit("/", 1)[0] + f"/Foothold Presets/Normal/{name}.lua"
+        if name in self.presets:
+            return WriteResult(ok=False, path=path, status="already_present",
+                               error="A preset with that name already exists.")
+        if len(self.presets) >= 3:
+            return WriteResult(ok=False, path=path, status="limit",
+                               error="This Config already has three presets.")
+        self.presets[name] = target.text
+        self.preset_writes.append((server.name, name, target.text))
+        return WriteResult(ok=True, path=path, status="ok")
+
+    async def remove_preset(self, server, preset):
+        name = preset.path.rsplit("/", 1)[-1].removesuffix(".lua")
+        self.presets.pop(name, None)
+
+    def validate_text(self, text):
+        return configdoc.check_syntax(text)
+
+    async def review_upload(self, server, name, data):
+        current = await self.read_target(server, None)
+        directory = await server.get_missions_dir()
+        revision = hashlib.sha256(name.encode("utf-8") + b"\0" + data).hexdigest()
+        plan = missions.MissionDownload(
+            name=name, data=data, directory=directory,
+            entry="l10n/DEFAULT/Foothold Config.lua", defaults=self.text,
+            current=current, era="Modern", exists=False, revision=revision)
+        info = MissionInfo(name, "", "", "l10n/DEFAULT/Foothold Config.lua",
+                           "v6.7.2", "v6.7.2", "Afghanistan", False, current.present)
+        self.uploads.append((server.name, name, len(data)))
+        return plan, info
+
+    async def install_download(self, server, plan, *, update_config, filename=None, options=None):
+        name = missions.download_filename(plan.name if filename is None else filename)
+        path = f"{plan.directory}/{name}"
+        self.install_calls.append((server.name, name, update_config, options))
+        self.installs.append((server.name, path))
+        config = None
+        if update_config:
+            text = missions.proposed_config(plan)
+            self.writes.append((server.name, "Foothold Config.lua", text))
+            config = WriteResult(ok=True, path=plan.current.path, status="ok",
+                                 backup=self.config_backup)
+        return WriteResult(ok=True, path=path, status="ok"), config
+
+    def record_upload(self, server, path, info):
+        self.recorded_uploads.append((server.name, path, info.name))
+
+    def install(self, monkeypatch):
+        monkeypatch.setattr(foothold_page.missions, "list_foothold_missions",
+                            self.list_foothold_missions)
+        monkeypatch.setattr(foothold_page.missions, "read_target", self.read_target)
+        monkeypatch.setattr(foothold_page.missions, "write_target", self.write_target)
+        monkeypatch.setattr(foothold_page.missions, "validate_text", self.validate_text)
+        monkeypatch.setattr(foothold_page.missions, "read_saves", self.read_saves)
+        monkeypatch.setattr(foothold_page.missions, "read_mission_defaults",
+                            self.read_mission_defaults)
+        monkeypatch.setattr(foothold_page.missions, "list_presets", self.list_presets)
+        monkeypatch.setattr(foothold_page.missions, "read_preset", self.read_preset)
+        monkeypatch.setattr(foothold_page.missions, "save_preset", self.save_preset)
+        monkeypatch.setattr(foothold_page.missions, "remove_preset", self.remove_preset)
+        monkeypatch.setattr(foothold_page.missions, "review_upload", self.review_upload)
+        monkeypatch.setattr(foothold_page.missions, "install_download", self.install_download)
+        monkeypatch.setattr(foothold_page.missions, "record_upload", self.record_upload)
+        return self
+
+
+def _mission(name="Foothold Afghanistan v6.7.2.miz", *, release="v6.7.2", active=True,
+             saves_present=True):
+    return MissionInfo(
+        name=name,
+        path=f"/dcs-01/DCS Main/Missions/{name}",
+        relative_path=name,
+        config_entry="l10n/DEFAULT/Foothold Config.lua",
+        release=release,
+        mission_version=release,
+        map="Afghanistan",
+        active=active,
+        saves_present=saves_present,
+    )
+
+
+def _cluster():
+    a = FakeServer("Syria '82", ["Host A"], node_name="dcs-01", instance="DCS Main")
+    b = FakeServer("Nevada Poker Night", ["Host B"], status=Status.STOPPED,
+                   node_name="growler", instance="DCS Dedicated")
+    return a, b
+
+
+def _app(config_dir, cluster, *, users=None):
+    saved = dict(contributors.contributors())
+    contributors.set_contributors({foothold_page.OWNER: foothold_page.register_pages})
+    try:
+        return build(config_dir, FakeCluster(cluster), users=users)
+    finally:
+        contributors.set_contributors(saved)
+
+
+@pytest.mark.asyncio
+async def test_the_page_registers_nav_setup_and_its_capabilities(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    items = [item for item in app.state.webui_registrar.nav
+             if item.capability == foothold_page.CAPABILITY_VIEW]
+    assert items, "foothold contributed no nav item"
+    item = items[0]
+    assert item.group == "Setup"
+    assert item.url == foothold_page.PICKER_PATH
+    assert item.label == foothold_page.NAV_LABEL
+    assert item.available() is True
+    declared = foothold_page.capabilities()
+    assert set(declared.values()) == {foothold_page.CAPABILITY_VIEW,
+                                      foothold_page.CAPABILITY_WRITE}
+    for name in (foothold_page.CAPABILITY_VIEW, foothold_page.CAPABILITY_WRITE):
+        assert permissions.roles_for_capability(name) == ("Admin", "DCS Admin")
+        assert permissions.scope_grants(name) is True
+    from services.webservice.pages import access as access_page
+    grouped = {cap for _label, members in access_page.GROUPS for cap in members}
+    for name in (foothold_page.CAPABILITY_VIEW, foothold_page.CAPABILITY_WRITE):
+        assert name in grouped
+        assert access_page.DESCRIPTIONS.get(name)
+
+
+@pytest.mark.asyncio
+async def test_a_scoped_manager_reaches_the_page_and_sees_only_their_server(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    seam.missions_by_server[b.name] = [_mission("Foothold Syria v6.5.1.miz", release="v6.5.1",
+                                                active=False)]
+    app = _app(config_dir, [a, b])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        page = await http.get(foothold_page.PICKER_PATH)
+    assert page.status_code == 200, page.text[:500]
+    body = html.unescape(page.text)
+    assert a.name in body
+    assert b.name not in body, "an out-of-scope server is drawn in the tree"
+    assert "growler" not in body, "an out-of-scope node is drawn"
+    assert "DCS Dedicated" not in body, "an out-of-scope instance is drawn"
+    assert "Syria Host" not in body  # scope line names the resolved token, not a hardcoded one
+
+
+@pytest.mark.asyncio
+async def test_the_picker_lists_in_scope_servers_only_for_an_admin_too(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [
+        _mission(),
+        _mission("Foothold Syria v6.5.1.miz", release="v6.5.1", active=False),
+    ]
+    seam.missions_by_server[b.name] = [_mission("Foothold Caucasus v6.7.2.miz", release="v6.7.2")]
+    app = _app(config_dir, [a, b])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.PICKER_PATH + "?manage=1")
+    body = html.unescape(page.text)
+    assert page.status_code == 200
+    assert a.name in body and b.name in body
+    assert "v6.7.2" in body and "v6.5.1" in body
+    assert foothold_page.OLDER_RELEASE in body
+    assert foothold_page.ACTIVE_NOW in body
+    assert "Missing" in body and "Foothold Config.lua" in body
+
+
+@pytest.mark.asyncio
+async def test_an_out_of_scope_url_answers_the_console_404_not_403(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    seam.missions_by_server[b.name] = [_mission("Other.miz")]
+    app = _app(config_dir, [a, b])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        picker = await http.get(foothold_page.PICKER_PATH + "?server=" + b.name)
+        editor = await http.get(foothold_page.EDITOR_PATH + "?server=" + b.name + "&mission=Other.miz")
+        unknown = await http.get(foothold_page.EDITOR_PATH + "?server=No Such Server&mission=x.miz")
+    assert picker.status_code == 404
+    assert editor.status_code == 404
+    assert unknown.status_code == 404
+    assert editor.text == unknown.text, "out-of-scope and unknown must answer the same body"
+
+
+@pytest.mark.asyncio
+async def test_the_editor_renders_sections_and_fields_from_the_config(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.EDITOR_PATH + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+    assert page.status_code == 200, page.text[:600]
+    body = html.unescape(page.text)
+    for expected in ("Mission options", "PvP settings", "Frequencies", "Ground Units", "F10 Map"):
+        assert expected in body
+    order = [body.index(name) for name in ("Mission options", "Ground Units", "AI Flights",
+                                           "F10 Map", "PvP settings", "Frequencies")]
+    assert order == sorted(order), "sections are not in the Manager's order"
+    assert "Help prose for Era." in body
+    assert 'class="cfg-q"' in body and 'aria-controls="h-sec-mission-options-era"' in body
+    assert 'name="f.Era"' in body
+    # FootholdLocale carries metadata choices that override @gui validValues
+    assert 'name="f.FootholdLocale"' in body
+    assert '<option value=""EN"" selected>' in body
+    assert '<option value=""DE"">' in body
+    assert foothold_page.ON_WORD in body and foothold_page.OFF_WORD in body
+    assert 'min="1.0"' in body and 'max="10.0"' in body
+    assert 'data-lock-note hidden><strong>Locked</strong>' in body
+    assert '["Era", "modern"]' in body
+    assert foothold_page.NO_PENDING in body
+    assert foothold_page.SAVE_HINT in body
+    assert foothold_page.VALIDATE in body and foothold_page.RESTORE in body
+    assert foothold_page.SAVE in body
+    assert 'class="cfg-save btn" type="submit" formaction="/foothold/save" disabled' in body
+    assert "Tanker radios" in body
+    assert "Frequency MHz" in body and "TACAN (Y)" in body
+    assert 'name="tf.TankerRadioSettings.1.frequencyMHz"' in body
+    assert 'name="rm.TankerRadioSettings"' not in body
+    assert foothold_page.TABLE_ADD in body and foothold_page.TABLE_REMOVE in body
+    assert 'name="t.RedTemplateEnabled.1"' in body
+    assert '<td title="SA-2">SA-2' in body
+    # a table without a field spec is the plain value table: each cell is an editable input
+    assert "Warehouse limits" in body
+    assert 'name="tv.WarehouseLimits.1" value="100"' in body
+    assert 'name="tv.WarehouseLimits.2" value="50"' in body
+
+
+@pytest.mark.asyncio
+async def test_a_save_writes_only_the_saves_file_through_write_target(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        page = await http.get(foothold_page.EDITOR_PATH + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        token = token_of(page.text)
+        reply = await http.post(
+            foothold_page.SAVE_PATH,
+            data={"_csrf_token": token, "config_revision": seam.revision,
+                  "server": a.name,
+                  "mission": "Foothold Afghanistan v6.7.2.miz", "f.Era": '"Vietnam"',
+                  "t.RedTemplateEnabled.2": "1"})
+    assert reply.status_code == 303, reply.text[:400]
+    assert len(seam.writes) == 1, f"write_target was called {len(seam.writes)} times"
+    server_name, mission_name, text = seam.writes[0]
+    assert server_name == a.name
+    assert mission_name == "Foothold Afghanistan v6.7.2.miz"
+    assert 'Era = "Vietnam"' in text, "the edited scalar did not reach the Saves text"
+    assert '["SA-3"] = true' in text, "the toggled table row did not reach the Saves text"
+    assert a.node.writes == [], "the editor wrote through the node directly (miz/other path)"
+    assert urlsplit(reply.headers["location"]).path == foothold_page.EDITOR_PATH
+
+
+@pytest.mark.asyncio
+async def test_the_missing_saves_state_renders_one_create_action(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    seam.present = False
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission(saves_present=False)]
+    app = _app(config_dir, [a, b])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        page = await http.get(foothold_page.EDITOR_PATH + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        body = html.unescape(page.text)
+        assert page.status_code == 200
+        assert 'class="card cfg-missing"' in body
+        assert foothold_page.CREATE_BUTTON in body
+        assert "is not created yet." in body
+        assert "cfg-tools" not in body and "cfg-split" not in body
+        assert 'name="f.Era"' not in body
+        token = token_of(page.text)
+        reply = await http.post(foothold_page.CREATE_PATH,
+                                data={"_csrf_token": token, "server": a.name,
+                                      "mission": "Foothold Afghanistan v6.7.2.miz"})
+    assert reply.status_code == 303
+    assert len(seam.writes) == 1
+    _, _, text = seam.writes[0]
+    assert text.startswith("-- Foothold release: v6.7.2")
+
+
+@pytest.mark.asyncio
+async def test_the_write_routes_require_foothold_write(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    monkeypatch.setitem(permissions.CAPABILITIES, foothold_page.CAPABILITY_WRITE, ("Admin",))
+    stub_identity({"DCS Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.EDITOR_PATH + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        assert page.status_code == 200, "a view-only caller lost the editor"
+        token = token_of(page.text)
+        form = {"_csrf_token": token, "config_revision": seam.revision, "server": a.name,
+                "mission": "Foothold Afghanistan v6.7.2.miz", "f.Era": "Syria"}
+        save = await http.post(foothold_page.SAVE_PATH, data=form)
+        validate = await http.post(foothold_page.VALIDATE_PATH, data=form)
+        create = await http.post(foothold_page.CREATE_PATH, data={k: v for k, v in form.items() if k != "f.Era"})
+    assert save.status_code == 403
+    assert validate.status_code == 403
+    assert create.status_code == 403
+    assert seam.writes == []
+
+
+class _Form(dict):
+    """The minimal form surface _apply_form reads."""
+
+    def getlist(self, name):
+        value = self.get(name)
+        if isinstance(value, list):
+            return list(value)
+        return [] if value is None else [value]
+
+
+def test_a_posted_change_to_a_disabled_setting_is_ignored():
+    doc = configdoc.parse(SYNTHETIC)
+    text, errors = foothold_page._apply_form(
+        doc, _Form({"f.LockedField": "1", "t.LockedTemplates.1": "1"}))
+    assert errors == []
+    assert text == doc.text
+    assert "LockedField = false" in text
+    assert '["One"] = false' in text
+
+
+def test_flipping_the_condition_source_lets_the_posted_disabled_values_apply():
+    doc = configdoc.parse(SYNTHETIC)
+    text, errors = foothold_page._apply_form(
+        doc, _Form({"f.Era": '"Coldwar"', "f.LockedField": "1", "t.LockedTemplates.1": "1"}))
+    assert errors == []
+    assert 'Era = "Coldwar"' in text
+    assert "LockedField = true" in text
+    assert '["One"] = true' in text
+
+
+@pytest.mark.asyncio
+async def test_saving_a_disabled_setting_leaves_the_file_unchanged(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        page = await http.get(foothold_page.EDITOR_PATH + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        token = token_of(page.text)
+        reply = await http.post(foothold_page.SAVE_PATH,
+                                data={"_csrf_token": token, "config_revision": seam.revision,
+                                      "server": a.name,
+                                      "mission": "Foothold Afghanistan v6.7.2.miz",
+                                      "f.LockedField": "1", "t.LockedTemplates.1": "1"})
+    assert reply.status_code == 303
+    assert len(seam.writes) == 1
+    assert seam.writes[0][2] == SYNTHETIC
+
+
+@pytest.mark.asyncio
+async def test_saving_after_flipping_the_condition_writes_the_posted_value(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        page = await http.get(foothold_page.EDITOR_PATH + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        token = token_of(page.text)
+        reply = await http.post(foothold_page.SAVE_PATH,
+                                data={"_csrf_token": token, "config_revision": seam.revision,
+                                      "server": a.name,
+                                      "mission": "Foothold Afghanistan v6.7.2.miz",
+                                      "f.Era": '"Coldwar"', "f.LockedField": "1",
+                                      "t.LockedTemplates.1": "1"})
+    assert reply.status_code == 303
+    assert len(seam.writes) == 1
+    text = seam.writes[0][2]
+    assert 'Era = "Coldwar"' in text
+    assert "LockedField = true" in text
+    assert '["One"] = true' in text
+
+
+@pytest.mark.asyncio
+async def test_saving_a_number_outside_gui_bounds_shows_the_error_banner(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        page = await http.get(foothold_page.EDITOR_PATH + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        token = token_of(page.text)
+        reply = await http.post(foothold_page.SAVE_PATH,
+                                data={"_csrf_token": token, "config_revision": seam.revision,
+                                      "server": a.name,
+                                      "mission": "Foothold Afghanistan v6.7.2.miz",
+                                      "f.BoundedNumber": "99999"})
+        assert reply.status_code == 303
+        after = await http.get(reply.headers["location"])
+    assert seam.writes == [], "an out-of-range value must not reach the Saves file"
+    assert after.status_code == 200
+    body = html.unescape(after.text)
+    assert '<div class="notice bad" role="status">' in body
+    assert "BoundedNumber: 99999 is above the maximum 10" in body
+
+
+@pytest.mark.asyncio
+async def test_a_node_read_error_renders_an_error_band_not_the_empty_sentence(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.fail_servers.add(a.name)
+    app = _app(config_dir, [a])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.PICKER_PATH + "?manage=1")
+    assert page.status_code == 200, page.text[:500]
+    body = html.unescape(page.text)
+    assert foothold_page.MISSION_LIST_FAILED in body
+    assert '<div class="notice" role="status">' in body
+    assert foothold_page.NO_MISSIONS not in body
+
+
+@pytest.mark.asyncio
+async def test_an_empty_missions_folder_keeps_the_empty_sentence(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = []
+    app = _app(config_dir, [a])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.PICKER_PATH + "?manage=1")
+    assert page.status_code == 200, page.text[:500]
+    body = html.unescape(page.text)
+    assert foothold_page.NO_MISSIONS in body
+    assert foothold_page.MISSION_LIST_FAILED not in body
+
+
+@pytest.mark.asyncio
+async def test_an_empty_scope_renders_the_pick_empty_state(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    app = _app(config_dir, [a, b])
+    stub_identity({"Admin"}, scope=Scope.restricted(set()))
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.PICKER_PATH)
+    assert page.status_code == 200, page.text[:500]
+    body = html.unescape(page.text)
+    assert 'class="card pick-empty"' in body
+    assert foothold_page.SERVERS_EMPTY in body
+    assert 'class="pick"' not in body
+    assert 'name="server"' not in body
+
+
+@pytest.mark.asyncio
+async def test_the_scoped_manager_sees_the_scoped_caption(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        page = await http.get(foothold_page.PICKER_PATH)
+    assert page.status_code == 200, page.text[:500]
+    body = html.unescape(page.text)
+    assert '<span class="tag">1 node(s) · 1 server(s) in your scope</span>' in body
+    assert "Host A" in body
+
+
+def _table_for(body: str, key: str) -> str:
+    start = body.index(f'data-table-key="{key}"')
+    return body[start:body.index("</table>", start)]
+
+
+@pytest.mark.asyncio
+async def test_table_editors_drop_the_selection_column_and_mark_rows(
+        config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(
+            foothold_page.EDITOR_PATH
+            + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+    assert page.status_code == 200, page.text[:600]
+    body = html.unescape(page.text)
+
+    assert not re.search(r'<input[^>]*name="rm\.', body)
+    assert 'data-select-all' not in body
+    assert '<th class="c"><input' not in body
+    for key in ("RedTemplateEnabled", "TankerRadioSettings", "WarehouseLimits"):
+        table = _table_for(body, key)
+        assert re.search(r'<tr data-row-index="1" tabindex="0"', table)
+        assert 'data-row-index="2"' in table
+        assert re.search(r'data-rm-selected disabled>Remove selected<', body)
+    # Editable tables in SYNTHETIC: LockedTemplates, RedTemplateEnabled, TankerRadioSettings,
+    # WarehouseLimits and StartupFunds.
+    assert body.count('data-rm-selected disabled') == 5
+
+
+_RESTORE_NOW = (
+    "-- Foothold release: v6.7.2\n"
+    "-- Foothold mission version: v6.7.2\n"
+    "-- Foothold map: Afghanistan\n"
+    "\n"
+    "-- ============================================================================\n"
+    "-- Mission options\n"
+    "-- ============================================================================\n"
+    "\n"
+    'Era = "Modern"\n'
+    "PvP = false\n"
+    "StartNormal = true\n"
+)
+
+
+def _restore_choices(page_text: str) -> dict[str, str]:
+    text = html.unescape(page_text)
+    pairs = re.findall(r'<input type="checkbox" name="restore_value" value="(\d+)">\s*([^<]+)', text)
+    return {label.strip(): value for value, label in pairs}
+
+
+def _hidden(page_text: str, name: str) -> str:
+    text = html.unescape(page_text)
+    match = re.search(r'<input type="hidden" name="%s" value="([^"]*)"' % re.escape(name), text)
+    assert match, f"no hidden input {name}"
+    return match.group(1)
+
+
+@pytest.mark.asyncio
+async def test_every_foothold_write_route_is_declared_under_foothold_write():
+    declared = foothold_page.capabilities()
+    for path in (foothold_page.CREATE_PATH, foothold_page.VALIDATE_PATH,
+                 foothold_page.SAVE_PATH, foothold_page.RESTORE_PATH,
+                 foothold_page.UPDATES_PATH, foothold_page.UPLOAD_PATH,
+                 foothold_page.PRESETS_PATH, foothold_page.IMPORT_PATH):
+        assert declared[path] == foothold_page.CAPABILITY_WRITE, path
+
+
+@pytest.mark.asyncio
+async def test_the_new_write_routes_require_foothold_write(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    monkeypatch.setitem(permissions.CAPABILITIES, foothold_page.CAPABILITY_WRITE, ("Admin",))
+    stub_identity({"DCS Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.EDITOR_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        assert page.status_code == 200
+        token = token_of(page.text)
+        form = {"_csrf_token": token, "server": a.name,
+                "mission": "Foothold Afghanistan v6.7.2.miz",
+                "config_revision": seam.revision or "0" * 64}
+        replies = []
+        for path in (foothold_page.RESTORE_PATH, foothold_page.PRESETS_PATH,
+                     foothold_page.IMPORT_PATH, foothold_page.UPDATES_PATH,
+                     foothold_page.UPLOAD_PATH):
+            replies.append((path, (await http.post(path, data=form)).status_code))
+    assert all(code == 403 for _path, code in replies), replies
+    assert seam.writes == [] and seam.presets == {}
+
+
+@pytest.mark.asyncio
+async def test_restore_route_restores_only_the_selected_setting(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    seam.text = _RESTORE_NOW
+    seam.defaults_text = (_RESTORE_NOW.replace('"Modern"', '"Vietnam"')
+                          .replace("PvP = false", "PvP = true")
+                          .replace("StartNormal = true", "StartNormal = false"))
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.RESTORE_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        assert page.status_code == 200, page.text[:500]
+        choices = _restore_choices(page.text)
+        era = next(value for label, value in choices.items() if label.endswith("Era"))
+        token = token_of(page.text)
+        reply = await http.post(foothold_page.RESTORE_PATH, data={
+            "_csrf_token": token, "server": a.name,
+            "mission": "Foothold Afghanistan v6.7.2.miz",
+            "config_revision": seam.revision,
+            "defaults_revision": _hidden(page.text, "defaults_revision"),
+            "restore_value": era,
+        })
+    assert reply.status_code == 303
+    assert len(seam.writes) == 1
+    text = seam.writes[0][2]
+    assert 'Era = "Vietnam"' in text
+    assert "PvP = false" in text and "StartNormal = true" in text
+
+
+@pytest.mark.asyncio
+async def test_restore_route_refuses_stale_source_empty_selection_and_stale_config(
+        config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    seam.text = _RESTORE_NOW
+    seam.defaults_text = _RESTORE_NOW.replace('"Modern"', '"Vietnam"')
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.RESTORE_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        choices = _restore_choices(page.text)
+        era = next(value for label, value in choices.items() if label.endswith("Era"))
+        token = token_of(page.text)
+        base = {"_csrf_token": token, "server": a.name,
+                "mission": "Foothold Afghanistan v6.7.2.miz",
+                "config_revision": seam.revision,
+                "defaults_revision": _hidden(page.text, "defaults_revision")}
+
+        stale_source = await http.post(foothold_page.RESTORE_PATH,
+                                       data={**base, "defaults_revision": "0" * 64,
+                                             "restore_value": era})
+        assert stale_source.status_code == 303
+        assert seam.writes == []
+        after = await http.get(stale_source.headers["location"])
+        assert foothold_page.RESTORE_STALE_SOURCE in html.unescape(after.text)
+
+        empty = await http.post(foothold_page.RESTORE_PATH, data=base)
+        assert empty.status_code == 303 and seam.writes == []
+        after = await http.get(empty.headers["location"])
+        assert foothold_page.RESTORE_SELECT in html.unescape(after.text)
+
+        stale_config = await http.post(foothold_page.RESTORE_PATH,
+                                       data={**base, "config_revision": "0" * 64,
+                                             "restore_value": era})
+        assert stale_config.status_code == 303 and seam.writes == []
+        after = await http.get(stale_config.headers["location"])
+        assert foothold_page.STALE_CONFIG in html.unescape(after.text)
+
+
+@pytest.mark.asyncio
+async def test_presets_route_saves_applies_removes_and_refuses_stale_revisions(
+        config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    seam.text = SYNTHETIC
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.PRESETS_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        assert page.status_code == 200, page.text[:500]
+        assert foothold_page.PRESET_EMPTY in html.unescape(page.text)
+        token = token_of(page.text)
+        base = {"_csrf_token": token, "server": a.name,
+                "mission": "Foothold Afghanistan v6.7.2.miz",
+                "config_revision": seam.revision}
+
+        saved = await http.post(foothold_page.PRESETS_PATH,
+                                data={**base, "preset_action": "save",
+                                      "preset_name": "Mine"})
+        assert saved.status_code == 303
+        assert seam.presets == {"Mine": SYNTHETIC}
+
+        stale_save = await http.post(foothold_page.PRESETS_PATH,
+                                     data={**base, "config_revision": "0" * 64,
+                                           "preset_action": "save", "preset_name": "Second"})
+        assert stale_save.status_code == 303
+        assert set(seam.presets) == {"Mine"}
+        after = await http.get(stale_save.headers["location"])
+        assert foothold_page.STALE_CONFIG in html.unescape(after.text)
+
+        page = await http.get(foothold_page.PRESETS_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        body = html.unescape(page.text)
+        assert "Mine" in body and foothold_page.PRESET_APPLY in body
+        preset_revision = _hidden(page.text, "preset_revision")
+
+        stale_apply = await http.post(foothold_page.PRESETS_PATH,
+                                      data={**base, "preset_action": "apply",
+                                            "preset_name": "Mine",
+                                            "preset_revision": "0" * 64})
+        assert stale_apply.status_code == 303 and seam.writes == []
+        after = await http.get(stale_apply.headers["location"])
+        assert foothold_page.PRESET_CHANGED in html.unescape(after.text)
+
+        stale_remove = await http.post(foothold_page.PRESETS_PATH,
+                                       data={**base, "preset_action": "remove",
+                                             "preset_name": "Mine",
+                                             "preset_revision": "0" * 64})
+        assert stale_remove.status_code == 303
+        assert "Mine" in seam.presets
+
+        replacement = SYNTHETIC.replace("PvP = false", "PvP = true")
+        seam.presets["Mine"] = replacement
+        preset_revision = hashlib.sha256(replacement.encode("utf-8")).hexdigest()
+        applied = await http.post(foothold_page.PRESETS_PATH,
+                                  data={**base, "preset_action": "apply",
+                                        "preset_name": "Mine",
+                                        "preset_revision": preset_revision})
+        assert applied.status_code == 303
+        assert len(seam.writes) == 1 and seam.writes[0][2] == replacement
+
+        confirm = await http.get(foothold_page.PRESETS_PATH
+                                 + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz"
+                                 + "&remove=Mine")
+        assert foothold_page.PRESET_CONFIRM in html.unescape(confirm.text)
+        removed = await http.post(foothold_page.PRESETS_PATH,
+                                  data={"_csrf_token": token_of(confirm.text),
+                                        "server": a.name,
+                                        "mission": "Foothold Afghanistan v6.7.2.miz",
+                                        "config_revision": seam.revision,
+                                        "preset_action": "remove", "preset_name": "Mine",
+                                        "preset_revision": preset_revision})
+        assert removed.status_code == 303
+        assert seam.presets == {}
+
+        base["config_revision"] = seam.revision
+        for name in ("One", "Two", "Three"):
+            reply = await http.post(foothold_page.PRESETS_PATH,
+                                    data={**base, "preset_action": "save",
+                                          "preset_name": name})
+            assert reply.status_code == 303
+        overflow = await http.post(foothold_page.PRESETS_PATH,
+                                   data={**base, "preset_action": "save",
+                                         "preset_name": "Four"})
+        assert overflow.status_code == 303
+        assert set(seam.presets) == {"One", "Two", "Three"}
+        after = await http.get(overflow.headers["location"])
+        assert "three presets" in html.unescape(after.text)
+
+
+@pytest.mark.asyncio
+async def test_import_route_reviews_then_applies_and_refuses_stale_source(
+        config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    seam.text = SYNTHETIC
+    seam.defaults_text = SYNTHETIC.replace("PvP = false", "PvP = true")
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    stub_identity({"Admin"})
+    source_revision = hashlib.sha256(seam.defaults_text.encode("utf-8")).hexdigest()
+    target = json.dumps([a.name, seam.revision])
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.IMPORT_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        assert page.status_code == 200, page.text[:500]
+        token = token_of(page.text)
+        base = {"_csrf_token": token, "server": a.name,
+                "mission": "Foothold Afghanistan v6.7.2.miz",
+                "import_mode": "replace", "source_revision": source_revision,
+                "import_target": target}
+
+        stale = await http.post(foothold_page.IMPORT_PATH,
+                                data={**base, "import_action": "review",
+                                      "source_revision": "0" * 64})
+        assert stale.status_code == 303 and seam.writes == []
+        after = await http.get(stale.headers["location"])
+        assert foothold_page.IMPORT_STALE_SOURCE in html.unescape(after.text)
+
+        missing = await http.post(foothold_page.IMPORT_PATH,
+                                  data={**base, "import_action": "review",
+                                        "import_target": ""})
+        assert missing.status_code == 303 and seam.writes == []
+        after = await http.get(missing.headers["location"])
+        assert foothold_page.IMPORT_SELECT in html.unescape(after.text)
+
+        review = await http.post(foothold_page.IMPORT_PATH,
+                                 data={**base, "import_action": "review"})
+        assert review.status_code == 200, review.text[:500]
+        assert seam.writes == []
+        assert foothold_page.IMPORT_READY in html.unescape(review.text) or \
+            foothold_page.IMPORT_STALE not in html.unescape(review.text)
+
+        applied = await http.post(foothold_page.IMPORT_PATH,
+                                  data={**base, "import_action": "apply"})
+        assert applied.status_code == 303
+        assert len(seam.writes) == 1
+        assert seam.writes[0][0] == a.name
+        assert "PvP = true" in seam.writes[0][2]
+
+
+@pytest.mark.asyncio
+async def test_import_route_refuses_out_of_scope_target(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    seam.text = SYNTHETIC
+    seam.defaults_text = SYNTHETIC
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        page = await http.get(foothold_page.IMPORT_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        token = token_of(page.text)
+        reply = await http.post(foothold_page.IMPORT_PATH, data={
+            "_csrf_token": token, "server": a.name,
+            "mission": "Foothold Afghanistan v6.7.2.miz",
+            "import_mode": "replace",
+            "source_revision": hashlib.sha256(seam.defaults_text.encode()).hexdigest(),
+            "import_target": json.dumps([b.name, None]),
+            "import_action": "review",
+        })
+    assert reply.status_code == 404
+    assert seam.writes == []
+
+
+@pytest.mark.asyncio
+async def test_updates_route_review_writes_nothing_and_refuses_unreviewed_apply(
+        config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    release = foothold_page.releases.Release("v2.0.0", {})
+
+    async def fake_latest():
+        return release
+
+    monkeypatch.setattr(foothold_page.releases, "latest", fake_latest)
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.UPDATES_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        assert page.status_code == 200, page.text[:500]
+        assert seam.writes == []
+        editor = await http.get(foothold_page.EDITOR_PATH
+                                + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        token = token_of(editor.text)
+        reply = await http.post(foothold_page.UPDATES_PATH, data={
+            "_csrf_token": token, "server": a.name,
+            "mission": "Foothold Afghanistan v6.7.2.miz",
+            "release_tag": "v2.0.0", "update_action": "mission",
+            "mission_asset": "Foothold_Afghanistan_v2.0.0.zip",
+            "review_revision": "not-reviewed",
+        })
+        assert reply.status_code == 303
+        assert seam.writes == []
+        after = await http.get(reply.headers["location"])
+        assert foothold_page.UPDATES_CONFIRM in html.unescape(after.text)
+
+
+@pytest.mark.asyncio
+async def test_table_editors_keep_their_cell_controls(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a, b])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(
+            foothold_page.EDITOR_PATH
+            + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+    assert page.status_code == 200, page.text[:600]
+    body = html.unescape(page.text)
+
+    rows = re.findall(r'<tr data-row-index="\d+"[^>]*>.*?</tr>',
+                      _table_for(body, "RedTemplateEnabled"), re.S)
+    assert len(rows) == 2
+    for row in rows:
+        assert row.count('type="checkbox"') == 1
+        assert 'name="t.RedTemplateEnabled.' in row
+        assert 'name="rm.' not in row
+
+    field = _table_for(body, "TankerRadioSettings")
+    assert 'name="tf.TankerRadioSettings.1.frequencyMHz"' in field
+    assert 'name="tf.TankerRadioSettings.1.tacanChannel"' in field
+    value = _table_for(body, "WarehouseLimits")
+    assert 'name="tv.WarehouseLimits.1" value="100"' in value
+    assert 'name="tv.WarehouseLimits.2" value="50"' in value
+
+
+# ── upload route mechanics, restore guard and worker-thread save ────────────
+
+class _UploadAction:
+    key = "mission_upload"
+    capability = "missions.upload"
+    qualname = "upload_mission"
+
+
+def _allow_upload(monkeypatch):
+    monkeypatch.setattr(foothold_page, "_mission_action",
+                        lambda request, key: _UploadAction() if key == "mission_upload" else None)
+
+
+async def _editor_token(http, server):
+    page = await http.get(foothold_page.EDITOR_PATH
+                          + f"?server={server.name}&mission=Foothold Afghanistan v6.7.2.miz")
+    assert page.status_code == 200, page.text[:400]
+    return token_of(page.text)
+
+
+async def _inspect_upload(http, server, token, name="Good.miz", payload=b"MIZ-BYTES"):
+    return await http.post(
+        foothold_page.UPLOAD_PATH,
+        data={"_csrf_token": token, "server": server.name, "upload_action": "inspect",
+              "upload_id": "", "download_name": name},
+        files={"file": (name, payload, "application/octet-stream")})
+
+
+async def _upload_step(http, server, token, upload_id, action, *, name="Good.miz", **extra):
+    data = {"_csrf_token": token, "server": server.name, "upload_action": action,
+            "upload_id": upload_id, "download_name": name}
+    data.update(extra)
+    return await http.post(foothold_page.UPLOAD_PATH, data=data)
+
+
+@pytest.mark.asyncio
+async def test_upload_cancel_and_eviction_drop_the_pending_review(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    _allow_upload(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a])
+    async with asgi_client(app) as http:
+        await sign_in(http, "specialk")
+        token = await _editor_token(http, a)
+        page = await _inspect_upload(http, a, token)
+        assert page.status_code == 200, page.text[:400]
+        upload_id = _hidden(page.text, "upload_id")
+        cancel = await _upload_step(http, a, token, upload_id, "cancel")
+        assert cancel.status_code == 303
+        confirm = await _upload_step(http, a, token, upload_id, "confirm", update_config="1")
+        assert confirm.status_code == 303
+        after = html.unescape((await http.get(confirm.headers["location"])).text)
+        assert "This upload review expired" in after
+        assert seam.install_calls == []
+
+        monkeypatch.setattr(foothold_page, "REVIEW_SECONDS", 0.05)
+        page = await _inspect_upload(http, a, token)
+        assert page.status_code == 200
+        upload_id = _hidden(page.text, "upload_id")
+        await asyncio.sleep(0.15)
+        expired = await _upload_step(http, a, token, upload_id, "confirm", update_config="1")
+        assert expired.status_code == 303
+        after = html.unescape((await http.get(expired.headers["location"])).text)
+        assert "This upload review expired" in after
+        assert seam.install_calls == []
+
+
+@pytest.mark.asyncio
+async def test_upload_confirm_requires_the_reviewed_target(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    _allow_upload(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a])
+    async with asgi_client(app) as http:
+        await sign_in(http, "specialk")
+        token = await _editor_token(http, a)
+        page = await _inspect_upload(http, a, token)
+        assert page.status_code == 200, page.text[:400]
+        upload_id = _hidden(page.text, "upload_id")
+        early = await _upload_step(http, a, token, upload_id, "confirm", update_config="1")
+        assert early.status_code == 303
+        body = html.unescape((await http.get(early.headers["location"])).text)
+        assert "Review the Config changes before confirming the upload." in body
+        assert seam.install_calls == []
+
+        review = await _upload_step(http, a, token, upload_id, "mission",
+                                    name="Good", update_config="1")
+        assert review.status_code == 200, review.text[:400]
+        wrong = await _upload_step(http, a, token, upload_id, "confirm",
+                                   name="Other", update_config="1")
+        assert wrong.status_code == 303
+        body = html.unescape((await http.get(wrong.headers["location"])).text)
+        assert "Review the Config changes before confirming the upload." in body
+        assert seam.install_calls == []
+
+        good = await _upload_step(http, a, token, upload_id, "confirm",
+                                  name="Good", update_config="1")
+        assert good.status_code == 303
+        assert len(seam.install_calls) == 1
+        assert seam.install_calls[0][:3] == (a.name, "Good.miz", True)
+        assert len(seam.recorded_uploads) == 1
+
+
+@pytest.mark.asyncio
+async def test_upload_review_cap_holds_at_three(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    _allow_upload(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a])
+    clients = []
+    try:
+        statuses = []
+        for index in range(4):
+            http = asgi_client(app)
+            await http.__aenter__()
+            clients.append(http)
+            await sign_in(http, "specialk")
+            token = await _editor_token(http, a)
+            reply = await _inspect_upload(http, a, token, name=f"Mission{index}.miz",
+                                          payload=f"MIZ-{index}".encode())
+            statuses.append(reply.status_code)
+            if index == 3:
+                body = html.unescape((await http.get(reply.headers["location"])).text)
+                assert "Three mission reviews are open" in body
+        assert statuses == [200, 200, 200, 303]
+    finally:
+        for http in clients:
+            await http.__aexit__(None, None, None)
+
+
+@pytest.mark.asyncio
+async def test_upload_double_submit_claims_once_and_rejects_the_second(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    _allow_upload(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a])
+    async with asgi_client(app) as http:
+        await sign_in(http, "specialk")
+        token = await _editor_token(http, a)
+        page = await _inspect_upload(http, a, token)
+        upload_id = _hidden(page.text, "upload_id")
+        review = await _upload_step(http, a, token, upload_id, "mission",
+                                    name="Good", update_config="1")
+        assert review.status_code == 200, review.text[:400]
+        real_read = seam.read_saves
+
+        async def slow_read(server, mission):
+            await asyncio.sleep(0.05)
+            return await real_read(server, mission)
+
+        monkeypatch.setattr(foothold_page.missions, "read_saves", slow_read)
+        async with asgi_client(app) as second_client:
+            second_client.cookies.update(http.cookies)
+            form = {"_csrf_token": token, "server": a.name, "upload_action": "confirm",
+                    "upload_id": upload_id, "download_name": "Good", "update_config": "1"}
+            first, second = await asyncio.gather(
+                http.post(foothold_page.UPLOAD_PATH, data=form),
+                second_client.post(foothold_page.UPLOAD_PATH, data=form))
+            assert first.status_code == second.status_code == 303
+            assert len(seam.install_calls) == 1
+            bodies = [html.unescape((await http.get(first.headers["location"])).text),
+                      html.unescape((await second_client.get(second.headers["location"])).text)]
+        assert any(foothold_page.UPDATES_CONFIRM in body for body in bodies)
+
+
+@pytest.mark.asyncio
+async def test_upload_reinspect_cancels_the_old_eviction_timer(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    _allow_upload(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a])
+    async with asgi_client(app) as http:
+        await sign_in(http, "specialk")
+        token = await _editor_token(http, a)
+        monkeypatch.setattr(foothold_page, "REVIEW_SECONDS", 0.05)
+        first = await _inspect_upload(http, a, token)
+        assert first.status_code == 200
+        upload_id = _hidden(first.text, "upload_id")
+        monkeypatch.setattr(foothold_page, "REVIEW_SECONDS", 10)
+        second = await _inspect_upload(http, a, token)
+        assert second.status_code == 200
+        assert _hidden(second.text, "upload_id") == upload_id
+        await asyncio.sleep(0.15)
+        fresh = await _upload_step(http, a, token, upload_id, "mission",
+                                   name="Good", update_config="1")
+        assert fresh.status_code == 200, fresh.text[:400]
+        assert "Review Config changes" in fresh.text
+
+
+@pytest.mark.asyncio
+async def test_upload_review_and_notice_render_relative_paths(config_dir, monkeypatch, tmp_path):
+    seam = Seam().install(monkeypatch)
+    _allow_upload(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    base = f"{tmp_path}/DCS/Missions"
+
+    async def missions_dir():
+        return base
+
+    monkeypatch.setattr(a, "get_missions_dir", missions_dir)
+    seam.targets[a.name] = f"{base}/Saves/Foothold Config.lua"
+    app = _app(config_dir, [a])
+    async with asgi_client(app) as http:
+        await sign_in(http, "specialk")
+        token = await _editor_token(http, a)
+        page = await _inspect_upload(http, a, token)
+        assert page.status_code == 200, page.text[:400]
+        assert str(tmp_path) not in html.unescape(page.text)
+        upload_id = _hidden(page.text, "upload_id")
+        review = await _upload_step(http, a, token, upload_id, "mission",
+                                    name="Good", update_config="1")
+        assert review.status_code == 200, review.text[:400]
+        body = html.unescape(review.text)
+        assert str(tmp_path) not in body
+        assert "Missions/Saves/Foothold Config.lua" in body
+        confirm = await _upload_step(http, a, token, upload_id, "confirm",
+                                     name="Good", update_config="1")
+        assert confirm.status_code == 303
+        after = html.unescape((await http.get(confirm.headers["location"])).text)
+        assert str(tmp_path) not in after
+        assert "Missions/Saves/Foothold Config.lua" in after
+
+
+@pytest.mark.asyncio
+async def test_installation_notice_paths_are_relative(monkeypatch):
+    recorded = []
+    monkeypatch.setattr(foothold_page, "_notice",
+                        lambda request, message, ok=False: recorded.append(message))
+    monkeypatch.setattr(foothold_page.i18n, "translate", lambda request, message: message)
+    result = WriteResult(ok=True, path="/srv/node/Missions/Good.miz", status="ok")
+    config = WriteResult(ok=True, path="/srv/node/Missions/Saves/Foothold Config.lua",
+                         status="ok", backup="/srv/node/Missions/Saves/Foothold Config.lua.bak")
+    await foothold_page._installation_notice(None, result, config, None, upload=True)
+    assert "/srv/node" not in recorded[0]
+    assert "Missions/Saves/Foothold Config.lua" in recorded[0]
+    assert "Missions/Saves/Foothold Config.lua.bak" in recorded[0]
+
+
+_RESTORE_GUARD_HEAD = (
+    "-- ============================================================================\n"
+    "-- Mission options\n"
+    "-- ============================================================================\n\n"
+)
+_RESTORE_GUARD_CURRENT = _RESTORE_GUARD_HEAD + (
+    "PvP = true\n\n"
+    '-- @gui label="Funds" visibleWhen="PvP:true"\n'
+    "Funds = 100\n"
+)
+_RESTORE_GUARD_SOURCE = _RESTORE_GUARD_HEAD + "PvP = false\nFunds = 200\n"
+
+
+@pytest.mark.asyncio
+async def test_restore_route_refuses_a_crafted_choice_that_becomes_hidden(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    seam.text = _RESTORE_GUARD_CURRENT
+    seam.defaults_text = _RESTORE_GUARD_SOURCE
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.RESTORE_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        assert page.status_code == 200, page.text[:400]
+        choices = _restore_choices(page.text)
+        assert len(choices) == 2
+        token = token_of(page.text)
+        reply = await http.post(foothold_page.RESTORE_PATH, data={
+            "_csrf_token": token, "server": a.name,
+            "mission": "Foothold Afghanistan v6.7.2.miz",
+            "config_revision": seam.revision,
+            "defaults_revision": _hidden(page.text, "defaults_revision"),
+            "restore_value": list(choices.values()),
+        })
+        assert reply.status_code == 303
+        assert seam.writes == []
+        after = html.unescape((await http.get(reply.headers["location"])).text)
+        assert "would be hidden or locked" in after
+
+
+_BOUNDED = _RESTORE_GUARD_HEAD + (
+    '-- @gui label="Radios" min="10" max="60"\n'
+    "Radios = {\n"
+    '    ["One"] = 20,\n'
+    "}\n\n"
+    '-- @gui label="Fields" editor="fieldTable" fields="freq:Frequency:number" min="1" max="5"\n'
+    "Fields = {\n"
+    '    ["Row"] = { freq = 2 },\n'
+    "}\n"
+)
+
+
+@pytest.mark.asyncio
+async def test_saving_an_out_of_range_added_row_is_refused_and_writes_nothing(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    seam.text = _BOUNDED
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.EDITOR_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        assert page.status_code == 200, page.text[:400]
+        token = token_of(page.text)
+        base = {"_csrf_token": token, "config_revision": seam.revision, "server": a.name,
+                "mission": "Foothold Afghanistan v6.7.2.miz"}
+        for extra in ({"add.Radios.key": "Two", "add.Radios.value": "999"},
+                      {"add.Fields.key": "Row2", "add.Fields.freq": "9"}):
+            reply = await http.post(foothold_page.SAVE_PATH, data={**base, **extra})
+            assert reply.status_code == 303
+            after = html.unescape((await http.get(reply.headers["location"])).text)
+            assert "is above the maximum" in after
+            assert seam.writes == []
+        good = await http.post(foothold_page.SAVE_PATH,
+                               data={**base, "add.Radios.key": "Two", "add.Radios.value": "30"})
+        assert good.status_code == 303
+        assert len(seam.writes) == 1
+        assert '["Two"] = 30' in seam.writes[0][2]
+
+
+@pytest.mark.asyncio
+async def test_the_save_path_applies_the_posted_form_in_a_worker_thread(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a])
+    calls = []
+    original = foothold_page._apply_posted_form
+
+    def recording(*args, **kwargs):
+        calls.append(threading.current_thread())
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(foothold_page, "_apply_posted_form", recording)
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        page = await http.get(foothold_page.EDITOR_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        token = token_of(page.text)
+        reply = await http.post(foothold_page.SAVE_PATH, data={
+            "_csrf_token": token, "config_revision": seam.revision, "server": a.name,
+            "mission": "Foothold Afghanistan v6.7.2.miz", "f.Era": '"Vietnam"'})
+        assert reply.status_code == 303
+    assert len(calls) == 1
+    assert calls[0] is not threading.main_thread()
+    assert len(seam.writes) == 1
+
+
+def _foothold_miz(tmp_path):
+    path = tmp_path / "built.miz"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("l10n/DEFAULT/Foothold Config.lua", (
+            "-- Foothold release: v6.7.2\n"
+            "-- Foothold mission version: v6.7.2\n"
+            "-- Foothold map: Afghanistan\n\n"
+            "PvP = false\n").encode("utf-8"))
+        archive.writestr("mission", b"mission = {\n}\n")
+    return path.read_bytes()
+
+
+class _SavesProbeNode(FakeNode):
+    def __init__(self, name, missions_dir, miz_path, miz_bytes, saves_dir, saves_error):
+        super().__init__(name)
+        self.missions_dir = missions_dir.rstrip("/")
+        self.miz_path = miz_path
+        self.miz_bytes = miz_bytes
+        self.saves_dir = saves_dir.rstrip("/")
+        self.saves_error = saves_error
+
+    async def read_file(self, path):
+        if path == self.miz_path:
+            return self.miz_bytes
+        raise FileNotFoundError(path)
+
+    async def list_directory(self, path, *, pattern=None, traverse=False, ignore=None):
+        base = path.rstrip("/")
+        if base == self.saves_dir:
+            raise self.saves_error()
+        if base == self.missions_dir:
+            return path, [self.miz_path]
+        return path, []
+
+
+@pytest.mark.asyncio
+async def test_a_saves_probe_node_failure_renders_the_error_state(config_dir, tmp_path):
+    missions.clear_cache()
+    a, b = _cluster()
+    missions_dir = f"/{a.node.name}/{a.instance.name}/Missions"
+    miz_path = f"{missions_dir}/Foothold Afghanistan v6.7.2.miz"
+    a.node = _SavesProbeNode(a.node.name, missions_dir, miz_path, _foothold_miz(tmp_path),
+                             f"{missions_dir}/Saves", lambda: OSError("node unreachable"))
+    app = _app(config_dir, [a])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.PICKER_PATH + "?manage=1")
+    assert page.status_code == 200, page.text[:400]
+    body = html.unescape(page.text)
+    assert foothold_page.MISSION_LIST_FAILED in body
+    assert foothold_page.NO_MISSIONS not in body
+    assert foothold_page.NOT_CREATED not in body
+    assert "Create Config" not in body
+
+
+@pytest.mark.asyncio
+async def test_a_missing_saves_directory_stays_absent_in_the_picker(config_dir, tmp_path):
+    missions.clear_cache()
+    a, b = _cluster()
+    missions_dir = f"/{a.node.name}/{a.instance.name}/Missions"
+    miz_path = f"{missions_dir}/Foothold Afghanistan v6.7.2.miz"
+    a.node = _SavesProbeNode(a.node.name, missions_dir, miz_path, _foothold_miz(tmp_path),
+                             f"{missions_dir}/Saves", lambda: FileNotFoundError("no saves"))
+    app = _app(config_dir, [a])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.PICKER_PATH + "?manage=1")
+    assert page.status_code == 200, page.text[:400]
+    body = html.unescape(page.text)
+    assert "Foothold Afghanistan v6.7.2.miz" in body
+    assert "Create Config" in body
+    assert foothold_page.MISSION_LIST_FAILED not in body
+
+
+@pytest.mark.asyncio
+async def test_updates_review_renders_relative_paths(config_dir, monkeypatch, tmp_path):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    base = f"{tmp_path}/DCS/Missions"
+    asset = foothold_page.releases.ReleaseAsset(
+        "Foothold_Afghanistan_v2.0.0.zip",
+        f"{foothold_page.releases.RELEASE_URL}/download/v2.0.0/Foothold_Afghanistan_v2.0.0.zip",
+        10, "a" * 64)
+    release = foothold_page.releases.Release("v2.0.0", {asset.name: asset})
+    plan = missions.MissionDownload(
+        name="Foothold_Afghanistan_v2.0.0.miz", data=b"x", directory=base,
+        entry="l10n/DEFAULT/Foothold Config.lua", defaults=SYNTHETIC,
+        current=TargetText(path=f"{base}/Saves/Foothold Config.lua", text=SYNTHETIC,
+                           present=True, revision="a" * 64),
+        era="Modern", exists=False, revision="a" * 64)
+
+    async def fake_latest():
+        return release
+
+    async def fake_review(server, asset_, tag):
+        return plan
+
+    monkeypatch.setattr(foothold_page.releases, "latest", fake_latest)
+    monkeypatch.setattr(foothold_page.missions, "review_download", fake_review)
+    app = _app(config_dir, [a])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        editor = await http.get(foothold_page.EDITOR_PATH
+                                + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        token = token_of(editor.text)
+        reply = await http.post(foothold_page.UPDATES_PATH, data={
+            "_csrf_token": token, "server": a.name,
+            "mission": "Foothold Afghanistan v6.7.2.miz",
+            "release_tag": "v2.0.0", "update_action": "review",
+            "mission_asset": asset.name})
+        assert reply.status_code == 200, reply.text[:500]
+        body = html.unescape(reply.text)
+        assert str(tmp_path) not in body
+        assert "Missions/Saves/Foothold Config.lua" in body
+
+
+@pytest.mark.asyncio
+async def test_saving_a_hostile_string_quotes_it_as_one_lua_literal(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    seam.text = _RESTORE_GUARD_HEAD + '-- @gui label="Title"\nTitle = "Base"\n'
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission()]
+    app = _app(config_dir, [a])
+    stub_identity({"Admin"})
+    payload = 'x"; os.execute("boom"); --\nnext'
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.EDITOR_PATH
+                              + f"?server={a.name}&mission=Foothold Afghanistan v6.7.2.miz")
+        assert page.status_code == 200, page.text[:400]
+        token = token_of(page.text)
+        reply = await http.post(foothold_page.SAVE_PATH, data={
+            "_csrf_token": token, "config_revision": seam.revision, "server": a.name,
+            "mission": "Foothold Afghanistan v6.7.2.miz", "f.Title": payload})
+        assert reply.status_code == 303
+    assert len(seam.writes) == 1
+    written = seam.writes[0][2]
+    lines = [line for line in written.splitlines() if line.startswith("Title = ")]
+    assert lines == ['Title = "x\\"; os.execute(\\"boom\\"); --\\nnext"']
+    assert configdoc.check_syntax(written).ok

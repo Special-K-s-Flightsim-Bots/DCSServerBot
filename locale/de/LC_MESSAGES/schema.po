@@ -2616,8 +2616,8 @@ msgstr "Externes AWACS-Passwort für die rote Koalition."
 
 #. foothold_schema:schema;element_schema.commands_channel_id
 #: plugins/foothold/schemas/foothold_schema.yaml:18
-msgid "Extra channel(s), besides channel_id, where /fh_report player and podium may be used"
-msgstr "Zusätzliche Kanäle neben channel_id, in denen /fh_report player und podium verwendet werden dürfen"
+msgid "Extra channel(s), besides channel_id, where /foothold player and podium may be used"
+msgstr "Zusätzliche Kanäle neben channel_id, in denen /foothold player und podium verwendet werden dürfen"
 
 #. logistics_schema:schema;element_schema.markers
 #: plugins/logistics/schemas/logistics_schema.yaml:79
@@ -7821,8 +7821,8 @@ msgstr "managed_by-Werte, die dieses Konto sehen und bearbeiten darf."
 
 #. foothold_schema:schema;element_schema.show_player_cmd_hint
 #: plugins/foothold/schemas/foothold_schema.yaml:77
-msgid "true adds a footer line reminding players of /fh_report player"
-msgstr "true fügt eine Fußzeile hinzu, die Spieler an /fh_report player erinnert"
+msgid "true adds a footer line reminding players of /foothold player"
+msgstr "true fügt eine Fußzeile hinzu, die Spieler an /foothold player erinnert"
 
 #. foothold_schema:schema;element_schema.show_unranked_pilots
 #: plugins/foothold/schemas/foothold_schema.yaml:79

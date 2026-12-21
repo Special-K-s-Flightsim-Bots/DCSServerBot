@@ -2616,8 +2616,8 @@ msgstr "Пароль внешнего AWACS для красной коалици
 
 #. foothold_schema:schema;element_schema.commands_channel_id
 #: plugins/foothold/schemas/foothold_schema.yaml:18
-msgid "Extra channel(s), besides channel_id, where /fh_report player and podium may be used"
-msgstr "Дополнительные каналы помимо channel_id, где можно использовать /fh_report player и podium"
+msgid "Extra channel(s), besides channel_id, where /foothold player and podium may be used"
+msgstr "Дополнительные каналы помимо channel_id, где можно использовать /foothold player и podium"
 
 #. logistics_schema:schema;element_schema.markers
 #: plugins/logistics/schemas/logistics_schema.yaml:79
@@ -7807,8 +7807,8 @@ msgstr "Значения managed_by, которые эта учётная зап
 
 #. foothold_schema:schema;element_schema.show_player_cmd_hint
 #: plugins/foothold/schemas/foothold_schema.yaml:77
-msgid "true adds a footer line reminding players of /fh_report player"
-msgstr "true добавляет строку нижнего колонтитула с напоминанием пилотам о /fh_report player"
+msgid "true adds a footer line reminding players of /foothold player"
+msgstr "true добавляет строку нижнего колонтитула с напоминанием пилотам о /foothold player"
 
 #. foothold_schema:schema;element_schema.show_unranked_pilots
 #: plugins/foothold/schemas/foothold_schema.yaml:79

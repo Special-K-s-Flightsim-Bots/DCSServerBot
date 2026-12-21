@@ -2,6 +2,8 @@
 Foothold plugin: Foothold campaign report for DCSServerBot.
 Reads Foothold campaign save files and posts/updates a Discord embed
 with front-line status and pilot leaderboard. No database required.
+Based on the fh_report plugin by Pier Paolo Birdi
+(https://github.com/pierpaolobirdi/fh_report-dcsserverbot-plugin), merged with permission.
 """
 
 from __future__ import annotations
@@ -1955,7 +1957,7 @@ def _add_podium_field(embed: discord.Embed, icon: str, podium_text: str, name: s
 DISCORD_EMBED_LIMIT = 6000  # Discord hard limit for total embed size
 
 
-# ── /fh_report podium: typing dates and paging the answer ─────────────────────────────
+# ── /foothold podium: typing dates and paging the answer ─────────────────────────────
 
 PODIUM_PAGE_CHARS = 3800     # text per page; with titles and footer a page stays well under Discord's 6000
 
@@ -2265,7 +2267,7 @@ def _build_session_card(raw_stats: dict, icon: str = "🔸", bnb: int = 0) -> st
     return f"·　{icon} " + " · ".join(parts)
 
 
-# Display order of individual stat keys in /fh_report player (same grouping
+# Display order of individual stat keys in /foothold player (same grouping
 # as _build_session_card, without summing). Missions first, Deaths last.
 _STAT_KEY_ORDER = [
     "Achievement", "Air", "Helo", "SAM",
@@ -2440,7 +2442,7 @@ def _build_player_report_embed(player_name: str, data: dict, ucid: str | None,
                                penalties: dict | None = None,
                                where: str | None = None,
                                avatar_url: str | None = None) -> discord.Embed:
-    """Build a read-only, info-only player embed for /fh_report player.
+    """Build a read-only, info-only player embed for /foothold player.
     No buttons, no editing — mirrors Fh_Control's player embed sections
     (UCID, points, session stats, career stats, mission) in display-only form.
     """
@@ -2560,7 +2562,7 @@ def _build_player_report_embed(player_name: str, data: dict, ucid: str | None,
     embed.add_field(name="\u200b", value=_SEPARATOR, inline=False)
     embed.add_field(name="🖥️ __Mission__", value=mission_status, inline=False)
 
-    embed.set_footer(text=f"Read-only player report")
+    embed.set_footer(text=f"{_version_text(where)} · Read-only player report")
     return embed
 
 
@@ -2962,12 +2964,12 @@ def build_embed(zones: dict, players: dict, cfg: dict, *,
 def _finish_embed(embed: discord.Embed, cfg: dict, where: str | None = None) -> discord.Embed:
     """Closing ruler, footer and timestamp, then Discord's size limits."""
     campaign_name = cfg.get("campaign_name", "Foothold Campaign")
-    # Footer reminder of /fh_report player — on unless explicitly disabled.
+    # Footer reminder of /foothold player — on unless explicitly disabled.
     player_cmd_hint = None
     raw_hint_flag   = cfg.get("show_player_cmd_hint")
     if raw_hint_flag is None or _bool_cfg(raw_hint_flag):
         player_cmd_hint = str(cfg.get("player_cmd_hint_text")
-                              or "Type /fh_report player to see your own stats.")
+                              or "Type /foothold player to see your own stats.")
 
     _cap_fields(embed, DISCORD_MAX_FIELDS - 1)   # keep room for the ruler
     # Full-width separator — placed at the bottom to fix embed width
@@ -2977,13 +2979,19 @@ def _finish_embed(embed: discord.Embed, cfg: dict, where: str | None = None) -> 
     except Exception:
         _ruler_name = "─" * 34
     embed.add_field(name="\u200b", value=_ruler_name, inline=False)
-    footer_lines = []
+    footer_lines = [_version_text(where)]
     if player_cmd_hint:
         footer_lines.append(player_cmd_hint)
     footer_lines.append(f"{campaign_name} • Updated automatically")
     embed.set_footer(text="\n".join(footer_lines))
     embed.timestamp = datetime.now(timezone.utc)
     return _trim_embed(embed)
+
+
+def _version_text(where: str | None = None) -> str:
+    """How the version is written in the embed footers; `where` (M = the server runs
+    on the Master, N = on a remote node) is added only on a cluster of several nodes."""
+    return f"Fh_Report Ver. {PLUGIN_RELEASE}" + (f" • {where}" if where else "")
 
 
 def _show_map(cfg: dict) -> bool:
@@ -3255,7 +3263,7 @@ def _by_display_name(by_id: dict, players: dict, names_by_id: dict,
     return out
 
 
-# ── Server selection for /fh_report commands ──────────────────────────────────
+# ── Server selection for /foothold commands ──────────────────────────────────
 class _FHServerTransformer(utils.ServerTransformer):
     """DCSServerBot's ServerTransformer (public server names, hides
     unregistered servers, honours managed_by, pre-selects the channel's
@@ -3403,7 +3411,7 @@ def _reset_time_today(cfg: dict, tz: tzinfo = timezone.utc) -> tuple[int, int]:
 # group is dropped when a kill of that victim type landed in that minute,
 # so a kill is never counted twice. BoB = destroyed (kills) + damaged (hits).
 BNB_LABELS = {"kill": "Team kill", "hit": "Friendly fire"}
-BNB_RECENT = 10   # latest incidents listed in /fh_report player (the embed says when partial)
+BNB_RECENT = 10   # latest incidents listed in /foothold player (the embed says when partial)
 PU_LABELS = {
     "kill":           "Team kill",
     "collision_kill": "Collision kill",
@@ -3894,7 +3902,7 @@ class Foothold(Plugin):
         Inputs are already grouped by player ID (see _group_by_player_id), so
         renames need no special handling. `snap` is the snapshot already read
         this cycle. persist=False computes in memory only, so read-only callers
-        (/fh_report player) never race the updater, the only writer.
+        (/foothold player) never race the updater, the only writer.
 
         Only the real reset_hour rollover closes a day and records it for the
         Podium. A mid-day mission/map change — persistence filename changed,
@@ -4251,7 +4259,7 @@ class Foothold(Plugin):
 
     async def _fetch_bnb_detail(self, server, cfg: dict, session: datetime | None, ucid: str,
                                 with_penalties: bool = False, with_bnb: bool = True) -> tuple[dict | None, dict | None]:
-        """One player's detail for /fh_report player: (bnb, penalties).
+        """One player's detail for /foothold player: (bnb, penalties).
         bnb: totals split into destroyed / damaged, today and this session on
         this server, plus the latest incidents. penalties (only when asked):
         what Punishment still holds against the player after decay, by event.
@@ -4331,7 +4339,7 @@ class Foothold(Plugin):
     async def _update_server(self, server, cfg: dict, force: str | bool | None = None):
         """Read one instance's Foothold files (through server.node, so remote
         agent nodes work) and post or edit its Discord embed. One update of a
-        server at a time: the loop and /fh_report update never overlap.
+        server at a time: the loop and /foothold update never overlap.
         `force` (a reason string or True) runs the cycle even when the source
         signature is unchanged."""
         locks = self.__dict__.setdefault("_update_locks", {})
@@ -4508,7 +4516,7 @@ class Foothold(Plugin):
                 name_to_ucid, names_by_id, live_names, daily_snap, snap_unpacked=snap_unpacked,
                 tz=tz)
 
-        # Campaign session start (always kept up to date: /fh_report player reads it too)
+        # Campaign session start (always kept up to date: /foothold player reads it too)
         session = await self._update_session(
             server, saves_dir, node, source_node, persistence_file, campaign_by_id,
             {pid: st.get("Air", 0) + st.get("Ground Units", 0) for pid, st in session_by_id.items()}, cfg)
@@ -4664,7 +4672,7 @@ class Foothold(Plugin):
             self.log.error(f"Fh_Report [{instance_name}]: Discord error: {e}")
             return False
 
-    # ── /fh_report player ────────────────────────────────────────────────
+    # ── /foothold player ────────────────────────────────────────────────
 
     # ── Which servers have a block in foothold.yaml ───────────────────────
     # A block is written either as `<node>: <instance>: {...}` (the layout
@@ -4825,7 +4833,7 @@ class Foothold(Plugin):
         return cfg
 
     def _allowed_command_channels(self, instance_name: str) -> set[str]:
-        """The set of channel IDs (as strings) where /fh_report commands may
+        """The set of channel IDs (as strings) where /foothold commands may
         be used for this instance: its own report channel_id, plus any
         extra channels listed in commands_channel_id (comma-separated
         string or YAML list — either is accepted)."""
@@ -5002,13 +5010,13 @@ class Foothold(Plugin):
         filtered = [n for n in names if current.lower() in n.lower()]
         return [app_commands.Choice(name=n, value=n) for n in filtered][:25]
 
-    fh_report = Group(
-        name="fh_report",
+    foothold = Group(
+        name="foothold",
         description="Read-only Foothold campaign reports.",
         guild_only=True
     )
 
-    @fh_report.command(name="player", description="Show a player's rank, session and career stats (read-only).")
+    @foothold.command(name="player", description="Show a player's rank, session and career stats (read-only).")
     @app_commands.describe(
         _server="Which server — only needed if more than one is configured.",
         player_name="Player name — admin only. Leave empty to see your own stats."
@@ -5214,7 +5222,7 @@ class Foothold(Plugin):
             return
         self._later(delay if delay is not None else (10 if ok else 30), message.delete)
 
-    @fh_report.command(name="update", description="Admin only: refresh the report embed now, even if the mission is paused or stopped.")
+    @foothold.command(name="update", description="Admin only: refresh the report embed now, even if the mission is paused or stopped.")
     @app_commands.describe(_server="Which server — only needed if more than one is configured.")
     @app_commands.rename(_server="server")
     async def update(self, interaction: discord.Interaction,
@@ -5320,7 +5328,7 @@ class Foothold(Plugin):
                 add(label, d)
         return choices[:25]
 
-    @fh_report.command(name="podium", description="Show who held a given daily-history position between two dates.")
+    @foothold.command(name="podium", description="Show who held a given daily-history position between two dates.")
     @app_commands.describe(
         date_from="Start date: dd-mm-yyyy, today, yesterday or 7d (default: date_to, or today)",
         date_to="End date: dd-mm-yyyy, today, yesterday or 7d (default: today)",
@@ -5412,7 +5420,7 @@ class Foothold(Plugin):
             return
 
         pages = _podium_pages(blocks)
-        footer = f"Read-only historical report"
+        footer = f"{_version_text(self._where_tag(srv))} · Read-only historical report"
         embeds = []
         for i, text in enumerate(pages, 1):
             embed = discord.Embed(
@@ -5429,7 +5437,7 @@ class Foothold(Plugin):
         view = _PodiumView(embeds)
         view.message = await interaction.followup.send(embed=embeds[0], view=view, ephemeral=ephemeral)
 
-    # ── /fh_report campaigns ───────────────────────────────────────────────
+    # ── /foothold campaigns ───────────────────────────────────────────────
 
     async def _campaign_history_of(self, srv, saves_dir: str) -> dict:
         """The session history of a server: what the updater holds in memory (it writes a changed table
@@ -5441,7 +5449,7 @@ class Foothold(Plugin):
         return hist
 
     async def _campaigns_for_autocomplete(self, interaction: discord.Interaction) -> list[dict]:
-        """The recorded sessions, for the suggestions of /fh_report sessions (admins only)."""
+        """The recorded sessions, for the suggestions of /foothold sessions (admins only)."""
         try:
             name, _ = self._resolve_server(interaction, getattr(interaction.namespace, "server", None))
             srv = self._server_by_key(name) if name else None
@@ -5492,7 +5500,7 @@ class Foothold(Plugin):
 
     async def _send_campaign_pages(self, interaction: discord.Interaction, srv, title: str, description: str,
                                    pages: list[str], field_name: str) -> None:
-        footer = f"Read-only historical report"
+        footer = f"{_version_text(self._where_tag(srv))} · Read-only historical report"
         embeds = []
         for i, text in enumerate(pages, 1):
             embed = discord.Embed(
@@ -5507,7 +5515,7 @@ class Foothold(Plugin):
         view = _PodiumView(embeds)
         view.message = await interaction.followup.send(embed=embeds[0], view=view, ephemeral=True)
 
-    @fh_report.command(name="sessions", description="Admin only: the recorded sessions, with filters and the pilots' results.")
+    @foothold.command(name="sessions", description="Admin only: the recorded sessions, with filters and the pilots' results.")
     @app_commands.describe(
         view="list (default), detail (one session's whole table) or champions (wins per pilot)",
         map_name="Only sessions on this map",
@@ -5670,7 +5678,7 @@ class Foothold(Plugin):
         first = f", first {ranking[0]['name']} with {ranking[0]['points']:,}" if ranking else ""
         return f"**{_campaign_label(entry, tz)}** ({len(ranking)} pilots, {entry.get('total', 0):,} points{first})"
 
-    @fh_report.command(name="session_close", description="Admin only: end the running session now and start the next one.")
+    @foothold.command(name="session_close", description="Admin only: end the running session now and start the next one.")
     @app_commands.describe(_server="Which server — only needed if more than one is configured.")
     @app_commands.rename(_server="server")
     async def session_close(self, interaction: discord.Interaction,
@@ -5714,7 +5722,7 @@ class Foothold(Plugin):
             "• If Foothold has **not** reset its save, the new session starts with the points the save already has.",
             action)
 
-    @fh_report.command(name="session_delete", description="Admin only: delete a finished session from the history.")
+    @foothold.command(name="session_delete", description="Admin only: delete a finished session from the history.")
     @app_commands.describe(session="The session to delete", _server="Which server — only needed if more than one is configured.")
     @app_commands.autocomplete(session=_autocomplete_session_closed)
     @app_commands.rename(_server="server")
@@ -5745,7 +5753,7 @@ class Foothold(Plugin):
         await self._ask_to_confirm(interaction, f"Delete {self._describe_campaign(entry, tz)} from the history? "
                                                 "This cannot be undone.", action)
 
-    @fh_report.command(name="session_reopen", description="Admin only: make a finished session the running one again.")
+    @foothold.command(name="session_reopen", description="Admin only: make a finished session the running one again.")
     @app_commands.describe(session="The session to reopen (it must be the map being played now)",
                            _server="Which server — only needed if more than one is configured.")
     @app_commands.autocomplete(session=_autocomplete_session_closed)
@@ -5790,7 +5798,7 @@ class Foothold(Plugin):
             "• It becomes the running session and follows the points of the save again, so a table cut down "
             f"by a reset of the save would be overwritten.{replaced}", action)
 
-    @fh_report.command(name="session_edit", description="Admin only: correct the map or the dates of a session.")
+    @foothold.command(name="session_edit", description="Admin only: correct the map or the dates of a session.")
     @app_commands.describe(session="The session to correct", map_name="The right map",
                            start="The right start: dd-mm-yyyy, today, yesterday or 7d",
                            end="The right end (a finished session only): same formats",

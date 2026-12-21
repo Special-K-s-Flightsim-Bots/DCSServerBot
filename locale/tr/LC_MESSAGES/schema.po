@@ -2618,8 +2618,8 @@ msgstr "Kırmızı koalisyon için harici AWACS parolası."
 
 #. foothold_schema:schema;element_schema.commands_channel_id
 #: plugins/foothold/schemas/foothold_schema.yaml:18
-msgid "Extra channel(s), besides channel_id, where /fh_report player and podium may be used"
-msgstr "channel_id dışında /fh_report player ve podium komutlarının kullanılabileceği ek kanal(lar)"
+msgid "Extra channel(s), besides channel_id, where /foothold player and podium may be used"
+msgstr "channel_id dışında /foothold player ve podium komutlarının kullanılabileceği ek kanal(lar)"
 
 #. logistics_schema:schema;element_schema.markers
 #: plugins/logistics/schemas/logistics_schema.yaml:79
@@ -7825,8 +7825,8 @@ msgstr "Bu hesabın görebileceği ve işlem yapabileceği managed_by değerleri
 
 #. foothold_schema:schema;element_schema.show_player_cmd_hint
 #: plugins/foothold/schemas/foothold_schema.yaml:77
-msgid "true adds a footer line reminding players of /fh_report player"
-msgstr "true oyunculara /fh_report player komutunu hatırlatan bir altbilgi satırı ekler"
+msgid "true adds a footer line reminding players of /foothold player"
+msgstr "true oyunculara /foothold player komutunu hatırlatan bir altbilgi satırı ekler"
 
 #. foothold_schema:schema;element_schema.show_unranked_pilots
 #: plugins/foothold/schemas/foothold_schema.yaml:79
