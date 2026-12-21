@@ -28,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
 import math
 import posixpath
 import re
@@ -75,6 +76,7 @@ SAVE_PATH = "/foothold/save"
 RESTORE_PATH = "/foothold/restore"
 UPDATES_PATH = "/foothold/updates"
 BATCH_PATH = "/foothold/update-missions"
+LOAD_STATUS_PATH = "/foothold/load-status"
 UPLOAD_PATH = "/foothold/upload"
 PRESETS_PATH = "/foothold/presets"
 IMPORT_PATH = "/foothold/import"
@@ -2562,7 +2564,10 @@ def _editor_url(request: Request, server, mission, *, path: str = EDITOR_PATH) -
 
 
 def _redirect_editor(request: Request, server, mission) -> RedirectResponse:
-    return RedirectResponse(_editor_url(request, server, mission), status_code=303)
+    url = _editor_url(request, server, mission)
+    if token := request.query_params.get("load_id"):
+        url += "&load_id=" + _query_quote(token)
+    return RedirectResponse(url, status_code=303)
 
 
 def _updates_url(request: Request, server, mission: missions.MissionInfo | None = None) -> str:
@@ -2734,7 +2739,8 @@ async def _load_installed(request, ctx, canonical, name, added, options):
     return result.message, result.success
 
 
-async def _installation_notice(request, result, config, rotation, *, upload=False, copies=(), launch="", notify=True):
+async def _installation_notice(request, result, config, rotation, *, upload=False, copies=(), launch="", notify=True,
+                               start_load=None):
     installed = ", ".join(copies) or posixpath.basename(result.path.replace("\\", "/"))
     ok = config is None or config.ok
     if config is None:
@@ -2778,8 +2784,15 @@ async def _installation_notice(request, result, config, rotation, *, upload=Fals
             rotate.qualname, ctx, audit_result=True, server_name=canonical, path=launch or installed,
             autostart=autostart and not (load and load.choice == "later"), load=False)
         if added.success and load:
-            outcome, ok = await _load_installed(request, ctx, canonical, launch or installed, added, load)
-            message += " " + added.message + " " + outcome
+            operation = _load_installed(request, ctx, canonical, launch or installed, added, load)
+            message += " " + added.message
+            if start_load and load.choice != "later":
+                start_load(launch or installed, operation)
+                # Let the existing live checks and action start before we redirect, without waiting for DCS.
+                await asyncio.sleep(0)
+            else:
+                outcome, ok = await operation
+                message += " " + outcome
         elif added.success and autostart:
             message += " " + added.message
         elif added.success and (not copies or ok):
@@ -3105,6 +3118,7 @@ def capabilities() -> dict[str, str]:
         RESTORE_PATH: CAPABILITY_WRITE,
         UPDATES_PATH: CAPABILITY_WRITE,
         BATCH_PATH: CAPABILITY_WRITE,
+        LOAD_STATUS_PATH: CAPABILITY_WRITE,
         UPLOAD_PATH: CAPABILITY_WRITE,
         PRESETS_PATH: CAPABILITY_WRITE,
         IMPORT_PATH: CAPABILITY_WRITE,
@@ -3124,6 +3138,53 @@ def nav_items() -> tuple:
 def add_routes(router: APIRouter) -> APIRouter:
     declare()
 
+    # One handle per verified launch. Keep the task alive across redirects and expire
+    # its result after completion, never while DCS or an extension is still working.
+    loads = {}
+    load_timers = {}
+
+    def load_key(request, server, token):
+        return (session.get_csrf_token(request), _node_name(server), _instance_name(server), _server_name(server), token)
+
+    def start_batch_load(request, server, group, name, operation):
+        group.load_id = secrets.token_urlsafe(24)
+        key = load_key(request, server, group.load_id)
+        task = asyncio.create_task(operation)
+        loads[key] = (name, task)
+
+        def finished(done):
+            if not done.cancelled() and done.exception():
+                logging.getLogger(__name__).error("Foothold mission load failed for %s", name, exc_info=done.exception())
+            _schedule_eviction(loads, load_timers, key)
+
+        task.add_done_callback(finished)
+
+    def load_status(request, server_name, token):
+        if not token or not _allowed(request, CAPABILITY_WRITE):
+            return None
+        server = _find_server(request, server_name)
+        record = loads.get(load_key(request, server, token))
+        if not record:
+            return None
+        name, task = record
+        url = mount.url(LOAD_STATUS_PATH, app=request.app)
+        status = dict(name=name, state="pending", message="",
+                      url=f"{url}?{SERVER_PARAM}={_query_quote(server_name)}&load_id={token}")
+        if task.done():
+            if task.cancelled() or task.exception():
+                status["state"] = "unknown"
+            else:
+                message, ok = task.result()
+                status.update(state="loaded" if ok else "failed", message="" if ok else message)
+        return status
+
+    @router.get(LOAD_STATUS_PATH, name="foothold-load-status")
+    async def batch_load_status(request: Request):
+        status = load_status(request, request.query_params.get(SERVER_PARAM), request.query_params.get("load_id"))
+        if not status:
+            raise _not_found(request)
+        return JSONResponse(status, headers={"Cache-Control": "no-store"})
+
     @router.get(PICKER_PATH, response_class=HTMLResponse, name="page-foothold")
     async def _picker(request: Request):
         return HTMLResponse(i18n.render(request, PICKER_TEMPLATE, **await picker_context(request)),
@@ -3131,7 +3192,15 @@ def add_routes(router: APIRouter) -> APIRouter:
 
     @router.get(EDITOR_PATH, response_class=HTMLResponse, name="page-foothold-editor")
     async def _editor(request: Request):
-        return HTMLResponse(i18n.render(request, EDITOR_TEMPLATE, **await editor_context(request)),
+        context = await editor_context(request)
+        token = request.query_params.get("load_id")
+        status = load_status(request, context["server_value"], token)
+        context["launch_status"] = status
+        if status and status["state"] == "pending":
+            # Saving during a launch must not drop its eventual outcome on the redirect.
+            context["save_path"] += "?load_id=" + token
+            context["validate_path"] += "?load_id=" + token
+        return HTMLResponse(i18n.render(request, EDITOR_TEMPLATE, **context),
                             headers={"Cache-Control": "no-store"})
 
     @router.get(SCRIPT_PATH, name="foothold-script")
@@ -3470,9 +3539,12 @@ def add_routes(router: APIRouter) -> APIRouter:
             pending_batches[token] = job
             request.session["fh_batch"] = token
             _schedule_eviction(pending_batches, batch_timers, token)
+        launch_statuses = {}
+        if job and job.phase == "done":
+            launch_statuses = {g.server: load_status(request, g.server, g.load_id) for g in job.groups if g.load_id}
         context = _chrome(
             request, crumb=dashboard_page.crumb(dashboard_page.CRUMB_GROUP, i18n._("Setup"), TITLE),
-            page_title=i18n._("Update missions"), error=error, job=job, token=token,
+            page_title=i18n._("Update missions"), error=error, job=job, token=token, launch_statuses=launch_statuses,
             load_reviews=load_reviews,
             can_rotate=bool(_rotation_action(request)), picker_url=mount.url(PICKER_PATH, app=request.app))
         return HTMLResponse(i18n.render(request, "foothold/batch.html", **context),
@@ -3562,7 +3634,11 @@ def add_routes(router: APIRouter) -> APIRouter:
                     copies = [row.output for row in group.rows]
                     group.notice, complete = await _installation_notice(
                         request, None, None, rotation, copies=copies,
-                        launch=group.launch.output if group.launch else copies[-1], notify=False)
+                        launch=group.launch.output if group.launch else copies[-1], notify=False,
+                        start_load=lambda name, operation: start_batch_load(request, server, group, name, operation))
+                    if group.load_id:
+                        for update in group.configs.values():
+                            update.editor += "&load_id=" + group.load_id
                 except Exception:
                     complete = False
                     group.notice = "Could not finish rotation. Check the server’s mission list."

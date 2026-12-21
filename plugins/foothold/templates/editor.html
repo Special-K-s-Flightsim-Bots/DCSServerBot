@@ -114,7 +114,7 @@
 </style>
 {% endblock %}
 {% block content %}
-{% from "foothold/_messages.html" import messages, translate with context %}
+{% from "foothold/_messages.html" import messages, translate, load_notice with context %}
 {{ messages('editor') }}
 <div class="page-head">
   <h1 id="fh-editor-title" tabindex="-1">{{ _(page_title) }}</h1>
@@ -146,6 +146,7 @@
 </div>
 
 {% include "_notice.html" %}
+{{ load_notice(launch_status) }}
 
 {% if missing %}
 <div class="card cfg-missing">

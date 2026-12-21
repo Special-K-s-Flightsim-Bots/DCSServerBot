@@ -239,6 +239,11 @@ against the original before allowing a copy.
   Review alone writes nothing. A successful update of one Config opens the
   editor with additions marked **NEW**. For multiple Configs or partial results,
   use **Open the editor** beside each successful Config on **Update results**.
+* Keep the tab open while **Create verified copies** shows progress. With
+  **Load it now**, the bot saves the Config and updates rotation first, then loads
+  the mission in the background. The editor or results page shows each load's
+  status without refreshing your edits. A failed load leaves the copy and saved
+  Config in place. Changes made in the editor may need another mission restart.
 * A partial batch keeps successful copies. Closing the tab stops later steps.
   If a Config changes after review or fails to save, the batch skips rotation
   and loading on that server. Use **Actions → Update Config** on the new copy

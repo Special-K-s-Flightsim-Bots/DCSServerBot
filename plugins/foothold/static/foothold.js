@@ -182,8 +182,64 @@
       });
     });
   });
+  // Keep the native POST: its response can be the next step, the results or the Config editor.
+  var batchProgress = document.querySelector('dialog[data-batch-progress]');
+  if (batchProgress) {
+    var batchForm = batchProgress.closest('form');
+    var create = batchForm.querySelector('button[name="create"]');
+    if (batchProgress.open) batchProgress.close();
+    batchProgress.addEventListener('cancel', function (event) { event.preventDefault(); });
+    batchProgress.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') event.preventDefault();
+    });
+    batchForm.addEventListener('submit', function (event) {
+      if (batchProgress.open) {
+        event.preventDefault();
+        return;
+      }
+      if (event.defaultPrevented || (create && event.submitter !== create)) return;
+      // Disabling the submitter here would drop create=1 from the request.
+      if (create) {
+        create.classList.add('busy');
+        create.setAttribute('aria-busy', 'true');
+      }
+      batchProgress.showModal();
+    });
+    window.addEventListener('pageshow', function (event) {
+      if (!event.persisted) return;
+      batchProgress.close();
+      if (create) {
+        create.classList.remove('busy');
+        create.removeAttribute('aria-busy');
+      }
+    });
+  }
   var batchStep = document.querySelector('form[data-advance-batch]');
   if (batchStep) batchStep.requestSubmit();
+
+  // Only watch launches still in flight. Never refresh the editor over unsaved changes.
+  document.querySelectorAll('[data-load-status]').forEach(function (notice) {
+    var words = JSON.parse(notice.dataset.words);
+    async function checkLoad() {
+      var result;
+      try {
+        var response = await fetch(notice.dataset.loadStatus, {cache:'no-store'});
+        result = response.ok ? await response.json() : {state:'unknown'};
+      } catch (_) {
+        result = {state:'unknown'};
+      }
+      if (result.state === 'pending') {
+        window.setTimeout(checkLoad, 2000);
+        return;
+      }
+      var loaded = result.state === 'loaded';
+      notice.classList.add(loaded ? 'ok' : 'bad');
+      notice.querySelector('.dot').className = 'dot ' + (loaded ? 'run' : 'dead');
+      notice.querySelector('strong').textContent = words[result.state] || words.unknown;
+      notice.querySelector('[data-reason]').textContent = result.message ? ' · ' + result.message : '';
+    }
+    window.setTimeout(checkLoad, 2000);
+  });
 
   function bindMissionName(nameField) {
     var proposedName = document.querySelector('[data-mission-filename]');
