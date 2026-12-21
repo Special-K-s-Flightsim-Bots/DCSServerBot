@@ -797,6 +797,115 @@ async def test_the_picker_lists_in_scope_servers_only_for_an_admin_too(config_di
 
 
 @pytest.mark.asyncio
+async def test_picker_keeps_management_open_and_checks_only_active_release(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    a, b = _cluster()
+    seam.missions_by_server[a.name] = [_mission(release="v6.7.9"), _mission("Old.miz", release="v6.5.3", active=False)]
+    latest = AsyncMock(return_value=foothold_page.releases.Release("v6.7.9", {}))
+    monkeypatch.setattr(foothold_page.releases, "latest", latest)
+    app = _app(config_dir, [a, b])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        folded = await http.get(foothold_page.PICKER_PATH)
+        assert 'data-active=""' in folded.text
+        assert 'Nevada%20Poker%20Night&amp;manage=1' not in folded.text
+        page = await http.get(foothold_page.PICKER_PATH, params={"server": a.name, "manage": 1})
+        assert 'Nevada%20Poker%20Night&amp;manage=1' in page.text
+        assert 'data-active="v6.7.9"' in page.text
+        latest.assert_not_called()
+        async def status(active):
+            return (await http.get(foothold_page.LATEST_PATH, params={"active": active})).json()["status"]
+        assert await status("v6.7.9") == "current"
+        assert await status("") == "latest"
+        assert await status("v6.7.10") == "latest"
+        latest.return_value = foothold_page.releases.Release("v6.7.10", {})
+        assert await status("v6.7.9") == "available"
+        latest.side_effect = ValueError("offline")
+        assert await status("") == "unavailable"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["disk", "rotation", "both", "joined", "active", "changed", "loading", "tampered",
+                                  "reordered", "permission", "duplicate", "missing"])
+async def test_picker_removes_only_the_confirmed_mission(config_dir, tmp_path, monkeypatch, case):
+    from importlib import import_module
+
+    # Register real bot actions after the suite's per-test action registry reset.
+    import_module("plugins.mission.actions")
+    import_module("plugins.foothold.actions")
+    seam = Seam().install(monkeypatch)
+    server, _ = _cluster()
+    old = _mission("Old.miz", active=False)
+    current = _mission()
+    hidden = _mission("Old[1].miz", active=False)
+    seam.missions_by_server[server.name] = [current, old, hidden]
+    original = _foothold_miz(tmp_path)
+    server.node.read_file = AsyncMock(return_value=original)
+    server.node.remove_file = AsyncMock()
+    server.getAllMissionFiles = AsyncMock(return_value=[(old.path, old.path), (current.path, current.path)])
+    server.get_current_mission_file = AsyncMock(return_value=current.path)
+    server.getStartIndex = AsyncMock(return_value=1)
+    rotated = case in ("rotation", "both", "reordered", "duplicate")
+    rotation = [current.path] + ([old.path.replace("/Old", "/.dcssb/Old")] if rotated else [])
+    server.getMissionList = AsyncMock(return_value=rotation)
+    server.deleteMission = AsyncMock(return_value=[current.path])
+    app = _app(config_dir, [server])
+    async with asgi_client(app) as http:
+        await sign_in(http, "specialk")
+        params = dict(server=server.name, manage=1)
+        picker = await http.get(foothold_page.PICKER_PATH, params=params)
+        assert picker.status_code == 200
+        assert picker.text.count("&amp;remove=") == 1
+        assert ("Remove mission…" if rotated else "Delete mission…") in picker.text
+        page = await http.get(foothold_page.PICKER_PATH, params=dict(params, remove=old.name))
+        assert page.status_code == 200
+        dialog = page.text.split('<dialog id="fh-removal"', 1)[1].split('</dialog>')[0]
+        form = {k: html.unescape(v) for k, v in re.findall(r'type="hidden" name="([^"]+)" value="([^"]*)"', dialog)}
+        assert form["index"] == ("2" if rotated else "0")
+        assert " checked" not in dialog
+        assert (" required" in dialog) is not rotated
+        assert not server.node.remove_file.called and not server.deleteMission.called
+        if not rotated:
+            assert (await http.post(foothold_page.REMOVE_PATH, data=form)).status_code == 400
+            assert (await http.post(foothold_page.REMOVE_PATH, data=dict(form, index="00"))).status_code == 400
+        if case != "rotation":
+            form["delete_from_disk"] = "1"
+        if case == "joined":
+            rotation.append(old.path.replace("/Old", "/.dcssb/Old"))
+        elif case == "active":
+            server.get_current_mission_file.return_value = old.path.replace("/Old", "/.dcssb/Old")
+        elif case == "loading":
+            server.status = Status.LOADING
+        elif case == "changed":
+            server.node.read_file.return_value = original + b"changed"
+        elif case == "tampered":
+            form["name"] = current.name
+        elif case == "reordered":
+            rotation.reverse()
+        elif case == "duplicate":
+            rotation.append(old.path)
+        elif case == "permission":
+            monkeypatch.setattr(foothold_page, "_mission_action", lambda request, key: None)
+        elif case == "missing":
+            seam.missions_by_server[server.name] = [current]
+        response = await http.post(foothold_page.REMOVE_PATH, data=form)
+        assert response.status_code == (403 if case in ("tampered", "permission") else 303), response.text[:300]
+        if response.status_code == 303:
+            assert "manage=1" in response.headers["location"]
+            assert (await http.post(foothold_page.REMOVE_PATH, data=form)).status_code == 403
+        if case in ("rotation", "both"):
+            server.deleteMission.assert_awaited_once_with(2)
+        else:
+            server.deleteMission.assert_not_called()
+        paths = [call.args[0].replace("\\", "/") for call in server.node.remove_file.await_args_list]
+        if case in ("disk", "both"):
+            backup = old.path.replace("/Old", "/.dcssb/Old")
+            assert len(paths) == 3 and set(paths) == {old.path, backup, backup + ".orig"}
+        else:
+            assert not paths
+
+
+@pytest.mark.asyncio
 async def test_an_out_of_scope_url_answers_the_console_404_not_403(config_dir, monkeypatch):
     seam = Seam().install(monkeypatch)
     a, b = _cluster()

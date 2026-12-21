@@ -127,8 +127,8 @@ def merge(source: configdoc.ConfigDocument, current: configdoc.ConfigDocument, *
             if previous and previous.value_type in _SCALARS and _keeps_choice(setting, previous):
                 edits.append((setting.value_start, setting.value_end, configdoc._render_value(previous.value)))
             continue
-        hold_new = (setting.string_list is not None
-                    and setting.gui.get("newItemPolicy", "").casefold() == "commentwhenvisible"
+        new_items = setting.gui.get("newItemPolicy", "").casefold()
+        hold_new = (setting.string_list is not None and new_items == "commentwhenvisible"
                     and configrules.is_visible(setting.gui, values))
         if previous is None:
             if hold_new:
@@ -143,8 +143,10 @@ def merge(source: configdoc.ConfigDocument, current: configdoc.ConfigDocument, *
                 value = _bucket(source, setting, previous)
             edits.append((setting.value_start, setting.value_end, value))
         elif setting.string_list is not None and previous.string_list is not None:
-            if hold_new:
-                value = _bucket(source, setting, previous, baseline)
+            use_defaults = (new_items == "useincomingdefault" and policy == "mergerows"
+                            and (setting.gui.editor or "").casefold() == "bucket")
+            if hold_new or use_defaults:
+                value = _bucket(source, setting, previous, baseline, use_defaults=use_defaults)
                 edits.append((setting.value_start, setting.value_end, value))
             elif policy != "replacetable":
                 # Ordinary mergeRows starts with the incoming list and adds active player items.
@@ -241,7 +243,7 @@ def _keeps_choice(setting: configdoc.Setting, previous: configdoc.Setting) -> bo
                               for choice in choices)
 
 
-def _bucket(source, setting, previous, baseline=None) -> str:
+def _bucket(source, setting, previous, baseline=None, *, use_defaults=False) -> str:
     current = previous.string_list if previous else None
     incoming = setting.string_list
     items = sorted(current.active + current.commented, key=lambda item: item.line) if current else []
@@ -255,7 +257,7 @@ def _bucket(source, setting, previous, baseline=None) -> str:
     selected = [(item, not item.active) for item in items]
     for item in fresh:
         if item.value not in seen:
-            selected.append((item, True))
+            selected.append((item, not (use_defaults and item.active)))
             seen.add(item.value)
     for item, commented in selected:
         marker = "-- " if commented else ""

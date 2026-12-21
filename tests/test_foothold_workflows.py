@@ -630,6 +630,32 @@ NewPlanes = {
     assert configimport.additions(previous, merged)["allowedPlanesBlueColdwarPvP"] == ["MV-22B"]
 
 
+@pytest.mark.parametrize("era", ["Coldwar", "Gulfwar", "Vietnam", "Modern"])
+def test_weapon_defaults_apply_only_to_genuinely_new_ids(era):
+    header = _CONFIG_RULES_TEXT.replace('Era = "Modern"', f'Era = "{era}"') + """
+-- @gui editor="bucket" installPolicy="mergeRows" visibleWhen="Era:Coldwar|Gulfwar" newItemPolicy="useIncomingDefault"
+restrictedWeapons = {
+"""
+    original = header + '    "AllowedByPlayer",\n    -- "BannedByPlayer",\n    "Removed",\n}\n'
+    player = original.replace('"AllowedByPlayer"', '-- "AllowedByPlayer"').replace(
+        '-- "BannedByPlayer"', '"BannedByPlayer"').replace('"Removed"', '"Custom"')
+    previous = configdoc.parse(player.replace("useIncomingDefault", "commentWhenVisible"))
+    incoming = configdoc.parse(original.replace('    "Removed",', '''    "Removed",
+    "NewRestricted",
+    -- "NewAvailable",'''))
+    merged = configdoc.parse(configimport.merge(incoming, previous, clean=configdoc.parse(original)))
+    items = merged.setting("restrictedWeapons").string_list
+    assert {row.value for row in items.active} == {"BannedByPlayer", "Custom", "NewRestricted"}
+    assert {row.value for row in items.commented} == {"AllowedByPlayer", "NewAvailable"}
+    assert configimport.additions(previous, merged)["restrictedWeapons"] == ["NewRestricted", "NewAvailable"]
+    # Reapplying without a baseline must respect a newly unticked row.
+    changed = configdoc.parse(merged.set_string_list_item_active("restrictedWeapons", "NewRestricted", False))
+    again = configdoc.parse(configimport.merge(incoming, changed))
+    assert {row.value for row in again.setting("restrictedWeapons").string_list.commented} == {
+        "AllowedByPlayer", "NewRestricted", "NewAvailable"}
+    assert configimport.additions(changed, again)["restrictedWeapons"] == ["Removed"]
+
+
 def test_pending_additions_survive_another_release_and_drop_removed_rows():
     old = missions.TargetText("example", _CONFIG_RULES_TEXT, True, revision="old")
     pending = {"Templates": ["Always", "removed"], "PvP": [], "obsolete": []}

@@ -12,6 +12,8 @@ import asyncio
 import json
 import re
 import time
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Mapping
 
 from . import releases
@@ -39,6 +41,22 @@ _CACHE: dict[str, tuple[float, tuple[str, ...]]] = {}
 _last_asset: releases.ReleaseAsset | None = None
 _last_good: tuple[str, ...] = ()
 _pending: asyncio.Task[tuple[str, ...]] | None = None
+
+
+@lru_cache(maxsize=1)
+def search_metadata() -> dict[str, tuple[list[str], list[str]]]:
+    """Desktop Manager labels, role aliases and carriers, keyed by exact DCS ID.
+
+    Only annotate choices supplied by the Config and verified catalog. These
+    files are not a second source of membership or installable weapon IDs.
+    """
+    def rows(name: str) -> dict[str, list[str]]:
+        lines = Path(__file__).with_name(name).read_text(encoding="utf-8").splitlines()
+        return {key: values for key, *values in (line.split("\t") for line in lines) if values}
+
+    labels = rows("WarehouseWeaponIds.txt")
+    aircraft = rows("WarehouseWeaponAircraft.txt")
+    return {key: (labels.get(key, []), aircraft.get(key, [])) for key in labels.keys() | aircraft.keys()}
 
 
 class BodyTooLarge(Exception):
