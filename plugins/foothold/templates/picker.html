@@ -135,6 +135,7 @@
       <div class="hd"><h3>{{ say(text.missions_head_sentence) }}{% if variant %} · {{ variant }}{% endif %}</h3><div class="spacer"></div>
         {% if missions %}<span class="tag">{{ say(text.foothold_count_sentence) }}</span>{% endif %}
         {% if can_write %}
+        <a class="btn" href="{{ batch_url }}">{{ _("Update missions") }}</a>
         <a class="btn" href="{{ updates_url }}">{{ _("Download a mission") }}</a>
         {% if upload_url %}{% include "foothold/_mission_file.html" %}{% endif %}
         {% endif %}

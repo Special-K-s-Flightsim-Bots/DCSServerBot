@@ -1,0 +1,131 @@
+{% macro number(label, key, lo, hi, step='any') %}
+<label>{{ label }}<input class="cfg-input" type="number" data-field="{{ key }}" required min="{{ lo }}" max="{{ hi }}" step="{{ step }}"></label>
+{% endmacro %}
+{% macro distance(label, key) %}
+<label class="fh-distance"><span>{{ label }} <span data-units></span></span>
+  <input class="cfg-input" type="number" data-field="{{ key }}" required step="any">
+  <input type="range" step="any" aria-label="{{ label }}" data-slider="{{ key }}">
+  <small class="cfg-sub"></small>
+</label>
+{% endmacro %}
+<dialog class="fh-dialog" data-review-dialog>
+  <form method="dialog" novalidate>
+    <div class="hd"><h3 data-title></h3><button type="button" class="btn" aria-label="{{ _('Close') }}" data-close>×</button></div>
+    <div class="fh-dialog-body">
+      <section data-panel="import" hidden>
+        <label>{{ _("Installed Foothold mission") }} · {{ server_name }}
+          <select class="cfg-input" data-source><option value="">{{ _("Choose a mission") }}</option></select>
+        </label>
+        <label>{{ _("Or choose a local .miz file") }}<input class="cfg-input" type="file" accept=".miz" data-miz></label>
+        <p data-import-info class="cfg-sub"></p>
+        <div class="fh-review-list" data-import-preview></div>
+      </section>
+      <section data-panel="preset" hidden>
+        <label>{{ _("Preset name") }}<input class="cfg-input" maxlength="48" autocomplete="off" data-preset-name></label>
+        <p class="cfg-sub">{{ _("Authorized admins can reuse saved settings across all instances on this bot.") }}</p>
+        <div class="fh-review-list" data-preset-preview></div>
+      </section>
+      <section data-panel="profile" hidden>
+        <label>{{ _("Profile name") }}<input class="cfg-input" maxlength="48" autocomplete="off" data-profile-name></label>
+        <p class="cfg-sub">{{ _("Shared across this bot. Each profile creates a separate mission.") }}</p>
+        <div class="fh-toggles">
+          <label><input type="checkbox" data-use-weather> {{ _("Weather") }}</label>
+          <label><input type="checkbox" data-use-date> {{ _("Change mission date") }}</label>
+          <label><input type="checkbox" data-use-time> {{ _("Change start time") }}</label>
+        </div>
+        <div class="fh-tabs" role="group" aria-label="{{ _('Profile settings') }}">
+          <button type="button" class="btn" data-part="wind">{{ _("Wind") }}</button>
+          <button type="button" class="btn" data-part="clouds">{{ _("Clouds & time") }}</button>
+          <button type="button" class="btn" data-part="air">{{ _("Atmosphere & fog") }}</button>
+        </div>
+        <div data-section="wind">
+          <div class="fh-heading"><h3>{{ _("Wind") }}</h3>
+            <select class="cfg-input" aria-label="{{ _('Wind direction convention') }}" data-convention>
+              <option value="0">{{ _("Blows to · DCS") }}</option><option value="180">{{ _("Comes from · METAR") }}</option>
+            </select>
+          </div>
+          <div class="fh-wind cfg-sub"><span>{{ _("Altitude") }}</span><span>{{ _("Knots") }}</span><span></span><span>{{ _("Direction") }} °</span></div>
+          {% for key, label, sub in [('at8000', '26,000 ft', '8,000 m'), ('at2000', '6,600 ft', '2,000 m'),
+            ('linked', '1,600 ft', _('500 m · linked')), ('atGround', _('Ground'), '33 ft / 10 m')] %}
+          <div class="fh-wind{% if loop.index > 2 %} fh-linked{% endif %}" data-wind="{{ key }}">
+            <div>{{ label }}<div class="cfg-sub">{{ sub }}</div></div>
+            <input type="number" class="cfg-input" step="any" min="0" max="{{ 106 * 3600 / 1852 if key == 'linked' else 50 * 3600 / 1852 }}" required aria-label="{{ label }} · {{ _('Knots') }}" data-speed>
+            {% if key != 'linked' %}
+            <button type="button" class="fh-dial" aria-label="{{ label }} · {{ _('Direction') }}" data-dial><span>↑</span></button>
+            {% else %}<span class="fh-chain">↕</span>{% endif %}
+            <input type="number" class="cfg-input" step="any" min="0" max="359.999999" required aria-label="{{ label }} · {{ _('Direction') }}" data-dir {% if key == 'linked' %}disabled{% endif %}>
+          </div>
+          {% endfor %}
+          <p class="cfg-sub">{{ _("Ground and 1,600 ft speeds are linked. Upper layers stay independent. Arrows show where the wind blows.") }}</p>
+        </div>
+        <div data-section="clouds" hidden>
+          <div class="fh-fields">
+            <label>{{ _("Mission date") }}<input required type="date" class="cfg-input" data-date></label>
+            <label>{{ _("Local mission time") }}<input required type="time" step="1" class="cfg-input" data-time></label>
+          </div>
+          <div data-sky>
+            <div class="fh-heading"><h3>{{ _("Clouds") }}</h3>
+              <select class="cfg-input" data-height aria-label="{{ _('Height units') }}"><option>ft</option><option>m</option></select>
+            </div>
+            <label>{{ _("Cloud preset") }}
+              <select class="cfg-input" data-cloud><option value="">{{ _("Clear") }}</option><option value="custom">{{ _("Custom / legacy") }}</option></select>
+            </label>
+            <p data-cloud-note class="cfg-sub" hidden>{{ _("Cloud presets are unavailable on this node. Clear and custom weather remain available.") }}</p>
+            {{ distance(_("Cloud base"), "base") }}
+            <p class="cfg-sub" data-base-warning hidden>{{ _("This mission uses a cloud base outside the current preset range. Keep it unchanged or choose a value within the range.") }}</p>
+            <div class="fh-fields" data-custom>
+              {{ number(_("Thickness (m)"), "thickness", 200, 2000) }}
+              {{ number(_("Density"), "density", 0, 10, 1) }}
+              <label>{{ _("Precipitation") }}<select class="cfg-input" data-precip>
+                {% for name in (_("None"), _("Rain"), _("Thunderstorm"), _("Snow"), _("Snowstorm")) %}
+                <option value="{{ loop.index0 }}">{{ name }}</option>{% endfor %}
+              </select></label>
+            </div>
+          </div>
+        </div>
+        <div data-section="air" hidden>
+          <div class="fh-fields">
+            {{ number(_("Temperature (°C)"), "temp", -50, 50) }}
+            {{ number(_("Visibility (km)"), "visibility", 0.1, 100) }}
+            {{ number(_("QNH"), "qnh", 720, 790) }}
+            <label>{{ _("Pressure units") }}<select class="cfg-input" data-pressure>
+              <option>inHg</option><option>hPa</option><option>mmHg</option>
+            </select></label>
+            {{ number(_("Turbulence (kt)"), "turbulence", 0, 6 * 3600 / 1852) }}
+            <label>{{ _("Ice halo") }}<select class="cfg-input" data-halo>
+              <option value="auto">{{ _("Automatic") }}</option><option value="off">{{ _("Off") }}</option>
+            </select></label>
+            <label>{{ _("Ice crystal preset") }}<select class="cfg-input" data-crystal></select></label>
+            <label><input type="checkbox" data-dust> {{ _("Enable dust storm") }}</label>
+            {{ number(_("Dust visibility (m)"), "dust", 300, 20000) }}
+          </div>
+          <div class="fh-heading"><h3>{{ _("Fog") }}</h3><select class="cfg-input" aria-label="{{ _('Fog mode') }}" data-fog>
+            <option value="1">{{ _("Off") }}</option><option value="2">{{ _("Automatic") }}</option>
+            <option value="4">{{ _("Manual") }}</option>
+          </select></div>
+          <div data-manual>
+            <div class="fh-toggles" data-points></div>
+            <div class="fh-fields">
+              <label>{{ _("After mission start") }}<input class="cfg-input" required data-offset pattern="[0-9]+:[0-5][0-9]:[0-5][0-9]" placeholder="HH:MM:SS"><small class="cfg-sub" data-clock></small></label>
+              {{ distance(_("Fog visibility"), "fogVisibility") }}
+              {{ distance(_("Thickness"), "fogThickness") }}
+            </div>
+            <div class="cfg-tools"><button type="button" class="btn" data-add-point>{{ _("+ Add fog point") }}</button>
+              <button type="button" class="btn" data-drop-point>{{ _("Remove selected") }}</button></div>
+            <p class="cfg-sub">{{ _("Use increasing times. Zero visibility or thickness clears the fog. Positive values below 100 m become 100 m.") }}</p>
+          </div>
+        </div>
+      </section>
+      <section data-panel="confirm" hidden>
+        <div class="fh-review-list" data-confirm-list></div>
+        <p data-confirm-tasks></p>
+        <p role="alert" data-interrupt hidden>{{ _("Loading now interrupts the current mission for connected players.") }}</p>
+      </section>
+      <div role="alert" data-dialog-error hidden></div>
+    </div>
+    <div class="fh-heading"><button type="button" class="btn" data-close>{{ _("Cancel") }}</button>
+      <button type="button" class="btn" data-delete hidden>{{ _("Delete profile") }}</button>
+      <button class="btn primary" type="submit" data-accept></button>
+    </div>
+  </form>
+</dialog>

@@ -146,10 +146,24 @@ requests. The bot uses the first entry as the start of an empty rotation.
 Server autoscan can register a file independently. If adding fails after
 installation, use **Missions → Add to the rotation** to retry with the saved file.
 
-On **DCS Mission options**, leave **Keep package** selected to retain each original
-setting, choose **Player choice** to remove a forced setting, or pick a value to
-enforce. Extended F10 lets you set the view and visible layers for six roles.
-Custom options change the new archive and can affect files-only eligibility.
+During **Review installation**, the default is one mission with the packaged
+weather, start time and DCS options. On **DCS Mission options**, check **Enforce**
+to set a value for everyone or clear it for player choice. Extended F10 lets you
+set the view and visible layers for six roles. Save a preset to reuse those options.
+
+On **Weather & time**, enable **Use saved weather and time profiles** to create
+one to five copies. Each profile can change static weather, the date or the local
+start time independently. Ground and 1,600 ft wind speeds are linked. The two
+upper layers are independent. Review the filenames before installing. All copies
+use the same DCS options and share one Config update. If adding to rotation, choose
+which copy to load now or at the next start. Custom files can lose files-only
+eligibility because their contents change.
+
+Both tabs offer **Import from MIZ** for an installed Foothold mission on the
+selected server or a local `.miz`. Import reads only the settings for that tab.
+Saved profiles and presets are shared across the bot's instances in
+`foothold/mission-profiles.json` under the bot's configuration directory.
+The destination node supplies the available cloud and ice halo presets.
 
 **Files-only update** reads the latest release’s `foothold-files.json` and its
 matching `Foothold-files-<tag>.zip`. The manifest identifies which mission
@@ -162,7 +176,40 @@ When approved, the bot checks the published digest, the package contract, the
 source script hashes and the mission resource keys. It then replaces the listed
 embedded Lua members in a new, release-labelled `.miz`. The original mission,
 the external Config in Saves and the server’s active mission selection stay as they
-were. A source that was edited or repacked requires a full mission download.
+were. For an edited or repacked mission, check **Update missions** below.
+
+## Update missions across servers
+
+Open **Foothold manager → Mission management → Update missions**. You can also
+start from **Mission updates**. The account needs Foothold write access. Only
+servers in scope appear. Choose individual missions or **Select all candidates**,
+then **Review selected missions**. Keep the tab open during checking and copying.
+
+The latest release must include the Publisher's `foothold-mission-updates.json`.
+Both the older and current map ZIPs must still be available at their recorded
+release tags with matching checksums. The bot downloads each pair once per
+transition in the review. The mission's embedded stamps identify a candidate.
+The bot checks the protected mission data, script contents and resource keys
+against the original before allowing a copy.
+
+* The copy stays in the same folder. A single version in the filename is updated
+  and a custom name without that version gets a version suffix. Existing files
+  and bot backups block the destination.
+* Local briefings, images, weather, options and additional static objects can
+  stay. The bot can apply approved script updates, a MOOSE rename on its original
+  key, added red AI CAP groups, specific vehicle replacements and moved circular
+  subzones. Conflicting IDs, edited scripts and other changes to protected groups,
+  triggers or zones require manual review or a full download.
+* **Create verified copies** writes new files and leaves originals and external
+  Configs alone. A partial batch keeps successful copies. Closing the tab stops
+  later steps. Start a new review to check what remains.
+* Rotation is optional and requires permission to add missions. On each server
+  choose **Add to rotation** and optionally **Load it when the server next starts**
+  or **Load it now**. Select one copy per server for either or both load options.
+  Confirm immediate loads separately because they interrupt players. If a copy
+  fails, the batch skips rotation and loading on that server. A partial rotation
+  can leave entries added, but skips the requested load. The bot's own autoscan
+  can still add files independently.
 
 ## Foothold report
 
