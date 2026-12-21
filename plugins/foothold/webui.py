@@ -195,6 +195,9 @@ UPDATES_PICK_MISSION = i18n._("Choose an installed mission in Mission management
 UPDATES_NO_MANIFEST = i18n._("The release has no verified files-only package.")
 UPDATES_FAILED = i18n._("Mission update failed: {error}")
 UPDATES_CHANGED = i18n._("The release or source mission changed. Review Mission updates again.")
+# Babel cannot see the dynamic entry.message in batch.html or its source in missionbatch.py.
+i18n._("Mission changed after review.")
+i18n._("Source changed while making the copy.")
 UPDATES_WRITTEN = i18n._("Added {name} to the server's Missions folder.")
 UPDATES_EXISTS = i18n._("A mission with that name already exists.")
 UPDATES_COPY = i18n._("Create updated copy")
@@ -3459,7 +3462,7 @@ def add_routes(router: APIRouter) -> APIRouter:
             package = await _update_envelope(release) if mission else None
             if package is not None:
                 envelope, _ = package
-                data = await server.node.read_file(mission.path)
+                data = await server.node.read_file(await missions.update_source(server, mission.path))
                 match = filesupdate.match_source(envelope, data)
                 if match is None:
                     files_message = _sentence(UPDATES_UNKNOWN)
@@ -3508,13 +3511,18 @@ def add_routes(router: APIRouter) -> APIRouter:
                 if package is None:
                     raise ValueError(UPDATES_NO_MANIFEST)
                 envelope, asset = package
-                data = await server.node.read_file(mission.path)
+                source_path = await missions.update_source(server, mission.path)
+                data = await server.node.read_file(source_path)
                 match = filesupdate.match_source(envelope, data)
                 if match is None or match[1].digest != _form_value(form, "source_digest"):
                     _notice(request, UPDATES_CHANGED, ok=False)
                     return RedirectResponse(url, status_code=303)
                 payload = await releases.download(asset, max_bytes=filesupdate.MAX_PAYLOAD_BYTES)
                 output = await asyncio.to_thread(filesupdate.build_copy, envelope, payload, data)
+                if (await missions.update_source(server, mission.path) != source_path
+                        or filesupdate.digest(await server.node.read_file(source_path)) != match[1].digest):
+                    _notice(request, UPDATES_CHANGED, ok=False)
+                    return RedirectResponse(url, status_code=303)
                 result = await missions.install_files_copy(server, mission, release.tag, output)
             elif action in ("review", "mission"):
                 name = _form_value(form, "mission_asset")

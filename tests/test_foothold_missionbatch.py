@@ -185,10 +185,69 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(".dcssb/A.miz.orig", server.node.list_files.await_args.kwargs["pattern"])
 
     async def test_changed_source_never_writes(self):
-        server = SimpleNamespace(node=SimpleNamespace(read_file=AsyncMock(return_value=b"changed")),
+        node = SimpleNamespace(read_file=AsyncMock(return_value=b"changed"), list_files=AsyncMock(return_value=[]))
+        server = SimpleNamespace(is_remote=True, node=node,
                                  get_missions_dir=AsyncMock(return_value="Missions"))
         self.one.info = SimpleNamespace(relative_path="original.miz", path="Missions/original.miz")
+        self.one.source_path = self.one.info.path
         self.one.source_hash = filesupdate.digest(b"original")
         with patch.object(missions, "_write_bytes") as writer, self.assertRaises(ValueError):
             await batch.install(server, self.one, {})
         writer.assert_not_called()
+
+    async def test_remote_original_drives_inventory_review_and_copy(self):
+        fixture = CopyTests()
+        fixture.setUp()
+        folder = "D:/Missions/Team.dcssb-test"
+        path = folder + "/Syria 1.0.miz"
+        backup = folder + "/.dcssb/Syria 1.0.miz.orig"
+        dest = folder + "/Syria 1.1.miz"
+        original = archive({**fixture.old, "DTC/Player.dtc": b"data", batch.ROOT + "dictionary": "local briefing"})
+        data = {path: archive({**entries("v0.9"), batch.ROOT + "alarm.ogg": "sound"}),
+                backup: original, backup[:-5]: b"working copy"}
+
+        async def listing(directory, *, pattern):
+            if directory == folder and pattern in (".dcssb/*.orig", ".dcssb/Syria 1.0.miz.orig") and backup in data:
+                return [(backup, len(data[backup]), 1)]
+            return []
+
+        async def write(node, target, payload, **kwargs):
+            self.assertEqual(target, dest)
+            self.assertFalse(kwargs["overwrite"])
+            data[target] = payload
+            return "OK"
+
+        node = SimpleNamespace(name="agent", list_files=listing, read_file=AsyncMock(side_effect=data.__getitem__),
+                               list_directory=AsyncMock(spec=(), side_effect=[("", [path]), ("", [])]))
+        server = SimpleNamespace(node=node, is_remote=True, instance=SimpleNamespace(home="D:"),
+                                 get_missions_dir=AsyncMock(return_value="D:/Missions"))
+        missions.clear_cache()
+        self.addCleanup(missions.clear_cache)
+        item, = await batch.inventory(server, fixture.rules([fixture.row]), "v1.1", 0)
+        self.assertEqual((item.info.path, item.info.release, item.message), (path, "v1.0", ""))
+        plans = {fixture.rule.source: batch.prepare(fixture.rule, fixture.source, fixture.target)}
+        await batch.review(server, item, plans)
+        # A preset rewrite during review has no bearing on the original.
+        data[path] = b"live rewrite"
+        with patch.object(missions, "_write_bytes", write):
+            await batch.install(server, item, plans)
+        self.assertEqual(data[backup], original)
+        self.assertNotIn(path, [call.args[0] for call in node.read_file.await_args_list])
+        with zipfile.ZipFile(io.BytesIO(data[dest])) as result:
+            self.assertEqual(result.read("DTC/Player.dtc"), b"data")
+            self.assertEqual(result.read(batch.ROOT + "dictionary"), b"local briefing")
+            self.assertNotIn(batch.ROOT + "alarm.ogg", result.namelist())
+            self.assertEqual(batch._parse(result.read("mission")), batch._parse(mission(True)))
+
+        # A vanished backup must not switch to the live file, even if its bytes match.
+        data[path] = data.pop(backup)
+        with patch.object(missions, "_write_bytes") as writer, self.assertRaisesRegex(ValueError, "changed"):
+            await batch.install(server, item, plans)
+        writer.assert_not_called()
+        # An edited original cannot be bypassed using the clean visible mission.
+        data[backup] = archive({**fixture.old, batch.ROOT + OLD: "edited script"})
+        with self.assertRaisesRegex(ValueError, "Modified or missing script"):
+            await batch.review(server, item, plans)
+        del data[backup]
+        await batch.review(server, item, plans)
+        self.assertEqual(item.source_path, path)

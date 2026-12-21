@@ -431,6 +431,62 @@ async def test_unverified_update_keeps_slot_and_warns_once(tmp_path, verified_re
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("working_copy", [False, True])
+async def test_verified_copy_uses_original_before_presets(tmp_path, verified_release, audit_bot, working_copy):
+    primary = tmp_path / "Team.dcssb-test" / "Syria 6.7.5.miz"
+    working = primary.parent / ".dcssb" / primary.name
+    backup = str(working) + ".orig"
+    selected = str(working if working_copy else primary)
+    original = archive({**entries("v6.7.5"), "DTC/Player.dtc": b"data",
+                        missionbatch.ROOT + "dictionary": "briefing before presets"})
+    live = archive({**entries("v6.7.5"), "mission": b"mission={weather={}}",
+                    missionbatch.ROOT + "alarm.ogg": b"sound"})
+    files = {str(primary): live, str(working): live, backup: original}
+    server = FakeServer(str(tmp_path), FakeNode(files), [selected])
+    target = primary.with_name("Syria 6.7.7.miz")
+    assert await _extension(server).get_mission_file(selected) == str(target)
+    assert server.mission_list == [str(target)]
+    assert all(Path(path).read_bytes() == data for path, data in files.items())
+    with zipfile.ZipFile(target) as copy:
+        assert copy.read("DTC/Player.dtc") == b"data"
+        assert copy.read(missionbatch.ROOT + "dictionary") == b"briefing before presets"
+        assert missionbatch.ROOT + "alarm.ogg" not in copy.namelist()
+        assert b"RED_B" in copy.read("mission")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("problem", ["script", "unreadable", "changed", "removed", "appeared"])
+async def test_bad_or_changed_original_keeps_live_mission(tmp_path, verified_release, audit_bot, problem, caplog):
+    primary = tmp_path / "Syria 6.7.5.miz"
+    backup = tmp_path / ".dcssb" / (primary.name + ".orig")
+    live = archive(entries("v6.7.5"))
+    files = {str(primary): live}
+    if problem != "appeared":
+        files[str(backup)] = live
+    if problem == "script":
+        files[str(backup)] = archive({**entries("v6.7.5"), missionbatch.ROOT + OLD: "edited script"})
+    if problem == "unreadable":
+        files[str(backup)] = b"invalid"
+    server = FakeServer(str(tmp_path), FakeNode(files), [str(primary)])
+    download = releases.download
+
+    async def change_source(*args, **kwargs):
+        if problem == "changed":
+            backup.write_bytes(b"changed")
+        elif problem == "removed":
+            backup.unlink(missing_ok=True)
+        elif problem == "appeared":
+            server.node.files[str(backup)] = live
+        return await download(*args, **kwargs)
+
+    with mock.patch.object(releases, "download", change_source):
+        assert await _extension(server).get_mission_file(str(primary)) == str(primary)
+    assert not server.replaced and primary.read_bytes() == live
+    assert not (tmp_path / "Syria 6.7.7.miz").exists()
+    assert any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+@pytest.mark.asyncio
 async def test_verified_copy_rechecks_source_after_downloading(tmp_path, verified_release, audit_bot):
     path = tmp_path / "Syria 6.7.5.miz"
     local = entries("v6.7.5")
@@ -503,7 +559,8 @@ async def test_existing_release_file_is_reused_with_no_download(tmp_path, networ
 # ---------------------------------------------------------------- 5. files-only vs full asset
 
 @pytest.mark.asyncio
-async def test_files_only_eligible_source_uses_patch_payload_only(tmp_path, network):
+@pytest.mark.parametrize("with_original", [False, True])
+async def test_files_only_eligible_source_uses_patch_payload_only(tmp_path, network, with_original):
     missions_dir = (tmp_path / "Missions").as_posix()
     old = f"{missions_dir}/Foothold Afghanistan v6.7.4.miz"
     tag = "v6.7.5"
@@ -512,7 +569,10 @@ async def test_files_only_eligible_source_uses_patch_payload_only(tmp_path, netw
     current = _source_mission(tag, "Afghanistan", "Normal", script_old, resource_map)
     envelope_bytes, payload_bytes, config_new, script_new, _, _ = _files_payload(
         current, tag, "Afghanistan", "Normal")
-    node = FakeNode({old: current})
+    live = _mission("v6.7.4", extra={"l10n/DEFAULT/alarm.ogg": b"preset sound"}) if with_original else current
+    node = FakeNode({old: live})
+    if with_original:
+        node.files[str(Path(old).parent / ".dcssb" / (Path(old).name + ".orig"))] = current
     server = FakeServer(missions_dir, node, [old])
     asset_name = "Foothold_AF_Modern_v6.7.5.zip"
     manifest = _asset("foothold-files.json", envelope_bytes)
@@ -530,7 +590,7 @@ async def test_files_only_eligible_source_uses_patch_payload_only(tmp_path, netw
     assert network.downloads == [manifest.name, package.name]
     assert asset_name not in network.downloads
     assert node.reads == [] and node.writes == []
-    assert Path(old).read_bytes() == current
+    assert Path(old).read_bytes() == live
     new_bytes = node.files[new_path]
     with zipfile.ZipFile(io.BytesIO(new_bytes)) as archive:
         assert archive.read(_config_entry("Normal")) == config_new
@@ -1024,8 +1084,8 @@ async def test_load_next_mission_stopped_uses_the_new_slot(tmp_path):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("verified", [False, True])
-async def test_apply_mission_changes_updates_the_slot_before_dcs_starts(tmp_path, verified_release, verified):
+@pytest.mark.parametrize("verified,with_original", [(False, False), (True, False), (True, True)])
+async def test_apply_mission_changes_updates_the_slot_before_dcs_starts(tmp_path, verified_release, verified, with_original):
     missions_dir = (tmp_path / "Missions").as_posix()
     if verified:
         old = f"{missions_dir}/Syria Night 6.7.5.miz"
@@ -1036,7 +1096,14 @@ async def test_apply_mission_changes_updates_the_slot_before_dcs_starts(tmp_path
         original = _mission("v6.7.4")
         inner_name, new_bytes = _full_release(verified_release)
     Path(old).parent.mkdir(parents=True, exist_ok=True)
-    Path(old).write_bytes(original)
+    if with_original:
+        backup = Path(old).parent / ".dcssb" / (Path(old).name + ".orig")
+        backup.parent.mkdir()
+        backup.write_bytes(original)
+        live = archive({**entries("v6.7.5"), missionbatch.ROOT + "alarm.ogg": "preset sound"})
+    else:
+        live = original
+    Path(old).write_bytes(live)
     node = DiskNode()
 
     srv = object.__new__(ServerImpl)
@@ -1059,9 +1126,13 @@ async def test_apply_mission_changes_updates_the_slot_before_dcs_starts(tmp_path
     assert srv.settings["missionList"] == [new_path]
     assert srv.settings["listStartIndex"] == 1
     assert node.reads == [] and node.writes == []
-    assert Path(old).read_bytes() == original
+    assert Path(old).read_bytes() == live
+    if with_original:
+        assert backup.read_bytes() == original
+        assert (backup.parent / (inner_name + ".orig")).read_bytes() == Path(new_path).read_bytes()
     if verified:
         with zipfile.ZipFile(new_path) as result:
+            assert missionbatch.ROOT + "alarm.ogg" not in result.namelist()
             assert result.read("DTC/Player.dtc") == b"night"
             assert result.read(missionbatch.ROOT + missionbatch.MOOSE) == b"v6.7.7"
     else:

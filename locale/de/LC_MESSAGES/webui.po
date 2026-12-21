@@ -17231,3 +17231,9 @@ msgstr "verwendet"
 
 msgid "Will create Config"
 msgstr "Konfiguration wird erstellt"
+
+msgid "Mission changed after review."
+msgstr "Die Mission wurde nach der Prüfung geändert."
+
+msgid "Source changed while making the copy."
+msgstr "Die Quellmission wurde während des Kopierens geändert."

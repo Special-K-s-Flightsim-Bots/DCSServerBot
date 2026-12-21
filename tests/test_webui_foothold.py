@@ -348,6 +348,52 @@ def _app(config_dir, cluster, *, users=None):
 
 
 @pytest.mark.asyncio
+async def test_files_only_preview_and_install_use_the_original(config_dir, monkeypatch):
+    from plugins.foothold import releases
+    from test_foothold_workflows import _files_envelope_fixture
+
+    original, envelope, payload, _, _ = _files_envelope_fixture()
+    files = {"foothold-files.json": envelope, "Foothold-files-v2.0.0.zip": payload}
+    assets = {name: releases.ReleaseAsset(name, f"{releases.RELEASE_URL}/download/v2.0.0/{name}",
+                                          len(data), hashlib.sha256(data).hexdigest()) for name, data in files.items()}
+    server, _ = _cluster()
+    server.is_remote = True
+    mission = _mission("Day.miz", release="v1.0.0")
+    backup = "/dcs-01/DCS Main/Missions/.dcssb/Day.miz.orig"
+    Seam().install(monkeypatch).missions_by_server[server.name] = [mission]
+
+    async def latest():
+        return releases.Release("v2.0.0", assets)
+
+    async def download(asset, **kwargs):
+        return files[asset.name]
+
+    async def listing(directory, *, pattern):
+        return [(backup, len(original), 1)] if pattern == ".dcssb/Day.miz.orig" else []
+
+    async def read(path):
+        assert path == backup
+        return original
+
+    monkeypatch.setattr(releases, "latest", latest)
+    monkeypatch.setattr(releases, "download", download)
+    server.node.list_files = listing
+    server.node.read_file = read
+    params = {"server": server.name, "mission": mission.name}
+    async with asgi_client(_app(config_dir, [server])) as http:
+        await sign_in(http, "hoster")
+        page = await http.get(foothold_page.UPDATES_PATH, params=params)
+        digest = hashlib.sha256(original).hexdigest()
+        assert f'name="source_digest" value="{digest}"' in page.text
+        reply = await http.post(foothold_page.UPDATES_PATH, data={
+            **params, "_csrf_token": token_of(page.text), "update_action": "files",
+            "release_tag": "v2.0.0", "source_digest": digest})
+    assert reply.status_code == 303
+    (target, _, overwrite), = server.node.writes
+    assert target == "/dcs-01/DCS Main/Missions/Day - v2.0.0 (files).miz" and not overwrite
+
+
+@pytest.mark.asyncio
 async def test_the_page_registers_nav_setup_and_its_capabilities(config_dir, monkeypatch):
     seam = Seam().install(monkeypatch)
     a, b = _cluster()

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import os
+import zipfile
 from pathlib import Path
 
-from core import Extension, UploadStatus, get_translation
+from core import Extension, UploadStatus, get_translation, utils
 from typing import TYPE_CHECKING
 from typing_extensions import override
 
@@ -100,8 +102,12 @@ def _check_destination(target: Path) -> None:
         raise ValueError("Destination or its bot backup already exists.")
 
 
-def _save_verified(source: Path, current: bytes, target: Path, data: bytes) -> None:
-    if source.read_bytes() != current:
+def _update_source(primary: Path) -> Path:
+    return Path(utils.get_orig_file(str(primary), create_file=False) or primary)
+
+
+def _save_verified(primary: Path, source: Path, current: bytes, target: Path, data: bytes) -> None:
+    if _update_source(primary) != source or source.read_bytes() != current:
         raise ValueError("Mission changed while preparing the update.")
     _check_destination(target)
     if _write_new(str(target), data) != UploadStatus.OK or target.read_bytes() != data:
@@ -200,15 +206,22 @@ class Foothold(Extension):
         return "present", parsed
 
     async def _update_mission(self, filename: str) -> str:
+        # A preset can leave either spelling in rotation. Only the visible path names the new copy.
+        primary = Path(utils.logical_mission_path(filename))
+        source = await asyncio.to_thread(_update_source, primary)
         try:
-            current = await asyncio.to_thread(Path(filename).read_bytes)
+            current = await asyncio.to_thread(source.read_bytes)
         except FileNotFoundError:
+            if source != primary:
+                raise
             return filename
         except OSError as error:
             raise ValueError(f"the selected mission could not be read: {error}") from error
         missions, releases, filesupdate = self._modules()
         parsed = await asyncio.to_thread(missions.parse_mission_bytes, current)
         if parsed is None or not parsed.release.strip():
+            if source != primary and not zipfile.is_zipfile(io.BytesIO(current)):
+                raise ValueError(f"Invalid original mission archive: {source.name}")
             return filename
         map_name = parsed.map.strip()
         if not map_name:
@@ -235,7 +248,7 @@ class Foothold(Extension):
         from plugins.foothold import missionbatch
         if missionbatch.MANIFEST in latest.assets or missionbatch.MANIFEST in latest.unverified_assets:
             try:
-                target = await self._verified_copy(filename, current, parsed, latest, variant)
+                target = await self._verified_copy(primary, source, current, parsed, latest, variant)
             except Exception as error:
                 key = ("verified", f"{filename}:{latest.tag}")
                 if key not in self._warned:
@@ -252,7 +265,7 @@ class Foothold(Extension):
             return filename
 
         canonical_name = asset.name[:-4] + ".miz" if asset.name.lower().endswith(".zip") else asset.name
-        directory = _dirname(filename)
+        directory = _dirname(filename) if Path(filename) == primary else str(primary.parent)
         canonical_path = _join(directory, canonical_name)
         state, existing = await self._existing(canonical_path, missions)
         if state == "unreadable":
@@ -296,29 +309,28 @@ class Foothold(Extension):
             raise ValueError(f"the write did not complete: {status}")
         return await self._select(filename, target_path, inner_name, latest.tag)
 
-    async def _verified_copy(self, filename: str, current: bytes, parsed, latest, variant: str) -> Path:
+    async def _verified_copy(self, primary: Path, source: Path, current: bytes, parsed, latest, variant: str) -> Path:
         from plugins.foothold import missionbatch, missions, releases
 
-        source = Path(filename)
-        if any(part.casefold() == ".dcssb" for part in source.parts):
+        if any(part.casefold() == ".dcssb" for part in primary.parts):
             raise ValueError("Select the original mission, not a bot working copy.")
         if parsed.mission_version != parsed.release or missionbatch.MANIFEST in latest.unverified_assets:
             raise ValueError("Unverified mission version or manifest metadata.")
-        target = source.with_name(missionbatch.destination(source.name, parsed.release, latest.tag))
+        target = primary.with_name(missionbatch.destination(primary.name, parsed.release, latest.tag))
         await asyncio.to_thread(_check_destination, target)
         manifest = latest.assets[missionbatch.MANIFEST]
         raw = await releases.download(manifest, max_bytes=missionbatch.MAX_MANIFEST)
         rules = missionbatch.catalog(raw, latest)
         rule = rules.get((parsed.release, parsed.map))
         if not rule or rule.target != self._select_asset(latest, MAP_ASSET_PREFIXES[parsed.map], variant,
-                                                        parsed.map, filename):
+                                                        parsed.map, str(primary)):
             raise ValueError("No verified update for this map and version.")
         plan = await missionbatch.download_plan(rule)
         data = await asyncio.to_thread(missionbatch.build_copy, plan, current)
         updated = await asyncio.to_thread(missions.parse_mission_bytes, data)
         if not self._matches(updated, latest.tag, parsed.map, variant, missions):
             raise ValueError("The updated mission does not match the selected mission type and release.")
-        await asyncio.to_thread(_save_verified, source, current, target, data)
+        await asyncio.to_thread(_save_verified, primary, source, current, target, data)
         return target
 
     async def _download(self, latest, asset, current: bytes, canonical_name: str,

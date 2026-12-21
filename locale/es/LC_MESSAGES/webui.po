@@ -17172,3 +17172,9 @@ msgstr "usado"
 
 msgid "Will create Config"
 msgstr "Se creará la configuración"
+
+msgid "Mission changed after review."
+msgstr "La misión cambió después de la revisión."
+
+msgid "Source changed while making the copy."
+msgstr "La misión de origen cambió mientras se creaba la copia."

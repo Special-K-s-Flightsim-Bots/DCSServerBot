@@ -12335,3 +12335,9 @@ msgstr "veicoli"
 
 msgid "{count} instances"
 msgstr "{count} istanze"
+
+msgid "Mission changed after review."
+msgstr "La missione è stata modificata dopo la verifica."
+
+msgid "Source changed while making the copy."
+msgstr "La missione sorgente è stata modificata durante la creazione della copia."

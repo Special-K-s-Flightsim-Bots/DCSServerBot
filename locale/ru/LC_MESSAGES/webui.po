@@ -16810,3 +16810,9 @@ msgstr "техника"
 
 msgid "{count} instances"
 msgstr "{count} инстансов"
+
+msgid "Mission changed after review."
+msgstr "Миссия изменилась после проверки."
+
+msgid "Source changed while making the copy."
+msgstr "Исходная миссия изменилась во время создания копии."
