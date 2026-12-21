@@ -20,7 +20,7 @@
 </style>
 {% endblock %}
 {% block content %}
-{% from "foothold/_messages.html" import messages, translate with context %}
+{% from "foothold/_messages.html" import messages, load_notice with context %}
 {{ messages('download') }}
 <div class="fh-batch">
   <h1>{{ _(page_title) }}{% if job %} · {{ job.release.tag }}{% endif %}</h1>
@@ -58,6 +58,7 @@
       <div class="hd"><h3>{{ batch_group.server }}</h3><div class="spacer"></div><span class="tag">{{ batch_group.node }} · {{ batch_group.instance }}</span></div>
       <div class="bd">
         {% if batch_group.notice %}<span role="status">{{ _(batch_group.notice) }}</span>{% endif %}
+        {% if batch_group.load_id %}{{ load_notice(launch_statuses.get(batch_group.server)) }}{% endif %}
         {% if not batch_group.rows and not batch_group.notice %}{{ _("No Foothold missions found.") }}{% endif %}
         {% for entry in batch_group.rows %}
         <div class="fh-row">
@@ -136,10 +137,6 @@
       <div class="bd" role="status">
         <strong>{{ group.server }}</strong>
         <span class="mono">{{ item.output }}</span>
-        {% if group.rows[-1] is sameas item and group.rotation.get('load')
-              and group.rotation.get('load_choice') != 'later' and group.ready|length == group.rows|length %}
-        <span data-load-choice="{{ group.launch.index }}.load_choice">{{ translate('batchLoad', 'Updating and loading mission…') }}{% if group.launch is not sameas item %} · {{ group.launch.output }}{% endif %}</span>
-        {% endif %}
         <progress aria-labelledby="fh-progress-title"></progress>
         <span class="cfg-hint">{{ _("Keep this tab open. Closing it stops the batch after the current step. Completed copies stay in place.") }}</span>
         <noscript><button class="btn">{{ _("Continue") }}</button></noscript>

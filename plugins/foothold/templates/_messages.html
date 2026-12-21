@@ -16,3 +16,20 @@
   {%- endfor -%}
   <span hidden id="fh-messages" data-labels='{{ labels | tojson }}'></span>
 {%- endmacro %}
+
+{% macro load_notice(load) -%}
+  {% if load %}
+  {% set words = {
+    'pending': translate('batchLoad', 'Loading mission in the background…'),
+    'loaded': translate('batchLoaded', 'Mission loaded'),
+    'failed': translate('batchFailed', 'Mission load failed'),
+    'unknown': translate('batchUnknown', 'Load status unavailable. Check the server’s Missions tab.')
+  } %}
+  <div class="notice {{ 'ok' if load.state == 'loaded' else 'bad' if load.state != 'pending' else '' }}"
+       role="status" aria-atomic="true" style="overflow-wrap:anywhere"
+       {% if load.state == 'pending' %}data-load-status="{{ load.url }}" data-words='{{ words | tojson }}'{% endif %}>
+    <span class="dot {{ 'run' if load.state == 'loaded' else 'pause' if load.state == 'pending' else 'dead' }}" aria-hidden="true"></span>
+    <span><strong>{{ words[load.state] }}</strong> · {{ load.name }}<span data-reason>{% if load.message %} · {{ load.message }}{% endif %}</span></span>
+  </div>
+  {% endif %}
+{%- endmacro %}

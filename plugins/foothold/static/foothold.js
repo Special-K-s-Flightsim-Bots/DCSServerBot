@@ -187,7 +187,6 @@
   if (batchProgress) {
     var batchForm = batchProgress.closest('form');
     var create = batchForm.querySelector('button[name="create"]');
-    var loading = batchProgress.querySelector('[data-load-choice]');
     if (batchProgress.open) batchProgress.close();
     batchProgress.addEventListener('cancel', function (event) { event.preventDefault(); });
     batchProgress.addEventListener('keydown', function (event) {
@@ -199,10 +198,6 @@
         return;
       }
       if (event.defaultPrevented || (create && event.submitter !== create)) return;
-      if (loading) {
-        var choice = batchForm.elements.namedItem(loading.dataset.loadChoice);
-        loading.hidden = !!choice && choice.value === 'later';
-      }
       // Disabling the submitter here would drop create=1 from the request.
       if (create) {
         create.classList.add('busy');
@@ -221,6 +216,30 @@
   }
   var batchStep = document.querySelector('form[data-advance-batch]');
   if (batchStep) batchStep.requestSubmit();
+
+  // Only watch launches still in flight. Never refresh the editor over unsaved changes.
+  document.querySelectorAll('[data-load-status]').forEach(function (notice) {
+    var words = JSON.parse(notice.dataset.words);
+    async function checkLoad() {
+      var result;
+      try {
+        var response = await fetch(notice.dataset.loadStatus, {cache:'no-store'});
+        result = response.ok ? await response.json() : {state:'unknown'};
+      } catch (_) {
+        result = {state:'unknown'};
+      }
+      if (result.state === 'pending') {
+        window.setTimeout(checkLoad, 2000);
+        return;
+      }
+      var loaded = result.state === 'loaded';
+      notice.classList.add(loaded ? 'ok' : 'bad');
+      notice.querySelector('.dot').className = 'dot ' + (loaded ? 'run' : 'dead');
+      notice.querySelector('strong').textContent = words[result.state] || words.unknown;
+      notice.querySelector('[data-reason]').textContent = result.message ? ' · ' + result.message : '';
+    }
+    window.setTimeout(checkLoad, 2000);
+  });
 
   function bindMissionName(nameField) {
     var proposedName = document.querySelector('[data-mission-filename]');

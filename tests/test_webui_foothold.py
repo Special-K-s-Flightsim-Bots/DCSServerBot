@@ -422,7 +422,7 @@ async def test_files_only_preview_and_install_use_the_original(config_dir, monke
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", ["next_start", "multi", "stale", "write_failed", "markers_failed", "copy_failed",
-                                  "unchanged", "load", "later", "mixed_load"])
+                                  "unchanged", "load", "later", "mixed_load", "two_loads", "slow_load", "failed_load"])
 async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypatch, case):
     from unittest.mock import AsyncMock
     from plugins.foothold import missionbatch as batch, releases
@@ -441,7 +441,8 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
                                        hashlib.sha256(b).hexdigest()) for n, b in files.items() if n != left["name"]}
     monkeypatch.setattr(releases, "latest", AsyncMock(return_value=releases.Release("v1.1", assets)))
     monkeypatch.setattr(releases, "download", AsyncMock(side_effect=lambda asset, **kw: files[asset.name]))
-    servers = _cluster()[:2 if case in ("multi", "mixed_load") else 1]
+    two_servers = case in ("mixed_load", "two_loads")
+    servers = _cluster()[:2 if case == "multi" or two_servers else 1]
     original = archive(old)
     current = defaults.encode() if case == "unchanged" else (
         old[batch.ROOT + CONFIG] + defaults[defaults.index("-- ==="):defaults.index("-- Supported maps.")]
@@ -487,19 +488,32 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         return types.SimpleNamespace(success=True, message="Next start scheduled.")
 
     rotation = AsyncMock(side_effect=rotate)
-    loading = case in ("load", "later", "mixed_load")
+    delayed = case in ("slow_load", "failed_load")
+    loading = delayed or two_servers or case in ("load", "later")
     if loading:
-        if case == "mixed_load":
+        if two_servers:
             servers[1].status = Status.PAUSED
         for server in servers:
             server.players[2] = object()
             scheduler = _enable_load(server, monkeypatch)
+        if delayed:
+            release_load = asyncio.Event()
+            started = asyncio.Event()
+
+            async def load(*args, **kwargs):
+                assert config in writes
+                started.set()
+                await release_load.wait()
+                return case != "failed_load"
+
+            server.loadMission.side_effect = load
     else:
         monkeypatch.setattr(foothold_page, "_resolve_rotation", resolve)
         monkeypatch.setattr(foothold_page, "_rotation_action", lambda request: True)
         monkeypatch.setattr(foothold_page.actions_page, "call_action", rotation)
     path = foothold_page.BATCH_PATH
-    async with asgi_client(_app(config_dir, servers)) as http:
+    app = _app(config_dir, servers)
+    async with asgi_client(app) as http:
         await sign_in(http, "specialk")
 
         async def step(page, **form):
@@ -511,17 +525,41 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         assert len(ids) == (3 if case == "multi" else len(servers))
         option = "load" if loading else "autostart"
         selection = {"0.add_rotation": "1", f"0.{option}": "1", "0.launch": ids[0]}
-        if case == "mixed_load":
+        if two_servers:
             selection.update({"1.add_rotation": "1", "1.load": "1", "1.launch": ids[1]})
         page = await step(page, mission_id=ids, **selection)
         for _ in ids[1:]:
             page = await step(page)
         assert "Create verified copies" in page.text and "without a backup" in page.text
         assert not writes
+        if case == "two_loads":
+            gates = [asyncio.Event(), asyncio.Event()]
+            for i, server in enumerate(servers):
+                async def wait_for_dcs(*args, index=i, **kwargs):
+                    await gates[index].wait()
+                    return index == 0
+                server.loadMission.side_effect = wait_for_dcs
+            try:
+                choices = {idx + ".load_choice": "yes" for idx in ids}
+                page = await asyncio.wait_for(step(page, create="1", **choices), 5)
+                page = await asyncio.wait_for(step(page), 5)
+                urls = [html.unescape(url) for url in re.findall(r'data-load-status="([^"]+)"', page.text)]
+                assert len(urls) == 2 and page.text.count("Open the editor") == 2
+                for server in servers:
+                    server.loadMission.assert_awaited_once()
+                gates[1].set()
+                await asyncio.sleep(0)
+                assert (await http.get(urls[1])).json()["state"] == "failed"
+                assert (await http.get(urls[0])).json()["state"] == "pending"
+            finally:
+                for gate in gates:
+                    gate.set()
+            await asyncio.sleep(0)
+            assert (await http.get(urls[0])).json()["state"] == "loaded"
+            return
         if case == "mixed_load":
             assert page.text.count("People are flying!") == 2
             assert 'data-batch-progress' in page.text and '1 / 2' in page.text
-            assert f'data-load-choice="{ids[0]}.load_choice"' in page.text
             choices = {ids[0] + ".load_choice": "yes", ids[0] + ".modify_mission": "1"}
             page = await step(page, create="1", **choices)
             assert "Confirm the selected immediate loads" in page.text and not writes
@@ -529,15 +567,43 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
             page = await step(page, create="1", **choices)
             assert 'data-advance-batch' in page.text and 'data-batch-progress' in page.text
             assert '2 / 2' in page.text and servers[1].name in page.text
-            assert 'Updating and loading mission' not in page.text
+            assert 'data-load-status=' not in page.text
             page = await step(page)
             assert page.status_code == 200 and page.text.count("Open the editor") == 2
             assert 'data-batch-progress' not in page.text
+            assert len(re.findall(r'href="[^"]+load_id=', page.text)) == 1
             servers[0].loadMission.assert_awaited_once()
             assert servers[0].loadMission.await_args.kwargs["modify_mission"] is True
             assert not servers[0].on_empty
             servers[1].loadMission.assert_not_awaited()
             assert servers[1].on_empty == dict(method="load", mission_id=2, run_extensions=False, use_orig=True)
+            return
+        if delayed:
+            try:
+                reply = await asyncio.wait_for(step(page, create="1", **{ids[0]+".load_choice": "yes"}), 5)
+                assert reply.status_code == 303
+                await asyncio.wait_for(started.wait(), 2)
+                editor = await http.get(reply.headers["location"])
+                assert editor.status_code == 200 and 'Loading mission in the background' in editor.text
+                url = html.unescape(re.search(r'data-load-status="([^"]+)"', editor.text).group(1))
+                assert (await http.get(url)).json()["state"] == "pending"
+                save = html.unescape(re.search(r'action="([^"]+)" id="foothold-form"', editor.text).group(1))
+                stale = await http.post(save, data={"_csrf_token": token_of(editor.text), "server": server.name,
+                                                    "config": "Normal", "config_revision": "stale"})
+                assert stale.headers["location"] == reply.headers["location"]
+                async with asgi_client(app) as other:
+                    await sign_in(other, "specialk")
+                    assert (await other.get(url)).status_code == 404
+            finally:
+                release_load.set()
+            await asyncio.sleep(0)
+            result = (await http.get(url)).json()
+            assert result["state"] == ("failed" if case == "failed_load" else "loaded")
+            assert bool(result["message"]) == (case == "failed_load")
+            refreshed = await http.get(stale.headers["location"])
+            assert ("Mission load failed" if case == "failed_load" else "Mission loaded") in refreshed.text
+            assert "data-load-status=" not in refreshed.text
+            server.loadMission.assert_awaited_once()
             return
         if case in ("load", "later"):
             assert "People are flying!" in page.text and "Load when empty" in page.text
@@ -546,6 +612,7 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
             choice = "yes" if case == "load" else "later"
             page = await step(page, create="1", **{ids[0]+".load_choice": choice, ids[0]+".modify_mission": "0"})
             assert page.status_code == 303 and config in writes
+            assert ("load_id=" in page.headers["location"]) == (case == "load")
             if case == "later":
                 server.loadMission.assert_not_awaited()
                 server.setStartIndex.assert_awaited_once_with(2)

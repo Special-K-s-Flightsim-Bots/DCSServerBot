@@ -1139,7 +1139,7 @@ def test_verified_copy_waits_for_one_submit(choice):
       <input type="radio" name="0.load_choice" value="later" required>
       <button name="cancel" value="1" formnovalidate>Cancel</button>
       <button name="create" value="1">Create verified copies</button>
-      <dialog data-batch-progress><span data-load-choice="0.load_choice">Loading</span></dialog>
+      <dialog data-batch-progress>Creating copies</dialog>
     </form>
     <script>
       // Hold the response open. Only count submissions the form actually lets through.
@@ -1162,10 +1162,35 @@ def test_verified_copy_waits_for_one_submit(choice):
         page.keyboard.press("Enter")
         create.evaluate("button => button.form.requestSubmit(button)")
         assert page.locator("dialog:modal").is_visible()
-        assert page.locator('[data-load-choice]').is_visible() == (choice == "yes")
         assert page.evaluate("posts.slice(1)") == [{"0.load_choice": choice, "create": "1"}]
         page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))")
         assert not page.locator("dialog").is_visible() and not create.get_attribute("aria-busy")
+
+
+def test_background_load_results_update_in_place_per_server():
+    script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
+    markup = """
+    <input id="draft">
+    <script>
+      window.fetch = async url => {
+        if (url === 'offline') throw new Error('offline');
+        return Response.json({state:url, message:url === 'failed' ? '<b>Reason</b>' : ''});
+      };
+    </script>
+    """
+    for server in ("loaded", "failed", "offline"):
+        markup += """
+        <div data-load-status="%s" data-words='{"loaded":"Loaded","failed":"Failed","unknown":"Check server"}'>
+          <span class="dot pause"></span><strong>Loading</strong><span data-reason></span>
+        </div>
+        """ % server
+    with _BrowserPage(markup + "<script>" + script + "</script>") as page:
+        page.locator("#draft").fill("Unsaved")
+        page.locator('[data-load-status="offline"].bad').wait_for(timeout=5000)
+        assert page.locator('[data-load-status="loaded"].ok strong').inner_text() == "Loaded"
+        assert page.locator('[data-load-status="failed"].bad').inner_text() == "Failed · <b>Reason</b>"
+        assert page.locator('[data-load-status="offline"] strong').inner_text() == "Check server"
+        assert page.locator("#draft").input_value() == "Unsaved"
 
 
 def test_new_markers_follow_category_and_editor_departure():

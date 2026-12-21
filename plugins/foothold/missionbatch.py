@@ -572,6 +572,7 @@ class Group:
     rotation: dict = field(default_factory=dict)
     launch: Item | None = None
     configs: dict[missions.ConfigTarget, ConfigUpdate] = field(default_factory=dict)
+    load_id: str = ""
 
     @property
     def ready(self):
