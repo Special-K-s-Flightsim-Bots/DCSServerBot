@@ -10,6 +10,7 @@ import threading
 import types
 import zipfile
 from pathlib import Path
+from unittest.mock import AsyncMock
 from urllib.parse import urlsplit
 
 import pytest
@@ -168,6 +169,12 @@ class FakeServer:
         self.instance = types.SimpleNamespace(name=instance, home=f"/{node_name}/{instance}")
         self.locals = {"managed_by": list(managed_by)} if managed_by else {}
         self.players = {}
+        self.extensions = {}
+        self.on_empty = {}
+        self.restart_pending = False
+
+    def is_populated(self):
+        return self.status in (Status.RUNNING, Status.PAUSED) and bool(self.players)
 
     async def get_missions_dir(self):
         return f"/{self.node.name}/{self.instance.name}/Missions"
@@ -281,7 +288,7 @@ class Seam:
         self.uploads.append((server.name, name, len(data)))
         return plan, info
 
-    async def install_download(self, server, plan, *, update_config, filename=None, options=None):
+    async def install_download(self, server, plan, *, update_config, filename=None, options=None, variants=None):
         name = missions.download_filename(plan.name if filename is None else filename)
         path = f"{plan.directory}/{name}"
         self.install_calls.append((server.name, name, update_config, options))
@@ -336,6 +343,26 @@ def _cluster():
     b = FakeServer("Nevada Poker Night", ["Host B"], status=Status.STOPPED,
                    node_name="growler", instance="DCS Dedicated")
     return a, b
+
+
+def _enable_load(server, monkeypatch):
+    """Keep the real mission actions and Scheduler. Only the DCS boundary is a double."""
+    from test_scheduler_no_reload import build as build_scheduler
+
+    scheduler = build_scheduler(monkeypatch)
+    monkeypatch.setattr(foothold_page, "_scheduler", lambda: scheduler)
+    server.current_mission = types.SimpleNamespace(filename="old.miz", display_name="Old")
+    rotation = ["old.miz"]
+
+    async def add(path, *, autostart):
+        rotation.append(path)
+        return rotation
+
+    server.addMission = AsyncMock(side_effect=add)
+    server.getMissionList = AsyncMock(return_value=rotation)
+    server.setStartIndex = AsyncMock()
+    server.loadMission = AsyncMock(return_value=True)
+    return scheduler
 
 
 def _app(config_dir, cluster, *, users=None):
@@ -395,7 +422,7 @@ async def test_files_only_preview_and_install_use_the_original(config_dir, monke
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", ["next_start", "multi", "stale", "write_failed", "markers_failed", "copy_failed",
-                                  "unchanged"])
+                                  "unchanged", "load", "later", "mixed_load"])
 async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypatch, case):
     from unittest.mock import AsyncMock
     from plugins.foothold import missionbatch as batch, releases
@@ -414,7 +441,7 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
                                        hashlib.sha256(b).hexdigest()) for n, b in files.items() if n != left["name"]}
     monkeypatch.setattr(releases, "latest", AsyncMock(return_value=releases.Release("v1.1", assets)))
     monkeypatch.setattr(releases, "download", AsyncMock(side_effect=lambda asset, **kw: files[asset.name]))
-    servers = _cluster()[:2 if case == "multi" else 1]
+    servers = _cluster()[:2 if case in ("multi", "mixed_load") else 1]
     original = archive(old)
     current = defaults.encode() if case == "unchanged" else (
         old[batch.ROOT + CONFIG] + defaults[defaults.index("-- ==="):defaults.index("-- Supported maps.")]
@@ -460,9 +487,17 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         return types.SimpleNamespace(success=True, message="Next start scheduled.")
 
     rotation = AsyncMock(side_effect=rotate)
-    monkeypatch.setattr(foothold_page, "_resolve_rotation", resolve)
-    monkeypatch.setattr(foothold_page, "_rotation_action", lambda request: True)
-    monkeypatch.setattr(foothold_page.actions_page, "call_action", rotation)
+    loading = case in ("load", "later", "mixed_load")
+    if loading:
+        if case == "mixed_load":
+            servers[1].status = Status.PAUSED
+        for server in servers:
+            server.players[2] = object()
+            scheduler = _enable_load(server, monkeypatch)
+    else:
+        monkeypatch.setattr(foothold_page, "_resolve_rotation", resolve)
+        monkeypatch.setattr(foothold_page, "_rotation_action", lambda request: True)
+        monkeypatch.setattr(foothold_page.actions_page, "call_action", rotation)
     path = foothold_page.BATCH_PATH
     async with asgi_client(_app(config_dir, servers)) as http:
         await sign_in(http, "specialk")
@@ -473,12 +508,52 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
 
         page = await http.get(path)
         ids = re.findall(r'name="mission_id" value="(\d+)"', page.text)
-        assert len(ids) == (3 if case == "multi" else 1)
-        page = await step(page, mission_id=ids, **{"0.add_rotation": "1", "0.autostart": "1", "0.launch": ids[0]})
+        assert len(ids) == (3 if case == "multi" else len(servers))
+        option = "load" if loading else "autostart"
+        selection = {"0.add_rotation": "1", f"0.{option}": "1", "0.launch": ids[0]}
+        if case == "mixed_load":
+            selection.update({"1.add_rotation": "1", "1.load": "1", "1.launch": ids[1]})
+        page = await step(page, mission_id=ids, **selection)
         for _ in ids[1:]:
             page = await step(page)
         assert "Create verified copies" in page.text and "without a backup" in page.text
         assert not writes
+        if case == "mixed_load":
+            assert page.text.count("People are flying!") == 2
+            choices = {ids[0] + ".load_choice": "yes", ids[0] + ".modify_mission": "1"}
+            page = await step(page, create="1", **choices)
+            assert "Confirm the selected immediate loads" in page.text and not writes
+            choices.update({ids[1] + ".load_choice": "later", ids[1] + ".modify_mission": "0"})
+            page = await step(page, create="1", **choices)
+            page = await step(page)
+            assert page.status_code == 200 and page.text.count("Open the editor") == 2
+            servers[0].loadMission.assert_awaited_once()
+            assert servers[0].loadMission.await_args.kwargs["modify_mission"] is True
+            assert not servers[0].on_empty
+            servers[1].loadMission.assert_not_awaited()
+            assert servers[1].on_empty == dict(method="load", mission_id=2, run_extensions=False, use_orig=True)
+            return
+        if case in ("load", "later"):
+            assert "People are flying!" in page.text and "Load when empty" in page.text
+            page = await step(page, create="1")
+            assert "Confirm the selected immediate loads" in page.text and not writes
+            choice = "yes" if case == "load" else "later"
+            page = await step(page, create="1", **{ids[0]+".load_choice": choice, ids[0]+".modify_mission": "0"})
+            assert page.status_code == 303 and config in writes
+            if case == "later":
+                server.loadMission.assert_not_awaited()
+                server.setStartIndex.assert_awaited_once_with(2)
+                assert server.on_empty == dict(method="load", mission_id=2, run_extensions=False, use_orig=True)
+                server.players.clear()
+                from plugins.scheduler.listener import SchedulerListener
+                listener = types.SimpleNamespace(plugin=scheduler, log=scheduler.log)
+                await SchedulerListener.onServerEmpty.callback(listener, server, {})
+                await asyncio.sleep(0)
+                assert not server.on_empty
+            server.loadMission.assert_awaited_once()
+            assert server.loadMission.await_args.kwargs["modify_mission"] is False
+            assert server.loadMission.await_args.kwargs["use_orig"] is True
+            return
         if case == "stale":
             data[config] = b"-- edited after review\n" + current
         page = await step(page, create="1")
@@ -1363,6 +1438,30 @@ async def test_upload_cancel_and_eviction_drop_the_pending_review(config_dir, mo
 
 
 @pytest.mark.asyncio
+async def test_upload_confirmation_binds_the_load_choice(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    server, _ = _cluster()
+    seam.missions_by_server[server.name] = [_mission()]
+    _enable_load(server, monkeypatch)
+    server.players[2] = object()
+    async with asgi_client(_app(config_dir, [server])) as http:
+        await sign_in(http, "specialk")
+        token = await _editor_token(http, server)
+        page = await _inspect_upload(http, server, token)
+        assert "People are flying!" in page.text
+        token_id = _hidden(page.text, "upload_id")
+        options = dict(update_config="1", add_rotation="1", load="1", load_choice="later", modify_mission="0")
+        review = await _upload_step(http, server, token, token_id, "mission", **options)
+        assert _hidden(review.text, "load_choice") == "later" and _hidden(review.text, "modify_mission") == "0"
+        for change in (dict(load_choice="yes"), dict(modify_mission="1")):
+            await _upload_step(http, server, token, token_id, "confirm", **(options | change))
+            assert not seam.installs
+        await _upload_step(http, server, token, token_id, "confirm", **options)
+        assert server.on_empty == dict(method="load", mission_id=2, run_extensions=False, use_orig=True)
+        server.loadMission.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_upload_confirm_requires_the_reviewed_target(config_dir, monkeypatch):
     seam = Seam().install(monkeypatch)
     _allow_upload(monkeypatch)
@@ -1871,6 +1970,76 @@ async def test_a_missing_saves_directory_stays_absent_in_the_picker(config_dir, 
     assert "Foothold Afghanistan v6.7.2.miz" in body
     assert "Create Config" in body
     assert foothold_page.MISSION_LIST_FAILED not in body
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["empty", "now", "later", "join", "leave", "pending", "replace", "no_scheduler", "retry"])
+async def test_download_load_uses_mission_actions(config_dir, monkeypatch, case):
+    seam = Seam().install(monkeypatch)
+    server, _ = _cluster()
+    scheduler = _enable_load(server, monkeypatch)
+    if case == "no_scheduler":
+        monkeypatch.setattr(foothold_page, "_scheduler", lambda: None)
+    if case not in ("empty", "join"):
+        server.players[2] = object()
+    if case in ("pending", "replace"):
+        server.on_empty = {"method": "shutdown"}
+    mission = _mission()
+    seam.missions_by_server[server.name] = [mission]
+    plan, _ = await seam.review_upload(server, "New.miz", b"MIZ")
+    release = foothold_page.releases.Release("v2.0.0", {})
+    monkeypatch.setattr(foothold_page.releases, "latest", AsyncMock(return_value=release))
+    monkeypatch.setattr(foothold_page, "_review_package",
+                        AsyncMock(return_value=(types.SimpleNamespace(name="New.zip"), plan)))
+    async with asgi_client(_app(config_dir, [server])) as http:
+        await sign_in(http, "specialk")
+        form = dict(_csrf_token=await _editor_token(http, server), server=server.name,
+                    mission=mission.relative_path, release_tag=release.tag, mission_asset="New.zip")
+        page = await http.post(foothold_page.UPDATES_PATH, data=dict(form, update_action="review"))
+        assert page.status_code == 200 and 'data-load-choices' in page.text
+        assert ("People are flying!" in page.text) == server.is_populated()
+        assert re.search(r'name="modify_mission" value="1"[^>]+checked', page.text)
+        if case == "no_scheduler":
+            assert "Load when empty" not in page.text
+        if case == "retry":
+            conflict = WriteResult(ok=False, path=plan.name, status="already_present")
+            monkeypatch.setattr(missions, "install_download", AsyncMock(return_value=(conflict, None)))
+            page = await http.post(foothold_page.UPDATES_PATH, data=dict(
+                form, update_action="mission", review_revision=plan.revision, download_name=plan.name,
+                add_rotation="1", load="1", load_choice="later", modify_mission="0"))
+            assert page.status_code == 200 and re.search(r'name="load_choice" value="later"[^>]+checked', page.text)
+            assert not re.search(r'name="modify_mission" value="1"[^>]+checked', page.text)
+            server.loadMission.assert_not_awaited()
+            return
+        if case in ("now", "pending", "replace", "no_scheduler"):
+            form.update(load_choice="yes")
+        if case == "replace":
+            assert 'name="replace_pending"' in page.text
+            form.update(replace_pending="1")
+        if case in ("later", "leave"):
+            form.update(load_choice="later")
+        if case == "leave":
+            server.players.clear()
+        if case == "join":
+            server.players[3] = object()
+        page = await http.post(foothold_page.UPDATES_PATH, data=dict(
+            form, update_action="mission", review_revision=plan.revision, download_name=plan.name,
+            add_rotation="1", load="1", update_config="1"))
+        assert page.status_code == 303 and len(seam.installs) == 1
+        if case in ("join", "pending"):
+            server.loadMission.assert_not_awaited()
+            assert server.on_empty == ({"method": "shutdown"} if case == "pending" else {})
+            return
+        if case == "later":
+            server.loadMission.assert_not_awaited()
+            server.setStartIndex.assert_awaited_once_with(2)
+            server.players.clear()
+            await scheduler.run_action(server, server.on_empty)
+        elif case in ("replace", "leave"):
+            assert not server.on_empty
+        server.loadMission.assert_awaited_once()
+        assert server.loadMission.await_args.kwargs["modify_mission"] is True
+        assert server.loadMission.await_args.kwargs["use_orig"] is True
 
 
 @pytest.mark.asyncio

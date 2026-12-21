@@ -133,6 +133,14 @@
   document.querySelectorAll('.fh-rotation [name$="add_rotation"]').forEach(function (rotation) {
     var loadOptions = rotation.closest('.fh-rotation').querySelector('[data-load-options]');
     var launch = loadOptions.querySelector('[data-launch]');
+    var load = loadOptions.querySelector('[data-load]');
+    var choices = loadOptions.querySelector('[data-load-choices]');
+    var cancel = loadOptions.querySelector('[data-cancel-load]');
+    if (cancel) cancel.addEventListener('click', function () {
+      load.checked = false;
+      load.dispatchEvent(new Event('change', {bubbles:true}));
+      load.focus();
+    });
     function refreshRotation() {
       if (launch) {
         var rows = rotation.closest('[data-server]').querySelectorAll('[name="mission_id"]:checked');
@@ -140,7 +148,13 @@
         if (rotation.disabled) rotation.checked = false;
       }
       loadOptions.hidden = loadOptions.disabled = !rotation.checked;
-      if (!rotation.checked) loadOptions.querySelectorAll('input').forEach(function (box) { box.checked = false; });
+      if (!rotation.checked) loadOptions.querySelectorAll('input[data-summary]').forEach(function (box) {
+        if (!box.closest('[data-load-choices]')) box.checked = false;
+      });
+      if (choices) {
+        choices.hidden = choices.disabled = !load.checked;
+        if (!load.checked) choices.querySelectorAll('[required]').forEach(function (input) { input.checked = false; });
+      }
       if (launch) {
         var select = launch.querySelector('select');
         var enabled = !!loadOptions.querySelector('input:checked');
@@ -155,7 +169,7 @@
         else if (!ids.includes(select.value)) select.value = '';
       }
     }
-    (launch ? rotation.closest('[data-server]') : rotation).addEventListener('change', refreshRotation);
+    (launch ? rotation.closest('[data-server]') : rotation.closest('.fh-rotation')).addEventListener('change', refreshRotation);
     refreshRotation();
   });
   document.querySelectorAll('[data-batch-select]').forEach(function (button) {
@@ -300,7 +314,8 @@
       if (optionEditor) review.querySelector('[data-options-status]').textContent = summary;
       review.querySelector('[data-install-summary]').textContent =
         (updateConfig.checked ? updateConfig.dataset.checkedSummary : updateConfig.dataset.uncheckedSummary) + ' · ' +
-        Array.from(review.querySelectorAll('.fh-rotation input:checked'), function (box) {
+        Array.from(review.querySelectorAll('.fh-rotation input[data-summary]:checked:enabled'), function (box) {
+          if (box.hasAttribute('data-load') && review.elements.load_choice?.value === 'later') return '';
           return box.dataset.summary + ' · ';
         }).join('') +
         summary;

@@ -11856,8 +11856,32 @@ msgstr "Le velocità al suolo e a 1.600 ft sono collegate. Gli strati superiori 
 msgid "Height units"
 msgstr "Unità di altezza"
 
-msgid "I confirm that loading now will interrupt connected players on these servers."
-msgstr "Confermo che il caricamento immediato interromperà i giocatori connessi su questi server."
+msgid "People are flying!"
+msgstr "Ci sono giocatori in volo!"
+
+msgid "Load when empty or at next restart"
+msgstr "Carica quando il server è vuoto o al prossimo riavvio"
+
+msgid "Another server action is pending. Continue and replace any action queued for when the server is empty."
+msgstr "Un’altra azione è in attesa sul server. Continua e sostituisci eventuali azioni previste per quando il server sarà vuoto."
+
+msgid "Confirm the selected immediate loads before continuing."
+msgstr "Conferma i caricamenti immediati selezionati prima di continuare."
+
+msgid "Load skipped. Another server action is pending."
+msgstr "Caricamento saltato. Un’altra azione è in attesa sul server."
+
+msgid "The mission was not loaded. Check server status."
+msgstr "Missione non caricata. Controlla lo stato del server."
+
+msgid "Load skipped. Loading when empty is unavailable."
+msgstr "Caricamento saltato. Il caricamento a server vuoto non è disponibile."
+
+msgid "{name} will load when the server is empty or on the next restart."
+msgstr "{name} verrà caricata quando il server sarà vuoto o al prossimo riavvio."
+
+msgid "Load skipped. Players joined during the review."
+msgstr "Caricamento saltato. Alcuni giocatori si sono connessi durante la verifica."
 
 msgid "Ice crystal preset"
 msgstr "Preset cristalli di ghiaccio"

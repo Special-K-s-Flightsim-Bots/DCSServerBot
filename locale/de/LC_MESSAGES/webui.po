@@ -3498,9 +3498,41 @@ msgstr "Geschwindigkeiten am Boden und auf 1.600 ft sind gekoppelt. Höhere Schi
 msgid "Height units"
 msgstr "Höheneinheiten"
 
-#: plugins/foothold/templates/batch.html:97
-msgid "I confirm that loading now will interrupt connected players on these servers."
-msgstr "Ich bestätige, dass das sofortige Laden verbundene Spieler auf diesen Servern unterbricht."
+#: plugins/foothold/templates/_load_choices.html
+msgid "People are flying!"
+msgstr "Es sind Spieler im Flug!"
+
+#: plugins/foothold/templates/_load_choices.html
+msgid "Load when empty or at next restart"
+msgstr "Laden, wenn der Server leer ist oder beim nächsten Neustart"
+
+#: plugins/foothold/templates/_load_choices.html
+msgid "Another server action is pending. Continue and replace any action queued for when the server is empty."
+msgstr "Eine andere Serveraktion steht aus. Fortfahren und die für den leeren Server vorgemerkte Aktion ersetzen."
+
+#: plugins/foothold/webui.py
+msgid "Confirm the selected immediate loads before continuing."
+msgstr "Bestätige vor dem Fortfahren, welche Missionen sofort geladen werden sollen."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Another server action is pending."
+msgstr "Laden übersprungen. Eine andere Serveraktion steht aus."
+
+#: plugins/foothold/webui.py
+msgid "The mission was not loaded. Check server status."
+msgstr "Die Mission wurde nicht geladen. Prüfe den Serverstatus."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Loading when empty is unavailable."
+msgstr "Laden übersprungen. Das Laden bei leerem Server ist nicht verfügbar."
+
+#: plugins/foothold/webui.py
+msgid "{name} will load when the server is empty or on the next restart."
+msgstr "{name} wird geladen, sobald der Server leer ist oder beim nächsten Neustart."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Players joined during the review."
+msgstr "Laden übersprungen. Während der Überprüfung sind Spieler beigetreten."
 
 #: plugins/foothold/templates/_review_dialog.html:98
 msgid "Ice crystal preset"

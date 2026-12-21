@@ -11783,8 +11783,32 @@ msgstr "Prędkości przy ziemi i na 1 600 ft są powiązane. Górne warstwy pozo
 msgid "Height units"
 msgstr "Jednostki wysokości"
 
-msgid "I confirm that loading now will interrupt connected players on these servers."
-msgstr "Potwierdzam, że wczytanie teraz przerwie połączenie graczom na tych serwerach."
+msgid "People are flying!"
+msgstr "Gracze są w powietrzu!"
+
+msgid "Load when empty or at next restart"
+msgstr "Wczytaj po opuszczeniu serwera przez graczy lub przy następnym restarcie"
+
+msgid "Another server action is pending. Continue and replace any action queued for when the server is empty."
+msgstr "Na serwerze oczekuje inna operacja. Kontynuuj i zastąp operację zaplanowaną na moment opuszczenia serwera przez graczy."
+
+msgid "Confirm the selected immediate loads before continuing."
+msgstr "Przed kontynuowaniem potwierdź, które misje mają zostać wczytane natychmiast."
+
+msgid "Load skipped. Another server action is pending."
+msgstr "Pominięto wczytywanie. Na serwerze oczekuje inna operacja."
+
+msgid "The mission was not loaded. Check server status."
+msgstr "Nie wczytano misji. Sprawdź stan serwera."
+
+msgid "Load skipped. Loading when empty is unavailable."
+msgstr "Pominięto wczytywanie. Opcja wczytania po opuszczeniu serwera przez graczy jest niedostępna."
+
+msgid "{name} will load when the server is empty or on the next restart."
+msgstr "Misja {name} zostanie wczytana po opuszczeniu serwera przez graczy lub przy następnym restarcie."
+
+msgid "Load skipped. Players joined during the review."
+msgstr "Pominięto wczytywanie. Podczas przeglądu dołączyli gracze."
 
 msgid "Ice crystal preset"
 msgstr "Szablon kryształków lodu"

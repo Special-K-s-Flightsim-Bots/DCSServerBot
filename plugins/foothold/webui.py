@@ -36,7 +36,7 @@ import sys
 import zipfile
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, NamedTuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -2636,6 +2636,41 @@ def _load_options(form):
     return _form_value(form, "autostart") == "1", _form_value(form, "load") == "1"
 
 
+def _scheduler():
+    from core.services.registry import ServiceRegistry
+
+    bot = getattr(ServiceRegistry.get("BotService"), "bot", None)
+    return bot.get_cog("Scheduler") if bot else None
+
+
+def _load_review(request, server):
+    available = actions_page.mission_load_allowed(request, server)
+    populated = available and server.is_populated()
+    return dict(available=available, populated=populated,
+                pending=available and bool(server.restart_pending or server.on_empty),
+                later=populated and _mission_action(request, "mission_activate") and _scheduler() is not None,
+                extensions=actions_page.MODIFY_MISSION_OPTION)
+
+
+class _LoadPreferences(NamedTuple):
+    choice: str = ""
+    extensions: bool = True
+    replace_pending: bool = False
+
+
+CONFIRM_LOAD = i18n._("Confirm the selected immediate loads before continuing.")
+PENDING_LOAD = i18n._("Load skipped. Another server action is pending.")
+
+
+def _load_preferences(form, prefix=""):
+    option = actions_page.MODIFY_MISSION_OPTION
+    choice = _form_value(form, prefix + "load_choice")
+    if choice not in ("", "yes", "later"):
+        raise ValueError(CONFIRM_LOAD)
+    extensions = actions_page.option_value(option, {option.field: _form_value(form, prefix + option.field)})
+    return _LoadPreferences(choice, extensions, _form_value(form, prefix + "replace_pending") == "1")
+
+
 async def _resolve_rotation(request, form, server):
     rotate = _rotation_action(request)
     if not rotate:
@@ -2646,7 +2681,57 @@ async def _resolve_rotation(request, form, server):
     ctx, canonical, _ = resolved
     if canonical != _server_name(server):
         raise _not_found(request)
-    return rotate, ctx, canonical, _load_options(form)
+    autostart, load = _load_options(form)
+    if not load:
+        return rotate, ctx, canonical, (autostart, None)
+    action = _mission_action(request, "mission_load")
+    if not action:
+        raise HTTPException(status_code=403, detail="Mission load is unavailable.")
+    return rotate, ctx, canonical, (autostart, _load_preferences(form))
+
+
+async def _load_installed(request, ctx, canonical, name, added, options):
+    """Recheck the live server after all copies, Config writes and rotation changes."""
+    action = _mission_action(request, "mission_load")
+    server = ctx.resolve_server(canonical)
+    index = (added.data or {}).get("index")
+    if not action or server is None or not index or actions_page.state_of(server.status) not in action.statuses:
+        return i18n.translate(request, i18n._("The mission was not loaded. Check server status.")), False
+    if (server.restart_pending or server.on_empty) and not options.replace_pending:
+        return i18n.translate(request, PENDING_LOAD), False
+    if options.choice == "later":
+        activate = _mission_action(request, "mission_activate")
+        scheduler = _scheduler()
+        if not activate or not scheduler:
+            return i18n.translate(request, i18n._("Load skipped. Loading when empty is unavailable.")), False
+        # Like Discord's Later, also set the start mission in case the server restarts first.
+        start = await actions_page.call_action(
+            activate.qualname, ctx, audit_result=True, server_name=canonical, mission=index, expected_name=name)
+        if not start.success:
+            return start.message, False
+        if (server.restart_pending or server.on_empty) and not options.replace_pending:
+            return start.message + " " + i18n.translate(request, PENDING_LOAD), False
+        if server.is_populated():
+            # /mission load hands this one-based index to Scheduler.onServerEmpty.
+            # handle_action would also mark a scheduled restart as pending.
+            server.on_empty = {"method": "load", "mission_id": index,
+                               "run_extensions": options.extensions, "use_orig": True}
+            return _say_translate(request, i18n._("{name} will load when the server is empty or on the next restart."),
+                                  name=name), True
+        # If the last player left during installation, there is no future empty event to wait for.
+    elif server.is_populated() and options.choice != "yes":
+        return i18n.translate(request, i18n._("Load skipped. Players joined during the review.")), False
+    # add_mission returns a one-based index. The Missions tab's load action uses zero-based
+    # indices and checks the expected name again against the current rotation.
+    pending = server.on_empty
+    if pending:
+        server.on_empty = {}
+    result = await actions_page.call_action(
+        action.qualname, ctx, audit_result=True, server_name=canonical, mission=index - 1,
+        expected_name=name, modify_mission=options.extensions, use_orig=True)
+    if not result.success and pending and not server.on_empty:
+        server.on_empty = pending
+    return result.message, result.success
 
 
 async def _installation_notice(request, result, config, rotation, *, upload=False, copies=(), launch="", notify=True):
@@ -2691,12 +2776,12 @@ async def _installation_notice(request, result, config, rotation, *, upload=Fals
             autostart = load = False
         added = await actions_page.call_action(
             rotate.qualname, ctx, audit_result=True, server_name=canonical, path=launch or installed,
-            autostart=autostart, load=load)
-        if added.success and (autostart or load):
+            autostart=autostart and not (load and load.choice == "later"), load=False)
+        if added.success and load:
+            outcome, ok = await _load_installed(request, ctx, canonical, launch or installed, added, load)
+            message += " " + added.message + " " + outcome
+        elif added.success and autostart:
             message += " " + added.message
-            if load and not (getattr(added, "data", None) or {}).get("loaded"):
-                ok = False
-                message += " " + i18n.translate(request, "The mission was not loaded. Check server status.")
         elif added.success and (not copies or ok):
             message += " " + i18n.translate(request, "Added to the rotation.")
         elif not added.success:
@@ -2816,7 +2901,8 @@ async def _mission_profiles(request, form, server):
 
 
 def _upload_review(request, server, plan, info, *, filename=None, update=False, rotate=False,
-                   conflict="", invalid=False, changes=None, unchanged=False, load_options=(False, False)):
+                   conflict="", invalid=False, changes=None, unchanged=False, load_options=(False, False),
+                   preferences=_LoadPreferences()):
     release, version, map_name = _mission_display(info)
     variant = missions.config_variant(plan.entry)
     context = _chrome(
@@ -2830,6 +2916,7 @@ def _upload_review(request, server, plan, info, *, filename=None, update=False, 
         filename=plan.name if filename is None else filename, conflict=conflict, invalid=invalid,
         hint=UPDATES_NAME_HINT, invalid_name=UPDATES_INVALID_NAME, exists=UPDATES_EXISTS,
         can_rotate=bool(_rotation_action(request)), add_rotation=rotate, update_config=update, load_options=load_options,
+        load_review=_load_review(request, server), preferences=preferences,
         autoscan=bool((getattr(server, "locals", None) or {}).get("autoscan")),
         changes=changes, unchanged=unchanged,
     )
@@ -2838,7 +2925,7 @@ def _upload_review(request, server, plan, info, *, filename=None, update=False, 
 
 def _download_review(request, server, mission, release, asset, plan, *, filename=None, update_config=False,
                      invalid=False, options=None, create=None, add_rotation=False, load_options=(False, False),
-                     use_options=False):
+                     use_options=False, preferences=_LoadPreferences()):
     request.session["foothold_download"] = plan.revision
     changes = []
     config_error = ""
@@ -2857,6 +2944,7 @@ def _download_review(request, server, mission, release, asset, plan, *, filename
         page_title=UPDATES_REVIEW, server_name=_server_name(server), mission_name="",
         updates_path=mount.url(UPDATES_PATH, app=request.app), cancel_url=_updates_url(request, server, mission or create),
         create=create, can_rotate=bool(_rotation_action(request)), add_rotation=add_rotation, load_options=load_options,
+        load_review=_load_review(request, server), preferences=preferences,
         status=_status(server),
         autoscan=bool((getattr(server, "locals", None) or {}).get("autoscan")),
         server_param=SERVER_PARAM, mission_param=MISSION_PARAM,
@@ -3284,19 +3372,21 @@ def add_routes(router: APIRouter) -> APIRouter:
             _, plan, info, reviewed = pending
             rotate = _form_value(form, "add_rotation") == "1"
             load_options = _load_options(form)
+            preferences = _load_preferences(form) if load_options[1] else _LoadPreferences()
             update = _form_value(form, "update_config") == "1"
             raw_name = _form_value(form, "download_name")
             if step == "back":
                 pending_uploads[token] = (target, plan, info, None)
-                return _upload_review(request, server, plan, info, filename=raw_name, update=update, rotate=rotate, load_options=load_options)
+                return _upload_review(request, server, plan, info, filename=raw_name, update=update, rotate=rotate,
+                                      load_options=load_options, preferences=preferences)
             if step not in ("mission", "confirm"):
                 raise ValueError("Choose an upload action.")
             try:
                 filename = missions.download_filename(raw_name)
             except ValueError:
                 return _upload_review(request, server, plan, info, filename=raw_name, update=update,
-                                      rotate=rotate, invalid=True, load_options=load_options)
-            if step == "confirm" and (not update or reviewed != (filename, rotate, load_options)):
+                                      rotate=rotate, invalid=True, load_options=load_options, preferences=preferences)
+            if step == "confirm" and (not update or reviewed != (filename, rotate, load_options, preferences)):
                 raise ValueError("Review the Config changes before confirming the upload.")
             if await server.get_missions_dir() != plan.directory:
                 raise ValueError(UPDATES_CONFIRM)
@@ -3315,9 +3405,10 @@ def add_routes(router: APIRouter) -> APIRouter:
                     changes = list(_mission_differences(before, after))
                     if pending_uploads.get(token) is not pending:
                         raise ValueError(UPDATES_CONFIRM)
-                    pending_uploads[token] = (target, plan, info, (filename, rotate, load_options))
+                    pending_uploads[token] = (target, plan, info, (filename, rotate, load_options, preferences))
                     return _upload_review(request, server, plan, info, filename=filename, update=True,
-                                          rotate=rotate, load_options=load_options, changes=changes, unchanged=current.text == text)
+                                          rotate=rotate, load_options=load_options, preferences=preferences,
+                                          changes=changes, unchanged=current.text == text)
             rotation = await _resolve_rotation(request, form, server) if rotate else None
             if isinstance(rotation, RedirectResponse):
                 return rotation
@@ -3336,7 +3427,7 @@ def add_routes(router: APIRouter) -> APIRouter:
                 pending_uploads[token] = (target, plan, info, None)
                 _schedule_eviction(pending_uploads, upload_timers, token)
                 return _upload_review(request, server, plan, info, filename=filename, update=update,
-                                      rotate=rotate, conflict=filename, load_options=load_options)
+                                      rotate=rotate, conflict=filename, load_options=load_options, preferences=preferences)
             request.session.pop("foothold_upload", None)
             if not result.ok:
                 raise ValueError(result.error or result.status)
@@ -3353,6 +3444,13 @@ def add_routes(router: APIRouter) -> APIRouter:
 
     def batch_page(request, job=None, error=""):
         token = ""
+        load_reviews = {}
+        if job and job.phase in ("select", "confirm"):
+            servers = {_server_name(s): s for s in _scoped_servers(request)}
+            for group in job.groups if job.phase == "select" else job.immediate:
+                if group.server not in servers:
+                    raise _not_found(request)
+                load_reviews[group.server] = _load_review(request, servers[group.server])
         if job and job.phase != "done":
             if len(pending_batches) >= 3:
                 raise HTTPException(status_code=429, detail="Finish an open mission review first.")
@@ -3363,6 +3461,7 @@ def add_routes(router: APIRouter) -> APIRouter:
         context = _chrome(
             request, crumb=dashboard_page.crumb(dashboard_page.CRUMB_GROUP, i18n._("Setup"), TITLE),
             page_title=i18n._("Update missions"), error=error, job=job, token=token,
+            load_reviews=load_reviews,
             can_rotate=bool(_rotation_action(request)), picker_url=mount.url(PICKER_PATH, app=request.app))
         return HTMLResponse(i18n.render(request, "foothold/batch.html", **context),
                             headers={"Cache-Control": "no-store"})
@@ -3480,16 +3579,25 @@ def add_routes(router: APIRouter) -> APIRouter:
         request.session.pop("fh_batch", None)
         if form.get("cancel"):
             return RedirectResponse(mount.url(PICKER_PATH, app=request.app), status_code=303)
+        servers = {_server_name(s): s for s in _scoped_servers(request)}
         for group in job.groups:
-            server = _find_server(request, group.server)
-            if (group.node, group.instance) != (_node_name(server), _instance_name(server)):
+            server = servers.get(group.server)
+            if server is None or (group.node, group.instance) != (_node_name(server), _instance_name(server)):
                 raise _not_found(request)
         try:
             if job.phase == "select":
                 job.select(_form_values(form, "mission_id"), form)
             elif job.phase == "confirm":
-                if form.get("create") != "1" or (job.immediate and form.get("interrupt") != "1"):
-                    return batch_page(request, job, "Confirm the selected immediate loads before continuing.")
+                if form.get("create") != "1":
+                    return batch_page(request, job, CONFIRM_LOAD)
+                for group in job.immediate:
+                    preferences = _load_preferences(form, f"{group.launch.index}.")
+                    server = servers[group.server]
+                    if ((server.is_populated() and not preferences.choice) or
+                            ((server.restart_pending or server.on_empty) and not preferences.replace_pending)):
+                        return batch_page(request, job, CONFIRM_LOAD)
+                    group.rotation.update(load_choice=preferences.choice, modify_mission=str(int(preferences.extensions)),
+                                          replace_pending=str(int(preferences.replace_pending)))
                 if await releases.latest() != job.release:
                     raise ValueError("Release changed. Review the missions again.")
                 job.start("writing")
@@ -3609,10 +3717,12 @@ def add_routes(router: APIRouter) -> APIRouter:
                     raise ValueError(f"{result.path}: {result.error or result.status}")
                 if result.status in ("invalid_name", "already_present"):
                     invalid = result.status == "invalid_name"
+                    load_options = _load_options(form)
                     return _download_review(request, server, mission, release, asset, plan,
                                             filename=filename if invalid else posixpath.basename(result.path.replace("\\", "/")),
                                             update_config=update_config, invalid=invalid, options=options, use_options=use_options,
-                                            create=create, add_rotation=add_rotation, load_options=_load_options(form))
+                                            create=create, add_rotation=add_rotation, load_options=load_options,
+                                            preferences=_load_preferences(form) if load_options[1] else _LoadPreferences())
                 if create and result.ok:
                     url = _picker_url(request, server)
                 if result.ok and (update_config or add_rotation or copies):

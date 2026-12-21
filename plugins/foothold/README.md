@@ -160,11 +160,20 @@ before installation and writes the Config only after the mission is installed.
 **Add to rotation** is off by default. When checked, the plugin requests the
 Missions tab’s existing add action after installation, using the final filename.
 It requires `missions.add`. Both uploads and downloads offer **Load it when the
-server next starts** and **Load it now**. Both start unchecked. Loading now can
-interrupt connected players. If a Config write fails, the plugin skips both load
-requests. The bot uses the first entry as the start of an empty rotation.
+server next starts** and **Load it now**. Both start unchecked. If a Config
+write fails, the plugin skips both load requests. The bot uses the first entry
+as the start of an empty rotation.
 Server autoscan can register a file independently. If adding fails after
 installation, use **Missions → Add to the rotation** to retry with the saved file.
+
+**Load it now** runs extensions by default, like `/mission load`. If players
+are connected, choose **Load now** to interrupt the mission or **Load when
+empty or at next restart** to wait. The latter requires Scheduler and permission
+to set the start mission. It sets the next start mission and keeps your extension
+choice for the queued load when the server empties. A separate server restart
+uses the normal startup settings. If players join during installation without
+confirmation to interrupt them, the bot keeps the installed mission and skips
+the immediate load.
 
 During **Review installation**, the default is one mission with the packaged
 weather, start time and DCS options. On **DCS Mission options**, check **Enforce**
@@ -234,7 +243,8 @@ against the original before allowing a copy.
 * Rotation is optional and requires permission to add missions. On each server
   choose **Add to rotation** and optionally **Load it when the server next starts**
   or **Load it now**. Select one copy per server for either or both load options.
-  Confirm immediate loads separately because they interrupt players. If a copy
+  Choose when to load on each populated server at confirmation. Each server
+  has its own **Run extensions on the mission** checkbox, on by default. If a copy
   fails, the batch skips rotation and loading on that server. A partial rotation
   can leave entries added, but skips the requested load. The bot's own autoscan
   can still add files independently.

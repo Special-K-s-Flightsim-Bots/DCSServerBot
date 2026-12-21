@@ -9,9 +9,12 @@
     <label style="display:flex;align-items:baseline;gap:.55rem"><input type="checkbox" name="{{ prefix }}autostart" value="1" data-summary="{{ _('Load at next start') }}"{% if options[0] %} checked{% endif %}>
       <b>{{ _("Load it when the server next starts") }}</b></label>
     <div class="cfg-hint">{{ _("Make this the start mission for this server.") }}</div>
-    <label style="display:flex;align-items:baseline;gap:.55rem;margin-top:.7rem"><input type="checkbox" name="{{ prefix }}load" value="1" data-summary="{{ _('Load now') }}"{% if options[1] %} checked{% endif %}>
+    <label style="display:flex;align-items:baseline;gap:.55rem;margin-top:.7rem"><input type="checkbox" name="{{ prefix }}load" value="1" data-load data-summary="{{ _('Load now') }}"{% if options[1] %} checked{% endif %}{% if not load_review.available %} disabled{% endif %}>
       <b>{{ _("Load it now") }}</b></label>
     <div class="cfg-hint">{{ _("Interrupts the current mission for connected players. Available while running, paused or stopped.") }}</div>
+    {% if not prefix and load_review.available %}
+    {% include "foothold/_load_choices.html" %}
+    {% endif %}
     {% if prefix %}
     <label data-launch hidden>{{ _("Mission to load") }}
       <select name="{{ prefix }}launch" disabled><option value="">{{ _("Choose a selected copy") }}</option>

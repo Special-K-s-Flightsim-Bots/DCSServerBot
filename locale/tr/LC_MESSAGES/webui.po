@@ -16872,8 +16872,32 @@ msgstr "Yer ve 1.600 ft hızları bağlıdır. Üst katmanlar bağımsız kalır
 msgid "Height units"
 msgstr "Yükseklik birimleri"
 
-msgid "I confirm that loading now will interrupt connected players on these servers."
-msgstr "Şimdi yüklemenin bu sunuculardaki bağlı oyuncuların bağlantısını kesintiye uğratacağını onaylıyorum."
+msgid "People are flying!"
+msgstr "Oyuncular uçuşta!"
+
+msgid "Load when empty or at next restart"
+msgstr "Sunucu boşalınca veya bir sonraki yeniden başlatmada yükle"
+
+msgid "Another server action is pending. Continue and replace any action queued for when the server is empty."
+msgstr "Sunucuda başka bir işlem bekliyor. Devam et ve sunucu boşaldığında yapılacak işlemi değiştir."
+
+msgid "Confirm the selected immediate loads before continuing."
+msgstr "Devam etmeden önce hemen yüklenecek görevleri onayla."
+
+msgid "Load skipped. Another server action is pending."
+msgstr "Yükleme atlandı. Sunucuda başka bir işlem bekliyor."
+
+msgid "The mission was not loaded. Check server status."
+msgstr "Görev yüklenmedi. Sunucu durumunu kontrol et."
+
+msgid "Load skipped. Loading when empty is unavailable."
+msgstr "Yükleme atlandı. Sunucu boşalınca yükleme seçeneği kullanılamıyor."
+
+msgid "{name} will load when the server is empty or on the next restart."
+msgstr "{name} sunucu boşalınca veya bir sonraki yeniden başlatmada yüklenecek."
+
+msgid "Load skipped. Players joined during the review."
+msgstr "Yükleme atlandı. İnceleme sırasında oyuncular katıldı."
 
 msgid "Ice crystal preset"
 msgstr "Buz kristali ön ayarı"

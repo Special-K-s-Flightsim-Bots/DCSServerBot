@@ -7157,9 +7157,41 @@ msgstr "Les vitesses au sol et à 1 600 ft sont liées. Les couches supérieures
 msgid "Height units"
 msgstr "Unités de hauteur"
 
-#: plugins/foothold/templates/batch.html:97
-msgid "I confirm that loading now will interrupt connected players on these servers."
-msgstr "Je confirme que le chargement immédiat interrompra les joueurs connectés sur ces serveurs."
+#: plugins/foothold/templates/_load_choices.html
+msgid "People are flying!"
+msgstr "Des joueurs sont en vol !"
+
+#: plugins/foothold/templates/_load_choices.html
+msgid "Load when empty or at next restart"
+msgstr "Charger quand le serveur est vide ou au prochain redémarrage"
+
+#: plugins/foothold/templates/_load_choices.html
+msgid "Another server action is pending. Continue and replace any action queued for when the server is empty."
+msgstr "Une autre action est en attente sur le serveur. Continuer et remplacer toute action prévue une fois le serveur vide."
+
+#: plugins/foothold/webui.py
+msgid "Confirm the selected immediate loads before continuing."
+msgstr "Confirme les chargements immédiats sélectionnés avant de continuer."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Another server action is pending."
+msgstr "Chargement ignoré. Une autre action est en attente sur le serveur."
+
+#: plugins/foothold/webui.py
+msgid "The mission was not loaded. Check server status."
+msgstr "La mission n’a pas été chargée. Vérifie l’état du serveur."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Loading when empty is unavailable."
+msgstr "Chargement ignoré. Le chargement sur serveur vide est indisponible."
+
+#: plugins/foothold/webui.py
+msgid "{name} will load when the server is empty or on the next restart."
+msgstr "{name} sera chargée quand le serveur sera vide ou au prochain redémarrage."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Players joined during the review."
+msgstr "Chargement ignoré. Des joueurs se sont connectés pendant la vérification."
 
 #: plugins/foothold/templates/_review_dialog.html:98
 msgid "Ice crystal preset"
