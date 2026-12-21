@@ -352,7 +352,7 @@
   for (const box of [useWeather, useDate, useTime]) box.onchange = activeFields;
   function showSpeed(key, speed) {
     const input = $('[data-speed]', wind(key));
-    input.value = Math.min(+input.max, rounded(speed / knot));
+    input.value = Math.min(+input.max, Math.round(speed / knot));
   }
   function showDirections(skip) {
     for (const row of all('[data-wind]')) {

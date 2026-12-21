@@ -9,7 +9,10 @@
   .fh-download { max-width:76rem; }
   .fh-download .cfg-sub { color:var(--text-2); font-size:.82rem; }
   .fh-download .cfg-hint { margin-top:.55rem; }
-  .fh-download #fh-options > .cfg-tools { margin-bottom:.75rem; }
+  #fh-options > .card { margin-bottom:.85rem; }
+  #fh-options > .card .hd { justify-content:space-between; flex-wrap:wrap; }
+  #fh-options > fieldset { border:0; margin:0; padding:0; min-width:0; }
+  #fh-options > fieldset > .cfg-tools { margin-bottom:.75rem; }
   .fh-download .fh-settings .cfg-sub { font-size:.75rem; }
   .fh-download [data-config-preview] .cfg-tbl { max-height:40vh; overflow:auto; }
   .fh-download [data-config-preview] th { position:sticky; top:0; background:var(--panel-2); }
@@ -126,7 +129,8 @@
   <div class="card">
     <div class="hd"><h3>{{ _("Quick review") }}</h3></div>
     <div class="bd fh-review-list">
-      <div class="cfg-tools"><b>{{ _("DCS Mission options") }}</b><span data-options-quick></span>
+      <div class="cfg-tools"><b>{{ _("DCS Mission options") }}</b>
+        <span class="cfg-badge">{{ _("Changed") }} · <span data-options-quick>0</span></span>
         <button type="button" class="btn" data-go="fh-options">{{ _("Edit options") }}</button></div>
       <div class="cfg-tools"><b>{{ _("Weather & time") }}</b><span data-weather-quick></span>
         <button type="button" class="btn" data-go="fh-weather">{{ _("Edit profiles") }}</button></div>
@@ -135,6 +139,13 @@
   </div>
   <div id="fh-options" hidden>
     {% if option_groups %}
+    <div class="card">
+      <div class="hd"><h3><label><input type="checkbox" name="use_options" value="1"
+        aria-controls="fh-option-editor"{% if use_options %} checked{% endif %}>
+        {{ translate('customizeDcs', 'Customize DCS mission options') }}</label></h3>
+        <span class="cfg-badge" data-options-status></span></div>
+    </div>
+    <fieldset id="fh-option-editor"{% if not use_options %} disabled hidden{% endif %}>
     <div class="cfg-tools">
       <label>{{ _("Preset") }} <select class="cfg-input" data-preset>
         <option value="">{{ _("Mission package") }}</option>
@@ -220,6 +231,7 @@
     {% endfor %}
     </div>
     </div>
+    </fieldset>
     {% else %}
       <p>{{ _("This package has an unfamiliar mission layout. It can only be installed with its original DCS options.") }}</p>
     {% endif %}

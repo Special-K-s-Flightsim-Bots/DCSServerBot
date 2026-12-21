@@ -273,16 +273,21 @@
         return box.disabled ? mask.value[bit] : box.checked ? '1' : '0';
       }).join('');
     });
+    var useOptions = review.querySelector('[name="use_options"]');
+    var optionEditor = review.querySelector('#fh-option-editor');
     var resetOptions = review.querySelector('[data-reset-options]');
     var updateConfig = review.querySelector('[name="update_config"]');
     var configPreview = review.querySelector('[data-config-preview]');
     var refreshOptions = function () {
+      var customize = useOptions && useOptions.checked;
+      if (optionEditor) optionEditor.hidden = optionEditor.disabled = !customize;
       showLayers();
       if (configPreview) configPreview.hidden = !updateConfig.checked;
       var count = 0;
       dcsOptions.forEach(function (input) {
-        input.closest('.fh-option').toggleAttribute('data-changed', !!input.value);
-        if (input.value) count++;
+        var changed = customize && !!input.value;
+        input.closest('.fh-option').toggleAttribute('data-changed', changed);
+        if (changed) count++;
       });
       var badge = review.querySelector('[data-option-count]');
       var variants = review.querySelector('[name="use_profiles"]:checked');
@@ -290,13 +295,15 @@
       review.querySelector('[data-custom-mission]').hidden = count === 0 && !variants;
       badge.textContent = count;
       if (resetOptions) resetOptions.disabled = !count;
-      review.querySelector('[data-options-quick]').textContent = count ? message('dcsOptions', {n: count}) : labels.keepDcs;
+      review.querySelector('[data-options-quick]').textContent = count;
+      var summary = count ? message('dcsOptions', {n: count}) : labels.keepDcs;
+      if (optionEditor) review.querySelector('[data-options-status]').textContent = summary;
       review.querySelector('[data-install-summary]').textContent =
         (updateConfig.checked ? updateConfig.dataset.checkedSummary : updateConfig.dataset.uncheckedSummary) + ' · ' +
         Array.from(review.querySelectorAll('.fh-rotation input:checked'), function (box) {
           return box.dataset.summary + ' · ';
         }).join('') +
-        (count ? message('dcsOptions', {n: count}) : labels.keepDcs);
+        summary;
     };
     if (resetOptions) resetOptions.addEventListener('click', function () {
       dcsOptions.forEach(function (input) { input.value = ''; });

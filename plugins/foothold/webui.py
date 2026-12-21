@@ -2820,7 +2820,8 @@ def _upload_review(request, server, plan, info, *, filename=None, update=False, 
 
 
 def _download_review(request, server, mission, release, asset, plan, *, filename=None, update_config=False,
-                     invalid=False, options=None, create=None, add_rotation=False, load_options=(False, False)):
+                     invalid=False, options=None, create=None, add_rotation=False, load_options=(False, False),
+                     use_options=False):
     request.session["foothold_download"] = plan.revision
     changes = []
     config_error = ""
@@ -2847,7 +2848,7 @@ def _download_review(request, server, mission, release, asset, plan, *, filename
         release=release, asset_name=asset.name, review=plan, update_config=update_config,
         review_directory=_display_directory(plan.directory),
         review_config_path=_display_path(plan.current.path),
-        option_groups=missionoptions.fields(plan.options, options or {}),
+        use_options=use_options, option_groups=missionoptions.fields(plan.options, options or {}),
         package_options=missionoptions.snapshot(plan.options),
         profiles_path=mount.url(PROFILES_PATH, app=request.app),
         review_script=mount.url(REVIEW_SCRIPT, app=request.app),
@@ -3536,8 +3537,9 @@ def add_routes(router: APIRouter) -> APIRouter:
                 request.session.pop("foothold_download", None)
                 filename = _form_value(form, "download_name", plan.name)
                 update_config = _form_value(form, "update_config") == "1"
+                use_options = _form_value(form, "use_options") == "1"
                 options = {key[4:]: value for key in form if key.startswith("dcs.")
-                           and (value := _form_value(form, key))}
+                           and (value := _form_value(form, key))} if use_options else {}
                 copies, launch = {}, ""
                 if _form_value(form, "use_profiles") == "1":
                     copies = await _profile_outputs(request, server, form, await _weather_catalog(server))
@@ -3553,7 +3555,7 @@ def add_routes(router: APIRouter) -> APIRouter:
                     invalid = result.status == "invalid_name"
                     return _download_review(request, server, mission, release, asset, plan,
                                             filename=filename if invalid else posixpath.basename(result.path.replace("\\", "/")),
-                                            update_config=update_config, invalid=invalid, options=options,
+                                            update_config=update_config, invalid=invalid, options=options, use_options=use_options,
                                             create=create, add_rotation=add_rotation, load_options=_load_options(form))
                 if create and result.ok:
                     url = _picker_url(request, server)
