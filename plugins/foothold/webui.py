@@ -31,6 +31,7 @@ import json
 import math
 import posixpath
 import re
+import secrets
 import sys
 import zipfile
 from hashlib import sha256
@@ -51,11 +52,11 @@ from services.webservice import scope as scope_module
 from services.webservice.readmodels import model as readmodel
 
 from . import configdoc, configimport, configrules, filesupdate, guimetadata, missionoptions, missions, releases, weaponcatalog
-from . import missionprofiles, missionweather
+from . import missionbatch, missionprofiles, missionweather
 
 __all__ = [
     "OWNER", "TEMPLATE_DIR", "STATIC_DIR", "PICKER_PATH", "EDITOR_PATH", "OPEN_PATH",
-    "CREATE_PATH", "VALIDATE_PATH", "SAVE_PATH", "RESTORE_PATH", "SCRIPT_PATH", "CAPABILITY_VIEW",
+    "BATCH_PATH", "CREATE_PATH", "VALIDATE_PATH", "SAVE_PATH", "RESTORE_PATH", "SCRIPT_PATH", "CAPABILITY_VIEW",
     "CAPABILITY_WRITE", "NAV_GROUP", "NAV_GLYPH", "TITLE", "declare", "capabilities",
     "nav_items", "add_routes", "register_pages",
 ]
@@ -73,6 +74,7 @@ VALIDATE_PATH = "/foothold/validate"
 SAVE_PATH = "/foothold/save"
 RESTORE_PATH = "/foothold/restore"
 UPDATES_PATH = "/foothold/updates"
+BATCH_PATH = "/foothold/update-missions"
 UPLOAD_PATH = "/foothold/upload"
 PRESETS_PATH = "/foothold/presets"
 IMPORT_PATH = "/foothold/import"
@@ -432,6 +434,7 @@ def _chrome(request: Request, *, crumb: Any, **extra: Any) -> dict:
         "csrf_token": session.get_csrf_token(request),
         "can_write": _allowed(request, CAPABILITY_WRITE),
         "script_src": mount.url(SCRIPT_PATH, app=request.app),
+        "batch_url": mount.url(BATCH_PATH, app=request.app),
     }
     context.update(extra)
     return context
@@ -2629,7 +2632,7 @@ async def _resolve_rotation(request, form, server):
     return rotate, ctx, canonical, _load_options(form)
 
 
-async def _installation_notice(request, result, config, rotation, *, upload=False, copies=(), launch=""):
+async def _installation_notice(request, result, config, rotation, *, upload=False, copies=(), launch="", notify=True):
     installed = ", ".join(copies) or posixpath.basename(result.path.replace("\\", "/"))
     ok = config is None or config.ok
     if config is None:
@@ -2683,6 +2686,8 @@ async def _installation_notice(request, result, config, rotation, *, upload=Fals
             ok = False
             message += " " + _say_translate(request, "Could not add to rotation. {error}",
                                             error=f"{launch} · {added.message}" if launch else added.message)
+    if not notify:
+        return message, ok
     _notice(request, message, ok=ok)
 
 
@@ -2996,6 +3001,7 @@ def capabilities() -> dict[str, str]:
         SAVE_PATH: CAPABILITY_WRITE,
         RESTORE_PATH: CAPABILITY_WRITE,
         UPDATES_PATH: CAPABILITY_WRITE,
+        BATCH_PATH: CAPABILITY_WRITE,
         UPLOAD_PATH: CAPABILITY_WRITE,
         PRESETS_PATH: CAPABILITY_WRITE,
         IMPORT_PATH: CAPABILITY_WRITE,
@@ -3319,6 +3325,125 @@ def add_routes(router: APIRouter) -> APIRouter:
         except (OSError, RuntimeError, ValueError) as error:
             _notice(request, _say_translate(request, "Upload stopped. {error}", error=str(error)), ok=False)
         return RedirectResponse(url, status_code=303)
+
+    pending_batches = {}
+    batch_timers = {}
+
+    def batch_page(request, job=None, error=""):
+        token = ""
+        if job and job.phase != "done":
+            if len(pending_batches) >= 3:
+                raise HTTPException(status_code=429, detail="Finish an open mission review first.")
+            token = secrets.token_urlsafe(24)
+            pending_batches[token] = job
+            request.session["fh_batch"] = token
+            _schedule_eviction(pending_batches, batch_timers, token)
+        context = _chrome(
+            request, crumb=dashboard_page.crumb(dashboard_page.CRUMB_GROUP, i18n._("Setup"), TITLE),
+            page_title=i18n._("Update missions"), error=error, job=job, token=token,
+            can_rotate=bool(_rotation_action(request)), picker_url=mount.url(PICKER_PATH, app=request.app))
+        return HTMLResponse(i18n.render(request, "foothold/batch.html", **context),
+                            headers={"Cache-Control": "no-store"})
+
+    @router.get(BATCH_PATH, response_class=HTMLResponse, name="foothold-batch")
+    async def batch_open(request: Request):
+        if not _allowed(request, CAPABILITY_WRITE):
+            raise HTTPException(status_code=403)
+        previous = request.session.pop("fh_batch", None)
+        pending_batches.pop(previous, None)
+        _cancel_eviction(batch_timers, previous)
+        try:
+            release = await releases.latest()
+            asset = release.assets.get(missionbatch.MANIFEST)
+            if not asset:
+                return batch_page(request, error="This release has no verified bulk updates. Use Mission updates for individual downloads.")
+            rules = missionbatch.catalog(await releases.download(asset, max_bytes=missionbatch.MAX_MANIFEST), release)
+        except (ValueError, OSError, RuntimeError, RecursionError):
+            return batch_page(request, error="The mission update manifest could not be verified.")
+        job = missionbatch.Batch(release, [])
+        first = 0
+        for server in _scoped_servers(request):
+            group = missionbatch.Group(_server_name(server), _node_name(server), _instance_name(server),
+                                       bool((getattr(server, "locals", None) or {}).get("autoscan")))
+            try:
+                group.rows = await missionbatch.inventory(server, rules, release.tag, first)
+                first += len(group.rows)
+            except Exception:
+                group.notice = "Could not read missions on this server."
+            job.groups.append(group)
+        return batch_page(request, job)
+
+    async def advance_batch(request, job):
+        group, item = job.queue.pop(0)
+        server = _find_server(request, group.server)
+        if (_node_name(server), _instance_name(server)) != (group.node, group.instance):
+            raise _not_found(request)
+        rotation = None
+        if group.rotation:
+            rotation = await _resolve_rotation(request, group.rotation, server)
+            if isinstance(rotation, RedirectResponse):
+                return rotation
+        try:
+            if job.phase == "checking":
+                await missionbatch.review(server, item, job.plans)
+            else:
+                state = actions_page.state_of(server.status)
+                if state not in getattr(actions_page, "MISSIONS_UPLOAD_STATES",
+                                        ("UNREGISTERED", "SHUTDOWN", "STOPPED", "PAUSED", "RUNNING")):
+                    raise ValueError("Server is busy. Try again after the transition.")
+                await missionbatch.install(server, item, job.plans)
+        except ValueError as exc:
+            item.message = str(exc)
+        except Exception:
+            item.message = "Could not verify or create this mission. Check the source, destination and node."
+        if job.phase == "writing" and rotation and (not job.queue or job.queue[0][0] is not group):
+            if any(r.message or not r.written for r in group.rows):
+                group.notice = "Rotation and load skipped because some missions could not be updated."
+            else:
+                try:
+                    for row in group.rows:
+                        await missionbatch.verify_written(server, row, rotating=True)
+                    copies = [row.output for row in group.rows]
+                    group.notice, _ = await _installation_notice(
+                        request, None, None, rotation, copies=copies,
+                        launch=group.launch.output if group.launch else copies[-1], notify=False)
+                except Exception:
+                    group.notice = "Could not finish rotation. Check the server’s mission list."
+        if not job.queue:
+            job.phase = "confirm" if job.phase == "checking" else "done"
+        return batch_page(request, job)
+
+    @router.post(BATCH_PATH, dependencies=[Depends(session.csrf_protect)], name="foothold-batch-step")
+    async def batch_step(request: Request):
+        if not _allowed(request, CAPABILITY_WRITE):
+            raise HTTPException(status_code=403)
+        form = await request.form()
+        token = _form_value(form, "batch_id")
+        if not token or request.session.get("fh_batch") != token:
+            raise HTTPException(status_code=409, detail="Mission review expired. Start a new review.")
+        job = pending_batches.pop(token, None)
+        if job is None:
+            raise HTTPException(status_code=409, detail="This review step already ran or expired.")
+        _cancel_eviction(batch_timers, token)
+        request.session.pop("fh_batch", None)
+        if form.get("cancel"):
+            return RedirectResponse(mount.url(PICKER_PATH, app=request.app), status_code=303)
+        for group in job.groups:
+            server = _find_server(request, group.server)
+            if (group.node, group.instance) != (_node_name(server), _instance_name(server)):
+                raise _not_found(request)
+        try:
+            if job.phase == "select":
+                job.select(_form_values(form, "mission_id"), form)
+            elif job.phase == "confirm":
+                if form.get("create") != "1" or (job.immediate and form.get("interrupt") != "1"):
+                    return batch_page(request, job, "Confirm the selected immediate loads before continuing.")
+                if await releases.latest() != job.release:
+                    raise ValueError("Release changed. Review the missions again.")
+                job.start("writing")
+        except (OSError, ValueError, RuntimeError) as exc:
+            return batch_page(request, error=str(exc))
+        return await advance_batch(request, job)
 
     @router.get(UPDATES_PATH, response_class=HTMLResponse, name="foothold-updates-preview")
     async def _updates_preview(request: Request):

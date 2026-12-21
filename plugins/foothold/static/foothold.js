@@ -130,16 +130,46 @@
     });
   });
 
-  var rotation = document.querySelector('.fh-rotation [name="add_rotation"]');
-  if (rotation) {
-    var loadOptions = rotation.form.querySelector('[data-load-options]');
+  document.querySelectorAll('.fh-rotation [name$="add_rotation"]').forEach(function (rotation) {
+    var loadOptions = rotation.closest('.fh-rotation').querySelector('[data-load-options]');
+    var launch = loadOptions.querySelector('[data-launch]');
     function refreshRotation() {
+      if (launch) {
+        var rows = rotation.closest('[data-server]').querySelectorAll('[name="mission_id"]:checked');
+        rotation.disabled = !rows.length;
+        if (rotation.disabled) rotation.checked = false;
+      }
       loadOptions.hidden = loadOptions.disabled = !rotation.checked;
       if (!rotation.checked) loadOptions.querySelectorAll('input').forEach(function (box) { box.checked = false; });
+      if (launch) {
+        var select = launch.querySelector('select');
+        var enabled = !!loadOptions.querySelector('input:checked');
+        launch.hidden = select.disabled = !enabled;
+        select.required = enabled;
+        var ids = Array.from(rows, function (box) { return box.value; });
+        Array.from(select.options).forEach(function (opt) {
+          opt.hidden = opt.disabled = !!opt.value && !ids.includes(opt.value);
+        });
+        if (!enabled) select.value = '';
+        else if (ids.length === 1) select.value = ids[0];
+        else if (!ids.includes(select.value)) select.value = '';
+      }
     }
-    rotation.addEventListener('change', refreshRotation);
+    (launch ? rotation.closest('[data-server]') : rotation).addEventListener('change', refreshRotation);
     refreshRotation();
-  }
+  });
+  document.querySelectorAll('[data-batch-select]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      button.form.querySelectorAll('[name="mission_id"]').forEach(function (box) {
+        box.checked = button.dataset.batchSelect === 'all';
+      });
+      button.form.querySelectorAll('[data-server]').forEach(function (server) {
+        server.dispatchEvent(new Event('change', {bubbles: true}));
+      });
+    });
+  });
+  var batchStep = document.querySelector('form[data-advance-batch]');
+  if (batchStep) batchStep.requestSubmit();
 
   function bindMissionName(nameField) {
     var proposedName = document.querySelector('[data-mission-filename]');

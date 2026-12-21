@@ -261,6 +261,7 @@
   <div class="hd"><h3>{{ _(text.files) }}</h3></div>
   <div class="bd">
     <p>{{ say(files_message) }}</p>
+    <a class="btn" href="{{ batch_url }}">{{ _("Update missions across servers") }}</a>
     {% if source_digest %}
     <form method="post" action="{{ updates_path }}">
       {{ targets() }}
