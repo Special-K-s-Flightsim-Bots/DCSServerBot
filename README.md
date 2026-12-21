@@ -3,6 +3,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/Special-K-s-Flightsim-Bots/DCSServerBot?logo=GitHub)](https://github.com/Special-K-s-Flightsim-Bots/DCSServerBot/releases/latest)
 [![Discord](https://img.shields.io/discord/722748768113393664?logo=Discord)](https://discord.gg/h2zGDH9szZ)
 [![License](https://img.shields.io/github/license/Special-K-s-Flightsim-Bots/DCSServerBot)](https://raw.githubusercontent.com/Special-K-s-Flightsim-Bots/DCSServerBot/refs/heads/master/LICENSE)
+[![AI Assisted](https://shields.io)](#ai-disclosure)
 
 **Manage your DCS World servers from Discord — or entirely without it.**
 
@@ -67,6 +68,13 @@ Join the [support Discord](https://discord.gg/h2zGDH9szZ) to ask questions, repo
 other admins. If you enjoy what this does, you can support it on
 [Patreon](https://www.patreon.com/DCS_SpecialK) or
 [buy me a coffee](https://buymeacoffee.com/special_k).
+
+## AI Disclosure
+
+This solution was built with AI assistance:
+* **Tools used:** Hermes / DeepSeek 4.1 Flash (Special K) and Codex 6.3 Astra (Leka)
+* **Scope:** Public website and Web Admin Console, security reviews, mainly refactorings.
+* **Verification:** All AI-generated suggestions were manually reviewed, adapted, and tested before committing.
 
 ## Credits
 
