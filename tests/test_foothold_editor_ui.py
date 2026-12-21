@@ -1130,6 +1130,44 @@ class _BrowserPage:
         return False
 
 
+@pytest.mark.parametrize("choice", ["yes", "later"])
+def test_verified_copy_waits_for_one_submit(choice):
+    script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
+    markup = """
+    <form>
+      <input type="radio" name="0.load_choice" value="yes" required>
+      <input type="radio" name="0.load_choice" value="later" required>
+      <button name="cancel" value="1" formnovalidate>Cancel</button>
+      <button name="create" value="1">Create verified copies</button>
+      <dialog data-batch-progress><span data-load-choice="0.load_choice">Loading</span></dialog>
+    </form>
+    <script>
+      // Hold the response open. Only count submissions the form actually lets through.
+      window.posts = [];
+      document.addEventListener("submit", event => {
+        if (!event.defaultPrevented) posts.push(Object.fromEntries(new FormData(event.target, event.submitter)));
+        event.preventDefault();
+      });
+    </script>
+    """
+    with _BrowserPage(markup + "<script>" + script + "</script>") as page:
+        create = page.locator('[name=create]')
+        create.click()  # A missing required choice must not lock the page.
+        page.locator('[name=cancel]').click()
+        assert page.evaluate("posts") == [{"cancel": "1"}]
+        assert not page.locator("dialog").is_visible()
+        page.locator(f'input[value="{choice}"]').check()
+        create.dblclick()
+        page.keyboard.press("Escape")
+        page.keyboard.press("Enter")
+        create.evaluate("button => button.form.requestSubmit(button)")
+        assert page.locator("dialog:modal").is_visible()
+        assert page.locator('[data-load-choice]').is_visible() == (choice == "yes")
+        assert page.evaluate("posts.slice(1)") == [{"0.load_choice": choice, "create": "1"}]
+        page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))")
+        assert not page.locator("dialog").is_visible() and not create.get_attribute("aria-busy")
+
+
 def test_new_markers_follow_category_and_editor_departure():
     script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
     markup = """

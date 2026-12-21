@@ -182,6 +182,43 @@
       });
     });
   });
+  // Keep the native POST: its response can be the next step, the results or the Config editor.
+  var batchProgress = document.querySelector('dialog[data-batch-progress]');
+  if (batchProgress) {
+    var batchForm = batchProgress.closest('form');
+    var create = batchForm.querySelector('button[name="create"]');
+    var loading = batchProgress.querySelector('[data-load-choice]');
+    if (batchProgress.open) batchProgress.close();
+    batchProgress.addEventListener('cancel', function (event) { event.preventDefault(); });
+    batchProgress.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') event.preventDefault();
+    });
+    batchForm.addEventListener('submit', function (event) {
+      if (batchProgress.open) {
+        event.preventDefault();
+        return;
+      }
+      if (event.defaultPrevented || (create && event.submitter !== create)) return;
+      if (loading) {
+        var choice = batchForm.elements.namedItem(loading.dataset.loadChoice);
+        loading.hidden = !!choice && choice.value === 'later';
+      }
+      // Disabling the submitter here would drop create=1 from the request.
+      if (create) {
+        create.classList.add('busy');
+        create.setAttribute('aria-busy', 'true');
+      }
+      batchProgress.showModal();
+    });
+    window.addEventListener('pageshow', function (event) {
+      if (!event.persisted) return;
+      batchProgress.close();
+      if (create) {
+        create.classList.remove('busy');
+        create.removeAttribute('aria-busy');
+      }
+    });
+  }
   var batchStep = document.querySelector('form[data-advance-batch]');
   if (batchStep) batchStep.requestSubmit();
 

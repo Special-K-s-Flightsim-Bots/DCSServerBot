@@ -520,13 +520,19 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         assert not writes
         if case == "mixed_load":
             assert page.text.count("People are flying!") == 2
+            assert 'data-batch-progress' in page.text and '1 / 2' in page.text
+            assert f'data-load-choice="{ids[0]}.load_choice"' in page.text
             choices = {ids[0] + ".load_choice": "yes", ids[0] + ".modify_mission": "1"}
             page = await step(page, create="1", **choices)
             assert "Confirm the selected immediate loads" in page.text and not writes
             choices.update({ids[1] + ".load_choice": "later", ids[1] + ".modify_mission": "0"})
             page = await step(page, create="1", **choices)
+            assert 'data-advance-batch' in page.text and 'data-batch-progress' in page.text
+            assert '2 / 2' in page.text and servers[1].name in page.text
+            assert 'Updating and loading mission' not in page.text
             page = await step(page)
             assert page.status_code == 200 and page.text.count("Open the editor") == 2
+            assert 'data-batch-progress' not in page.text
             servers[0].loadMission.assert_awaited_once()
             assert servers[0].loadMission.await_args.kwargs["modify_mission"] is True
             assert not servers[0].on_empty

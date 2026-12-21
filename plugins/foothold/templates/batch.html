@@ -12,13 +12,15 @@
 .fh-batch .cfg-hint { display:block; margin-top:.3rem }
 .fh-batch .warn { color:var(--accent) }
 .fh-batch progress { width:100%; accent-color:var(--accent) }
+.fh-batch dialog { padding:0; color:var(--text); overflow-wrap:anywhere; cursor:progress }
+.fh-batch dialog::backdrop { background:var(--scrim); cursor:progress }
 .fh-batch [hidden] { display:none !important }
 .fh-batch [data-launch] select { width:min(100%,36rem); margin-top:.6rem }
 @media(max-width:700px){ .fh-batch .fh-row { grid-template-columns:1fr; gap:.3rem } }
 </style>
 {% endblock %}
 {% block content %}
-{% from "foothold/_messages.html" import messages with context %}
+{% from "foothold/_messages.html" import messages, translate with context %}
 {{ messages('download') }}
 <div class="fh-batch">
   <h1>{{ _(page_title) }}{% if job %} · {{ job.release.tag }}{% endif %}</h1>
@@ -31,15 +33,15 @@
   <form class="fh-batch" data-fh-validation method="post" action="{{ batch_url }}"{% if running %} data-advance-batch{% endif %}>
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <input type="hidden" name="batch_id" value="{{ token }}">
-    {% if running %}
+    {% if checking %}
     <div class="card"><div class="bd" role="status">
-      <b>{{ _("Checking missions") if checking else _("Creating copies") }} · {{ job.count - job.queue|length }} / {{ job.count }}</b>
+      <b>{{ _("Checking missions") }} · {{ job.count - job.queue|length }} / {{ job.count }}</b>
       <progress value="{{ job.count - job.queue|length }}" max="{{ job.count }}"></progress>
       {{ job.queue[0][0].server }} · {{ job.queue[0][1].info.relative_path }}
       <span class="cfg-hint">{{ _("Keep this tab open. Closing it stops the batch after the current step. Completed copies stay in place.") }}</span>
       <noscript><button class="btn">{{ _("Continue") }}</button></noscript>
     </div></div>
-    {% else %}
+    {% elif not running %}
     {% if selecting %}
     <p>{{ _("Choose missions to check against the Publisher’s original files. The review makes no changes.") }}</p>
     <div class="cfg-tools">
@@ -69,6 +71,7 @@
             {% if entry.message %}<span class="warn">{{ _(entry.message) }}</span>
               {% if entry.written %}<span class="cfg-hint">{{ entry.output }}</span>{% endif %}
             {% else %}
+              {% if not overview.count %}{% set overview.first = (batch_group, entry) %}{% endif %}
               {% set overview.count = overview.count + 1 %}
               <b>{{ _("Created") if entry.written else _("New copy") }}</b> · {{ entry.output }}
               {% set c = entry.rule.change %}
@@ -119,6 +122,29 @@
       {% if selecting and overview.count %}<button class="btn primary">{{ _("Review selected missions") }}</button>
       {% elif job.phase == 'confirm' and overview.count %}<button class="btn primary" name="create" value="1">{{ _("Create verified copies") }} ({{ overview.count }}){% if job.immediate %} · {{ _("Load") }}{% endif %}</button>{% endif %}
     </div>
+    {% endif %}
+    {% if job.phase == 'writing' or (job.phase == 'confirm' and overview.count) %}
+    {# The first copy runs on the confirm POST. Each following POST takes the queue head. #}
+    {% set group, item = job.queue[0] if running else overview.first %}
+    {% set total = job.count if running else overview.count %}
+    {% set current = total - job.queue|length + 1 if running else 1 %}
+    <dialog class="dlg" data-batch-progress aria-labelledby="fh-progress-title"{% if running %} open{% endif %}>
+      <div class="hd">
+        <h3 id="fh-progress-title">{{ _("Creating copies") }}</h3>
+        <div class="spacer"></div><span class="tag">{{ current }} / {{ total }}</span>
+      </div>
+      <div class="bd" role="status">
+        <strong>{{ group.server }}</strong>
+        <span class="mono">{{ item.output }}</span>
+        {% if group.rows[-1] is sameas item and group.rotation.get('load')
+              and group.rotation.get('load_choice') != 'later' and group.ready|length == group.rows|length %}
+        <span data-load-choice="{{ group.launch.index }}.load_choice">{{ translate('batchLoad', 'Updating and loading mission…') }}{% if group.launch is not sameas item %} · {{ group.launch.output }}{% endif %}</span>
+        {% endif %}
+        <progress aria-labelledby="fh-progress-title"></progress>
+        <span class="cfg-hint">{{ _("Keep this tab open. Closing it stops the batch after the current step. Completed copies stay in place.") }}</span>
+        <noscript><button class="btn">{{ _("Continue") }}</button></noscript>
+      </div>
+    </dialog>
     {% endif %}
   </form>
   {% endif %}
