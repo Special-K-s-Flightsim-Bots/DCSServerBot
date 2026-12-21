@@ -32,6 +32,7 @@ import math
 import posixpath
 import re
 import sys
+import zipfile
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Iterable
@@ -43,12 +44,14 @@ from services.webservice import i18n, mount, permissions, session
 from services.webservice.notices import store_notice
 from services.webservice.pages import actions as actions_page
 from services.webservice.pages import dashboard as dashboard_page
+from services.webservice.pages import presets as presets_page
 from services.webservice.pages import settings as settings_page
 from services.webservice.registry import NavItem
 from services.webservice import scope as scope_module
 from services.webservice.readmodels import model as readmodel
 
 from . import configdoc, configimport, configrules, filesupdate, guimetadata, missionoptions, missions, releases, weaponcatalog
+from . import missionprofiles, missionweather
 
 __all__ = [
     "OWNER", "TEMPLATE_DIR", "STATIC_DIR", "PICKER_PATH", "EDITOR_PATH", "OPEN_PATH",
@@ -75,6 +78,8 @@ PRESETS_PATH = "/foothold/presets"
 IMPORT_PATH = "/foothold/import"
 STALE_CONFIG = "This Config changed after you opened it. Reload it before applying your edits."
 SCRIPT_PATH = "/foothold/foothold.js"
+REVIEW_SCRIPT = "/foothold/review.js"
+PROFILES_PATH = "/foothold/mission-profiles"
 
 PICKER_TEMPLATE = "foothold/picker.html"
 EDITOR_TEMPLATE = "foothold/editor.html"
@@ -2624,8 +2629,8 @@ async def _resolve_rotation(request, form, server):
     return rotate, ctx, canonical, _load_options(form)
 
 
-async def _installation_notice(request, result, config, rotation, *, upload=False):
-    installed = posixpath.basename(result.path.replace("\\", "/"))
+async def _installation_notice(request, result, config, rotation, *, upload=False, copies=(), launch=""):
+    installed = ", ".join(copies) or posixpath.basename(result.path.replace("\\", "/"))
     ok = config is None or config.ok
     if config is None:
         message = _say_translate(request, UPDATES_WRITTEN, name=installed)
@@ -2650,20 +2655,34 @@ async def _installation_notice(request, result, config, rotation, *, upload=Fals
         if not ok and (load or autostart):
             message += " " + i18n.translate(request, "Load options skipped because the Config update failed.")
             autostart = load = False
+        # Add the requested start mission last. A partial rotation must not trigger a load.
+        for name in copies:
+            if name == launch:
+                continue
+            added = await actions_page.call_action(
+                rotate.qualname, ctx, audit_result=True, server_name=canonical, path=name,
+                autostart=False, load=False)
+            if not added.success:
+                message += " " + _say_translate(request, "Could not add {name} to rotation. {error}",
+                                                name=name, error=added.message)
+                ok = False
+        if not ok and (load or autostart):
+            message += " " + i18n.translate(request, "Load options skipped because rotation was incomplete.")
+            autostart = load = False
         added = await actions_page.call_action(
-            rotate.qualname, ctx, audit_result=True, server_name=canonical, path=installed,
+            rotate.qualname, ctx, audit_result=True, server_name=canonical, path=launch or installed,
             autostart=autostart, load=load)
         if added.success and (autostart or load):
             message += " " + added.message
             if load and not (getattr(added, "data", None) or {}).get("loaded"):
                 ok = False
                 message += " " + i18n.translate(request, "The mission was not loaded. Check server status.")
-        elif added.success:
+        elif added.success and (not copies or ok):
             message += " " + i18n.translate(request, "Added to the rotation.")
-        else:
+        elif not added.success:
             ok = False
             message += " " + _say_translate(request, "Could not add to rotation. {error}",
-                                            error=added.message)
+                                            error=f"{launch} · {added.message}" if launch else added.message)
     _notice(request, message, ok=ok)
 
 
@@ -2674,7 +2693,7 @@ async def _upload_limit(request: Request):
         raise HTTPException(status_code=413, detail=actions_page._upload_cap_message())
 
 
-async def _inspect_mission_file(server, form):
+async def _read_miz_upload(form):
     upload = form.get("file")
     if not getattr(upload, "filename", None):
         raise ValueError("Choose a Foothold .miz file.")
@@ -2687,9 +2706,91 @@ async def _inspect_mission_file(server, form):
         data = await actions_page._read_upload_capped(upload, limit)
         if data is None:
             raise ValueError(actions_page._upload_cap_message())
-        return await missions.review_upload(server, upload.filename, data)
+        return upload.filename, data
     finally:
         await upload.close()
+
+
+async def _inspect_mission_file(server, form):
+    name, data = await _read_miz_upload(form)
+    return await missions.review_upload(server, name, data)
+
+
+async def _weather_catalog(server):
+    node = server.node
+    try:
+        clouds, _ = await presets_page._read_cloud_presets(node, node.name)
+    except presets_page._NodeFileUnreadable:
+        clouds = []
+    try:
+        halos, crystals, _ = await presets_page._read_halo_presets(node, node.name)
+    except presets_page._NodeFileUnreadable:
+        halos, crystals = [], []
+    return missionweather.catalog(clouds, halos, crystals)
+
+
+def _library_path(request):
+    return settings_page.config_dir(request) / "foothold" / "mission-profiles.json"
+
+
+async def _profile_outputs(request, server, form, choices):
+    library = await asyncio.to_thread(missionprofiles.library, _library_path(request), choices)
+    base = missions.download_filename(_form_value(form, "download_name"))
+    selected = json.loads(_form_value(form, "profiles"))
+    copies = missionprofiles.outputs(library, selected, base)
+    for name in copies:
+        missions.download_filename(name)
+    if list(copies) != [entry.get("filename") for entry in selected]:
+        raise ValueError(missionprofiles.STALE)
+    return copies
+
+
+async def _mission_profiles(request, form, server):
+    task = _form_value(form, "task")
+    kind = _form_value(form, "kind")
+    if task == "sources":
+        items, error = await _read_mission_list(server)
+        if error:
+            raise ValueError(error)
+        return {"sources": [item.relative_path or item.name for item in items]}
+    choices = await _weather_catalog(server)
+    path = _library_path(request)
+    if task == "library":
+        return {"catalog": choices, "library": await asyncio.to_thread(missionprofiles.library, path, choices)}
+    if task == "check":
+        copies = await _profile_outputs(request, server, form, choices)
+        directory = await server.get_missions_dir()
+        for name in copies:
+            if await missions._saves_exists(server.node, directory, name):
+                raise ValueError(f"{name} already exists. Change the mission name.")
+        return {"files": list(copies)}
+    if kind not in ("weather", "options"):
+        raise ValueError("Choose a settings type.")
+    if task in ("save", "remove"):
+        saved = await asyncio.to_thread(
+            missionprofiles.save, path, choices, kind, _form_value(form, "name").strip(),
+            json.loads(_form_value(form, "value", "null")), _form_value(form, "original"),
+            _form_value(form, "revision"), remove=task == "remove",
+            imported=request.session.get("foothold_import_cloud"))
+        return {"library": saved}
+    if task != "import":
+        raise ValueError("Choose a profile action.")
+    ref = _form_value(form, "source")
+    if ref:
+        mission = await _resolve_mission(request, server, ref)
+        data = await server.node.read_file(mission.path)
+    else:
+        _, data = await _read_miz_upload(form)
+    if not isinstance(data, (bytes, bytearray)) or len(data) > filesupdate.MAX_MISSION_BYTES:
+        raise ValueError("Could not read the mission within the size limit.")
+    if kind == "weather":
+        profile = await asyncio.to_thread(missionweather.from_miz, data, choices)
+        request.session["foothold_import_cloud"] = missionweather.cloud_pair(profile)
+        return {"value": profile}
+    block = await asyncio.to_thread(missionoptions.inspect, data)
+    values = missionoptions.snapshot(block)
+    missionoptions._validated(values)
+    return {"value": values}
 
 
 def _upload_review(request, server, plan, info, *, filename=None, update=False, rotate=False,
@@ -2742,6 +2843,9 @@ def _download_review(request, server, mission, release, asset, plan, *, filename
         review_directory=_display_directory(plan.directory),
         review_config_path=_display_path(plan.current.path),
         option_groups=missionoptions.fields(plan.options, options or {}),
+        package_options=missionoptions.snapshot(plan.options),
+        profiles_path=mount.url(PROFILES_PATH, app=request.app),
+        review_script=mount.url(REVIEW_SCRIPT, app=request.app),
         f10_roles=missionoptions.f10_roles(plan.options, options or {}),
         filename=plan.name if filename is None else filename, conflict=conflict, invalid=invalid,
         changes=changes, config_error=config_error,
@@ -2885,6 +2989,8 @@ def capabilities() -> dict[str, str]:
         EDITOR_PATH: CAPABILITY_VIEW,
         OPEN_PATH: CAPABILITY_VIEW,
         SCRIPT_PATH: CAPABILITY_VIEW,
+        REVIEW_SCRIPT: CAPABILITY_VIEW,
+        PROFILES_PATH: CAPABILITY_WRITE,
         CREATE_PATH: CAPABILITY_WRITE,
         VALIDATE_PATH: CAPABILITY_WRITE,
         SAVE_PATH: CAPABILITY_WRITE,
@@ -2926,6 +3032,21 @@ def add_routes(router: APIRouter) -> APIRouter:
             raise _not_found(request)
         return FileResponse(path, media_type="application/javascript",
                             headers={"Cache-Control": "no-cache"})
+
+    @router.get(REVIEW_SCRIPT, name="foothold-review-script")
+    async def _review_script(request: Request):
+        return FileResponse(STATIC_DIR / "review.js", media_type="application/javascript",
+                            headers={"Cache-Control": "no-cache"})
+
+    @router.post(PROFILES_PATH, dependencies=[Depends(_upload_limit), Depends(session.csrf_protect)],
+                 name="foothold-mission-profiles")
+    async def _profiles(request: Request):
+        form = await request.form()
+        server = _find_server(request, _form_value(form, SERVER_PARAM))
+        try:
+            return JSONResponse(await _mission_profiles(request, form, server))
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError, zipfile.BadZipFile, NotImplementedError) as error:
+            return JSONResponse({"error": i18n.translate(request, str(error))}, status_code=400)
 
     @router.post(OPEN_PATH, dependencies=[Depends(session.csrf_protect)], name="foothold-open")
     async def _open(request: Request):
@@ -3292,8 +3413,17 @@ def add_routes(router: APIRouter) -> APIRouter:
                 update_config = _form_value(form, "update_config") == "1"
                 options = {key[4:]: value for key in form if key.startswith("dcs.")
                            and (value := _form_value(form, key))}
+                copies, launch = {}, ""
+                if _form_value(form, "use_profiles") == "1":
+                    copies = await _profile_outputs(request, server, form, await _weather_catalog(server))
+                    launch = (_form_value(form, "launch") if any(_load_options(form))
+                              else next(reversed(copies)))
+                    if launch not in copies:
+                        raise ValueError("Select which mission to load.")
                 result, config = await missions.install_download(
-                    server, plan, update_config=update_config, filename=filename, options=options)
+                    server, plan, update_config=update_config, filename=filename, options=options, variants=copies)
+                if copies and not result.ok:
+                    raise ValueError(f"{result.path}: {result.error or result.status}")
                 if result.status in ("invalid_name", "already_present"):
                     invalid = result.status == "invalid_name"
                     return _download_review(request, server, mission, release, asset, plan,
@@ -3302,8 +3432,8 @@ def add_routes(router: APIRouter) -> APIRouter:
                                             create=create, add_rotation=add_rotation, load_options=_load_options(form))
                 if create and result.ok:
                     url = _picker_url(request, server)
-                if result.ok and (update_config or add_rotation):
-                    await _installation_notice(request, result, config, rotation)
+                if result.ok and (update_config or add_rotation or copies):
+                    await _installation_notice(request, result, config, rotation, copies=copies, launch=launch)
                     if update_config and (config is None or config.ok):
                         return _redirect_editor(request, server, missions.ConfigTarget(missions.config_variant(plan.entry)))
                     return RedirectResponse(url, status_code=303)

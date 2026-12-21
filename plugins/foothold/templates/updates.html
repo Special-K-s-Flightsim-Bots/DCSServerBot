@@ -23,10 +23,10 @@
   .fh-tabs [aria-pressed=true] { background:var(--nav-active); box-shadow:inset 0 -2px var(--accent); }
   .fh-settings { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr)); gap:1rem; }
   .fh-settings .card { margin:0; align-self:start; }
-  .fh-settings label { display:grid; grid-template-columns:minmax(0,1fr) minmax(8.5rem,42%); align-items:center;
+  .fh-settings .fh-option, .fh-settings [data-f10] label { display:grid; grid-template-columns:minmax(0,1fr) minmax(8.5rem,42%); align-items:center;
                        padding:.55rem .95rem; gap:.5rem; border-top:1px solid var(--line); }
   .fh-settings .cfg-input { width:100%; min-width:0; }
-  .fh-settings label[data-changed] { box-shadow:inset 3px 0 var(--accent); background:var(--nav-active); }
+  .fh-settings [data-changed] { box-shadow:inset 3px 0 var(--accent); background:var(--nav-active); }
   .fh-settings [data-f10] { margin:0; border:0; padding:.7rem 1rem 1rem; min-width:0; background:var(--ground-2); }
   .fh-settings [data-f10] label { padding:.35rem 0; border:0; }
   .fh-settings [data-f10] table { width:100%; margin-top:.5rem; font-size:.8rem; }
@@ -38,6 +38,7 @@
   .fh-download .fh-actions { position:sticky; bottom:0; padding:.75rem 0; margin-top:.85rem; background:var(--ground); z-index:2; }
   .fh-download .fh-actions .cfg-sub { flex:1 1 14rem; }
   .fh-download [data-custom-mission] { display:block; font-size:.75rem; margin-top:.25rem; }
+  {% if review %}{% include "foothold/_review_style.html" %}{% endif %}
 </style>
 {% endblock %}
 {% block content %}
@@ -75,7 +76,9 @@
     <span class="cfg-ctx-s">{{ review_directory }}</span>
   </div>
 </div>
-<form class="cfg-form" method="post" action="{{ updates_path }}" data-fh-validation>
+<form class="cfg-form" method="post" action="{{ updates_path }}" data-fh-validation
+      data-profiles="{{ profiles_path }}" data-options='{{ package_options | tojson }}'
+      data-csrf="{{ csrf_field }}" data-server="{{ server_param }}">
   {{ targets() }}
   <input type="hidden" name="mission_asset" value="{{ asset_name }}">
   <input type="hidden" name="review_revision" value="{{ review.revision }}">
@@ -83,7 +86,10 @@
     <button class="btn" type="button" aria-pressed="true" aria-controls="fh-files">{{ _("Mission and Config") }}</button>
     <button class="btn" type="button" aria-pressed="false" aria-controls="fh-options">{{ _("DCS Mission options") }}
       <span class="cfg-badge warn" data-option-count hidden></span></button>
+    <button class="btn" type="button" aria-pressed="false" aria-controls="fh-weather">{{ _("Weather & time") }}
+      <span class="cfg-badge warn" data-profile-count hidden></span></button>
   </div>
+  <div role="alert" data-review-error hidden></div>
   <div id="fh-files">
   <div class="card">
     <div class="hd"><h3><label for="foothold-download-name">{{ _(text.name) }}</label></h3></div>
@@ -94,6 +100,7 @@
       <div id="foothold-name-hint" class="cfg-hint">{{ _(text.hint) }}</div>
       <div id="foothold-name-error" role="alert">{% if invalid %}{{ translate('invalidName', text.invalid) }}{% elif conflict %}{{ translate('nameTaken', text.exists) }}{% endif %}</div>
       {% include "foothold/_rotation.html" %}
+      <label data-launch hidden>{{ _("Mission to load") }} <select class="cfg-input" name="launch"></select></label>
     </div>
   </div>
   <div class="card">
@@ -116,28 +123,58 @@
       {% endif %}
     </div>
   </div>
+  <div class="card">
+    <div class="hd"><h3>{{ _("Quick review") }}</h3></div>
+    <div class="bd fh-review-list">
+      <div class="cfg-tools"><b>{{ _("DCS Mission options") }}</b><span data-options-quick></span>
+        <button type="button" class="btn" data-go="fh-options">{{ _("Edit options") }}</button></div>
+      <div class="cfg-tools"><b>{{ _("Weather & time") }}</b><span data-weather-quick></span>
+        <button type="button" class="btn" data-go="fh-weather">{{ _("Edit profiles") }}</button></div>
+    </div>
+  </div>
   </div>
   <div id="fh-options" hidden>
     {% if option_groups %}
     <div class="cfg-tools">
-      <span class="cfg-sub">{{ _("Changes apply only to this new mission. Player choice removes the mission's override.") }}</span>
+      <label>{{ _("Preset") }} <select class="cfg-input" data-preset>
+        <option value="">{{ _("Mission package") }}</option>
+        <option value="custom" disabled>{{ _("Custom settings") }}</option>
+      </select></label>
+      <button class="btn" type="button" data-import="options">{{ _("Import from MIZ") }}</button>
+      <button class="btn" type="button" data-save-options>{{ _("Save preset") }}</button>
+      <button class="btn" type="button" data-remove-options hidden>{{ _("Delete preset") }}</button>
       <span class="spacer"></span>
       <button class="btn" type="button" data-reset-options>{{ _("Reset options") }}</button>
     </div>
+    <div class="cfg-tools"><span class="cfg-sub">{{ _("Tick Enforce to set a value for everyone. Untick it to let each player choose.") }}</span>
+      <span class="spacer"></span><span class="cfg-badge" data-enforced></span></div>
+    {% from "foothold/_option_help.html" import help_text with context %}
     <div class="fh-settings">
-    {% for group, items in option_groups.items() %}
+    <div class="fh-stack">
+    {% set groups = option_groups.items() | list %}
+    {% for index in (0, 2, 1, 3) %}
+      {% set group, items = groups[index] %}
+      {% if loop.index == 3 %}</div><div class="fh-stack">{% endif %}
       <div class="card">
-        <div class="hd"><h3>{{ _(group) }}</h3></div>
+        <div class="hd"><h3>{{ _(group) }}</h3><span data-group-count class="cfg-sub"></span></div>
         {% for item in items %}
-        <label>
-          <span>{{ _(item.label) }}<br><span class="cfg-sub">{{ _("Package") }} · {{ _(item.current) }}</span></span>
+        <div class="fh-option" data-key="{{ item.key }}">
+          <div><b>{{ _(item.label) }}</b>
+            <button type="button" class="cfg-q" aria-expanded="false" aria-controls="help-{{ item.key }}" aria-label="{{ _(item.label) }}">?</button>
+            <div class="cfg-sub">{{ _("Package") }} · {{ _(item.current) }}
+              <button type="button" class="fh-link" data-revert hidden>{{ _("Revert") }}</button></div>
+          </div>
+          <label class="fh-enforce"><input type="checkbox" data-enforce aria-label="{{ _('Enforce') }} {{ _(item.label) }}"> {{ _("Enforce") }}</label>
+          <input type="hidden" name="dcs.{{ item.key }}" value="{{ item.selected }}">
+          <div class="fh-choice"><span class="cfg-sub" data-player>{{ _("Player choice") }}</span>
           {% if item.key == 'birds' %}
-          <input class="cfg-input" type="number" min="0" max="1000" step="1" name="dcs.birds"
-                 value="{{ item.selected }}" placeholder="{{ _('Keep (0–1000)') }}">
+          <input class="cfg-input" type="number" min="0" max="1000" step="1" data-value aria-label="{{ _(item.label) }}" required>
+          <input type="range" min="0" max="1000" data-birds aria-label="{{ _(item.label) }}">
+          {% elif item.choices[0][1] == "true" %}
+          <button type="button" class="fh-switch" role="switch" aria-checked="false" aria-label="{{ _(item.label) }}" data-value>
+            <span>{{ _("Off") }}</span><span>{{ _("On") }}</span><i></i></button>
           {% else %}
-          <select class="cfg-input" name="dcs.{{ item.key }}">
-            <option value="">{{ _("Keep package") }}</option>
-            <option value="player"{% if item.selected == 'player' %} selected{% endif %}>{{ _("Player choice") }}</option>
+          <select class="cfg-input" data-value aria-label="{{ _(item.label) }}">
             {% for label, code in item.choices %}
             {% if code != 'optview_extended' or f10_roles %}
             <option value="{{ code }}"{% if item.selected == code %} selected{% endif %}>{{ _(label) }}</option>
@@ -145,7 +182,9 @@
             {% endfor %}
           </select>
           {% endif %}
-        </label>
+          </div>
+          <div class="cfg-sub" id="help-{{ item.key }}" hidden>{{ help_text[item.key] }}</div>
+        </div>
         {% if item.key == "optionsView" and f10_roles %}
         <fieldset data-f10 hidden disabled>
           <label>{{ _("Role") }}<select class="cfg-input" data-f10-role>
@@ -180,9 +219,31 @@
       </div>
     {% endfor %}
     </div>
+    </div>
     {% else %}
       <p>{{ _("This package has an unfamiliar mission layout. It can only be installed with its original DCS options.") }}</p>
     {% endif %}
+  </div>
+  <div id="fh-weather" hidden>
+    <div class="card">
+      <div class="hd"><h3><label><input type="checkbox" name="use_profiles" value="1" disabled>
+        {{ _("Use saved weather and time profiles") }}</label></h3><span data-selected class="cfg-badge"></span></div>
+      <div class="bd">
+        <div data-package-weather>{{ _("Install one mission using the package weather and start time.") }}</div>
+        <div data-variants hidden>
+          <div class="cfg-tools"><span class="cfg-sub">{{ _("Each selected profile creates a separate .miz file.") }}</span>
+            <span class="spacer"></span><button type="button" class="btn" data-import="weather">{{ _("Import from MIZ") }}</button>
+            <button type="button" class="btn" data-new-profile>{{ _("+ New profile") }}</button></div>
+          <div data-profiles-list></div>
+          <p class="cfg-sub">{{ _("All copies share one Foothold Config and the same DCS mission options.") }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="card"><div class="hd"><h3>{{ _("Files to install") }}</h3><span data-file-count></span></div>
+      <div class="bd fh-review-list" data-files></div></div>
+    <div class="cfg-tools"><span data-weather-rotation class="cfg-sub"></span><span class="spacer"></span>
+      <button class="btn" type="button" data-go="fh-files">{{ _("Edit rotation") }} →</button></div>
+    <input type="hidden" name="profiles">
   </div>
   <div class="cfg-tools fh-actions">
     <a class="btn" href="{{ cancel_url }}">{{ _(text.cancel) }}</a>
@@ -193,6 +254,7 @@
     <button class="btn primary" type="submit" name="update_action" value="mission">{{ _(text.install) }}</button>
   </div>
 </form>
+{% include "foothold/_review_dialog.html" %}
 {% else %}
 {% if not create %}
 <div class="card">
@@ -250,4 +312,5 @@
 {% endif %}
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ script_src }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ script_src }}" defer></script>
+{% if review %}<script src="{{ review_script }}" defer></script>{% endif %}{% endblock %}

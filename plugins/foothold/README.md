@@ -146,10 +146,24 @@ requests. The bot uses the first entry as the start of an empty rotation.
 Server autoscan can register a file independently. If adding fails after
 installation, use **Missions → Add to the rotation** to retry with the saved file.
 
-On **DCS Mission options**, leave **Keep package** selected to retain each original
-setting, choose **Player choice** to remove a forced setting, or pick a value to
-enforce. Extended F10 lets you set the view and visible layers for six roles.
-Custom options change the new archive and can affect files-only eligibility.
+During **Review installation**, the default is one mission with the packaged
+weather, start time and DCS options. On **DCS Mission options**, check **Enforce**
+to set a value for everyone or clear it for player choice. Extended F10 lets you
+set the view and visible layers for six roles. Save a preset to reuse those options.
+
+On **Weather & time**, enable **Use saved weather and time profiles** to create
+one to five copies. Each profile can change static weather, the date or the local
+start time independently. Ground and 1,600 ft wind speeds are linked. The two
+upper layers are independent. Review the filenames before installing. All copies
+use the same DCS options and share one Config update. If adding to rotation, choose
+which copy to load now or at the next start. Custom files can lose files-only
+eligibility because their contents change.
+
+Both tabs offer **Import from MIZ** for an installed Foothold mission on the
+selected server or a local `.miz`. Import reads only the settings for that tab.
+Saved profiles and presets are shared across the bot's instances in
+`foothold/mission-profiles.json` under the bot's configuration directory.
+The destination node supplies the available cloud and ice halo presets.
 
 **Files-only update** reads the latest release’s `foothold-files.json` and its
 matching `Foothold-files-<tag>.zip`. The manifest identifies which mission

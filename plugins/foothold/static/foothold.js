@@ -150,7 +150,8 @@
       if (!/\.miz$/i.test(name)) name += '.miz';
       var valid = /^[A-Za-z0-9][A-Za-z0-9_. ()-]{0,185}\.miz$/i.test(name) &&
         !/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]) *\./i.test(name);
-      var taken = name.toLowerCase() === nameField.dataset.conflict.toLowerCase();
+      var variants = nameField.form.querySelector('[name="use_profiles"]:checked');
+      var taken = !variants && name.toLowerCase() === nameField.dataset.conflict.toLowerCase();
       var error = !valid ? nameField.dataset.invalid : taken ? nameField.dataset.exists : '';
       if (proposedName) proposedName.textContent = valid ? name : '';
       nameError.textContent = error;
@@ -205,6 +206,9 @@
     tabs.forEach(function (tab) {
       tab.addEventListener('click', function () { showReviewTab(tab.getAttribute('aria-controls')); });
     });
+    review.querySelectorAll('[data-go]').forEach(function (button) {
+      button.addEventListener('click', function () { showReviewTab(button.dataset.go); });
+    });
     review.addEventListener('invalid', function (event) {
       showReviewTab(event.target.closest('#fh-options') ? 'fh-options' : 'fh-files');
     }, true);
@@ -214,7 +218,7 @@
     var role = review.querySelector('[data-f10-role]');
     function showLayers() {
       if (!extended) return;
-      extended.hidden = extended.disabled = view.value !== 'optview_extended';
+      extended.hidden = extended.disabled = (view.value || view.dataset.default) !== 'optview_extended';
       if (extended.hidden) return;
       extended.querySelectorAll('[data-f10-panel]').forEach(function (panel) {
         panel.hidden = panel.dataset.f10Panel !== role.value;
@@ -247,14 +251,16 @@
       if (configPreview) configPreview.hidden = !updateConfig.checked;
       var count = 0;
       dcsOptions.forEach(function (input) {
-        input.closest('label').toggleAttribute('data-changed', !!input.value);
+        input.closest('.fh-option').toggleAttribute('data-changed', !!input.value);
         if (input.value) count++;
       });
       var badge = review.querySelector('[data-option-count]');
+      var variants = review.querySelector('[name="use_profiles"]:checked');
       badge.hidden = count === 0;
-      review.querySelector('[data-custom-mission]').hidden = count === 0;
+      review.querySelector('[data-custom-mission]').hidden = count === 0 && !variants;
       badge.textContent = count;
       if (resetOptions) resetOptions.disabled = !count;
+      review.querySelector('[data-options-quick]').textContent = count ? message('dcsOptions', {n: count}) : labels.keepDcs;
       review.querySelector('[data-install-summary]').textContent =
         (updateConfig.checked ? updateConfig.dataset.checkedSummary : updateConfig.dataset.uncheckedSummary) + ' · ' +
         Array.from(review.querySelectorAll('.fh-rotation input:checked'), function (box) {
@@ -271,6 +277,7 @@
       refreshOptions();
     });
     review.addEventListener('change', refreshOptions);
+    review.addEventListener('fh-refresh', refreshOptions);
     refreshOptions();
     bindMissionName(downloadName);
     downloadName.focus();
