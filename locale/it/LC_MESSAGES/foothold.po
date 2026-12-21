@@ -1,0 +1,11 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: 1.0\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: it\n"
+
+#, python-brace-format
+msgid "Foothold kept {mission}. No verified update to {release} could be applied. Review the mission in the Foothold manager."
+msgstr "Foothold ha mantenuto {mission}. Non è stato possibile applicare un aggiornamento verificato alla versione {release}. Controlla la missione nel gestore di Foothold."

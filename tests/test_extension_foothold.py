@@ -20,8 +20,9 @@ from core import Extension, Status, UploadStatus
 from core.data.impl import serverimpl
 from core.data.impl.serverimpl import ServerImpl
 from extensions.foothold.extension import Foothold, MAP_ASSET_PREFIXES
-from plugins.foothold import filesupdate, missions, releases
+from plugins.foothold import filesupdate, missionbatch, missions, releases
 from plugins.foothold.missions import parse_mission_bytes
+from test_foothold_missionbatch import BINDINGS, OLD, archive, entries, package
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -345,6 +346,106 @@ async def test_mission_at_or_newer_than_latest_is_unchanged(tmp_path, network, i
     assert network.downloads == []
     assert node.writes == []
     assert server.replaced == []
+
+
+@pytest.fixture
+def verified_release(network):
+    source, left = package("v6.7.5", entries("v6.7.5"))
+    target, right = package("v6.7.7", entries("v6.7.7", True))
+    change = dict(planes=1, vehicles=1, zones=1, moose="ResKey_Action_1", scripts=BINDINGS)
+    row = dict(source=left, target=right, map="Syria Extended", change=change)
+    manifest = json.dumps(dict(schema=1, release="v6.7.7", transitions=[row])).encode()
+    network.files.update({left["name"]: source, right["name"]: target, missionbatch.MANIFEST: manifest})
+    network.release = _release("v6.7.7", [
+        releases.ReleaseAsset(right["name"], f"{releases.RELEASE_URL}/download/v6.7.7/{right['name']}",
+                              len(target), right["sha256"]),
+        _asset(missionbatch.MANIFEST, manifest),
+    ])
+    return network
+
+
+@pytest.mark.asyncio
+async def test_verified_variants_keep_separate_slots_and_custom_files(tmp_path, verified_release, audit_bot):
+    old = [str(tmp_path / name) for name in ("Syria Day 6.7.5.miz", "Syria Night.miz")]
+    new = [str(tmp_path / name) for name in ("Syria Day 6.7.7.miz", "Syria Night_6.7.7.miz")]
+    originals = {name: archive({**entries("v6.7.5"), "DTC/Player.dtc": bytes([i]),
+                                missionbatch.ROOT + "dictionary": f"Briefing {i}"})
+                 for i, name in enumerate(old)}
+    server = FakeServer(str(tmp_path), FakeNode(originals), old)
+    ext = _extension(server)
+    for i, name in enumerate(old):
+        assert await ext.get_mission_file(name) == new[i]
+        assert Path(name).read_bytes() == originals[name]
+        with zipfile.ZipFile(new[i]) as result:
+            assert result.read("DTC/Player.dtc") == bytes([i])
+            assert result.read(missionbatch.ROOT + "dictionary") == f"Briefing {i}".encode()
+            assert result.read(missionbatch.ROOT + missionbatch.MOOSE) == b"v6.7.7"
+            assert b"RED_B" in result.read("mission")
+        assert await ext.get_mission_file(new[i]) == new[i]
+    assert server.mission_list == new
+    assert len(audit_bot.entries) == 2
+    assert server.node.reads == [] and server.node.writes == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("problem", ["no rule", "stamp", "script", "manifest", "checksum", "target",
+                                     "backup", "working copy", "download", "missing digest"])
+async def test_unverified_update_keeps_slot_and_warns_once(tmp_path, verified_release, audit_bot, caplog, problem):
+    net = verified_release
+    path = str(tmp_path / "Syria 6.7.5.miz")
+    local = entries("v6.7.4" if problem == "no rule" else "v6.7.5")
+    if problem == "script":
+        local[missionbatch.ROOT + OLD] = "player edit"
+    if problem == "stamp":
+        key = missionbatch.ROOT + "Foothold Config.lua"
+        local[key] = local[key].replace("version: v6.7.5", "version: v6.7.4")
+    if problem == "manifest":
+        net.files[missionbatch.MANIFEST] = b"{}"
+    if problem == "checksum":
+        net.files["Foothold_SY_v6.7.5.zip"] = b"bad"
+    if problem == "download":
+        net.errors["Foothold_SY_v6.7.7.zip"] = ValueError("unavailable")
+    if problem == "missing digest":
+        assets = [dict(name=a.name, size=a.size, state="uploaded",
+                       browser_download_url=f"{releases.RELEASE_URL}/download/v6.7.7/{a.name}",
+                       digest=None if a.name == missionbatch.MANIFEST else f"sha256:{a.digest}")
+                  for a in net.release.assets.values()]
+        net.release = releases.parse_release(json.dumps(
+            dict(tag_name="v6.7.7", draft=False, prerelease=False, assets=assets)).encode())
+    files = {path: archive(local)}
+    if problem in ("target", "backup", "working copy"):
+        folder = tmp_path if problem == "target" else tmp_path / ".dcssb"
+        suffix = ".orig" if problem == "backup" else ""
+        files[str(folder / ("Syria 6.7.7.miz" + suffix))] = archive(entries("v6.7.7", True))
+    # A stock release file must never short-circuit verification of a custom mission.
+    files[str(tmp_path / "Foothold_SY_v6.7.7.miz")] = archive(entries("v6.7.7", True))
+    server = FakeServer(str(tmp_path), FakeNode(files), [path])
+    ext = _extension(server)
+    for _ in range(2):
+        assert await ext.get_mission_file(path) == path
+    assert server.mission_list == [path] and not server.replaced
+    assert {str(p): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == files
+    assert len(audit_bot.entries) == 1
+    assert "Syria 6.7.5.miz" in audit_bot.entries[0][0] and "v6.7.7" in audit_bot.entries[0][0]
+    assert any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_verified_copy_rechecks_source_after_downloading(tmp_path, verified_release, audit_bot):
+    path = tmp_path / "Syria 6.7.5.miz"
+    local = entries("v6.7.5")
+    server = FakeServer(str(tmp_path), FakeNode({str(path): archive(local)}), [str(path)])
+    changed = archive({**local, "DTC/New.dtc": b"changed"})
+    download = releases.download
+
+    async def change_source(*args, **kwargs):
+        path.write_bytes(changed)
+        return await download(*args, **kwargs)
+
+    with mock.patch.object(releases, "download", change_source):
+        assert await _extension(server).get_mission_file(str(path)) == str(path)
+    assert not server.replaced and len(audit_bot.entries) == 1
+    assert path.read_bytes() == changed and not (tmp_path / "Syria 6.7.7.miz").exists()
 
 
 # ---------------------------------------------------------------- 3. outdated update
@@ -923,13 +1024,20 @@ async def test_load_next_mission_stopped_uses_the_new_slot(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_apply_mission_changes_updates_the_slot_before_dcs_starts(tmp_path, network):
+@pytest.mark.parametrize("verified", [False, True])
+async def test_apply_mission_changes_updates_the_slot_before_dcs_starts(tmp_path, verified_release, verified):
     missions_dir = (tmp_path / "Missions").as_posix()
-    old = f"{missions_dir}/Foothold Afghanistan v6.7.4.miz"
+    if verified:
+        old = f"{missions_dir}/Syria Night 6.7.5.miz"
+        original = archive({**entries("v6.7.5"), "DTC/Player.dtc": b"night"})
+        inner_name = "Syria Night 6.7.7.miz"
+    else:
+        old = f"{missions_dir}/Foothold Afghanistan v6.7.4.miz"
+        original = _mission("v6.7.4")
+        inner_name, new_bytes = _full_release(verified_release)
     Path(old).parent.mkdir(parents=True, exist_ok=True)
-    Path(old).write_bytes(_mission("v6.7.4"))
+    Path(old).write_bytes(original)
     node = DiskNode()
-    inner_name, new_bytes = _full_release(network)
 
     srv = object.__new__(ServerImpl)
     srv.name = "SRS-1"
@@ -946,13 +1054,18 @@ async def test_apply_mission_changes_updates_the_slot_before_dcs_starts(tmp_path
     with mock.patch.object(serverimpl, "_record_launched_preset", mock.AsyncMock()):
         result = await ServerImpl.apply_mission_changes(srv, use_orig=True)
 
-    new_path = f"{missions_dir}/{inner_name}"
+    new_path = str(tmp_path / "Missions" / inner_name)
     assert result == new_path
     assert srv.settings["missionList"] == [new_path]
     assert srv.settings["listStartIndex"] == 1
     assert node.reads == [] and node.writes == []
-    assert Path(old).read_bytes() == _mission("v6.7.4")
-    assert Path(new_path).read_bytes() == new_bytes
+    assert Path(old).read_bytes() == original
+    if verified:
+        with zipfile.ZipFile(new_path) as result:
+            assert result.read("DTC/Player.dtc") == b"night"
+            assert result.read(missionbatch.ROOT + missionbatch.MOOSE) == b"v6.7.7"
+    else:
+        assert Path(new_path).read_bytes() == new_bytes
 
 
 # ---------------------------------------------------------------- 11. core slot replacement and DSMC

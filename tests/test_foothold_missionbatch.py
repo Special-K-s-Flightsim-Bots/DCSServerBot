@@ -116,6 +116,21 @@ class CopyTests(unittest.TestCase):
             self.assertEqual(f.read("warehouses"), b"local")
         self.assertEqual(batch.build_copy(plan, local), result)
 
+    def test_player_cartridges_survive_without_exempting_scripts_or_author_files(self):
+        plan = batch.prepare(self.rule, self.source, self.target)
+        name = "DTC/AH-64D BLK.II DTC_SYFH.dtc"
+        local = archive({**self.old, "DTC/": b"", name: b"player\x00data", "DTC/Two.DTC": b"second"})
+        self.assertIsNone(batch.build_copy(plan, local, review=True))
+        with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local))) as result:
+            self.assertEqual(result.read(name), b"player\x00data")
+            self.assertEqual(result.read("DTC/Two.DTC"), b"second")
+        for path in ("DTC/", "DTC/extra.dtc.lua", "DTC/nested/extra.dtc", "DTC/../extra.dtc", "extra.dtc"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                batch.build_copy(plan, archive({**self.old, path: b"x"}), review=True)
+        owned = replace(plan, hashes={**plan.hashes, name: filesupdate.digest(b"author")})
+        with self.assertRaises(ValueError):
+            batch.build_copy(owned, local, review=True)
+
     def test_local_conflicts_refused_during_review(self):
         plan = batch.prepare(self.rule, self.source, self.target)
         for changes in ({"mission": mission(zone_x=30)}, {"mission": mission(static=group("RED_B", 10))},

@@ -4,12 +4,14 @@ import asyncio
 import os
 from pathlib import Path
 
-from core import Extension, UploadStatus
+from core import Extension, UploadStatus, get_translation
 from typing import TYPE_CHECKING
 from typing_extensions import override
 
 if TYPE_CHECKING:
     from core import Server
+
+_ = get_translation("foothold")
 
 __all__ = [
     "Foothold",
@@ -89,6 +91,21 @@ def _write_new(target: str, data: bytes) -> UploadStatus:
             pass
         raise
     return UploadStatus.OK
+
+
+def _check_destination(target: Path) -> None:
+    # A subsequent load with use_orig=True can restore a stale .orig over the new file.
+    backup = target.parent / ".dcssb" / target.name
+    if any(os.path.lexists(p) for p in (target, backup, str(backup) + ".orig")):
+        raise ValueError("Destination or its bot backup already exists.")
+
+
+def _save_verified(source: Path, current: bytes, target: Path, data: bytes) -> None:
+    if source.read_bytes() != current:
+        raise ValueError("Mission changed while preparing the update.")
+    _check_destination(target)
+    if _write_new(str(target), data) != UploadStatus.OK or target.read_bytes() != data:
+        raise ValueError("Could not verify the new mission file.")
 
 
 class Foothold(Extension):
@@ -212,6 +229,24 @@ class Foothold(Extension):
             return self._warn_once(("tag", str(latest.tag)), filename, f"Foothold: {error}")
         if latest_version <= installed_version:
             return filename
+
+        # A publisher manifest takes precedence even over an existing stock copy.
+        # A failed check must never turn a customized mission into a full download.
+        from plugins.foothold import missionbatch
+        if missionbatch.MANIFEST in latest.assets or missionbatch.MANIFEST in latest.unverified_assets:
+            try:
+                target = await self._verified_copy(filename, current, parsed, latest, variant)
+            except Exception as error:
+                key = ("verified", f"{filename}:{latest.tag}")
+                if key not in self._warned:
+                    message = _("Foothold kept {mission}. No verified update to {release} could be applied. "
+                                "Review the mission in the Foothold manager.").format(
+                        mission=_basename(filename), release=latest.tag)
+                    self._warn_once(key, filename, f"{message} {error}")
+                    await self._audit(message)
+                return filename
+            return await self._select(filename, str(target), target.name, latest.tag)
+
         asset = self._select_asset(latest, prefix, variant, map_name, filename)
         if asset is None:
             return filename
@@ -260,6 +295,31 @@ class Foothold(Extension):
         if status != UploadStatus.OK:
             raise ValueError(f"the write did not complete: {status}")
         return await self._select(filename, target_path, inner_name, latest.tag)
+
+    async def _verified_copy(self, filename: str, current: bytes, parsed, latest, variant: str) -> Path:
+        from plugins.foothold import missionbatch, missions, releases
+
+        source = Path(filename)
+        if any(part.casefold() == ".dcssb" for part in source.parts):
+            raise ValueError("Select the original mission, not a bot working copy.")
+        if parsed.mission_version != parsed.release or missionbatch.MANIFEST in latest.unverified_assets:
+            raise ValueError("Unverified mission version or manifest metadata.")
+        target = source.with_name(missionbatch.destination(source.name, parsed.release, latest.tag))
+        await asyncio.to_thread(_check_destination, target)
+        manifest = latest.assets[missionbatch.MANIFEST]
+        raw = await releases.download(manifest, max_bytes=missionbatch.MAX_MANIFEST)
+        rules = missionbatch.catalog(raw, latest)
+        rule = rules.get((parsed.release, parsed.map))
+        if not rule or rule.target != self._select_asset(latest, MAP_ASSET_PREFIXES[parsed.map], variant,
+                                                        parsed.map, filename):
+            raise ValueError("No verified update for this map and version.")
+        plan = await missionbatch.download_plan(rule)
+        data = await asyncio.to_thread(missionbatch.build_copy, plan, current)
+        updated = await asyncio.to_thread(missions.parse_mission_bytes, data)
+        if not self._matches(updated, latest.tag, parsed.map, variant, missions):
+            raise ValueError("The updated mission does not match the selected mission type and release.")
+        await asyncio.to_thread(_save_verified, source, current, target, data)
+        return target
 
     async def _download(self, latest, asset, current: bytes, canonical_name: str,
                         releases, missions, filesupdate) -> tuple[bytes, str]:
