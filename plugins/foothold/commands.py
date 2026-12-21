@@ -1,18 +1,11 @@
 from __future__ import annotations
 
-from core import Plugin
 from services.bot import DCSServerBot
 
 from .listener import FootholdEventListener
+from .report import Foothold
 
-
-class Foothold(Plugin[FootholdEventListener]):
-    """Optional plugin for the Foothold mission manager.
-
-    Version 0.1 ships the loadable plugin skeleton and the framework-free config document
-    model in :mod:`plugins.foothold.configdoc`. It registers no slash commands, no database
-    tables and no DCS Lua bridge yet. The plugin boots without a ``foothold.yaml`` file.
-    """
+__all__ = ["Foothold", "FootholdEventListener"]
 
 
 async def setup(bot: DCSServerBot):

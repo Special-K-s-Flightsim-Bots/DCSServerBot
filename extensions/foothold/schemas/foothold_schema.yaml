@@ -1,0 +1,9 @@
+schema;foothold_schema:
+  type: map
+  nullable: false
+  mapping:
+    enabled:
+      type: bool
+      nullable: false
+      desc: Whether the Foothold auto-update extension is enabled on this instance.
+      example: "true"

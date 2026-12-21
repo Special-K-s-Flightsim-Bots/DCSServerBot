@@ -10,7 +10,7 @@ Pinned here, over the REAL application:
 NODE PAGE
 * each scope's extensions show as TILES only for what the scope CONFIGURES, plus ONE "+ Add" tile whose
   SELECTION is EXACTLY the scope's schema extensions that are not configured yet (``node_extensions_
-  schema`` 8 / ``instance_extensions_schema`` 19);
+  schema`` 8 / ``instance_extensions_schema`` 20);
 * choosing one from the add tile writes EXACTLY that extension's empty block through the SAME save and
   the SAME scope guard the switch always used — every other node, scope and block byte-identical;
 * the trashcan on a configured tile points at the SAME acknowledged removal path (the warning step);
@@ -41,9 +41,9 @@ from test_webui_settings_node_scope import _csrf, _revision
 
 #: the two EXHAUSTIVE schema sets (the same lists the sibling card pins).
 NODE_EXTENSIONS = ["Lardoon", "LotAtc", "Olympus", "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview"]
-INSTANCE_EXTENSIONS = ["DKS", "DSMC", "GitHub", "gRPC", "HoundTTS", "Lardoon", "LogAnalyser", "LotAtc",
-                       "MizEdit", "ModManager", "Olympus", "Persistence", "Pretense", "RealWeather",
-                       "SkyEye", "Sneaker", "SRS", "Tacview", "Trackfile", "VoiceChat"]
+INSTANCE_EXTENSIONS = ["DKS", "DSMC", "Foothold", "GitHub", "gRPC", "HoundTTS", "Lardoon", "LogAnalyser",
+                       "LotAtc", "MizEdit", "ModManager", "Olympus", "Persistence", "Pretense",
+                       "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview", "Trackfile", "VoiceChat"]
 #: THE NODE-WIDE SET — the union of the two schema sets (every node name is also an
 #: instance name, so it IS the instance set; the union is written explicitly so the test states the rule).
 NODE_WIDE_EXTENSIONS = sorted(set(NODE_EXTENSIONS) | set(INSTANCE_EXTENSIONS))

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 10:26+0100\n"
+"POT-Creation-Date: 2026-12-21 01:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: cn\n"
@@ -36,6 +36,11 @@ msgstr "玩家 UCID。"
 #: services/radar/schemas/radar_schema.yaml:38
 msgid "A published frame is a full keyframe (every track and its trail) every N frames."
 msgstr ""
+
+#. foothold_schema:schema;element_schema.session_history_min_points
+#: plugins/foothold/schemas/foothold_schema.yaml:69
+msgid "A session whose pilots add up to fewer season points is not recorded (0 records all)"
+msgstr "玩家总赛季分数低于阈值的会话不会被记录（0 记录全部）"
 
 #. scheduler_schema:schema;action_map.times.[0]
 #: plugins/scheduler/schemas/scheduler_schema.yaml:33
@@ -1560,6 +1565,16 @@ msgstr ""
 msgid "Days after which this decay weight applies."
 msgstr "此衰减权重生效的天数。"
 
+#. foothold_schema:schema;element_schema.podium_combined_days
+#: plugins/foothold/schemas/foothold_schema.yaml:63
+msgid "Days shown when P is combined with other tables (0 = since the campaign started)"
+msgstr "P 与其他表格组合时显示的天数（0 = 自战役开始以来）"
+
+#. foothold_schema:schema;element_schema.podium_days
+#: plugins/foothold/schemas/foothold_schema.yaml:61
+msgid "Days shown when the layout is only P (0 = since the campaign started)"
+msgstr "布局仅为 P 时显示的天数（0 = 自战役开始以来）"
+
 #. webservice_schema:DEFAULT.access.regex;(.+).remove
 #: services/webservice/schemas/webservice_schema.yaml:236
 msgid "Declared roles that lose this capability on the website."
@@ -1906,6 +1921,11 @@ msgstr "用于报告的 Discord 频道 ID 或名称。"
 msgid "Discord channel ID that receives the update announcement."
 msgstr "接收更新公告的 Discord 频道 ID。"
 
+#. foothold_schema:schema;element_schema.channel_id
+#: plugins/foothold/schemas/foothold_schema.yaml:14
+msgid "Discord channel ID where the report is posted (one channel; a one-item list also works)"
+msgstr "发布报告的 Discord 频道 ID（一个频道；单元素列表也可以）"
+
 #. funkman_schema:schema;default_schema.CHANNELID_AIRBOSS
 #. funkman_schema:schema;element_schema.CHANNELID_AIRBOSS
 #: plugins/funkman/schemas/funkman_schema.yaml:35 plugins/funkman/schemas/funkman_schema.yaml:90
@@ -2053,6 +2073,13 @@ msgstr "免于 AFK 踢出的 Discord 身份组名称。"
 #: plugins/creditsystem/schemas/creditsystem_schema.yaml:16
 msgid "Discord role name this starting balance applies to."
 msgstr "此初始余额适用的 Discord 角色名称。"
+
+#. foothold_schema:schema;element_schema.admin
+#: plugins/foothold/schemas/foothold_schema.yaml:19
+msgid ""
+"Discord role name(s) and/or username(s) allowed to look up other players, comma-separated or a "
+"list"
+msgstr "允许查询其他玩家的 Discord 角色名和/或用户名，逗号分隔或列表形式"
 
 #. servers_schema:regex;(.+).afk.exemptions.discord
 #: schemas/servers_schema.yaml:429
@@ -2285,6 +2312,21 @@ msgstr "向机器人发送角色变更事件。"
 #: schemas/servers_schema.yaml:214
 msgid "Emit takeoff events to the bot."
 msgstr "向机器人发送起飞事件。"
+
+#. foothold_schema:schema;element_schema.pilot_card_icon
+#: plugins/foothold/schemas/foothold_schema.yaml:56
+msgid "Emoji at the start of the career line"
+msgstr "生涯行开头的 emoji"
+
+#. foothold_schema:schema;element_schema.daily_card_icon
+#: plugins/foothold/schemas/foothold_schema.yaml:60
+msgid "Emoji at the start of the daily stats line"
+msgstr "每日统计行开头的 emoji"
+
+#. foothold_schema:schema;element_schema.session_card_icon
+#: plugins/foothold/schemas/foothold_schema.yaml:58
+msgid "Emoji at the start of the session stats line"
+msgstr "会话统计行开头的 emoji"
 
 #. discord_schema:schema;element_schema.reaction.roles
 #: plugins/discord/schemas/discord_schema.yaml:127
@@ -2561,6 +2603,11 @@ msgstr "蓝方阵营的外部 AWACS 密码。"
 msgid "External AWACS password for the red coalition."
 msgstr "红方阵营的外部 AWACS 密码。"
 
+#. foothold_schema:schema;element_schema.commands_channel_id
+#: plugins/foothold/schemas/foothold_schema.yaml:18
+msgid "Extra channel(s), besides channel_id, where /fh_report player and podium may be used"
+msgstr "除 channel_id 之外，还可使用 /fh_report player 和 podium 的额外频道"
+
 #. logistics_schema:schema;element_schema.markers
 #: plugins/logistics/schemas/logistics_schema.yaml:79
 msgid "F10 map marker display options."
@@ -2662,6 +2709,11 @@ msgstr "过滤玩家名称和游戏内聊天中的脏话。"
 msgid "Filters that define which players the highscore includes."
 msgstr "定义排行榜包含哪些玩家的过滤器。"
 
+#. foothold_schema:schema;element_schema.session_history_count
+#: plugins/foothold/schemas/foothold_schema.yaml:66
+msgid "Finished sessions listed by the H block (0 = every one recorded)"
+msgstr "H 块列出的已完成会话数（0 = 记录的所有会话）"
+
 #. realweather_schema:schema;instance_realweather_schema.options.weather.icao
 #: extensions/realweather/schemas/realweather_schema.yaml:557
 msgid "Fixed ICAO station the weather is taken from."
@@ -2748,6 +2800,11 @@ msgstr "Moose AIRBOSS 写入其 trapsheet 的文件夹。"
 #: extensions/lotatc/schemas/lotatc_schema.yaml:63
 msgid "Footer text of the update announcement embed."
 msgstr "更新公告嵌入的页脚文本。"
+
+#. foothold_schema:schema;element_schema.saves_dir
+#: plugins/foothold/schemas/foothold_schema.yaml:17
+msgid "Foothold saves folder; leave empty to find it automatically from the instance"
+msgstr "Foothold 存档文件夹；留空则根据实例自动查找"
 
 #. scheduler_schema:schema;action_map.no_reload
 #: plugins/scheduler/schemas/scheduler_schema.yaml:111
@@ -2900,6 +2957,11 @@ msgstr "在认证请求头中发送的组。"
 #: schemas/nodes_schema.yaml:188
 msgid "Grow a process only above this load per assigned core."
 msgstr "仅在每分配核心负载高于此值时扩展进程。"
+
+#. foothold_schema:schema;element_schema.daily_reset_hour
+#: plugins/foothold/schemas/foothold_schema.yaml:29
+msgid "HH:MM when the daily points reset, in the server's Scheduler time zone (UTC without one)"
+msgstr "每日分数重置的 HH:MM，使用服务器 Scheduler 的时区（没有则为 UTC）"
 
 #. olympus_schema:schema;instance_olympus_schema.frontend.proxyHeader
 #: extensions/olympus/schemas/olympus_schema.yaml:341
@@ -4118,6 +4180,11 @@ msgstr "游玩该任务所需的模组（[] 清除它们）。"
 msgid "Moose AIRBOSS integration for trapsheets and grades."
 msgstr "用于 trapsheet 和评分的 Moose AIRBOSS 集成。"
 
+#. foothold_schema:schema;element_schema.zone_name_length
+#: plugins/foothold/schemas/foothold_schema.yaml:46
+msgid "Most characters of a zone name (8 to 24)"
+msgstr "区域名称的最大字符数（8 到 24）"
+
 #. webservice_schema:DEFAULT.dashboard.stream_clients
 #: services/webservice/schemas/webservice_schema.yaml:123
 msgid "Most concurrent live streams the console serves."
@@ -4129,6 +4196,31 @@ msgid ""
 "Most connections this pool may hold, on top of the node's own pools; a page never draws from the "
 "bot's pool."
 msgstr ""
+
+#. foothold_schema:schema;element_schema.max_pilots_D
+#: plugins/foothold/schemas/foothold_schema.yaml:53
+msgid "Most pilots in the Daily table"
+msgstr "每日表中的最多玩家数"
+
+#. foothold_schema:schema;element_schema.max_pilots_R
+#: plugins/foothold/schemas/foothold_schema.yaml:51
+msgid "Most pilots in the Rank table"
+msgstr "排名表中的最多玩家数"
+
+#. foothold_schema:schema;element_schema.max_pilots_S
+#: plugins/foothold/schemas/foothold_schema.yaml:52
+msgid "Most pilots in the Session table"
+msgstr "会话表中的最多玩家数"
+
+#. foothold_schema:schema;element_schema.max_pilots
+#: plugins/foothold/schemas/foothold_schema.yaml:50
+msgid "Most pilots listed in each table (0 = no limit); a table's own max_pilots_X overrides it"
+msgstr "每个表格中最多列出的玩家数（0 = 不限）；表格自身的 max_pilots_X 会覆盖它"
+
+#. foothold_schema:schema;element_schema.max_zones
+#: plugins/foothold/schemas/foothold_schema.yaml:45
+msgid "Most zones listed per column"
+msgstr "每列最多列出的区域数"
 
 #. srs_schema:schema;element_schema.move_to_spec
 #: plugins/srs/schemas/srs_schema.yaml:30
@@ -4252,6 +4344,11 @@ msgstr "在服务器状态嵌入中为 Olympus 扩展显示的名称。"
 msgid "Name shown for this instance's LotAtc entry in the status embed."
 msgstr "状态嵌入中此实例 LotAtc 条目显示的名称。"
 
+#. foothold_schema:schema;element_schema.campaign_name
+#: plugins/foothold/schemas/foothold_schema.yaml:15
+msgid "Name shown in the title and footer of the report"
+msgstr "报告标题和页脚中显示的名称"
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).nav
 #: services/webservice/schemas/webservice_schema.yaml:447
 msgid "Nav page ids the site offers, in order."
@@ -4356,6 +4453,11 @@ msgstr "要保留的轮转日志文件数量。"
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:51
 msgid "Number of slots kept free for VIP members only."
 msgstr "专为 VIP 成员保留的空闲席位数。"
+
+#. foothold_schema:schema;element_schema.bar_length
+#: plugins/foothold/schemas/foothold_schema.yaml:43
+msgid "Number of squares of the progress bar"
+msgstr "进度条的方块数量"
 
 #. tournament_schema:schema;element_schema.presets.tickets.regex;(.+).num
 #: plugins/tournament/schemas/tournament_schema.yaml:216
@@ -5126,6 +5228,26 @@ msgstr "机器人监听节点间连接的端口。"
 msgid "Port the bot uses to communicate with this instance."
 msgstr "机器人用于与此实例通信的端口。"
 
+#. foothold_schema:schema;element_schema.podium_combined_top
+#: plugins/foothold/schemas/foothold_schema.yaml:64
+msgid "Positions shown for each day when P is combined with other tables (1 to 50)"
+msgstr "P 与其他表格组合时每天显示的位置数（1 到 50）"
+
+#. foothold_schema:schema;element_schema.podium_top
+#: plugins/foothold/schemas/foothold_schema.yaml:62
+msgid "Positions shown for each day when the layout is only P (1 to 50)"
+msgstr "布局仅为 P 时每天显示的位置数（1 到 50）"
+
+#. foothold_schema:schema;element_schema.session_history_top
+#: plugins/foothold/schemas/foothold_schema.yaml:68
+msgid "Positions shown for each older session in the H block (1 to 3)"
+msgstr "H 块中每个更早会话显示的位置数（1 到 3）"
+
+#. foothold_schema:schema;element_schema.session_history_latest_top
+#: plugins/foothold/schemas/foothold_schema.yaml:67
+msgid "Positions shown for the most recent session in the H block (1 to 3)"
+msgstr "H 块中最近一次会话显示的位置数（1 到 3）"
+
 #. skyeye_schema:schema;skyeye_config.auto-picture
 #: extensions/skyeye/schemas/skyeye_schema.yaml:175
 msgid "Post an automatic picture at regular intervals."
@@ -5516,6 +5638,11 @@ msgstr "加入时要求玩家名称中带有中队标签。"
 msgid "Reserve this slot for VIP members only."
 msgstr "仅为此 VIP 成员保留此席位。"
 
+#. foothold_schema:schema;element_schema.daily_reset_schedule
+#: plugins/foothold/schemas/foothold_schema.yaml:31
+msgid "Reset time for specific weekdays (mon to sun), the days that differ from daily_reset_hour"
+msgstr "特定星期几（周一至周日）的重置时间，即与 daily_reset_hour 不同的那些天"
+
 #. servers_schema:schema;settings_schema.listLoop
 #: schemas/servers_schema.yaml:24
 msgid "Restart the mission list from the top after the last mission."
@@ -5876,6 +6003,11 @@ msgstr "轮询任务文件夹的间隔秒数（仅轮询观察器）。"
 msgid "Seconds between re-rendering and pushing changes."
 msgstr "重新渲染并推送更改之间的秒数。"
 
+#. foothold_schema:schema;element_schema.update_interval
+#: plugins/foothold/schemas/foothold_schema.yaml:28
+msgid "Seconds between refreshes (not below 60; the shortest one in the file sets the pace)"
+msgstr "刷新间隔秒数（不低于 60；文件中最短的值决定节奏）"
+
 #. motd_schema:schema;single_nudge.delay
 #: plugins/motd/schemas/motd_schema.yaml:144
 msgid "Seconds between repeats of this nudge message."
@@ -6162,6 +6294,11 @@ msgstr "在频道中显示持久的轰炸靶场榜。"
 msgid "Show a persistent strafing range board in a channel."
 msgstr "在频道中显示持久的扫射靶场榜。"
 
+#. foothold_schema:schema;element_schema.show_bob
+#: plugins/foothold/schemas/foothold_schema.yaml:71
+msgid "Show blue-on-blue (friendly fire) counts, from the Mission Statistics plugin of DCSServerBot"
+msgstr "显示蓝对蓝（友军误伤）计数，来自 DCSServerBot 的 Mission Statistics 插件"
+
 #. charity_schema:DEFAULT.bot_status
 #: plugins/charity/schemas/charity_schema.yaml:17
 msgid "Show campaign totals in the bot status."
@@ -6216,6 +6353,11 @@ msgstr "在状态嵌入消息中显示 Tacview 密码。"
 #: plugins/missionstats/schemas/missionstats_schema.yaml:24
 msgid "Show the mission statistics embed in a status channel."
 msgstr "在状态频道中显示任务统计数据嵌入。"
+
+#. foothold_schema:schema;element_schema.show_map
+#: plugins/foothold/schemas/foothold_schema.yaml:42
+msgid "Show the mission's map on the second line of the title"
+msgstr "在标题第二行显示任务地图"
 
 #. servers_schema:regex;(.+).show_passwords
 #: schemas/servers_schema.yaml:332
@@ -6446,6 +6588,16 @@ msgstr "LotAtc 服务器监听的 TCP 端口。"
 msgid "Tables that are not exported on autoexport."
 msgstr "自动导出时不会导出的表格。"
 
+#. foothold_schema:schema;element_schema.report_layout
+#: plugins/foothold/schemas/foothold_schema.yaml:24
+msgid ""
+"Tables to show, any order - D daily, P podium, S session, R rank, H session history; groups "
+"separated by commas rotate; a rotating layout disables the metadata change gate for that server "
+"(every cycle refreshes because the table rotation itself is a change)"
+msgstr ""
+"要显示的表格，顺序任意 - D 每日、P 领奖台、S 会话、R 排名、H "
+"会话历史；用逗号分隔的组会轮换显示；轮换布局会禁用该服务器的元数据变更检查（因为表格轮换本身就是一项变更，每个周期都会刷新）"
+
 #. tacview_schema:schema;instance_tacview_schema.tacviewDebugMode
 #. tacview_schema:schema;node_tacview_schema.tacviewDebugMode
 #: extensions/tacview/schemas/tacview_schema.yaml:53 extensions/tacview/schemas/tacview_schema.yaml:172
@@ -6510,6 +6662,11 @@ msgstr "此预设适用的地形名称。"
 #: extensions/realweather/schemas/realweather_schema.yaml:366
 msgid "Text appended after the METAR in the briefing."
 msgstr "简报中附加在 METAR 之后的文本。"
+
+#. foothold_schema:schema;element_schema.player_cmd_hint_text
+#: plugins/foothold/schemas/foothold_schema.yaml:78
+msgid "Text of that footer line"
+msgstr "该页脚行的文本"
 
 #. bot_schema:discord_status
 #: services/bot/schemas/bot_schema.yaml:136
@@ -6840,6 +6997,11 @@ msgstr ""
 msgid "UCIDs that carry the red grant."
 msgstr "拥有红色授权的 UCID。"
 
+#. foothold_schema:schema;element_schema.excluded_ucids
+#: plugins/foothold/schemas/foothold_schema.yaml:73
+msgid "UCIDs to hide from the tables"
+msgstr "从表格中隐藏的 UCID"
+
 #. servers_schema:schema;settings_schema.port
 #: schemas/servers_schema.yaml:50
 msgid "UDP port the DCS server listens on."
@@ -7094,6 +7256,21 @@ msgstr "用于向代理进行身份验证的用户名。"
 msgid "Value used when the parameter is omitted."
 msgstr "省略参数时使用的值。"
 
+#. foothold_schema:schema;element_schema.points_detail_D
+#: plugins/foothold/schemas/foothold_schema.yaml:25
+msgid "Values shown in the Daily table, in this order, from the letters D S R"
+msgstr "每日表中显示的值，按此顺序，取自字母 D S R"
+
+#. foothold_schema:schema;element_schema.points_detail_R
+#: plugins/foothold/schemas/foothold_schema.yaml:27
+msgid "Values shown in the Rank table, in this order, from the letters D S R"
+msgstr "排名表中显示的值，按此顺序，取自字母 D S R"
+
+#. foothold_schema:schema;element_schema.points_detail_S
+#: plugins/foothold/schemas/foothold_schema.yaml:26
+msgid "Values shown in the Session table, in this order, from the letters D S R"
+msgstr "会话表中显示的值，按此顺序，取自字母 D S R"
+
 #. presets_schema:schema;modify_map.replace
 #: schemas/presets_schema.yaml:90
 msgid "Values to overwrite on the matched element."
@@ -7345,6 +7522,11 @@ msgstr "此实例上是否安装了 DKS 导出器。"
 msgid "Whether the DSMC persistence extension is enabled."
 msgstr "DSMC 持久化扩展是否已启用。"
 
+#. foothold_schema:schema;foothold_schema.enabled
+#: extensions/foothold/schemas/foothold_schema.yaml:8
+msgid "Whether the Foothold auto-update extension is enabled on this instance."
+msgstr "此实例是否启用 Foothold 自动更新扩展。"
+
 #. github_schema:schema;github_schema.enabled
 #: extensions/github/schemas/github_schema.yaml:8
 msgid "Whether the GitHub clone and update extension is enabled."
@@ -7560,6 +7742,16 @@ msgstr "自定义 Discord 命令，以命令名称为键。"
 msgid "Z-score above which traffic counts as anomalous."
 msgstr "高于该 Z 分数的流量即视为异常。"
 
+#. foothold_schema:schema;element_schema.bar_style_emoji
+#: plugins/foothold/schemas/foothold_schema.yaml:44
+msgid "false draws ANSI blocks (desktop only), true draws emoji blocks (also on mobile)"
+msgstr "false 绘制 ANSI 方块（仅桌面端），true 绘制 emoji 方块（移动端也可用）"
+
+#. foothold_schema:schema;element_schema.enable_updates
+#: plugins/foothold/schemas/foothold_schema.yaml:20
+msgid "false switches this instance off completely (no reads, no posts, no edits)"
+msgstr "false 则完全关闭此实例（不读取、不发布、不编辑）"
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).group_role
 #: services/webservice/schemas/webservice_schema.yaml:293
 msgid "managed_by token this site shows; absent only for the root site."
@@ -7569,6 +7761,63 @@ msgstr ""
 #: services/webservice/schemas/webservice_schema.yaml:701
 msgid "managed_by values this account may see and act on."
 msgstr "此账户可查看和操作的 managed_by 值。"
+
+#. foothold_schema:schema;element_schema.show_player_cmd_hint
+#: plugins/foothold/schemas/foothold_schema.yaml:77
+msgid "true adds a footer line reminding players of /fh_report player"
+msgstr "true 添加一行提醒玩家使用 /fh_report player 的页脚"
+
+#. foothold_schema:schema;element_schema.show_unranked_pilots
+#: plugins/foothold/schemas/foothold_schema.yaml:79
+msgid ""
+"true also lists pilots that only the campaign save knows (no record in Foothold_Ranks.lua), "
+"without a rank"
+msgstr "true 还会列出仅战役存档知道的玩家（Foothold_Ranks.lua 中没有记录），不显示排名"
+
+#. foothold_schema:schema;element_schema.podium_combined_min3_latest_day
+#: plugins/foothold/schemas/foothold_schema.yaml:65
+msgid "true always shows at least the top 3 for the most recent day when P is combined"
+msgstr "true 在 P 组合时始终至少显示最近一天的前 3 名"
+
+#. foothold_schema:schema;element_schema.sort_zones_by_waypoint
+#: plugins/foothold/schemas/foothold_schema.yaml:48
+msgid "true orders zones by their mission waypoint number instead of level and damage"
+msgstr "true 按任务航点编号排序区域而非按等级和伤害"
+
+#. foothold_schema:schema;element_schema.strip_callsign
+#: plugins/foothold/schemas/foothold_schema.yaml:49
+msgid "true removes the flight callsign prefix from pilot names (squadron tags like [MA] stay)"
+msgstr "true 从玩家名称中移除飞行呼号前缀（[MA] 等中队标签保留）"
+
+#. foothold_schema:schema;element_schema.show_pilot_card
+#: plugins/foothold/schemas/foothold_schema.yaml:55
+msgid "true shows a career line under each pilot of the Rank table (needs Foothold 4.5 or later)"
+msgstr "true 在排名表每位玩家下方显示一行生涯信息（需要 Foothold 4.5 或更高版本）"
+
+#. foothold_schema:schema;element_schema.show_daily_card
+#: plugins/foothold/schemas/foothold_schema.yaml:59
+msgid "true shows a stats line under each pilot of the Daily table"
+msgstr "true 在每日表每位玩家下方显示一行统计信息"
+
+#. foothold_schema:schema;element_schema.show_session_card
+#: plugins/foothold/schemas/foothold_schema.yaml:57
+msgid "true shows a stats line under each pilot of the Session table"
+msgstr "true 在会话表每位玩家下方显示一行统计信息"
+
+#. foothold_schema:schema;element_schema.slot_status
+#: plugins/foothold/schemas/foothold_schema.yaml:47
+msgid "true shows active against destroyed upgrade slots (first 5) instead of the maximum level"
+msgstr "true 显示活跃与已摧毁的升级槽位（前 5 个）而非最高等级"
+
+#. foothold_schema:schema;element_schema.show_punishment
+#: plugins/foothold/schemas/foothold_schema.yaml:70
+msgid "true shows punishment badges under sanctioned pilots (needs the Punishment plugin of DCSServerBot)"
+msgstr "true 在被处罚的玩家下方显示处罚徽章（需要 DCSServerBot 的 Punishment 插件）"
+
+#. foothold_schema:schema;element_schema.show_all_pilots
+#: plugins/foothold/schemas/foothold_schema.yaml:54
+msgid "true splits what does not fit into more fields instead of cutting the list"
+msgstr "true 将放不下的内容拆分到更多字段而非截断列表"
 
 #~ msgid "Assumed airframe limit in g when no type table entry exists."
 #~ msgstr ""

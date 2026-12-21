@@ -1836,8 +1836,11 @@ class ServerImpl(Server):
             else:
                 filename = mission
 
-        if mission == current_mission and filename != mission:
-            mission_list = await self.replaceMission(current_index, filename)
+        if filename is not None and filename != mission:
+            if mission == current_mission:
+                mission_list = await self.replaceMission(current_index, filename)
+            elif mission in mission_list:
+                mission_list = await self.replaceMission(mission_list.index(mission) + 1, filename)
 
         if self.status == Status.STOPPED:
             try:

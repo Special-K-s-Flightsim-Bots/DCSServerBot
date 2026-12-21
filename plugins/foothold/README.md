@@ -19,9 +19,12 @@ opt_plugins:
 The plugin uses the bot’s existing web session, server scopes and Node file operations.
 The built-in Admin and DCS Admin roles have `foothold.view` and `foothold.write` by
 default. Scoped managers need the appropriate capability and server scope.
-There is no separate Foothold YAML file or database migration.
+The editor needs no separate Foothold YAML file or database migration. The merged report reads
+`config/plugins/foothold.yaml` (sample: `samples/plugins/foothold.yaml`, field reference:
+`plugins/foothold/schemas/foothold_schema.yaml`) and creates no database tables.
 Mission updates and the optional weapon catalog fetch require access to the Foothold GitHub releases.
 They use the bot’s normal `aiohttp` dependency; no extra package has to be installed manually.
+The Foothold report needs no extra dependency either.
 
 ## What the editor reads and writes
 
@@ -186,8 +189,44 @@ desktop workflows. Standard grids accept one new row per table per save. Difficu
 levels can accept several new rows. Older escort tuples with a separate altitude
 field need the desktop migration before they can be edited here.
 
+## Foothold report
+
+The plugin also posts the Foothold campaign report: one Discord message per configured server,
+edited in place. It reads the Foothold saves (`foothold_*.lua`, `Foothold_Ranks.lua`) from the
+server instance (also on remote agent nodes) and renders front-line progress, the Daily, Session,
+Rank and Podium tables, Session History, punishment and blue-on-blue badges and pilot cards. Daily
+resets, podium history, finished sessions and message ids are kept in small JSON files beside the
+saves; no database is used.
+
+Enable it in `config/plugins/foothold.yaml` (start from `samples/plugins/foothold.yaml`). Server
+blocks sit under `DEFAULT` and the node/instance blocks described in the sample header; every
+setting is described in `plugins/foothold/schemas/foothold_schema.yaml`.
+
+An update cycle polls the saves folder's file metadata with one `node.list_files` call and only
+pulls, parses and edits Discord when a save file's size or modification time changed, when the
+rendered configuration or map changed, or when a trigger forces a refresh: the first cycle after
+plugin load or for a newly seen server, a mission status change, the daily reset boundary,
+`/fh_report update`, or a rotating multi-group `report_layout`. Unchanged cycles read no files
+and make no Discord edit; files this plugin writes under `.fhc/fhr_*` are not part of the change
+signature. Nodes without `list_files` (older DCSServerBot versions) fall back to reading the
+files every cycle. A rotating multi-group `report_layout` disables the metadata change gate for
+that server: every cycle refreshes because the table rotation itself is a change.
+
+Slash commands (group `/fh_report`):
+
+- `/fh_report player` — a player's rank, session and career stats (admins can look up another
+  player by name).
+- `/fh_report podium` — who held a given daily-history position between two dates.
+- `/fh_report update` — admin: refresh the server's report embed now.
+- `/fh_report sessions` — admin: the recorded sessions with filters and the pilots' results.
+- `/fh_report session_close` — admin: end the running session now and start the next one.
+- `/fh_report session_delete` — admin: delete a finished session from the history.
+- `/fh_report session_reopen` — admin: make a finished session the running one again.
+- `/fh_report session_edit` — admin: correct the map or the dates of a session.
+
 ## Code map
 
+- `report.py` implements the Foothold report (saves parsing, ranking, embeds, `/fh_report` commands).
 - `webui.py`, `templates/` and `static/foothold.js` implement the console flow.
 - `configdoc.py`, `configrules.py` and `guimetadata.py` handle parsing, edits, rules and fallback choices.
 - `configimport.py` merges compatible settings during an instance import.

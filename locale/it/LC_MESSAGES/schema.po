@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 10:26+0100\n"
+"POT-Creation-Date: 2026-12-21 01:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: it\n"
@@ -38,6 +38,11 @@ msgstr "Un UCID di giocatore."
 #: services/radar/schemas/radar_schema.yaml:38
 msgid "A published frame is a full keyframe (every track and its trail) every N frames."
 msgstr ""
+
+#. foothold_schema:schema;element_schema.session_history_min_points
+#: plugins/foothold/schemas/foothold_schema.yaml:69
+msgid "A session whose pilots add up to fewer season points is not recorded (0 records all)"
+msgstr "Una sessione i cui piloti sommano meno punti stagionali non viene registrata (0 le registra tutte)"
 
 #. scheduler_schema:schema;action_map.times.[0]
 #: plugins/scheduler/schemas/scheduler_schema.yaml:33
@@ -1566,6 +1571,16 @@ msgstr ""
 msgid "Days after which this decay weight applies."
 msgstr "Giorni dopo i quali si applica questo peso di decadimento."
 
+#. foothold_schema:schema;element_schema.podium_combined_days
+#: plugins/foothold/schemas/foothold_schema.yaml:63
+msgid "Days shown when P is combined with other tables (0 = since the campaign started)"
+msgstr "Giorni mostrati quando P è combinato con altre tabelle (0 = dall'inizio della campagna)"
+
+#. foothold_schema:schema;element_schema.podium_days
+#: plugins/foothold/schemas/foothold_schema.yaml:61
+msgid "Days shown when the layout is only P (0 = since the campaign started)"
+msgstr "Giorni mostrati quando il layout è solo P (0 = dall'inizio della campagna)"
+
 #. webservice_schema:DEFAULT.access.regex;(.+).remove
 #: services/webservice/schemas/webservice_schema.yaml:236
 msgid "Declared roles that lose this capability on the website."
@@ -1912,6 +1927,13 @@ msgstr "ID o nome del canale Discord per i rapporti."
 msgid "Discord channel ID that receives the update announcement."
 msgstr "ID del canale Discord che riceve l'annuncio di aggiornamento."
 
+#. foothold_schema:schema;element_schema.channel_id
+#: plugins/foothold/schemas/foothold_schema.yaml:14
+msgid "Discord channel ID where the report is posted (one channel; a one-item list also works)"
+msgstr ""
+"ID del canale Discord in cui viene pubblicato il rapporto (un canale; funziona anche una lista "
+"con un solo elemento)"
+
 #. funkman_schema:schema;default_schema.CHANNELID_AIRBOSS
 #. funkman_schema:schema;element_schema.CHANNELID_AIRBOSS
 #: plugins/funkman/schemas/funkman_schema.yaml:35 plugins/funkman/schemas/funkman_schema.yaml:90
@@ -2059,6 +2081,15 @@ msgstr "Nome del ruolo Discord esente dalle espulsioni per AFK."
 #: plugins/creditsystem/schemas/creditsystem_schema.yaml:16
 msgid "Discord role name this starting balance applies to."
 msgstr "Nome del ruolo Discord a cui si applica questo saldo iniziale."
+
+#. foothold_schema:schema;element_schema.admin
+#: plugins/foothold/schemas/foothold_schema.yaml:19
+msgid ""
+"Discord role name(s) and/or username(s) allowed to look up other players, comma-separated or a "
+"list"
+msgstr ""
+"Nome/i di ruolo Discord e/o nome/i utente autorizzati a cercare altri piloti, separati da virgole"
+" o in un elenco"
 
 #. servers_schema:regex;(.+).afk.exemptions.discord
 #: schemas/servers_schema.yaml:429
@@ -2293,6 +2324,21 @@ msgstr "Invia gli eventi di cambio ruolo al bot."
 #: schemas/servers_schema.yaml:214
 msgid "Emit takeoff events to the bot."
 msgstr "Invia gli eventi di decollo al bot."
+
+#. foothold_schema:schema;element_schema.pilot_card_icon
+#: plugins/foothold/schemas/foothold_schema.yaml:56
+msgid "Emoji at the start of the career line"
+msgstr "Emoji all'inizio della riga di carriera"
+
+#. foothold_schema:schema;element_schema.daily_card_icon
+#: plugins/foothold/schemas/foothold_schema.yaml:60
+msgid "Emoji at the start of the daily stats line"
+msgstr "Emoji all'inizio della riga delle statistiche giornaliere"
+
+#. foothold_schema:schema;element_schema.session_card_icon
+#: plugins/foothold/schemas/foothold_schema.yaml:58
+msgid "Emoji at the start of the session stats line"
+msgstr "Emoji all'inizio della riga delle statistiche di sessione"
 
 #. discord_schema:schema;element_schema.reaction.roles
 #: plugins/discord/schemas/discord_schema.yaml:127
@@ -2569,6 +2615,11 @@ msgstr "Password AWACS esterna per la coalizione blu."
 msgid "External AWACS password for the red coalition."
 msgstr "Password AWACS esterna per la coalizione rossa."
 
+#. foothold_schema:schema;element_schema.commands_channel_id
+#: plugins/foothold/schemas/foothold_schema.yaml:18
+msgid "Extra channel(s), besides channel_id, where /fh_report player and podium may be used"
+msgstr "Canale/i aggiuntivo/i, oltre a channel_id, in cui possono essere usati /fh_report player e podium"
+
 #. logistics_schema:schema;element_schema.markers
 #: plugins/logistics/schemas/logistics_schema.yaml:79
 msgid "F10 map marker display options."
@@ -2670,6 +2721,11 @@ msgstr "Filtra i termini volgari nei nomi dei giocatori e nella chat in gioco."
 msgid "Filters that define which players the highscore includes."
 msgstr "Filtri che definiscono quali giocatori include il punteggio massimo."
 
+#. foothold_schema:schema;element_schema.session_history_count
+#: plugins/foothold/schemas/foothold_schema.yaml:66
+msgid "Finished sessions listed by the H block (0 = every one recorded)"
+msgstr "Sessioni concluse elencate dal blocco H (0 = tutte quelle registrate)"
+
 #. realweather_schema:schema;instance_realweather_schema.options.weather.icao
 #: extensions/realweather/schemas/realweather_schema.yaml:557
 msgid "Fixed ICAO station the weather is taken from."
@@ -2756,6 +2812,11 @@ msgstr "Cartella in cui Moose AIRBOSS scrive i suoi fogli di appontaggio."
 #: extensions/lotatc/schemas/lotatc_schema.yaml:63
 msgid "Footer text of the update announcement embed."
 msgstr "Testo del piè di pagina dell'embed dell'annuncio di aggiornamento."
+
+#. foothold_schema:schema;element_schema.saves_dir
+#: plugins/foothold/schemas/foothold_schema.yaml:17
+msgid "Foothold saves folder; leave empty to find it automatically from the instance"
+msgstr "Cartella dei salvataggi di Foothold; lasciare vuoto per trovarla automaticamente dall'istanza"
 
 #. scheduler_schema:schema;action_map.no_reload
 #: plugins/scheduler/schemas/scheduler_schema.yaml:111
@@ -2908,6 +2969,13 @@ msgstr "Gruppo inviato nell'intestazione di autenticazione."
 #: schemas/nodes_schema.yaml:188
 msgid "Grow a process only above this load per assigned core."
 msgstr "Espande un processo solo oltre questo carico per core assegnato."
+
+#. foothold_schema:schema;element_schema.daily_reset_hour
+#: plugins/foothold/schemas/foothold_schema.yaml:29
+msgid "HH:MM when the daily points reset, in the server's Scheduler time zone (UTC without one)"
+msgstr ""
+"HH:MM in cui si azzerano i punti giornalieri, nel fuso orario dello Scheduler del server (UTC se "
+"non ce n'è uno)"
 
 #. olympus_schema:schema;instance_olympus_schema.frontend.proxyHeader
 #: extensions/olympus/schemas/olympus_schema.yaml:341
@@ -4141,6 +4209,11 @@ msgstr "Moduli richiesti per giocare la missione ([] li cancella)."
 msgid "Moose AIRBOSS integration for trapsheets and grades."
 msgstr "Integrazione MOOSE AIRBOSS per i trapsheet e le valutazioni."
 
+#. foothold_schema:schema;element_schema.zone_name_length
+#: plugins/foothold/schemas/foothold_schema.yaml:46
+msgid "Most characters of a zone name (8 to 24)"
+msgstr "Numero massimo di caratteri di un nome di zona (8 a 24)"
+
 #. webservice_schema:DEFAULT.dashboard.stream_clients
 #: services/webservice/schemas/webservice_schema.yaml:123
 msgid "Most concurrent live streams the console serves."
@@ -4152,6 +4225,33 @@ msgid ""
 "Most connections this pool may hold, on top of the node's own pools; a page never draws from the "
 "bot's pool."
 msgstr ""
+
+#. foothold_schema:schema;element_schema.max_pilots_D
+#: plugins/foothold/schemas/foothold_schema.yaml:53
+msgid "Most pilots in the Daily table"
+msgstr "Numero massimo di piloti nella tabella Giornaliero"
+
+#. foothold_schema:schema;element_schema.max_pilots_R
+#: plugins/foothold/schemas/foothold_schema.yaml:51
+msgid "Most pilots in the Rank table"
+msgstr "Numero massimo di piloti nella tabella Classifica"
+
+#. foothold_schema:schema;element_schema.max_pilots_S
+#: plugins/foothold/schemas/foothold_schema.yaml:52
+msgid "Most pilots in the Session table"
+msgstr "Numero massimo di piloti nella tabella Sessione"
+
+#. foothold_schema:schema;element_schema.max_pilots
+#: plugins/foothold/schemas/foothold_schema.yaml:50
+msgid "Most pilots listed in each table (0 = no limit); a table's own max_pilots_X overrides it"
+msgstr ""
+"Numero massimo di piloti elencati in ciascuna tabella (0 = nessun limite); il max_pilots_X di una"
+" tabella lo sostituisce"
+
+#. foothold_schema:schema;element_schema.max_zones
+#: plugins/foothold/schemas/foothold_schema.yaml:45
+msgid "Most zones listed per column"
+msgstr "Numero massimo di zone elencate per colonna"
 
 #. srs_schema:schema;element_schema.move_to_spec
 #: plugins/srs/schemas/srs_schema.yaml:30
@@ -4275,6 +4375,11 @@ msgstr "Nome mostrato per l'estensione Olympus nell'embed di stato del server."
 msgid "Name shown for this instance's LotAtc entry in the status embed."
 msgstr "Nome mostrato per la voce LotAtc di questa istanza nell'embed di stato."
 
+#. foothold_schema:schema;element_schema.campaign_name
+#: plugins/foothold/schemas/foothold_schema.yaml:15
+msgid "Name shown in the title and footer of the report"
+msgstr "Nome mostrato nel titolo e nel piè di pagina del rapporto"
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).nav
 #: services/webservice/schemas/webservice_schema.yaml:447
 msgid "Nav page ids the site offers, in order."
@@ -4381,6 +4486,11 @@ msgstr "Numero di file di log ruotati da mantenere."
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:51
 msgid "Number of slots kept free for VIP members only."
 msgstr "Numero di slot mantenuti liberi solo per i membri VIP."
+
+#. foothold_schema:schema;element_schema.bar_length
+#: plugins/foothold/schemas/foothold_schema.yaml:43
+msgid "Number of squares of the progress bar"
+msgstr "Numero di quadrati della barra di progresso"
 
 #. tournament_schema:schema;element_schema.presets.tickets.regex;(.+).num
 #: plugins/tournament/schemas/tournament_schema.yaml:216
@@ -5153,6 +5263,26 @@ msgstr "Porta su cui il bot è in ascolto per le connessioni tra nodi."
 msgid "Port the bot uses to communicate with this instance."
 msgstr "Porta usata dal bot per comunicare con questa istanza."
 
+#. foothold_schema:schema;element_schema.podium_combined_top
+#: plugins/foothold/schemas/foothold_schema.yaml:64
+msgid "Positions shown for each day when P is combined with other tables (1 to 50)"
+msgstr "Posizioni mostrate per ogni giorno quando P è combinato con altre tabelle (1 a 50)"
+
+#. foothold_schema:schema;element_schema.podium_top
+#: plugins/foothold/schemas/foothold_schema.yaml:62
+msgid "Positions shown for each day when the layout is only P (1 to 50)"
+msgstr "Posizioni mostrate per ogni giorno quando il layout è solo P (1 a 50)"
+
+#. foothold_schema:schema;element_schema.session_history_top
+#: plugins/foothold/schemas/foothold_schema.yaml:68
+msgid "Positions shown for each older session in the H block (1 to 3)"
+msgstr "Posizioni mostrate per ogni sessione precedente nel blocco H (1 a 3)"
+
+#. foothold_schema:schema;element_schema.session_history_latest_top
+#: plugins/foothold/schemas/foothold_schema.yaml:67
+msgid "Positions shown for the most recent session in the H block (1 to 3)"
+msgstr "Posizioni mostrate per la sessione più recente nel blocco H (1 a 3)"
+
 #. skyeye_schema:schema;skyeye_config.auto-picture
 #: extensions/skyeye/schemas/skyeye_schema.yaml:175
 msgid "Post an automatic picture at regular intervals."
@@ -5547,6 +5677,13 @@ msgstr "Richiede un tag di squadriglia nel nome del giocatore per entrare."
 msgid "Reserve this slot for VIP members only."
 msgstr "Riserva questo slot solo ai membri VIP."
 
+#. foothold_schema:schema;element_schema.daily_reset_schedule
+#: plugins/foothold/schemas/foothold_schema.yaml:31
+msgid "Reset time for specific weekdays (mon to sun), the days that differ from daily_reset_hour"
+msgstr ""
+"Orario di azzeramento per giorni della settimana specifici (lun a dom), i giorni diversi da "
+"daily_reset_hour"
+
 #. servers_schema:schema;settings_schema.listLoop
 #: schemas/servers_schema.yaml:24
 msgid "Restart the mission list from the top after the last mission."
@@ -5912,6 +6049,11 @@ msgstr "Secondi tra un polling e l'altro della cartella delle missioni (solo con
 msgid "Seconds between re-rendering and pushing changes."
 msgstr "Secondi tra il nuovo rendering e l'invio delle modifiche."
 
+#. foothold_schema:schema;element_schema.update_interval
+#: plugins/foothold/schemas/foothold_schema.yaml:28
+msgid "Seconds between refreshes (not below 60; the shortest one in the file sets the pace)"
+msgstr "Secondi tra gli aggiornamenti (non meno di 60; il più breve nel file detta il ritmo)"
+
 #. motd_schema:schema;single_nudge.delay
 #: plugins/motd/schemas/motd_schema.yaml:144
 msgid "Seconds between repeats of this nudge message."
@@ -6200,6 +6342,11 @@ msgstr "Mostra una board persistente del poligono di bombardamento in un canale.
 msgid "Show a persistent strafing range board in a channel."
 msgstr "Mostra una board persistente del poligono di mitragliamento in un canale."
 
+#. foothold_schema:schema;element_schema.show_bob
+#: plugins/foothold/schemas/foothold_schema.yaml:71
+msgid "Show blue-on-blue (friendly fire) counts, from the Mission Statistics plugin of DCSServerBot"
+msgstr "Mostra i conteggi di blue-on-blue (fuoco amico), dal plugin Mission Statistics di DCSServerBot"
+
 #. charity_schema:DEFAULT.bot_status
 #: plugins/charity/schemas/charity_schema.yaml:17
 msgid "Show campaign totals in the bot status."
@@ -6254,6 +6401,11 @@ msgstr "Mostra le password Tacview nell'embed di stato."
 #: plugins/missionstats/schemas/missionstats_schema.yaml:24
 msgid "Show the mission statistics embed in a status channel."
 msgstr "Mostra l'embed delle statistiche della missione in un canale di stato."
+
+#. foothold_schema:schema;element_schema.show_map
+#: plugins/foothold/schemas/foothold_schema.yaml:42
+msgid "Show the mission's map on the second line of the title"
+msgstr "Mostra la mappa della missione nella seconda riga del titolo"
 
 #. servers_schema:regex;(.+).show_passwords
 #: schemas/servers_schema.yaml:332
@@ -6486,6 +6638,18 @@ msgstr "Porta TCP su cui è in ascolto il tuo server LotAtc."
 msgid "Tables that are not exported on autoexport."
 msgstr "Tabelle non esportate durante l'autoexport."
 
+#. foothold_schema:schema;element_schema.report_layout
+#: plugins/foothold/schemas/foothold_schema.yaml:24
+msgid ""
+"Tables to show, any order - D daily, P podium, S session, R rank, H session history; groups "
+"separated by commas rotate; a rotating layout disables the metadata change gate for that server "
+"(every cycle refreshes because the table rotation itself is a change)"
+msgstr ""
+"Tabelle da mostrare, in qualsiasi ordine - D giornaliero, P podio, S sessione, R classifica, H "
+"storico delle sessioni; i gruppi separati da virgole ruotano; un layout rotativo disattiva il "
+"controllo delle modifiche dei metadati per quel server (ogni ciclo si aggiorna perché la "
+"rotazione delle tabelle è essa stessa un cambiamento)"
+
 #. tacview_schema:schema;instance_tacview_schema.tacviewDebugMode
 #. tacview_schema:schema;node_tacview_schema.tacviewDebugMode
 #: extensions/tacview/schemas/tacview_schema.yaml:53 extensions/tacview/schemas/tacview_schema.yaml:172
@@ -6550,6 +6714,11 @@ msgstr "Nomi dei terreni a cui si applica questa preimpostazione."
 #: extensions/realweather/schemas/realweather_schema.yaml:366
 msgid "Text appended after the METAR in the briefing."
 msgstr "Testo aggiunto dopo il METAR nel briefing."
+
+#. foothold_schema:schema;element_schema.player_cmd_hint_text
+#: plugins/foothold/schemas/foothold_schema.yaml:78
+msgid "Text of that footer line"
+msgstr "Testo di quella riga a piè di pagina"
 
 #. bot_schema:discord_status
 #: services/bot/schemas/bot_schema.yaml:136
@@ -6884,6 +7053,11 @@ msgstr ""
 msgid "UCIDs that carry the red grant."
 msgstr "UCID che portano il permesso rosso."
 
+#. foothold_schema:schema;element_schema.excluded_ucids
+#: plugins/foothold/schemas/foothold_schema.yaml:73
+msgid "UCIDs to hide from the tables"
+msgstr "UCID da nascondere nelle tabelle"
+
 #. servers_schema:schema;settings_schema.port
 #: schemas/servers_schema.yaml:50
 msgid "UDP port the DCS server listens on."
@@ -7144,6 +7318,21 @@ msgstr "Nome utente usato per l'autenticazione al proxy."
 msgid "Value used when the parameter is omitted."
 msgstr "Valore usato quando il parametro viene omesso."
 
+#. foothold_schema:schema;element_schema.points_detail_D
+#: plugins/foothold/schemas/foothold_schema.yaml:25
+msgid "Values shown in the Daily table, in this order, from the letters D S R"
+msgstr "Valori mostrati nella tabella Giornaliero, in questo ordine, dalle lettere D S R"
+
+#. foothold_schema:schema;element_schema.points_detail_R
+#: plugins/foothold/schemas/foothold_schema.yaml:27
+msgid "Values shown in the Rank table, in this order, from the letters D S R"
+msgstr "Valori mostrati nella tabella Classifica, in questo ordine, dalle lettere D S R"
+
+#. foothold_schema:schema;element_schema.points_detail_S
+#: plugins/foothold/schemas/foothold_schema.yaml:26
+msgid "Values shown in the Session table, in this order, from the letters D S R"
+msgstr "Valori mostrati nella tabella Sessione, in questo ordine, dalle lettere D S R"
+
 #. presets_schema:schema;modify_map.replace
 #: schemas/presets_schema.yaml:90
 msgid "Values to overwrite on the matched element."
@@ -7397,6 +7586,11 @@ msgstr "Se l'esportatore DKS è installato su questa istanza."
 msgid "Whether the DSMC persistence extension is enabled."
 msgstr "Se l'estensione di persistenza DSMC è abilitata."
 
+#. foothold_schema:schema;foothold_schema.enabled
+#: extensions/foothold/schemas/foothold_schema.yaml:8
+msgid "Whether the Foothold auto-update extension is enabled on this instance."
+msgstr "Se l'estensione di aggiornamento automatico di Foothold è attiva su questa istanza."
+
 #. github_schema:schema;github_schema.enabled
 #: extensions/github/schemas/github_schema.yaml:8
 msgid "Whether the GitHub clone and update extension is enabled."
@@ -7615,6 +7809,18 @@ msgstr "I tuoi comandi Discord personalizzati, indicizzati per nome del comando.
 msgid "Z-score above which traffic counts as anomalous."
 msgstr "Z-score oltre il quale il traffico è considerato anomalo."
 
+#. foothold_schema:schema;element_schema.bar_style_emoji
+#: plugins/foothold/schemas/foothold_schema.yaml:44
+msgid "false draws ANSI blocks (desktop only), true draws emoji blocks (also on mobile)"
+msgstr "false disegna blocchi ANSI (solo desktop), true disegna blocchi emoji (anche su mobile)"
+
+#. foothold_schema:schema;element_schema.enable_updates
+#: plugins/foothold/schemas/foothold_schema.yaml:20
+msgid "false switches this instance off completely (no reads, no posts, no edits)"
+msgstr ""
+"false disattiva completamente questa istanza (nessuna lettura, nessuna pubblicazione, nessuna "
+"modifica)"
+
 #. webservice_schema:DEFAULT.sites.regex;(.+).group_role
 #: services/webservice/schemas/webservice_schema.yaml:293
 msgid "managed_by token this site shows; absent only for the root site."
@@ -7624,6 +7830,73 @@ msgstr ""
 #: services/webservice/schemas/webservice_schema.yaml:701
 msgid "managed_by values this account may see and act on."
 msgstr "Valori di managed_by che questo account può vedere e su cui può agire."
+
+#. foothold_schema:schema;element_schema.show_player_cmd_hint
+#: plugins/foothold/schemas/foothold_schema.yaml:77
+msgid "true adds a footer line reminding players of /fh_report player"
+msgstr "true aggiunge una riga a piè di pagina che ricorda ai piloti /fh_report player"
+
+#. foothold_schema:schema;element_schema.show_unranked_pilots
+#: plugins/foothold/schemas/foothold_schema.yaml:79
+msgid ""
+"true also lists pilots that only the campaign save knows (no record in Foothold_Ranks.lua), "
+"without a rank"
+msgstr ""
+"true elenca anche i piloti che conosce solo il salvataggio della campagna (nessuna voce in "
+"Foothold_Ranks.lua), senza classifica"
+
+#. foothold_schema:schema;element_schema.podium_combined_min3_latest_day
+#: plugins/foothold/schemas/foothold_schema.yaml:65
+msgid "true always shows at least the top 3 for the most recent day when P is combined"
+msgstr "true mostra sempre almeno i primi 3 del giorno più recente quando P è combinato"
+
+#. foothold_schema:schema;element_schema.sort_zones_by_waypoint
+#: plugins/foothold/schemas/foothold_schema.yaml:48
+msgid "true orders zones by their mission waypoint number instead of level and damage"
+msgstr "true ordina le zone per numero di waypoint nella missione invece che per livello e danno"
+
+#. foothold_schema:schema;element_schema.strip_callsign
+#: plugins/foothold/schemas/foothold_schema.yaml:49
+msgid "true removes the flight callsign prefix from pilot names (squadron tags like [MA] stay)"
+msgstr ""
+"true rimuove il prefisso del nominativo di volo dai nomi dei piloti (i tag di squadriglia come "
+"[MA] restano)"
+
+#. foothold_schema:schema;element_schema.show_pilot_card
+#: plugins/foothold/schemas/foothold_schema.yaml:55
+msgid "true shows a career line under each pilot of the Rank table (needs Foothold 4.5 or later)"
+msgstr ""
+"true mostra una riga di carriera sotto ogni pilota della tabella Classifica (richiede Foothold "
+"4.5 o successivo)"
+
+#. foothold_schema:schema;element_schema.show_daily_card
+#: plugins/foothold/schemas/foothold_schema.yaml:59
+msgid "true shows a stats line under each pilot of the Daily table"
+msgstr "true mostra una riga di statistiche sotto ogni pilota della tabella Giornaliero"
+
+#. foothold_schema:schema;element_schema.show_session_card
+#: plugins/foothold/schemas/foothold_schema.yaml:57
+msgid "true shows a stats line under each pilot of the Session table"
+msgstr "true mostra una riga di statistiche sotto ogni pilota della tabella Sessione"
+
+#. foothold_schema:schema;element_schema.slot_status
+#: plugins/foothold/schemas/foothold_schema.yaml:47
+msgid "true shows active against destroyed upgrade slots (first 5) instead of the maximum level"
+msgstr ""
+"true mostra gli slot di potenziamento attivi rispetto a quelli distrutti (i primi 5) invece del "
+"livello massimo"
+
+#. foothold_schema:schema;element_schema.show_punishment
+#: plugins/foothold/schemas/foothold_schema.yaml:70
+msgid "true shows punishment badges under sanctioned pilots (needs the Punishment plugin of DCSServerBot)"
+msgstr ""
+"true mostra badge di punizione sotto i piloti sanzionati (richiede il plugin Punishment di "
+"DCSServerBot)"
+
+#. foothold_schema:schema;element_schema.show_all_pilots
+#: plugins/foothold/schemas/foothold_schema.yaml:54
+msgid "true splits what does not fit into more fields instead of cutting the list"
+msgstr "true suddivide ciò che non entra in più campi invece di troncare l'elenco"
 
 #~ msgid "Assumed airframe limit in g when no type table entry exists."
 #~ msgstr ""

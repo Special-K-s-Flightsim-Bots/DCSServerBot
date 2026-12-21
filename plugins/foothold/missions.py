@@ -58,6 +58,7 @@ __all__ = [
     "install_download",
     "install_mission",
     "install_files_copy",
+    "parse_mission_bytes",
     "mission_from_release_zip",
     "write_target",
     "validate_text",
@@ -258,6 +259,11 @@ def _parse_mission_bytes(data: bytes) -> _ParsedMission | None:
     except (zipfile.BadZipFile, OSError, KeyError, RuntimeError, ValueError):
         return None
     return _ParsedMission(entry, values["release"], values["mission_version"], values["map"])
+
+
+def parse_mission_bytes(data: bytes) -> _ParsedMission | None:
+    """Parse the Foothold release stamps from raw ``.miz`` bytes, or ``None``."""
+    return _parse_mission_bytes(data)
 
 
 def _cache_key(server, path: str) -> tuple:

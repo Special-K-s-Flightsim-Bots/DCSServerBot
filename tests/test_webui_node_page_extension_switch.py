@@ -44,10 +44,10 @@ from test_webui_settings_node_scope import _csrf, _revision
 
 #: the 8 node-scoped extensions ``node_extensions_schema`` declares — an EXHAUSTIVE list.
 NODE_EXTENSIONS = ["Lardoon", "LotAtc", "Olympus", "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview"]
-#: the 20 instance-scoped extensions ``instance_extensions_schema`` declares — an EXHAUSTIVE list.
-INSTANCE_EXTENSIONS = ["DKS", "DSMC", "GitHub", "gRPC", "HoundTTS", "Lardoon", "LogAnalyser", "LotAtc",
-                       "MizEdit", "ModManager", "Olympus", "Persistence", "Pretense", "RealWeather",
-                       "SkyEye", "Sneaker", "SRS", "Tacview", "Trackfile", "VoiceChat"]
+#: the 21 instance-scoped extensions ``instance_extensions_schema`` declares — an EXHAUSTIVE list.
+INSTANCE_EXTENSIONS = ["DKS", "DSMC", "Foothold", "GitHub", "gRPC", "HoundTTS", "Lardoon", "LogAnalyser",
+                       "LotAtc", "MizEdit", "ModManager", "Olympus", "Persistence", "Pretense",
+                       "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview", "Trackfile", "VoiceChat"]
 #: THE NODE-WIDE SET — the union of the two schema sets.
 NODE_WIDE_EXTENSIONS = sorted(set(NODE_EXTENSIONS) | set(INSTANCE_EXTENSIONS))
 
