@@ -34,6 +34,8 @@ class ReleaseAsset:
 class Release:
     tag: str
     assets: dict[str, ReleaseAsset]
+    # Distinguish an unavailable update manifest from a release that never offered one.
+    unverified_assets: frozenset[str] = frozenset()
 
     @property
     def mission_assets(self) -> tuple[ReleaseAsset, ...]:
@@ -64,6 +66,7 @@ def parse_release(raw: bytes) -> Release:
     if not isinstance(assets, list):
         raise ValueError("The Foothold release has no assets.")
     accepted = {}
+    unverified = set()
     seen = set()
     for item in assets:
         if not isinstance(item, dict):
@@ -75,16 +78,18 @@ def parse_release(raw: bytes) -> Release:
         size = item.get("size")
         if (item.get("browser_download_url") != url or item.get("state") != "uploaded"
                 or type(size) is not int or size <= 0):
+            unverified.add(name.casefold())
             continue
         checksum = item.get("digest")
         match = _DIGEST.fullmatch(checksum) if isinstance(checksum, str) else None
         if not match:
+            unverified.add(name.casefold())
             continue
         if name.casefold() in seen:
             raise ValueError("Duplicate Foothold release asset name.")
         seen.add(name.casefold())
         accepted[name] = ReleaseAsset(name, url, size, match[1])
-    return Release(tag, accepted)
+    return Release(tag, accepted, frozenset(unverified))
 
 
 def _session(timeout: float):

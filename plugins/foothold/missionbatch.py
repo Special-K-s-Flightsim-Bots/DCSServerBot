@@ -380,7 +380,13 @@ def build_copy(plan: Plan, data: bytes, *, review=False) -> bytes | None:
     previous = change["scripts"].get(key, "")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         entries = _members(archive)
-        _check(_proof(archive, entries, previous) == plan.hashes, "Modified or missing script or mission resource.")
+        hashes = _proof(archive, entries, previous)
+        # Extra player cartridges are opaque. Publisher-owned files still have to match.
+        for name in hashes.keys() - plan.hashes.keys():
+            if ((name.lower() == "dtc/" and entries[name].file_size == 0)
+                    or re.fullmatch(r"DTC/[^/\\:\x00-\x1f]+\.dtc", name, re.IGNORECASE | re.ASCII)):
+                del hashes[name]
+        _check(hashes == plan.hashes, "Modified or missing script or mission resource.")
         mapping = archive.read(RESOURCE)
         refs = _parse(mapping, b"mapResource")
         _bindings(refs, change["scripts"])
@@ -478,14 +484,18 @@ async def _check_destination(server, dest, *, created=False):
            "Destination or its bot backup already exists.")
 
 
+async def download_plan(rule: Transition) -> Plan:
+    source = await releases.download(rule.source, max_bytes=files.MAX_MISSION_BYTES)
+    target = await releases.download(rule.target, max_bytes=files.MAX_MISSION_BYTES)
+    return await asyncio.to_thread(prepare, rule, source, target)
+
+
 async def review(server, item, plans):
     path, dest = await _location(server, item)
     await _check_destination(server, dest)
     rule = item.rule
     if rule.source not in plans:
-        source = await releases.download(rule.source, max_bytes=files.MAX_MISSION_BYTES)
-        target = await releases.download(rule.target, max_bytes=files.MAX_MISSION_BYTES)
-        plan = await asyncio.to_thread(prepare, rule, source, target)
+        plan = await download_plan(rule)
         _check(sum(p.size for p in plans.values()) + plan.size <= MAX_PLANS, "Select fewer maps for this review.")
         plans[rule.source] = plan
     plan = plans[rule.source]
