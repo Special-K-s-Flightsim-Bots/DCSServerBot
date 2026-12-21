@@ -1072,10 +1072,19 @@ class SettingsDict(dict):
         def write_temp(data):
             return _write_temp_file(directory, filename, data, identity)
 
+        data = serialize()
+        try:
+            with open(target, 'rb') as infile:
+                current = infile.read()
+        except FileNotFoundError:
+            current = None
+        if current == data:
+            return
+
         tmp_name = None
         bak_tmp = None
         try:
-            tmp_name = write_temp(serialize())
+            tmp_name = write_temp(data)
             if identity is not None:
                 with open(target, 'rb') as infile:
                     previous = infile.read()
@@ -1138,6 +1147,15 @@ class SettingsDict(dict):
         self.write_file()
         if not self.obj.node.master:
             self.update_master(key, value, method='__setitem__')
+
+    def set_cached(self, key, value, *, sync: bool = False):
+        """Assign *key* in the cache without writing the settings file."""
+        if os.path.exists(self.path) and self.mtime < os.path.getmtime(self.path):
+            self.log.debug(f'{self.path} changed, re-reading from disk.')
+            self.read_file()
+        super().__setitem__(key, value)
+        if not self.obj.node.master:
+            self.update_master(key, value, method='set_cached')
 
     def __getitem__(self, item):
         if os.path.exists(self.path) and self.mtime < os.path.getmtime(self.path):
@@ -1223,6 +1241,24 @@ class RemoteSettingsDict(dict):
                 "method": f"{self.obj}.__delitem__",
                 "params": {
                     "key": key
+                }
+            }
+            self.bus.loop.create_task(self.bus.send_to_node(msg, node=self.server.node))
+
+    def set_cached(self, key, value, *, sync: bool = False):
+        """Assign *key* in the cache. The RPC receiver already holds the value, so it never echoes
+        it back; *sync* True forwards the value to the owning node, whose own cache then answers."""
+        super().__setitem__(key, value)
+        if sync:
+            msg = {
+                "command": "rpc",
+                "object": "Server",
+                "server_name": self.server.name,
+                "method": f"{self.obj}.set_cached",
+                "params": {
+                    "key": key,
+                    "value": value,
+                    "sync": False
                 }
             }
             self.bus.loop.create_task(self.bus.send_to_node(msg, node=self.server.node))

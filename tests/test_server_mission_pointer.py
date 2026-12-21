@@ -47,9 +47,16 @@ class Sync:
         return {}
 
 
+class Settings(dict):
+    """The settings cache surface the live-DCS branch binds: cache-only assignment."""
+
+    def set_cached(self, key, value):
+        self[key] = value
+
+
 def double(status=Status.SHUTDOWN, missions=("A.miz", "B.miz", "C.miz"), start=1):
     dcs = Dcs()
-    settings = {"missionList": list(missions), "listStartIndex": start}
+    settings = Settings(missionList=list(missions), listStartIndex=start)
     server = types.SimpleNamespace(status=status, settings=settings, send_to_dcs=dcs,
                                    mission_id=None)
 

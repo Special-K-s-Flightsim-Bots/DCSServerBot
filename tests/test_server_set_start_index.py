@@ -26,9 +26,16 @@ class Dcs:
         self.messages.append(message)
 
 
+class Settings(dict):
+    """The settings cache surface the live-DCS branch binds: cache-only assignment."""
+
+    def set_cached(self, key, value):
+        self[key] = value
+
+
 def server(status, missions=("A.miz", "B.miz", "C.miz")):
     dcs = Dcs()
-    double = types.SimpleNamespace(status=status, settings={"missionList": list(missions)},
+    double = types.SimpleNamespace(status=status, settings=Settings(missionList=list(missions)),
                                    send_to_dcs=dcs)
     double._mission_write_refused = lambda: ServerImpl._mission_write_refused(double)
     return double, dcs
