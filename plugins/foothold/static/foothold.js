@@ -2334,6 +2334,7 @@
 
   /* Use the same tab, side and grid navigation for search and saved Config additions. */
   function revealSetting(field) {
+    visitCategory(field.closest('[data-section]'));
     field.dispatchEvent(new Event('fh-reveal', {bubbles:true}));
     var grid = field.querySelector('[data-toggle-grid][aria-expanded="false"]');
     if (grid) grid.click();
@@ -2374,6 +2375,39 @@
     }
     if (!field.querySelector('.fh-added')) field.querySelector('.cfg-key').after(newBadge());
   });
+  var viewedCategory = null;
+  async function visitCategory(section) {
+    if (!reviewedButton || !freshFields.length || section === viewedCategory) return;
+    var previous = viewedCategory;
+    viewedCategory = section;
+    if (!previous || previous.dataset.reviewing) return;
+    var fields = previous.querySelectorAll('[data-new-items]');
+    if (!fields.length) return;
+    // Send only the Config identity, revision and marker keys, even with unsaved edits.
+    var body = new URLSearchParams();
+    form.querySelectorAll(':scope > input[type="hidden"]').forEach(function (input) {
+      body.append(input.name, input.value);
+    });
+    body.set('review_additions', '1');
+    fields.forEach(function (field) { body.append('review_key', field.dataset.searchKey); });
+    previous.dataset.reviewing = '1';
+    try {
+      var response = await fetch(form.action, {method:'POST', body:body, keepalive:true});
+      if (!response.ok || !(await response.json()).ok) return;
+    } catch (error) {
+      return; // Keep the markers visible if the review could not be saved.
+    } finally {
+      delete previous.dataset.reviewing;
+    }
+    form.querySelector('[data-nav-section="' + previous.id + '"] .fh-new')?.remove();
+    previous.querySelectorAll('.fh-new').forEach(function (tag) { tag.remove(); });
+    previous.querySelectorAll('.fh-new-dot,.fh-added').forEach(function (item) {
+      item.classList.remove('fh-new-dot', 'fh-added');
+    });
+    fields.forEach(function (field) { delete field.dataset.newItems; });
+    freshFields = freshFields.filter(function (field) { return field.hasAttribute('data-new-items'); });
+    if (!freshFields.length) firstAddition.hidden = reviewedButton.hidden = true;
+  }
   if (freshFields.length) {
     firstAddition.hidden = false;
     firstAddition.addEventListener('click', function () {
@@ -2436,6 +2470,35 @@
   var links = Array.prototype.slice.call(nav.querySelectorAll('a[href^="#"]'));
   var sections = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
   var current = null;
+
+  if (freshFields.length && reviewedButton) {
+    nav.addEventListener('click', function (event) {
+      var link = event.target.closest('[data-nav-section]');
+      if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+        visitCategory(document.getElementById(link.dataset.navSection));
+      }
+    });
+    form.addEventListener('focusin', function (event) {
+      var section = event.target.closest('[data-section]');
+      if (section) visitCategory(section);
+    });
+    // scrollend can precede the scroll-spy's observer in the same frame.
+    // Skip sections passed on the way and keep a short, explicitly selected section active.
+    function settledCategory() {
+      if (viewedCategory) {
+        var rect = viewedCategory.getBoundingClientRect();
+        if (rect.bottom > 0 && rect.top < window.innerHeight) return;
+      }
+      visitCategory(sections[current]);
+    }
+    (form.closest('main.wrap') || document).addEventListener('scrollend', function () {
+      requestAnimationFrame(function () { requestAnimationFrame(settledCategory); });
+    });
+    window.addEventListener('pagehide', function () {
+      if (!viewedCategory) viewedCategory = sections[current];
+      visitCategory(null);
+    });
+  }
 
   function mark(index) {
     if (index === current) return;

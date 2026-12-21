@@ -3218,15 +3218,27 @@ def add_routes(router: APIRouter) -> APIRouter:
         form = await request.form(max_fields=settings_page.SETTINGS_FORM_MAX_FIELDS)
         server, mission = await _load_post_target(request, form, allow_config=True)
         target = await missions.read_target(server, mission)
+        revision = _form_value(form, "config_revision")
+        reviewing = _form_value(form, "review_additions") == "1"
+        # A category acknowledgement can arrive after a save or a switch to another instance.
+        # Never submit the editor draft or redirect the background request.
+        if reviewing and "review_key" in form:
+            if not target.present or not revision or revision != target.revision:
+                return JSONResponse({"ok": False})
+            try:
+                fields = set(_form_values(form, "review_key"))
+                reviewed = await missions.mark_reviewed(server, target, fields=fields)
+            except (OSError, RuntimeError):
+                reviewed = False
+            return JSONResponse({"ok": reviewed})
         if not target.present:
             _notice(request, _say_translate(request, SAVE_FAILED,
                                             error=i18n.translate(request, NOT_CREATED)), ok=False)
             return _redirect_editor(request, server, mission)
-        revision = _form_value(form, "config_revision")
         if not revision or revision != target.revision:
             _notice(request, STALE_CONFIG, ok=False)
             return _redirect_editor(request, server, mission)
-        if _form_value(form, "review_additions") == "1":
+        if reviewing:
             try:
                 if not await missions.mark_reviewed(server, target):
                     _notice(request, STALE_CONFIG, ok=False)

@@ -1130,6 +1130,53 @@ class _BrowserPage:
         return False
 
 
+def test_new_markers_follow_category_and_editor_departure():
+    script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
+    markup = """
+    <form id="foothold-form">
+      <input type="hidden" name="config_revision" value="revision">
+      <button type="button" data-first-addition data-label="NEW" hidden>View first addition</button>
+      <nav class="cfg-nav">
+        <a href="#ai" data-nav-section="ai">AI Flights</a>
+        <a href="#other" data-nav-section="other">CTLD</a>
+      </nav>
+      <section id="ai" data-section="ai" style="min-height:100vh">
+        <button type="button" data-role="CAP">CAP</button>
+        <div data-role-panel="red" data-role-name="CAP">
+          <div data-new-items='["Mirage"]' data-search-key="RedCapPlaneEnabled">
+            <input data-template-search><table><tr><td title="Mirage">Mirage</td></tr></table>
+          </div>
+          <div data-new-items="[]" data-search-key="BlueCapPlaneEnabled" hidden><span class="cfg-key"></span></div>
+        </div>
+      </section>
+      <section id="other" data-section="other" style="min-height:100vh">
+        <div data-new-items="[]" data-search-key="CTLD"><span class="cfg-key"></span></div>
+        <input name="draft" value="unsaved">
+      </section>
+      <button name="review_additions" value="1">Mark additions as reviewed</button>
+    </form>
+    <script>
+      window.reviews = [];
+      window.fetch = async (url, opts) => {
+        reviews.push([opts.keepalive, opts.body.getAll("review_key"), opts.body.has("draft")]);
+        return Response.json({ok:true});
+      };
+    </script>
+    """
+    with _BrowserPage(markup + "<script>" + script + "</script>") as page:
+        page.locator('[href="#ai"]').click()
+        page.locator('[data-role="CAP"]').click()
+        assert page.locator('#ai .fh-added').count() == 1 and not page.evaluate("reviews")
+        page.locator('[href="#other"]').click()
+        page.locator('[href="#ai"] .fh-new').wait_for(state="detached", timeout=2000)
+        assert not page.locator('#ai .fh-added, #ai .fh-new-dot, #ai .fh-new').count()
+        assert page.locator('[href="#other"] .fh-new').count() == 1
+        assert page.evaluate("reviews") == [[True, ["RedCapPlaneEnabled", "BlueCapPlaneEnabled"], False]]
+        page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide'))")
+        assert page.evaluate("reviews[1]") == [True, ["CTLD"], False]
+        assert page.locator('[data-first-addition]').is_hidden()
+
+
 def test_cfg_chk_shows_exactly_one_word_for_checked_and_unchecked():
     template = (Path(foothold_page.__file__).parent / "templates" / "editor.html").read_text(
         encoding="utf-8")

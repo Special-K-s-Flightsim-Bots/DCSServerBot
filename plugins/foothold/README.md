@@ -120,7 +120,10 @@ After an upgrade, **NEW** highlights additions to an existing Config in the
 editor. **View first addition** opens the relevant section. The web manager
 and verified automatic updates keep the identifiers in a
 small .new.json file beside each Config. These markers survive restarts.
-**Mark additions as reviewed** clears them without changing your Config.
+With write access, leaving a category or closing the editor clears **NEW**
+for the category you viewed, including its tabs and rows. Other categories,
+instances and Config types keep their markers. **Mark additions as reviewed**
+clears the remaining markers for this Config. Neither action saves your edits.
 Saving a different revision also clears the highlights. Creating a Config or
 copying individual values does not mark settings as new.
 

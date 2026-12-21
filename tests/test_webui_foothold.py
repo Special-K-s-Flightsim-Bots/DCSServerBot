@@ -597,6 +597,64 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
 
 
 @pytest.mark.asyncio
+async def test_leaving_a_category_only_reviews_its_own_config_fields(config_dir, monkeypatch):
+    a, b = _cluster()
+    normal, ww2 = (missions.ConfigTarget(name) for name in ("Normal", "WW2"))
+    config = await missions.saves_path(a, normal)
+    other = await missions.saves_path(a, ww2)
+    lua = (SYNTHETIC + '\n-- @gui label="RED CAP Templates" editor="checkboxTable"\n'
+           'RedCapPlaneEnabled = {\n    ["Mirage F1EE"] = true,\n}\n'
+           '-- @gui label="BLUE CAP Templates" editor="checkboxTable"\n'
+           'BlueCapPlaneEnabled = {\n    ["Two"] = false,\n}\n').encode()
+    revision = hashlib.sha256(lua).hexdigest()
+    additions = {"RedCapPlaneEnabled": ["Mirage F1EE"], "BlueCapPlaneEnabled": ["Two"], "Era": []}
+    markers = json.dumps({revision: additions}).encode()
+    files = {config: lua, config + ".new.json": markers, other + ".new.json": markers}
+
+    async def read(path):
+        if path not in files:
+            raise FileNotFoundError(path)
+        return files[path]
+
+    async def write(path, source, *, overwrite):
+        assert path == config + ".new.json" and overwrite
+        files[path] = Path(source).read_bytes()
+        return "OK"
+
+    a.node.read_file = read
+    a.node.write_file = AsyncMock(side_effect=write)
+    a.node.remove_file = AsyncMock(side_effect=files.pop)
+    monkeypatch.setattr(foothold_page.weaponcatalog, "load", AsyncMock(return_value=()))
+    async with asgi_client(_app(config_dir, [a, b])) as http:
+        await sign_in(http, "specialk")
+        url = foothold_page.EDITOR_PATH + f"?server={a.name}&config=Normal"
+        editor = await http.get(url)
+        assert editor.text.count("data-new-items=") == 3
+        post = dict(_csrf_token=token_of(editor.text), server=a.name, config="Normal",
+                    config_revision="stale", review_additions="1",
+                    review_key=["RedCapPlaneEnabled", "BlueCapPlaneEnabled"])
+        assert not (await http.post(foothold_page.SAVE_PATH, data=post)).json()["ok"]
+        a.node.write_file.assert_not_awaited()
+        post["config_revision"] = revision
+        a.node.write_file.side_effect = OSError("marker write refused")
+        assert not (await http.post(foothold_page.SAVE_PATH, data=post)).json()["ok"]
+        assert files[config + ".new.json"] == markers
+        a.node.write_file.side_effect = write
+        reply = await http.post(foothold_page.SAVE_PATH, data=post)
+        assert reply.status_code == 200 and reply.json()["ok"]
+        assert missions.pending_items(files[config + ".new.json"], revision) == {"Era": []}
+        assert (await http.post(foothold_page.SAVE_PATH, data=post)).json()["ok"]
+        assert a.node.write_file.await_count == 2  # refused, saved, no duplicate write
+        assert (await http.get(url)).text.count("data-new-items=") == 1
+        post["review_key"] = ["Era"]
+        reply = await http.post(foothold_page.SAVE_PATH, data=post)
+        assert reply.json()["ok"] and config + ".new.json" not in files
+        assert "data-new-items=" not in (await http.get(url)).text
+        assert files == {config: lua, other + ".new.json": markers}
+        assert not b.node.writes
+
+
+@pytest.mark.asyncio
 async def test_the_page_registers_nav_setup_and_its_capabilities(config_dir, monkeypatch):
     seam = Seam().install(monkeypatch)
     a, b = _cluster()

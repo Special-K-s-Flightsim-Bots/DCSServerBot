@@ -849,14 +849,24 @@ async def config_additions(server, target: TargetText) -> dict:
     return pending_items(raw, target.revision) if isinstance(raw, bytes) else {}
 
 
-async def mark_reviewed(server, target: TargetText) -> bool:
+async def mark_reviewed(server, target: TargetText, *, fields: set[str] | None = None) -> bool:
     key = (server.node.name, _posix(target.path).casefold())
     lock = _CONFIG_WRITE_LOCKS.setdefault(key, asyncio.Lock())
     async with lock:
         current = await _read_text_file(server.node, target.path)
         if current.revision != target.revision:
             return False
-        if await config_additions(server, current):
+        items = await config_additions(server, current)
+        remaining = {name: rows for name, rows in items.items() if name not in fields} if fields is not None else {}
+        if len(remaining) == len(items):
+            return True
+        if _CONFIG_ADDITIONS.get(key, (None,))[0] == current.revision:
+            _CONFIG_ADDITIONS[key] = (current.revision, remaining)
+        elif remaining:
+            data = json.dumps({current.revision: remaining}, ensure_ascii=False).encode("utf-8")
+            return _upload_ok(await _write_bytes(server.node, target.path + ".new.json", data,
+                                                 overwrite=True, suffix=".json"))
+        else:
             await server.node.remove_file(glob.escape(target.path + ".new.json"))
             _CONFIG_ADDITIONS.pop(key, None)
         return True
