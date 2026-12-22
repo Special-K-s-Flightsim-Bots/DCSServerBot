@@ -858,7 +858,7 @@ def campaign_history_update(hist: dict, *, file: str, session: str, kind: str, n
                    "players": {}, "total": 0}
             campaigns.append(cur)
         structural = True
-    if map_name:
+    if map_name and not cur.get("map"):            # set once: the next mission may load before its save
         cur["map"] = map_name
     if table and not pending and cur.get("players") != table:
         cur["players"], cur["total"], dirty = table, _campaign_total(table), True
@@ -2190,12 +2190,13 @@ def _build_pilot_card(career: dict, icon: str = "🔸", bnb: int = 0) -> str | N
 
 
 # Non-mission playerStats keys from zoneCommander.lua (stat labels, kill
-# categories, Refueling, Zone supply delivery). Any other key counts as a
-# mission objective — including map-specific ones like "Destroy enemy Bridge".
+# categories, Refueling, Zone capture). Any other key counts as a mission
+# objective — including map-specific ones like "Destroy enemy Bridge" and the
+# CTLD logistics a pilot is paid for (Zone upgrade, Zone supply delivery).
 _NON_MISSION_STATS = frozenset({
     "Air", "Helo", "Ground Units", "Ship", "SAM", "Structure", "Infantry",
     "Demolition kill", "Deaths", "Captured by enemy", "Zone capture",
-    "Zone upgrade", "Zone supply delivery", "Pilot Rescue", "Refueling",
+    "Pilot Rescue", "Refueling",
     "Points", "Points spent", "Flight time", "Achievement", "BoB",
 })
 
