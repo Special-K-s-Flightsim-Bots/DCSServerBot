@@ -1,3 +1,4 @@
+{% if not form_only|default(false) %}
 {% extends "base.html" %}
 {% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
 {% block head %}
@@ -28,12 +29,39 @@
   #foothold-form [data-first-addition][hidden] { display:none; }
   .fh-update-menu { position:relative; }
   .fh-update-menu [aria-expanded=true] { border-color:var(--accent); }
-  #fh-update-items { position:absolute; z-index:12; top:calc(100% + 4px); right:0; width:min(16rem,82vw); padding:.25rem; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 24px #0006; }
+  #fh-update-items, #fh-instance-items { position:absolute; z-index:12; top:calc(100% + 4px); right:0; width:min(16rem,82vw); padding:.25rem; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 24px #0006; }
+  {% if instance_choices|default([]) %}
+  #fh-instance-items { right:auto; left:0; width:min(22rem,82vw); max-height:50vh; overflow:auto; }
+  #fh-instance-items > * { display:flex; align-items:center; gap:.75rem; width:100%; padding:.65rem .75rem; border:0; background:none; color:var(--text); font:inherit; text-align:left; }
+  #fh-instance-items button { border-radius:5px; cursor:pointer; }
+  #fh-instance-items button:hover, #fh-instance-items button:focus-visible { background:var(--nav-active); }
+  #fh-instance-items [aria-current] { border-bottom:1px solid var(--line); color:var(--accent); margin-bottom:.25rem; }
+  #fh-instance-items .fh-instance-name { display:grid; gap:.15rem; overflow-wrap:anywhere; margin-right:auto; }
+  #fh-instance-items small { color:var(--text-3); font-size:.78rem; }
+  #fh-instance-items .dot, #fh-instance-items .tag { flex:none; }
+  @media (min-width:761px) {
+    .fh-instance-menu:last-child #fh-instance-items { left:auto; right:0; }
+  }
+  @media (max-width:960px) {
+    #foothold-form .cfg-tools { position:relative; }
+    .fh-instance-menu { position:static; }
+    #fh-instance-items { top:auto; margin-top:4px; max-width:100%; }
+  }
+  {% endif %}
+  [data-change-instance][aria-disabled=true] { color:var(--text-3); }
   #fh-update-items button { display:block; font:inherit; width:100%; text-align:left; border:0; border-radius:5px; background:transparent; color:var(--text); padding:.68rem .72rem; cursor:pointer; }
   #fh-update-items button:hover, #fh-update-items button:focus-visible { background:var(--nav-active); }
   #foothold-form .cfg-key { font-weight:600; }
   #foothold-form [data-validation] { padding:.65rem .85rem; background:var(--panel); border-left:3px solid var(--accent); overflow-wrap:anywhere; }
   #foothold-form [data-validation][data-error] { border-color:var(--danger); }
+  #foothold-form [data-save-status] { font-size:.84rem; font-weight:600; overflow-wrap:anywhere; }
+  #foothold-form [data-save-status]:not([hidden]) ~ .cfg-foot-s { display:none; }
+  #foothold-form .cfg-foot[data-tucked]:not(:focus-within) { opacity:0; pointer-events:none; }
+  @media (prefers-reduced-motion:no-preference) {
+    #foothold-form .cfg-foot[data-tucked]:not(:focus-within) { transition:opacity .15s; }
+  }
+  #foothold-form [data-save-status][data-state="saved"] { color:var(--ok); }
+  #foothold-form [data-save-status][data-state="error"] { color:var(--danger); }
   .cfg-nav [data-settings-search] { width:100%; min-width:0; flex:none; margin-bottom:.3rem; position:sticky; top:0; }
   .cfg-nav[data-searching] [data-nav-section] { display:none !important; }
   .cfg-nav [data-search-results] button { display:block; width:100%; padding:.4rem .5rem; border:0; background:none; color:var(--text); font:inherit; font-size:.83rem; text-align:left; overflow-wrap:anywhere; cursor:pointer; }
@@ -126,8 +154,10 @@
   }
 </style>
 {% endblock %}
+{% endif %}
 {% block content %}
 {% from "foothold/_messages.html" import messages, translate, load_notice with context %}
+{% if not form_only|default(false) %}
 {{ messages('editor') }}
 {% if weapon_search is defined and weapon_search %}
 <span hidden id="fh-weapon-search" data-index='{{ weapon_search | tojson }}'></span>
@@ -135,7 +165,7 @@
 <div class="page-head">
   <h1 id="fh-editor-title" tabindex="-1">{{ _(page_title) }}</h1>
   <div class="sub">{{ _(lead) }}
-    <a href="{{ picker_path }}">{{ _(text.change_target) }}</a></div>
+    <a href="{{ picker_path }}" data-change-instance data-config-review-pending="{{ _(text.restore_pending) }}">{{ _(text.change_target) }}</a></div>
 </div>
 
 <div class="cfg-ctx">
@@ -163,6 +193,29 @@
 
 {% include "_notice.html" %}
 {{ load_notice(launch_status) }}
+
+{% if instance_choices|default([]) %}
+<template id="fh-instance-switch">
+  <div class="fh-update-menu fh-instance-menu">
+    <button class="btn" type="button" aria-expanded="false" aria-controls="fh-instance-items"
+            data-config-review-pending="{{ _(text.restore_pending) }}">{{ _("Switch instance") }} ▾</button>
+    <div id="fh-instance-items" hidden>
+      {% for item in instance_choices %}
+      {% if item.url %}
+      <button type="button" data-config-review-url="{{ item.url }}" data-config-review-pending="{{ _(text.restore_pending) }}">
+      {% else %}
+      <div aria-current="true">
+      {% endif %}
+        <span class="dot {{ item.dot }}" title="{{ item.word }}"></span>
+        <span class="fh-instance-name"><b>{{ item.name }}</b><small>{{ item.node }} · {{ item.instance }}</small></span>
+        <span class="tag{% if not item.url %} a{% endif %}">{% if not item.url %}✓ {% endif %}{{ item.variant }}</span>
+      {% if item.url %}</button>{% else %}</div>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</template>
+{% endif %}
+{% endif %}
 
 {% if missing %}
 <div class="card cfg-missing">
@@ -960,6 +1013,8 @@
   <div class="cfg-foot" role="status" aria-live="polite"
        data-pending-zero="{{ _(text.no_pending) }}"
        data-pending-hint="{{ _(text.save_hint) }}">
+    <span data-save-status hidden data-saving="{{ _('Saving…') }}" data-saved="{{ _('✓ Saved') }}"
+          data-failed="{{ _('Could not confirm the save. Your edits are still here.') }}"></span>
     <span class="cfg-foot-n"><span data-pending-summary>{{ _(text.no_pending) }}</span>
       <span class="cfg-foot-brk" data-pending-break hidden></span></span>
     <span class="cfg-foot-s" data-pending-hint-text>{{ _(text.save_hint) }}</span>
@@ -982,4 +1037,6 @@
 </form>
 {% endif %}
 {% endblock %}
+{% if not form_only|default(false) %}
 {% block scripts %}<script src="{{ script_src }}" defer></script>{% endblock %}
+{% endif %}

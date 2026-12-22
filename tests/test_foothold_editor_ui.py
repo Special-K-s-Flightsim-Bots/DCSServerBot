@@ -1287,6 +1287,153 @@ def test_verified_copy_waits_for_one_submit(choice):
         assert not page.locator("dialog").is_visible() and not create.get_attribute("aria-busy")
 
 
+def test_idle_footer_follows_scroll_direction_and_stays_for_edits_and_focus(config_dir, monkeypatch):
+    import asyncio
+
+    response = asyncio.run(_render(config_dir, monkeypatch, FIXTURE))
+    script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
+    markup = re.sub(r"<script\b.*?</script>|<link\b[^>]*>", "", response.text, flags=re.S)
+    markup = markup.replace("</head>", "<style>" + _shipped_css() + "</style></head>")
+    with _BrowserPage(markup + "<script>" + script + "</script>") as page:
+        page.set_default_timeout(3000)
+        panel = page.locator("main.wrap")
+        footer = page.locator(".cfg-foot")
+
+        def scroll_to(top):
+            panel.evaluate("async (panel, top) => { panel.scrollTop = top; "
+                           "await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))) }", top)
+
+        scroll_to(500)
+        page.wait_for_function("getComputedStyle(document.querySelector('.cfg-foot')).opacity === '0'")
+        assert footer.evaluate("e => getComputedStyle(e).pointerEvents") == "none"
+        page.locator("[data-jump-top]").focus()
+        assert footer.evaluate("e => getComputedStyle(e).opacity") == "1"
+        page.keyboard.press("Shift+Tab")
+        scroll_to(350)
+        assert not footer.evaluate("e => e.hasAttribute('data-tucked')")
+        scroll_to(600)
+        assert footer.evaluate("e => e.hasAttribute('data-tucked')")
+        page.locator('input[type=checkbox][name="f.PvP"]').evaluate("e => e.click()")
+        assert page.locator(".cfg-save").is_enabled()
+        assert not footer.evaluate("e => e.hasAttribute('data-tucked')")
+        scroll_to(850)
+        assert not footer.evaluate("e => e.hasAttribute('data-tucked')")
+        page.locator('[data-discard]').click()
+        scroll_to(100000)
+        assert not footer.evaluate("e => e.hasAttribute('data-tucked')")
+
+
+@pytest.mark.asyncio
+async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_config(config_dir, monkeypatch):
+    import asyncio
+
+    ensure_playwright_browser()
+    from playwright.async_api import async_playwright
+
+    async def catalog():
+        return CATALOG
+
+    monkeypatch.setattr(weaponcatalog, "load_latest", catalog)
+    seam = Seam().install(monkeypatch)
+    seam.text = FIXTURE
+    server, other = _cluster()
+    other.locals["managed_by"] = ["Host A"]
+
+    async def configs(candidate):
+        assert candidate is other
+        return {"Normal", "WW2"}
+
+    monkeypatch.setattr(foothold_page.missions, "list_configs", configs)
+    app = _app(config_dir, [server, other])
+    async with asgi_client(app) as http, async_playwright() as driver:
+        await sign_in(http, "hoster")
+        editor = await http.get(foothold_page.EDITOR_PATH, params=dict(server=server.name, config="Normal"))
+        markup = re.sub(r"<script\b.*?</script>|<link\b[^>]*>", "", editor.text, flags=re.S)
+        markup = markup.replace("</head>", "<style>" + _shipped_css() + "</style></head>")
+        browser = await driver.chromium.launch()
+        page = await browser.new_page()
+        page.set_default_timeout(5000)
+        requests = []
+        release = asyncio.Event()
+
+        async def submit(route):
+            request = route.request
+            requests.append(request)
+            await release.wait()
+            response = await http.post(foothold_page.SAVE_PATH, content=request.post_data_buffer, headers={
+                "accept": request.headers["accept"], "content-type": request.headers["content-type"]})
+            await route.fulfill(status=response.status_code, content_type="application/json", body=response.content)
+
+        await page.route("**/foothold/save", submit)
+        await page.set_content(markup.replace("<head>", '<head><base href="https://test/">'))
+        await page.add_script_tag(path=str(Path(foothold_page.__file__).parent / "static" / "foothold.js"))
+        save = page.locator(".cfg-save")
+        status = page.locator("[data-save-status]")
+        panel = page.locator("main.wrap")
+        search = page.locator('[data-weapon="Forbidden"] [data-list-filter]')
+        weapon = page.locator('[data-list-pick][value="weapons.missiles.AIM_120"]')
+        switch = page.locator('[aria-controls="fh-instance-items"]')
+        menu = page.locator("#fh-instance-items")
+        await switch.click()
+        assert await menu.is_visible() and await menu.locator("button").count() == 2
+        await page.keyboard.press("Escape")
+        assert await menu.is_hidden()
+        await page.locator('[data-settings-search]').fill("Era")
+        await search.fill("AIM-120")
+        await weapon.click()
+        await panel.evaluate("el => el.scrollTop = 850")
+        top = await panel.evaluate("el => el.scrollTop")
+        assert top == 850 and await save.is_enabled()
+        assert await switch.is_disabled() and await page.locator("[data-change-instance]").is_disabled()
+        await save.click()
+        assert await status.inner_text() == "Saving…"
+        assert await save.is_disabled()
+        await save.evaluate("el => el.form.requestSubmit(el)")
+        await panel.evaluate("el => el.scrollTop += 30")
+        assert await page.locator(".cfg-foot[data-tucked]").count() == 0
+        release.set()
+        await page.locator('[data-state="saved"]').wait_for()
+        assert await status.inner_text() == "✓ Saved"
+        assert await switch.is_enabled() and await page.locator("[data-change-instance]").is_enabled()
+        assert len(requests) == len(seam.writes) == 1
+        assert await panel.evaluate("el => el.scrollTop") == top + 30
+        assert await search.input_value() == "AIM-120" and await weapon.is_checked()
+        assert await page.locator('[data-settings-search]').input_value() == "Era"
+        assert await save.is_disabled() and not await page.locator("[data-bucket-op]").count()
+        await weapon.click()
+        assert await status.is_hidden() and await save.is_enabled()
+        await page.locator("[data-discard]").click()
+        assert await weapon.is_checked() and await save.is_disabled()
+        assert await switch.is_enabled()
+        await weapon.click()
+        await save.click()
+        await page.locator('[data-state="saved"]:visible').wait_for()
+        assert len(requests) == len(seam.writes) == 2 and not await weapon.is_checked()
+
+        await weapon.click()
+        await page.route("**/foothold/save", lambda route: route.abort(), times=1)
+        await save.click()
+        await page.locator('[data-state="error"]').wait_for()
+        assert "could not confirm" in (await status.inner_text()).lower()
+        assert await weapon.is_checked() and await save.is_enabled()
+        await panel.evaluate("el => el.scrollTop = 500")
+        await panel.evaluate("el => el.scrollTop = 900")
+        assert await page.locator(".cfg-foot[data-tucked]").count() == 0
+
+        seam.text += "\n-- external edit"
+        await save.click()
+        await page.locator('[data-state="error"]').wait_for()
+        assert await status.inner_text() == foothold_page.STALE_CONFIG
+        assert await weapon.is_checked() and await save.is_enabled() and await switch.is_disabled()
+        assert len(seam.writes) == 2
+        await page.locator("[data-discard]").click()
+        await switch.click()
+        await page.route("**/foothold/editor?*", lambda route: route.fulfill(body="other Config"))
+        await menu.locator("button").last.click()
+        await page.wait_for_url("**/foothold/editor?server=Nevada%20Poker%20Night&config=WW2")
+        await browser.close()
+
+
 def test_background_load_results_update_in_place_per_server():
     script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
     markup = """

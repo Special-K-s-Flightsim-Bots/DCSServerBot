@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import gzip
 import json
 import logging
 import math
@@ -40,7 +41,7 @@ from pathlib import Path
 from typing import Any, Iterable, NamedTuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from services.webservice import i18n, mount, permissions, session
 from services.webservice.notices import store_notice
@@ -1763,12 +1764,28 @@ def _server_context(server) -> dict[str, str]:
     }
 
 
+async def _instance_choices(request, server, variant):
+    # Reuse the picker's scoped Saves listing. No mission scans or Config reads.
+    current = (_node_name(server), _instance_name(server))
+    others = [s for s in _scoped_servers(request) if (_node_name(s), _instance_name(s)) != current]
+    if not others:
+        return []
+    _, configs, _ = await _picker_tree(others)
+    choices = [
+        dict(**_server_context(candidate), variant=kind,
+             url=_editor_url(request, candidate, missions.ConfigTarget(kind)))
+        for candidate in sorted(others, key=lambda s: (_node_name(s), _instance_name(s), _server_name(s)))
+        for kind in missions.CONFIG_FILES if kind in configs.get(_server_name(candidate), ())
+    ]
+    if choices:
+        choices.insert(0, dict(**_server_context(server), variant=variant, url=""))
+    return choices
+
+
 async def editor_context(request: Request) -> dict[str, Any]:
     server, mission = await _load_post_target(request, request.query_params, allow_config=True)
-    param, value = _target_pair(mission)
-    direct = param == CONFIG_PARAM
+    direct = isinstance(mission, missions.ConfigTarget)
     target = await missions.read_target(server, mission)
-    manage = _picker_url(request, server) + f"&manage=1&config={value}" if direct else ""
     display_path = _display_path(target.path)
     server_ctx = _server_context(server)
     if not direct:
@@ -1795,11 +1812,26 @@ async def editor_context(request: Request) -> dict[str, Any]:
         missing=not target.present,
         missing_sub_sentence=(_sentence(i18n._("Choose a source in Foothold manager to create this Config."))
                               if direct else _sentence(MISSING_SUB, mission=mission.name)),
+        create_path=mount.url(CREATE_PATH, app=request.app),
+        open_path=mount.url(OPEN_PATH, app=request.app),
+    )
+    await _editor_form_context(request, context, server, mission, target)
+    if target.present:
+        variant = mission.variant if direct else missions.config_variant(mission.config_entry, mission.map)
+        context["instance_choices"] = await _instance_choices(request, server, variant)
+    return context
+
+
+async def _editor_form_context(request, context, server, mission, target, *, metadata=None):
+    param, value = _target_pair(mission)
+    direct = param == CONFIG_PARAM
+    manage = _picker_url(request, server) + f"&manage=1&config={value}" if direct else ""
+    context.update(
         sections=[],
         settings_total=0,
         server_param=SERVER_PARAM,
         mission_param=param,
-        server_value=server_ctx["name"],
+        server_value=_server_name(server),
         mission_value=value,
         picker_path=_picker_url(request, server),
         editor_path=mount.url(EDITOR_PATH, app=request.app),
@@ -1810,16 +1842,15 @@ async def editor_context(request: Request) -> dict[str, Any]:
         presets_url=_editor_url(request, server, mission, path=PRESETS_PATH),
         import_url=_editor_url(request, server, missions.ConfigTarget(
             value if direct else missions.config_variant(mission.config_entry, mission.map)), path=IMPORT_PATH),
-        create_path=mount.url(CREATE_PATH, app=request.app),
-        open_path=mount.url(OPEN_PATH, app=request.app),
     )
     if target.present:
         doc = configdoc.parse(target.text)
         has_weapons = any(key in doc for key in _WEAPON_LISTS)
         catalog = await weaponcatalog.load_latest() if has_weapons else ()
-        if has_weapons or _LOCATION_RULES in doc:
+        if not context.get("form_only") and (has_weapons or _LOCATION_RULES in doc):
             context["weapon_search"] = await asyncio.to_thread(weaponcatalog.search_metadata)
-        metadata = await _read_display_metadata(server.node, target.path)
+        if metadata is None:
+            metadata = await _read_display_metadata(server.node, target.path)
         sections, total = _build_sections(request, doc, catalog=catalog, **metadata)
         additions = await missions.config_additions(server, target)
         context["has_additions"] = bool(additions)
@@ -1836,7 +1867,19 @@ async def editor_context(request: Request) -> dict[str, Any]:
     else:
         context["section_count"] = 0
         context["toolbar_sentence"] = _sentence(SECTION_COUNT, sections=0, settings=0)
-    return context
+
+
+def _saved_editor_response(request, context):
+    # The full set of aircraft and weapon controls can be several MB. Keep rendering
+    # and compression off the bot's event loop, with no change to other web pages.
+    fragment = i18n.render_fragment(request, EDITOR_TEMPLATE, **context)
+    headers = {"Cache-Control": "no-store", "Vary": "Accept-Encoding"}
+    response = JSONResponse({"ok": True, "form": fragment}, headers=headers)
+    encodings = request.headers.get("accept-encoding", "").lower().split(",")
+    if any(encoding.strip() == "gzip" for encoding in encodings):
+        headers["Content-Encoding"] = "gzip"
+        return Response(gzip.compress(response.body, compresslevel=1), media_type="application/json", headers=headers)
+    return response
 
 
 def _editor_text() -> dict[str, str]:
@@ -3310,9 +3353,7 @@ def add_routes(router: APIRouter) -> APIRouter:
         return HTMLResponse(i18n.render(request, PICKER_TEMPLATE, **await picker_context(request)),
                             headers={"Cache-Control": "no-store"})
 
-    @router.get(EDITOR_PATH, response_class=HTMLResponse, name="page-foothold-editor")
-    async def _editor(request: Request):
-        context = await editor_context(request)
+    def editor_load_status(request, context):
         token = request.query_params.get("load_id")
         status = load_status(request, context["server_value"], token)
         context["launch_status"] = status
@@ -3320,6 +3361,11 @@ def add_routes(router: APIRouter) -> APIRouter:
             # Saving during a launch must not drop its eventual outcome on the redirect.
             context["save_path"] += "?load_id=" + token
             context["validate_path"] += "?load_id=" + token
+
+    @router.get(EDITOR_PATH, response_class=HTMLResponse, name="page-foothold-editor")
+    async def _editor(request: Request):
+        context = await editor_context(request)
+        editor_load_status(request, context)
         return HTMLResponse(i18n.render(request, EDITOR_TEMPLATE, **context),
                             headers={"Cache-Control": "no-store"})
 
@@ -3420,13 +3466,19 @@ def add_routes(router: APIRouter) -> APIRouter:
             except (OSError, RuntimeError):
                 reviewed = False
             return JSONResponse({"ok": reviewed})
+
+        inline = not reviewing and request.headers.get("accept") == "application/json"
+
+        def failed(message):
+            if inline:
+                return JSONResponse({"ok": False, "message": message}, headers={"Cache-Control": "no-store"})
+            _notice(request, message, ok=False)
+            return _redirect_editor(request, server, mission)
+
         if not target.present:
-            _notice(request, _say_translate(request, SAVE_FAILED,
-                                            error=i18n.translate(request, NOT_CREATED)), ok=False)
-            return _redirect_editor(request, server, mission)
+            return failed(_say_translate(request, SAVE_FAILED, error=i18n.translate(request, NOT_CREATED)))
         if not revision or revision != target.revision:
-            _notice(request, STALE_CONFIG, ok=False)
-            return _redirect_editor(request, server, mission)
+            return failed(i18n.translate(request, STALE_CONFIG))
         if reviewing:
             try:
                 if not await missions.mark_reviewed(server, target):
@@ -3439,17 +3491,23 @@ def add_routes(router: APIRouter) -> APIRouter:
             _apply_posted_form, target.text, form,
             hidden_categories=metadata.get("hidden_categories", ()))
         if errors:
-            _notice(request, _say_translate(request, SAVE_FAILED, error=errors[0]), ok=False)
-            return _redirect_editor(request, server, mission)
+            return failed(_say_translate(request, SAVE_FAILED, error=errors[0]))
         result = await missions.write_target(server, mission, text, expected_revision=revision)
         if result.status == "stale":
-            _notice(request, STALE_CONFIG, ok=False)
-        elif result.ok:
-            _notice(request, _say_translate(request, SAVED_OK,
-                                            path=_display_path(result.path)), ok=True)
-        else:
-            _notice(request, _say_translate(request, SAVE_FAILED,
-                                            error=_text(getattr(result, "error", ""))), ok=False)
+            return failed(i18n.translate(request, STALE_CONFIG))
+        if not result.ok:
+            return failed(_say_translate(request, SAVE_FAILED, error=_text(getattr(result, "error", ""))))
+        if inline:
+            # Use the exact bytes just written. A later edit must still fail the next revision check.
+            saved = missions.TargetText(path=result.path, text=text, present=True,
+                                        revision=sha256(text.encode("utf-8")).hexdigest())
+            context = dict(form_only=True, missing=False, target=saved, text=_editor_text(),
+                           csrf_field=session.CSRF_FIELD, csrf_token=session.get_csrf_token(request),
+                           can_write=_allowed(request, CAPABILITY_WRITE))
+            await _editor_form_context(request, context, server, mission, saved, metadata=metadata)
+            editor_load_status(request, context)
+            return await asyncio.to_thread(_saved_editor_response, request, context)
+        _notice(request, _say_translate(request, SAVED_OK, path=_display_path(result.path)), ok=True)
         return _redirect_editor(request, server, mission)
 
     @router.get(RESTORE_PATH, response_class=HTMLResponse, name="foothold-restore-preview")

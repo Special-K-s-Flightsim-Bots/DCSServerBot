@@ -969,6 +969,54 @@ async def test_the_editor_renders_sections_and_fields_from_the_config(config_dir
 
 
 @pytest.mark.asyncio
+async def test_switch_instance_is_absent_with_both_configs_on_one_instance(config_dir, monkeypatch):
+    Seam().install(monkeypatch)
+    server, _ = _cluster()
+    server.node.list_directory = AsyncMock(return_value=([], ["Foothold Config.lua", "Foothold Config WW2.lua"]))
+    app = _app(config_dir, [server])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        for variant in ("Normal", "WW2"):
+            page = await http.get(foothold_page.EDITOR_PATH, params=dict(server=server.name, config=variant))
+            assert page.status_code == 200 and 'id="foothold-form"' in page.text
+            assert "Switch instance" not in page.text and "fh-instance-switch" not in page.text
+    server.node.list_directory.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_switch_instance_only_offers_existing_in_scope_configs(config_dir, monkeypatch):
+    seam = Seam().install(monkeypatch)
+    server, outside = _cluster()
+    other = FakeServer("Other & Co", ["Host A"], instance="DCS Other")
+    empty = FakeServer("Empty", ["Host A"], instance="DCS Empty")
+    broken = FakeServer("Offline", ["Host A"], instance="DCS Offline")
+    seam.missions_by_server[server.name] = [_mission()]
+    outside.node.list_directory = AsyncMock(return_value=([], ["Foothold Config.lua"]))
+    broken.node.list_directory = AsyncMock(side_effect=OSError("unavailable"))
+    app = _app(config_dir, [server, outside, other, empty, broken])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        params = dict(server=server.name, config="Normal")
+        first = await http.get(foothold_page.EDITOR_PATH, params=params)
+        assert first.status_code == 200 and "fh-instance-switch" not in first.text
+        other.node.list_directory = AsyncMock(return_value=([], ["Foothold Config WW2.lua", "Foothold Config.lua"]))
+        for target in (params, dict(server=server.name, mission=_mission().name)):
+            page = await http.get(foothold_page.EDITOR_PATH, params=target)
+            menu = html.unescape(page.text.split('id="fh-instance-switch">')[1].split("</template>")[0])
+            assert server.name in menu and "✓ Normal" in menu
+            assert other.name in menu and "DCS Other" in menu
+            assert all(s.name not in menu for s in (outside, empty, broken))
+            urls = re.findall(r'data-config-review-url="([^"]+)"', menu)
+            assert len(urls) == 2
+            for url, variant in zip(urls, ("Normal", "WW2")):
+                destination = await http.get(url)
+                assert _hidden(destination.text, "server") == other.name
+                assert _hidden(destination.text, "config") == variant
+    outside.node.list_directory.assert_not_awaited()
+    assert not seam.writes
+
+
+@pytest.mark.asyncio
 async def test_a_save_writes_only_the_saves_file_through_write_target(config_dir, monkeypatch):
     seam = Seam().install(monkeypatch)
     a, b = _cluster()
@@ -993,6 +1041,48 @@ async def test_a_save_writes_only_the_saves_file_through_write_target(config_dir
     assert '["SA-3"] = true' in text, "the toggled table row did not reach the Saves text"
     assert a.node.writes == [], "the editor wrote through the node directly (miz/other path)"
     assert urlsplit(reply.headers["location"]).path == foothold_page.EDITOR_PATH
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("target", [{"config": "Normal"}, {"config": "WW2"},
+                                    {"mission": "Foothold Afghanistan v6.7.2.miz"}])
+async def test_inline_save_returns_fresh_controls_and_rejects_stale_drafts(config_dir, monkeypatch, target):
+    seam = Seam().install(monkeypatch)
+    server, _ = _cluster()
+    seam.missions_by_server[server.name] = [_mission()]
+    app = _app(config_dir, [server])
+    async with asgi_client(app) as http:
+        await sign_in(http, "hoster")
+        params = dict(server=server.name, **target)
+        editor = await http.get(foothold_page.EDITOR_PATH, params=params)
+        draft = dict(params, _csrf_token=token_of(editor.text), config_revision=seam.revision)
+        headers = {"Accept": "application/json", "Accept-Encoding": "gzip"}
+
+        async def save(value):
+            response = await http.post(foothold_page.SAVE_PATH, headers=headers,
+                                       data={**draft, "f.BoundedNumber": value})
+            assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+            if response.json()["ok"]:
+                assert response.headers.get("content-encoding", "identity") == headers["Accept-Encoding"]
+            return response.json()
+
+        invalid = await save("42")
+        assert not invalid["ok"] and invalid["message"] and not seam.writes
+        saved = await save("7")
+        assert saved["ok"] and "BoundedNumber = 7" in seam.text
+        fragment = saved["form"]
+        assert 'id="foothold-form"' in fragment and "<html" not in fragment and "<script" not in fragment
+        assert _hidden(fragment, "config_revision") == seam.revision != draft["config_revision"]
+        for key, value in target.items():
+            assert _hidden(fragment, key) == value
+        assert re.search(r'name="f.BoundedNumber"[^>]+value="7"', fragment)
+        stale = await save("8")
+        assert not stale["ok"] and stale["message"] == foothold_page.STALE_CONFIG
+        assert len(seam.writes) == 1
+        headers["Accept-Encoding"] = "identity"
+        draft.update(config_revision=_hidden(fragment, "config_revision"), _csrf_token=token_of(fragment))
+        assert (await save("8"))["ok"] and "BoundedNumber = 8" in seam.text
+        assert len(seam.writes) == 2
 
 
 @pytest.mark.asyncio
