@@ -10,7 +10,7 @@
   }
 
   // Keep the browser's constraints, focus and invalid events. Supply only the text.
-  document.querySelectorAll('form[data-fh-validation]').forEach(function (target) {
+  function bindValidation(target) {
     var localized = new Set();
     function clearMessages() {
       localized.forEach(function (field) { field.setCustomValidity(''); });
@@ -43,10 +43,11 @@
     target.addEventListener('reset', clearMessages);
     var reset = target.querySelector('[data-reset-options]');
     if (reset) reset.addEventListener('click', clearMessages);
-  });
+  }
+  document.querySelectorAll('form[data-fh-validation]').forEach(bindValidation);
 
   /* help toggle */
-  document.querySelectorAll('.cfg-q[aria-controls]').forEach(function (btn) {
+  function bindHelp(btn) {
     var help = document.getElementById(btn.getAttribute('aria-controls'));
     if (!help) return;
     btn.addEventListener('click', function () {
@@ -54,7 +55,8 @@
       btn.setAttribute('aria-expanded', open ? 'false' : 'true');
       help.hidden = open;
     });
-  });
+  }
+  document.querySelectorAll('.cfg-q[aria-controls]').forEach(bindHelp);
 
   var removal = document.getElementById('fh-removal');
   if (removal) {
@@ -427,8 +429,62 @@
     downloadName.setSelectionRange(0, downloadName.value.replace(/\.miz$/i, '').length);
   }
 
-  var form = document.getElementById('foothold-form');
+  // Rebuild row indexes, list operations and Discard defaults from the saved Config.
+  // Carry over only view state. Copying input values here would replay edits.
+  function replaceEditor(form, next, scroller, bind) {
+    var top = scroller.scrollTop;
+    var start = scroller.getBoundingClientRect().top;
+    var anchor = Array.from(form.querySelectorAll('[data-search-key]')).find(function (field) {
+      return field.getBoundingClientRect().bottom > Math.max(0, start);
+    });
+    var offset = anchor && anchor.getBoundingClientRect().top;
+    var panes = '.cfg-nav, .cfg-tbl, [data-list-rows], [data-warehouses]';
+    var positions = Array.from(form.querySelectorAll(panes), function (pane) {
+      return [pane.scrollLeft, pane.scrollTop];
+    });
+
+    form.replaceWith(next);
+    bindValidation(next);
+    next.querySelectorAll('.cfg-q[aria-controls]').forEach(bindHelp);
+    bind(next);
+
+    function pair(selector, restore) {
+      var controls = next.querySelectorAll(selector);
+      form.querySelectorAll(selector).forEach(function (old, i) {
+        if (controls[i]) restore(old, controls[i]);
+      });
+    }
+    pair('[data-role-panel]', function (old, panel) {
+      if (!old.hidden) panel.dispatchEvent(new Event('fh-reveal', {bubbles:true}));
+    });
+    pair('[data-stage], [data-equipment-tab], [data-equipment-side], [data-restriction]', function (old, tab) {
+      if (old.getAttribute('aria-pressed') === 'true' && tab.getAttribute('aria-pressed') !== 'true') tab.click();
+    });
+    pair('[data-toggle-grid], .cfg-q[aria-controls]', function (old, toggle) {
+      if (old.getAttribute('aria-expanded') !== toggle.getAttribute('aria-expanded')) toggle.click();
+    });
+    pair('details', function (old, details) { details.open = old.open; });
+    pair('[data-location-mission], [data-weapon-type], [data-location-weapon], [data-list-filter], ' +
+         '[data-template-search], [data-settings-search]', function (old, filter) {
+      if (filter.value === old.value) return;
+      filter.value = old.value;
+      filter.dispatchEvent(new Event(filter.matches('select') ? 'change' : 'input'));
+    });
+    next.querySelectorAll(panes).forEach(function (pane, i) {
+      if (positions[i]) pane.scrollTo(positions[i][0], positions[i][1]);
+    });
+    var match = anchor && next.querySelector('[data-search-key="' + CSS.escape(anchor.dataset.searchKey) + '"]');
+    scroller.scrollTop = match && match.getClientRects().length ?
+      scroller.scrollTop + match.getBoundingClientRect().top - offset : top;
+  }
+
+  (function bindEditor(form) {
   if (!form) return;
+
+  // Only listeners outside the form and observers outlive a form replacement.
+  var lifetime = new AbortController();
+  var signal = lifetime.signal;
+  var scrollPanel = form.closest('main.wrap');
 
   var saveButton = form.querySelector('.cfg-save');
   var reviewedButton = form.querySelector('[name="review_additions"]');
@@ -461,35 +517,99 @@
   var footer = form.querySelector('.cfg-foot');
   var summary = form.querySelector('[data-pending-summary]');
   var breakdown = form.querySelector('[data-pending-break]');
-  var hintText = form.querySelector('[data-pending-hint-text]');
   var discardButton = form.querySelector('[data-discard]');
+  var saveStatus = form.querySelector('[data-save-status]');
+  var scroller = scrollPanel || document.scrollingElement;
+  if (footer && saveStatus) {
+    var lastTop = scroller.scrollTop;
+    (scrollPanel || document).addEventListener('scroll', function () {
+      var top = scroller.scrollTop;
+      if (top === lastTop) return;
+      var idle = (!saveButton || saveButton.disabled) && (saveStatus.hidden || saveStatus.dataset.state === 'saved');
+      footer.toggleAttribute('data-tucked', idle && top > lastTop && top > 0 &&
+        top + scroller.clientHeight < scroller.scrollHeight - 1);
+      lastTop = top;
+    }, {passive:true, signal});
+  }
+  function showSaveStatus(target, state, text) {
+    target.closest('.cfg-foot').removeAttribute('data-tucked');
+    target.dataset.state = state;
+    target.textContent = text || target.dataset[state];
+    target.hidden = false;
+  }
+  if (saveButton && saveStatus) {
+    form.addEventListener('submit', async function (event) {
+      if (event.submitter && event.submitter !== saveButton) return;
+      event.preventDefault();
+      if (saveButton.disabled || form.hasAttribute('aria-busy')) return;
+      var draft = new URLSearchParams(new FormData(form));
+      var controls = form.querySelectorAll('.cfg-tools, .cfg-split, .cfg-foot-actions');
+      form.setAttribute('aria-busy', 'true');
+      controls.forEach(function (part) { part.inert = true; });
+      saveButton.disabled = true;
+      showSaveStatus(saveStatus, 'saving');
+      try {
+        var response = await fetch(saveButton.formAction, {
+          method:'POST', headers:{Accept:'application/json'}, body:draft, redirect:'error'
+        });
+        if (!response.ok) throw new Error();
+        var result = await response.json();
+        if (!result.ok) {
+          showSaveStatus(saveStatus, 'error', result.message || saveStatus.dataset.failed);
+          return;
+        }
+        var template = document.createElement('template');
+        template.innerHTML = result.form;
+        var next = template.content.querySelector('#foothold-form');
+        if (!next || !next.querySelector('[name="config_revision"]').value) throw new Error();
+        lifetime.abort();
+        replaceEditor(form, next, scroller, bindEditor);
+        showSaveStatus(next.querySelector('[data-save-status]'), 'saved');
+      } catch {
+        showSaveStatus(saveStatus, 'error', saveStatus.dataset.failed);
+      } finally {
+        form.removeAttribute('aria-busy');
+        controls.forEach(function (part) { part.inert = false; });
+        saveButton.disabled = false;
+      }
+    });
+  }
   var jumpTop = form.querySelector('[data-jump-top]');
   if (jumpTop && 'IntersectionObserver' in window) {
     var title = document.getElementById('fh-editor-title');
-    var scrollPanel = form.closest('main.wrap');
-    new IntersectionObserver(function (entries) {
+    var titleObserver = new IntersectionObserver(function (entries) {
       jumpTop.hidden = entries[entries.length - 1].isIntersecting;
-    }, {root: scrollPanel}).observe(title);
+    }, {root: scrollPanel});
+    titleObserver.observe(title);
+    signal.addEventListener('abort', function () { titleObserver.disconnect(); });
     jumpTop.addEventListener('click', function () {
       title.focus({preventScroll:true});
       (scrollPanel || window).scrollTo({top:0});
     });
   }
-  var updateMenu = form.querySelector('.fh-update-menu');
-  if (updateMenu) {
-    var toggleUpdate = updateMenu.querySelector('[aria-controls]');
-    var updateItems = updateMenu.querySelector('#fh-update-items');
-    var showUpdate = function (open) {
-      toggleUpdate.setAttribute('aria-expanded', String(open));
-      updateItems.hidden = !open;
-    };
-    toggleUpdate.addEventListener('click', function () { showUpdate(updateItems.hidden); });
-    updateMenu.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { showUpdate(false); toggleUpdate.focus(); }
+  var instanceSwitch = document.getElementById('fh-instance-switch');
+  if (instanceSwitch) form.querySelector('.cfg-tools .spacer').after(instanceSwitch.content.cloneNode(true));
+  var changeInstance = document.querySelector('[data-change-instance]');
+  var menus = Array.from(form.querySelectorAll('.fh-update-menu'), function (menu) {
+    var toggle = menu.querySelector('[aria-controls]');
+    var items = document.getElementById(toggle.getAttribute('aria-controls'));
+    function show(open) {
+      toggle.setAttribute('aria-expanded', String(open));
+      items.hidden = !open;
+    }
+    toggle.addEventListener('click', function () { show(items.hidden); });
+    menu.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { show(false); toggle.focus(); }
     });
-    document.addEventListener('click', function (e) { if (!updateMenu.contains(e.target)) showUpdate(false); });
-    document.addEventListener('focusin', function (e) { if (!updateMenu.contains(e.target)) showUpdate(false); });
-  }
+    function closeOutside(e) { if (!menu.contains(e.target)) show(false); }
+    document.addEventListener('click', closeOutside, {signal});
+    document.addEventListener('focusin', closeOutside, {signal});
+    return function (pending) {
+      toggle.disabled = pending;
+      toggle.title = pending ? toggle.dataset.configReviewPending : '';
+      if (pending) show(false);
+    };
+  });
   var reviewButtons = form.querySelectorAll('[data-config-review-url]');
   reviewButtons.forEach(function (button) {
     button.addEventListener('click', function () {
@@ -499,7 +619,6 @@
   var pattern = form.getAttribute('data-unsaved-pattern') || '{count}';
   var unsavedWord = form.getAttribute('data-unsaved-word') || '';
   var zeroText = footer ? footer.getAttribute('data-pending-zero') || '' : '';
-  var hintTextValue = footer ? footer.getAttribute('data-pending-hint') || '' : '';
 
   var eraSelect = form.querySelector('[data-era-defaults]');
   var eraChoice = form.querySelector('[data-era-choice]');
@@ -664,25 +783,24 @@
         }
       }
     });
-    if (saveButton) saveButton.disabled = total === 0;
+    if (saveButton) saveButton.disabled = total === 0 || form.hasAttribute('aria-busy');
+    if (saveStatus && !form.hasAttribute('aria-busy')) saveStatus.hidden = true;
+    if (footer && total) footer.removeAttribute('data-tucked');
     if (reviewedButton) reviewedButton.disabled = total !== 0;
     reviewButtons.forEach(function (button) {
       button.disabled = total !== 0;
       button.title = total === 0 ? '' : button.getAttribute('data-config-review-pending');
-      if (updateMenu && button.parentElement === updateItems) {
-        toggleUpdate.disabled = button.disabled;
-        toggleUpdate.title = button.title;
-        if (button.disabled) showUpdate(false);
-      }
     });
+    menus.forEach(function (disable) { disable(total !== 0); });
+    if (changeInstance) {
+      changeInstance.inert = total !== 0;
+      changeInstance.setAttribute('aria-disabled', String(total !== 0));
+      changeInstance.title = total ? changeInstance.dataset.configReviewPending : '';
+    }
     if (summary) summary.textContent = total === 0 ? zeroText : pattern.replace('{count}', total);
     if (breakdown) {
       breakdown.hidden = total === 0;
       breakdown.textContent = total === 0 ? '' : ' · ' + parts.join(' · ');
-    }
-    if (hintText) {
-      hintText.hidden = total > 0;
-      if (total === 0) hintText.textContent = hintTextValue;
     }
     if (discardButton) discardButton.hidden = total === 0;
   }
@@ -2396,7 +2514,7 @@
       addBtn.addEventListener('click', doAdd);
       document.addEventListener('click', function (e) {
         if (!ap.querySelector('.cfg-list-find').contains(e.target)) openPop(false);
-      });
+      }, {signal});
     }
 
     // Aircraft and weapon checkboxes are membership switches. Selecting the name is only for removal.
@@ -2791,19 +2909,20 @@
     // scrollend can precede the scroll-spy's observer in the same frame.
     // Skip sections passed on the way and keep a short, explicitly selected section active.
     function settledCategory() {
+      if (signal.aborted) return;
       if (viewedCategory) {
         var rect = viewedCategory.getBoundingClientRect();
         if (rect.bottom > 0 && rect.top < window.innerHeight) return;
       }
       visitCategory(sections[current]);
     }
-    (form.closest('main.wrap') || document).addEventListener('scrollend', function () {
+    (scrollPanel || document).addEventListener('scrollend', function () {
       requestAnimationFrame(function () { requestAnimationFrame(settledCategory); });
-    });
+    }, {signal});
     window.addEventListener('pagehide', function () {
       if (!viewedCategory) viewedCategory = sections[current];
       visitCategory(null);
-    });
+    }, {signal});
   }
 
   function mark(index) {
@@ -2833,5 +2952,7 @@
     if (best !== null) mark(best);
   }, { rootMargin: '0px 0px -70% 0px' });
   sections.forEach(function (sec) { if (sec) io.observe(sec); });
+  signal.addEventListener('abort', function () { io.disconnect(); });
   mark(links.findIndex(function (link) { return !link.hidden; }));
+  })(document.getElementById('foothold-form'));
 })();
