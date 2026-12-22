@@ -404,3 +404,11 @@ def test_punishment_points_are_summed_before_the_positive_filter():
 
 from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401
+
+
+def test_ctld_logistics_count_as_missions_but_zone_capture_does_not():
+    for key in ("Zone upgrade", "Zone supply delivery", "Zone supply delivery (troops)"):
+        assert commands._is_mission_stat(key), key
+    assert not commands._is_mission_stat("Zone capture")
+    card = commands._build_session_card({"Zone upgrade": 2, "Zone supply delivery": 1, "Zone capture": 4})
+    assert "3 Msn" in card

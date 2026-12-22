@@ -291,6 +291,17 @@ def test_update_server_follows_a_real_campaign_reset_and_a_map_change(tmp_path, 
     assert _state(d)["start"] == "2026-10-03T12:40:00"
 
 
+def test_the_next_mission_loaded_before_its_save_keeps_the_old_map():
+    # The new mission (Caucasus) can be loaded while the old save (Persian Gulf) is still the current one.
+    hist = {}
+    table = {"a": {"name": "Ace", "points": 12000}}
+    for minute, map_name in ((0, "PersianGulf"), (5, "Caucasus")):
+        commands.campaign_history_update(hist, file="foothold_pg.lua", session="2026-10-01T10:00:00",
+                                         kind="first_seen", now=f"2026-10-01T10:0{minute}:00", table=table,
+                                         map_name=map_name, min_points=0)
+    assert hist["sessions"][0]["map"] == "PersianGulf"
+
+
 def test_a_campaign_first_seen_counts_at_least_the_day_it_was_seen_in():
     """The session is never narrower than the day for a campaign that was already running."""
     seen = {"start": "2026-10-03T18:30:00", "kind": "first_seen"}
