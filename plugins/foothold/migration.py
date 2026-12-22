@@ -1,8 +1,8 @@
 """One-time migration of an fh_report installation (the plugin Foothold's report comes from).
 
 When ``config/plugins/fh_report.yaml`` exists and ``foothold.yaml`` does not, the report's
-configuration and its Discord message ids are copied over before the plugin reads its
-configuration. The original files are never changed. An existing ``foothold.yaml`` is never
+configuration and its Discord message ids are copied over when the plugin is installed
+(see ``Foothold.install``). The original files are never changed. An existing ``foothold.yaml`` is never
 touched.
 """
 from __future__ import annotations
@@ -24,6 +24,7 @@ def convert_config(text: str) -> str:
     text = re.sub(rf"(?m)^[ \t]*(?:{names})[ \t]*:.*(?:\r?\n|$)", "", text)
     text = re.sub(rf"(?m)^#   (?:{names}) .*\n(?:#      .*\n)*", "", text)    # their help in the header
     text = re.sub(r"\A(\ufeff?)# fh_report\.yaml[^\r\n]*", r"\1# foothold.yaml — Foothold report configuration", text)
+    text = re.sub(r"(?m)^([ \t]+(?:-[ \t]+)?)fh_report([ \t]*:)", r"\1foothold\2", text)      # roles under `commands:`
     return text.replace("/fh_report", "/foothold")
 
 

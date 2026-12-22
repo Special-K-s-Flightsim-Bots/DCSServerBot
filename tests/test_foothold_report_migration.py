@@ -63,3 +63,8 @@ def test_a_configured_report_is_not_reported(tmp_path, caplog):
     caplog.clear()
     _run(tmp_path)
     assert "no channel_id" not in caplog.text
+
+
+def test_command_overrides_follow_the_new_group_name():
+    text = migration.convert_config("commands:\n  fh_report:\n    player:\n      roles: [Admin]\n")
+    assert text == "commands:\n  foothold:\n    player:\n      roles: [Admin]\n"
