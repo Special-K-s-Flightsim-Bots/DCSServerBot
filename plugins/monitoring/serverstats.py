@@ -1,3 +1,4 @@
+import math
 import matplotlib.dates as mdates
 import numpy as np
 import pandas as pd
@@ -13,6 +14,9 @@ from . import stats_read
 
 # ignore pandas warnings (log scale et al.)
 warnings.filterwarnings("ignore", category=UserWarning)
+
+#: The most x tick labels a date chart draws, however many buckets it has.
+MAX_DATE_TICKS = 10
 
 
 class ServerUsage(report.EmbedElement):
@@ -96,13 +100,22 @@ class TopModulesPerServer(report.EmbedElement):
             self.add_field(name='Players (# uses)', value=players)
 
 
+def tick_positions(count: int, max_ticks: int = MAX_DATE_TICKS) -> list[int]:
+    """At most *max_ticks* evenly spaced bucket positions across *count* buckets."""
+    if count <= 0:
+        return []
+    step = max(1, math.ceil(count / max_ticks))
+    return list(range(0, count, step))
+
+
 class UniqueUsers(report.GraphElement):
 
     async def render(self, server_name: str | None, period):
 
+        grain = stats_read.unique_users_grain(period.period)
         data = await stats_read.unique_users(
             self.apool, server_name=server_name, period_clause=period.filter(self.env.bot),
-            grain=stats_read.unique_users_grain(period.period))
+            grain=grain)
 
         dates = [row['date'] for row in data]
         total_players = [row['total_players'] for row in data]
@@ -121,16 +134,26 @@ class UniqueUsers(report.GraphElement):
             'total_players': total_players,
             'new_players': new_players
         })
-        df['date'] = pd.to_datetime(df['date']).dt.strftime('%a %m-%d')
+        moments = pd.to_datetime(df['date'])
+        if grain == 'week':
+            iso = moments.dt.isocalendar()
+            df['label'] = (iso['year'].astype(str) + '-W' +
+                           iso['week'].astype(int).astype(str).str.zfill(2))
+        else:
+            df['label'] = moments.dt.strftime('%a %m-%d')
+        df['slot'] = range(len(df))
 
-        total_bars = sns.barplot(x='date', y='total_players', data=df, ax=self.axes, color='dodgerblue',
+        total_bars = sns.barplot(x='slot', y='total_players', data=df, ax=self.axes, color='dodgerblue',
                                  label='Total Players', edgecolor='white')
-        new_bars = sns.barplot(x='date', y='new_players', data=df, ax=self.axes, color='orange',
+        new_bars = sns.barplot(x='slot', y='new_players', data=df, ax=self.axes, color='orange',
                                label='New Players', edgecolor='white')
 
         self.axes.set_xlabel('')
         self.axes.set_ylabel('Players', color='white', fontsize=10)
-        self.axes.set_xticklabels(df['date'], rotation=45, ha='right', color='white')
+        positions = tick_positions(len(df))
+        self.axes.set_xticks(positions)
+        self.axes.set_xticklabels([df['label'].iloc[i] for i in positions], rotation=45, ha='right',
+                                  color='white')
         self.axes.tick_params(axis='x', colors='white')
         self.axes.tick_params(axis='y', colors='white')
         self.axes.legend(loc='upper right', facecolor='#303030', edgecolor='white', labelcolor='white')
@@ -161,35 +184,41 @@ class UniqueUsers(report.GraphElement):
 
 class UserRetention(report.GraphElement):
 
-    async def render(self, server_name: str | None, interval: str | None = "1 month"):
-
-        data = await stats_read.user_retention(self.apool, server_name=server_name,
-                                               interval=interval)
+    async def render(self, server_name: str | None, period):
+        grain = stats_read.unique_users_grain(period.period)
+        data = await stats_read.user_retention(
+            self.apool, server_name=server_name, period_clause=period.filter(self.env.bot),
+            grain=grain)
 
         first_dates = [row['first_date'] for row in data]
         retained_users = [row['retained_users'] for row in data]
         new_users = [row['new_users'] for row in data]
 
-        period = interval.replace("1", "").strip()
-        self.axes.set_title(f'Player Retention | past {period}',
-                            color='white', fontsize=25)
+        title = period.format(self.env.bot).strip()
+        self.axes.set_title(f'Player Retention | {title}', color='white', fontsize=25)
         if (all(user_count == 0 for user_count in new_users) and
                 all(user_count == 0 for user_count in retained_users)):
-            self.axes.text(0.5, 0.5, f'No new players joined in the past {period}.', ha='center', va='center',
+            self.axes.text(0.5, 0.5, f'No new players joined for {title}.', ha='center', va='center',
                            fontsize=15, color='white')
             self.axes.set_xticks([])
             self.axes.set_yticks([])
             return
 
+        moments = pd.to_datetime(pd.Series(first_dates))
+        if grain == 'week':
+            iso = moments.dt.isocalendar()
+            labels = (iso['year'].astype(str) + '-W' +
+                      iso['week'].astype(int).astype(str).str.zfill(2)).tolist()
+        else:
+            labels = moments.dt.strftime('%a %m-%d').tolist()
         df = pd.DataFrame({
-            'first_date': pd.to_datetime(first_dates),
             'Retained Users': retained_users,
             'New Users': new_users
         })
-        df['first_date'] = df['first_date'].dt.strftime('%a %m-%d')
+        slots = range(len(df))
 
-        bar1 = self.axes.bar(df['first_date'], df['New Users'], label='New Users', color='orange', edgecolor='white')
-        bar2 = self.axes.bar(df['first_date'], df['Retained Users'], bottom=df['New Users'], label='Retained Users',
+        bar1 = self.axes.bar(slots, df['New Users'], label='New Users', color='orange', edgecolor='white')
+        bar2 = self.axes.bar(slots, df['Retained Users'], bottom=df['New Users'], label='Retained Users',
                              color='dodgerblue', edgecolor='white')
 
         self.axes.set_xlabel('', color='white', fontsize=10)
@@ -202,8 +231,9 @@ class UserRetention(report.GraphElement):
         self.axes.spines['right'].set_visible(False)
 
         self.axes.set_xlim([-0.5, len(df) - 0.5])
-        self.axes.set_xticks(range(len(df)))
-        self.axes.set_xticklabels(df['first_date'], rotation=45, ha='right')
+        positions = tick_positions(len(df))
+        self.axes.set_xticks(positions)
+        self.axes.set_xticklabels([labels[i] for i in positions], rotation=45, ha='right')
 
         # Annotate the bars with counts, inside the bars with a black color
         for bar in bar1:
@@ -226,10 +256,35 @@ class UserRetention(report.GraphElement):
 
 
 class UserEngagement(report.GraphElement):
+    """Players grouped by the number of days they were present in the window.
 
-    async def render(self, server_name: str | None, interval: str | None = "1 month"):
-        data = await stats_read.user_engagement(self.apool, server_name=server_name,
-                                                interval=interval)
+    ``stats_read.user_engagement`` bins the days-present axis by the window's span (single days up
+    to 31 days, 7-day bins up to 180 days, 30-day bins beyond), so one bar is one bin and at most
+    ``tick_positions``' ten labels are drawn on the axis.
+
+    An open window (``all`` or no period) draws ONE total ``Players`` series and no
+    New/Returning legend: every player was first seen inside all time, so the read's ``is_new``
+    test (``first_seen >= window_start``, where ``window_start`` is the earliest session ever) is
+    true for every player and the returning series is always empty. Only a bounded period keeps
+    the stacked New/Returning split.
+    """
+
+    #: The most buckets that carry a per-bar value label; beyond it the numbers would collide.
+    MAX_ANNOTATED_BUCKETS = 31
+
+    @staticmethod
+    def is_open_window(period) -> bool:
+        """True when *period* selects the whole history (``all`` or no period)."""
+        name = getattr(period, 'period', None)
+        if isinstance(name, str):
+            name = name.strip()
+            if name.startswith('period:'):
+                name = name[7:].strip()
+        return name in (None, '', 'all')
+
+    async def render(self, server_name: str | None, period):
+        data = await stats_read.user_engagement(
+            self.apool, server_name=server_name, period_clause=period.filter(self.env.bot))
 
         if not data:
             self.axes.set_title('No Data Available', color='white', fontsize=25)
@@ -239,30 +294,40 @@ class UserEngagement(report.GraphElement):
             self.axes.set_yticks([])
             return
 
-        days_present = [row['days_present'] for row in data]
-        new_player_count = [row['new_player_count'] for row in data]
-        returning_player_count = [row['returning_player_count'] for row in data]
+        labels = [str(row['days_present']) for row in data]
+        new_player_count = [float(row['new_player_count'] or 0) for row in data]
+        returning_player_count = [float(row['returning_player_count'] or 0) for row in data]
+        total_player_count = [new + returning
+                              for new, returning in zip(new_player_count, returning_player_count)]
+        ends = [int(row['bucket_end']) if row.get('bucket_end') is not None
+                else int(row['days_present']) for row in data]
+        width = stats_read.engagement_bin_width(max(ends))
+        open_window = self.is_open_window(period)
 
-        self.axes.set_title(f'Player Engagement | past {interval.replace("1", "").strip()}', color='white', fontsize=25)
+        self.axes.set_title('Player Engagement | {}'.format(
+            period.format(self.env.bot).strip()), color='white', fontsize=25)
 
-        df = pd.DataFrame({
-            'days_present': days_present,
-            'new_player_count': new_player_count,
-            'returning_player_count': returning_player_count
-        })
+        slots = range(len(data))
+        if open_window:
+            total_bars = self.axes.bar(slots, total_player_count, label='Players',
+                                       color='dodgerblue', edgecolor='white')
+            new_bars = returning_bars = ()
+        else:
+            new_bars = self.axes.bar(slots, new_player_count, label='New Players', color='orange',
+                                     edgecolor='white')
+            returning_bars = self.axes.bar(slots, returning_player_count, bottom=new_player_count,
+                                           label='Returning Players', color='dodgerblue',
+                                           edgecolor='white')
+            total_bars = ()
 
-        df['days_present'] = df['days_present'].astype(str)
-
-        bar1 = self.axes.bar(df['days_present'], df['new_player_count'], label='New Players', color='orange',
-                             edgecolor='white')
-        bar2 = self.axes.bar(df['days_present'], df['returning_player_count'], bottom=df['new_player_count'],
-                             label='Returning Players', color='dodgerblue', edgecolor='white')
-
-        self.axes.set_xlabel('Server Days', color='white', fontsize=10)
+        self.axes.set_xlabel('Days present' if width <= 1 else f'Days present ({width}-day bins)',
+                             color='white', fontsize=10)
         self.axes.set_ylabel('Players', color='white', fontsize=10)
-        self.axes.set_xlim([-0.5, len(df) - 0.5])
-        self.axes.set_xticks(range(len(df)))
-        self.axes.set_xticklabels(df['days_present'], ha='right', color='white')
+        self.axes.set_xlim([-0.5, len(data) - 0.5])
+        positions = tick_positions(len(data))
+        self.axes.set_xticks(positions)
+        self.axes.set_xticklabels([labels[i] for i in positions], rotation=45, ha='right',
+                                  color='white')
         self.axes.tick_params(axis='x', colors='white')
         self.axes.tick_params(axis='y', colors='white')
 
@@ -273,33 +338,38 @@ class UserEngagement(report.GraphElement):
         for spine in self.axes.spines.values():
             spine.set_color('white')
 
-        for i in range(len(bar1)):
-            bar1_height = bar1[i].get_height()
-            bar2_height = bar2[i].get_height()
-            total_height = bar1_height + bar2_height
+        if len(data) <= self.MAX_ANNOTATED_BUCKETS:
+            if open_window:
+                for bar in total_bars:
+                    height = bar.get_height()
+                    if height > 0:
+                        self.axes.text(bar.get_x() + bar.get_width() / 2, height,
+                                       int(height), ha='center', va='bottom', color='white',
+                                       fontsize=10, weight='bold')
+            else:
+                for bar in new_bars:
+                    height = bar.get_height()
+                    if height > 0:
+                        self.axes.text(bar.get_x() + bar.get_width() / 2, height / 2,
+                                       int(height), ha='center', va='center', color='black',
+                                       fontsize=10, weight='bold')
+                for new_bar, returning_bar in zip(new_bars, returning_bars):
+                    total_height = new_bar.get_height() + returning_bar.get_height()
+                    if total_height > 0:
+                        self.axes.text(new_bar.get_x() + new_bar.get_width() / 2, total_height,
+                                       int(total_height), ha='center', va='bottom', color='white',
+                                       fontsize=10, weight='bold')
 
-            # Annotate inside the orange bar (new players)
-            if bar1_height > 0:
-                self.axes.text(bar1[i].get_x() + bar1[i].get_width() / 2, bar1_height / 2,
-                               int(bar1_height), ha='center', va='center', color='black',
-                               fontsize=10, weight='bold')
-
-            # Annotate on top of the total height (new and returning players)
-            if total_height > 0:
-                self.axes.text(bar1[i].get_x() + bar1[i].get_width() / 2, total_height,
-                               int(total_height), ha='center', va='bottom', color='white',
-                               fontsize=10, weight='bold')
-
-        handles, labels = self.axes.get_legend_handles_labels()
-        self.axes.legend(handles, ['New Players', 'Returning Players'], loc='upper right', fontsize=12)
+        handles, legend_labels = self.axes.get_legend_handles_labels()
+        self.axes.legend(handles, legend_labels, loc='upper right', fontsize=12)
 
 
 class UsersPerDayTime(report.GraphElement):
 
-    async def render(self, server_name: str | None, interval: str | None = '1 month'):
+    async def render(self, server_name: str | None, period):
 
-        rows = await stats_read.users_per_day_time(self.apool, server_name=server_name,
-                                                   interval=interval)
+        rows = await stats_read.users_per_day_time(
+            self.apool, server_name=server_name, period_clause=period.filter(self.env.bot))
 
         values = np.zeros((24, 7))
         for row in rows:
@@ -311,23 +381,32 @@ class UsersPerDayTime(report.GraphElement):
                     ax=self.axes)
         self.axes.invert_yaxis()
         self.axes.set_yticklabels(self.axes.get_yticklabels(), rotation=0)
-        self.axes.set_title('Users per Day/Time (UTC) | past {}'.format(interval.replace('1', '').strip()),
-                                                                        color='white', fontsize=25)
+        self.axes.set_title('Users per Day/Time (UTC) | {}'.format(
+            period.format(self.env.bot).strip()), color='white', fontsize=25)
 
 
 class UsersPerMissionTime(report.GraphElement):
 
-    async def render(self, server_name: str | None, interval: str | None = '1 month'):
+    async def render(self, server_name: str | None, period):
         """
-        Render a bar plot to visualize the number of average users per hour within a given interval of time.
+        Render a bar plot to visualize the number of average users per hour within a period.
 
         Parameters:
             server_name (str | None): The name of the server to filter data by.
-            interval (str | None): The time interval for filtering mission times (default is '1 month').
-
+            period (StatisticsFilter): The selected filter family, translated onto ``serverstats``.
         """
+        title = period.format(self.env.bot).strip()
+        clause = stats_read.mission_time_clause(period)
+        if clause is None:
+            self.axes.set_title('Average Users per Mission-Time', color='white', fontsize=25)
+            self.axes.text(0.5, 0.5,
+                           f'Not available for {title}: serverstats has no player dimension.',
+                           ha='center', va='center', fontsize=15, color='white')
+            self.axes.set_xticks([])
+            self.axes.set_yticks([])
+            return
         query_results = await stats_read.users_per_mission_time(
-            self.apool, server_name=server_name, interval=interval)
+            self.apool, server_name=server_name, period_clause=clause)
 
         if query_results:
             df = pd.DataFrame.from_records(query_results)
@@ -348,7 +427,7 @@ class UsersPerMissionTime(report.GraphElement):
 
         # Step 5: Customize plot appearance
         self.axes.set_title(
-            f'Average Users per Mission-Time | past {interval.replace("1", "").strip()}',
+            'Average Users per Mission-Time | {}'.format(title),
             color='white',
             fontsize=25
         )

@@ -15,7 +15,7 @@ import discord
 from core import DEFAULT_TAG, Server, ServerUploadHandler
 from core.utils.yaml_helper import new_yaml
 
-from . import configdoc, configimport, filesupdate, missions
+from . import configdoc, configimport, filesupdate, guimetadata, missions
 
 if TYPE_CHECKING:
     from .report import Foothold
@@ -45,6 +45,17 @@ UPLOAD_ERROR_SENTENCE = "Error while uploading. Check the DCSServerBot log."
 CONSOLE_LINK_LABEL = "Open in admin console"
 #: Console port used when services/webservice.yaml states none.
 DEFAULT_CONSOLE_PORT = 9876
+#: Preview embed framing.
+EMBED_TITLE = "Foothold Config upload"
+EMBED_FOOTER = "Nothing is written until you press Apply."
+#: Discord embed limits applied while building the preview.
+FIELD_NAME_LIMIT = 256
+FIELD_VALUE_LIMIT = 1024
+EMBED_FIELD_LIMIT = 25
+EMBED_CHAR_LIMIT = 6000
+#: Longest display of a single value or label inside a preview line.
+VALUE_LIMIT = 80
+LABEL_LIMIT = 80
 
 
 def _basename(filename: str) -> str:
@@ -182,9 +193,47 @@ def _effective_config_text(entry: str, incoming, previous) -> str:
     return missions.merged_config(entry, incoming, None, "")
 
 
-def _count_changed_values(previous, saved, *, exclude=()) -> int:
-    """Count existing settings whose value differs between Saves and the merged Config."""
-    changed = 0
+def _value_text(value) -> str:
+    """Render a parsed Config value as compact human-readable text."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_value_text(key)}={_value_text(item)}"
+                               for key, item in value.items()) + "}"
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(_value_text(item) for item in value) + "]"
+    return str(value)
+
+
+def _setting_display(setting) -> str:
+    if setting.raw_fallback:
+        return setting.raw_value
+    return _value_text(setting.value)
+
+
+def _display_item(text, limit: int) -> str:
+    """Collapse whitespace and cap a preview label or value, escaping backticks."""
+    collapsed = " ".join(str(text).split()).replace("`", "'")
+    if len(collapsed) > limit:
+        collapsed = collapsed[:limit - 1] + "…"
+    return collapsed
+
+
+def _display_label(text) -> str:
+    return _display_item(text, LABEL_LIMIT)
+
+
+def _display_value(text) -> str:
+    return _display_item(text, VALUE_LIMIT)
+
+
+def _changed_settings(previous, saved, *, exclude=()) -> list[tuple[str, str, object, object]]:
+    """Existing settings whose value differs between Saves and the merged Config."""
+    changed = []
     for key, setting in saved.settings_by_key.items():
         if (not setting.section or setting.gui.testing
                 or key in configdoc.INTERNAL_SETTINGS or setting.raw_fallback or key in exclude):
@@ -193,37 +242,173 @@ def _count_changed_values(previous, saved, *, exclude=()) -> int:
         if old is None:
             continue
         if setting.value != old.value:
-            changed += 1
+            label = guimetadata.setting_label(
+                key, setting.label if setting.label is not None else old.label)
+            changed.append((key, _display_label(label), old, setting))
     return changed
 
 
-def preview_text(server, target, variant: str, current, previous, incoming, merged_text: str) -> str:
-    """Confirmation prompt: server, target, release stamp, create/update and change counts only."""
-    parsed = configdoc.parse(merged_text)
-    if previous is not None:
-        added = configimport.additions(previous, parsed)
-        changed = _count_changed_values(previous, parsed, exclude=added)
-    else:
-        changed, added = 0, {}
-    lines = [
-        f"**Update Foothold Config** — {server.display_name}",
-        f"Target: `{target.filename}` ({variant})",
-        f"Action: {'update the existing Config' if current.present else 'create a new Config'}",
-    ]
+def _changed_line(key: str, label: str, old, new) -> str:
+    return (f"• **{label}** (`{key}`): "
+            f"`{_display_value(_setting_display(old))}` -> "
+            f"`{_display_value(_setting_display(new))}`")
+
+
+def _addition_display(setting, identifiers: list[str]) -> str:
+    """Value shown for an added setting, or the added identifiers of an existing setting."""
+    if not identifiers:
+        return _setting_display(setting)
+    if setting.string_list:
+        return ", ".join(str(item) for item in identifiers)
+    if setting.table:
+        rows = {str(row.key): row for row in setting.rows}
+        parts = []
+        for identifier in identifiers:
+            row = rows.get(str(identifier))
+            if row is None:
+                parts.append(str(identifier))
+            elif row.value_type == "raw":
+                parts.append(f"{identifier}={row.value_raw}")
+            else:
+                parts.append(f"{identifier}={_value_text(row.value)}")
+        return ", ".join(parts)
+    return ", ".join(str(item) for item in identifiers)
+
+
+def _added_settings(previous, saved, added: dict[str, list[str]]) -> list[tuple[str, str, str]]:
+    """Added settings in document order with their display label and incoming value."""
+    rows = []
+    for key, setting in saved.settings_by_key.items():
+        identifiers = added.get(key)
+        if identifiers is None:
+            continue
+        label = guimetadata.setting_label(key, setting.label)
+        rows.append((key, _display_label(label), _addition_display(setting, identifiers)))
+    return rows
+
+
+def _added_line(key: str, label: str, value: str) -> str:
+    return f"• **{label}** (`{key}`) = `{_display_value(value)}`"
+
+
+def _field_name(prefix: str, total_items: int, index: int, count: int) -> str:
+    if count == 1:
+        return f"{prefix} ({total_items})"
+    return f"{prefix} ({index}/{count})"
+
+
+def _truncate_field(text: str) -> str:
+    if len(text) <= FIELD_VALUE_LIMIT:
+        return text
+    return text[:FIELD_VALUE_LIMIT - 1] + "…"
+
+
+def _try_pack(items: list[str], prefix: str, total_items: int, max_fields: int,
+              budget: int, *, more: str | None = None) -> tuple[list[tuple[str, str]], int] | None:
+    """Greedily pack item lines into at most *max_fields* fields within *budget* chars."""
+    chunks: list[str] = []
+    current = ""
+    for line in items:
+        line = _truncate_field(line)
+        candidate = line if not current else current + "\n" + line
+        if len(candidate) <= FIELD_VALUE_LIMIT:
+            current = candidate
+        else:
+            chunks.append(current)
+            current = line
+    if current:
+        chunks.append(current)
+    if more:
+        available = FIELD_VALUE_LIMIT - len(more) - 1
+        if chunks and len(chunks[-1]) <= available:
+            chunks[-1] = chunks[-1] + "\n" + more
+        else:
+            chunks.append(more)
+    if not chunks or len(chunks) > max_fields:
+        return None
+    names = [_field_name(prefix, total_items, index, len(chunks))
+             for index in range(1, len(chunks) + 1)]
+    used = sum(len(name) + len(value) for name, value in zip(names, chunks))
+    if used > budget:
+        return None
+    return list(zip(names, chunks)), used
+
+
+def _pack_fields(items: list[str], prefix: str, max_fields: int,
+                 budget: int) -> tuple[list[tuple[str, str]], int]:
+    """Pack all items when they fit, else as many as remain within the Discord limits.
+
+    Returns the fields and the number of trailing items omitted.
+    """
+    total = len(items)
+    if total == 0:
+        return [], 0
+    packed = _try_pack(items, prefix, total, max_fields, budget)
+    if packed is not None:
+        return packed[0], 0
+    low, high = 0, total - 1
+    best = None
+    best_count = 0
+    while low <= high:
+        count = (low + high) // 2
+        more = f"... and {total - count} more"
+        result = _try_pack(items[:count], prefix, total, max_fields, budget, more=more)
+        if result is not None:
+            best, best_count = result[0], count
+            low = count + 1
+        else:
+            high = count - 1
+    if best is None:
+        return [], total
+    return best, total - best_count
+
+
+def preview_embed(server, target, variant: str, current, previous, incoming,
+                  merged_text: str) -> discord.Embed:
+    """Embed preview of the merged Config: metadata, changed values and new settings."""
     stamp = incoming.stamps.get("release") if getattr(incoming, "stamps", None) else None
-    if stamp is not None and getattr(stamp, "value", ""):
-        lines.append(f"Incoming release: {stamp.value}")
-    lines.append(
-        f"Changes: {changed} changed value(s), {len(added)} new setting(s) "
-        "marked NEW in the web editor.")
-    if added:
-        keys = sorted(added)
-        shown = ", ".join(f"`{key}`" for key in keys[:10])
-        if len(keys) > 10:
-            shown += f", … and {len(keys) - 10} more"
-        lines.append(f"New settings: {shown}")
-    lines.append("Press **Apply** to write this Config, or **Cancel** to discard it.")
-    return "\n".join(lines)
+    release = stamp.value if stamp is not None and getattr(stamp, "value", "") else "not stated"
+    fixed = [
+        ("Server", _truncate_field(str(server.display_name)), True),
+        ("Config", _truncate_field(f"{target.filename} ({variant})"), True),
+        ("Release", _truncate_field(str(release)), True),
+    ]
+    embed = discord.Embed(title=EMBED_TITLE)
+    for name, value, inline in fixed:
+        embed.add_field(name=name, value=value, inline=inline)
+
+    fixed_chars = len(EMBED_TITLE) + len(EMBED_FOOTER) + sum(
+        len(name) + len(value) for name, value, _ in fixed)
+    budget = max(0, EMBED_CHAR_LIMIT - fixed_chars - 20)
+    slots = EMBED_FIELD_LIMIT - len(fixed)
+    if previous is not None:
+        parsed = configdoc.parse(merged_text)
+        added = configimport.additions(previous, parsed)
+        changed = _changed_settings(previous, parsed, exclude=added)
+        reserve_fields = 1 if added else 0
+        reserve_budget = 120 if added else 0
+        changed_slots = max(0, slots - reserve_fields)
+        changed_budget = max(0, budget - reserve_budget)
+        if changed:
+            lines = [_changed_line(*item) for item in changed]
+            changed_fields, _ = _pack_fields(
+                lines, "Changed values", changed_slots, changed_budget)
+            if not changed_fields:
+                changed_fields = [("Changed values (0)", "No existing values changed")]
+        else:
+            changed_fields = [("Changed values (0)", "No existing values changed")]
+        for name, value in changed_fields:
+            embed.add_field(name=name, value=value, inline=False)
+        budget = max(0, budget - sum(len(name) + len(value) for name, value in changed_fields))
+        slots -= len(changed_fields)
+        if added:
+            new_rows = _added_settings(previous, parsed, added)
+            new_lines = [_added_line(*row) for row in new_rows]
+            new_fields, _ = _pack_fields(new_lines, "New settings", slots, budget)
+            for name, value in new_fields:
+                embed.add_field(name=name, value=value, inline=False)
+    embed.set_footer(text=EMBED_FOOTER)
+    return embed
 
 
 async def _delete_message(message) -> None:
@@ -237,7 +422,7 @@ async def _delete_message(message) -> None:
 class FootholdConfigView(discord.ui.View):
     """Apply / Cancel under an ephemeral Config preview; only the uploader can press.
 
-    A given ``url`` adds the admin console link button alongside Apply/Cancel.
+    A given ``url`` is offered as the admin console link only after Apply succeeded.
     """
 
     def __init__(self, user_id: int, action, url: str | None = None):
@@ -247,9 +432,6 @@ class FootholdConfigView(discord.ui.View):
         self.url = url
         self.message = None
         self.decided = False
-        if url:
-            self.add_item(discord.ui.Button(label=CONSOLE_LINK_LABEL,
-                                            style=discord.ButtonStyle.link, url=url))
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if getattr(interaction.user, "id", None) == self.user_id:
@@ -272,7 +454,7 @@ class FootholdConfigView(discord.ui.View):
             content, ok = await self.action()
         except Exception as ex:
             content, ok = f"❌ {ex}", False
-        await interaction.edit_original_response(content=content,
+        await interaction.edit_original_response(content=content, embed=None,
                                                  view=_console_link_view(self.url) if ok else None)
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
@@ -282,7 +464,7 @@ class FootholdConfigView(discord.ui.View):
             return
         self.decided = True
         self.stop()
-        await interaction.response.edit_message(content=CANCELLED_SENTENCE, view=None)
+        await interaction.response.edit_message(content=CANCELLED_SENTENCE, embed=None, view=None)
 
     async def on_timeout(self) -> None:
         if self.decided:
@@ -290,7 +472,7 @@ class FootholdConfigView(discord.ui.View):
         self.decided = True
         if self.message is not None:
             with suppress(discord.HTTPException):
-                await self.message.edit(content=EXPIRED_SENTENCE, view=None)
+                await self.message.edit(content=EXPIRED_SENTENCE, embed=None, view=None)
 
 
 class FootholdReviewView(discord.ui.View):
@@ -400,35 +582,52 @@ class FootholdConfigUploadHandler(ServerUploadHandler):
             previous = configimport.read_config(current.text) if current.present else None
             entry = f"l10n/DEFAULT/{missions.CONFIG_FILES[variant]}"
             text = _effective_config_text(entry, incoming, previous)
-            url = console_editor_url(self.node, self.server, variant)
             if current.present and text == current.text:
-                await reply(f"{target.filename} for {self.server.display_name} is unchanged.",
-                            view=_console_link_view(url))
+                await reply(f"{target.filename} for {self.server.display_name} is unchanged.")
                 return
         except (ValueError, OSError, RuntimeError) as ex:
             await reply(f"Could not upload {filename}: {ex}")
             return
 
+        url = console_editor_url(self.node, self.server, variant)
+
         async def action() -> tuple[str, bool]:
             return await self._apply(target, variant, incoming, entry, current, filename)
 
         view = FootholdConfigView(self.message.author.id, action, url=url)
-        content = preview_text(self.server, target, variant, current, previous, incoming, text)
-        view.message = await reply(content, view=view)
+        embed = preview_embed(self.server, target, variant, current, previous, incoming, text)
+        view.message = await reply(embed=embed, view=view)
 
     async def _review_action(self, interaction: discord.Interaction, attachments) -> None:
         """Defer ephemerally, validate each attachment, then remove the public prompt."""
         await interaction.response.defer(thinking=True, ephemeral=True)
         first = True
 
-        async def reply(content: str, view=None):
+        async def reply(content=None, *, embed=None, view=None):
             nonlocal first
             if first:
                 first = False
                 original = await interaction.original_response()
-                await original.edit(content=content, view=view)
+                if content is not None and embed is not None:
+                    await original.edit(content=content, embed=embed, view=view)
+                elif content is not None:
+                    await original.edit(content=content, view=view)
+                elif embed is not None:
+                    await original.edit(embed=embed, view=view)
+                else:
+                    await original.edit(view=view)
                 return original
-            return await interaction.followup.send(content, view=view, ephemeral=True, wait=True)
+            if content is not None and embed is not None:
+                return await interaction.followup.send(
+                    content, embed=embed, view=view, ephemeral=True, wait=True)
+            if content is not None:
+                return await interaction.followup.send(
+                    content, view=view, ephemeral=True, wait=True)
+            if embed is not None:
+                return await interaction.followup.send(
+                    embed=embed, view=view, ephemeral=True, wait=True)
+            return await interaction.followup.send(
+                view=view, ephemeral=True, wait=True)
 
         try:
             for att in attachments:

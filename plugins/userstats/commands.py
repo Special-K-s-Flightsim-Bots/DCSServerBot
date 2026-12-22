@@ -35,6 +35,7 @@ _refresh_fallback_warned = False
 _REFRESH_VIEWS: tuple[str, ...] = (
     "mv_statistics",
     "mv_serverstats",
+    "mv_player_first_seen",
     "mv_site_activity",
     "mv_site_pilots",
     "mv_site_pilot_totals",

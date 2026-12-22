@@ -152,20 +152,23 @@ class _NonMember:
 class _PromptMessage:
     """A message the bot posted, editable and deletable like a discord.Message."""
 
-    def __init__(self, channel, content=None, view=None, ephemeral=False):
+    def __init__(self, channel, content=None, view=None, ephemeral=False, embed=None):
         self.channel = channel
         self.content = content
         self.view = view
+        self.embed = embed
         self.ephemeral = ephemeral
         self.edits = []
         self.deleted = False
 
-    async def edit(self, content=_UNSET, view=_UNSET, **kwargs):
+    async def edit(self, content=_UNSET, view=_UNSET, embed=_UNSET, **kwargs):
         if content is not _UNSET:
             self.content = content
         if view is not _UNSET:
             self.view = view
-        self.edits.append({"content": content, "view": view})
+        if embed is not _UNSET:
+            self.embed = embed
+        self.edits.append({"content": content, "view": view, "embed": embed})
         return self
 
     async def delete(self):
@@ -180,9 +183,9 @@ class _Channel:
         self.sent = []
         self.messages = []
 
-    async def send(self, content=None, **kwargs):
+    async def send(self, content=None, embed=None, **kwargs):
         self.sent.append(content)
-        message = _PromptMessage(self, content, kwargs.get("view"))
+        message = _PromptMessage(self, content, kwargs.get("view"), embed=embed)
         self.messages.append(message)
         return message
 
@@ -218,11 +221,13 @@ class _Followup:
         self.sent = []
         self.messages = []
 
-    async def send(self, content=None, *, view=None, ephemeral=False, wait=False, **kwargs):
+    async def send(self, content=None, *, view=None, ephemeral=False, wait=False,
+                   embed=None, **kwargs):
         self.sent.append({"content": content, "ephemeral": ephemeral, "wait": wait})
         if not wait:
             return None
-        message = _PromptMessage(self.interaction.channel, content, view, ephemeral=ephemeral)
+        message = _PromptMessage(self.interaction.channel, content, view,
+                                 ephemeral=ephemeral, embed=embed)
         self.messages.append(message)
         self.interaction.ephemeral_messages.append(message)
         return message
@@ -251,19 +256,20 @@ class _Interaction:
         self.deferred = True
         self.defer_kwargs = kwargs
 
-    async def send_message(self, content=None, *, ephemeral=False, view=None, **kwargs):
+    async def send_message(self, content=None, *, ephemeral=False, view=None, embed=None,
+                           **kwargs):
         self.responses.append((content, ephemeral))
-        message = _PromptMessage(self.channel, content, view, ephemeral=ephemeral)
+        message = _PromptMessage(self.channel, content, view, ephemeral=ephemeral, embed=embed)
         self.ephemeral_messages.append(message)
         return message
 
-    async def edit_message(self, content=_UNSET, view=_UNSET, **kwargs):
-        await self.message.edit(content=content, view=view)
-        self.edits.append({"content": content, "view": view})
+    async def edit_message(self, content=_UNSET, view=_UNSET, embed=_UNSET, **kwargs):
+        await self.message.edit(content=content, view=view, embed=embed)
+        self.edits.append({"content": content, "view": view, "embed": embed})
 
-    async def edit_original_response(self, content=_UNSET, view=_UNSET, **kwargs):
-        await self.message.edit(content=content, view=view)
-        self.edits.append({"content": content, "view": view})
+    async def edit_original_response(self, content=_UNSET, view=_UNSET, embed=_UNSET, **kwargs):
+        await self.message.edit(content=content, view=view, embed=embed)
+        self.edits.append({"content": content, "view": view, "embed": embed})
 
     async def original_response(self):
         if self._original is None:
@@ -411,6 +417,14 @@ def _cancel(preview, user=None):
     return _press(preview, "cancel", user=user)
 
 
+def _embed_fields(embed) -> dict[str, str]:
+    return {field.name: field.value for field in embed.fields}
+
+
+def _preview_embed_fields(interaction, index=0) -> dict[str, str]:
+    return _embed_fields(_preview(interaction, index).embed)
+
+
 # --------------------------------------------------------------- two-step upload flow
 
 def test_upload_posts_only_public_review_prompt(monkeypatch, tmp_path):
@@ -490,16 +504,25 @@ def test_uploader_press_posts_ephemeral_preview_and_deletes_public(monkeypatch, 
     assert interaction.defer_kwargs == {"thinking": True, "ephemeral": True}
     [preview] = interaction.ephemeral_messages
     assert preview.ephemeral is True
-    assert "**Update Foothold Config**" in preview.content
-    assert "Alpha" in preview.content and "Foothold Config.lua" in preview.content
-    assert "Normal" in preview.content
-    assert "Foothold Config Foothold Config.lua" not in preview.content
-    assert "update the existing Config" in preview.content
-    assert "Incoming release: v6.7.2" in preview.content
-    assert "3 changed value(s)" in preview.content
-    assert "2 new setting(s)" in preview.content
-    assert "marked NEW in the web editor" in preview.content
-    assert "`NewSetting`" in preview.content and "`Templates`" in preview.content
+    assert preview.content is None
+    embed = preview.embed
+    assert isinstance(embed, discord.Embed)
+    assert embed.title == foothold_upload.EMBED_TITLE
+    assert embed.title == "Foothold Config upload"
+    fields = _embed_fields(embed)
+    assert fields["Server"] == "Alpha"
+    assert fields["Config"] == "Foothold Config.lua (Normal)"
+    assert fields["Release"] == "v6.7.2"
+    changed = fields["Changed values (3)"]
+    assert "• **PvP** (`PvP`): `false` -> `true`" in changed
+    assert "• **Custom Scalar** (`CustomScalar`): `mine` -> `default`" in changed
+    assert ("• **Allowed Planes Blue** (`allowedPlanesBlue`): "
+            "`[F-5E, MiG-21, A-10C]` -> `[F-5E]`") in changed
+    new = fields["New settings (2)"]
+    assert "• **Templates** (`Templates`) = `Fresh=true`" in new
+    assert "• **New Setting** (`NewSetting`) = `x`" in new
+    assert embed.footer.text == "Nothing is written until you press Apply."
+    assert "Foothold Config Foothold Config.lua" not in embed.to_dict().__repr__()
     view = preview.view
     assert isinstance(view, foothold_upload.FootholdConfigView)
     assert view.timeout == 120
@@ -771,7 +794,7 @@ def test_allowed_role_uploads_ww2_config(monkeypatch, tmp_path):
         monkeypatch, tmp_path, WW2.encode(), filename="Foothold Config WW2.lua", server=server)
     prompt, interaction = _review(cog, message, channel)
     preview = _preview(interaction)
-    assert "WW2" in preview.content
+    assert _embed_fields(preview.embed)["Config"] == "Foothold Config WW2.lua (WW2)"
     _apply(preview)
     assert _saves_path(server, "Foothold Config WW2.lua") in node.files
     assert _saves_path(server) not in node.files
@@ -911,6 +934,149 @@ def test_multiple_config_attachments_are_each_written(monkeypatch, tmp_path):
     assert prompt.deleted is True and message.deleted is True
 
 
+def _with_settings(text: str, lines: list[str]) -> str:
+    return text + "\n" + "\n".join(lines) + "\n"
+
+
+def test_preview_new_setting_shows_label_key_and_value(monkeypatch, tmp_path):
+    incoming = NORMAL + '\n-- @gui label="Brand New"\nBrandNew = "abc"\n'
+    node = FakeNode()
+    server = _server(tmp_path, node)
+    node.files[_saves_path(server)] = NORMAL.encode()
+    cog, message, server, bot, channel, _, _ = _setup(
+        monkeypatch, tmp_path, incoming.encode(), server=server)
+    prompt, interaction = _review(cog, message, channel)
+    fields = _preview_embed_fields(interaction)
+    assert fields["Changed values (0)"] == "No existing values changed"
+    assert fields["New settings (1)"] == "• **Brand New** (`BrandNew`) = `abc`"
+    assert "• **Brand New**" not in fields["Changed values (0)"]
+
+
+def test_preview_caps_long_values_and_respects_closed_body(monkeypatch, tmp_path):
+    long_value = "x" * 400
+    incoming = NORMAL.replace('CustomScalar = "default"',
+                              f'CustomScalar = "{long_value}"')
+    node = FakeNode()
+    server = _server(tmp_path, node)
+    node.files[_saves_path(server)] = NORMAL.encode()
+    cog, message, server, bot, channel, _, _ = _setup(
+        monkeypatch, tmp_path, incoming.encode(), server=server)
+    prompt, interaction = _review(cog, message, channel)
+    embed = _preview(interaction).embed
+    changed = _embed_fields(embed)["Changed values (1)"]
+    assert f"`{'x' * (foothold_upload.VALUE_LIMIT - 1)}…`" in changed
+    assert "x" * (foothold_upload.VALUE_LIMIT + 1) not in changed
+    assert len(changed) <= foothold_upload.FIELD_VALUE_LIMIT
+
+
+def test_preview_has_no_technical_lines_or_raw_lua(monkeypatch, tmp_path):
+    node = FakeNode()
+    server = _server(tmp_path, node)
+    node.files[_saves_path(server)] = NORMAL_OLD.encode()
+    cog, message, server, bot, channel, _, _ = _setup(
+        monkeypatch, tmp_path, NORMAL.encode(), server=server)
+    prompt, interaction = _review(cog, message, channel)
+    preview = _preview(interaction)
+    assert preview.content is None
+    rendered = preview.embed.title + "\n" + preview.embed.footer.text + "\n" + "\n".join(
+        f"{field.name}\n{field.value}" for field in preview.embed.fields)
+    for forbidden in ("Target:", "Changes:", "changed value(s)", "Press **Apply**",
+                      "Incoming release", "new setting(s)", "-- Foothold release",
+                      "FootholdLocale =", "NewSetting ="):
+        assert forbidden not in rendered
+
+
+def test_preview_embed_fields_are_within_discord_limits(monkeypatch, tmp_path):
+    node = FakeNode()
+    server = _server(tmp_path, node)
+    node.files[_saves_path(server)] = NORMAL_OLD.encode()
+    cog, message, server, bot, channel, _, _ = _setup(
+        monkeypatch, tmp_path, NORMAL.encode(), server=server)
+    prompt, interaction = _review(cog, message, channel)
+    embed = _preview(interaction).embed
+    assert embed.title == "Foothold Config upload"
+    assert len(embed.fields) <= foothold_upload.EMBED_FIELD_LIMIT
+    for field in embed.fields:
+        assert 0 < len(field.name) <= foothold_upload.FIELD_NAME_LIMIT
+        assert 0 < len(field.value) <= foothold_upload.FIELD_VALUE_LIMIT
+    total = (len(embed.title) + len(embed.footer.text)
+             + sum(len(field.name) + len(field.value) for field in embed.fields))
+    assert total <= foothold_upload.EMBED_CHAR_LIMIT
+
+
+def test_preview_splits_many_changed_values_across_continuation_fields(monkeypatch, tmp_path):
+    count = 60
+    previous_text = _with_settings(NORMAL, [f"ManySetting{i} = {i}" for i in range(count)])
+    incoming_text = _with_settings(
+        NORMAL, [f"ManySetting{i} = {i + 1000}" for i in range(count)])
+    node = FakeNode()
+    server = _server(tmp_path, node)
+    node.files[_saves_path(server)] = previous_text.encode()
+    cog, message, server, bot, channel, _, _ = _setup(
+        monkeypatch, tmp_path, incoming_text.encode(), server=server)
+    prompt, interaction = _review(cog, message, channel)
+    embed = _preview(interaction).embed
+    changed_fields = [field for field in embed.fields
+                      if field.name.startswith("Changed values")]
+    assert len(changed_fields) > 1
+    assert [field.name for field in changed_fields] == [
+        f"Changed values ({index}/{len(changed_fields)})"
+        for index in range(1, len(changed_fields) + 1)]
+    combined = "\n".join(field.value for field in changed_fields)
+    for index in range(count):
+        assert f"(`ManySetting{index}`): `{index}` -> `{index + 1000}`" in combined
+    assert combined.count("• **") == count
+    assert "... and" not in combined
+    assert len(embed.fields) <= foothold_upload.EMBED_FIELD_LIMIT
+    assert all(len(field.value) <= foothold_upload.FIELD_VALUE_LIMIT
+               for field in changed_fields)
+
+
+def test_preview_omits_items_only_at_the_discord_embed_limit(monkeypatch, tmp_path):
+    count = 600
+    previous_text = _with_settings(NORMAL, [f"ManySetting{i} = {i}" for i in range(count)])
+    incoming_text = _with_settings(
+        NORMAL, [f"ManySetting{i} = {i + 100000}" for i in range(count)])
+    node = FakeNode()
+    server = _server(tmp_path, node)
+    node.files[_saves_path(server)] = previous_text.encode()
+    cog, message, server, bot, channel, _, _ = _setup(
+        monkeypatch, tmp_path, incoming_text.encode(), server=server)
+    prompt, interaction = _review(cog, message, channel)
+    embed = _preview(interaction).embed
+    changed_fields = [field for field in embed.fields
+                      if field.name.startswith("Changed values")]
+    combined = "\n".join(field.value for field in changed_fields)
+    lines = combined.splitlines()
+    item_lines = [line for line in lines if line.startswith("• ")]
+    more_lines = [line for line in lines if line.startswith("... and ")]
+    assert len(more_lines) == 1
+    assert more_lines[0].endswith(" more")
+    omitted = int(more_lines[0].split()[2])
+    assert omitted > 0
+    assert len(item_lines) + omitted == count
+    assert len(embed.fields) <= foothold_upload.EMBED_FIELD_LIMIT
+    for field in embed.fields:
+        assert 0 < len(field.value) <= foothold_upload.FIELD_VALUE_LIMIT
+    total = (len(embed.title) + len(embed.footer.text)
+             + sum(len(field.name) + len(field.value) for field in embed.fields))
+    assert total <= foothold_upload.EMBED_CHAR_LIMIT
+
+
+def test_preview_create_from_scratch_lists_no_defaults_as_new(monkeypatch, tmp_path):
+    node = FakeNode()
+    server = _server(tmp_path, node)
+    cog, message, server, bot, channel, _, _ = _setup(
+        monkeypatch, tmp_path, NORMAL.encode(), server=server)
+    prompt, interaction = _review(cog, message, channel)
+    embed = _preview(interaction).embed
+    fields = _embed_fields(embed)
+    assert "Changed values" not in fields
+    assert "New settings" not in fields
+    assert "NewSetting" not in embed.to_dict().__repr__()
+    assert "Allowed Planes Blue" not in embed.to_dict().__repr__()
+
+
 # --------------------------------------------------------------- validation
 
 def test_variant_is_read_from_content_not_filename(monkeypatch, tmp_path):
@@ -922,7 +1088,7 @@ def test_variant_is_read_from_content_not_filename(monkeypatch, tmp_path):
         monkeypatch, tmp_path, WW2.encode(), filename="Foothold Config.lua", server=server)
     prompt, interaction = _review(cog, message, channel)
     preview = _preview(interaction)
-    assert "WW2" in preview.content
+    assert _embed_fields(preview.embed)["Config"] == "Foothold Config WW2.lua (WW2)"
     _apply(preview)
     assert _saves_path(server, "Foothold Config WW2.lua") in node.files
     assert _saves_path(server) not in node.files
@@ -993,7 +1159,7 @@ def test_non_utf8_bytes_are_rejected(monkeypatch, tmp_path):
 
 # --------------------------------------------------------------- preview + confirmation
 
-def test_added_keys_list_is_capped_with_more_suffix(monkeypatch, tmp_path):
+def test_added_settings_list_shows_labels_keys_values(monkeypatch, tmp_path):
     extras = "\n".join(f"Extra{i} = {i}" for i in range(12))
     incoming = NORMAL.replace('NewSetting = "x"', extras)
     node = FakeNode()
@@ -1002,10 +1168,13 @@ def test_added_keys_list_is_capped_with_more_suffix(monkeypatch, tmp_path):
     cog, message, server, bot, channel, _, _ = _setup(
         monkeypatch, tmp_path, incoming.encode(), server=server)
     prompt, interaction = _review(cog, message, channel)
-    content = _preview(interaction).content
-    assert "`Extra0`" in content and "`Extra7`" in content
-    assert "`Extra9`" not in content and "`Templates`" not in content
-    assert "… and 3 more" in content
+    fields = _preview_embed_fields(interaction)
+    new = fields["New settings (13)"]
+    for index in range(12):
+        assert f"• **Extra{index}** (`Extra{index}`) = `{index}`" in new
+    assert "• **Templates** (`Templates`) = `Fresh=true`" in new
+    assert "... and" not in new
+    assert "New settings (1/" not in new
 
 
 def test_edited_scalar_and_table_cell_are_applied_not_overridden(monkeypatch, tmp_path):
@@ -1019,8 +1188,13 @@ def test_edited_scalar_and_table_cell_are_applied_not_overridden(monkeypatch, tm
         monkeypatch, tmp_path, edited.encode(), server=server)
     prompt, interaction = _review(cog, message, channel)
     preview = _preview(interaction)
-    assert "2 changed value(s)" in preview.content
-    assert "0 new setting(s)" in preview.content
+    fields = _embed_fields(preview.embed)
+    assert "Changed values (2)" in fields
+    assert "No existing values changed" not in fields["Changed values (2)"]
+    assert "• **PvP** (`PvP`): `true` -> `false`" in fields["Changed values (2)"]
+    assert "• **Templates** (`Templates`):" in fields["Changed values (2)"]
+    assert "`true` -> `false`" in fields["Changed values (2)"]
+    assert "New settings" not in fields
     _apply(preview)
     merged = node.files[target].decode()
     parsed = configimport.read_config(merged)
@@ -1073,8 +1247,10 @@ def test_absent_saves_preview_says_created_and_apply_creates(monkeypatch, tmp_pa
         monkeypatch, tmp_path, NORMAL.encode(), server=server)
     prompt, interaction = _review(cog, message, channel)
     preview = _preview(interaction)
-    assert "create a new Config" in preview.content
-    assert "update the existing Config" not in preview.content
+    fields = _embed_fields(preview.embed)
+    assert "Changed values" not in fields
+    assert "New settings" not in fields
+    assert "NewSetting" not in preview.embed.to_dict().__repr__()
     assert node.writes == []
     _apply(preview)
     target = _saves_path(server)
@@ -1141,6 +1317,7 @@ def test_apply_writes_once_with_remember_true_and_edits_ephemeral_preview(monkey
     assert preview.content == (
         "Foothold Config.lua (Normal) uploaded to Alpha.\n"
         "New settings are marked NEW in the web editor; the next mission start uses it.")
+    assert preview.embed is None
     assert preview.view is None
     assert prompt.deleted is True and message.deleted is True
     assert len(bot.audits) == 1 and bot.audits[0]["server"] is server
@@ -1179,8 +1356,10 @@ def test_cancel_does_not_write_and_edits_ephemeral_preview(monkeypatch, tmp_path
     cancel_interaction = _cancel(preview)
 
     assert preview.content == "Cancelled, nothing was changed."
+    assert preview.embed is None
     assert preview.view is None
-    assert cancel_interaction.edits == [{"content": "Cancelled, nothing was changed.", "view": None}]
+    assert cancel_interaction.edits == [
+        {"content": "Cancelled, nothing was changed.", "view": None, "embed": None}]
     assert cancel_interaction.deferred is False
     assert node.files[target] == NORMAL_OLD.encode()
     assert node.writes == [] and bot.audits == []
@@ -1215,12 +1394,13 @@ def test_non_uploader_preview_press_is_refused_ephemerally(monkeypatch, tmp_path
         monkeypatch, tmp_path, NORMAL.encode(), server=server)
     prompt, interaction = _review(cog, message, channel)
     preview = _preview(interaction)
-    before = preview.content
+    before = preview.embed.to_dict()
 
     refusal = _press(preview, "apply", user=_Member(member_id=999))
 
     assert refusal.responses == [(foothold_upload.NOT_UPLOADER_SENTENCE, True)]
-    assert preview.content == before
+    assert preview.embed.to_dict() == before
+    assert preview.content is None
     assert preview.view is not None
     assert node.writes == [] and bot.audits == []
 
@@ -1281,6 +1461,35 @@ def test_message_is_deleted_even_when_delete_raises_not_found(monkeypatch, tmp_p
 
 
 # --------------------------------------------------------------- server resolution
+
+def test_server_selection_runs_before_prompt_and_preview(monkeypatch, tmp_path):
+    node = FakeNode()
+    server = _server(tmp_path, node)
+    node.files[_saves_path(server)] = NORMAL_OLD.encode()
+    cog, message, server, bot, channel, _, downloads = _setup(
+        monkeypatch, tmp_path, NORMAL.encode(), server=server)
+    events = []
+
+    async def fake_get_server(message, **kwargs):
+        events.append("select")
+        return server
+
+    monkeypatch.setattr(foothold_commands.ServerUploadHandler, "get_server",
+                        staticmethod(fake_get_server))
+    original_send = channel.send
+
+    async def recording_send(*args, **kwargs):
+        events.append("prompt")
+        return await original_send(*args, **kwargs)
+
+    monkeypatch.setattr(channel, "send", recording_send)
+
+    _run(cog, message)
+
+    assert events == ["select", "prompt"]
+    assert downloads == [] and node.writes == []
+    assert channel.messages[0].content == foothold_upload.PROMPT_SENTENCE
+
 
 def test_no_server_resolved_means_no_upload(monkeypatch, tmp_path):
     cog, message, server, bot, channel, _, _ = _setup(
@@ -1641,7 +1850,7 @@ def test_console_editor_url_uses_running_service_config_and_app_prefix(monkeypat
         "http://localhost:9000/console/foothold/editor?server=Alpha&config=Normal")
 
 
-def test_preview_view_contains_console_link_when_enabled(monkeypatch, tmp_path):
+def test_preview_view_has_no_console_link_before_apply_even_when_enabled(monkeypatch, tmp_path):
     node = FakeNode()
     server = _server(tmp_path, node)
     node.files[_saves_path(server)] = NORMAL_OLD.encode()
@@ -1654,12 +1863,16 @@ def test_preview_view_contains_console_link_when_enabled(monkeypatch, tmp_path):
 
     view = preview.view
     assert isinstance(view, foothold_upload.FootholdConfigView)
-    assert [item.label for item in view.children] == ["Apply", "Cancel", "Open in admin console"]
-    links = _link_buttons(view)
-    assert [(item.label, item.url) for item in links] == [("Open in admin console", url)]
-    assert url not in preview.content
+    assert [item.label for item in view.children] == ["Apply", "Cancel"]
+    assert _link_buttons(view) == []
+    assert view.url == url
+    assert url not in preview.embed.to_dict().__repr__()
     assert url not in prompt.content
     assert _link_buttons(prompt.view) == []
+
+    _apply(preview)
+    assert [(item.label, item.url) for item in _link_buttons(preview.view)] == [
+        ("Open in admin console", url)]
 
 
 def test_preview_view_has_no_console_link_when_disabled(monkeypatch, tmp_path):
@@ -1689,7 +1902,9 @@ def test_apply_result_keeps_the_console_link(monkeypatch, tmp_path):
 
     _apply(preview)
 
+    assert "uploaded to Alpha" in preview.content
     assert preview.content.startswith("Foothold Config.lua (Normal) uploaded to Alpha.")
+    assert preview.embed is None
     view = preview.view
     assert view is not None
     assert [item.label for item in view.children] == ["Open in admin console"]
@@ -1697,6 +1912,23 @@ def test_apply_result_keeps_the_console_link(monkeypatch, tmp_path):
         ("Open in admin console", url)]
     assert url not in preview.content
     assert channel.sent == [foothold_upload.PROMPT_SENTENCE]
+
+
+def test_apply_success_without_console_has_no_link_button(monkeypatch, tmp_path):
+    node = FakeNode()
+    server = _server(tmp_path, node)
+    node.files[_saves_path(server)] = NORMAL_OLD.encode()
+    _enable_console(tmp_path, node, "  frontend: false\n")
+    cog, message, server, bot, channel, _, _ = _setup(
+        monkeypatch, tmp_path, NORMAL.encode(), server=server)
+    prompt, interaction = _review(cog, message, channel)
+    preview = _preview(interaction)
+
+    _apply(preview)
+
+    assert "uploaded to Alpha" in preview.content
+    assert preview.embed is None
+    assert preview.view is None
 
 
 def test_apply_failure_drops_the_console_link(monkeypatch, tmp_path):
@@ -1733,7 +1965,7 @@ def test_stale_apply_drops_the_console_link(monkeypatch, tmp_path):
     assert preview.view is None
 
 
-def test_unchanged_notice_includes_the_console_link(monkeypatch, tmp_path):
+def test_unchanged_notice_has_no_console_link_even_when_enabled(monkeypatch, tmp_path):
     node = FakeNode()
     server = _server(tmp_path, node)
     node.files[_saves_path(server)] = NORMAL.encode()
@@ -1745,9 +1977,8 @@ def test_unchanged_notice_includes_the_console_link(monkeypatch, tmp_path):
 
     [notice] = interaction.ephemeral_messages
     assert notice.content == "Foothold Config.lua for Alpha is unchanged."
-    assert [item.label for item in notice.view.children] == ["Open in admin console"]
-    assert [(item.label, item.url) for item in _link_buttons(notice.view)] == [
-        ("Open in admin console", url)]
+    assert notice.embed is None
+    assert notice.view is None
     assert url not in notice.content
     assert url not in prompt.content
 

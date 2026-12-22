@@ -265,14 +265,16 @@ The attachment name must start with `Foothold Config` and end in `.lua` —
 variant; release-suffixed names are accepted too. Ordinary `.lua` scripts are left to the
 GameMaster plugin.
 
-The plugin replies publicly to the upload with an “about to be uploaded” prompt and two
-uploader-only buttons, **Review uploaded Foothold Config** and **Cancel**. The prompt carries no
-Config values or preview and expires after 5 minutes (300 seconds). Nothing is downloaded or
-written until the uploader presses Review; other members get an ephemeral refusal. **Cancel**
-discards the upload before anything is read or written: the uploader gets an ephemeral
-“Cancelled, nothing was changed.” notice and both the prompt and the upload message are deleted.
-When the prompt expires, the prompt and the upload message are deleted as well and nothing is
-written. No direct message is sent.
+The target server is resolved first: a channel configured in `uploads.channel` names its server
+directly, otherwise the bot asks with the standard **To which server do you want to upload?**
+picker. Only after a server is known does the plugin reply publicly to the upload with an
+“about to be uploaded” prompt and two uploader-only buttons, **Review uploaded Foothold Config**
+and **Cancel**. The prompt carries no Config values or preview and expires after 5 minutes (300
+seconds). Nothing is downloaded or written until the uploader presses Review; other members get
+an ephemeral refusal. **Cancel** discards the upload before anything is read or written: the
+uploader gets an ephemeral “Cancelled, nothing was changed.” notice and both the prompt and the
+upload message are deleted. When the prompt expires, the prompt and the upload message are
+deleted as well and nothing is written. No direct message is sent.
 
 Pressing the button defers ephemerally, then downloads and validates the file. Validation
 errors and the unchanged-Config notice are sent ephemerally; the public prompt and the upload
@@ -286,24 +288,28 @@ other variant are refused ephemerally. Uploads are limited to `uploads.discord` 
 The uploaded Config is the new Config: its values, layout and new settings are applied as
 uploaded. Settings and list entries that do not exist in the previous Saves Config yet are
 marked **NEW** in the web editor. An uploaded release older than the existing Config is
-refused. For a valid changed Config, an ephemeral preview in the channel shows the server,
-target file and variant, incoming release, whether the Config will be created or updated, and
-the changed-value and new-setting counts (with the added setting keys, capped at ten). Only
-the user who uploaded the file can press **Apply** or **Cancel** on that preview; the
-confirmation expires after 120 seconds. Apply re-reads the Saves Config before writing, so if
-the Config changed while you were reviewing it nothing is overwritten and you are asked to
-upload the file again. The previous file is backed up beside it. If the uploaded Config is
-identical to the existing one, the Config is not rewritten and no preview is shown. The
-public upload and button prompt are removed immediately after the ephemeral confirmation is
-posted; the ephemeral message is edited in place to the result of Apply, Cancel or the
-timeout, and nothing is posted publicly or sent by direct message. No mission is loaded: the
-next mission start uses the updated Config, and mission `.miz` files, the mission list and
-rotation stay untouched.
+refused. For a valid changed Config, an ephemeral embed preview in the channel shows the server,
+Config file and variant, whether the Config will be updated or created, the incoming release
+stamp, the actual changed existing values (old → new, each setting on its own line), and the new
+settings with their labels, keys and incoming values. Create-from-scratch shows the new Config
+without listing its defaults as new. Lists are split across continuation fields when they exceed
+one embed field and end with an explicit “... and N more” line only when Discord's embed limits
+are reached. The embed footer states that nothing is written until Apply is pressed. Only the
+user who uploaded the file can press **Apply** or **Cancel** on that preview; the confirmation
+expires after 120 seconds. Apply re-reads the Saves Config before writing, so if the Config
+changed while you were reviewing it nothing is overwritten and you are asked to upload the file
+again. The previous file is backed up beside it. If the uploaded Config is identical to the
+existing one, the Config is not rewritten and no preview is shown. The public upload and button
+prompt are removed immediately after the ephemeral confirmation is posted; the ephemeral message
+is edited in place to the result of Apply, Cancel or the timeout, and nothing is posted publicly
+or sent by direct message. No mission is loaded: the next mission start uses the updated Config,
+and mission `.miz` files, the mission list and rotation stay untouched.
 
-When the web admin console is enabled (`frontend: true` in `config/services/webservice.yaml`),
-the ephemeral preview, the unchanged-Config notice and the result of Apply carry an
-**Open in admin console** link button that opens that server and variant's Foothold editor;
-when the console is disabled no link button is shown.
+When the web admin console is enabled (`frontend: true` in `config/services/webservice.yaml`), the
+successful result of Apply carries an **Open in admin console** link button that opens that
+server and variant's Foothold editor; the preview before Apply and the unchanged-Config notice
+carry no link button (the website still shows the old Config until Apply), and when the console
+is disabled no link button is shown.
 
 ## Foothold report
 

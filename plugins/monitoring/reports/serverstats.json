@@ -57,19 +57,19 @@
             },
             {
               "class": "plugins.monitoring.serverstats.UserRetention",
-              "params": { "col": 0, "row": 1, "interval": "1 month" }
+              "params": { "col": 0, "row": 1 }
             },
             {
               "class": "plugins.monitoring.serverstats.UserEngagement",
-              "params": { "col": 0, "row": 2, "interval": "1 month" }
+              "params": { "col": 0, "row": 2 }
             },
             {
               "class": "plugins.monitoring.serverstats.UsersPerDayTime",
-              "params": { "col": 0, "row": 3, "interval": "1 month" }
+              "params": { "col": 0, "row": 3 }
             },
             {
               "class": "plugins.monitoring.serverstats.UsersPerMissionTime",
-              "params": { "col": 0, "row": 4, "interval": "1 month" }
+              "params": { "col": 0, "row": 4 }
             }
          ]
       }
