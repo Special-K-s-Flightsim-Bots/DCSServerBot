@@ -16,6 +16,7 @@ from dataclasses import dataclass, field, replace
 from . import configdoc, configimport, filesupdate as files, missions, releases
 
 MANIFEST = "foothold-mission-updates.json"
+LAYOUT_MANIFEST = "foothold-mission-updates-v2.json"
 ROOT = "l10n/DEFAULT/"
 RESOURCE = ROOT + "mapResource"
 MOOSE = "Moose_Foothold.lua"
@@ -49,7 +50,8 @@ def _unique(items):
 def catalog(raw: bytes, release: releases.Release) -> dict[tuple[str, str], Transition]:
     _check(len(raw) <= MAX_MANIFEST, "Oversized mission update manifest.")
     data = json.loads(raw, object_pairs_hook=_unique)
-    _check(isinstance(data, dict) and type(data.get("schema")) is int and data["schema"] == 1
+    schema = 2 if LAYOUT_MANIFEST in release.assets else 1
+    _check(isinstance(data, dict) and type(data.get("schema")) is int and data["schema"] == schema
            and data.get("release") == release.tag, "Wrong mission update manifest.")
     rows = data.get("transitions")
     _check(isinstance(rows, list) and 0 < len(rows) <= 512, "Invalid transition list.")
@@ -80,11 +82,36 @@ def catalog(raw: bytes, release: releases.Release) -> dict[tuple[str, str], Tran
                        and "/" not in files._path(v) and v.endswith(".lua") for k, v in scripts.items())
                and len({v.casefold() for v in scripts.values()}) == len(scripts)
                and any(v in files._CONFIGS for v in scripts.values()), "Invalid script bindings.")
+        if "layout" in change:
+            layout = change["layout"]
+            _check(schema == 2 and isinstance(layout, dict) and layout.keys() == {"moved", "keys"}
+                   and type(layout["moved"]) is int and 0 <= layout["moved"] <= 65536
+                   and isinstance(layout["keys"], dict) and layout["keys"].keys() <= scripts.keys()
+                   and all(isinstance(v, str) and re.fullmatch(r"ResKey_Action_[0-9]+", v) for v in layout["keys"].values())
+                   and len(set(layout["keys"].values())) == len(layout["keys"]), "Invalid layout transition.")
         key = change.get("moose")
         _check(isinstance(key, str) and (not key or re.fullmatch(r"Moose_\d{4}-\d\d-\d\d\.lua", scripts.get(key, ""))),
                "Invalid MOOSE transition.")
         result[old, label] = Transition(source, target, old_hash, new_hash, change, old, new, label)
     return result
+
+
+# Share only a verified catalog for the lifetime of the cached release snapshot.
+_cached_catalog: tuple[releases.Release, dict[tuple[str, str], Transition]] | None = None
+
+
+async def release_catalog(release: releases.Release) -> dict[tuple[str, str], Transition] | None:
+    global _cached_catalog
+    if _cached_catalog and _cached_catalog[0] is release:
+        return _cached_catalog[1]
+    for name in (LAYOUT_MANIFEST, MANIFEST):
+        _check(name not in release.unverified_assets, "Unverified mission update catalog.")
+        asset = release.assets.get(name)
+        if asset:
+            rules = catalog(await releases.download(asset, max_bytes=MAX_MANIFEST), release)
+            _cached_catalog = release, rules
+            return rules
+    return None
 
 
 # Literal-only DCS tables. Retain byte spans so user-authored sections, comments
@@ -182,6 +209,8 @@ def _protected(doc, statics):
     # Existing static objects must still match. Extra player statics are
     # retained and participate in collision checks for incoming aircraft.
     result = {k: v for k, v in doc.items() if k not in _PLAYER}
+    if statics is None:
+        return _fingerprint(result)
     result["coalition"] = {}
     for side, data in doc["coalition"].items():
         countries = {}
@@ -270,6 +299,7 @@ def _image(name):
 
 
 def _proof(archive, entries, old):
+    # Local warehouses stay outside the release proof and the replacement set, even for layout updates.
     hashes = {}
     for n, entry in entries.items():
         if n == RESOURCE:
@@ -289,13 +319,14 @@ class Plan:
     rule: Transition
     resources: dict
     hashes: dict
-    statics: dict
+    statics: dict | None
     before: str
     after: str
     additions: dict
     replacements: dict
     blobs: dict
     prior_configs: dict = field(default_factory=dict)
+    last_rule: int = 0
 
     @property
     def size(self):
@@ -324,8 +355,15 @@ def prepare(rule: Transition, source: bytes, target: bytes) -> Plan:
         refs = _parse(old.read(RESOURCE), b"mapResource")
         updated = _parse(new.read(RESOURCE), b"mapResource")
         _bindings(refs, scripts)
-        _bindings(updated, incoming)
-        _check(updated == ({**refs, key: MOOSE} if key else refs), "Unrelated resource change.")
+        layout = change.get("layout")
+        keys = layout["keys"] if layout else {}
+        if layout:
+            _check(not (keys.keys() & updated.keys()) and not (set(keys.values()) & refs.keys())
+                   and all(k in scripts for k, v in refs.items() if v.lower().endswith(".lua")),
+                   "Invalid script key replacements.")
+        _bindings(updated, {keys.get(k, k): v for k, v in incoming.items()})
+        _check(updated == {keys.get(k, k): MOOSE if k == key else v for k, v in refs.items()},
+               "Unrelated resource change.")
         hashes = _proof(old, left, previous)
         target_hashes = _proof(new, right, previous)
         expected = hashes.copy()
@@ -344,23 +382,98 @@ def prepare(rule: Transition, source: bytes, target: bytes) -> Plan:
         _check(expected == target_hashes, "Unexpected archive member change.")
         raw = new.read("mission")
         a, b = _parse(old.read("mission")), _parse(raw)
-        planes, changed = _operations(a, b, change)
-        statics = {(s, i): tuple(c["static"]["group"]) for s, side in a["coalition"].items()
-                   for i, c in side["country"].items() if "static" in c}
+        if layout:
+            from . import missionlayout
+            missionlayout.compare(a, b, change)
+            # Verify the finished copy against the original failure settings.
+            if "failures" in a:
+                b["failures"] = a["failures"]
+            # compare() already verified trig and trigrules differ only by approved keys.
+            planes, changed, statics = [], [(k,) for k in missionlayout.BLOCKS if k not in ("trig", "trigrules")], None
+        else:
+            planes, changed = _operations(a, b, change)
+            statics = {(s, i): tuple(c["static"]["group"]) for s, side in a["coalition"].items()
+                       for i, c in side["country"].items() if "static" in c}
 
         def spans(paths):
             return {p: raw[v.start:v.end] for p in paths for v in [_at(b, p)]}
 
         _identities(a, [_at(b, p) for p in planes])
         return Plan(rule, refs, hashes, statics, _protected(a, statics), _protected(b, statics),
-                    spans(planes), spans(changed), blobs, prior_configs)
+                    spans(planes), spans(changed), blobs, prior_configs,
+                    last_rule=max(a.get("trigrules", {}), default=0))
 
 
-def _patch(raw, doc, plan):
+def _player_bindings(refs, plan, entries, hashes):
+    edits = plan.rule.change.get("layout", {}).get("keys", {})
+    _check(not (set(edits.values()) & refs.keys()), "Incoming script key already used locally.")
+    extra = set()
+    for k, name in plan.resources.items():
+        if not (k.startswith("ResKey_ImageBriefing_") and _image(name)):
+            _check(refs.get(k) == name, "Changed mission resource.")
+    for k, name in refs.items():
+        _check(isinstance(k, str) and isinstance(name, str), "Invalid resource table.")
+        if plan.resources.get(k) == name:
+            continue
+        _check(name and not re.search(r'[/\\:\x00-\x1f]', name) and ROOT + name in entries,
+               "Missing or ambiguous custom resource.")
+        if re.fullmatch(r"ResKey_ImageBriefing_[0-9]+", k) and _image(name):
+            continue
+        _check(k not in plan.resources and re.fullmatch(r"ResKey_Action_[0-9]+", k)
+               and name.lower().endswith(".lua") and ROOT + name not in plan.hashes
+               and name.casefold() != MOOSE.casefold()
+               and sum(v == name for v in refs.values()) == 1, "Conflicting custom script.")
+        extra.add(k)
+        hashes.pop(ROOT + name)
+    return extra
+
+
+def _base_doc(doc, last, extra):
+    # Compare every author field. Only separate, appended startup rules may be omitted.
+    if not extra:
+        return doc
+    rules, trig = doc["trigrules"], doc["trig"]
+    added = [i for i in rules if type(i) is int and i > last]
+    if not added:
+        return doc
+    _check(sorted(added) == list(range(last + 1, last + 1 + len(added))), "Non-contiguous custom triggers.")
+    stripped = dict(trig)
+    fields = ("actions", "flag", "conditions", "funcStartup")
+    for key in fields:
+        stripped[key] = dict(trig[key])
+    for i in added:
+        r = rules[i]
+        _check(r.keys() <= {"predicate", "comment", "rules", "eventlist", "actions", "colorItem"}
+               and r["predicate"] == "triggerStart" and r["rules"] == {} and r["eventlist"] == ""
+               and r["actions"].keys() == {1}, "Unsupported custom trigger.")
+        action = r["actions"][1]
+        key = action["file"]
+        _check(key in extra and action == {"file": key, "predicate": "a_do_script_file"}
+               and stripped["actions"].pop(i) == f'a_do_script_file(getValueResourceByKey(\\"{key}\\"));'
+               and stripped["flag"].pop(i) is True and stripped["conditions"].pop(i) == "return(true)"
+               and stripped["funcStartup"].pop(i) == f"if mission.trig.conditions[{i}]() then mission.trig.actions[{i}]() end",
+               "Custom script and trigger disagree.")
+    return {**doc, "trig": stripped, "trigrules": {k: v for k, v in rules.items() if k not in added}}
+
+
+def _patch(raw, doc, plan, extra):
     edits = []
     for path, block in plan.replacements.items():
         local = _at(doc, path)
         edits.append((local.start, local.end, block))
+    keys = plan.rule.change.get("layout", {}).get("keys", {})
+    if keys:
+        # A player comment may mention an old key. Only rewrite the action records.
+        actions = [doc["trig"]["actions"]]
+        actions.extend(r["actions"] for i, r in doc["trigrules"].items() if i <= plan.last_rule)
+        for part in actions:
+            body = re.sub(rb"\bResKey_Action_[0-9]+\b", lambda m: keys.get(m[0].decode(), m[0].decode()).encode(),
+                          raw[part.start:part.end])
+            edits.append((part.start, part.end, body))
+        highest = max(int(v.rsplit("_", 1)[1]) for v in keys.values())
+        if doc["maxDictId"] < highest:
+            match, = re.finditer(rb'\["maxDictId"\]\s*=\s*(\d+)', raw)
+            edits.append((match.start(1), match.end(1), str(highest).encode()))
     additions = {}
     for path, block in plan.additions.items():
         parent = _at(doc, path[:-1])
@@ -374,11 +487,31 @@ def _patch(raw, doc, plan):
         chunks.extend((raw[start:i], block))
         start = j
     result = b''.join([*chunks, raw[start:]])
-    _check(_protected(_parse(result), plan.statics) == plan.after, "Updated mission did not match the target.")
+    finished = _parse(result)
+    _check(_protected(_base_doc(finished, plan.last_rule, extra), plan.statics) == plan.after,
+           "Updated mission did not match the target.")
+    if keys:
+        _check(finished["maxDictId"] >= highest, "Resource counter mismatch.")
     return result
 
 
-def build_copy(plan: Plan, data: bytes, *, review=False) -> bytes | None:
+def build_copy(plan: Plan, data: bytes, *, review=False, replace_embedded=False) -> bytes | None:
+    result = _review_or_build(plan, data, review=review, replace_embedded=replace_embedded)
+    return result if isinstance(result, bytes) else None
+
+
+def _embedded_changes(original: bytes, local: bytes) -> int:
+    baseline = configimport.read_config(missions._decode_text(original))
+    current = configimport.read_config(missions._decode_text(local))
+    _check(all(k in baseline.stamps and k in current.stamps and baseline.stamps[k].value == current.stamps[k].value
+               for k in ("release", "mission_version", "map")), "The embedded Config identity differs.")
+    before, after = baseline.settings_by_key, current.settings_by_key
+    return sum(k not in before or k not in after or before[k].value != after[k].value
+               for k in before.keys() | after.keys())
+
+
+def _review_or_build(plan: Plan, data: bytes, *, review: bool,
+                     replace_embedded=False) -> bytes | tuple[tuple[str, ...], int | None]:
     _check(0 < len(data) <= files.MAX_MISSION_BYTES, "Invalid source size.")
     change = plan.rule.change
     key = change["moose"]
@@ -391,31 +524,59 @@ def build_copy(plan: Plan, data: bytes, *, review=False) -> bytes | None:
             if ((name.lower() == "dtc/" and entries[name].file_size == 0)
                     or re.fullmatch(r"DTC/[^/\\:\x00-\x1f]+\.dtc", name, re.IGNORECASE | re.ASCII)):
                 del hashes[name]
-        _check(hashes == plan.hashes, "Modified or missing script or mission resource.")
+        config_changes = None
+        for name, original in plan.prior_configs.items():
+            if name in hashes and hashes[name] != plan.hashes[name]:
+                _check(review or replace_embedded, "Confirm replacement of the modified embedded Config.")
+                if review:
+                    config_changes = _embedded_changes(zlib.decompress(original), archive.read(name))
+                # Only this verified Config is replaced. Compare every other member as usual.
+                hashes[name] = plan.hashes[name]
         mapping = archive.read(RESOURCE)
         refs = _parse(mapping, b"mapResource")
+        _check(all(isinstance(k, str) and isinstance(v, str) for k, v in refs.items()), "Invalid resource table.")
         _bindings(refs, change["scripts"])
-        _check(all(refs.get(k) == v for k, v in plan.resources.items())
-               and all(_image(v) for k, v in refs.items() if k not in plan.resources), "Changed mission resources.")
+        extra = _player_bindings(refs, plan, entries, hashes)
+        _check(hashes == plan.hashes, "Modified or missing script or mission resource.")
         replacements = {}
+        keys = change.get("layout", {}).get("keys", {})
+        if keys:
+            for k in extra:
+                body = archive.read(ROOT + refs[k])
+                for match in re.finditer(rb"\bResKey_Action_[0-9]+\b", body):
+                    ref = match[0].decode()
+                    _check(ref not in keys, f"{refs[k]} refers to a retiring script key {ref}.")
+        mapped = mapping
+        for old, new in keys.items():
+            mapped = mapped.replace(b'["' + old.encode() + b'"]', b'["' + new.encode() + b'"]')
         if key:
             _check(mapping.count(previous.encode()) == 1 and not any(
                 n.casefold() == (ROOT + MOOSE).casefold() for n in entries), "MOOSE filename conflict.")
-            mapped = mapping.replace(previous.encode(), MOOSE.encode())
-            _check(_parse(mapped, b"mapResource") == {**refs, key: MOOSE}, "MOOSE binding mismatch.")
-            replacements[RESOURCE] = mapped
+            mapped = mapped.replace(previous.encode(), MOOSE.encode())
             # Keep the original ZIP attributes, including its timestamp, across copies.
             renamed = copy(entries.pop(ROOT + previous))
             renamed.filename = renamed.orig_filename = ROOT + MOOSE
             entries[renamed.filename] = renamed
+        if key or keys:
+            expected = {keys.get(k, k): MOOSE if k == key else v for k, v in refs.items()}
+            _check(_parse(mapped, b"mapResource") == expected, "Script binding mismatch.")
+            replacements[RESOURCE] = mapped
         raw = archive.read("mission")
         doc = _parse(raw)
-        _check(_protected(doc, plan.statics) == plan.before, "Local groups, triggers or zones differ from the source.")
+        for side in ("Server", "B", "R", "N"):
+            for link in doc.get("pictureFileName" + side, {}).values():
+                _check(isinstance(link, str) and link in refs and _image(refs[link]) and ROOT + refs[link] in entries,
+                       "Missing briefing image.")
+        if change.get("layout"):
+            from . import missionlayout
+            missionlayout.check_player(doc, archive)
+        _check(_protected(_base_doc(doc, plan.last_rule, extra), plan.statics) == plan.before,
+               "Local groups, triggers or zones differ from the source.")
         _identities(doc, [_parse(b"mission=" + group) for group in plan.additions.values()])
-        if plan.additions or plan.replacements:
-            replacements["mission"] = _patch(raw, doc, plan)
+        if plan.additions or plan.replacements or keys:
+            replacements["mission"] = _patch(raw, doc, plan, extra)
         if review:
-            return None
+            return tuple(sorted(refs[k] for k in extra)), config_changes
         replacements.update({k: zlib.decompress(v) for k, v in plan.blobs.items()})
         result = files.write_copy(archive, entries, replacements)
         info = missions._parse_mission_bytes(result)
@@ -447,6 +608,9 @@ class Item:
     source_hash: str = ""
     written: str = ""
     source_path: str = field(default="", init=False)
+    custom_scripts: tuple[str, ...] = field(default=(), init=False)
+    config_changes: int | None = field(default=None, init=False)
+    replace_embedded: bool = field(default=False, init=False)
 
     @property
     def config(self):
@@ -512,7 +676,7 @@ async def review(server, item, plans):
     _check(plan.rule == rule, "Ambiguous transition.")
     source = await missions.update_source(server, path)
     data = await server.node.read_file(source)
-    await asyncio.to_thread(build_copy, plan, data, review=True)
+    item.custom_scripts, item.config_changes = await asyncio.to_thread(_review_or_build, plan, data, review=True)
     item.source_path = source
     item.source_hash = files.digest(data)
 
@@ -536,7 +700,7 @@ async def _reviewed_source(server, path, item, message):
 async def install(server, item, plans):
     path, dest = await _location(server, item)
     data = await _reviewed_source(server, path, item, "Mission changed after review.")
-    output = await asyncio.to_thread(build_copy, plans[item.rule.source], data)
+    output = await asyncio.to_thread(build_copy, plans[item.rule.source], data, replace_embedded=item.replace_embedded)
     await _reviewed_source(server, path, item, "Source changed while making the copy.")
     await _check_destination(server, dest)
     status = await missions._write_bytes(server.node, dest, output, overwrite=False, suffix=".miz")
@@ -676,8 +840,14 @@ class Batch:
         self.groups = groups
         self.start("checking")
 
-    def start(self, phase):
+    def start(self, phase, replacements=()):
+        queue = [(g, r) for g in self.groups for r in g.ready]
+        _check(queue, "No verified missions to copy.")
+        if phase == "writing":
+            required = {str(row.index) for _, row in queue if row.config_changes is not None}
+            _check(set(replacements) == required, "Confirm replacement of each modified embedded Config.")
+            for _, row in queue:
+                row.replace_embedded = str(row.index) in required
         self.phase = phase
-        self.queue = [(g, r) for g in self.groups for r in g.ready]
-        self.count = len(self.queue)
-        _check(self.count, "No verified missions to copy.")
+        self.queue = queue
+        self.count = len(queue)

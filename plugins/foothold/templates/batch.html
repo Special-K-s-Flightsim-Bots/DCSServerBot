@@ -76,7 +76,32 @@
               {% set overview.count = overview.count + 1 %}
               <b>{{ _("Created") if entry.written else _("New copy") }}</b> · {{ entry.output }}
               {% set c = entry.rule.change %}
-              <span class="cfg-hint">{{ _("Scripts") }}{% if c.planes %} · {{ c.planes }} {{ _("CAP groups") }}{% endif %}{% if c.vehicles %} · {{ c.vehicles }} {{ _("vehicles") }}{% endif %}{% if c.zones %} · {{ c.zones }} {{ _("subzones") }}{% endif %}{% if c.moose %} · Moose_Foothold.lua{% endif %}</span>
+              <span class="cfg-hint">{{ _("Scripts") }}
+                {% if c.get("layout") %} · {{ _("Mission layout") }}
+                  {% if c.layout.moved %} · {{ c.layout.moved }} {{ _("same-side transfers") }}{% endif %}
+                {% endif %}
+                {% if c.planes %} · {{ c.planes }} {{ _("CAP groups") }}{% endif %}
+                {% if c.vehicles %} · {{ c.vehicles }} {{ _("vehicles") }}{% endif %}
+                {% if c.zones %} · {{ c.zones }} {{ _("zones") if c.get("layout") else _("subzones") }}{% endif %}
+                {% if c.moose %} · Moose_Foothold.lua{% endif %}
+              </span>
+              {% if job.phase == 'confirm' and entry.config_changes is not none %}
+              <span class="cfg-hint warn">
+                <strong>{{ _("Modified embedded Config detected") }}</strong>
+                {% if entry.config_changes == 1 %} · {{ _("1 changed setting") }}
+                {% elif entry.config_changes %} · {{ _("{count} changed settings").format(count=entry.config_changes) }}{% endif %}
+              </span>
+              <span class="cfg-hint">{{ _("The new copy will use the release Config. Your embedded edits stay in the original mission.") }}</span>
+              <label class="cfg-hint"><input type="checkbox" name="replace_embedded" value="{{ entry.index }}" required autocomplete="off">
+                {{ _("Replace the embedded Config in the new copy") }}</label>
+              {% endif %}
+              {% if job.phase == 'confirm' and entry.custom_scripts %}
+              <span class="cfg-hint warn" data-custom-scripts>
+                <strong>{{ _("Custom Lua script detected") if entry.custom_scripts|length == 1 else _("Custom Lua scripts detected") }}</strong> —
+                <bdi>{{ entry.custom_scripts[:3]|join(', ')|e }}</bdi>{% if entry.custom_scripts|length > 3 %} {{ _("and {count} more").format(count=entry.custom_scripts|length - 3) }}{% endif %}<br>
+                {{ _("The update keeps your custom scripts. Changes to groups, units or functions may affect them. Test them after updating.") }}
+              </span>
+              {% endif %}
             {% endif %}
           </div>
         </div>

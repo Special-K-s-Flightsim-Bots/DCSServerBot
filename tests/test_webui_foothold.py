@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import io
 import html
 import json
 import re
@@ -421,29 +422,41 @@ async def test_files_only_preview_and_install_use_the_original(config_dir, monke
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("case", ["next_start", "multi", "stale", "write_failed", "markers_failed", "copy_failed",
+@pytest.mark.parametrize("case", ["next_start", "custom", "embedded", "unconfirmed", "multi", "stale", "write_failed", "markers_failed", "copy_failed",
                                   "unchanged", "load", "later", "mixed_load", "two_loads", "slow_load", "failed_load"])
 async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypatch, case):
     from unittest.mock import AsyncMock
     from plugins.foothold import missionbatch as batch, releases
-    from test_foothold_missionbatch import BINDINGS, CONFIG, OLD, archive, entries, package
+    from test_foothold_missionbatch import BINDINGS, CONFIG, OLD, archive, entries, package, table
 
     old, new = entries("v1.0"), entries("v1.1", True)
     defaults = new[batch.ROOT + CONFIG] + SYNTHETIC[SYNTHETIC.index("-- ==="):]
     new[batch.ROOT + CONFIG] = defaults
+    if case == "custom":
+        for mission in (old, new):
+            mission["mission"] = mission["mission"][:-1] + b'["trig"]={},["trigrules"]={},}'
     source, left = package("v1.0", old)
     target, right = package("v1.1", new)
     change = dict(planes=1, vehicles=1, zones=1, moose="ResKey_Action_1", scripts=BINDINGS)
     transition = dict(source=left, target=right, map="Syria Extended", change=change)
     files = {left["name"]: source, right["name"]: target,
              batch.MANIFEST: json.dumps(dict(schema=1, release="v1.1", transitions=[transition])).encode()}
+    if case == "custom":
+        files[batch.LAYOUT_MANIFEST] = json.dumps(dict(schema=2, release="v1.1", transitions=[transition])).encode()
+        files[batch.MANIFEST] = b"must prefer the v2 catalog"
     assets = {n: releases.ReleaseAsset(n, f"{releases.RELEASE_URL}/download/v1.1/{n}", len(b),
                                        hashlib.sha256(b).hexdigest()) for n, b in files.items() if n != left["name"]}
     monkeypatch.setattr(releases, "latest", AsyncMock(return_value=releases.Release("v1.1", assets)))
     monkeypatch.setattr(releases, "download", AsyncMock(side_effect=lambda asset, **kw: files[asset.name]))
     two_servers = case in ("mixed_load", "two_loads")
     servers = _cluster()[:2 if case == "multi" or two_servers else 1]
+    if case == "custom":
+        old[batch.RESOURCE] = "mapResource=" + table({**BINDINGS, "ResKey_Action_88": "Friends&Family.lua"})
+        old[batch.ROOT + "Friends&Family.lua"] = "-- custom script"
     original = archive(old)
+    if case in ("embedded", "unconfirmed"):
+        local = old[batch.ROOT + CONFIG] + defaults[defaults.index("-- ==="):defaults.index("-- Supported maps.")]
+        original = archive({**old, batch.ROOT + CONFIG: local})
     current = defaults.encode() if case == "unchanged" else (
         old[batch.ROOT + CONFIG] + defaults[defaults.index("-- ==="):defaults.index("-- Supported maps.")]
     ).replace('"Modern"', '"Coldwar"').encode()
@@ -531,6 +544,19 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         for _ in ids[1:]:
             page = await step(page)
         assert "Create verified copies" in page.text and "without a backup" in page.text
+        assert ("Custom Lua script detected" in page.text) == (case == "custom")
+        assert ("Modified embedded Config detected" in page.text) == (case in ("embedded", "unconfirmed"))
+        if case in ("embedded", "unconfirmed"):
+            assert "1 changed setting" in page.text
+            assert f'name="replace_embedded" value="{ids[0]}" required' in page.text
+            assert not writes
+            if case == "unconfirmed":
+                page = await step(page, create="1")
+                assert "Confirm replacement" in page.text and not writes
+                rotation.assert_not_awaited()
+                return
+        if case == "custom":
+            assert "Friends&amp;Family.lua" in page.text and "Friends&Family.lua" not in page.text
         assert not writes
         if case == "two_loads":
             gates = [asyncio.Event(), asyncio.Event()]
@@ -629,7 +655,10 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
             return
         if case == "stale":
             data[config] = b"-- edited after review\n" + current
-        page = await step(page, create="1")
+        page = await step(page, create="1", **({"replace_embedded": ids[0]} if case == "embedded" else {}))
+        if case == "embedded":
+            with zipfile.ZipFile(io.BytesIO(data[directory + "/Day_1.1.miz"])) as copy:
+                assert copy.read(batch.ROOT + CONFIG) == defaults.encode()
         for _ in ids[1:]:
             page = await step(page)
         assert not any(p.endswith(".bak") for p in writes)
@@ -641,6 +670,9 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
             assert config not in writes or case == "write_failed"
             rotation.assert_not_awaited()
             return
+        if case == "custom":
+            with zipfile.ZipFile(io.BytesIO(data[directory + "/Day_1.1.miz"])) as copy:
+                assert copy.read(batch.ROOT + "Friends&Family.lua") == b"-- custom script"
         assert rotation.await_count == (2 if case == "multi" else 1)
         assert rotation.await_args.kwargs["path"] == "Day_1.1.miz"
         assert rotation.await_args.kwargs["autostart"] and not rotation.await_args.kwargs["load"]
@@ -794,6 +826,89 @@ async def test_the_picker_lists_in_scope_servers_only_for_an_admin_too(config_di
     assert foothold_page.OLDER_RELEASE in body
     assert foothold_page.ACTIVE_NOW in body
     assert "Missing" in body and "Foothold Config.lua" in body
+
+
+@pytest.mark.asyncio
+async def test_picker_existing_copy_matches_destination_and_stamps(config_dir, monkeypatch):
+    from dataclasses import replace
+
+    seam = Seam().install(monkeypatch)
+    server, _ = _cluster()
+    old = "Foothold_Ko_6.7.2_Modern_ICAO_ENBO.miz"
+    active = "Foothold_Ko_6.7.7_Modern.miz"
+    copied = old.replace("6.7.2", "6.7.8")
+    target = replace(_mission(copied, release="v6.7.8", active=False), map="Kola")
+    rows = [replace(_mission(old, active=False), map="Kola"),
+            replace(_mission(active, release="v6.7.7"), map="Kola"), target]
+    seam.missions_by_server[server.name] = rows
+    app = _app(config_dir, [server])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        async def statuses():
+            page = await http.get(foothold_page.PICKER_PATH, params={"server": server.name, "manage": 1})
+            assert page.status_code == 200
+            return re.findall(r'data-copy-releases="([^"]*)"', page.text)
+
+        assert await statuses() == ["v6.7.8", "", ""]
+        rows[2] = replace(target, relative_path=copied.upper())
+        assert await statuses() == ["v6.7.8", "", ""]
+        for other in (replace(target, relative_path="Archive/" + copied), replace(target, map="Caucasus"),
+                      replace(target, mission_version="v6.7.7"), replace(target, config_entry="l10n/DEFAULT/Foothold Config WW2.lua")):
+            rows[2] = other
+            assert await statuses() == ["", "", ""]
+
+
+@pytest.mark.asyncio
+async def test_picker_matches_only_stamped_missions_and_shares_verified_catalog(config_dir, monkeypatch):
+    from dataclasses import replace
+    from plugins.foothold import missionbatch as batch, releases
+    from test_foothold_missionbatch import BINDINGS, entries, package
+
+    seam = Seam().install(monkeypatch)
+    server, _ = _cluster()
+    old = _mission("Foothold_Ko_6.7.2_Modern_ICAO_ENBO.miz", active=False)
+    seam.missions_by_server[server.name] = [
+        replace(old, map="Kola"), replace(_mission(), mission_version="v6.7.1"),
+        replace(_mission("Foothold_Ko_6.7.2.miz", release="", active=False), map="")]
+    _, left = package("v6.7.2", entries("v6.7.2"))
+    _, right = package("v6.7.8", entries("v6.7.8", True))
+    row = dict(source=left, target=right, map="Kola",
+               change=dict(planes=1, vehicles=1, zones=1, moose="ResKey_Action_1", scripts=BINDINGS))
+    raw = json.dumps(dict(schema=2, release="v6.7.8", transitions=[row])).encode()
+    url = releases.RELEASE_URL + "/download/v6.7.8/"
+    asset = releases.ReleaseAsset(batch.LAYOUT_MANIFEST, url + batch.LAYOUT_MANIFEST, len(raw), hashlib.sha256(raw).hexdigest())
+    target = releases.ReleaseAsset(right["name"], url + right["name"], right["size"], right["sha256"])
+    release = releases.Release("v6.7.8", {asset.name: asset, target.name: target})
+    latest, download = AsyncMock(return_value=release), AsyncMock(return_value=raw)
+    monkeypatch.setattr(releases, "latest", latest)
+    monkeypatch.setattr(releases, "download", download)
+    app = _app(config_dir, [server])
+    stub_identity({"Admin"})
+    async with asgi_client(app) as http:
+        page = await http.get(foothold_page.PICKER_PATH, params={"server": server.name, "manage": 1})
+        assert 'data-mission-release="v6.7.2" data-map="Kola"' in page.text
+        assert 'data-mission-release="v6.7.2" data-map=""' in page.text
+        assert page.text.count('data-mission-release=') == 2  # Ignore filename-only hints.
+        await http.get(foothold_page.LATEST_PATH)
+        download.assert_not_called()
+
+        async def lookup():
+            return (await http.get(foothold_page.LATEST_PATH, params={"missions": 1, "active": "v6.7.8"})).json()
+
+        info = await lookup()
+        assert info["status"] == "current" and info["matches"] == [["v6.7.2", "Kola"]]
+        assert info["available"] == "Update available · v6.7.8"
+        assert ("v6.7.2", "Kola") in await batch.release_catalog(release)
+        download.assert_awaited_once_with(asset, max_bytes=batch.MAX_MANIFEST)
+        latest.return_value = releases.Release("v6.7.8", {})
+        assert (await lookup())["matches"] == []
+        latest.return_value = releases.Release("v6.7.8", {}, frozenset({asset.name}))
+        assert (await lookup())["matches"] is None
+        latest.return_value = replace(release)
+        download.return_value = b"bad manifest"
+        assert (await lookup())["matches"] is None
+        download.return_value = raw
+        assert (await lookup())["matches"] == info["matches"]
 
 
 @pytest.mark.asyncio

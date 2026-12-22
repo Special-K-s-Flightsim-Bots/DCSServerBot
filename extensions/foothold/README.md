@@ -28,8 +28,9 @@ embedded Config stamps against the latest published release. Publishing a releas
 interrupt a running mission. A successful update creates a new `.miz` beside the original
 and moves its rotation slot to the new file. The original mission stays in place.
 
-* **Verified updates.** When the release includes `foothold-mission-updates.json`, the extension
-  uses the web manager's update rules and downloads both map archives to verify the changes.
+* **Verified updates.** The extension uses the web manager's verified catalog,
+  `foothold-mission-updates-v2.json`. It uses `foothold-mission-updates.json` only when
+  v2 is absent. It downloads both map archives to verify the changes.
   Compatible local edits, including briefings, weather, mission options and extra `DTC/*.dtc`
   files, stay in the copy. A custom name keeps its own versioned filename, so day and night
   missions remain separate. After verifying the new copy the extension updates the instance's
@@ -38,10 +39,11 @@ and moves its rotation slot to the new file. The original mission stays in place
   Open the web Config editor to review **NEW** items even after restarting the bot.
 * **Review required.** If the manifest has no matching update, verification fails or the new
   filename or its bot backup already exists, the extension keeps the selected mission.
+  An edited embedded Config requires explicit approval in the web manager.
   A Config failure also keeps the old rotation entry. A verified copy already written stays on disk.
   Check the node log for details. The bot also sends a warning to the audit log when available.
   Review the mission in the Foothold manager before choosing a full download.
-* **Older releases without this manifest.** The extension still uses an exact
+* **Older releases without either catalog.** The extension still uses an exact
   `foothold-files.json` match when available. Otherwise it selects the full release mission,
   which can omit local customizations. This older path leaves the external Config alone.
 

@@ -212,12 +212,21 @@ were. For an edited or repacked mission, check **Update missions** below.
 
 ## Update missions across servers
 
+In **Mission management**, **Update available** means the release offers an update
+for that map and version. **Updated copy exists** means the expected filename for
+the latest release is already in this mission's folder with matching map, Config
+type and version. **Review selected missions** checks the actual file, including
+any custom edits. **Full download required** means there is no matching
+update in the bulk catalog. A failed catalog check shows **Update check unavailable**.
+
 Open **Foothold manager → Mission management → Update missions**. You can also
 start from **Mission updates**. The account needs Foothold write access. Only
 servers in scope appear. Choose individual missions or **Select all candidates**,
 then **Review selected missions**. Keep the tab open during checking and copying.
 
-The latest release must include the Publisher's `foothold-mission-updates.json`.
+The bot uses the Publisher's `foothold-mission-updates-v2.json` on the latest
+release. If it is absent, the bot uses `foothold-mission-updates.json`.
+An invalid v2 catalog stops the review.
 Both the older and current map ZIPs must still be available at their recorded
 release tags with matching checksums. The bot downloads each pair once per
 transition in the review. The mission's embedded stamps identify a candidate.
@@ -227,11 +236,20 @@ against the original before allowing a copy.
 * The copy stays in the same folder. A single version in the filename is updated
   and a custom name without that version gets a version suffix. Existing files
   and bot backups block the destination.
-* Local briefings, images, weather, options and additional static objects can
-  stay. The bot can apply approved script updates, a MOOSE rename on its original
-  key, added red AI CAP groups, specific vehicle replacements and moved circular
-  subzones. Conflicting IDs, edited scripts and other changes to protected groups,
-  triggers or zones require manual review or a full download.
+* The copy keeps local briefings, images, weather, options and warehouse data.
+  When a release changes the mission layout, the bot verifies the original
+  groups, triggers and zones before applying the approved changes. These can include
+  ground movements, transfers within a coalition, new AI groups and changes
+  to the radius of circular zones. The copy keeps the original aircraft
+  failure settings when DCS adds disabled defaults to a release.
+* The bot updates verified script references, including MOOSE renames. It keeps
+  separate custom Lua scripts with unique resource keys and warns you to test
+  them. It does not run them to check compatibility. Conflicting keys, changed
+  Foothold scripts or an incompatible embedded Config can block a copy.
+* If you edited the Config inside a mission, review the warning and tick
+  **Replace the embedded Config in the new copy** for that mission to proceed.
+  The original keeps your edits. The new copy uses the release defaults.
+  The shared Config in Missions/Saves is updated separately as described below.
 * **Create verified copies** keeps the original missions. After a new copy is
   verified, the web manager automatically merges its Config into the instance's
   Saves folder, keeping compatible settings and adding new defaults. It creates

@@ -17,6 +17,8 @@
   .fh-configs .pick-tbl { overflow-x:auto; }
   .fh-configs .pick-m td:first-child { overflow-wrap:anywhere; min-width:10rem; white-space:normal; }
   .fh-configs .pick-m .tag { display:inline-block; white-space:nowrap; }
+  .fh-configs .fh-mission-status { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; }
+  .fh-configs .fh-mission-status:not(:empty) { margin-top:.3rem; }
   .fh-configs .pick-m td { vertical-align:middle; padding:.82rem .9rem; }
   .fh-configs .fh-actions { text-align:right; width:1%; white-space:nowrap; }
   .fh-actions .btn { padding:7px 12px; gap:10px; }
@@ -156,7 +158,10 @@
         {% endif %}
       </div>
       {% if missions %}
-      <div class="tbl pick-tbl">
+      <div class="tbl pick-tbl" data-mission-status data-current="{{ _('Up to date') }}"
+           data-copied="{{ _('Updated copy exists') }}"
+           data-full="{{ _('Full download required') }}" data-offline="{{ _('Update check unavailable') }}"
+           data-review="{{ _('The map and version match. Review this mission to check local changes.') }}">
         <table>
           <thead><tr>
             <th>{{ _(text.mission) }}</th>
@@ -170,8 +175,10 @@
             {% for m in missions %}
             <tr class="pick-m"{% if m.selected %} data-selected{% endif %}>
               <td><b>{{ m.name }}</b>
-                {% if m.active %} <span class="tag a">{{ _(text.active_now) }}</span>{% endif %}
-                {% if m.older %} <span class="cfg-badge warn">{{ _(text.older_release) }}</span>{% endif %}
+                <div class="fh-mission-status"{% if m.update_release %} data-mission-release="{{ m.update_release }}" data-map="{{ m.update_map }}" data-copy-releases="{{ m.copy_releases }}"{% endif %}>
+                  {%- if m.active %}<span class="tag a">{{ _(text.active_now) }}</span>{% endif -%}
+                  {%- if m.older %}<span class="cfg-badge warn">{{ _(text.older_release) }}</span>{% endif -%}
+                </div>
               </td>
               <td class="mono">{{ m.release }}</td>
               <td class="mono">{{ m.mission_version }}</td>
