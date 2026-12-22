@@ -517,7 +517,6 @@
   var footer = form.querySelector('.cfg-foot');
   var summary = form.querySelector('[data-pending-summary]');
   var breakdown = form.querySelector('[data-pending-break]');
-  var hintText = form.querySelector('[data-pending-hint-text]');
   var discardButton = form.querySelector('[data-discard]');
   var saveStatus = form.querySelector('[data-save-status]');
   var scroller = scrollPanel || document.scrollingElement;
@@ -620,7 +619,6 @@
   var pattern = form.getAttribute('data-unsaved-pattern') || '{count}';
   var unsavedWord = form.getAttribute('data-unsaved-word') || '';
   var zeroText = footer ? footer.getAttribute('data-pending-zero') || '' : '';
-  var hintTextValue = footer ? footer.getAttribute('data-pending-hint') || '' : '';
 
   var eraSelect = form.querySelector('[data-era-defaults]');
   var eraChoice = form.querySelector('[data-era-choice]');
@@ -803,10 +801,6 @@
     if (breakdown) {
       breakdown.hidden = total === 0;
       breakdown.textContent = total === 0 ? '' : ' · ' + parts.join(' · ');
-    }
-    if (hintText) {
-      hintText.hidden = total > 0;
-      if (total === 0) hintText.textContent = hintTextValue;
     }
     if (discardButton) discardButton.hidden = total === 0;
   }

@@ -246,7 +246,6 @@ CALLSIGN_NAME = i18n._("Callsign")
 UNSAVED = i18n._("unsaved")
 UNSAVED_CHANGES = i18n._("{count} unsaved change(s)")
 NO_PENDING = i18n._("No pending changes.")
-SAVE_HINT = i18n._("Save becomes available when a setting differs from the file.")
 DISCARD = i18n._("Discard changes")
 DISABLED_NOTE = i18n._("Disabled: {reason}.")
 NOT_IN_ROUND = i18n._("Read only")
@@ -1787,7 +1786,6 @@ async def editor_context(request: Request) -> dict[str, Any]:
     direct = isinstance(mission, missions.ConfigTarget)
     target = await missions.read_target(server, mission)
     display_path = _display_path(target.path)
-    server_ctx = _server_context(server)
     if not direct:
         release, version, map_name = _mission_display(mission)
         mission_facts = _sentence(MISSION_FACT, map=map_name, release=release, version=version)
@@ -1797,7 +1795,6 @@ async def editor_context(request: Request) -> dict[str, Any]:
         crumb=dashboard_page.crumb(dashboard_page.CRUMB_GROUP, i18n._("Setup"), TITLE),
         title=TITLE, page_title=TITLE, lead=EDITOR_LEAD,
         text=text,
-        server=server_ctx,
         mission=None if direct else {
             "name": mission.name,
             "ref": mission.relative_path or mission.name,
@@ -1823,15 +1820,17 @@ async def editor_context(request: Request) -> dict[str, Any]:
 
 
 async def _editor_form_context(request, context, server, mission, target, *, metadata=None):
+    server_ctx = _server_context(server)
     param, value = _target_pair(mission)
     direct = param == CONFIG_PARAM
     manage = _picker_url(request, server) + f"&manage=1&config={value}" if direct else ""
     context.update(
         sections=[],
         settings_total=0,
+        server=server_ctx,
         server_param=SERVER_PARAM,
         mission_param=param,
-        server_value=_server_name(server),
+        server_value=server_ctx["name"],
         mission_value=value,
         picker_path=_picker_url(request, server),
         editor_path=mount.url(EDITOR_PATH, app=request.app),
@@ -1908,7 +1907,6 @@ def _editor_text() -> dict[str, str]:
         "unsaved": UNSAVED,
         "unsaved_changes": UNSAVED_CHANGES,
         "no_pending": NO_PENDING,
-        "save_hint": SAVE_HINT,
         "discard": DISCARD,
         "help_title": HELP_TITLE,
         "missing_line_tail": MISSING_LINE_TAIL,

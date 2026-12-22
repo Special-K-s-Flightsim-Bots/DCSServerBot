@@ -951,7 +951,7 @@ async def test_the_editor_renders_sections_and_fields_from_the_config(config_dir
     assert 'data-lock-note hidden><strong>Locked</strong>' in body
     assert '["Era", "modern"]' in body
     assert foothold_page.NO_PENDING in body
-    assert foothold_page.SAVE_HINT in body
+    assert f"Editing <b>{a.instance.name}</b> · <b>{a.name}</b>" in body.split('class="cfg-foot"', 1)[1]
     assert foothold_page.VALIDATE in body and foothold_page.RESTORE in body
     assert foothold_page.SAVE in body
     assert 'class="cfg-save btn" type="submit" formaction="/foothold/save" disabled' in body
@@ -1012,6 +1012,8 @@ async def test_switch_instance_only_offers_existing_in_scope_configs(config_dir,
                 destination = await http.get(url)
                 assert _hidden(destination.text, "server") == other.name
                 assert _hidden(destination.text, "config") == variant
+                footer = destination.text.split('class="cfg-foot"', 1)[1]
+                assert "Editing <b>DCS Other</b> · <b>Other &amp; Co</b>" in footer
     outside.node.list_directory.assert_not_awaited()
     assert not seam.writes
 
@@ -1072,6 +1074,7 @@ async def test_inline_save_returns_fresh_controls_and_rejects_stale_drafts(confi
         assert saved["ok"] and "BoundedNumber = 7" in seam.text
         fragment = saved["form"]
         assert 'id="foothold-form"' in fragment and "<html" not in fragment and "<script" not in fragment
+        assert f"Editing <b>{server.instance.name}</b> · <b>{server.name}</b>" in html.unescape(fragment)
         assert _hidden(fragment, "config_revision") == seam.revision != draft["config_revision"]
         for key, value in target.items():
             assert _hidden(fragment, key) == value

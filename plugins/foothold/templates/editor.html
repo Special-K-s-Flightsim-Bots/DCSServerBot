@@ -55,7 +55,11 @@
   #foothold-form [data-validation] { padding:.65rem .85rem; background:var(--panel); border-left:3px solid var(--accent); overflow-wrap:anywhere; }
   #foothold-form [data-validation][data-error] { border-color:var(--danger); }
   #foothold-form [data-save-status] { font-size:.84rem; font-weight:600; overflow-wrap:anywhere; }
-  #foothold-form [data-save-status]:not([hidden]) ~ .cfg-foot-s { display:none; }
+  #foothold-form .fh-editing { font-size:.8rem; color:var(--text-2); overflow-wrap:anywhere; border-left:1px solid var(--line-2); padding-left:.8rem; }
+  #foothold-form .fh-editing b { color:var(--text); font-weight:600; margin-inline:.16rem; }
+  @media (max-width:760px) {
+    #foothold-form .fh-editing { order:-1; flex-basis:100%; border:0; padding:0; }
+  }
   #foothold-form .cfg-foot[data-tucked]:not(:focus-within) { opacity:0; pointer-events:none; }
   @media (prefers-reduced-motion:no-preference) {
     #foothold-form .cfg-foot[data-tucked]:not(:focus-within) { transition:opacity .15s; }
@@ -1010,14 +1014,12 @@
     </div>
   </template>
 
-  <div class="cfg-foot" role="status" aria-live="polite"
-       data-pending-zero="{{ _(text.no_pending) }}"
-       data-pending-hint="{{ _(text.save_hint) }}">
+  <div class="cfg-foot" role="status" aria-live="polite" data-pending-zero="{{ _(text.no_pending) }}">
     <span data-save-status hidden data-saving="{{ _('Saving…') }}" data-saved="{{ _('✓ Saved') }}"
           data-failed="{{ _('Could not confirm the save. Your edits are still here.') }}"></span>
     <span class="cfg-foot-n"><span data-pending-summary>{{ _(text.no_pending) }}</span>
       <span class="cfg-foot-brk" data-pending-break hidden></span></span>
-    <span class="cfg-foot-s" data-pending-hint-text>{{ _(text.save_hint) }}</span>
+    <span class="fh-editing">{{ _("Editing") }} <b>{{ server.instance }}</b> · <b>{{ server.name }}</b></span>
     <span class="spacer"></span>
     <span class="cfg-foot-actions">
       {% if can_write %}

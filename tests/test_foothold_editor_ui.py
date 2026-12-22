@@ -1369,6 +1369,9 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         await page.add_script_tag(path=str(Path(foothold_page.__file__).parent / "static" / "foothold.js"))
         save = page.locator(".cfg-save")
         status = page.locator("[data-save-status]")
+        editing = page.locator(".cfg-foot .fh-editing")
+        label = f"Editing {server.instance.name} · {server.name}"
+        assert await editing.is_visible() and await editing.text_content() == label
         panel = page.locator("main.wrap")
         search = page.locator('[data-weapon="Forbidden"] [data-list-filter]')
         weapon = page.locator('[data-list-pick][value="weapons.missiles.AIM_120"]')
@@ -1384,9 +1387,11 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         await panel.evaluate("el => el.scrollTop = 850")
         top = await panel.evaluate("el => el.scrollTop")
         assert top == 850 and await save.is_enabled()
+        assert await editing.is_visible() and await editing.text_content() == label
         assert await switch.is_disabled() and await page.locator("[data-change-instance]").is_disabled()
         await save.click()
         assert await status.inner_text() == "Saving…"
+        assert await editing.is_visible()
         assert await save.is_disabled()
         await save.evaluate("el => el.form.requestSubmit(el)")
         await panel.evaluate("el => el.scrollTop += 30")
@@ -1394,6 +1399,7 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         release.set()
         await page.locator('[data-state="saved"]').wait_for()
         assert await status.inner_text() == "✓ Saved"
+        assert await editing.is_visible() and await editing.text_content() == label
         assert await switch.is_enabled() and await page.locator("[data-change-instance]").is_enabled()
         assert len(requests) == len(seam.writes) == 1
         assert await panel.evaluate("el => el.scrollTop") == top + 30
@@ -1426,7 +1432,11 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         assert await status.inner_text() == foothold_page.STALE_CONFIG
         assert await weapon.is_checked() and await save.is_enabled() and await switch.is_disabled()
         assert len(seam.writes) == 2
+        await page.set_viewport_size({"width": 390, "height": 844})
+        assert await editing.is_visible() and await editing.text_content() == label
         await page.locator("[data-discard]").click()
+        assert await editing.is_visible() and await editing.text_content() == label
+        await page.set_viewport_size({"width": 1280, "height": 720})
         await switch.click()
         await page.route("**/foothold/editor?*", lambda route: route.fulfill(body="other Config"))
         await menu.locator("button").last.click()
@@ -1571,9 +1581,7 @@ _TABLE_HTML = (
     '<button type="button" class="btn" data-rm-selected disabled>Remove selected</button>'
     '</div></div></div></div>'
     '<button class="cfg-save" type="button" disabled>Save</button>'
-    '<div class="cfg-foot" data-pending-zero="No changes" data-pending-hint="Pick a field">'
-    '</div>'
-    '<span data-pending-hint-text></span>'
+    '<div class="cfg-foot" data-pending-zero="No changes"></div>'
     '<div data-pending-summary></div>'
     '<div data-pending-break hidden></div>'
     '<button type="button" data-discard hidden>Discard</button>'
@@ -1763,8 +1771,7 @@ _LIST_HTML = (
     '</ul></details>'
     '</div></div></div>'
     '<button class="cfg-save" type="button" disabled>Save</button>'
-    '<div class="cfg-foot" data-pending-zero="No changes" data-pending-hint="Pick a field"></div>'
-    '<span data-pending-hint-text></span>'
+    '<div class="cfg-foot" data-pending-zero="No changes"></div>'
     '<div data-pending-summary></div>'
     '<div data-pending-break hidden></div>'
     '<button type="button" data-discard hidden>Discard</button>'
