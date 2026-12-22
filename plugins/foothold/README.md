@@ -357,6 +357,13 @@ Slash commands (group `/foothold`):
 - `releases.py` and `filesupdate.py` read release assets and produce verified mission copies.
 - `weaponcatalog.py` fetches and caches weapon suggestions.
 
+## Coming from fh_report
+
+Replace `fh_report` with `foothold` under `opt_plugins` in `config/main.yaml` and restart the bot. If
+`config/plugins/fh_report.yaml` exists and there is no `foothold.yaml` yet, the plugin creates it once from
+your settings and copies the Discord message ids, so the same message keeps being edited. Your original
+files are not changed. Commands change from `/fh_report` to `/foothold`.
+
 ## Credits
 
 - Foothold missions and the Config Manager: **Leka** — <https://github.com/leka1986/Lekas-Foothold>

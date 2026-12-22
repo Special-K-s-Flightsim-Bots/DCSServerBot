@@ -32,6 +32,7 @@ from core import Plugin, TEventListener, utils, Status, Group, Server
 from services.bot import DCSServerBot
 
 
+from .migration import migrate_from_fh_report
 from .version import PLUGIN_RELEASE
 
 log = logging.getLogger(__name__)
@@ -3539,6 +3540,17 @@ class Foothold(Plugin):
     Uses server.node.read_file() so it works transparently in multi-node
     clusters — only the Master runs plugin code; files are fetched from
     agent nodes via the DCSSB RPC bus, exactly like the Pretense plugin."""
+
+    def read_locals(self) -> dict:
+        # an fh_report installation is taken over once, before the configuration is read
+        config_dir = getattr(self.node, "config_dir", None)
+        if config_dir:
+            fh_report_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fh_report")
+            migrate_from_fh_report(config_dir, fh_report_dir, _MESSAGE_IDS_LEGACY_FILE, self.log)
+        if "fh_report" in (getattr(self.node, "config", None) or {}).get("opt_plugins", []):
+            self.log.warning("Foothold: fh_report is still listed under opt_plugins in main.yaml. Both plugins "
+                             "would edit the same report message: remove fh_report.")
+        return super().read_locals()
 
     def __init__(self, bot: DCSServerBot, eventlistener: Type[TEventListener] = None):
         super().__init__(bot, eventlistener)
