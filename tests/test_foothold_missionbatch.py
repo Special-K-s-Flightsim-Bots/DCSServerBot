@@ -60,6 +60,25 @@ def entries(tag, new=False, **kwargs):
                                  "-- Foothold map: Syria Extended\n"}
 
 
+def layout_entries(tag, new=False):
+    data = entries(tag, new)
+    data[batch.ROOT + CONFIG] += ('-- ========================================\n-- Mission options\n'
+                                  '-- ========================================\nEra = "Modern"\nPvP = false\n')
+    wind = {level: dict(speed=1, dir=2) for level in ("atGround", "at2000", "at8000")}
+    zone = dict(zoneId=1, name="Base", type=0, x=1, y=2, radius=15 if new else 10)
+    doc = dict(coalitions={}, coalition={}, triggers=dict(zones={1: zone}), trig={}, trigrules={},
+               date=dict(Year=2020, Month=1, Day=1), start_time=0, forcedOptions={},
+               weather=dict(clouds={}, wind=wind), descriptionText="", descriptionBlueTask="",
+               descriptionRedTask="", descriptionNeutralsTask="", sortie="")
+    data.update(mission="mission=" + table(doc), options="options={}")
+    data[batch.ROOT + "dictionary"] = "dictionary={}"
+    row = dict(coalition="RED", dynamicSpawn=True, jet_fuel=dict(InitFuel=100), suppliers={},
+               aircrafts=dict(planes={"F-16": dict(initialAmount=7 if new else 1)}),
+               weapons={1: dict(initialAmount=9 if new else 2)})
+    data["warehouses"] = "warehouses=" + table(dict(airports={1: row}, warehouses={42: row}))
+    return data
+
+
 def package(tag, data):
     miz = archive(data)
     payload = archive({"Foothold_SY.miz": miz})
@@ -119,6 +138,166 @@ class CopyTests(unittest.TestCase):
             self.assertEqual(f.read("warehouses"), b"local")
         self.assertEqual(batch.build_copy(plan, local), result)
 
+    def test_v2_requires_matching_schema_and_unique_script_keys(self):
+        release = replace(self.release, assets={**self.release.assets, batch.LAYOUT_MANIFEST: None})
+
+        def parse(schema, keys):
+            change = dict(self.row["change"], layout=dict(moved=1, keys=keys))
+            raw = json.dumps(dict(schema=schema, release=release.tag,
+                                  transitions=[dict(self.row, change=change)])).encode()
+            return batch.catalog(raw, release)
+
+        self.assertIn(("v1.0", "Syria Extended"), parse(2, {"ResKey_Action_1": "ResKey_Action_3"}))
+        for schema, keys in [(1, {}), (2, {"unknown": "ResKey_Action_3"}),
+                             (2, dict.fromkeys(BINDINGS, "ResKey_Action_3"))]:
+            with self.assertRaises(ValueError):
+                parse(schema, keys)
+
+    def test_ground_movement_and_trigger_rekey_require_a_matching_plan(self):
+        from plugins.foothold import missionlayout
+
+        def layout(x, key, side="red"):
+            truck = group("Truck", 3)
+            truck.update(x=x, y=8)
+            truck["units"][1].update(type="Truck", x=x, y=8)
+            country = {"id": 2, "vehicle": {"group": {1: truck}}}
+            return {"coalition": {"red": {"country": {1: country}}},
+                    "coalitions": {side: {1: 2}}, "triggers": {"zones": {}},
+                    "trig": {"actions": {1: key}}, "trigrules": {}}
+
+        change = dict(planes=0, vehicles=0, zones=0, layout=dict(moved=0, keys={"ResKey_Action_1": "ResKey_Action_3"}))
+        old = layout(2, "ResKey_Action_1")
+        new = layout(12, "ResKey_Action_3")
+        missionlayout.compare(old, new, change)
+        for other in (layout(12, "ResKey_Action_4"), layout(12, "ResKey_Action_3", "blue"),
+                      layout(2, "ResKey_Action_3")):
+            with self.assertRaises(ValueError):
+                missionlayout.compare(old, other, change)
+
+    def test_layout_keeps_the_local_warehouse_and_still_checks_the_mission(self):
+        source = layout_entries("v1.0")
+        target = layout_entries("v1.1", True)
+        old, left = package("v1.0", source)
+        new, right = package("v1.1", target)
+        change = dict(self.row["change"], planes=0, vehicles=0, layout=dict(moved=0, keys={}))
+        rule = replace(self.rule, change=change, source=replace(self.rule.source, size=len(old), digest=left["sha256"]),
+                       target=replace(self.rule.target, size=len(new), digest=right["sha256"]),
+                       old_hash=left["miz"], new_hash=right["miz"])
+        plan = batch.prepare(rule, old, new)
+        self.assertNotIn("warehouses", plan.blobs)
+        original = source["warehouses"]
+        custom = original.replace("RED", "BLUE").replace("100", "99").replace("true", "false")
+        for value in (original, custom, b"local warehouse data", None):
+            data = dict(source, warehouses=value)
+            if value is None:
+                del data["warehouses"]
+            local = archive(data)
+            self.assertIsNone(batch.build_copy(plan, local, review=True))
+            with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local))) as result:
+                if value is None:
+                    self.assertNotIn("warehouses", result.namelist())
+                else:
+                    self.assertEqual(result.read("warehouses"), value if isinstance(value, bytes) else value.encode())
+                self.assertEqual(result.read("mission"), target["mission"].encode())
+        invalid = source["mission"].replace('["Day"]=1', '["Day"]=0')
+        for review in (True, False):
+            with self.assertRaisesRegex(ValueError, "Invalid mission date"):
+                batch.build_copy(plan, archive(dict(source, mission=invalid, warehouses=custom)), review=review)
+
+    def test_circular_zone_sizes_and_new_disabled_failures(self):
+        from plugins.foothold import missionlayout
+
+        def mission_with(zone, faults):
+            return dict(coalition={}, coalitions={}, triggers={"zones": {1: zone}},
+                        trig={}, trigrules={}, failures=faults)
+
+        zone = dict(name="Base", zoneId=9, type=0, x=1, y=2, radius=5)
+        faults = {"Original": dict(enable=False, prob=100)}
+        old = mission_with(zone, faults)
+        change = dict(planes=0, vehicles=0, zones=1, layout=dict(moved=0, keys={}))
+        disabled = dict(faults, Extra=dict(id="Extra", enable=False, hidden=True))
+        larger = dict(zone, radius=15.5)
+        missionlayout.compare(old, mission_with(larger, faults), change)
+        missionlayout.compare(old, mission_with(dict(zone, x=3, radius=2), disabled), change)
+        missionlayout.compare(old, mission_with(zone, disabled), dict(change, zones=0))
+        for prop in (dict(radius=0), dict(radius=-1), dict(radius=True), dict(radius="15"),
+                     dict(name="Other"), dict(zoneId=13), dict(color="blue")):
+            with self.subTest(prop=prop), self.assertRaises(ValueError):
+                missionlayout.compare(old, mission_with(dict(larger, **prop), disabled), change)
+        for bad in ({}, {"Original": dict(enable=False, prob=10)}, dict(faults, Extra=dict(enable=True)),
+                    dict(faults, Extra=dict(enable=0)), dict(faults, Extra=dict(enable=False, id="Original")),
+                    dict(faults, Extra={})):
+            with self.subTest(failures=bad), self.assertRaises(ValueError):
+                missionlayout.compare(old, mission_with(larger, bad), change)
+        with self.assertRaises(ValueError):
+            missionlayout.compare(old, mission_with(larger, disabled), dict(change, zones=2))
+
+    def test_layout_checks_apply_by_structure_and_reject_unrelated_edits(self):
+        from copy import deepcopy
+        from plugins.foothold import missionlayout
+
+        def row(name, uid, kind):
+            item = group(name, uid)
+            item.update(x=10, y=20, tasks={}, hidden=True)
+            item["units"][1].update(type=kind, x=10, y=20)
+            item["route"] = {"points": {1: dict(x=10, y=20, speed=0, task={"params": {"tasks": {}}})}}
+            return item
+
+        ship = row("Fleet", 100, "Carrier")
+        ship["tasks"][1] = dict(id="ActivateACLS", params={"unitId": 981})
+        parked = row("Client slot", 120, "Fighter")
+        parked["units"][1].update(skill="Client", alt=0, hardpoint_racks=True)
+        point = parked["route"]["points"][1]
+        point.update(type="TakeOffParking", alt=0)
+        tasks = point["task"]["params"]["tasks"]
+        tasks[1] = dict(auto=True, enabled=True, number=1, id="WrappedAction",
+                        params={"action": {"id": "EPLRS", "params": {"groupId": 4}}})
+        vehicles = {1: row("RED SAM", 150, "Radar"), 2: row("Red SAM Long", 170, "Radar")}
+        country = dict(id=9, ship={"group": {1: ship}}, plane={"group": {1: parked}}, vehicle={"group": vehicles})
+        old = dict(coalition={"red": {"country": {1: country}}}, coalitions={"red": {1: 9}},
+                   triggers={"zones": {}}, trig={}, trigrules={})
+        new = deepcopy(old)
+        new["coalitions"]["red"][1] = 15
+        next_country = new["coalition"]["red"]["country"][1]
+        next_country["id"] = 15
+        del next_country["vehicle"]["group"][1]
+        slot = next_country["plane"]["group"][1]
+        unit = slot["units"][1]
+        point = slot["route"]["points"][1]
+        del unit["hardpoint_racks"]
+        unit["alt"] = point["alt"] = 52
+        action = {"id": "Option", "params": {"name": 9, "value": True}}
+        point["task"]["params"]["tasks"][2] = dict(auto=True, enabled=True, number=2, id="WrappedAction",
+                                                  params={"action": action})
+        change = dict(planes=0, vehicles=0, zones=0, layout=dict(moved=3, keys={}))
+        missionlayout.compare(old, new, change)
+        for obj, key, value in (
+            (ship["tasks"][1]["params"], "unitId", 982), (action, "id", "Script"),
+            (unit, "alt", 99), (unit, "type", "Different"), (unit, "skill", "High"),
+            (vehicles[1], "hidden", False), (vehicles[1], "lateActivation", False),
+            (vehicles[1]["units"][1], "type", "Truck"), (vehicles[1]["units"][1], "skill", "Client"),
+            (vehicles[1]["units"][1], "unitId", 981), (vehicles[1]["route"]["points"][1], "speed", 20),
+        ):
+            with self.subTest(key=key, value=value):
+                original = obj[key]
+                obj[key] = value
+                with self.assertRaises(ValueError):
+                    missionlayout.compare(old, new, change)
+                obj[key] = original
+
+    def test_preserve_briefing_image_and_reject_script_collision(self):
+        plan = batch.prepare(self.rule, self.source, self.target)
+        refs = {**BINDINGS, "ResKey_ImageBriefing_3": "QR.png"}
+        local = {**self.old, batch.RESOURCE: "mapResource=" + table(refs), batch.ROOT + "QR.png": b"custom"}
+        with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, archive(local)))) as f:
+            self.assertEqual(f.read(batch.ROOT + "QR.png"), b"custom")
+            self.assertEqual(batch._parse(f.read(batch.RESOURCE), b"mapResource"),
+                             dict(refs, ResKey_Action_1=batch.MOOSE))
+        refs["ResKey_Action_4"] = OLD
+        local[batch.RESOURCE] = "mapResource=" + table(refs)
+        with self.assertRaises(ValueError):
+            batch.build_copy(plan, archive(local), review=True)
+
     def test_player_cartridges_survive_without_exempting_scripts_or_author_files(self):
         plan = batch.prepare(self.rule, self.source, self.target)
         name = "DTC/AH-64D BLK.II DTC_SYFH.dtc"
@@ -133,6 +312,25 @@ class CopyTests(unittest.TestCase):
         owned = replace(plan, hashes={**plan.hashes, name: filesupdate.digest(b"author")})
         with self.assertRaises(ValueError):
             batch.build_copy(owned, local, review=True)
+
+    def test_embedded_config_consent_is_limited_to_the_new_config(self):
+        plan = batch.prepare(self.rule, self.source, self.target)
+        name = batch.ROOT + CONFIG
+        local = {**self.old, name: self.old[name] + "-- personal notes\n"}
+        self.assertEqual(batch._review_or_build(plan, archive(local), review=True), ((), 0))
+        with self.assertRaisesRegex(ValueError, "Confirm replacement"):
+            batch.build_copy(plan, archive(local))
+        result = batch.build_copy(plan, archive(local), replace_embedded=True)
+        with zipfile.ZipFile(io.BytesIO(result)) as copy:
+            self.assertEqual(copy.read(name), entries("v1.1", True)[name].encode())
+        for field in ("Foothold release", "Foothold mission version", "Foothold map"):
+            with self.assertRaisesRegex(ValueError, "identity"):
+                batch.build_copy(plan, archive({**local, name: local[name].replace(field, "missing")}), review=True)
+        with self.assertRaises(ValueError):
+            batch.build_copy(plan, archive({**local, batch.ROOT + OLD: "edited"}), replace_embedded=True)
+        del local[name]
+        with self.assertRaises(ValueError):
+            batch.build_copy(plan, archive(local), replace_embedded=True)
 
     def test_local_conflicts_refused_during_review(self):
         plan = batch.prepare(self.rule, self.source, self.target)
@@ -199,6 +397,16 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         for src in ("../skip.miz", ".dcssb/Test.miz", "1.0_1.0.miz", "C:/bad.miz", "x.lua"):
             with self.assertRaises(ValueError):
                 batch.destination(src, "v1.0", "v1.1")
+
+    def test_each_modified_mission_needs_its_own_confirmation(self):
+        self.job.select(["0", "1"], {})
+        self.one.config_changes, self.two.config_changes = 0, 42
+        for replacements in ([], ["0"], ["1"], ["1", "2"]):
+            with self.assertRaisesRegex(ValueError, "Confirm replacement"):
+                self.job.start("writing", replacements)
+            self.assertFalse(self.one.replace_embedded or self.two.replace_embedded)
+        self.job.start("writing", ["0", "1"])
+        self.assertTrue(self.one.replace_embedded and self.two.replace_embedded)
 
     def test_only_selected_load_target_and_no_load_after_conflict(self):
         flags = {"0.add_rotation": "1", "0.load": "1", "0.launch": "1"}

@@ -81,6 +81,8 @@
   if (releaseBadge) {
     var releaseUrl = new URL(releaseBadge.dataset.latest, window.location.href);
     if (releaseBadge.dataset.active) releaseUrl.searchParams.set('active', releaseBadge.dataset.active);
+    var missionRows = document.querySelectorAll('[data-mission-release]');
+    if (missionRows.length) releaseUrl.searchParams.set('missions', '1');
     fetch(releaseUrl, {cache:'no-store'}).then(function (response) {
       return response.json();
     }).then(function (info) {
@@ -88,6 +90,28 @@
       releaseBadge.dataset.status = info.status;
       var update = document.querySelector('[data-update-missions]');
       if (update && info.status === 'available') update.classList.add('primary');
+      if (!missionRows.length || !info.tag) return;
+      var captions = document.querySelector('[data-mission-status]').dataset;
+      var matches = new Set((info.matches || []).map(function (pair) { return JSON.stringify(pair); }));
+      missionRows.forEach(function (row) {
+        var source = row.dataset.missionRelease;
+        var badge = document.createElement('span');
+        badge.className = 'tag';
+        if (source === info.tag) {
+          badge.textContent = captions.current;
+        } else if (row.dataset.copyReleases.split(' ').includes(info.tag)) {
+          badge.textContent = captions.copied;
+        } else if (matches.has(JSON.stringify([source, row.dataset.map]))) {
+          badge.classList.add('ok');
+          badge.textContent = info.available;
+          badge.title = captions.review;
+        } else if (source.localeCompare(info.tag, 'en', {numeric:true}) < 0) {
+          badge.textContent = info.matches ? captions.full : captions.offline;
+        } else {
+          return;
+        }
+        row.appendChild(badge);
+      });
     }).catch(function () {
       releaseBadge.textContent = releaseBadge.dataset.offline;
     });
@@ -224,6 +248,14 @@
   if (batchProgress) {
     var batchForm = batchProgress.closest('form');
     var create = batchForm.querySelector('button[name="create"]');
+    if (create && batchForm.querySelector('input[name="replace_embedded"]')) {
+      function checkReplacements() {
+        create.disabled = !!batchForm.querySelector('input[name="replace_embedded"]:not(:checked)');
+      }
+      batchForm.addEventListener('change', checkReplacements);
+      window.addEventListener('pageshow', checkReplacements);
+      checkReplacements();
+    }
     if (batchProgress.open) batchProgress.close();
     batchProgress.addEventListener('cancel', function (event) { event.preventDefault(); });
     batchProgress.addEventListener('keydown', function (event) {

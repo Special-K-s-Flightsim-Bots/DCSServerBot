@@ -1444,6 +1444,28 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         await browser.close()
 
 
+def test_mission_badge_only_marks_a_copy_for_the_latest_destination():
+    script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
+    markup = """
+    <span data-latest="https://example.invalid/latest"></span>
+    <div data-mission-status data-current="Up to date" data-copied="Updated copy exists"
+         data-full="Full download required" data-review="Review before copying">
+      <div data-mission-release="v1.0" data-map="Kola" data-copy-releases="v1.1 v1.2"></div>
+      <div data-mission-release="v1.0" data-map="Kola" data-copy-releases="v1.1"></div>
+      <div data-mission-release="v1.2" data-map="Kola" data-copy-releases=""></div>
+      <div data-mission-release="v1.0" data-map="Other" data-copy-releases=""></div>
+    </div>
+    <script>
+      window.fetch = async () => Response.json({status:"available", tag:"v1.2",
+        matches:[["v1.0","Kola"]], available:"Update available · v1.2"});
+    </script>
+    """
+    with _BrowserPage(markup + "<script>" + script + "</script>") as page:
+        page.wait_for_selector("[data-mission-release] .ok", timeout=3000)
+        assert page.locator("[data-mission-release] .tag").all_text_contents() == [
+            "Updated copy exists", "Update available · v1.2", "Up to date", "Full download required"]
+
+
 def test_background_load_results_update_in_place_per_server():
     script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
     markup = """

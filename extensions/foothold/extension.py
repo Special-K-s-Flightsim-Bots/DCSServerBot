@@ -284,7 +284,8 @@ class Foothold(Extension):
         # A publisher manifest takes precedence even over an existing stock copy.
         # A failed check must never turn a customized mission into a full download.
         from plugins.foothold import missionbatch
-        if missionbatch.MANIFEST in latest.assets or missionbatch.MANIFEST in latest.unverified_assets:
+        if any(name in latest.assets or name in latest.unverified_assets
+               for name in (missionbatch.LAYOUT_MANIFEST, missionbatch.MANIFEST)):
             try:
                 target = await self._verified_copy(primary, source, current, parsed, latest, variant)
             except Exception as error:
@@ -348,18 +349,16 @@ class Foothold(Extension):
         return await self._select(filename, target_path, inner_name, latest.tag)
 
     async def _verified_copy(self, primary: Path, source: Path, current: bytes, parsed, latest, variant: str) -> Path:
-        from plugins.foothold import missionbatch, missions, releases
+        from plugins.foothold import missionbatch, missions
 
         if any(part.casefold() == ".dcssb" for part in primary.parts):
             raise ValueError("Select the original mission, not a bot working copy.")
-        if parsed.mission_version != parsed.release or missionbatch.MANIFEST in latest.unverified_assets:
-            raise ValueError("Unverified mission version or manifest metadata.")
+        if parsed.mission_version != parsed.release:
+            raise ValueError("Unverified mission version.")
         target = primary.with_name(missionbatch.destination(primary.name, parsed.release, latest.tag))
         await asyncio.to_thread(_check_destination, target)
-        manifest = latest.assets[missionbatch.MANIFEST]
-        raw = await releases.download(manifest, max_bytes=missionbatch.MAX_MANIFEST)
-        rules = missionbatch.catalog(raw, latest)
-        rule = rules.get((parsed.release, parsed.map))
+        rules = await missionbatch.release_catalog(latest)
+        rule = rules.get((parsed.release, parsed.map)) if rules else None
         if not rule or rule.target != self._select_asset(latest, MAP_ASSET_PREFIXES[parsed.map], variant,
                                                         parsed.map, str(primary)):
             raise ValueError("No verified update for this map and version.")

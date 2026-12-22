@@ -662,22 +662,43 @@ async def picker_context(request: Request) -> dict[str, Any]:
                        token=actions_page.mint_confirm_token(request, REMOVE_PATH, target),
                        path=mount.url(REMOVE_PATH, app=request.app))
 
-    releases = [item.release for item in missions_selected if item.release]
-    newest = _release_key(max(releases, key=_release_key)) if releases else None
+    installed = [item.release for item in missions_selected if item.release]
+    newest = _release_key(max(installed, key=_release_key)) if installed else None
+    # The latest tag arrives asynchronously. Index stamped copies already listed for this instance.
+    copies = {}
+    for item in missions_selected:
+        if item.release == item.mission_version and releases._TAG.fullmatch(item.release or ""):
+            key = (item.map, missions.config_variant(item.config_entry, item.map))
+            copies.setdefault(key, {}).setdefault(item.release, set()).add(item.relative_path.casefold())
     rows = []
     for item in missions_selected:
         older = bool(newest and item.release and _release_key(item.release) < newest)
         release, version, map_name = _mission_display(item)
+        variant = missions.config_variant(item.config_entry, item.map)
+        copy_releases = []
+        if older and item.release == item.mission_version:
+            for tag, paths in copies.get((item.map, variant), {}).items():
+                if _release_key(tag) <= _release_key(item.release):
+                    continue
+                try:
+                    output = missionbatch.destination(item.relative_path, item.release, tag)
+                except ValueError:
+                    continue
+                if output.casefold() in paths:
+                    copy_releases.append(tag)
         rows.append({
             "name": item.relative_path or item.name,
             "selected": (item.relative_path or item.name) == mission_ref,
-            "variant": missions.config_variant(item.config_entry, item.map),
+            "variant": variant,
+            "copy_releases": " ".join(copy_releases),
             "updates_url": _updates_url(request, selected, item),
             "restore_url": _editor_url(request, selected, item, path=RESTORE_PATH),
             "import_url": _editor_url(request, selected, item, path=IMPORT_PATH),
             "create_url": _editor_url(request, selected, item),
             "active": item.active,
             "older": older and not item.active,
+            "update_release": item.release if item.map and releases._TAG.fullmatch(item.release or "") else "",
+            "update_map": item.map if item.release == item.mission_version else "",
             "rotated": bool(choices.get(item.relative_path)),
             "remove_url": (picker + "&manage=1&remove=" + _query_quote(item.relative_path)
                            if item.relative_path in choices else ""),
@@ -3334,7 +3355,8 @@ def add_routes(router: APIRouter) -> APIRouter:
         # The picker stays usable while the existing cached release lookup runs.
         active = request.query_params.get("active", "")
         try:
-            tag = (await releases.latest()).tag
+            release = await releases.latest()
+            tag = release.tag
         except ValueError:
             return JSONResponse({"status": "unavailable"}, headers={"Cache-Control": "no-store"})
         status, label = "latest", i18n._("Latest release · {version}")
@@ -3343,8 +3365,16 @@ def add_routes(router: APIRouter) -> APIRouter:
                 status, label = "available", i18n._("{version} available")
             elif _release_key(active) == _release_key(tag):
                 status, label = "current", i18n._("Up to date · {version}")
-        return JSONResponse({"status": status, "label": _say_translate(request, label, version=tag)},
-                            headers={"Cache-Control": "no-store"})
+        result = {"status": status, "label": _say_translate(request, label, version=tag)}
+        if request.query_params.get("missions") == "1":
+            result["tag"] = tag
+            result["available"] = _say_translate(request, i18n._("Update available · {version}"), version=tag)
+            try:
+                rules = await missionbatch.release_catalog(release)
+                result["matches"] = list(rules or {})
+            except (ValueError, OSError, RuntimeError, RecursionError):
+                result["matches"] = None
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
     @router.get(PICKER_PATH, response_class=HTMLResponse, name="page-foothold")
     async def _picker(request: Request):
@@ -3735,10 +3765,9 @@ def add_routes(router: APIRouter) -> APIRouter:
         _cancel_eviction(batch_timers, previous)
         try:
             release = await releases.latest()
-            asset = release.assets.get(missionbatch.MANIFEST)
-            if not asset:
+            rules = await missionbatch.release_catalog(release)
+            if rules is None:
                 return batch_page(request, error="This release has no verified bulk updates. Use Mission updates for individual downloads.")
-            rules = missionbatch.catalog(await releases.download(asset, max_bytes=missionbatch.MAX_MANIFEST), release)
         except (ValueError, OSError, RuntimeError, RecursionError):
             return batch_page(request, error="The mission update manifest could not be verified.")
         job = missionbatch.Batch(release, [])
@@ -3864,7 +3893,7 @@ def add_routes(router: APIRouter) -> APIRouter:
                                           replace_pending=str(int(preferences.replace_pending)))
                 if await releases.latest() != job.release:
                     raise ValueError("Release changed. Review the missions again.")
-                job.start("writing")
+                job.start("writing", _form_values(form, "replace_embedded"))
         except (OSError, ValueError, RuntimeError) as exc:
             return batch_page(request, error=str(exc))
         return await advance_batch(request, job)

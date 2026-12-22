@@ -1,0 +1,266 @@
+"""Verify the two official layouts before taking any blocks from the newer one."""
+
+import datetime
+import re
+
+from .missionbatch import ROOT, _at, _check, _differences, _parse
+
+BLOCKS = ("coalitions", "coalition", "triggers", "trig", "trigrules")
+
+
+def check_player(doc, archive):
+    date = doc["date"]
+    _check(all(type(date[k]) is int and 0 < date[k] <= 9999 for k in ("Year", "Month", "Day")), "Invalid mission date.")
+    datetime.date(date["Year"], date["Month"], date["Day"])
+    _check(type(doc["start_time"]) in (int, float) and 0 <= doc["start_time"] < 86400, "Invalid mission start time.")
+    _check(isinstance(doc["forcedOptions"], dict) and isinstance(doc["weather"]["clouds"], dict), "Invalid weather or options.")
+    for level in ("atGround", "at2000", "at8000"):
+        layer = doc["weather"]["wind"][level]
+        _check(type(layer["speed"]) in (int, float) and layer["speed"] >= 0
+               and type(layer["dir"]) in (int, float) and 0 <= layer["dir"] <= 360, "Invalid wind at " + level + ".")
+    _check(ROOT + "dictionary" in archive.namelist() and "options" in archive.namelist(), "Missing briefing or options.")
+    dictionary = _parse(archive.read(ROOT + "dictionary"), b"dictionary")
+    for field in ("descriptionText", "descriptionBlueTask", "descriptionRedTask", "descriptionNeutralsTask", "sortie"):
+        ref = doc[field]
+        _check(isinstance(ref, str) and (not ref or isinstance(dictionary.get(ref), str)), "Missing briefing text.")
+    _parse(archive.read("options"), b"options")
+
+
+def _layout(doc):
+    stale_acls = set()
+    groups, units, zones, sides = {}, {}, {}, {}
+    countries, group_names, unit_names, zone_names = set(), set(), set(), set()
+
+    def coords(item):
+        _check(all(type(item[k]) in (int, float) for k in ("x", "y")), "Invalid coordinates.")
+
+    def identity(row, key, names, records):
+        uid, name = row[key], row["name"]
+        _check(type(uid) is int and uid > 0 and uid not in records
+               and isinstance(name, str) and name.strip() and name not in names, "Duplicate or invalid " + key + " or name.")
+        coords(row)
+        names.add(name)
+        return uid
+
+    for side, listing in doc["coalitions"].items():
+        for cid in listing.values():
+            _check(type(cid) is int and cid not in sides, "Duplicate country membership.")
+            sides[cid] = side
+    for side, data in doc["coalition"].items():
+        for country in data["country"].values():
+            cid = country["id"]
+            _check(type(cid) is int and cid not in countries and sides.get(cid) == side, "Invalid coalition membership.")
+            countries.add(cid)
+            for kind in country.keys() - {"name", "id"}:
+                _check(kind in {"vehicle", "plane", "helicopter", "static", "ship"}, "Unknown category.")
+                for g in country[kind]["group"].values():
+                    groups[identity(g, "groupId", group_names, groups)] = (side, cid, kind, g)
+                    _check(g["units"], "Empty group.")
+                    for u in g["units"].values():
+                        units[identity(u, "unitId", unit_names, units)] = side
+                        _check(isinstance(u["type"], str) and u["type"] and type(u.get("heading", 0)) in (int, float),
+                               "Invalid unit.")
+                    for point in g.get("route", {}).get("points", {}).values():
+                        coords(point)
+    for z in doc["triggers"]["zones"].values():
+        zones[identity(z, "zoneId", zone_names, zones)] = z
+        _check(type(z["type"]) is int, "Invalid zone type.")
+        if z["type"] == 0:
+            _check(type(z["radius"]) in (int, float) and z["radius"] > 0, "Invalid zone radius.")
+        else:
+            _check(z["type"] == 2 and len(z["verticies"]) == 4, "Invalid polygon.")
+            for p in z["verticies"].values():
+                coords(p)
+
+    targets = {"groupId": groups, "unitId": units, "linkUnit": units, "linkUnitId": units,
+               "helipadId": units, "zoneId": zones}
+
+    def links(table, task=None, ship=None, acls_params=False):
+        task = table.get("id", task)
+        for k, v in table.items():
+            if isinstance(v, dict):
+                links(v, task, ship, ship is not None and k == "params" and table.get("id") == "ActivateACLS")
+            elif acls_params and k == "unitId" and type(v) is int and v > 0 and v not in units:
+                stale_acls.add((ship, v))
+            elif k in targets and not (k == "groupId" and task == "EPLRS"):
+                _check(type(v) is int and v in targets[k], "Missing task reference.")
+
+    for _, _, kind, g in groups.values():
+        links(g.get("route", {}))
+        links(g.get("tasks", {}), ship=g["groupId"] if kind == "ship" else None)
+        for u in g["units"].values():
+            if "linkUnit" in u:
+                links({"linkUnit": u["linkUnit"]})
+    for trigger in doc["trigrules"].values():
+        for key in ("actions", "rules"):
+            for action in trigger[key].values():
+                for field, records in (("unit", units), ("group", groups), ("zone", zones)):
+                    if field == "zone" and key == "rules" and "zone" not in action["predicate"]:
+                        continue
+                    if field in action:
+                        _check(type(action[field]) is int and action[field] in records, "Missing trigger reference.")
+    return groups, zones, sides, stale_acls, units, unit_names
+
+
+def _retired_template(g, side, groups, new, units, names):
+    # Only a hidden, idle SAM template with a surviving, more specific sibling.
+    name = g["name"]
+    if (side not in ("red", "blue") or name.lower() != side + " sam" or g.get("lateActivation") is not True
+            or g.get("hidden") is not True or g["tasks"] or len(g["route"]["points"]) != 1):
+        return False
+    point = g["route"]["points"][1]
+    if type(point["speed"]) not in (int, float) or point["speed"] != 0 or point["task"]["params"]["tasks"]:
+        return False
+    if any(u["unitId"] in units or u["name"] in names or u.get("skill") in ("Client", "Player")
+           for u in g["units"].values()):
+        return False
+    if any(row["name"] == name for _, _, _, row in new.values()):
+        return False
+    return any(s == side and kind == "vehicle" and gid in groups and row.get("lateActivation") is True
+               and row["name"].lower().startswith(name.lower() + " ")
+               and row["units"][1]["type"] == g["units"][1]["type"]
+               for gid, (s, _, kind, row) in new.items())
+
+
+def _auto_cap(before, after):
+    # Keep the original EPLRS action. Only DCS automatic CAP tasks may be added.
+    if len(before) != 1 or len(after) <= 1:
+        return False
+    initial = before[1]
+    if (initial["auto"] is not True or initial["enabled"] is not True or initial["id"] != "WrappedAction"
+            or initial["params"]["action"]["id"] != "EPLRS"):
+        return False
+    retained = 0
+    for i in range(1, len(after) + 1):
+        task = after[i]
+        if (task["auto"] is not True or task["enabled"] is not True
+                or type(task["number"]) is not int or task["number"] != i):
+            return False
+        p = task["params"]
+        if task["id"] == "EngageTargets":
+            if (len(task) != 6 or task["key"] != "CAP" or len(p) != 2 or type(p["priority"]) is not int
+                    or p["targetTypes"] != {1: "Air"}):
+                return False
+            continue
+        if len(task) != 5 or task["id"] != "WrappedAction" or len(p) != 1:
+            return False
+        action = p["action"]
+        if not any(_differences(initial["params"], p, ("params",))):
+            retained += 1
+        elif (len(action) != 2 or action["id"] != "Option" or type(action["params"]["name"]) is not int
+              or action["params"].keys() - {"name", "value", "targetTypes", "noTargetTypes"}):
+            return False
+    return retained == 1
+
+
+def _group(kind, old, new, transferred):
+    parked = (kind == "plane" and transferred and old.get("task") == "CAP" and len(old["units"]) == 1
+              and old["units"][1].get("skill") == "Client" and old["route"]["points"][1].get("type") == "TakeOffParking")
+    tasks = ("route", "points", 1, "task", "params", "tasks")
+    checked_tasks = False
+    relocated = False
+    for p in _differences(old, new):
+        left, right = _at(old, p[:-1]).get(p[-1]), _at(new, p[:-1]).get(p[-1])
+        valid = False
+        if parked and p[:len(tasks)] == tasks and len(p) > len(tasks):
+            if not checked_tasks:
+                _check(_auto_cap(_at(old, tasks), _at(new, tasks)), "Changed client tasks.")
+                checked_tasks = True
+            continue
+        match kind, p:
+            case "plane", (("units", 1, "alt") | ("route", "points", 1, "alt")):
+                valid = (parked and type(left) in (int, float) and left == 0 and type(right) in (int, float)
+                         and type(new["units"][1]["alt"]) is type(new["route"]["points"][1]["alt"])
+                         and new["units"][1]["alt"] == new["route"]["points"][1]["alt"])
+            case "plane", ("units", 1, "hardpoint_racks"):
+                valid = parked and left is True and right is None
+            case "vehicle", (("x" | "y",) | ("units", int(), "x" | "y" | "heading")
+                             | ("route", "points", int(), "x" | "y" | "alt")):
+                relocated = valid = type(left) in (int, float) and type(right) in (int, float)
+            case "vehicle", ("units", int(), "type"):
+                valid = (left, right) in (("CHAP_MATV", "CHAP_Atlet"), ("55G6 EWR", "1L13 EWR"))
+            case "vehicle", ("units", int(), "AddPropVehicle"):
+                valid = left is None and isinstance(right, dict) and all(type(v) is bool for v in right.values())
+            case "vehicle", ("route", "points", int(), "task", "params", "tasks", int(), "params",
+                             "action", "params", "channel"):
+                valid = type(left) is type(right) is int and _at(old, p[:9])["id"] == "ActivateGCI"
+            case "plane" | "helicopter" | "vehicle", ("units", int(), "livery_id"):
+                valid = right is None or isinstance(right, str)
+            case "plane" | "helicopter", ("units", int(), "callsign"):
+                valid = isinstance(right, dict) or type(right) is int
+            case "plane" | "helicopter", ("units", int(), "AddPropAircraft", prop):
+                valid = (prop == "PilotGender" and type(right) is int or
+                         prop in ("AllowJHMCS", "AirRefuelingProbeAdapter") and type(right) is bool)
+        _check(valid, "Unsupported change to existing group.")
+    return relocated
+
+
+def compare(a, b, change):
+    groups, zones, sides, stale, _, _ = _layout(a)
+    new, incoming, owners, unresolved, units, names = _layout(b)
+    _check(stale == unresolved, "Changed unresolved carrier reference.")
+    layout = change["layout"]
+    moved = planes = vehicles = changed = 0
+    relocated = resized = False
+    _check(a["triggers"].keys() == b["triggers"].keys() == {"zones"}, "Unknown trigger fields.")
+    for side in a["coalition"].keys() | b["coalition"].keys():
+        left, right = a["coalition"][side], b["coalition"][side]
+        for k in (left.keys() | right.keys()) - {"country"}:
+            _check(not any(_differences(left.get(k), right.get(k), (k,))), "Changed coalition settings.")
+    _check(all(owners.get(cid, side) == side for cid, side in sides.items()), "Country changed sides.")
+    for gid, (side, cid, kind, g) in groups.items():
+        if gid not in new:
+            _check(kind == "vehicle" and _retired_template(g, side, groups, new, units, names), "Removed group.")
+            continue
+        other, owner, category, row = new[gid]
+        _check((side, kind, g["name"]) == (other, category, row["name"]), "Group identity changed.")
+        moved += owner != cid
+        relocated |= _group(kind, g, row, owner != cid)
+        _check(g["units"].keys() == row["units"].keys(), "Unit roster changed.")
+        for i, unit in g["units"].items():
+            _check(all(row["units"][i].get(k) == unit.get(k) for k in ("unitId", "name", "skill")),
+                   "Unit or slot identity changed.")
+    for gid in new.keys() - groups.keys():
+        side, _, kind, g = new[gid]
+        _check(g.get("lateActivation") is True
+               and all(u.get("skill") not in ("Client", "Player") for u in g["units"].values()), "Unexpected active addition.")
+        if kind == "vehicle":
+            _check(side in ("red", "blue") and g["name"].lower().startswith(side + " sam "), "Unsupported ground addition.")
+            vehicles += 1
+        else:
+            _check(kind == "plane" and side == "red" and g["task"] == "CAP" and g["name"].startswith("RED_"),
+                   "Unsupported group addition.")
+            planes += 1
+    for zid, z in zones.items():
+        _check(zid in incoming, "Removed zone.")
+        diff = list(_differences(z, incoming[zid]))
+        if diff:
+            _check(z["type"] == 0 and all(p in (("x",), ("y",), ("radius",)) for p in diff), "Changed zone identity or shape.")
+            resized |= ("radius",) in diff
+            changed += 1
+    for zid in incoming.keys() - zones.keys():
+        _check(incoming[zid]["type"] == 0, "Unsupported new polygon.")
+        changed += 1
+    # DCS may add disabled failures on save. Keep the original table in the copy.
+    before, after = a.get("failures"), b.get("failures")
+    added_failures = any(_differences(before, after, ("failures",)))
+    if added_failures:
+        _check(isinstance(before, dict) and isinstance(after, dict), "Invalid failure table.")
+        _check(all(k in after and not any(_differences(v, after[k], (k,))) for k, v in before.items()),
+               "Changed or removed failure.")
+        for key in after.keys() - before.keys():
+            row = after[key]
+            _check(isinstance(row, dict) and row.get("enable") is False
+                   and not any(_differences(row.get("id", key), key, ("id",))), "Unexpected new failure.")
+    _check(moved or relocated or resized or added_failures, "Expected a verified layout change.")
+    _check((moved, planes, vehicles, changed) == (layout["moved"], change["planes"], change["vehicles"], change["zones"]),
+           "Publisher layout counts disagree.")
+    keys = layout["keys"]
+    for field in ("trig", "trigrules"):
+        for path in _differences(a[field], b[field]):
+            left, right = _at(a[field], path), _at(b[field], path)
+            _check(isinstance(left, str) and right == re.sub(r"\bResKey_Action_[0-9]+\b",
+                   lambda m: keys.get(m[0], m[0]), left), "Unrelated trigger change.")
+    ignored = {*BLOCKS, "failures", "weather", "date", "forcedOptions", "start_time", "map", "currentKey", "maxDictId"}
+    for k in (a.keys() | b.keys()) - ignored:
+        _check(not any(_differences(a.get(k), b.get(k), (k,))), "Unsupported author change.")

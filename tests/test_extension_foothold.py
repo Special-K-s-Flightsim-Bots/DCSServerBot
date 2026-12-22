@@ -22,7 +22,7 @@ from core.data.impl.serverimpl import ServerImpl
 from extensions.foothold.extension import Foothold, MAP_ASSET_PREFIXES
 from plugins.foothold import filesupdate, missionbatch, missions, releases
 from plugins.foothold.missions import parse_mission_bytes
-from test_foothold_missionbatch import BINDINGS, OLD, archive, entries, package
+from test_foothold_missionbatch import BINDINGS, OLD, archive, entries, layout_entries, package
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -411,6 +411,71 @@ async def test_verified_auto_update_preserves_instance_era_and_new_items(tmp_pat
     assert missions.pending_items(markers.read_bytes(), filesupdate.digest(saved)) == {
         "NewFeature": [], "RedCapPlaneEnabled": ["J-11A PL-12", "J-11A R-77", "Su-30 R-77", "Mirage F1EE"]}
     assert not missions.pending_items(markers.read_bytes(), filesupdate.digest(original))
+
+
+@pytest.mark.asyncio
+async def test_auto_layout_update_keeps_original_warehouse(tmp_path, network, audit_bot):
+    old = layout_entries("v6.7.5")
+    source, left = package("v6.7.5", old)
+    target, right = package("v6.7.7", layout_entries("v6.7.7", True))
+    change = dict(planes=0, vehicles=0, zones=1, moose="ResKey_Action_1", scripts=BINDINGS,
+                  layout=dict(moved=0, keys={}))
+    row = dict(source=left, target=right, map="Syria Extended", change=change)
+    manifest = json.dumps(dict(schema=2, release="v6.7.7", transitions=[row])).encode()
+    name = missionbatch.LAYOUT_MANIFEST
+    network.files.update({left["name"]: source, right["name"]: target, name: manifest})
+    asset = releases.ReleaseAsset(right["name"], f"{releases.RELEASE_URL}/download/v6.7.7/{right['name']}",
+                                  len(target), right["sha256"])
+    network.release = _release("v6.7.7", [asset, _asset(name, manifest)])
+    primary = tmp_path / "Syria 6.7.5.miz"
+    backup = tmp_path / ".dcssb" / (primary.name + ".orig")
+    local = old["warehouses"].replace("RED", "BLUE").replace("100", "35")
+    files = {str(primary): archive(old), str(backup): archive(dict(old, warehouses=local))}
+    server = FakeServer(str(tmp_path), FakeNode(files), [str(primary)])
+    updated = tmp_path / "Syria 6.7.7.miz"
+    assert await _extension(server).get_mission_file(str(primary)) == str(updated)
+    assert server.mission_list == [str(updated)]
+    assert all(Path(path).read_bytes() == data for path, data in files.items())
+    with zipfile.ZipFile(updated) as result:
+        assert result.read("warehouses") == local.encode()
+        assert b'["radius"]=15' in result.read("mission")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["both", "v2 only", "invalid v2", "unverified v2", "edited config"])
+async def test_auto_update_uses_web_catalog_without_bypassing_review(tmp_path, verified_release, audit_bot, case):
+    net = verified_release
+    v1, v2 = missionbatch.MANIFEST, missionbatch.LAYOUT_MANIFEST
+    doc = json.loads(net.files[v1])
+    doc["schema"] = 2
+    net.files[v2] = b"{}" if case == "invalid v2" else json.dumps(doc).encode()
+    assets = dict(net.release.assets)
+    if case == "v2 only":
+        del assets[v1]
+    if case == "unverified v2":
+        net.release = releases.Release(net.release.tag, assets, frozenset({v2}))
+    else:
+        assets[v2] = _asset(v2, net.files[v2])
+        net.release = releases.Release(net.release.tag, assets)
+
+    path = str(tmp_path / "Syria 6.7.5.miz")
+    new = tmp_path / "Syria 6.7.7.miz"
+    local = entries("v6.7.5")
+    if case == "edited config":
+        local[missionbatch.ROOT + "Foothold Config.lua"] += '\nEra = "Coldwar"\n'
+    original = archive(local)
+    server = FakeServer(str(tmp_path), FakeNode({path: original}), [path])
+    result = await _extension(server).get_mission_file(path)
+    assert Path(path).read_bytes() == original
+    assert v1 not in net.downloads
+    if case in ("both", "v2 only"):
+        assert result == str(new) and server.mission_list == [str(new)]
+        assert parse_mission_bytes(new.read_bytes()).release == "v6.7.7"
+        assert net.downloads == [v2, "Foothold_SY_v6.7.5.zip", "Foothold_SY_v6.7.7.zip"]
+    else:
+        assert result == path and server.mission_list == [path] and not server.replaced
+        assert not new.exists() and not (tmp_path / "Saves").exists()
+        assert "No verified update" in audit_bot.entries[0][0]
 
 
 @pytest.mark.asyncio
