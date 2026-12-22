@@ -46,3 +46,20 @@ def test_nothing_happens_without_fh_report(tmp_path):
     assert not migration.migrate_from_fh_report(str(tmp_path), str(tmp_path), str(tmp_path / "x"),
                                                 logging.getLogger("test"))
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_foothold_yaml_without_a_report_is_kept_and_reported(tmp_path, caplog):
+    done, plugins = _run(tmp_path)
+    (plugins / "foothold.yaml").write_text("DEFAULT:\n  uploads:\n    enabled: true\n")
+    caplog.clear()
+    done, _ = _run(tmp_path)
+    assert not done and "uploads" in (plugins / "foothold.yaml").read_text()
+    assert "no channel_id" in caplog.text
+
+
+def test_a_configured_report_is_not_reported(tmp_path, caplog):
+    done, plugins = _run(tmp_path)
+    (plugins / "foothold.yaml").write_text("DCS.a:\n  channel_id: 1\n")
+    caplog.clear()
+    _run(tmp_path)
+    assert "no channel_id" not in caplog.text

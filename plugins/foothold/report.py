@@ -3544,12 +3544,15 @@ class Foothold(Plugin):
     def read_locals(self) -> dict:
         # an fh_report installation is taken over once, before the configuration is read
         config_dir = getattr(self.node, "config_dir", None)
-        if config_dir:
+        opt_plugins = (getattr(self.node, "config", None) or {}).get("opt_plugins") or []
+        if "fh_report" in [str(name).lower() for name in opt_plugins]:
+            # no migration while the old report runs: both would edit the same report message
+            self.log.warning("Foothold: fh_report is still listed under opt_plugins in main.yaml. Remove it: "
+                             "both reports would edit the same message, and its settings are only taken over "
+                             "once it is gone.")
+        elif config_dir:
             fh_report_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fh_report")
             migrate_from_fh_report(config_dir, fh_report_dir, _MESSAGE_IDS_LEGACY_FILE, self.log)
-        if "fh_report" in (getattr(self.node, "config", None) or {}).get("opt_plugins", []):
-            self.log.warning("Foothold: fh_report is still listed under opt_plugins in main.yaml. Both plugins "
-                             "would edit the same report message: remove fh_report.")
         return super().read_locals()
 
     def __init__(self, bot: DCSServerBot, eventlistener: Type[TEventListener] = None):

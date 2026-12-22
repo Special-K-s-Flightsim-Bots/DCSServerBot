@@ -359,10 +359,12 @@ Slash commands (group `/foothold`):
 
 ## Coming from fh_report
 
-Replace `fh_report` with `foothold` under `opt_plugins` in `config/main.yaml` and restart the bot. If
+In `config/main.yaml`, under `opt_plugins`, remove `fh_report`, make sure `foothold` is listed once and
+restart the bot. Nothing is migrated while `fh_report` is still listed. If
 `config/plugins/fh_report.yaml` exists and there is no `foothold.yaml` yet, the plugin creates it once from
 your settings and copies the Discord message ids, so the same message keeps being edited. Your original
-files are not changed. Commands change from `/fh_report` to `/foothold`.
+files are not changed. A `foothold.yaml` you already have is left as it is: add your report settings to
+it yourself. Commands change from `/fh_report` to `/foothold`.
 
 ## Credits
 

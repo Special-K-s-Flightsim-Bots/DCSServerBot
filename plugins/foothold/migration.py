@@ -2,8 +2,8 @@
 
 When ``config/plugins/fh_report.yaml`` exists and ``foothold.yaml`` does not, the report's
 configuration and its Discord message ids are copied over before the plugin reads its
-configuration. The original files are never changed. Once ``foothold.yaml`` exists nothing
-happens any more.
+configuration. The original files are never changed. An existing ``foothold.yaml`` is never
+touched.
 """
 from __future__ import annotations
 
@@ -27,6 +27,19 @@ def convert_config(text: str) -> str:
     return text.replace("/fh_report", "/foothold")
 
 
+def _check_report_is_configured(old: str, new: str, log: logging.Logger) -> None:
+    """A foothold.yaml made before (e.g. only for Config uploads) is never overwritten, but say so
+    if it has no report in it while fh_report.yaml is still there."""
+    try:
+        with open(new, "rb") as f:
+            text = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return
+    if not re.search(r"(?m)^[ \t]*channel_id[ \t]*:", text):
+        log.warning(f"Foothold: {new} has no channel_id, so no report is posted. To keep your fh_report "
+                    f"report, copy its settings from {old}.")
+
+
 def migrate_from_fh_report(config_dir: str, fh_report_dir: str, legacy_ids: str, log: logging.Logger) -> bool:
     """Create foothold.yaml from fh_report.yaml. Returns True if it was created.
 
@@ -37,7 +50,10 @@ def migrate_from_fh_report(config_dir: str, fh_report_dir: str, legacy_ids: str,
     """
     old = os.path.join(config_dir, "plugins", "fh_report.yaml")
     new = os.path.join(config_dir, "plugins", "foothold.yaml")
-    if os.path.exists(new) or not os.path.isfile(old):
+    if not os.path.isfile(old):
+        return False
+    if os.path.exists(new):
+        _check_report_is_configured(old, new, log)
         return False
     try:
         with open(old, "rb") as f:
