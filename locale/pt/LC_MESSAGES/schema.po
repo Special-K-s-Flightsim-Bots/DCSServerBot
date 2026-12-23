@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: DCSServerBot schema descriptions \n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 14:50+0100\n"
+"POT-Creation-Date: 2026-12-23 18:51+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: pt\n"
@@ -199,6 +199,16 @@ msgstr "Alerta quando houver menos jogadores do que este número online."
 #: schemas/servers_schema.yaml:457
 msgid "Alert when more players than this are online."
 msgstr "Alerta quando houver mais jogadores do que este número online."
+
+#. dks_schema:schema;default_schema.allow_install
+#: plugins/dks/schemas/dks_schema.yaml:43
+msgid "Allow DKS to install its exporter on every server unless set per server."
+msgstr "Permite ao DKS instalar o seu exportador em todos os servidores, salvo definição por servidor."
+
+#. dks_schema:schema;element_schema.allow_install
+#: plugins/dks/schemas/dks_schema.yaml:19
+msgid "Allow DKS to install its exporter on this server, replacing Tacview."
+msgstr "Permite ao DKS instalar o seu exportador neste servidor, substituindo o Tacview."
 
 #. lotatc_schema:schema;node_lotatc_schema.beta
 #: extensions/lotatc/schemas/lotatc_schema.yaml:32
@@ -434,6 +444,7 @@ msgstr "Aplica-se a cada instância deste nó."
 #. creditsystem_schema:schema;element_schema
 #. cron_schema:schema;element_schema
 #. discord_schema:schema;element_schema
+#. dks_schema:schema;element_schema
 #. firewall_schema:schema;element_schema
 #. flightplan_schema:schema;element_schema
 #. funkman_schema:schema;element_schema
@@ -448,6 +459,7 @@ msgstr "Aplica-se a cada instância deste nó."
 #. motd_schema:schema;element_schema
 #. music_schema:schema;element_schema
 #. pretense_schema:schema;element_schema
+#. profiler_schema:schema;element_schema
 #. punishment_schema:schema;element_schema
 #. scheduler_schema:schema;element_schema
 #. slotblocking_schema:schema;element_schema
@@ -460,13 +472,13 @@ msgstr "Aplica-se a cada instância deste nó."
 #. voting_schema:schema;element_schema
 #: plugins/admin/schemas/admin_schema.yaml:91 plugins/competitive/schemas/competitive_schema.yaml:14
 #: plugins/creditsystem/schemas/creditsystem_schema.yaml:38
-#: plugins/discord/schemas/discord_schema.yaml:4 plugins/flightplan/schemas/flightplan_schema.yaml:46
-#: plugins/funkman/schemas/funkman_schema.yaml:85
+#: plugins/discord/schemas/discord_schema.yaml:4 plugins/dks/schemas/dks_schema.yaml:14
+#: plugins/flightplan/schemas/flightplan_schema.yaml:46 plugins/funkman/schemas/funkman_schema.yaml:85
 #: plugins/greenieboard/schemas/greenieboard_schema.yaml:184
 #: plugins/logbook/schemas/logbook_schema.yaml:5 plugins/logistics/schemas/logistics_schema.yaml:6
 #: plugins/lotatc/schemas/lotatc_schema.yaml:14 plugins/mission/schemas/mission_schema.yaml:13
 #: plugins/missionstats/schemas/missionstats_schema.yaml:14 plugins/motd/schemas/motd_schema.yaml:209
-#: plugins/pretense/schemas/pretense_schema.yaml:14
+#: plugins/pretense/schemas/pretense_schema.yaml:14 plugins/profiler/schemas/profiler_schema.yaml:14
 #: plugins/punishment/schemas/punishment_schema.yaml:15
 #: plugins/scheduler/schemas/scheduler_schema.yaml:195
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:14 plugins/srs/schemas/srs_schema.yaml:14
@@ -486,6 +498,7 @@ msgstr "Aplica-se a todas as instâncias."
 #. competitive_schema:schema;instance_schema
 #. creditsystem_schema:schema;instance_schema
 #. cron_schema:schema;instance_schema
+#. dks_schema:schema;instance_schema
 #. firewall_schema:schema;instance_schema
 #. funkman_schema:schema;instance_schema
 #. greenieboard_schema:schema;instance_schema
@@ -497,6 +510,7 @@ msgstr "Aplica-se a todas as instâncias."
 #. motd_schema:schema;instance_schema
 #. music_schema:schema;instance_schema
 #. pretense_schema:schema;instance_schema
+#. profiler_schema:schema;instance_schema
 #. punishment_schema:schema;instance_schema
 #. radar_schema:schema;instance_schema
 #. scheduler_schema:schema;instance_schema
@@ -509,12 +523,13 @@ msgstr "Aplica-se a todas as instâncias."
 #. userstats_schema:schema;instance_schema
 #. voting_schema:schema;instance_schema
 #: plugins/admin/schemas/admin_schema.yaml:73 plugins/competitive/schemas/competitive_schema.yaml:5
-#: plugins/creditsystem/schemas/creditsystem_schema.yaml:28
+#: plugins/creditsystem/schemas/creditsystem_schema.yaml:28 plugins/dks/schemas/dks_schema.yaml:5
 #: plugins/funkman/schemas/funkman_schema.yaml:5
 #: plugins/greenieboard/schemas/greenieboard_schema.yaml:175
 #: plugins/lotatc/schemas/lotatc_schema.yaml:5 plugins/mission/schemas/mission_schema.yaml:5
 #: plugins/missionstats/schemas/missionstats_schema.yaml:5 plugins/motd/schemas/motd_schema.yaml:200
-#: plugins/pretense/schemas/pretense_schema.yaml:5 plugins/punishment/schemas/punishment_schema.yaml:5
+#: plugins/pretense/schemas/pretense_schema.yaml:5 plugins/profiler/schemas/profiler_schema.yaml:5
+#: plugins/punishment/schemas/punishment_schema.yaml:5
 #: plugins/scheduler/schemas/scheduler_schema.yaml:186
 #: plugins/slotblocking/schemas/slotblocking_schema.yaml:5 plugins/srs/schemas/srs_schema.yaml:5
 #: plugins/tacview/schemas/tacview_schema.yaml:5 plugins/tickets/schemas/tickets_schema.yaml:190
@@ -558,6 +573,15 @@ msgstr "Argumentos passados para o comando ou evento de jogo."
 #: plugins/commands/schemas/commands_schema.yaml:16
 msgid "Arguments passed to the command; supports placeholders."
 msgstr "Argumentos passados para o comando; aceita placeholders."
+
+#. profiler_schema:schema;element_schema.attach_on_launch
+#: plugins/profiler/schemas/profiler_schema.yaml:25
+msgid ""
+"Attach the profiler when a mission launches. Unset means no, the profiler is only started with "
+"/profiler start."
+msgstr ""
+"Anexa o profiler no lançamento de uma missão. Sem definição significa não: o profiler só é "
+"iniciado com /profiler start."
 
 #. olympus_schema:schema;instance_olympus_schema.frontend.mapLayers.regex;(.+).attribution
 #: extensions/olympus/schemas/olympus_schema.yaml:322
@@ -2476,6 +2500,11 @@ msgstr "Configurações do provedor de text-to-speech ElevenLabs."
 msgid "Emergency Admin credential for a broken identity provider."
 msgstr "Credencial de administrador de emergência para um provedor de identidade com falha."
 
+#. profiler_schema:schema;element_schema.memory
+#: plugins/profiler/schemas/profiler_schema.yaml:35
+msgid "Emit Lua heap counter events. Chrome profiler only."
+msgstr "Emitir eventos de contadores de heap de Lua. Apenas profiler Chrome."
+
 #. servers_schema:schema;settings_schema.advanced.event_Connect
 #: schemas/servers_schema.yaml:189
 msgid "Emit connect events to the bot."
@@ -2505,6 +2534,11 @@ msgstr "Emitir eventos de mudança de cargo para o bot."
 #: schemas/servers_schema.yaml:214
 msgid "Emit takeoff events to the bot."
 msgstr "Emitir eventos de decolagem para o bot."
+
+#. profiler_schema:schema;element_schema.verbose
+#: plugins/profiler/schemas/profiler_schema.yaml:30
+msgid "Emit verbose profiling events (slower)."
+msgstr "Emitir eventos de profiling detalhados (mais lento)."
 
 #. foothold_schema:schema;element_schema.pilot_card_icon
 #: plugins/foothold/schemas/foothold_schema.yaml:58
@@ -5862,6 +5896,15 @@ msgstr "Impedir que este nó se torne o mestre."
 msgid "Processes below this load per core may be treated as idle."
 msgstr "Processos abaixo desta carga por núcleo podem ser tratados como ociosos."
 
+#. profiler_schema:schema;element_schema.profiler
+#: plugins/profiler/schemas/profiler_schema.yaml:20
+msgid ""
+"Profiler loaded when the profiler is attached on mission launch. Chrome and Callgrind trace every"
+" Lua call, Sample samples the stack and is the lightest."
+msgstr ""
+"Profiler carregado quando o profiler está anexado no lançamento da missão. O Chrome e o Callgrind"
+" rastreiam cada chamada Lua; o Sample amostra a pilha e é o mais leve."
+
 #. cloud_schema:DEFAULT.protocol
 #: plugins/cloud/schemas/cloud_schema.yaml:59
 msgid "Protocol used to reach the cloud service."
@@ -6444,6 +6487,15 @@ msgstr "Procura novas missões e as adiciona automaticamente à lista."
 msgid "Scheduled actions and the cron times they run at."
 msgstr "Ações agendadas e os horários cron em que são executadas."
 
+#. dks_schema:schema;default_schema.host
+#: plugins/dks/schemas/dks_schema.yaml:38
+msgid ""
+"Scheme and host DKS reaches this bot's WebService at, when the WebService port is not exposed "
+"directly."
+msgstr ""
+"Esquema e host pelos quais o DKS alcança o WebService deste bot quando a porta do WebService não "
+"está exposta diretamente."
+
 #. servers_schema:regex;(.+).smooth_pause
 #: schemas/servers_schema.yaml:553
 msgid "Seconds a PAUSE-on-start server runs before pausing again."
@@ -6679,8 +6731,9 @@ msgstr ""
 #. charity_schema:DEFAULT
 #. cloud_schema:DEFAULT
 #. dbexporter_schema:DEFAULT
+#. dks_schema:schema;default_schema
 #: plugins/charity/schemas/charity_schema.yaml:6 plugins/cloud/schemas/cloud_schema.yaml:7
-#: plugins/dbexporter/schemas/dbexporter_schema.yaml:7
+#: plugins/dbexporter/schemas/dbexporter_schema.yaml:7 plugins/dks/schemas/dks_schema.yaml:25
 msgid "Section applied to all of your DCS servers."
 msgstr "Seção aplicada a todos os seus servidores DCS."
 
@@ -7658,6 +7711,13 @@ msgstr "UCIDs a ocultar das tabelas"
 msgid "UDP port the DCS server listens on."
 msgstr "Porta UDP em que o servidor DCS escuta."
 
+#. dks_schema:schema;default_schema.callback_url
+#: plugins/dks/schemas/dks_schema.yaml:32
+msgid "URL DKS calls to register the bot. Leave unset to use this bot's WebService address."
+msgstr ""
+"URL que o DKS chama para registrar o bot. Deixe vazio para usar o endereço do WebService deste "
+"bot."
+
 #. radar_schema:schema;element_schema.packs_url
 #: services/radar/schemas/radar_schema.yaml:244
 msgid ""
@@ -7906,6 +7966,11 @@ msgstr "Nome de usuário exibido como remetente das mensagens do lado do servido
 #: schemas/nodes_schema.yaml:37
 msgid "Username used to authenticate against the proxy."
 msgstr "Nome de usuário usado para autenticar no proxy."
+
+#. profiler_schema:schema;element_schema.interval
+#: plugins/profiler/schemas/profiler_schema.yaml:41
+msgid "VM instructions between samples. Sample profiler only."
+msgstr "Instruções de VM entre amostras. Apenas profiler Sample."
 
 #. commands_schema:schema;cmd_params_schema
 #: plugins/commands/schemas/commands_schema.yaml:67
