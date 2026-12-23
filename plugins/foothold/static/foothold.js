@@ -1,4 +1,4 @@
-/* Foothold manager page behaviour: help toggle, section scroll-spy, pending-change tracking,
+/* Foothold manager page behaviour: help toggle, section navigation, pending-change tracking,
  * table add/remove rows and the server-picker reload. Strings come from data attributes. */
 (function () {
   'use strict';
@@ -466,7 +466,7 @@
   function replaceEditor(form, next, scroller, bind) {
     var top = scroller.scrollTop;
     var start = scroller.getBoundingClientRect().top;
-    var anchor = Array.from(form.querySelectorAll('[data-search-key]')).find(function (field) {
+    var anchor = Array.from(form.querySelectorAll('.cfg-cat[open] [data-search-key]')).find(function (field) {
       return field.getBoundingClientRect().bottom > Math.max(0, start);
     });
     var offset = anchor && anchor.getBoundingClientRect().top;
@@ -475,10 +475,16 @@
       return [pane.scrollLeft, pane.scrollTop];
     });
 
+    // Carry the current view across this save only, even when every category is closed.
+    var selected = form.querySelector('[data-nav-section][aria-current]');
+    next.querySelectorAll('[data-section] > details.cfg-cat').forEach(function (panel) {
+      var old = document.getElementById(panel.parentElement.id)?.querySelector('details.cfg-cat');
+      if (old) panel.open = old.open;
+    });
     form.replaceWith(next);
     bindValidation(next);
     next.querySelectorAll('.cfg-q[aria-controls]').forEach(bindHelp);
-    bind(next);
+    bind(next, selected ? selected.dataset.navSection : null);
 
     function pair(selector, restore) {
       var controls = next.querySelectorAll(selector);
@@ -495,7 +501,7 @@
     pair('[data-toggle-grid], .cfg-q[aria-controls]', function (old, toggle) {
       if (old.getAttribute('aria-expanded') !== toggle.getAttribute('aria-expanded')) toggle.click();
     });
-    pair('details', function (old, details) { details.open = old.open; });
+    pair('details:not(.cfg-cat)', function (old, details) { details.open = old.open; });
     pair('[data-location-mission], [data-weapon-type], [data-location-weapon], [data-list-filter], ' +
          '[data-template-search], [data-settings-search]', function (old, filter) {
       if (filter.value === old.value) return;
@@ -510,7 +516,7 @@
       scroller.scrollTop + match.getBoundingClientRect().top - offset : top;
   }
 
-  (function bindEditor(form) {
+  (function bindEditor(form, restoredCategory) {
   if (!form) return;
 
   // Only listeners outside the form and observers outlive a form replacement.
@@ -777,7 +783,7 @@
     if (validation) validation.hidden = true;
     var total = 0;
     var parts = [];
-    form.querySelectorAll('section.cfg-cat[data-section]').forEach(function (section) {
+    form.querySelectorAll('section[data-section]').forEach(function (section) {
       var count = 0;
       if (!section.hidden) section.querySelectorAll('.cfg-field[data-field]').forEach(function (field) {
         field.querySelectorAll('[data-row-changed]').forEach(function (badge) {
@@ -2789,7 +2795,7 @@
 
   /* Use the same tab, side and grid navigation for search and saved Config additions. */
   function revealSetting(field) {
-    visitCategory(field.closest('[data-section]'));
+    openCategory(field.closest('[data-section]'));
     field.dispatchEvent(new Event('fh-reveal', {bubbles:true}));
     var grid = field.querySelector('[data-toggle-grid][aria-expanded="false"]');
     if (grid) grid.click();
@@ -2876,7 +2882,7 @@
     });
   }
 
-  /* section list scroll-spy */
+  /* section list and settings search */
   var nav = form.querySelector('.cfg-nav');
   var search = nav && nav.querySelector('[data-settings-search]');
   if (search) {
@@ -2922,69 +2928,68 @@
     form.addEventListener('change', function () { if (search.value) findSettings(); });
     form.addEventListener('reset', function () { setTimeout(findSettings, 0); });
   }
-  if (!nav || !('IntersectionObserver' in window)) return;
-  var links = Array.prototype.slice.call(nav.querySelectorAll('a[href^="#"]'));
-  var sections = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+  if (!nav) return;
+  var categories = new Map();
+  var initial = nav.querySelector('[data-nav-section][aria-current]');
   var current = null;
+  function mark(section) {
+    if (section === current) return;
+    if (current) categories.get(current).link.removeAttribute('aria-current');
+    current = section;
+    visitCategory(section);
+    if (!section) return;
+    var link = categories.get(section).link;
+    link.setAttribute('aria-current', 'true');
+    if (nav.scrollWidth > nav.clientWidth) {
+      nav.scrollLeft = Math.max(0, link.offsetLeft - nav.clientWidth / 3);
+    }
+  }
+  function openCategory(section) {
+    if (!categories.has(section) || section.hidden) return;
+    var item = categories.get(section);
+    item.panel.open = true;
+    item.link.setAttribute('aria-expanded', 'true');
+    mark(section);
+  }
 
+  // The sidebar navigates even when the target is open. Only its summary toggles it.
+  nav.querySelectorAll('[data-nav-section]').forEach(function (link) {
+    var section = document.getElementById(link.dataset.navSection);
+    var panel = section.querySelector('details.cfg-cat');
+    var heading = panel.querySelector('summary');
+    categories.set(section, {link:link, panel:panel});
+    link.removeAttribute('aria-current');
+    link.setAttribute('aria-expanded', String(panel.open));
+    link.addEventListener('click', function (event) {
+      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) openCategory(section);
+    });
+    panel.addEventListener('toggle', function () {
+      // Initial rendering, navigation and inline Save also queue native toggle events.
+      if (link.getAttribute('aria-expanded') === String(panel.open)) return;
+      link.setAttribute('aria-expanded', String(panel.open));
+      if (panel.open) mark(section);
+      else if (current === section) mark(null);
+      heading.scrollIntoView({block:'nearest'});
+    });
+    panel.addEventListener('invalid', function () {
+      panel.open = true;
+      link.setAttribute('aria-expanded', 'true');
+    }, true);
+    panel.addEventListener('focusin', function (event) {
+      if (panel.open && event.target !== heading) mark(section);
+    });
+  });
+  function followHash() {
+    openCategory(document.getElementById(location.hash.slice(1)));
+  }
+  window.addEventListener('hashchange', followHash, {signal});
+  if (restoredCategory === undefined) followHash();
+  if (!current) {
+    var selected = document.getElementById(restoredCategory === undefined ? initial?.dataset.navSection : restoredCategory);
+    if (categories.get(selected)?.panel.open && !selected.hidden) mark(selected);
+  }
   if (freshFields.length && reviewedButton) {
-    nav.addEventListener('click', function (event) {
-      var link = event.target.closest('[data-nav-section]');
-      if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-        visitCategory(document.getElementById(link.dataset.navSection));
-      }
-    });
-    form.addEventListener('focusin', function (event) {
-      var section = event.target.closest('[data-section]');
-      if (section) visitCategory(section);
-    });
-    // scrollend can precede the scroll-spy's observer in the same frame.
-    // Skip sections passed on the way and keep a short, explicitly selected section active.
-    function settledCategory() {
-      if (signal.aborted) return;
-      if (viewedCategory) {
-        var rect = viewedCategory.getBoundingClientRect();
-        if (rect.bottom > 0 && rect.top < window.innerHeight) return;
-      }
-      visitCategory(sections[current]);
-    }
-    (scrollPanel || document).addEventListener('scrollend', function () {
-      requestAnimationFrame(function () { requestAnimationFrame(settledCategory); });
-    }, {signal});
-    window.addEventListener('pagehide', function () {
-      if (!viewedCategory) viewedCategory = sections[current];
-      visitCategory(null);
-    }, {signal});
+    window.addEventListener('pagehide', function () { visitCategory(null); }, {signal});
   }
-
-  function mark(index) {
-    if (index === current) return;
-    current = index;
-    links.forEach(function (a, i) {
-      if (i === index) a.setAttribute('aria-current', 'true');
-      else a.removeAttribute('aria-current');
-    });
-    var a = links[index];
-    if (a && nav.scrollWidth > nav.clientWidth) {
-      nav.scrollLeft = Math.max(0, a.offsetLeft - nav.clientWidth / 3);
-    }
-  }
-
-  var seen = new Map();
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) {
-      seen.set(e.target, e.isIntersecting ? e.boundingClientRect.top : null);
-    });
-    var best = null;
-    sections.forEach(function (sec, i) {
-      if (sec && !sec.hidden && seen.get(sec) !== null && seen.get(sec) !== undefined) {
-        if (best === null || seen.get(sec) < seen.get(sections[best])) best = i;
-      }
-    });
-    if (best !== null) mark(best);
-  }, { rootMargin: '0px 0px -70% 0px' });
-  sections.forEach(function (sec) { if (sec) io.observe(sec); });
-  signal.addEventListener('abort', function () { io.disconnect(); });
-  mark(links.findIndex(function (link) { return !link.hidden; }));
   })(document.getElementById('foothold-form'));
 })();
