@@ -1,6 +1,13 @@
+import asyncio
 import importlib.util
 import logging
+import sqlite3
 from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+
+from foothold_report_helpers import commands, make_plugin
 
 _spec = importlib.util.spec_from_file_location(
     "foothold_migration", Path(__file__).resolve().parents[1] / "plugins" / "foothold" / "migration.py")
@@ -22,6 +29,37 @@ def _run(tmp_path, legacy=False):
         ids.write_text("{}")
     done = migration.migrate_from_fh_report(str(config), str(old_plugin), str(ids), logging.getLogger("test"))
     return done, config / "plugins"
+
+
+@pytest.mark.parametrize("version, expected", [
+    ("0.1", "1.0"), ("v0.1", "1.0"), (None, None), ("1.0", "1.0"), ("1.1", "1.1")
+])
+def test_legacy_version_is_bridged_before_core_install(version, expected, tmp_path, monkeypatch):
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE plugins (plugin TEXT PRIMARY KEY, version TEXT)")
+    db.execute("INSERT INTO plugins VALUES ('other', '0.1')")
+    if version:
+        db.execute("INSERT INTO plugins VALUES ('foothold', ?)", (version,))
+
+    async def execute(query, params):
+        db.execute(query.replace("%s", "?"), params)
+
+    async def install(self):
+        rows = dict(db.execute("SELECT plugin, version FROM plugins"))
+        assert rows.get("foothold") == expected
+        assert rows["other"] == "0.1"
+        return expected is None
+
+    monkeypatch.setattr(commands.Plugin, "install", install, raising=False)
+    plugin = make_plugin(plugin_name="foothold", node=MagicMock(config={}, config_dir=str(tmp_path)), apool=MagicMock())
+    plugin.apool.connection.return_value.__aenter__.return_value.execute = execute
+    try:
+        assert asyncio.run(plugin.install()) is (expected is None)
+        writes = db.total_changes
+        assert asyncio.run(plugin.install()) is (expected is None)
+        assert db.total_changes == writes
+    finally:
+        db.close()
 
 
 def test_config_and_message_ids_are_taken_over_once(tmp_path):
