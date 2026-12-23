@@ -102,6 +102,9 @@ class LotAtc(InstallableExtension, FileSystemEventHandler):
     @override
     def load_config(self) -> dict:
         cfg = {}
+        # the mod is not installed into this instance yet; install() loads the config afterwards
+        if not os.path.exists(self.home):
+            return cfg
         # fix a potentially missing config.lua
         config_path = os.path.join(self.home, 'config.lua')
         if not os.path.exists(config_path):
