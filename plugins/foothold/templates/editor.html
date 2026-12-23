@@ -71,9 +71,29 @@
   .cfg-nav [data-search-results] button { display:block; width:100%; padding:.4rem .5rem; border:0; background:none; color:var(--text); font:inherit; font-size:.83rem; text-align:left; overflow-wrap:anywhere; cursor:pointer; }
   .cfg-nav [data-search-results] button:is(:hover,:focus-visible) { background:var(--nav-active); }
   .cfg-nav [data-search-results] small { display:block; color:var(--text-2); }
+  #foothold-form .cfg-cat { overflow:clip; }
+  #foothold-form .cfg-cat > summary { cursor:pointer; list-style:none; }
+  #foothold-form .cfg-cat > summary::-webkit-details-marker { display:none; }
+  #foothold-form .cfg-cat > summary:hover { background:var(--row-hover); }
+  #foothold-form .cfg-cat > summary:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  #foothold-form .cfg-cat:not([open]) > summary { border-bottom:0; }
+  #foothold-form .cfg-cat[open] > summary { scroll-margin-bottom:min(14rem,35vh); }
+  #foothold-form .cfg-cat > summary::after, .cfg-nav a[aria-expanded=true]::after {
+    content:""; flex:none; width:.45rem; height:.45rem; margin-inline-end:.2rem;
+    border:solid var(--text-2); border-width:0 2px 2px 0; transform:rotate(-45deg);
+  }
+  #foothold-form .cfg-cat[open] > summary::after, .cfg-nav a[aria-expanded=true]::after {
+    transform:translateY(-2px) rotate(45deg); border-color:var(--accent);
+  }
+  .cfg-nav a[aria-expanded=true]::after { margin-inline-start:auto; align-self:center; width:.35rem; height:.35rem; }
+  @media (min-width:1101px) {
+    /* Offset the desktop editor's 20px scroll padding so fields stay behind the heading. */
+    #foothold-form .cfg-cat > summary { position:sticky; top:-20px; z-index:2; }
+  }
   .cfg-field[data-search-key] { scroll-margin-top:5rem; }
   .cfg-field[data-search-key]:focus { outline:2px solid var(--accent); outline-offset:2px; }
   @media (max-width:1100px) {
+    #foothold-form [data-section], #foothold-form .cfg-cat > summary { scroll-margin-top:4rem; }
     .cfg-nav [data-settings-search] { width:10rem; margin-bottom:0; }
     .cfg-nav[data-searching] { flex-direction:column; max-height:35vh; overflow-y:auto; white-space:normal; }
     .cfg-nav[data-searching] [data-settings-search] { width:100%; }
@@ -285,21 +305,22 @@
       <input type="search" class="cfg-input" data-settings-search placeholder="{{ _('Search settings') }}"
              aria-label="{{ _('Search settings') }}" autocomplete="off">
       <div data-search-results data-empty="{{ _('No matching settings') }}" hidden></div>
-      {% set nav_state = namespace(active=false) %}
+      {% set nav_state = namespace(active=none) %}
       {% for section in sections %}
       <a href="{{ section.anchor }}" data-nav-section="{{ section.id }}"
-         {% if not nav_state.active and not section.pvp_hidden %}aria-current="true"{% set nav_state.active = true %}{% endif %}
+         {% if not nav_state.active and not section.pvp_hidden %}aria-current="true"{% set nav_state.active = section.id %}{% endif %}
          {% if section.pvp_hidden %}hidden style="display:none"{% endif %}>{{ section.name }}</a>
       {% endfor %}
     </nav>
     <div class="cfg-col">
       {% for section in sections %}
-      <section class="card cfg-cat" id="{{ section.id }}" data-section="{{ section.id }}"
+      <section id="{{ section.id }}" data-section="{{ section.id }}"
                data-section-name="{{ section.name }}"{% if section.pvp_only %} data-pvp-only{% endif %}
                {% if section.pvp_hidden %}hidden{% endif %}>
-        <div class="hd"><h3>{{ section.name }}</h3><div class="spacer"></div>
+      <details class="card cfg-cat"{% if section.id == nav_state.active %} open{% endif %}>
+        <summary class="hd"><h3>{{ section.name }}</h3><span class="spacer"></span>
           <span class="cfg-badge warn" data-section-badge hidden></span>
-          <span class="tag">{{ section.settings }}</span></div>
+          <span class="tag">{{ section.settings }}</span></summary>
         <div class="bd">
           {% if section.pvp_only %}
           <fieldset class="cfg-body" style="border:0;margin:0;padding:0;min-inline-size:0"
@@ -982,6 +1003,7 @@
             {% endfor %}
           {% if section.pvp_only %}</fieldset>{% else %}</div>{% endif %}
         </div>
+      </details>
       </section>
       {% endfor %}
     </div>
