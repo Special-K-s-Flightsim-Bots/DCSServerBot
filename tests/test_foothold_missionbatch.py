@@ -212,15 +212,24 @@ class CopyTests(unittest.TestCase):
                         doc = batch._parse(result.read("mission"))
                         unit = doc["coalition"]["blue"]["country"][1]["plane"]["group"][1]["units"][1]
                         self.assertEqual(unit["AddPropAircraft"], dict(PilotGender=1, **props))
-                for invalid in (dict(PilotGender=2), dict(NewOption=1), {"bad key": True}):
+                for invalid in (dict(PilotGender="other"), dict(NewOption={}), {"VoiceCallsignLabel": "changed"}):
                     props = dict(PilotGender=1, AllowJHMCS=True)
                     props.update(invalid)
                     with self.assertRaises(ValueError):
                         batch.build_copy(plan, archive(aircraft(source, **props)), review=True)
 
+                props = dict(PilotGender=2, AllowJHMCS=True)
+                local = archive(aircraft(source, **props))
+                _, _, labels, count, ai = batch._review_or_build(plan, local, review=True)
+                self.assertEqual((labels, count, ai), (("Aircraft options",), 1, 0))
+                with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local, keep_aircraft=labels))) as result:
+                    unit = dict(batch._aircraft_units(batch._parse(result.read("mission"))))[21]
+                    self.assertEqual(unit["AddPropAircraft"], props)
+
                 props = dict(PilotGender=1, AllowJHMCS=True, NewOption=False, OtherOption=True)
                 local = archive(aircraft(source, **props))
-                _, _, settings = batch._review_or_build(plan, local, review=True)
+                _, _, settings, count, ai = batch._review_or_build(plan, local, review=True)
+                self.assertEqual((count, ai), (0, 0))
                 self.assertEqual(settings, ("NewOption = false", "OtherOption = true"))
                 for approval in ((), settings[:1], ("NewOption = true", settings[1])):
                     with self.assertRaisesRegex(ValueError, "Confirm the new aircraft settings"):
@@ -229,6 +238,89 @@ class CopyTests(unittest.TestCase):
                     doc = batch._parse(result.read("mission"))
                     unit = doc["coalition"]["blue"]["country"][1]["plane"]["group"][1]["units"][1]
                     self.assertEqual(unit["AddPropAircraft"], props)
+
+    def test_aircraft_customizations_follow_the_unit_across_layout_updates(self):
+        def aircraft(data, *, kind="plane", skill="Client", skin="Stock", country=2, **changes):
+            raw = data["mission"]
+            doc = batch._parse(raw if isinstance(raw, bytes) else raw.encode())
+            g = group("Flight", 20)
+            g.update(x=10, y=20, route={"points": {1: dict(x=10, y=20, type="Turning Point")}})
+            u = g["units"][1]
+            u.update(type="Client type", skill=skill, x=10, y=20, AddPropAircraft={},
+                     payload=dict(fuel=100, chaff=30, flare=10, gun=100, pylons={}, restricted={1: "keep"}))
+            if skin is not None:
+                u["livery_id"] = skin
+            u.update(changes)
+            doc["coalition"]["blue"] = {"country": {1: {"id": country, kind: {"group": {1: g}}}}}
+            doc["coalitions"] = {"blue": {1: 2, 2: 4}}
+            return dict(data, mission="mission=" + table(doc))
+
+        for layout, kind, skill in [(False, "plane", "Client"), (True, "plane", "Client"),
+                                    (True, "helicopter", "Player"), (True, "plane", "High")]:
+            make = layout_entries if layout else entries
+            args = dict(kind=kind, skill=skill)
+            source = aircraft(make("v1.0"), **args)
+            incoming = None if layout and kind == "helicopter" else "New" if layout else "Stock"
+            target = aircraft(make("v1.1", True), **args, skin=incoming, country=4 if layout else 2)
+            old, left = package("v1.0", source)
+            new, right = package("v1.1", target)
+            change = self.rule.change
+            if layout:
+                change = dict(change, planes=0, vehicles=0, layout=dict(moved=1, keys={}))
+            rule = replace(self.rule, change=change, old_hash=left["miz"], new_hash=right["miz"],
+                           source=replace(self.rule.source, size=len(old), digest=left["sha256"]),
+                           target=replace(self.rule.target, size=len(new), digest=right["sha256"]))
+            plan = batch.prepare(rule, old, new)
+
+            def read(data):
+                with zipfile.ZipFile(io.BytesIO(data)) as result:
+                    doc = batch._parse(result.read("mission"))
+                    country = doc["coalition"]["blue"]["country"][1]
+                    self.assertEqual(country["id"], 4 if layout else 2)
+                    return country[kind]["group"][1]["units"][1]
+
+            loadout = dict(fuel="82.5", chaff=11, flare=5, gun=60, ammo_type=1,
+                           pylons={1: dict(CLSID="Test", settings={"mode": 2})}, restricted={1: "keep"})
+            for invalid in [dict(type="Other"), dict(x=91), dict(unitId=104), dict(name="Other"),
+                            dict(Radio={1: 150}), dict(datalinks={}), dict(callsign=4), dict(onboard_num=7),
+                            dict(hardpoint_racks=1), dict(AddPropAircraft={"STN_L16": "12345"}),
+                            dict(AddPropAircraft={"ADF_NEAR_Frequency": 123}), dict(AddPropAircraft={"Mode": {}}),
+                            dict(payload=dict(loadout, restricted={})), dict(payload=dict(loadout, fuel=True)),
+                            dict(payload=dict(loadout, pylons={1: {"unknown": "invalid"}})), dict(skin=12)]:
+                with self.assertRaises(ValueError):
+                    batch.build_copy(plan, archive(aircraft(source, **args, **invalid)), review=True)
+            for skin in ('Local "blue"', None, incoming):
+                local = archive(aircraft(source, **args, skin=skin, payload=loadout,
+                                         AddPropAircraft={"AllowJHMCS": True, "NewOption": False}))
+                _, _, settings, count, ai = batch._review_or_build(plan, local, review=True)
+                self.assertEqual((count, ai), (1, int(skill == "High")))
+                expected = {"Fuel and countermeasures", "Weapon loadouts", "NewOption = false"}
+                if skin != "Stock":
+                    expected.add("Custom liveries")
+                self.assertEqual(set(settings), expected)
+                for approval in ((), settings[:-1]):
+                    with self.assertRaisesRegex(ValueError, "Confirm the new aircraft settings"):
+                        batch.build_copy(plan, local, keep_aircraft=approval)
+                unit = read(batch.build_copy(plan, local, keep_aircraft=settings))
+                self.assertEqual(unit.get("livery_id"), json.dumps(skin)[1:-1] if skin is not None else None)
+                self.assertEqual(unit["payload"], loadout)
+                self.assertEqual(unit["AddPropAircraft"], {"AllowJHMCS": True, "NewOption": False})
+            options = {"HelmetMountedDevice": 2, "Remove doors": False, "Paint": "blue"}
+            local = archive(aircraft(source, **args, onboard_num="010", hardpoint_racks=True, AddPropAircraft=options))
+            _, _, details, count, ai = batch._review_or_build(plan, local, review=True)
+            self.assertEqual((count, ai), (1, int(skill == "High")))
+            self.assertEqual(set(details), {"Onboard numbers", "Weapon loadouts", "Aircraft options", "Remove doors = false"})
+            with self.assertRaises(ValueError):
+                batch.build_copy(plan, local)
+            approved = read(batch.build_copy(plan, local, keep_aircraft=details))
+            self.assertEqual(approved["onboard_num"], "010")
+            self.assertEqual(approved["AddPropAircraft"], options)
+            self.assertTrue(approved["hardpoint_racks"])
+            self.assertEqual(approved.get("livery_id"), incoming)
+            # Neither the custom payload nor the chosen livery leaks into the next copy.
+            stock = read(batch.build_copy(plan, archive(source)))
+            self.assertEqual(stock.get("livery_id"), incoming)
+            self.assertEqual(stock["payload"]["fuel"], 100)
 
     def test_layout_keeps_the_local_warehouse_and_still_checks_the_mission(self):
         source = layout_entries("v1.0")
@@ -373,7 +465,7 @@ class CopyTests(unittest.TestCase):
         plan = batch.prepare(self.rule, self.source, self.target)
         name = batch.ROOT + CONFIG
         local = {**self.old, name: self.old[name] + "-- personal notes\n"}
-        self.assertEqual(batch._review_or_build(plan, archive(local), review=True), ((), 0, ()))
+        self.assertEqual(batch._review_or_build(plan, archive(local), review=True), ((), 0, (), 0, 0))
         with self.assertRaisesRegex(ValueError, "Confirm replacement"):
             batch.build_copy(plan, archive(local))
         result = batch.build_copy(plan, archive(local), replace_embedded=True)

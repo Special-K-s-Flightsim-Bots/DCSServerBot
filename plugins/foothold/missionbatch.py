@@ -122,7 +122,7 @@ _SPACE = re.compile(rb'(?:\s+|--(?!\[=*\[)[^\r\n]*)*+')
 
 
 class _Table(dict):
-    __slots__ = ("start", "end")
+    __slots__ = ("start", "end", "fields")
 
 
 def _parse(raw, root=b"mission"):
@@ -130,7 +130,7 @@ def _parse(raw, root=b"mission"):
     _check(start and len(raw) <= 32 * 1024 * 1024, "Invalid mission table.")
     remaining = 1200000
 
-    def table(i, depth):
+    def table(i, depth, options=False):
         nonlocal remaining
         _check(depth <= 72, "Mission nesting is too deep.")
         result = _Table()
@@ -148,7 +148,7 @@ def _parse(raw, root=b"mission"):
             k = entry[1].decode() if entry[1] is not None else int(entry[2])
             _check(k not in result, "Duplicate mission key.")
             if value == b'{':
-                value, i = table(i, depth + 1)
+                value, i = table(i, depth + 1, k == "AddPropAircraft")
             elif value.startswith(b'"'):
                 value = value[1:-1].decode()
             elif value in (b'true', b'false'):
@@ -158,11 +158,17 @@ def _parse(raw, root=b"mission"):
                 value = float(value) if b'.' in value or b'e' in value.lower() else int(value)
                 _check(math.isfinite(value), "Invalid mission number.")
             result[k] = value
+            end_value = i
             i = _SPACE.match(raw, i).end()
             if raw[i:i+1] in (b',', b';'):
                 i += 1
             else:
                 _check(raw[i:i+1] == b'}', "Missing mission field separator.")
+            if options or k in _AIRCRAFT_FIELDS:
+                # The field span includes its separator. The value span is the literal alone.
+                if not hasattr(result, "fields"):
+                    result.fields = {}
+                result.fields[k] = (entry.start(), i, entry.start(3), end_value)
 
     result, end = table(start.end(), 0)
     end = _SPACE.match(raw, end).end()
@@ -224,38 +230,175 @@ def _protected(doc, statics):
     return _fingerprint(result)
 
 
-def _aircraft_properties(doc):
+_AIRCRAFT_FIELDS = {"livery_id": "Custom liveries", "onboard_num": "Onboard numbers",
+                    "hardpoint_racks": "Weapon loadouts", "AddPropAircraft": "Aircraft options"}
+
+
+@dataclass(frozen=True)
+class _AircraftSlot:
+    ai: bool
+    original: dict
+    target: dict
+    insert: int
+    spans: dict
+    payload: tuple[int, int] | None
+    original_payload: dict | None
+
+
+def _aircraft_units(doc):
     for side in doc["coalition"].values():
         for country in side["country"].values():
             for kind in ("plane", "helicopter"):
                 for group in country.get(kind, {}).get("group", {}).values():
                     for unit in group["units"].values():
-                        props = unit.get("AddPropAircraft")
-                        if isinstance(props, dict) and type(unit.get("unitId")) is int:
-                            yield unit["unitId"], props
+                        if type(unit.get("unitId")) is int:
+                            yield unit["unitId"], unit
 
 
 def _aircraft_slots(source, target):
-    # Only existing aircraft with a property table in both releases qualify.
-    # Record target positions by unit ID, since groups can change country.
-    existing = {uid: props.keys() for uid, props in _aircraft_properties(source)}
+    # Verified group transfers may change paths. Only match the same unit across releases.
+    existing = dict(_aircraft_units(source))
     start = target["coalition"].start
-    return {uid: (props.start + 1 - start, existing[uid] | props.keys())
-            for uid, props in _aircraft_properties(target) if uid in existing}
-
-
-def _take_aircraft_flags(doc, slots):
-    # Strip only local additions from the comparison tree. Keep every author field protected.
-    flags = {}
-    for uid, props in _aircraft_properties(doc):
-        if uid not in slots:
+    slots = {}
+    for uid, unit in _aircraft_units(target):
+        if uid not in existing:
             continue
-        offset, protected = slots[uid]
-        for name in props.keys() - protected:
-            if (isinstance(name, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name)
-                    and type(props[name]) is bool):
-                flags[offset, name] = props.pop(name)
-    return flags
+        old = existing[uid]
+        before = {k: old[k] for k in _AIRCRAFT_FIELDS if k in old}
+        after = {k: unit[k] for k in _AIRCRAFT_FIELDS if k in unit}
+        spans = {k: (i - start, j - start) for k, (i, j, _, _) in getattr(unit, "fields", {}).items()}
+        if isinstance(after.get("AddPropAircraft"), dict):
+            props = after["AddPropAircraft"]
+            spans[None] = props.start + 1 - start
+            for key, (i, j, _, _) in getattr(props, "fields", {}).items():
+                spans["AddPropAircraft", key] = (i - start, j - start)
+        payload = unit.get("payload")
+        span = None
+        if isinstance(payload, dict) and isinstance(old.get("payload"), dict):
+            # Neither verified layout path permits an author payload change.
+            span = (payload.start - start, payload.end - start)
+        slots[uid] = _AircraftSlot(old.get("skill") not in ("Client", "Player"), before, after,
+                                   unit.start + 1 - start, spans, span, old.get("payload"))
+    return slots
+
+
+_LOADOUT = {"pylons": "Weapon loadouts", "gun": "Weapon loadouts", "ammo_type": "Weapon loadouts",
+            "fuel": "Fuel", "chaff": "Countermeasures", "flare": "Countermeasures"}
+
+
+def _loadout_changes(original, payload):
+    fields = {p[0] for p in _differences(original, payload)}
+    _check(fields <= _LOADOUT.keys(), "Unsupported local payload change.")
+    for key in fields:
+        value = payload.get(key)
+        if key == "pylons":
+            _check(isinstance(value, dict) and all(
+                type(index) is int and index > 0 and isinstance(store, dict)
+                and store.keys() <= {"CLSID", "settings"} and isinstance(store.get("CLSID"), str)
+                and isinstance(store.get("settings", {}), dict) for index, store in value.items()),
+                "Invalid aircraft pylons.")
+        elif key == "fuel" and isinstance(value, str):
+            _check(re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value), "Invalid aircraft fuel.")
+        else:
+            _check(type(value) in (int, float) and value >= 0, "Invalid aircraft payload value.")
+    return {_LOADOUT[key] for key in fields}
+
+
+# Some aircraft put radio, identity and datalink fields inside AddPropAircraft.
+_PROTECTED_OPTION = re.compile(
+    r"callsign|frequency|radio|datalink|link16|stn_l16|sadl|tn_idm|tacnet|tacan|ilschannel|"
+    r"persistentaircraftkey|iff|ky28|unitid|groupid", re.I)
+
+
+def _aircraft_option(name, value, old, target):
+    _check(isinstance(name, str) and name and not _PROTECTED_OPTION.search(name),
+           "Changed aircraft identity, radio or datalink setting.")
+    _check(value is None or type(value) in (str, bool, int, float), "Invalid aircraft option.")
+    if name == "AllowJHMCS":
+        _check(old is None and target is None and type(value) is bool, "Invalid AllowJHMCS change.")
+    elif old is not None and value is not None:
+        _check(type(value) is type(old) or type(value) in (int, float) and type(old) in (int, float),
+               "Changed aircraft option type.")
+
+
+def _take_aircraft(doc, slots, raw, expected=None):
+    # Only normalize the disposable comparison tree. Re-read the final copy and
+    # compare the preserved literals as well as the rest of the mission.
+    edits, categories, flags, count, ai = {}, set(), set(), 0, 0
+    for uid, unit in _aircraft_units(doc):
+        slot = slots.get(uid)
+        if slot is None:
+            continue
+        baseline = slot.original if expected is None else slot.target
+        changed = False
+
+        def take(table, field, key, reference, insert):
+            # Handle defaults represented by a missing field, including rack removal.
+            i, j = slot.spans.get(key, (insert, insert))
+            edit = i, j, field
+            value, prior = table.get(field), reference.get(field)
+            if (expected is not None and edit not in expected) or (
+                    expected is None and type(value) is type(prior) and value == prior):
+                return False
+            _check(isinstance(field, str), "Invalid aircraft option name.")
+            if value is None:
+                edits[edit] = b""
+            else:
+                _, _, left, right = table.fields[field]
+                edits[edit] = b'["' + field.encode() + b'"]=' + raw[left:right] + b','
+            if prior is None:
+                table.pop(field, None)
+            else:
+                table[field] = prior
+            return True
+
+        for field, label in _AIRCRAFT_FIELDS.items():
+            value = unit.get(field)
+            if field == "AddPropAircraft" and isinstance(value, dict) and isinstance(baseline.get(field), dict):
+                # Apply only locally changed keys. Keep other incoming option defaults.
+                original, incoming = slot.original[field], slot.target[field]
+                for name in value.keys() | baseline[field].keys():
+                    option = value.get(name)
+                    if not take(value, name, (field, name), baseline[field], slot.spans[None]):
+                        continue
+                    _aircraft_option(name, option, original.get(name), incoming.get(name))
+                    if name == "AllowJHMCS":
+                        continue
+                    if name not in original and name not in incoming and type(option) is bool:
+                        flags.add(f"{name} = {json.dumps(option)}")
+                    else:
+                        categories.add(label)
+                    changed = True
+                continue
+            if not take(unit, field, field, baseline, slot.insert):
+                continue
+            if field == "AddPropAircraft":
+                _check(isinstance(value, dict) and field not in baseline, "Missing or invalid aircraft options.")
+                for name, option in value.items():
+                    _aircraft_option(name, option, None, None)
+            else:
+                kind = bool if field == "hardpoint_racks" else str
+                _check(value is None or type(value) is kind, "Invalid aircraft customization.")
+            categories.add(label)
+            changed = True
+
+        payload = unit.get("payload")
+        if slot.payload and isinstance(payload, dict):
+            changes = _loadout_changes(slot.original_payload, payload)
+            if changes:
+                edits[*slot.payload, "payload"] = raw[payload.start:payload.end]
+                unit["payload"] = slot.original_payload
+                categories.update(changes)
+                changed = True
+        if changed:
+            count += 1
+            ai += slot.ai
+    if "Fuel" in categories and "Countermeasures" in categories:
+        categories -= {"Fuel", "Countermeasures"}
+        categories.add("Fuel and countermeasures")
+    labels = [*_AIRCRAFT_FIELDS.values(), "Fuel", "Countermeasures", "Fuel and countermeasures"]
+    settings = tuple(k for k in labels if k in categories) + tuple(sorted(flags))
+    return edits, settings, count if categories else 0, ai if categories else 0
 
 
 def _identities(doc, incoming):
@@ -491,17 +634,18 @@ def _base_doc(doc, last, extra):
     return {**doc, "trig": stripped, "trigrules": {k: v for k, v in rules.items() if k not in added}}
 
 
-def _patch(raw, doc, plan, extra, flags):
+def _patch(raw, doc, plan, extra, custom):
     edits = []
     for path, block in plan.replacements.items():
         local = _at(doc, path)
-        if path == ("coalition",) and flags:
-            # Layout updates replace the entire coalition. Keep this copy's flags by unit ID.
+        if path == ("coalition",) and custom:
+            # Splice per-mission overrides into the verified target, never the shared plan.
             parts, start = [], 0
             view = memoryview(block)
-            for (offset, name), value in sorted(flags.items()):
-                parts.extend((view[start:offset], f'["{name}"]={json.dumps(value)},'.encode()))
-                start = offset
+            for (i, j, _), value in sorted(custom.items()):
+                _check(start <= i <= j <= len(block), "Overlapping aircraft edits.")
+                parts.extend((view[start:i], value))
+                start = j
             block = b"".join([*parts, view[start:]])
         edits.append((local.start, local.end, block))
     keys = plan.rule.change.get("layout", {}).get("keys", {})
@@ -531,7 +675,8 @@ def _patch(raw, doc, plan, extra, flags):
         start = j
     result = b''.join([*chunks, raw[start:]])
     finished = _parse(result)
-    _check(_take_aircraft_flags(finished, plan.aircraft_slots) == flags, "Aircraft settings mismatch.")
+    saved_edits, _, _, _ = _take_aircraft(finished, plan.aircraft_slots, result, custom)
+    _check(saved_edits == custom, "Aircraft settings mismatch.")
     _check(_protected(_base_doc(finished, plan.last_rule, extra), plan.statics) == plan.after,
            "Updated mission did not match the target.")
     if keys:
@@ -555,7 +700,7 @@ def _embedded_changes(original: bytes, local: bytes) -> int:
 
 
 def _review_or_build(plan: Plan, data: bytes, *, review: bool,
-                     replace_embedded=False, keep_aircraft=()) -> bytes | tuple[tuple[str, ...], int | None, tuple[str, ...]]:
+                     replace_embedded=False, keep_aircraft=()) -> bytes | tuple[tuple[str, ...], int | None, tuple[str, ...], int, int]:
     _check(0 < len(data) <= files.MAX_MISSION_BYTES, "Invalid source size.")
     change = plan.rule.change
     key = change["moose"]
@@ -614,18 +759,16 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool,
         if change.get("layout"):
             from . import missionlayout
             missionlayout.check_player(doc, archive)
-        flags = _take_aircraft_flags(doc, plan.aircraft_slots)
+        custom, settings, count, ai = _take_aircraft(doc, plan.aircraft_slots, raw)
         _check(_protected(_base_doc(doc, plan.last_rule, extra), plan.statics) == plan.before,
                "Local groups, triggers or zones differ from the source.")
         _identities(doc, [_parse(b"mission=" + group) for group in plan.additions.values()])
-        # DCS adds AllowJHMCS on save. Other new flags need approval for this exact source.
-        settings = tuple(sorted({f"{name} = {json.dumps(value)}" for (_, name), value in flags.items()
-                                 if name != "AllowJHMCS"}))
+        # The auto-updater supplies no consent. Only a new Boolean AllowJHMCS is automatic.
         _check(review or settings == keep_aircraft, "Confirm the new aircraft settings before updating.")
         if plan.additions or plan.replacements or keys:
-            replacements["mission"] = _patch(raw, doc, plan, extra, flags)
+            replacements["mission"] = _patch(raw, doc, plan, extra, custom)
         if review:
-            return tuple(sorted(refs[k] for k in extra)), config_changes, settings
+            return tuple(sorted(refs[k] for k in extra)), config_changes, settings, count, ai
         replacements.update({k: zlib.decompress(v) for k, v in plan.blobs.items()})
         result = files.write_copy(archive, entries, replacements)
         info = missions._parse_mission_bytes(result)
@@ -661,6 +804,8 @@ class Item:
     config_changes: int | None = field(default=None, init=False)
     replace_embedded: bool = field(default=False, init=False)
     aircraft_settings: tuple[str, ...] = field(default=(), init=False)
+    customized_aircraft: int = field(default=0, init=False)
+    customized_ai: int = field(default=0, init=False)
     keep_aircraft: bool = field(default=False, init=False)
 
     @property
@@ -727,8 +872,8 @@ async def review(server, item, plans):
     _check(plan.rule == rule, "Ambiguous transition.")
     source = await missions.update_source(server, path)
     data = await server.node.read_file(source)
-    item.custom_scripts, item.config_changes, item.aircraft_settings = await asyncio.to_thread(
-        _review_or_build, plan, data, review=True)
+    (item.custom_scripts, item.config_changes, item.aircraft_settings,
+     item.customized_aircraft, item.customized_ai) = await asyncio.to_thread(_review_or_build, plan, data, review=True)
     item.source_path = source
     item.source_hash = files.digest(data)
 
