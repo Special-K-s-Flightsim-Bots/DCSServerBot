@@ -111,6 +111,19 @@
 .st-block .hint.b { color: var(--text-2); }
 .st-block.nest { background: transparent; border-color: var(--line-2); margin-left: 0; }
 
+/* A SCHEMA'S OWN SECTION: the block above, with its title as words and the chevron at the right end. */
+.st-group > summary .gt { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.st-group > summary .chev { order: 1; }
+.st-group[open] > summary .chev { color: var(--accent); }
+.st-group > .bd { padding-bottom: 10px; }
+/* ...and their optional index: the console's own `.cfg-nav`, above them where the page is narrow. */
+.st-sec { scroll-margin-top: 64px; }
+.st-indexed { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 14px; }
+.st-index a[data-open]::after { content: ""; width: 6px; height: 6px; margin: 0 3px 3px auto; align-self: center;
+  border: solid var(--accent); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+@media (max-width: 1100px) { .st-indexed { grid-template-columns: minmax(0, 1fr); }
+  .st-index { width: 0; min-width: 100%; } }
+
 /* A FIELD ROW: label + key + type + help on the left, the widget in a fixed column on the right.
  * The KEY printed here is the field's key RELATIVE to the tab (no "default." prefix). */
 .st-row { display: grid; grid-template-columns: minmax(0, 1fr) 286px; gap: 16px; align-items: start;
