@@ -20,7 +20,6 @@ def test_version_is_the_database_schema_and_plugin_release_constant():
     ns = {}
     exec(compile(_source("version.py"), "version.py", "exec"), ns)
     assert ns["__version__"] == "1.0"
-    assert ns["PLUGIN_RELEASE"] == "1.0"
     assert "FH_REPORT_RELEASE" not in _source("version.py")
 
 

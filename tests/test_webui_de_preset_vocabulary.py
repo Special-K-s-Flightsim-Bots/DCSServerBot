@@ -42,24 +42,34 @@ def _unescape(literal: str) -> str:
             .replace('\\n', '\n').replace('\\t', '\t'))
 
 
+def _field(block: str, keyword: str):
+    lines = block.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith(keyword) and len(line) > len(keyword) and line[len(keyword)] in " \t":
+            parts = [line[len(keyword):].strip()]
+            j = i + 1
+            while j < len(lines) and lines[j].startswith('"'):
+                parts.append(lines[j].strip())
+                j += 1
+            return "".join(_unescape(part) for part in
+                           re.findall(r'"(?:[^"\\]|\\.)*"', "\n".join(parts)))
+    return None
+
+
 def entries(domain: str) -> list[dict[str, str]]:
     """Every entry of one German catalog as ``{"msgid": ..., "msgstr": ...}``, read from the text."""
     text = (REPO / "locale" / "de" / "LC_MESSAGES" / f"{domain}.po").read_text("utf-8")
     out: list[dict[str, str]] = []
-    for block in re.split(r"\n\s*\n", text):
+    for block in re.split(r"\n[ \t]*\n", text):
         if not block.strip():
             continue
-        found: dict[str, str] = {}
-        for keyword in ("msgid", "msgstr"):
-            match = re.search(rf'^{keyword}\s+((?:"(?:[^"\\\\]|\\\\.)*"\s*)+)', block, re.M)
-            if match is None:
-                continue
-            found[keyword] = "".join(_unescape(part) for part
-                                     in re.findall(r'"(?:[^"\\]|\\.)*"', match.group(1)))
-        if "msgid" in found:
-            out.append({"msgid": found["msgid"], "msgstr": found.get("msgstr", "")})
+        msgid = _field(block, "msgid")
+        if msgid is None:
+            continue
+        out.append({"msgid": msgid,
+                    "msgstr": _field(block, "msgstr") or "",
+                    "fuzzy": bool(re.search(r"^#,.*\bfuzzy\b", block, re.M))})
     return out
-
 
 def _holes(text: str) -> list[str]:
     return sorted(_HOLE.findall(text or ""))
@@ -135,11 +145,21 @@ def test_the_compiled_catalog_serves_the_new_words(domain):
 
 
 @pytest.mark.parametrize("domain", CATALOGS)
-def test_the_mo_is_not_older_than_the_po(domain):
-    """A ``.mo`` older than its ``.po`` renders the previous word with nothing to signal it."""
-    directory = REPO / "locale" / "de" / "LC_MESSAGES"
-    po, mo = directory / f"{domain}.po", directory / f"{domain}.mo"
-    assert mo.stat().st_mtime + 2 >= po.stat().st_mtime, f"{domain}.mo is older than {domain}.po"
+def test_the_mo_serves_every_po_entry(domain):
+    """The compiled ``.mo`` matches the ``.po`` content, not filesystem timestamps.
+
+    A checkout or archive extraction rewrites ``.po`` after ``.mo`` regardless of their content, so
+    mtime cannot say whether the compiled catalog is stale. Compare the entries instead.
+    """
+    translations: dict[str, set[str]] = {}
+    for e in entries(domain):
+        if e["msgid"] and e["msgstr"] and not e.get("fuzzy"):
+            translations.setdefault(e["msgid"], set()).add(e["msgstr"])
+    source = [(msgid, next(iter(texts))) for msgid, texts in translations.items() if len(texts) == 1]
+    served = _served(domain)
+    stale = [(msgid, served.gettext(msgid), text)
+             for msgid, text in source if served.gettext(msgid) != text]
+    assert not stale, f"{domain}.mo is out of date with {domain}.po: {stale[:3]}"
 
 
 # ------------------------------------------------------- (d) no sentence lost or gained a hole
