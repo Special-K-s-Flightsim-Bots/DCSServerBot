@@ -1164,6 +1164,7 @@ def test_weapon_search_includes_checked_and_available_new_rows(config_dir, monke
     markup = re.sub(r"<script\b.*?</script>", "", response.text, flags=re.S)
     with _BrowserPage(markup + "<script>" + script + "</script>") as page:
         page.set_default_timeout(3000)
+        page.locator('[data-first-addition]').click()
         bucket = page.locator('[data-weapon="Forbidden"]')
         search = bucket.locator('[data-list-filter]')
         for term in ("HARM", "ARM", "AGM_88", "anti-radar"):
@@ -1194,6 +1195,7 @@ WarehouseWeaponLocationAirbases = { ["Test"] = { "One", "Two" } }
     markup = re.sub(r"<script\b.*?</script>", "", response.text, flags=re.S)
     with _BrowserPage(markup + "<script>" + script + "</script>") as page:
         page.set_default_timeout(3000)
+        page.locator('[data-nav-section="sec-aircraft-weapons"]').click()
         bucket = page.locator('[data-weapon="Forbidden"]')
         search = bucket.locator('[data-list-filter]')
         active = bucket.locator('[data-list="active"]')
@@ -1285,6 +1287,50 @@ def test_verified_copy_waits_for_one_submit(choice):
         assert page.evaluate("posts.slice(1)") == [{"0.load_choice": choice, "create": "1"}]
         page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))")
         assert not page.locator("dialog").is_visible() and not create.get_attribute("aria-busy")
+
+
+def test_category_navigation_keeps_other_sections_open_and_reveals_fields(config_dir, monkeypatch):
+    import asyncio
+
+    response = asyncio.run(_render(config_dir, monkeypatch, FIXTURE))
+    script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
+    markup = re.sub(r"<script\b.*?</script>|<link\b[^>]*>", "", response.text, flags=re.S)
+    markup = markup.replace("</head>", "<style>" + _shipped_css() + "</style></head>")
+    with _BrowserPage(markup + "<script>" + script + "</script>") as page:
+        page.set_default_timeout(5000)
+        first = page.locator('#sec-mission-options > details')
+        difficulty = page.locator('#sec-difficulty > details')
+        link = page.locator('[data-nav-section="sec-difficulty"]')
+        panel = page.locator('main.wrap')
+        assert first.evaluate("el => el.open") and not difficulty.evaluate("el => el.open")
+        link.click()
+        assert first.evaluate("el => el.open") and difficulty.evaluate("el => el.open")
+        assert link.get_attribute("aria-expanded") == "true"
+        page.locator('#sec-ctld > details > summary').click()
+        link.click()
+        panel.evaluate("async el => { el.scrollTop = el.scrollHeight; "
+                       "await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))) }")
+        assert link.get_attribute("aria-current") == "true"
+        assert difficulty.bounding_box()["y"] < panel.bounding_box()["y"] - 50
+        link.click()
+        assert difficulty.evaluate("el => el.open")
+        assert page.locator('#sec-ctld > details[open]').count() == 1
+        assert abs(difficulty.bounding_box()["y"] - panel.bounding_box()["y"]) < 5
+
+        scaling = page.locator('[name="f.GlobalSettings.difficultyScaling.1"]')
+        scaling.fill("2.00")
+        difficulty.locator('summary').first.click()
+        assert scaling.is_hidden() and page.locator('.cfg-save').is_enabled()
+        search = page.locator('[data-settings-search]')
+        search.fill("AI Spawn Speed Scaling")
+        search.press("Enter")
+        assert scaling.is_visible() and scaling.input_value() == "2.00"
+        scaling.fill("9")
+        difficulty.locator('summary').first.press("Enter")
+        assert scaling.is_hidden()
+        page.locator('.cfg-save').click()
+        assert scaling.is_visible() and scaling.evaluate("el => el === document.activeElement")
+        assert first.evaluate("el => el.open")
 
 
 def test_idle_footer_follows_scroll_direction_and_stays_for_edits_and_focus(config_dir, monkeypatch):
@@ -1381,6 +1427,12 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         assert await menu.is_visible() and await menu.locator("button").count() == 2
         await page.keyboard.press("Escape")
         assert await menu.is_hidden()
+        opened = page.locator('[data-section] > details[open]')
+        await page.locator('#sec-mission-options > details > summary').click()
+        await page.locator('#sec-ctld > details > summary').click()
+        await page.locator('#sec-aircraft-weapons > details > summary').click()
+        before = await opened.evaluate_all("els => els.map(el => el.parentElement.id)")
+        assert set(before) == {"sec-ctld", "sec-aircraft-weapons"}
         await page.locator('[data-settings-search]').fill("Era")
         await search.fill("AIM-120")
         await weapon.focus()
@@ -1404,6 +1456,8 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         assert await switch.is_enabled() and await page.locator("[data-change-instance]").is_enabled()
         assert len(requests) == len(seam.writes) == 1
         assert await panel.evaluate("el => el.scrollTop") == top + 30
+        assert await opened.evaluate_all("els => els.map(el => el.parentElement.id)") == before
+        assert await page.locator('[data-nav-section="sec-aircraft-weapons"][aria-current]').count() == 1
         assert await search.input_value() == "AIM-120" and await weapon.is_checked()
         assert await page.locator('[data-settings-search]').input_value() == "Era"
         assert await save.is_disabled() and not await page.locator("[data-bucket-op]").count()
@@ -1412,11 +1466,17 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         assert await status.is_hidden() and await save.is_enabled()
         await page.locator("[data-discard]").click()
         assert await weapon.is_checked() and await save.is_disabled()
+        assert await opened.evaluate_all("els => els.map(el => el.parentElement.id)") == before
         assert await switch.is_enabled()
         await weapon.focus()
         await weapon.click()
+        await page.locator('#sec-ctld > details > summary').click()
+        await page.locator('#sec-aircraft-weapons > details > summary').click()
+        assert await opened.count() == 0
         await save.click()
         await page.locator('[data-state="saved"]:visible').wait_for()
+        assert await opened.count() == 0
+        await page.locator('#sec-aircraft-weapons > details > summary').click()
         assert len(requests) == len(seam.writes) == 2 and not await weapon.is_checked()
 
         await weapon.focus()
@@ -1442,9 +1502,11 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         assert await editing.is_visible() and await editing.text_content() == label
         await page.set_viewport_size({"width": 1280, "height": 720})
         await switch.click()
-        await page.route("**/foothold/editor?*", lambda route: route.fulfill(body="other Config"))
+        await page.route("**/foothold/editor?*", lambda route: route.fulfill(content_type="text/html", body=markup))
         await menu.locator("button").last.click()
         await page.wait_for_url("**/foothold/editor?server=Nevada%20Poker%20Night&config=WW2")
+        await page.add_script_tag(path=str(Path(foothold_page.__file__).parent / "static" / "foothold.js"))
+        assert await opened.evaluate_all("els => els.map(el => el.parentElement.id)") == ["sec-mission-options"]
         await browser.close()
 
 
@@ -1507,6 +1569,7 @@ def test_new_markers_follow_category_and_editor_departure():
         <a href="#other" data-nav-section="other">CTLD</a>
       </nav>
       <section id="ai" data-section="ai" style="min-height:100vh">
+        <details class="cfg-cat" open><summary>AI Flights</summary>
         <button type="button" data-role="CAP">CAP</button>
         <div data-role-panel="red" data-role-name="CAP">
           <div data-new-items='["Mirage"]' data-search-key="RedCapPlaneEnabled">
@@ -1514,10 +1577,13 @@ def test_new_markers_follow_category_and_editor_departure():
           </div>
           <div data-new-items="[]" data-search-key="BlueCapPlaneEnabled" hidden><span class="cfg-key"></span></div>
         </div>
+        </details>
       </section>
       <section id="other" data-section="other" style="min-height:100vh">
+        <details class="cfg-cat"><summary>CTLD</summary>
         <div data-new-items="[]" data-search-key="CTLD"><span class="cfg-key"></span></div>
         <input name="draft" value="unsaved">
+        </details>
       </section>
       <button name="review_additions" value="1">Mark additions as reviewed</button>
     </form>
