@@ -13,6 +13,14 @@ via the in-game chat and a popup. Same if the GCI leaves their slot again.
 > at https://www.lotatc.com/download/packages/qtwin2016_270.zip and unpack it into your Mods/services/LotAtc/bin
 > directory.
 
+> [!NOTE]
+> LotAtc 3 is installed as a separate application next to LotAtc 2. If you run LotAtc 3, set the node's
+> `installation` to the LotAtc 3 directory (`%ProgramFiles%\LotAtc3` by default, not `%ProgramFiles%\LotAtc`),
+> because both versions have their own install folder and their own updater. While LotAtc 3 is in its beta
+> phase, set `beta: true` on the node to allow beta and release-candidate versions (e.g. `3.0.0.201`) to be
+> installed; leave it off to stay on the stable 2.x line. Once a stable 3.0 release is out, `beta: false`
+> still picks it up on a LotAtc 3 installation.
+
 ## Configuration
 ```yaml
 # config/nodes.yaml
@@ -20,7 +28,8 @@ MyNode:
   # [...]
   extensions:
     LotAtc:
-      installation: '%ProgramFiles%\LotAtc' # the installation path to your LotAtc installation
+      installation: '%ProgramFiles%\LotAtc' # the installation path to your LotAtc installation (%ProgramFiles%\LotAtc3 for LotAtc 3)
+      beta: false                           # allow beta and release-candidate versions of LotAtc on this node (default: false)
       autoupdate: true                      # auto update LotAtc, if a new version is available online (default: false)
       announce:             # Optional: post a message to Discord after every update
         title: LotAtc has been updated to version {}!

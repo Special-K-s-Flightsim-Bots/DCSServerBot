@@ -70,8 +70,8 @@ plugins/<plugin_name>/
 ### Key File Roles
 | File / Directory    | Mandatory  | Description                                                              |
 |---------------------|------------|--------------------------------------------------------------------------|
-| `version.py`        | **Yes**    | Defines `__version__ = "X.Y"`                                            |
-| `__init__.py`       | **Yes**    | Imports version: `from .version import __version__`                      |
+| `version.py`        | **Yes**    | Defines `__version__ = "X.Y"`, and when bumping a major `SCHEMA_PREVIOUS_TOP = "<last version of the old major>"` (see Migrations & Versioning) |
+| `__init__.py`       | **Yes**    | Imports version: `from .version import __version__` — re-export `SCHEMA_PREVIOUS_TOP` here when `version.py` declares it (see Migrations & Versioning) |
 | `commands.py`       | **Yes**    | Implements the `Plugin` class and the `async def setup(bot)` entry point |
 | `listener.py`       | No         | Implements the `EventListener` class for DCS events / in-game chat       |
 | `README.md`         | **Yes**    | Human- and AI-readable documentation for the plugin                      |
@@ -91,6 +91,7 @@ Here is a minimal, complete plugin template.
 ### 1. `version.py`
 ```python
 __version__ = "1.0"
+# When bumping a major, also declare SCHEMA_PREVIOUS_TOP — see "Migrations & Versioning".
 ```
 
 ### 2. `__init__.py`
@@ -653,6 +654,10 @@ Change the version whenever database schema or configuration structures change:
 __version__ = "1.0"
 ```
 
+The loader walks the stored schema version up to `version.py`'s version, applying
+`db/update_v<from>.sql` and calling `migrate()` per hop. When bumping a major, also declare
+`SCHEMA_PREVIOUS_TOP` (see §4).
+
 ### 2. SQL Incremental Migration (`db/update_vX.Y.sql`)
 The migration filename must match the version you are migrating **FROM**:
 - To migrate from `1.0` to `1.1`, create `db/update_v1.0.sql`:
@@ -677,6 +682,53 @@ class MyPlugin(Plugin):
             self.log.info("Migrating MyPlugin to 1.1...")
             self.read_locals()
 ```
+
+### 4. Major Version Bumps (`SCHEMA_PREVIOUS_TOP`)
+Declare `SCHEMA_PREVIOUS_TOP` in `version.py` only when bumping a major: its value is the last
+version of the major being left:
+```python
+__version__ = "4.0"
+SCHEMA_PREVIOUS_TOP = "3.22"
+```
+It is validated only on a major jump and is not maintained during same-major version bumps. A
+leftover declaration from an earlier bump is ignored silently on same-major walks. The loader reads
+it as `sys.modules['plugins.<name>'].SCHEMA_PREVIOUS_TOP` — a plugin module that is not loaded logs
+one WARNING naming the plugin and the declaration is ignored.
+
+Re-export the constant from the plugin package's `__init__.py` when `version.py` declares it:
+
+```python
+from .version import __version__, SCHEMA_PREVIOUS_TOP
+
+__all__ = ["__version__", "SCHEMA_PREVIOUS_TOP"]
+```
+
+`core/plugin.py::_init_db` reads the attribute from the loaded plugin module
+(`sys.modules['plugins.<name>'].SCHEMA_PREVIOUS_TOP`), not from `version.py` directly, so a constant
+declared only in `version.py` is silently ignored.
+
+When the target major differs from the installed major, the loader walks the installed version one
+minor step at a time up to the declared top, then jumps to `<target_major>.0`. A declared top in the
+installed major is the only old-major bound: the declaration wins over shipped SQL files and is not
+extended from them.
+
+Without a usable declaration, the loader derives the old-major top from the shipped files: it finds
+the highest `db/update_v<installed_major>.<minor>.sql` whose hop target (`minor + 1`) is greater than
+the installed minor, walks the old-major minor steps to that implicit top, then jumps to
+`<target_major>.0`. With no such old-major file the jump is direct (e.g. `0.1` -> `1.0`).
+
+A declaration is usable only when it parses, its major is one below the target major, and it is
+below the target version. An unusable declaration (unparsable, not one major below the target major,
+or not below the target) is logged as one WARNING and ignored.
+
+A `2.x` install is not an incremental chain: it collapses to the `3.0` baseline first, then walks on
+from there — including when the target is `4.0` or higher. A `1.x` install is walked like any other
+major: its own-major file hops run in order, then the jump to `<target_major>.0`.
+
+On every hop the loader applies `db/update_v<installed>.sql` if it exists, then calls `migrate(next)`
+and records the version reached. The update file is named after the version the hop starts from, and it
+is applied on a jump hop too: with `SCHEMA_PREVIOUS_TOP = "3.5"`, `db/update_v3.5.sql` is the SQL for
+the `3.5` -> `4.0` jump.
 
 ---
 
@@ -722,5 +774,6 @@ When developing or reviewing a new plugin:
 - [ ] **Safe MSE Loading**: Guard Mission Scripting Environment scripts with `if dcsbot then ... end`.
 - [ ] **Multi-Node Awareness**: Do not assume DCS server instances run on the same physical machine as the Discord bot; use `Server` and `Node` methods rather than direct local filesystem paths for server state.
 - [ ] **Database Integrity**: Always specify foreign keys with `ON UPDATE CASCADE ON DELETE CASCADE` on `ucid` and `server_name`.
+- [ ] **Version the Schema**: Change `__version__` whenever database schema or configuration structures change; declare `SCHEMA_PREVIOUS_TOP` only when bumping a major (the last version of the old major).
 - [ ] **Proper Deferral**: In Discord slash commands doing network/database operations, call `await interaction.response.defer()` early to prevent Discord 3-second interaction timeouts.
 - [ ] **Documentation**: Maintain `README.md` in the plugin root detailing configuration keys and Discord commands.

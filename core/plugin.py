@@ -23,7 +23,7 @@ from discord.app_commands import locale_str
 from discord.app_commands.commands import CommandCallback, GroupT, P, T
 from discord.ext import commands
 from discord.utils import MISSING, _shorten
-from packaging.version import parse
+from packaging.version import parse, Version
 from pathlib import Path
 from typing import Type, TYPE_CHECKING, Any, Callable, Generic, LiteralString, cast
 
@@ -42,6 +42,86 @@ BACKUP_FOLDER = 'config/backup/{}'
 
 #: Seconds a schema statement may wait for a lock before the migration fails and names the holder.
 MIGRATION_LOCK_TIMEOUT_S = 10
+
+#: Maximum hops a plugin schema migration walk may take; a longer chain stops with an ERROR.
+MAX_MIGRATION_HOPS = 1000
+
+
+def _schema_previous_top(plugin_name: str, target: str, log: logging.Logger) -> Version | None:
+    """The validated ``SCHEMA_PREVIOUS_TOP`` of *plugin_name*, or None when absent or unusable.
+
+    Called only when the walk crosses a major version. The declaration is read from
+    ``sys.modules['plugins.<plugin_name>']``; a plugin module that is not loaded logs one WARNING
+    naming the plugin, the declaration cannot be read. A declaration that does not parse, is not
+    one major below the target major, or is not below the target logs one WARNING naming the
+    plugin, the raw value and the reason, and is ignored.
+    """
+    module = sys.modules.get('plugins.' + plugin_name)
+    if module is None:
+        log.warning(f'Plugin "{plugin_name}": module plugins.{plugin_name} is not loaded, so '
+                    f'SCHEMA_PREVIOUS_TOP cannot be read.')
+        return None
+    raw = getattr(module, 'SCHEMA_PREVIOUS_TOP', None)
+    if raw is None:
+        return None
+    tm = parse(target)
+    try:
+        top = parse(raw)
+    except Exception:
+        log.warning(f'Plugin "{plugin_name}": ignoring SCHEMA_PREVIOUS_TOP {raw!r}: '
+                    f'it does not parse as a version.')
+        return None
+    if top.major != tm.major - 1:
+        log.warning(f'Plugin "{plugin_name}": ignoring SCHEMA_PREVIOUS_TOP {raw!r}: its major '
+                    f'{top.major} is not one major below the target major {tm.major}.')
+        return None
+    if top >= tm:
+        log.warning(f'Plugin "{plugin_name}": ignoring SCHEMA_PREVIOUS_TOP {raw!r}: it is not '
+                    f'below the target version {target}.')
+        return None
+    return top
+
+
+#: An old-major SQL migration file: update_v<major>.<minor>.sql.
+_UPDATE_SQL = re.compile(r'^update_v(\d+)\.(\d+)\.sql$')
+
+
+def _sql_hop_top(plugin_name: str, installed: Version) -> Version | None:
+    """The implicit old-major hop target derived from shipped ``update_v<major>.<minor>.sql`` files.
+
+    Returns ``<installed.major>.<highest minor + 1>`` over the files whose hop target minor is
+    greater than the installed minor, or None when the installed major has no such file.
+    """
+    db_dir = Path(f'./plugins/{plugin_name}/db')
+    if not db_dir.is_dir():
+        return None
+    highest: int | None = None
+    for entry in db_dir.iterdir():
+        match = _UPDATE_SQL.match(entry.name)
+        if match is None:
+            continue
+        major, minor = int(match.group(1)), int(match.group(2))
+        if major != installed.major or minor + 1 <= installed.minor:
+            continue
+        if highest is None or minor > highest:
+            highest = minor
+    if highest is None:
+        return None
+    return parse(f'{installed.major}.{highest + 1}')
+
+
+def _next_schema_version(installed: str, target: str, previous_top: Version | None) -> str:
+    """The next hop of a schema migration walk from *installed* towards *target*."""
+    im = parse(installed)
+    tm = parse(target)
+    # a 2.x install collapses to the 3.0 baseline, it was never an incremental 3.x chain
+    if im.major == 2 and tm.major >= 3:
+        return '3.0'
+    if im.major < tm.major:
+        if previous_top is not None and previous_top.major == im.major and im < previous_top:
+            return f'{im.major}.{im.minor + 1}'
+        return f'{tm.major}.0'
+    return f'{im.major}.{im.minor + 1}'
 
 #: Waiting sessions plus the granted locks that conflict with them, read in one statement.
 _LOCK_HOLDERS_SQL = """
@@ -526,23 +606,44 @@ class Plugin(commands.Cog, Generic[TEventListener], metaclass=PluginMeta):
                     # old variant, to be migrated
                     if installed.startswith('v'):
                         installed = installed[1:]
+                    previous_top = None
+                    if parse(installed).major < parse(self.plugin_version).major:
+                        previous_top = _schema_previous_top(
+                            self.plugin_name, self.plugin_version, self.log)
+                    hops = 0
                     while parse(installed) < parse(self.plugin_version):
+                        hops += 1
+                        if hops > MAX_MIGRATION_HOPS:
+                            self.log.error(
+                                f'Migration of plugin "{self.plugin_name}" stopped after '
+                                f'{MAX_MIGRATION_HOPS} hops at version {installed} towards '
+                                f'{self.plugin_version}.')
+                            return False
+                        im = parse(installed)
+                        tm = parse(self.plugin_version)
+                        if im.major < tm.major:
+                            if previous_top is not None and previous_top.major == im.major:
+                                effective_top = previous_top
+                            else:
+                                effective_top = _sql_hop_top(self.plugin_name, im)
+                        else:
+                            effective_top = None
+                        next_version = _next_schema_version(installed, self.plugin_version, effective_top)
+                        if parse(next_version) <= parse(installed):
+                            self.log.error(
+                                f'Migration of plugin "{self.plugin_name}" stopped: the hop from '
+                                f'{installed} to {next_version} does not advance the version.')
+                            return False
                         updates_file = f'./plugins/{self.plugin_name}/db/update_v{installed}.sql'
                         if os.path.exists(updates_file):
                             async with aiofiles.open(updates_file, mode='r') as updates_sql:
                                 await self._apply_sql_file(conn, conn.execute, updates_file,
                                                            await updates_sql.read())
-                            ver, rev = installed.split('.')
-                            installed = ver + '.' + str(int(rev) + 1)
-                        elif int(self.plugin_version[0]) == 3 and int(installed[0]) < 3:
-                            installed = '3.0'
-                        else:
-                            ver, rev = installed.split('.')
-                            installed = ver + '.' + str(int(rev) + 1)
-                        await self.migrate(installed, conn)
-                        self.log.info(f'  => {self.__cog_name__} migrated to version {installed}.')
+                        await self.migrate(next_version, conn)
+                        self.log.info(f'  => {self.__cog_name__} migrated to version {next_version}.')
                         await cursor.execute('UPDATE plugins SET version = %s WHERE plugin = %s',
-                                             (self.plugin_version, self.plugin_name))
+                                             (next_version, self.plugin_name))
+                        installed = next_version
                     return False
 
     @staticmethod

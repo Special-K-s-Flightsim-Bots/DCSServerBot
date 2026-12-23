@@ -244,25 +244,77 @@ def test_remote_old_daily_file_is_migrated_then_removed_through_the_node(tmp_pat
     assert node.removed == ["/agent/Saves/.fhc/daily_snapshot.json"]
 
 
-# ── fallback temp cleanup ─────────────────────────────────────────────────────
+# ── write_bytes_to_node: the node is the only write path ──────────────────────
 
-def test_failed_local_fallback_write_removes_its_temp_file(tmp_path, monkeypatch, caplog):
+class _StatusNode(FileNode):
+    """Records the write call and returns a fixed UploadStatus instead of writing."""
+    def __init__(self, status):
+        super().__init__()
+        self.status, self.writes = status, []
+
+    async def write_file(self, target, source, overwrite=False):
+        with open(source, "rb") as f:
+            self.writes.append((target, source, f.read(), overwrite))
+        return self.status
+
+
+class _RaisingNode(FileNode):
+    async def write_file(self, target, source, overwrite=False):
+        raise PermissionError("denied")
+
+
+def test_non_ok_status_fails_logs_one_error_and_leaves_nothing_behind(tmp_path, caplog):
     target = str(tmp_path / "daily.json")
     commands._dedup_write_warned.discard(target)
+    log = logging.getLogger("foothold.tests")
+    node = _StatusNode(UploadStatus.WRITE_ERROR)
+    with caplog.at_level(logging.DEBUG, logger="foothold.tests"):
+        results = [run(commands.write_bytes_to_node(node, target, b"{}", log=log)) for _ in range(3)]
+    assert results == [False, False, False]
+    assert not os.path.exists(target) and os.listdir(tmp_path) == []      # nothing written, temp gone
+    assert node.writes and all(target == t and data == b"{}" and overwrite for t, _, data, overwrite in node.writes)
+    assert [src for _, src, _, _ in node.writes if os.path.exists(src)] == []
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+    message = errors[0].getMessage()
+    assert target in message and "WRITE_ERROR" in message
+    assert "DCSServerBot" not in message and "update" not in message.lower()
 
-    class _OldApiNode(FileNode):
-        async def write_file(self, *args, **kwargs):
-            raise TypeError("old signature")
 
-    def _fail_replace(src, dst):
-        raise OSError("disk full")
+def test_raising_write_file_fails_logs_one_error_and_writes_nothing_anywhere(tmp_path, caplog):
+    target = str(tmp_path / "daily.json")
+    commands._dedup_write_warned.discard(target)
+    log = logging.getLogger("foothold.tests")
+    with caplog.at_level(logging.DEBUG, logger="foothold.tests"):
+        results = [run(commands.write_bytes_to_node(_RaisingNode(), target, b"{}", log=log)) for _ in range(2)]
+    assert results == [False, False]
+    assert os.listdir(tmp_path) == []                                     # no local fallback write
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+    message = errors[0].getMessage()
+    assert target in message and "denied" in message
+    assert "DCSServerBot" not in message and "update" not in message.lower()
 
-    monkeypatch.setattr(commands.os, "replace", _fail_replace)
-    logging.getLogger("foothold.tests")
-    ok = run(commands.write_bytes_to_node(_OldApiNode(), target, b"{}", log=logging.getLogger("foothold.tests")))
-    assert ok is False
-    assert not os.path.exists(target)
-    assert not os.path.exists(target + ".fhrep.tmp")
+
+def test_successful_write_returns_true_without_an_error_and_clears_the_dedup(tmp_path, caplog):
+    target = str(tmp_path / "daily.json")
+    commands._dedup_write_warned.discard(target)
+    log = logging.getLogger("foothold.tests")
+    with caplog.at_level(logging.DEBUG, logger="foothold.tests"):
+        assert run(commands.write_bytes_to_node(_RaisingNode(), target, b"old", log=log)) is False
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG, logger="foothold.tests"):
+        assert run(commands.write_bytes_to_node(FileNode(), target, b"new", log=log)) is True
+    assert target not in commands._dedup_write_warned
+    with open(target, "rb") as f:
+        assert f.read() == b"new"
+    assert os.listdir(tmp_path) == ["daily.json"]                         # temp file removed
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+    # the path logged an ERROR again once it fails after a successful write
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG, logger="foothold.tests"):
+        assert run(commands.write_bytes_to_node(_RaisingNode(), target, b"again", log=log)) is False
+    assert len([r for r in caplog.records if r.levelno == logging.ERROR]) == 1
 
 
 from foothold_report_helpers import *  # noqa: F401,F403

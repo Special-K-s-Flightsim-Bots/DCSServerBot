@@ -1,55 +1,66 @@
 schema;element_schema:
   type: map
+  class: 'index'
   func: is_element
   nullable: false
   desc: Applies to every instance.
   mapping:
     enabled:
+      name: 'Server'
       type: bool
       nullable: false
       desc: Enable the logistics plugin for this server.
       example: "true"
     status_channel:
+      name: 'Server'
       type: any
       nullable: true
       desc: Discord channel for logistics status updates.
       example: "123456789012345678"
     ping_role:
+      name: 'Server'
       type: str
       nullable: true
       desc: Discord role to ping on new logistics posts.
       example: "DCS"
     publish_on_create:
+      name: 'Discord posts'
       type: bool
       nullable: true
       desc: Post to Discord when a task is created.
       example: "true"
     publish_on_assign:
+      name: 'Discord posts'
       type: bool
       nullable: true
       desc: Post to Discord when a task is assigned to a pilot.
       example: "true"
     publish_on_complete:
+      name: 'Discord posts'
       type: bool
       nullable: true
       desc: Post to Discord when a task is completed.
       example: "true"
     publish_on_abandon:
+      name: 'Discord posts'
       type: bool
       nullable: true
       desc: Post to Discord when a task is abandoned.
       example: "true"
     publish_on_cancel:
+      name: 'Discord posts'
       type: bool
       nullable: true
       desc: Post to Discord when a task is cancelled.
       example: "true"
     marker_timeout:
+      name: 'Map markers'
       type: int
       nullable: true
       desc: Seconds before temporary F10 markers disappear.
       example: "30"
     delivery:
+      name: 'Tasks'
       type: map
       nullable: true
       desc: Rules used to detect automatic task delivery.
@@ -74,6 +85,7 @@ schema;element_schema:
           desc: Seconds between delivery proximity checks.
           example: "10"
     markers:
+      name: 'Map markers'
       type: map
       nullable: true
       desc: F10 map marker display options.
@@ -92,6 +104,7 @@ schema;element_schema:
           desc: Show the task deadline on marker labels.
           example: "true"
     tasks:
+      name: 'Tasks'
       type: map
       nullable: true
       desc: Task approval, expiry, and per-player limits.
@@ -122,6 +135,7 @@ schema;element_schema:
           desc: Maximum concurrent tasks a single player may hold.
           example: "1"
     permissions:
+      name: 'Tasks'
       type: map
       nullable: true
       desc: Discord roles allowed to perform each task action.
@@ -167,8 +181,10 @@ mapping:
   DEFAULT:
     include: 'element_schema'
   commands:
+    name: 'Discord commands'
     include: 'commands_schema'
   chat_commands:
+    name: 'Discord commands'
     include: 'chat_commands_schema'
   regex;(.+):
     include: 'element_schema'

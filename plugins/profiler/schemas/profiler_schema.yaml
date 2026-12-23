@@ -1,0 +1,58 @@
+schema;instance_schema:
+  type: map
+  func: is_node
+  nullable: false
+  desc: Applies to one instance only.
+  mapping:
+    regex;(.+):
+      include: 'element_schema'
+
+schema;element_schema:
+  type: map
+  func: is_element
+  nullable: false
+  desc: Applies to every instance.
+  mapping:
+    profiler:
+      type: str
+      nullable: false
+      enum: ['chrome', 'callgrind', 'sample']
+      desc: Profiler loaded when the profiler is attached on mission launch. Chrome and Callgrind trace every Lua call, Sample samples the stack and is the lightest.
+      example: "chrome"
+    attach_on_launch:
+      type: bool
+      nullable: false
+      desc: Attach the profiler when a mission launches. Unset means no, the profiler is only started with /profiler start.
+      example: "false"
+    verbose:
+      type: bool
+      nullable: false
+      desc: Emit verbose profiling events (slower).
+      example: "false"
+    memory:
+      type: bool
+      nullable: false
+      desc: Emit Lua heap counter events. Chrome profiler only.
+      example: "false"
+    interval:
+      type: int
+      nullable: false
+      range: {min: 1}
+      desc: VM instructions between samples. Sample profiler only.
+      example: "10000"
+
+type: map
+func: check_main_structure
+nullable: false
+mapping:
+  DEFAULT:
+    include: 'element_schema'
+  commands:
+    include: 'commands_schema'
+  chat_commands:
+    include: 'chat_commands_schema'
+  regex;(.+):
+    type: any
+    func: any_of
+    nullable: false
+    enum: ['element_schema', 'instance_schema']

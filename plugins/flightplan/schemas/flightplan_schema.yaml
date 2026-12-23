@@ -40,63 +40,76 @@ schema;auto_lifecycle_schema:
 
 schema;element_schema:
   type: map
+  class: 'index'
   func: is_element
   nullable: false
   desc: Applies to every instance.
   mapping:
     enabled:
+      name: 'Server'
       type: bool
       nullable: true
       desc: Enable the flight plan plugin for this server.
       example: "true"
     status_channel:
+      name: 'Server'
       type: any
       nullable: true
       desc: Discord channel that shows flight plan updates.
       example: "123456789012345678"
     ping_role:
+      name: 'Server'
       type: str
       nullable: true
       desc: Discord role to ping when a flight plan is posted.
       example: "DCS"
     publish_on_file:
+      name: 'Discord posts'
       type: bool
       nullable: true
       desc: Post to Discord when a flight plan is filed.
       example: "true"
     publish_on_activate:
+      name: 'Discord posts'
       type: bool
       nullable: true
       desc: Update Discord when a flight plan is activated.
       example: "true"
     publish_on_complete:
+      name: 'Discord posts'
       type: bool
       nullable: true
       desc: Update Discord when a flight plan is completed.
       example: "true"
     publish_on_cancel:
+      name: 'Discord posts'
       type: bool
       nullable: true
       desc: Update Discord when a flight plan is cancelled.
       example: "true"
     stale_hours:
+      name: 'Flight plan rules'
       type: int
       nullable: true
       desc: Cancel flight plans older than this many hours.
       example: "24"
     auto_cancel_stale:
+      name: 'Flight plan rules'
       type: bool
       nullable: true
       desc: Auto-cancel stale flight plans on mission start.
       example: "true"
     marker_timeout:
+      name: 'Flight plan rules'
       type: int
       nullable: true
       desc: Default F10 marker display time in seconds.
       example: "30"
     openaip:
+      name: 'OpenAIP'
       include: 'openaip_schema'
     auto_lifecycle:
+      name: 'Lifecycle'
       include: 'auto_lifecycle_schema'
 
 type: map
@@ -106,8 +119,10 @@ mapping:
   DEFAULT:
     include: 'element_schema'
   commands:
+    name: 'Discord commands'
     include: 'commands_schema'
   chat_commands:
+    name: 'Discord commands'
     include: 'chat_commands_schema'
   regex;(.+):
     include: 'element_schema'

@@ -14,48 +14,56 @@ schema;element_schema:
   desc: Applies to every instance of this node.
   mapping:
     enabled:
+      name: 'Reading'
       type: bool
       nullable: false
       desc: Read this instance's Tacview real-time telemetry. Off by default, because every
         enabled instance costs one socket and one reader task.
       example: "true"
     sample_hz:
+      name: 'Reading'
       type: float
       nullable: false
       range: {min: 0}
       desc: How often the reader merges a telemetry frame into the store. 0 merges every frame.
       example: "5"
     publish_hz:
+      name: 'Publishing'
       type: float
       nullable: false
       range: {min: 0}
       desc: How often a browser frame is produced. 0 produces one per pull.
       example: "1"
     keyframe_ticks:
+      name: 'Publishing'
       type: int
       nullable: false
       range: {min: 1}
       desc: A published frame is a full keyframe (every track and its trail) every N frames.
       example: "10"
     trail_samples:
+      name: 'Publishing'
       type: int
       nullable: false
       range: {min: 1}
       desc: Trail dots kept per track.
       example: "15"
     trail_seconds:
+      name: 'Publishing'
       type: float
       nullable: false
       range: {min: 0}
       desc: Seconds between two trail dots of one track.
       example: "2"
     stream_clients:
+      name: 'Publishing'
       type: int
       nullable: false
       range: {min: 1}
       desc: Concurrent map streams the page accepts.
       example: "32"
     weapons:
+      name: 'Publishing'
       type: map
       nullable: false
       desc: Transient objects (missiles, bombs, projectiles).
@@ -81,6 +89,7 @@ schema;element_schema:
           desc: Hard cap on stored weapons; the oldest is evicted first.
           example: "2000"
     type_names:
+      name: 'Publishing'
       type: map
       nullable: false
       desc: DCS type name -> the display name the map prints under the symbol. Overrides and
@@ -97,6 +106,7 @@ schema;element_schema:
           desc: The name the map prints for this DCS type.
           example: "F/A-18"
     viewers:
+      name: 'Publishing'
       type: map
       nullable: false
       desc: Who may see what. Policy, not wire.
@@ -189,12 +199,14 @@ schema;element_schema:
                   sequence:
                     - type: str
     host:
+      name: 'Reading'
       type: str
       nullable: true
       desc: Set this to route telemetry to another host; the per-node reader then stands down for
         this instance. null leaves the reader on this node.
       example: "192.168.178.22"
     port:
+      name: 'Reading'
       type: int
       nullable: true
       range: {min: 1, max: 65535}
@@ -202,11 +214,13 @@ schema;element_schema:
         instance's own port.
       example: "42674"
     theatre_assets:
+      name: 'Map tiles'
       type: str
       nullable: false
       desc: Root directory of the built map tiles.
       example: "radar"
     auto_bake:
+      name: 'Map tiles'
       type: bool
       nullable: false
       desc: Build the tiles of every terrain installed on this node when the service starts. The
@@ -214,6 +228,7 @@ schema;element_schema:
         theatres still missing tiles.
       example: "true"
     tiles_source:
+      name: 'Map tiles'
       type: str
       nullable: false
       enum: ['natural_earth', 'osm']
@@ -223,6 +238,7 @@ schema;element_schema:
         under load). A change of source rebuilds the tiles.
       example: "natural_earth"
     packs_url:
+      name: 'Map tiles'
       type: str
       nullable: true
       desc: URL of a tile pack index. A pack is a theatre somebody already baked; when the index

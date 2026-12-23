@@ -26,6 +26,11 @@ schema;node_lotatc_schema:
       nullable: false
       desc: Auto-update LotAtc on the node when a new version is available.
       example: "true"
+    beta:
+      type: bool
+      nullable: false
+      desc: Allow beta and release-candidate versions of LotAtc to be installed.
+      example: "false"
     announce:
       type: map
       nullable: false

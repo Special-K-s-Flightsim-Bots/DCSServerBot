@@ -120,7 +120,7 @@
         {% endif %}
         {% for group in groups %}
         {% if group.title %}
-        {% set summary %}<span class="gt">{{ schema_text(group.title) }}</span><span class="r"><span class="st-badge">{{ group.fields | length }}</span></span>{% endset %}
+        {% set summary %}<span class="gt">{{ schema_text(group.title) }}</span><span class="r"><span class="st-badge">{{ (group.fields | length) + (group.options | length) }}</span></span>{% endset %}
         <div class="st-sec" id="st-sec-{{ loop.index }}">{% call editor.panel(summary, cls='st-block st-group') %}{{ body(group.fields, group.options) }}{% endcall %}</div>
         {% else %}{{ body(group.fields, group.options) }}{% endif %}
         {% endfor %}

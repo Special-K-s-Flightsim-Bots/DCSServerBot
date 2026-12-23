@@ -116,8 +116,10 @@ mapping:
   DEFAULT:
     include: 'element_schema'
   commands:
+    name: 'Discord commands'
     include: 'commands_schema'
   chat_commands:
+    name: 'Discord commands'
     include: 'chat_commands_schema'
   regex;(.+):
     type: any

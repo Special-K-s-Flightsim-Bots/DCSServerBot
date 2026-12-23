@@ -33,7 +33,6 @@ from services.bot import DCSServerBot
 
 
 from .migration import migrate_from_fh_report
-from .version import PLUGIN_RELEASE
 
 log = logging.getLogger(__name__)
 
@@ -247,7 +246,7 @@ async def _list_source_meta(node, saves_dir: str) -> tuple[tuple, dict[str, tupl
     try:
         entries = await lister(saves_dir, pattern=list(GATE_PATTERNS))
     except Exception as e:
-        log.debug(f"Fh_Report: list_files({saves_dir}) failed, reading files instead: {e!r}")
+        log.debug(f"Foothold: list_files({saves_dir}) failed, reading files instead: {e!r}")
         return None
     return _source_signature(entries)
 
@@ -321,12 +320,12 @@ def _validated_update_interval(raw: dict, default: int = 300) -> tuple[int, str 
         interval = int(configured)
     except (TypeError, ValueError):
         return default, (
-            f"Fh_Report: DEFAULT.update_interval ({configured!r}) is not a valid "
+            f"Foothold: DEFAULT.update_interval ({configured!r}) is not a valid "
             f"integer — falling back to the default of {default}s."
         )
     if interval <= 0:
         return default, (
-            f"Fh_Report: DEFAULT.update_interval ({interval}) must be greater than "
+            f"Foothold: DEFAULT.update_interval ({interval}) must be greater than "
             f"zero — falling back to the default of {default}s."
         )
     return interval, None
@@ -433,7 +432,7 @@ async def _ensure_fhc_dir(node, saves_dir: str) -> None:
         elif os.path.isdir(saves_dir):          # older DCSSB: local nodes only
             os.makedirs(fhc, exist_ok=True)
     except Exception as e:
-        log.debug(f"Fh_Report: could not create {fhc}: {e}")
+        log.debug(f"Foothold: could not create {fhc}: {e}")
 
 
 async def _remove_file(node, path: str) -> None:
@@ -446,7 +445,7 @@ async def _remove_file(node, path: str) -> None:
         elif os.path.isfile(path):
             os.remove(path)
     except Exception as e:
-        log.debug(f"Fh_Report: could not remove {path}: {e}")
+        log.debug(f"Foothold: could not remove {path}: {e}")
 
 
 async def find_persistence_file(saves_dir: str, node) -> str | None:
@@ -600,9 +599,9 @@ async def parse_player_stats(filepath: str, node) -> tuple[dict, dict, dict]:
             if filepath not in _unsupported_version_warned:
                 _unsupported_version_warned.add(filepath)
                 log.warning(
-                    f"Fh_Report: {filepath} reports playerStatsIdentityVersion={version}, "
-                    f"which this version of Fh_Report doesn't understand yet — "
-                    f"please update Fh_Report. Skipping this file for now."
+                    f"Foothold: {filepath} reports playerStatsIdentityVersion={version}, "
+                    f"which this version of Foothold doesn't understand yet — "
+                    f"please update Foothold. Skipping this file for now."
                 )
             return {}, {}, {}
 
@@ -664,7 +663,7 @@ async def hot_write_waypoints(server) -> None:
         "  local _p = lfs.writedir() .. [[Missions/Saves/.fhc/fhc_waypoints.lua]] "
         "  local _f = io.open(_p, 'w') "
         "  if _f then "
-        "    _f:write([[-- Fh_Report/Fh_Control waypoint cache\n]]) "
+        "    _f:write([[-- Foothold waypoint cache\n]]) "
         "    _f:write([[WaypointList = {\n]]) "
         "    for _k,_v in pairs(WaypointList) do "
         "      _f:write('  [' .. string.format('%q', tostring(_k)) .. '] = ' .. string.format('%q', tostring(_v)) .. ',\\n') "
@@ -730,7 +729,7 @@ def _session_migrate(old: dict) -> dict:
 
 
 def _session_start_for(st: dict, cfg: dict, tz: tzinfo = timezone.utc) -> datetime | None:
-    """Session start to count from. A campaign already running when Fh_Report
+    """Session start to count from. A campaign already running when Foothold
     first looked ("first_seen") started at some unknown earlier time, so it
     counts at least from the daily reset before that first look: the session
     includes the day, as the Session Leaderboard does. A detected reset counts
@@ -912,9 +911,9 @@ async def parse_ranks(filepath: str, excluded_ucids: list[str], node) -> dict:
         if filepath not in _unsupported_version_warned:
             _unsupported_version_warned.add(filepath)
             log.warning(
-                f"Fh_Report: {filepath} reports playerIdentityVersion={version}, "
-                f"which this version of Fh_Report doesn't understand yet — "
-                f"please update Fh_Report. Skipping this file for now."
+                f"Foothold: {filepath} reports playerIdentityVersion={version}, "
+                f"which this version of Foothold doesn't understand yet — "
+                f"please update Foothold. Skipping this file for now."
             )
         return {}
 
@@ -1032,10 +1031,6 @@ def add_unranked_pilots(players: dict, campaign_stats: dict, session_stats_raw: 
 # a write to that path succeeds again).
 _dedup_write_warned: set[str] = set()
 
-# One-time INFO that DCSServerBot predates node.write_file(target, source,
-# overwrite) (3.0.4.28+); the local fallback still works for local nodes.
-_old_dcssb_api_warned = False
-
 # Tracks which saves_dir paths have already had their one-time write
 # self-test run this bot session, so it only ever runs once per instance
 # per process lifetime — not on every update cycle.
@@ -1043,15 +1038,15 @@ _write_self_tested: set[str] = set()
 
 
 async def write_bytes_to_node(node, target_path: str, data: bytes, log=None) -> bool:
-    """Write `data` to `target_path` on `node`, local or remote.
-    1. node.write_file(target, source, overwrite) — DCSServerBot 3.0.4.28+,
-       the only path that reaches a remote agent node (source is a local temp file).
-    2. Fallback: local atomic write (older DCSServerBot, local node only).
-    If both fail it's almost certainly a remote node on an old DCSServerBot:
-    log one clear hint to update instead of a bare OS error.
+    """Write `data` to `target_path` through `node`, local or remote.
+
+    `node.write_file(target, source, overwrite)` is the only write path: the data goes into a
+    local temp file that the node copies onto its own file system, then the temp file is removed.
+    Returns True on success. A non-OK status or an exception logs one ERROR for `target_path`
+    (repeat failures log DEBUG until a write to that path succeeds again) and returns False.
     """
-    # ── Attempt 1: new-style node.write_file(target, source, overwrite) ──
     tmp_local_path = None
+    error = ""
     try:
         with tempfile.NamedTemporaryFile(mode="wb", suffix=".fhrep.tmp", delete=False) as tf:
             tf.write(data)
@@ -1060,61 +1055,22 @@ async def write_bytes_to_node(node, target_path: str, data: bytes, log=None) -> 
         if getattr(status, "name", None) == "OK":
             _dedup_write_warned.discard(target_path)
             return True
-        elif log:
-            log.debug(f"Fh_Report: node.write_file (new API) returned {status!r} for {target_path}")
-    except TypeError:
-        # Old signature (filename, url, overwrite): pre-3.0.4.28 DCSServerBot.
-        global _old_dcssb_api_warned
-        if not _old_dcssb_api_warned:
-            _old_dcssb_api_warned = True
-            if log:
-                log.info(
-                    "Fh_Report: detected an older DCSServerBot version (older "
-                    "than 3.0.4.28) — falling back to local file writes, which "
-                    "work fine for local/master-node instances. Update "
-                    "DCSServerBot to 3.0.4.28 or later to enable full "
-                    "remote-agent-node compatibility for Fh_Report's file-write "
-                    "features. This message won't repeat."
-                )
+        error = f"node.write_file returned {status!r}"
     except Exception as e:
-        if log:
-            log.debug(f"Fh_Report: node.write_file (new API) failed for {target_path}: {e}")
+        error = str(e)
     finally:
         if tmp_local_path:
             try:
                 os.remove(tmp_local_path)
             except OSError:
                 pass
-
-    # ── Attempt 2: local open()/os.replace() — only reaches local nodes ──
-    tmp = target_path + ".fhrep.tmp"
-    try:
-        with open(tmp, "wb") as f:
-            f.write(data)
-        os.replace(tmp, target_path)
-        _dedup_write_warned.discard(target_path)
-        return True
-    except Exception as e:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
-        if target_path not in _dedup_write_warned:
-            _dedup_write_warned.add(target_path)
-            if log:
-                log.error(
-                    f"Fh_Report: could not write {target_path} via either the new "
-                    f"node.write_file() API or a local write ({e}). If this "
-                    f"instance runs on a remote agent node, please update "
-                    f"DCSServerBot to 3.0.4.28 or later (currently on the 'dev' "
-                    f"branch as of writing) — it adds the remote file-write "
-                    f"support Fh_Report needs for this. This message won't repeat "
-                    f"until the write succeeds, or fails again after that."
-                )
-        else:
-            if log:
-                log.debug(f"Fh_Report: write to {target_path} failed again: {e}")
-        return False
+    if target_path not in _dedup_write_warned:
+        _dedup_write_warned.add(target_path)
+        if log:
+            log.error(f"Foothold: could not write {target_path}: {error}")
+    elif log:
+        log.debug(f"Foothold: write to {target_path} failed again: {error}")
+    return False
 
 
 async def _read_json(node, path: str) -> dict:
@@ -1147,7 +1103,7 @@ async def _remove_legacy_file(node, path: str) -> None:
         return
     _legacy_cleaned.add(tag)
     await _remove_file(node, path)
-    log.debug(f"Fh_Report: legacy file {path} cleaned up (replaced by its {FHR_PREFIX} copy)")
+    log.debug(f"Foothold: legacy file {path} cleaned up (replaced by its {FHR_PREFIX} copy)")
 
 
 async def _read_fhr_json(node, saves_dir: str, name: str, cleanup: bool = False) -> dict:
@@ -1179,7 +1135,7 @@ async def run_write_self_test(node, saves_dir: str, log=None) -> None:
         # None = couldn't tell (timeout, permissions...): not assumed missing.
         if log:
             log.debug(
-                f"Fh_Report: write self-test skipped for {saves_dir} — the save "
+                f"Foothold: write self-test skipped for {saves_dir} — the save "
                 f"folder doesn't exist yet (mission/server probably hasn't run "
                 f"yet). Will retry on a later cycle once it exists."
             )
@@ -1188,10 +1144,10 @@ async def run_write_self_test(node, saves_dir: str, log=None) -> None:
     _write_self_tested.add(_saves_key(node, saves_dir))
 
     test_path = os.path.join(saves_dir, "fhrep_write_test.tmp")
-    test_content = b"Fh_Report write self-test - safe to delete"
+    test_content = b"Foothold write self-test - safe to delete"
 
     if log:
-        log.debug(f"Fh_Report: running one-time write self-test for {saves_dir}")
+        log.debug(f"Foothold: running one-time write self-test for {saves_dir}")
 
     ok = await write_bytes_to_node(node, test_path, test_content, log=log)
     if not ok:
@@ -1204,15 +1160,15 @@ async def run_write_self_test(node, saves_dir: str, log=None) -> None:
         if readback != test_content:
             if log:
                 log.warning(
-                    f"Fh_Report: write self-test for {saves_dir} wrote successfully "
+                    f"Foothold: write self-test for {saves_dir} wrote successfully "
                     f"but read back different content than expected — file writes "
                     f"may not be fully reliable for this instance."
                 )
         elif log:
-            log.debug(f"Fh_Report: write self-test for {saves_dir} passed (write + read-back verified)")
+            log.debug(f"Foothold: write self-test for {saves_dir} passed (write + read-back verified)")
     except Exception as e:
         if log:
-            log.debug(f"Fh_Report: write self-test for {saves_dir}: could not read back test file: {e}")
+            log.debug(f"Foothold: write self-test for {saves_dir}: could not read back test file: {e}")
 
     await _remove_file(node, test_path)
 
@@ -1272,7 +1228,7 @@ async def deduplicate_ranks(ranks_file: str, persistence_file, node,
         if len(names_with_ucid) != 1:
             if len(names_with_ucid) > 1:
                 log.debug(
-                    f"Fh_Report: deduplicate_ranks: '{base_name}' has "
+                    f"Foothold: deduplicate_ranks: '{base_name}' has "
                     f"{len(names_with_ucid)} raw names each with their own "
                     f"live UCID ({names_with_ucid}) — treating as distinct "
                     f"players who share a stripped base name. Skipping merge."
@@ -1289,7 +1245,7 @@ async def deduplicate_ranks(ranks_file: str, persistence_file, node,
         for raw in raw_names:
             m = _find_entry(ranks_data, raw)
             if not m:
-                log.warning(f"Fh_Report: deduplicate_ranks: could not find entry for '{raw}' to remove")
+                log.warning(f"Foothold: deduplicate_ranks: could not find entry for '{raw}' to remove")
                 continue
             _, end_pos = _lua_block(ranks_data, m.end() - 1)
             line_start = ranks_data.rfind("\n", 0, m.start())
@@ -1319,7 +1275,7 @@ async def deduplicate_ranks(ranks_file: str, persistence_file, node,
 
         modified = True
         log.info(
-            f"Fh_Report: merged duplicate entries {raw_names} -> '{canonical}' "
+            f"Foothold: merged duplicate entries {raw_names} -> '{canonical}' "
             f"(credits: {total_credits}, lastSeen: {max_last_seen})"
         )
 
@@ -1332,7 +1288,7 @@ async def deduplicate_ranks(ranks_file: str, persistence_file, node,
     recheck = (await node.read_file(ranks_file)).decode("utf-8")
     if recheck != original:
         log.warning(
-            f"Fh_Report: {ranks_file} changed since read (likely written by "
+            f"Foothold: {ranks_file} changed since read (likely written by "
             f"Foothold) — skipping deduplication this cycle, will retry next."
         )
         return False
@@ -2073,7 +2029,7 @@ def _pilot_cap(cfg: dict, role: str) -> int | None:
             return int(value) or None
         if f"{key}={value!r}" not in _pilot_cap_warned:
             _pilot_cap_warned.add(f"{key}={value!r}")
-            log.warning(f"Fh_Report: {key} {value!r} is not a whole number of 1 or more — no limit applied.")
+            log.warning(f"Foothold: {key} {value!r} is not a whole number of 1 or more — no limit applied.")
         return None
     return None
 
@@ -2564,7 +2520,7 @@ def _build_player_report_embed(player_name: str, data: dict, ucid: str | None,
     embed.add_field(name="\u200b", value=_SEPARATOR, inline=False)
     embed.add_field(name="🖥️ __Mission__", value=mission_status, inline=False)
 
-    embed.set_footer(text=f"{_version_text(where)} · Read-only player report")
+    embed.set_footer(text="Read-only player report")
     return embed
 
 
@@ -2981,19 +2937,13 @@ def _finish_embed(embed: discord.Embed, cfg: dict, where: str | None = None) -> 
     except Exception:
         _ruler_name = "─" * 34
     embed.add_field(name="\u200b", value=_ruler_name, inline=False)
-    footer_lines = [_version_text(where)]
+    footer_lines = []
     if player_cmd_hint:
         footer_lines.append(player_cmd_hint)
     footer_lines.append(f"{campaign_name} • Updated automatically")
     embed.set_footer(text="\n".join(footer_lines))
     embed.timestamp = datetime.now(timezone.utc)
     return _trim_embed(embed)
-
-
-def _version_text(where: str | None = None) -> str:
-    """How the version is written in the embed footers; `where` (M = the server runs
-    on the Master, N = on a remote node) is added only on a cluster of several nodes."""
-    return f"Fh_Report Ver. {PLUGIN_RELEASE}" + (f" • {where}" if where else "")
 
 
 def _show_map(cfg: dict) -> bool:
@@ -3269,7 +3219,7 @@ def _by_display_name(by_id: dict, players: dict, names_by_id: dict,
 class _FHServerTransformer(utils.ServerTransformer):
     """DCSServerBot's ServerTransformer (public server names, hides
     unregistered servers, honours managed_by, pre-selects the channel's
-    server), filtered to servers that have an Fh_Report block.
+    server), filtered to servers that have an Foothold block.
     """
 
     async def autocomplete(self, interaction: discord.Interaction,
@@ -3288,7 +3238,7 @@ class _FHServerTransformer(utils.ServerTransformer):
             return filtered
 
         # super() short-circuits empty input to the channel's server; if that one
-        # has no Fh_Report block, list every eligible server instead.
+        # has no Foothold block, list every eligible server instead.
         is_admin = self.is_admin(interaction)
         out: list[app_commands.Choice[str]] = []
         for name, srv in interaction.client.servers.items():
@@ -3315,7 +3265,7 @@ def _load_hook():
         spec.loader.exec_module(mod)
         return mod, True
     except Exception as e:
-        log.warning(f"Fh_Report: fh_hook load error: {e}")
+        log.warning(f"Foothold: fh_hook load error: {e}")
         return None, False
 
 _fh_hook, _HAS_HOOK = _load_hook()
@@ -3355,7 +3305,7 @@ def _tz_from_name(name) -> tzinfo:
     except Exception:
         if name not in _tz_warned:
             _tz_warned.add(name)
-            log.warning(f"Fh_Report: time zone {name!r} (from the Scheduler plugin) is not a known "
+            log.warning(f"Foothold: time zone {name!r} (from the Scheduler plugin) is not a known "
                         f"time zone name (like Europe/Madrid) — using UTC.")
         return timezone.utc
 
@@ -3390,7 +3340,7 @@ def _parse_hhmm(value, default: tuple[int, int] = (0, 0)) -> tuple[int, int]:
         key = repr(value)
         if key not in _hhmm_warned:
             _hhmm_warned.add(key)
-            log.warning(f"Fh_Report: daily reset time {value!r} is not a valid HH:MM (00:00 to 23:59, "
+            log.warning(f"Foothold: daily reset time {value!r} is not a valid HH:MM (00:00 to 23:59, "
                         f"for example 8:30) — using {default[0]}:{default[1]:02d}.")
         return default
     return parsed
@@ -3633,7 +3583,7 @@ class Foothold(Plugin):
             if key not in _interval_warned:
                 _interval_warned.add(key)
                 self.log.warning(
-                    f"Fh_Report [{key}]: update_interval ({block['update_interval']!r}) is not a whole number "
+                    f"Foothold [{key}]: update_interval ({block['update_interval']!r}) is not a whole number "
                     f"of seconds above zero - using the DEFAULT's ({self._base_interval}s).")
             return self._base_interval
         return n
@@ -3644,7 +3594,7 @@ class Foothold(Plugin):
         try:
             return _day_start(self._merged_cfg(server), tz=self._reset_tz(server))
         except Exception as e:
-            self.log.debug(f"Fh_Report: daily reset time not available: {e!r}")
+            self.log.debug(f"Foothold: daily reset time not available: {e!r}")
             return None
 
     def _due_servers(self, servers: list) -> list:
@@ -3726,7 +3676,7 @@ class Foothold(Plugin):
     def _save_message_ids(self) -> None:
         new, legacy = self._message_ids_paths()
         if not new:
-            self.log.error("Fh_Report: could not save message IDs: no config_dir available")
+            self.log.error("Foothold: could not save message IDs: no config_dir available")
             return
         try:
             parent = os.path.dirname(new)
@@ -3735,7 +3685,7 @@ class Foothold(Plugin):
             with open(new, "w", encoding="utf-8") as f:
                 json.dump(self._message_ids, f, indent=2)
         except OSError as e:
-            self.log.error(f"Fh_Report: could not save message IDs: {e}")
+            self.log.error(f"Foothold: could not save message IDs: {e}")
             return
         if legacy and os.path.abspath(legacy) != os.path.abspath(new):
             try:
@@ -3770,7 +3720,7 @@ class Foothold(Plugin):
             try:
                 theatre = await asyncio.wait_for(server.get_current_mission_theatre(), MAP_PROBE_TIMEOUT)
             except Exception as e:
-                self.log.debug(f"Fh_Report [{instance_name}]: could not read the map from the mission file: {e!r}")
+                self.log.debug(f"Foothold [{instance_name}]: could not read the map from the mission file: {e!r}")
                 theatre = None
             if isinstance(theatre, str) and theatre.strip():
                 self._last_maps[instance_name] = theatre.strip()
@@ -3811,7 +3761,7 @@ class Foothold(Plugin):
                 await self._update_server(server, cfg, force=force)
             except Exception as e:
                 self.log.error(
-                    f"Fh_Report [{_server_key(server)}]: unexpected error: {e}", exc_info=True
+                    f"Foothold [{_server_key(server)}]: unexpected error: {e}", exc_info=True
                 )
 
     @updater.before_loop
@@ -3998,7 +3948,7 @@ class Foothold(Plugin):
 
         elif date_reset_due:
             reason = " (a mid-day mission/map reset was also detected and is folded in)" if mission_reset else ""
-            self.log.debug(f"Fh_Report: daily reset for {saves_dir} at {reset_h:02d}:{reset_m:02d} {tz}{reason}")
+            self.log.debug(f"Foothold: daily reset for {saves_dir} at {reset_h:02d}:{reset_m:02d} {tz}{reason}")
 
             # Close the day for the Podium from the current snapshot/carry_over (which
             # already include earlier mid-day swaps); last_daily_saved covers a swap
@@ -4043,7 +3993,7 @@ class Foothold(Plugin):
             # NEW file, so today's earnings come from last_daily_saved. Fold them into
             # carry_over and rebase the snapshot onto the new file.
             self.log.debug(
-                f"Fh_Report: mid-day mission/map reset detected for {saves_dir} "
+                f"Foothold: mid-day mission/map reset detected for {saves_dir} "
                 f"(filename_changed={filename_changed}, data_vanished={data_vanished}, "
                 f"campaign_restarted={campaign_restarted}) — carrying today's totals "
                 f"forward, no Podium entry."
@@ -4154,7 +4104,7 @@ class Foothold(Plugin):
                         if row and row[0]:
                             return row[0]
             except Exception as e:
-                self.log.debug(f"Fh_Report: mission start not available: {e}")
+                self.log.debug(f"Foothold: mission start not available: {e}")
         return now
 
     async def _update_session(self, server, saves_dir: str, node, source_node,
@@ -4179,7 +4129,7 @@ class Foothold(Plugin):
         reset = False
         if not old:
             st = {"file": basename, "start": now.strftime(_SESSION_ISO), "kind": "first_seen"}
-            self.log.debug(f"Fh_Report [{server.instance.name}]: campaign {basename} first seen {st['start']} UTC")
+            self.log.debug(f"Foothold [{server.instance.name}]: campaign {basename} first seen {st['start']} UTC")
             watch = {**cur, "seen": now, "pending": False}
         elif old.get("file") != basename or absent:       # other map, or the save reappeared
             reset, watch = True, {**cur, "seen": now, "pending": False}
@@ -4193,7 +4143,7 @@ class Foothold(Plugin):
         if reset:
             st = {"file": basename, "kind": "detected",
                   "start": (await self._reset_moment(server, seen, now)).strftime(_SESSION_ISO)}
-            self.log.info(f"Fh_Report [{server.instance.name}]: new campaign session ({basename}) from {st['start']} UTC "
+            self.log.info(f"Foothold [{server.instance.name}]: new campaign session ({basename}) from {st['start']} UTC "
                           f"(noticed {now.strftime(_SESSION_ISO)} UTC)")
         elif old:
             st = {k: old[k] for k in ("file", "start", "kind")}
@@ -4248,7 +4198,7 @@ class Foothold(Plugin):
             if structural or (cache["dirty"] and due):
                 await self._write_campaign_cache(source_node, saves_dir, cache, now)
         except Exception as e:
-            self.log.debug(f"Fh_Report [{server.instance.name}]: campaign history not updated: {e!r}")
+            self.log.debug(f"Foothold [{server.instance.name}]: campaign history not updated: {e!r}")
 
     async def _fetch_bnb(self, server, cfg: dict, session: datetime | None, ucids: list) -> dict:
         """Blue-on-blue counts per UCID from DCSSB's Mission Statistics:
@@ -4271,7 +4221,7 @@ class Foothold(Plugin):
                     return {r[0]: {"total": int(r[1]), "day": int(r[2]), "session": int(r[3])}
                             for r in await cur.fetchall()}
         except Exception as e:
-            self.log.debug(f"Fh_Report: BoB data not available: {e}")
+            self.log.debug(f"Foothold: BoB data not available: {e}")
             return {}
 
     async def _fetch_bnb_detail(self, server, cfg: dict, session: datetime | None, ucid: str,
@@ -4320,7 +4270,7 @@ class Foothold(Plugin):
                     except LookupError:
                         pass
                     except Exception as e:
-                        self.log.debug(f"Fh_Report: BoB detail not available: {e}")
+                        self.log.debug(f"Foothold: BoB detail not available: {e}")
                     if with_penalties:
                         try:
                             await cur.execute(
@@ -4330,9 +4280,9 @@ class Foothold(Plugin):
                             if rows:
                                 penalties = {"total": sum(r[2] for r in rows), "rows": rows}
                         except Exception as e:
-                            self.log.debug(f"Fh_Report: penalties not available: {e}")
+                            self.log.debug(f"Foothold: penalties not available: {e}")
         except Exception as e:
-            self.log.debug(f"Fh_Report: BoB/penalties connection failed: {e}")
+            self.log.debug(f"Foothold: BoB/penalties connection failed: {e}")
         return bnb, penalties
 
     async def _fetch_punishment_points(self) -> dict:
@@ -4350,7 +4300,7 @@ class Foothold(Plugin):
                     rows = await cur.fetchall()
                     return {row[0]: float(row[1]) for row in rows}
         except Exception as e:
-            self.log.debug(f"Fh_Report: punishment points not available: {e}")
+            self.log.debug(f"Foothold: punishment points not available: {e}")
             return {}
 
     async def _update_server(self, server, cfg: dict, force: str | bool | None = None):
@@ -4403,12 +4353,12 @@ class Foothold(Plugin):
 
         channel_id    = _single_channel_id(cfg.get("channel_id"))
         if not channel_id:
-            self.log.warning(f"Fh_Report [{instance_name}]: channel_id not configured.")
+            self.log.warning(f"Foothold [{instance_name}]: channel_id not configured.")
             return
 
         channel = self.bot.get_channel(int(channel_id))
         if not channel:
-            self.log.warning(f"Fh_Report [{instance_name}]: channel {channel_id} not found.")
+            self.log.warning(f"Foothold [{instance_name}]: channel {channel_id} not found.")
             return
 
         saves_dir = await _resolve_saves_dir(server, cfg)
@@ -4436,7 +4386,7 @@ class Foothold(Plugin):
             if (not gate_reason and previous_state is not None
                     and previous_state.get("signature") == signature):
                 self.log.debug(
-                    f"Fh_Report [{instance_name}]: source files unchanged in {saves_dir} — cycle skipped."
+                    f"Foothold [{instance_name}]: source files unchanged in {saves_dir} — cycle skipped."
                 )
                 return
         else:
@@ -4455,7 +4405,7 @@ class Foothold(Plugin):
             return
         if instance_name in _missing_save_warned:
             _missing_save_warned.discard(instance_name)
-            self.log.debug(f"Fh_Report [{instance_name}]: Foothold save found in {saves_dir} — full report resumed.")
+            self.log.debug(f"Foothold [{instance_name}]: Foothold save found in {saves_dir} — full report resumed.")
 
         ranks_file    = os.path.join(saves_dir, "Foothold_Ranks.lua")
         ranks_missing = False
@@ -4464,7 +4414,7 @@ class Foothold(Plugin):
             ranks_source = await node.read_file(ranks_file)
         except FileNotFoundError:
             self.log.debug(
-                f"Fh_Report [{instance_name}]: Foothold_Ranks.lua not found — "
+                f"Foothold [{instance_name}]: Foothold_Ranks.lua not found — "
                 f"showing zone status without leaderboard."
             )
             ranks_missing = True
@@ -4475,7 +4425,7 @@ class Foothold(Plugin):
                 if await deduplicate_ranks(ranks_file, persistence_file, source_node, ranks_source):
                     node.invalidate(ranks_file)
             except Exception as e:
-                self.log.error(f"Fh_Report [{instance_name}]: deduplication error: {e}")
+                self.log.error(f"Foothold [{instance_name}]: deduplication error: {e}")
 
         try:
             excluded_ucids = cfg.get("excluded_ucids") or []
@@ -4483,14 +4433,14 @@ class Foothold(Plugin):
             players        = {} if ranks_missing else await parse_ranks(ranks_file, excluded_ucids, node)
             campaign_stats, session_stats_raw, name_to_ucid_native = await parse_player_stats(persistence_file, node)
         except Exception as e:
-            self.log.error(f"Fh_Report [{instance_name}]: error parsing data: {e}")
+            self.log.error(f"Foothold [{instance_name}]: error parsing data: {e}")
             return
 
         if _HAS_HOOK:
             try:
                 players = _fh_hook.post_process(players, cfg, hook_name, campaign_stats)
             except Exception as e:
-                self.log.debug(f"Fh_Report [{instance_name}]: fh_hook.post_process failed: {e}")
+                self.log.debug(f"Foothold [{instance_name}]: fh_hook.post_process failed: {e}")
         players = await self._with_unranked(players, cfg, campaign_stats, session_stats_raw,
                                             name_to_ucid_native, ranks_file, node)
 
@@ -4574,11 +4524,11 @@ class Foothold(Plugin):
                     await asyncio.sleep(1.5)
                     node.invalidate(wp_cache_file)
                 except Exception as e:
-                    self.log.warning(f"Fh_Report [{instance_name}]: waypoint hot-write failed: {e}")
+                    self.log.warning(f"Foothold [{instance_name}]: waypoint hot-write failed: {e}")
             try:
                 waypoint_map = await load_waypoint_list(saves_dir, node)
             except Exception as e:
-                self.log.warning(f"Fh_Report [{instance_name}]: could not load waypoint cache: {e}")
+                self.log.warning(f"Foothold [{instance_name}]: could not load waypoint cache: {e}")
                 waypoint_map = {}
 
         u2rn = {d.get("ucid"): n for n, d in players.items() if d.get("ucid")}
@@ -4620,7 +4570,7 @@ class Foothold(Plugin):
         if instance_name not in _missing_save_warned:
             _missing_save_warned.add(instance_name)
             self.log.debug(
-                f"Fh_Report [{instance_name}]: no foothold_*.lua found in {saves_dir} — showing "
+                f"Foothold [{instance_name}]: no foothold_*.lua found in {saves_dir} — showing "
                 f"'campaign not started' until the Foothold mission creates its save files."
             )
         try:
@@ -4632,7 +4582,7 @@ class Foothold(Plugin):
             try:
                 players = _fh_hook.post_process(players, cfg, server.instance.name, {})
             except Exception as e:
-                self.log.debug(f"Fh_Report [{instance_name}]: fh_hook.post_process failed: {e}")
+                self.log.debug(f"Foothold [{instance_name}]: fh_hook.post_process failed: {e}")
         punishment_points = {}
         if players and _bool_cfg(cfg.get("show_punishment")):
             if self._cycle_punishment is None:
@@ -4656,11 +4606,11 @@ class Foothold(Plugin):
                     await channel.get_partial_message(msg_id).edit(embed=embed)
                     return True
                 except discord.NotFound:
-                    self.log.warning(f"Fh_Report [{instance_name}]: previous message not found, searching channel for an existing one.")
+                    self.log.warning(f"Foothold [{instance_name}]: previous message not found, searching channel for an existing one.")
                     self._message_ids.pop(instance_name, None)
 
             if msg is None:
-                # Unknown message id: adopt an existing Fh_Report message in the channel
+                # Unknown message id: adopt an existing Foothold message in the channel
                 # before posting, so duplicate posts can't happen.
                 campaign_name  = cfg.get("campaign_name", "Foothold Campaign")
                 expected_title = f"📡  {campaign_name}"
@@ -4671,7 +4621,7 @@ class Foothold(Plugin):
                         self._message_ids[instance_name] = msg.id
                         self._save_message_ids()
                         self.log.info(
-                            f"Fh_Report [{instance_name}]: adopted existing message "
+                            f"Foothold [{instance_name}]: adopted existing message "
                             f"{msg.id} in channel {channel_id} (message_ids.json was out of sync)."
                         )
                         break
@@ -4686,7 +4636,7 @@ class Foothold(Plugin):
             return True
 
         except discord.HTTPException as e:
-            self.log.error(f"Fh_Report [{instance_name}]: Discord error: {e}")
+            self.log.error(f"Foothold [{instance_name}]: Discord error: {e}")
             return False
 
     # ── /foothold player ────────────────────────────────────────────────
@@ -4731,7 +4681,7 @@ class Foothold(Plugin):
         return not (kind == "flat" and server.instance.name in self._ambiguous_flat())
 
     def _configured_servers(self) -> list:
-        """The servers Fh_Report works with: those with a (non-ambiguous) block."""
+        """The servers Foothold works with: those with a (non-ambiguous) block."""
         ambiguous = self._ambiguous_flat()
         out = []
         for srv in self.bot.servers.values():
@@ -4767,7 +4717,7 @@ class Foothold(Plugin):
                 nodes = ", ".join(sorted(_node_name(s) or "?" for s in self.bot.servers.values()
                                          if s.instance.name == name and s.status != Status.UNREGISTERED))
                 self.log.warning(
-                    f"Fh_Report: instance '{name}' exists on several nodes ({nodes}) and foothold.yaml names it "
+                    f"Foothold: instance '{name}' exists on several nodes ({nodes}) and foothold.yaml names it "
                     f"without a node, so none of them gets a report. Write the block as '<node>: {name}: ...' "
                     f"(one per node), or give the instances different names.")
         _ambiguous_warned.intersection_update(self._ambiguous_flat())
@@ -4800,7 +4750,7 @@ class Foothold(Plugin):
             if label not in _unmatched_instance_warned:
                 _unmatched_instance_warned.add(label)
                 self.log.warning(
-                    f"Fh_Report: block '{label}' in foothold.yaml doesn't match any DCSServerBot "
+                    f"Foothold: block '{label}' in foothold.yaml doesn't match any DCSServerBot "
                     f"server — {hint}. This block will be skipped until fixed.")
 
     def _migrate_message_ids(self) -> None:
@@ -4894,7 +4844,7 @@ class Foothold(Plugin):
             if any(k != "DEFAULT" for k in (self.locals or {})):
                 return None, ("❌ That server isn't currently available in DCSServerBot — it may still be "
                               "registering, try again shortly.")
-            return None, "❌ Fh_Report has no servers configured."
+            return None, "❌ Foothold has no servers configured."
 
         # Nothing registered yet (still starting up): fall back to the whole config.
         available = self._eligible_servers(interaction) or configured
@@ -4922,7 +4872,7 @@ class Foothold(Plugin):
             else:
                 srv = server_param
             if srv not in configured:
-                return None, f"❌ Fh_Report isn't configured for **{srv.name}**."
+                return None, f"❌ Foothold isn't configured for **{srv.name}**."
         server_name = _server_key(srv)
 
         cfg = self._merged_cfg(server_name)
@@ -5224,7 +5174,7 @@ class Foothold(Plugin):
             try:
                 await action()
             except Exception as e:
-                self.log.debug(f"Fh_Report: clean-up of a message failed: {e!r}")
+                self.log.debug(f"Foothold: clean-up of a message failed: {e!r}")
         task = asyncio.get_running_loop().create_task(run())
         tasks = self.__dict__.setdefault("_temp_replies", set())
         tasks.add(task)
@@ -5274,7 +5224,7 @@ class Foothold(Plugin):
         try:
             await self._update_server(srv, cfg, force="manual update")
         except Exception as e:
-            self.log.error(f"Fh_Report [{key}]: manual update failed: {e}", exc_info=True)
+            self.log.error(f"Foothold [{key}]: manual update failed: {e}", exc_info=True)
             await self._reply_temporarily(interaction, f"❌ The update failed:\n```{e}```")
             return
         finally:
@@ -5293,7 +5243,7 @@ class Foothold(Plugin):
         added = add_unranked_pilots(players, campaign_stats, session_stats_raw, native_ucids, identities,
                                     cfg.get("excluded_ucids") or [])
         if added:
-            self.log.debug(f"Fh_Report: {len(added)} pilot(s) listed without a rank (no record in Foothold_Ranks.lua)")
+            self.log.debug(f"Foothold: {len(added)} pilot(s) listed without a rank (no record in Foothold_Ranks.lua)")
         return players
 
     async def _report_players(self, srv, saves_dir: str, node, players: dict, cfg: dict,
@@ -5310,11 +5260,11 @@ class Foothold(Plugin):
                 if persistence_file:
                     campaign_stats = (await parse_player_stats(persistence_file, node))[0]
             except Exception as e:
-                self.log.debug(f"Fh_Report: campaign points not available for the roster: {e}")
+                self.log.debug(f"Foothold: campaign points not available for the roster: {e}")
         try:
             players = _fh_hook.post_process(players, cfg, srv.instance.name, campaign_stats)
         except Exception as e:
-            self.log.debug(f"Fh_Report: roster adjustments failed: {e}")
+            self.log.debug(f"Foothold: roster adjustments failed: {e}")
         for data in players.values():
             if isinstance(data, dict):
                 data.pop("custom_medal", None)
@@ -5437,7 +5387,7 @@ class Foothold(Plugin):
             return
 
         pages = _podium_pages(blocks)
-        footer = f"{_version_text(self._where_tag(srv))} · Read-only historical report"
+        footer = "Read-only historical report"
         embeds = []
         for i, text in enumerate(pages, 1):
             embed = discord.Embed(
@@ -5517,7 +5467,7 @@ class Foothold(Plugin):
 
     async def _send_campaign_pages(self, interaction: discord.Interaction, srv, title: str, description: str,
                                    pages: list[str], field_name: str) -> None:
-        footer = f"{_version_text(self._where_tag(srv))} · Read-only historical report"
+        footer = "Read-only historical report"
         embeds = []
         for i, text in enumerate(pages, 1):
             embed = discord.Embed(
@@ -5663,7 +5613,7 @@ class Foothold(Plugin):
         try:
             await self.bot.audit(text, user=interaction.user)
         except Exception as e:
-            self.log.debug(f"Fh_Report: audit entry not written: {e!r}")
+            self.log.debug(f"Foothold: audit entry not written: {e!r}")
 
     async def _admin_prologue(self, interaction: discord.Interaction, _server, what: str):
         """Defer privately, resolve the server and check the admin: (key, srv, cfg, saves_dir, tz), or None
@@ -5728,7 +5678,7 @@ class Foothold(Plugin):
                 if self._session_state.get(saves_key):
                     self._session_state[saves_key].update(start=iso, kind="detected")
                 await self._write_campaign_cache(node, saves_dir, cache, now)
-            await self._audit(interaction, f"Fh_Report: closed the session {_campaign_label(entry, tz)}")
+            await self._audit(interaction, f"Foothold: closed the session {_campaign_label(entry, tz)}")
             return f"✅ Closed {self._describe_campaign(entry, tz)}. The next update starts the next session."
 
         await self._ask_to_confirm(
@@ -5764,7 +5714,7 @@ class Foothold(Plugin):
                 cache = await self._campaign_cache_for(node, saves_dir)
                 gone = campaign_remove(cache["hist"], session)
                 await self._write_campaign_cache(node, saves_dir, cache, datetime.now(timezone.utc).replace(tzinfo=None))
-            await self._audit(interaction, f"Fh_Report: deleted the session {_campaign_label(gone, tz)}")
+            await self._audit(interaction, f"Foothold: deleted the session {_campaign_label(gone, tz)}")
             return f"✅ Deleted {self._describe_campaign(gone, tz)}."
 
         await self._ask_to_confirm(interaction, f"Delete {self._describe_campaign(entry, tz)} from the history? "
@@ -5786,7 +5736,7 @@ class Foothold(Plugin):
         def current() -> dict:
             st = self._session_state.get(saves_key)
             if not st:
-                raise ValueError("Fh_Report has not looked at this server's session yet: try again after the next update.")
+                raise ValueError("Foothold has not looked at this server's session yet: try again after the next update.")
             return st
 
         async with self._update_lock(srv):
@@ -5804,7 +5754,7 @@ class Foothold(Plugin):
                 st = current()
                 reopened, gone = campaign_reopen(cache["hist"], session, st["file"], st["start"])
                 await self._write_campaign_cache(node, saves_dir, cache, datetime.now(timezone.utc).replace(tzinfo=None))
-            await self._audit(interaction, f"Fh_Report: reopened the session {_campaign_label(reopened, tz)}")
+            await self._audit(interaction, f"Foothold: reopened the session {_campaign_label(reopened, tz)}")
             return f"✅ Reopened {self._describe_campaign(reopened, tz)}; it follows the save again from now on."
 
         replaced = (f"\n• The session running now, {self._describe_campaign(dropped, tz)}, is dropped and its points "
@@ -5860,7 +5810,7 @@ class Foothold(Plugin):
         if not changes:
             await interaction.followup.send("Nothing to change: it already says that.", ephemeral=True)
             return
-        await self._audit(interaction, f"Fh_Report: edited the session {_campaign_label(entry, tz)} ({', '.join(changes)})")
+        await self._audit(interaction, f"Foothold: edited the session {_campaign_label(entry, tz)} ({', '.join(changes)})")
         await interaction.followup.send(f"✅ Corrected {self._describe_campaign(entry, tz)}: {', '.join(changes)}.",
                                         ephemeral=True)
 

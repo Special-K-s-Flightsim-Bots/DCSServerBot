@@ -32,11 +32,13 @@ schema;instance_schema:
 
 schema;element_schema:
   type: map
+  class: 'index'
   func: is_element
   nullable: false
   desc: Applies to every instance.
   mapping:
     initial_points:
+      name: 'Points'
       type: any
       nullable: false
       func: int_or_list
@@ -44,27 +46,32 @@ schema;element_schema:
       desc: Credit points every player starts a campaign with.
       example: "10"
     max_points:
+      name: 'Points'
       type: int
       range: {min: 1}
       nullable: false
       desc: Maximum credit points a player can accumulate.
       example: "100"
     multiplier:
+      name: 'Points'
       type: float
       nullable: false
       desc: Multiplier applied to credits earned on proper landings.
       example: "1.0"
     points_on_rtb:
+      name: 'Points'
       type: bool
       nullable: false
       desc: Only grant credit points once the pilot is back at base.
       example: "false"
     squadron_credits:
+      name: 'Squadrons'
       type: bool
       nullable: false
       desc: Also credit the player's squadron with earned points.
       example: "true"
     squadron:
+      name: 'Squadrons'
       type: map
       nullable: false
       desc: Starting balance and cap for squadron credits.
@@ -85,6 +92,7 @@ schema;element_schema:
           desc: Maximum credit points a squadron can hold.
           example: "1000"
     messages:
+      name: 'Messages and roles'
       type: map
       nullable: false
       desc: Text templates for credit-related in-game messages.
@@ -98,6 +106,7 @@ schema;element_schema:
           desc: Kill message; may hold {points} and {victim}.
           example: "You received {points} credit points for killing {victim}."
     points_per_kill:
+      name: 'Points'
       type: seq
       nullable: false
       desc: Points awarded per kill; the first matching rule wins.
@@ -175,6 +184,7 @@ schema;element_schema:
               desc: Points awarded when this rule matches a kill.
               example: "5"
     achievements:
+      name: 'Messages and roles'
       type: seq
       nullable: false
       desc: Discord roles granted once credit or playtime goals are met.
@@ -228,6 +238,7 @@ schema;element_schema:
                   desc: URL of the badge image.
                   example: "https://example.com/rookie_badge.png"
     leaderboard:
+      name: 'Leaderboard'
       type: map
       nullable: false
       desc: Persistent credits leaderboard shown in a channel.
@@ -254,8 +265,10 @@ mapping:
   DEFAULT:
     include: 'element_schema'
   commands:
+    name: 'Discord commands'
     include: 'commands_schema'
   chat_commands:
+    name: 'Discord commands'
     include: 'chat_commands_schema'
   regex;(.+):
     type: any

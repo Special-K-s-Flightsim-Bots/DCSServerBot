@@ -9,81 +9,96 @@ schema;instance_schema:
 
 schema;element_schema:
   type: map
+  class: 'index'
   func: is_element
   nullable: false
   desc: Applies to every instance.
   mapping:
     enabled:
+      name: 'General'
       type: bool
       nullable: false
       desc: Enable the tournament features on this server instance.
       example: "true"
     use_signup_form:
+      name: 'General'
       type: bool
       nullable: false
       desc: Let squadrons write an application form during signup.
       example: "false"
     autostart_matches:
+      name: 'Match flow'
       type: bool
       nullable: false
       desc: Auto-start matches with DM reminders before they begin.
       example: "false"
     match_generation:
+      name: 'General'
       type: str
       nullable: false
       enum: ['standard', 'trueskill']
       desc: Method used to pair squadrons when generating matches.
       example: "trueskill"
     coalition_passwords:
+      name: 'General'
       type: bool
       nullable: false
       desc: Auto-generate passwords for the blue and red coalitions.
       example: "true"
     allow_exports:
+      name: 'Match flow'
       type: bool
       nullable: false
       desc: Allow mission exports during tournament matches.
       example: "false"
     auto_join:
+      name: 'Match flow'
       type: bool
       nullable: false
       desc: Auto-assign pilots to their squadron when they join a server.
       example: "true"
     delayed_start:
+      name: 'Match flow'
       type: int
       nullable: false
       range: {min: 0}
       desc: Seconds pilots get to prepare their planes before the start.
       example: "300"
     time_to_choose:
+      name: 'Match flow'
       type: int
       nullable: false
       range: {min: 300, max: 900}
       desc: Seconds squadrons have to pick customizations for the next round.
       example: "600"
     remove_on_death:
+      name: 'Match flow'
       type: str
       nullable: false
       range: {min: 1}
       desc: Regex of lost units removed before the next round of a match.
       example: ".*"
     sudden_death:
+      name: 'Match flow'
       type: bool
       nullable: false
       desc: Play one decisive round if the configured rounds end undecided.
       example: "false"
     balance_multiplier:
+      name: 'General'
       type: bool
       nullable: false
       desc: Scale credit rewards by the TrueSkill rating difference.
       example: "true"
     mission:
+      name: 'Mission'
       type: any
       nullable: false
       func: text_or_list
       desc: Mission(s) to load; a random one is picked from a list.
       example: "Tournament.miz"
     events:
+      name: 'Match flow'
       type: map
       nullable: false
       desc: Per-event chat messages and sounds sent during a match.
@@ -109,6 +124,7 @@ schema;element_schema:
               desc: Sound file played when this event fires.
               example: "siren.ogg"
     presets:
+      name: 'Presets'
       type: map
       nullable: false
       desc: Presets and tickets available to squadrons during a match.
@@ -222,6 +238,7 @@ schema;element_schema:
                   desc: Credits the squadron gets for selling this ticket.
                   example: "500"
     channels:
+      name: 'Discord'
       type: map
       nullable: false
       desc: Discord channels used by the tournament.
@@ -264,8 +281,10 @@ mapping:
   DEFAULT:
     include: 'element_schema'
   chat_commands:
+    name: 'Discord commands'
     include: 'chat_commands_schema'
   commands:
+    name: 'Discord commands'
     include: 'commands_schema'
   regex;(.+):
     type: any

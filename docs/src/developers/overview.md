@@ -20,6 +20,9 @@ its own documentation page and its own README:
    documentation site generates the configuration reference of every component from it, so a field
    with a `desc` and an `example` documents itself.
 4. Add a `README.md` next to it. That README **is** the component's page on the site.
+5. Version a plugin's database schema and configuration migrations through `version.py` — read
+   "Migrations & Versioning" in the plugin development guide and declare `SCHEMA_PREVIOUS_TOP` only
+   when bumping a major version.
 
 ## Documentation rules
 

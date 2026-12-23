@@ -288,7 +288,14 @@ async with self.apool.connection() as conn:
 ```
 
 **Plugin tables:** Define DDL in `db/tables.sql` — auto-executed on plugin install.
-**Migrations:** Versioned SQL files in `db/update_vX.Y.sql`.
+**Migrations:** Versioned SQL files in `db/update_vX.Y.sql`; the loader walks the installed schema
+version up to the plugin's version one minor at a time. A major bump jumps from the previous major's
+last version to the new major's `.0`: `SCHEMA_PREVIOUS_TOP` in `version.py` declares the last version
+of the old major and is written only when bumping a major (validated on a major jump only, not
+maintained during same-major bumps; read as `sys.modules['plugins.<name>'].SCHEMA_PREVIOUS_TOP`), and
+without a usable declaration the top is derived from the shipped old-major `update_v*.sql` files
+(those hops run in order, then the jump). A `2.x` install collapses to the `3.0` baseline first; a
+`1.x` install walks its own-major files before the jump.
 
 ---
 

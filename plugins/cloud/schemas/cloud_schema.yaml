@@ -13,66 +13,78 @@ mapping:
       protocol: https
     mapping:
       banlist:
+        name: 'Ban lists'
         type: str
         nullable: false
         enum: ['pvp', 'pve', 'both']
         desc: Global ban list to subscribe to (PvP, PvE or both).
         example: "both"
       dcs-ban:
+        name: 'Ban lists'
         type: bool
         nullable: false
         desc: Ban listed players from your DCS servers.
         example: "true"
       discord-ban:
+        name: 'Ban lists'
         type: bool
         nullable: false
         desc: Ban listed users from your Discord server.
         example: "true"
       watchlist_only:
+        name: 'Ban lists'
         type: bool
         nullable: false
         desc: Only put matching players on the watchlist.
         example: "false"
       host:
+        name: 'Cloud connection'
         type: str
         nullable: false
         range: {min: 1}
         desc: Hostname of the cloud service.
         example: "dcsserverbot-prod.herokuapp.com"
       port:
+        name: 'Cloud connection'
         type: int
         range: {min: 80, max: 65535}
         nullable: false
         desc: Port of the cloud service.
         example: "443"
       protocol:
+        name: 'Cloud connection'
         type: str
         enum: ['http', 'https']
         nullable: false
         desc: Protocol used to reach the cloud service.
         example: "https"
       use_proxy:
+        name: 'Cloud connection'
         type: bool
         nullable: false
         desc: Route cloud traffic through the configured node proxy.
         example: "true"
       register:
+        name: 'Telemetry'
         type: bool
         nullable: false
         desc: Send anonymous usage statistics to the cloud service.
         example: "true"
       upload_errors:
+        name: 'Telemetry'
         type: bool
         nullable: false
         desc: Upload crash reports to the central database.
         example: "true"
       token:
+        name: 'Cloud connection'
         type: str
         nullable: false
         range: {min: 1}
         desc: Cloud token for telemetry and statistics upload.
         example: "your-cloud-token"
       troublemakers:
+        name: 'Ban lists'
         type: map
         nullable: false
         desc: Handling of players known from other servers.
@@ -112,6 +124,8 @@ mapping:
             desc: Message shown to a joining troublemaker.
             example: "You are not welcome on this server."
   commands:
+    name: 'Discord commands'
     include: 'commands_schema'
   chat_commands:
+    name: 'Discord commands'
     include: 'chat_commands_schema'

@@ -14,6 +14,7 @@ schema;element_schema:
   desc: Applies to every instance.
   mapping:
     options:
+      name: 'Options'
       type: map
       nullable: false
       allowempty: true  # allow other options
@@ -44,6 +45,7 @@ schema;element_schema:
         tempban:
           include: 'tempban_schema'
     creator:
+      name: 'Voting rules'
       type: any
       nullable: false
       func: text_or_list
@@ -51,6 +53,7 @@ schema;element_schema:
       example: |
         - DCS
     voter:
+      name: 'Voting rules'
       type: any
       nullable: false
       func: text_or_list
@@ -58,18 +61,21 @@ schema;element_schema:
       example: |
         - DCS
     mission_time:
+      name: 'Voting rules'
       type: int
       range: {min: 1}
       nullable: false
       desc: Minimum mission runtime in minutes before a voting.
       example: "30"
     time:
+      name: 'Voting rules'
       type: int
       range: {min: 30}
       nullable: false
       desc: Seconds the voting stays open for players.
       example: "300"
     reminder:
+      name: 'Voting rules'
       type: seq
       nullable: false
       desc: Seconds remaining when voters are reminded to vote.
@@ -84,23 +90,27 @@ schema;element_schema:
           desc: Seconds left before the voting closes.
           example: "180"
     voting_threshold:
+      name: 'Voting rules'
       type: float
       nullable: false
       desc: Share of players that must vote for a result to count.
       example: "0.25"
     voting_rule:
+      name: 'Voting rules'
       type: str
       enum: ['majority', 'supermajority', 'unanimous', 'absolute']
       nullable: false
       desc: Rule that decides whether a voting passes.
       example: "majority"
     welcome_message:
+      name: 'Messages'
       type: str
       nullable: false
       range: {min: 1}
       desc: Chat message shown to players joining the server.
       example: "If you are unhappy, you can {prefix}vote for a change!"
     credits:
+      name: 'Voting rules'
       type: int
       nullable: false
       desc: Credit points a player pays to start a voting.
@@ -113,8 +123,10 @@ mapping:
   DEFAULT:
     include: 'element_schema'
   commands:
+    name: 'Discord commands'
     include: 'commands_schema'
   chat_commands:
+    name: 'Discord commands'
     include: 'chat_commands_schema'
   regex;(.+):
     type: any

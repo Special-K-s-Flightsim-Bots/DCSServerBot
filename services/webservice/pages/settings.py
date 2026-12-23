@@ -62,7 +62,7 @@ __all__ = [
     "SETTINGS_FILE_VIEW_CAPABILITY", "SETTINGS_FILE_WRITE_CAPABILITY",
     "declare_file_capabilities", "file_capability", "require_file_capability",
     "GlobalFile",
-    "discover_files", "file_entries", "file_url",
+    "discover_files", "file_entries", "file_url", "plugin_entry",
     "load_file_page", "resolve_file",
     "load_landing",
     "SETTINGS_TEMPLATE", "SETTINGS_TILES_TEMPLATE", "SETTINGS_TITLE", "SETTINGS_LEAD",
@@ -901,6 +901,35 @@ def _plugin_schema_files(name: str) -> list[str]:
     return [str(path) for path in sorted(directory.glob("*.yaml"))]
 
 
+def plugin_entry(config: Path, name: str) -> GlobalFile | None:
+    """The entry a schema-bearing shipped plugin gets when its YAML does not exist yet (or at all).
+
+    Matching against ``plugins/<name>/`` is case-insensitive; a name carrying a path separator or
+    ``..`` is refused before the filesystem is touched. Answers ``None`` when *name* is not a shipped
+    plugin directory or when it ships no ``schemas/<name>_schema.yaml``. The returned
+    :class:`GlobalFile` points at ``config/plugins/<plugin>.yaml`` and carries the plugin's schema
+    files, so the generated page renders and the first save creates that file.
+    """
+    if not name or any(char in name for char in ("/", "\\")) or ".." in name:
+        return None
+    root = _REPO_ROOT / "plugins"
+    if not root.is_dir():
+        return None
+    wanted = name.lower()
+    directory = next((child for child in sorted(root.iterdir())
+                      if child.is_dir() and child.name.lower() == wanted), None)
+    if directory is None:
+        return None
+    schema = directory / "schemas" / f"{directory.name}_schema.yaml"
+    if not schema.is_file():
+        return None
+    primary = str(schema)
+    return GlobalFile(kind=KIND_PLUGIN, name=directory.name,
+                      path=Path(config) / "plugins" / f"{directory.name}.yaml",
+                      primary_schema=primary,
+                      schema_files=tuple(configgen.schema_files_for(primary)))
+
+
 #: THE DISCOVERY MEMO. Reading the listing is a filesystem walk — one ``*.yaml`` glob per service
 #: and per plugin file plus a ``configgen.schema_files_for`` per plugin — and measured at ~5.6 ms on
 #: a real install's config tree. Every Settings request runs it TWICE (the file rail and the route's
@@ -1044,8 +1073,17 @@ def resolve_file(request: Request, kind: str, name: str) -> GlobalFile:
     the Presets page owns presets and edits each preset's own block on its own page, so a preset file
     has no door in this area at all.
     """
-    for entry in discover_files(config_dir(request)):
+    config = config_dir(request)
+    entries = discover_files(config)
+    for entry in entries:
         if entry.kind == kind and entry.name == name:
+            return entry
+    if kind == KIND_PLUGIN and not any(
+            entry.kind == KIND_PLUGIN and entry.name.lower() == name.lower() for entry in entries):
+        # a shipped plugin that ships a schema has a page even before its YAML exists; the first
+        # save creates config/plugins/<name>.yaml. A plugin with no schema still answers 404.
+        entry = plugin_entry(config, name)
+        if entry is not None:
             return entry
     raise HTTPException(status_code=404)
 
@@ -1094,6 +1132,7 @@ def _page_context(request: Request, entry: GlobalFile, current_url: str) -> dict
     path = entry.path
     primary = entry.primary_schema
     no_schema = primary is None
+    missing = not path.is_file()
     if no_schema:
         tree = _empty_tree()
     else:
@@ -1238,7 +1277,7 @@ def _page_context(request: Request, entry: GlobalFile, current_url: str) -> dict
         "remove_ack_field": REMOVE_ACK_FIELD,
         "remove_companion": configgen.REMOVED_COMPANION,
         "yaml": yaml_text,
-        "readonly": readonly or document is None,
+        "readonly": readonly or (document is None and not missing),
         "parse_error": parse_error,
         "schema_error": schema_error,
         "no_schema": no_schema,
@@ -1469,6 +1508,7 @@ def scoped_context(request: Request, entry: GlobalFile, current_url: str,
     """
     path = entry.path
     no_schema = entry.primary_schema is None
+    missing = not path.is_file()
     readonly = no_schema
     parse_error = ""
     schema_error = ""
@@ -1577,7 +1617,7 @@ def scoped_context(request: Request, entry: GlobalFile, current_url: str,
         "crumb_tail": f"{KIND_LABELS.get(entry.kind, entry.kind)} / {entry.name}",
         "kind_label": KIND_LABELS.get(entry.kind, entry.kind),
         "yaml": yaml_text,
-        "readonly": readonly or document is None,
+        "readonly": readonly or (document is None and not missing),
         "parse_error": parse_error,
         "schema_error": schema_error,
         "no_schema": no_schema,
@@ -1786,8 +1826,15 @@ def load_landing(request: Request) -> dict:
                    (SETTINGS_REVISION_FIELD, plugin_block["revision"]),
                    (SETTINGS_EXPERT_FIELD, "0")]
     for row in plugin_block["rows"]:
-        row["cog_url"] = (mount.url(SETTINGS_FILE_PATH.format(kind=KIND_PLUGIN, name=row["name"]))
-                          if row["name"].lower() in plugin_config_stems else "")
+        if row["name"].lower() in plugin_config_stems:
+            cog_url = mount.url(SETTINGS_FILE_PATH.format(kind=KIND_PLUGIN, name=row["name"]))
+        else:
+            # a plugin with no YAML yet still gets its cogwheel when it ships a schema; the first
+            # save creates the file. A plugin with no schema keeps no cogwheel.
+            entry = plugin_entry(config, row["name"])
+            cog_url = (mount.url(SETTINGS_FILE_PATH.format(kind=KIND_PLUGIN, name=entry.name))
+                       if entry is not None else "")
+        row["cog_url"] = cog_url
         row["switch"] = _plugin_switch(row, base_fields)
 
     # THE TILE LIST IS SPLIT AND SORTED. A tile's presence follows one rule: a DEFAULT plugin is
@@ -2621,6 +2668,12 @@ def add_routes(router: APIRouter) -> APIRouter:
     async def settings_file_save(request: Request, kind: str, name: str, node: str = ""):
         require_file_capability(request, kind, write=True)
         entry = resolve_file(request, kind, name)
+        if not entry.path.exists():
+            # the FIRST save of a schema-bearing plugin creates its config dir alongside the file
+            try:
+                entry.path.parent.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
         require_node, slice_keys, forbidden = scoped_write_guard(request, entry, node)
         return await _save(request, path=entry.path, schema_files=list(entry.schema_files),
                            tree=entry_save_tree(request, entry),
