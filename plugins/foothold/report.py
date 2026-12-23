@@ -3570,13 +3570,6 @@ class Foothold(Plugin):
     async def install(self) -> bool:
         """No tables of its own. Takes over an fh_report installation. This is checked at every start, not
         only at the first one: nothing is migrated until fh_report has been removed from main.yaml."""
-        # The core migration loop increments only the minor version. Foothold had no
-        # tables to migrate at the 0.1 -> 1.0 boundary. Leave later upgrades to core.
-        async with self.apool.connection() as conn:
-            await conn.execute(
-                "UPDATE plugins SET version = '1.0' WHERE plugin = %s AND version IN ('0.1', 'v0.1')",
-                (self.plugin_name,)
-            )
         installed = await super().install()
         opt_plugins = self.node.config.get("opt_plugins") or []
         if "fh_report" in [str(name).lower() for name in opt_plugins]:
