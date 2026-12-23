@@ -59,7 +59,7 @@ def test_parse_zones():
 
 def test_unknown_format_version_is_skipped(tmp_path):
     f = tmp_path / "Foothold_Ranks.lua"
-    f.write_text('RankSave = {}\nRankSave["playerIdentityVersion"]=9\nRankSave["players"]={}\n')
+    f.write_text('RankSave = {}\nRankSave["playerIdentityVersion"]=9\nRankSave["players"]={}\n', encoding="utf-8", newline="")
     assert run(commands.parse_ranks(str(f), [], FileNode())) == {}
 
 

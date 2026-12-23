@@ -50,19 +50,23 @@ class _BaseNode:
         return self._mtime
 
     def put(self, path, data, *, mtime=None, size=None):
+        path = path.replace("\\", "/")
         self.files[path] = data
         self.meta[path] = (len(data) if size is None else size,
                            mtime if mtime is not None else self._next())
 
     def touch(self, path, mtime=None):
+        path = path.replace("\\", "/")
         size, _ = self.meta[path]
         self.meta[path] = (size, mtime if mtime is not None else self._next())
 
     def remove(self, path):
+        path = path.replace("\\", "/")
         self.files.pop(path, None)
         self.meta.pop(path, None)
 
     async def read_file(self, path):
+        path = path.replace("\\", "/")
         self.reads.append(path)
         if path in self.fail_read:
             raise RuntimeError(f"read failed: {path}")
@@ -71,13 +75,14 @@ class _BaseNode:
         return self.files[path]
 
     async def write_file(self, target, source, overwrite=False):
+        target = target.replace("\\", "/")
         with open(source, "rb") as f:
             self.put(target, f.read())
         return UploadStatus.OK
 
     async def list_directory(self, path, *, pattern="*", order=None, is_dir=False, ignore=None,
                              traverse=False):
-        base = path.rstrip("/") or "/"
+        base = path.replace("\\", "/").rstrip("/") or "/"
         pats = [pattern] if isinstance(pattern, str) else list(pattern)
         if is_dir:
             dirs = {posixpath.dirname(p) for p in self.files} | self.folders
@@ -90,9 +95,10 @@ class _BaseNode:
         return base, found
 
     async def create_directory(self, path):
-        self.folders.add(path.rstrip("/"))
+        self.folders.add(path.replace("\\", "/").rstrip("/"))
 
     async def remove_file(self, path):
+        path = path.replace("\\", "/")
         self.removed.append(path)
         for f in [f for f in self.files if fnmatch.fnmatch(f, path)]:
             self.remove(f)
@@ -102,10 +108,11 @@ class MemoryNode(_BaseNode):
     fail_list = False
 
     async def list_files(self, path, *, pattern="*"):
+        path = path.replace("\\", "/")
         self.list_calls.append((path, tuple(pattern) if isinstance(pattern, list) else pattern))
         if self.fail_list:
             raise TimeoutError("list_files is not supported")
-        base = path.rstrip("/")
+        base = path.replace("\\", "/").rstrip("/")
         pats = [pattern] if isinstance(pattern, str) else list(pattern)
         found = []
         for p, (size, mtime) in self.meta.items():

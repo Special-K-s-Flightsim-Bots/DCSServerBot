@@ -58,7 +58,8 @@ def test_normal_write_is_atomic_keeps_mode_and_keeps_a_bak(tmp_path):
     settings.write_file()
 
     assert target.read_text(encoding="utf-8") == expected_lua(settings)
-    assert (os.stat(target).st_mode & 0o777) == 0o644, "the target's mode survives the swap"
+    if os.name != "nt":          # Windows has no POSIX mode bits to preserve
+        assert (os.stat(target).st_mode & 0o777) == 0o644, "the target's mode survives the swap"
     assert leftover_temp_files(tmp_path) == []
     assert sorted(os.listdir(tmp_path)) == [LUA_NAME, LUA_NAME + ".bak"]
     assert (tmp_path / (LUA_NAME + ".bak")).read_bytes() == OLD_LUA
@@ -92,7 +93,8 @@ def test_a_failed_replace_leaves_the_target_untouched_and_raises(tmp_path, monke
         settings.write_file()
 
     assert target.read_bytes() == OLD_LUA, "the target is byte-identical after a failed swap"
-    assert (os.stat(target).st_mode & 0o777) == 0o644
+    if os.name != "nt":          # Windows has no POSIX mode bits to preserve
+        assert (os.stat(target).st_mode & 0o777) == 0o644
     assert leftover_temp_files(tmp_path) == []
     assert not (tmp_path / (LUA_NAME + ".bak")).exists()
 

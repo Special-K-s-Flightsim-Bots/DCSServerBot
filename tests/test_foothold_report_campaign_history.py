@@ -24,7 +24,7 @@ class _Hist(_Game):
             _Server(), str(self.dir), self.source, points, NAMES, {"session_history_min_points": min_points}, map_name))
 
     def history(self):
-        return json.loads((self.dir / ".fhc" / "fhr_session_history.json").read_text())["sessions"]
+        return json.loads((self.dir / ".fhc" / "fhr_session_history.json").read_text(encoding="utf-8"))["sessions"]
 
     def restart_bot(self):
         self.plugin = make_plugin(apool=self.pool)
@@ -324,7 +324,7 @@ def test_a_bad_date_or_no_match_is_explained(tmp_path):
 def test_every_text_of_the_command_fits_discords_100_characters():
     """Discord refuses to register a command whose description or option help is longer."""
     import re
-    src = open(commands.__file__, encoding="utf-8").read()
+    src = open(commands.__file__, encoding="utf-8", newline="").read()
     block = src[src.index('@foothold.command(name="sessions"'):src.index("async def sessions")]
     assert all(len(m.group(2)) <= 100 for m in re.finditer(r'(\w+)="([^"]+)"', block))
 

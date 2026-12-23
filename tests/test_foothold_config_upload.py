@@ -309,7 +309,8 @@ class _FailingNode(FakeNode):
     """Refuse the Config target write while backup/read still work."""
 
     async def write_file(self, target, source, overwrite=False):
-        if target.endswith("/Foothold Config.lua") or target.endswith("/Foothold Config WW2.lua"):
+        normalized = target.replace("\\", "/")
+        if normalized.endswith("/Foothold Config.lua") or normalized.endswith("/Foothold Config WW2.lua"):
             from test_foothold_missions import _Status
             return _Status.WRITE_ERROR
         return await super().write_file(target, source, overwrite=overwrite)
@@ -358,7 +359,7 @@ def _patch_get_server(monkeypatch, result):
 
 
 def _saves_path(server, filename="Foothold Config.lua"):
-    return f"{server.instance.home}/Missions/Saves/{filename}"
+    return missions._join(server.instance.home, "Missions", missions.SAVES_SUBDIR, filename)
 
 
 def _run(cog, message):
@@ -1236,7 +1237,8 @@ def test_uploaded_values_override_old_saves_and_keep_new_markers(monkeypatch, tm
     assert message.deleted is True
     assert "NEW" in preview.content and "Alpha" in preview.content
     assert bot.audits and "Foothold Config" in bot.audits[0]["message"]
-    assert all(path.startswith(f"{server.instance.home}/Missions/Saves/") for path in node.writes)
+    saves_prefix = missions._join(server.instance.home, "Missions", missions.SAVES_SUBDIR, "")
+    assert all(path.startswith(saves_prefix) for path in node.writes)
     assert not any(path.endswith(".miz") for path in node.writes)
 
 

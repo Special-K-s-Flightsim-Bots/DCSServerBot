@@ -37,7 +37,7 @@ _MODULES = "ORDER BY 3 DESC"
 _UNIQUE = "WITH players_join AS"
 _NODE = "FROM nodestats"
 _TOP_THEATRE = "SELECT DISTINCT ON (server_name) server_name, mission_theatre"
-_RETENTION = "HAVING MIN(DATE(hop_on))"
+_RETENTION = "ds.date AS first_date"
 _DAY_TIME = "to_char(s.hop_on, 'ID') as weekday"
 _FREQUENCY = "make_interval(days =>"
 _CLUSTER = "COUNT(DISTINCT s.player_ucid) AS players_distinct"
@@ -571,7 +571,7 @@ async def test_a_week_grain_counts_distinct_players_per_week():
 
 
 def test_the_grain_follows_the_periods_length():
-    """The switch is the period's own day count; ``all`` is the whole history and is weekly."""
+    """The switch is the period's own day count; ``all`` and an absent name (``1 = 1``) are weekly."""
     stats_read = _stats_read()
     assert stats_read.unique_users_grain("today") == "day"
     assert stats_read.unique_users_grain("month") == "day"
@@ -579,7 +579,7 @@ def test_the_grain_follows_the_periods_length():
     assert stats_read.unique_users_grain("halfyear") == "week"
     assert stats_read.unique_users_grain("year") == "week"
     assert stats_read.unique_users_grain("all") == "week"
-    assert stats_read.unique_users_grain(None) == "day"
+    assert stats_read.unique_users_grain(None) == "week"
     assert stats_read.unique_users_grain("nonsense") == "day"
 
 

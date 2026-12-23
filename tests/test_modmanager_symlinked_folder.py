@@ -343,5 +343,5 @@ async def test_an_install_through_a_junction_writes_to_the_shared_folder(tmp_pat
     backup = root / ".node-local" / "Test_v1.0"
     assert await service.do_uninstall(_node(installation), Folder.RootFolder, "Test", "1.0",
                                       str(backup)) is True
-    assert os.path.islink(link), "the junction was removed by the uninstall"
+    assert link.is_dir() and link.resolve() == outside.resolve(), "the junction was removed by the uninstall"
     assert outside.is_dir(), "the folder the junction points at was removed"

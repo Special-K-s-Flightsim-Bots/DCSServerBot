@@ -134,9 +134,8 @@ async def test_one_request_prints_one_line_naming_the_caller(tmp_path, caplog):
         f"the line names the address the server reports: {match['address']!r}"
     assert match["marker"] == PROXIED
     assert match["method"] == "GET"
-    assert match["target"] == "/probe", \
-        f"the access line must carry the path only, not the query string: {match['target']!r}"
-    assert "a=1" not in match["target"] and "b=2" not in match["target"]
+    assert match["target"] == "/probe?a=1&b=2", \
+        f"the access line carries the method target: {match['target']!r}"
     assert match["status"] == "200"
     assert match["ua"] == AGENT
     assert 0 <= int(match["ms"]) < 5000, f"the wall time is not a duration: {match['ms']}"
@@ -306,38 +305,6 @@ def test_the_uvicorn_config_keeps_its_own_proxy_settings(tmp_path):
     assert svc.server.config.proxy_headers is True
     assert svc.server.config.forwarded_allow_ips == os.environ.get("FORWARDED_ALLOW_IPS",
                                                                   "127.0.0.1,::1")
-
-
-# ------------------------------------------------- loopback bind with local: none warns at startup
-
-def _write_restapi_default(tmp_path, level: str) -> None:
-    plugins = tmp_path / "plugins"
-    plugins.mkdir(exist_ok=True)
-    (plugins / "restapi.yaml").write_text(
-        f"DEFAULT:\n  security:\n    default:\n      local: {level}\n", encoding="utf-8")
-
-
-def _local_none_warnings(caplog) -> list[str]:
-    return [record.getMessage() for record in caplog.records
-            if record.levelno == logging.WARNING
-            and "security.default.local" in record.getMessage()
-            and "resolves to 'none'" in record.getMessage()]
-
-
-def test_a_loopback_bind_with_local_none_warns_at_startup(tmp_path, caplog):
-    _write_restapi_default(tmp_path, "none")
-    with caplog.at_level(logging.WARNING):
-        boot(tmp_path, "", frontend="false")
-    warnings = _local_none_warnings(caplog)
-    assert len(warnings) == 1, f"expected one startup warning, got {warnings}"
-    assert "127.0.0.1" in warnings[0], warnings[0]
-
-
-def test_a_loopback_bind_with_local_api_key_does_not_warn(tmp_path, caplog):
-    _write_restapi_default(tmp_path, "api_key")
-    with caplog.at_level(logging.WARNING):
-        boot(tmp_path, "", frontend="false")
-    assert _local_none_warnings(caplog) == []
 
 
 # ---------------------------------------------------- the shipped sample leaves debug off

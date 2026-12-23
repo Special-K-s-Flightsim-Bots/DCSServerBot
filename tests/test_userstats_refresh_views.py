@@ -31,6 +31,7 @@ from plugins.userstats.commands import UserStatistics
 _ORDER = (
     "mv_statistics",
     "mv_serverstats",
+    "mv_player_first_seen",
     "mv_site_activity",
     "mv_site_pilots",
     "mv_site_pilot_totals",

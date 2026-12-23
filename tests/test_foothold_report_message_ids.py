@@ -25,7 +25,7 @@ def test_legacy_message_ids_are_read_then_migrated_and_never_written_again(
         tmp_path, monkeypatch):
     config_dir = tmp_path / "config"
     legacy = tmp_path / "legacy_message_ids.json"
-    legacy.write_text(json.dumps({"Node/inst": 77}), encoding="utf-8")
+    legacy.write_text(json.dumps({"Node/inst": 77}), encoding="utf-8", newline="")
     monkeypatch.setattr(commands, "_MESSAGE_IDS_LEGACY_FILE", str(legacy))
 
     plugin = commands.Foothold(_bot(config_dir))
@@ -47,7 +47,7 @@ def test_legacy_message_ids_are_read_then_migrated_and_never_written_again(
 def test_legacy_is_only_migrated_after_a_successful_new_save(tmp_path, monkeypatch):
     config_dir = tmp_path / "config"
     legacy = tmp_path / "legacy_message_ids.json"
-    legacy.write_text(json.dumps({"Node/inst": 5}), encoding="utf-8")
+    legacy.write_text(json.dumps({"Node/inst": 5}), encoding="utf-8", newline="")
     monkeypatch.setattr(commands, "_MESSAGE_IDS_LEGACY_FILE", str(legacy))
 
     plugin = commands.Foothold(_bot(config_dir))

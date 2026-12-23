@@ -56,7 +56,7 @@ async def _scenario(saves, seed, clock):
     files = {}
     for name in ("daily_snapshot.json", "daily_history.json"):
         path = os.path.join(saves, ".fhc", "fhr_" + name)
-        files[name] = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+        files[name] = open(path, encoding="utf-8", newline="").read() if os.path.exists(path) else ""
     return out, files
 
 
@@ -75,12 +75,12 @@ def test_persist_false_writes_nothing(tmp_path, fake_clock):
     fake_clock.now = real_datetime(2026, 9, 2, 12, 0, tzinfo=timezone.utc)
     (tmp_path / ".fhc").mkdir()
     snap_file = tmp_path / ".fhc" / "daily_snapshot.json"
-    snap_file.write_text('{"date": "2026-09-01", "snapshot": {"x": 1}}')
+    snap_file.write_text('{"date": "2026-09-01", "snapshot": {"x": 1}}', encoding="utf-8", newline="")
     plugin = make_plugin()
     snap = asyncio.run(plugin._load_daily_snapshot(str(tmp_path), FileNode()))
     asyncio.run(plugin._compute_daily_points(str(tmp_path), {"x": 50}, {}, 0, FileNode(), "f.lua",
                                              {}, {}, {"x"}, snap, persist=False))
-    assert snap_file.read_text() == '{"date": "2026-09-01", "snapshot": {"x": 1}}'
+    assert snap_file.read_text(encoding="utf-8") == '{"date": "2026-09-01", "snapshot": {"x": 1}}'
     assert not (tmp_path / ".fhc" / "fhr_daily_history.json").exists()
     assert not (tmp_path / ".fhc" / "fhr_daily_snapshot.json").exists()
 

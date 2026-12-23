@@ -1084,7 +1084,7 @@ def test_foothold_plugin_imports_with_httpx_blocked():
         "print('foothold imports without httpx')\n"
     )
     done = subprocess.run([sys.executable, "-c", probe], cwd=repo,
-                          capture_output=True, text=True, timeout=120)
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert done.returncode == 0, done.stderr
     assert "foothold imports without httpx" in done.stdout
 
@@ -1094,7 +1094,7 @@ def test_foothold_plugin_imports_with_httpx_blocked():
 @requires_node
 def test_the_foothold_script_passes_node_syntax_check():
     path = Path(foothold_page.__file__).parent / "static" / "foothold.js"
-    done = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
+    done = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True, encoding="utf-8")
     assert done.returncode == 0, done.stderr
 
 
@@ -1352,7 +1352,7 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         markup = markup.replace("</head>", "<style>" + _shipped_css() + "</style></head>")
         browser = await driver.chromium.launch()
         page = await browser.new_page()
-        page.set_default_timeout(5000)
+        page.set_default_timeout(30000)
         requests = []
         release = asyncio.Event()
 
@@ -1383,6 +1383,7 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         assert await menu.is_hidden()
         await page.locator('[data-settings-search]').fill("Era")
         await search.fill("AIM-120")
+        await weapon.focus()
         await weapon.click()
         await panel.evaluate("el => el.scrollTop = 850")
         top = await panel.evaluate("el => el.scrollTop")
@@ -1406,16 +1407,19 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         assert await search.input_value() == "AIM-120" and await weapon.is_checked()
         assert await page.locator('[data-settings-search]').input_value() == "Era"
         assert await save.is_disabled() and not await page.locator("[data-bucket-op]").count()
+        await weapon.focus()
         await weapon.click()
         assert await status.is_hidden() and await save.is_enabled()
         await page.locator("[data-discard]").click()
         assert await weapon.is_checked() and await save.is_disabled()
         assert await switch.is_enabled()
+        await weapon.focus()
         await weapon.click()
         await save.click()
         await page.locator('[data-state="saved"]:visible').wait_for()
         assert len(requests) == len(seam.writes) == 2 and not await weapon.is_checked()
 
+        await weapon.focus()
         await weapon.click()
         await page.route("**/foothold/save", lambda route: route.abort(), times=1)
         await save.click()

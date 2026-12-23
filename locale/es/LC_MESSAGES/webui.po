@@ -3903,18 +3903,6 @@ msgstr "Buscar aeronaves disponibles"
 msgid "Search available aircraft by name or DCS ID"
 msgstr "Buscar aeronaves disponibles por nombre o ID de DCS"
 
-#: plugins/foothold/templates/editor.html:741
-msgid "Search available weapons"
-msgstr "Buscar armas disponibles"
-
-#: plugins/foothold/templates/editor.html:741
-msgid "Search available weapons by DCS ID"
-msgstr "Buscar armas disponibles por ID de DCS"
-
-#: plugins/foothold/templates/editor.html:693
-msgid "Search or enter an exact DCS weapon ID"
-msgstr "Busca o introduce un ID de arma DCS exacto"
-
 #: plugins/foothold/templates/editor.html:211
 msgid "Search settings"
 msgstr "Buscar ajustes"
@@ -16746,9 +16734,6 @@ msgstr "Eliminar seleccionadas"
 msgid "Restore defaults"
 msgstr "Restaurar valores predeterminados"
 
-msgid "Save becomes available when a setting differs from the file."
-msgstr "Guardar se habilita cuando un ajuste difiere del archivo."
-
 msgid "Saved — wrote {path}."
 msgstr "Guardado — se escribió {path}."
 
@@ -17266,3 +17251,129 @@ msgstr "Marcar las novedades como revisadas"
 #: plugins/foothold/templates/import.html:44
 msgid "Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings."
 msgstr "Utiliza un archivo Lua de confianza. Aporta la nueva configuración, incluidos los scripts. Cada instancia conserva su época y sus ajustes compatibles."
+
+msgid "1 changed setting"
+msgstr ""
+
+msgid "Checking release…"
+msgstr ""
+
+msgid "Could not confirm the save. Your edits are still here."
+msgstr ""
+
+msgid "Custom Lua script detected"
+msgstr ""
+
+msgid "Custom Lua scripts detected"
+msgstr ""
+
+msgid "Delete files from disk"
+msgstr ""
+
+msgid "Delete mission"
+msgstr ""
+
+msgid "Delete mission from disk?"
+msgstr ""
+
+msgid "Delete mission…"
+msgstr ""
+
+msgid "Deletes the mission, its .dcssb copy and .orig backup. This cannot be undone. The Config and campaign saves stay in place."
+msgstr ""
+
+msgid "Full download required"
+msgstr ""
+
+msgid "Latest release · {version}"
+msgstr ""
+
+msgid "Mission changed or in use. Refresh the mission list."
+msgstr ""
+
+msgid "Mission layout"
+msgstr ""
+
+msgid "Modified embedded Config detected"
+msgstr ""
+
+msgid "Permanently delete these mission files"
+msgstr ""
+
+msgid "Release check unavailable"
+msgstr ""
+
+msgid "Remove and delete"
+msgstr ""
+
+msgid "Remove from rotation or delete files"
+msgstr ""
+
+msgid "Remove mission from rotation?"
+msgstr ""
+
+msgid "Remove mission…"
+msgstr ""
+
+msgid "Removing the mission takes it out of rotation. If you keep the files, auto-scan may add it back."
+msgstr ""
+
+msgid "Replace the embedded Config in the new copy"
+msgstr ""
+
+msgid "Saving…"
+msgstr ""
+
+msgid "Switch instance"
+msgstr ""
+
+msgid "The active mission is protected."
+msgstr ""
+
+msgid "The bot logs this action and your name."
+msgstr ""
+
+msgid "The map and version match. Review this mission to check local changes."
+msgstr ""
+
+msgid "The new copy will use the release Config. Your embedded edits stay in the original mission."
+msgstr ""
+
+msgid "The update keeps your custom scripts. Changes to groups, units or functions may affect them. Test them after updating."
+msgstr ""
+
+msgid "This mission is outside the rotation. Deleting it permanently removes its files from the server."
+msgstr ""
+
+msgid "Up to date"
+msgstr ""
+
+msgid "Up to date · {version}"
+msgstr ""
+
+msgid "Update available · {version}"
+msgstr ""
+
+msgid "Update check unavailable"
+msgstr ""
+
+msgid "Updated copy exists"
+msgstr ""
+
+msgid "and {count} more"
+msgstr ""
+
+msgid "same-side transfers"
+msgstr ""
+
+msgid "zones"
+msgstr ""
+
+msgid "{count} changed settings"
+msgstr ""
+
+msgid "{version} available"
+msgstr ""
+
+msgid "✓ Saved"
+msgstr ""

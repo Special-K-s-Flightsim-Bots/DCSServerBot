@@ -247,7 +247,7 @@ def test_edit_explains_what_it_cannot_do(tmp_path):
 
 
 def test_every_text_of_the_session_commands_fits_discords_100_characters():
-    src = open(commands.__file__, encoding="utf-8").read()
+    src = open(commands.__file__, encoding="utf-8", newline="").read()
     texts = []
     for m in re.finditer(r'@foothold\.command\(name="session_\w+".*?\n    async def', src, re.S):
         texts += re.findall(r'(?:description|\w+)="([^"]+)"', m.group(0))

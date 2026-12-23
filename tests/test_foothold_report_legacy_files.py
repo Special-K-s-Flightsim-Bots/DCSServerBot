@@ -32,21 +32,21 @@ def test_fhr_prefix_names():
 
 def test_shared_waypoint_file_keeps_its_fhc_name(tmp_path):
     fhc = _fhc(tmp_path)
-    (fhc / "fhc_waypoints.lua").write_text('WaypointList = {\n  ["Alpha"] = "3",\n}\n')
+    (fhc / "fhc_waypoints.lua").write_text('WaypointList = {\n  ["Alpha"] = "3",\n}\n', encoding="utf-8", newline="")
     assert asyncio.run(commands.load_waypoint_list(str(tmp_path / "Saves"), FileNode())) == {"Alpha": 3}
 
 
 def test_old_file_is_read_until_the_new_one_exists(tmp_path):
     fhc, saves = _fhc(tmp_path), str(tmp_path / "Saves")
-    (fhc / "daily_snapshot.json").write_text(json.dumps(OLD))
+    (fhc / "daily_snapshot.json").write_text(json.dumps(OLD), encoding="utf-8", newline="")
     assert _read(FileNode(), saves, "daily_snapshot.json", cleanup=True) == OLD
     assert (fhc / "daily_snapshot.json").exists()           # reading the old file never deletes it
 
 
 def test_new_file_wins_and_old_is_deleted_only_on_cleanup(tmp_path):
     fhc, saves = _fhc(tmp_path), str(tmp_path / "Saves")
-    (fhc / "daily_snapshot.json").write_text(json.dumps(OLD))
-    (fhc / "fhr_daily_snapshot.json").write_text(json.dumps(NEW))
+    (fhc / "daily_snapshot.json").write_text(json.dumps(OLD), encoding="utf-8", newline="")
+    (fhc / "fhr_daily_snapshot.json").write_text(json.dumps(NEW), encoding="utf-8", newline="")
     assert _read(FileNode(), saves, "daily_snapshot.json", cleanup=False) == NEW
     assert (fhc / "daily_snapshot.json").exists()           # e.g. /foothold player: read-only
     assert _read(FileNode(), saves, "daily_snapshot.json", cleanup=True) == NEW
@@ -55,9 +55,9 @@ def test_new_file_wins_and_old_is_deleted_only_on_cleanup(tmp_path):
 
 def test_bad_new_file_falls_back_and_keeps_the_old_one(tmp_path):
     fhc, saves = _fhc(tmp_path), str(tmp_path / "Saves")
-    (fhc / "daily_snapshot.json").write_text(json.dumps(OLD))
+    (fhc / "daily_snapshot.json").write_text(json.dumps(OLD), encoding="utf-8", newline="")
     for bad in ("{not json", "", "[]"):
-        (fhc / "fhr_daily_snapshot.json").write_text(bad)
+        (fhc / "fhr_daily_snapshot.json").write_text(bad, encoding="utf-8", newline="")
         assert _read(FileNode(), saves, "daily_snapshot.json", cleanup=True) == OLD
         assert (fhc / "daily_snapshot.json").exists()
 
@@ -72,6 +72,7 @@ class _RemoteNode:
         self.files, self.reads = files, []
 
     async def read_file(self, path):
+        path = path.replace("\\", "/")
         self.reads.append(path)
         if path not in self.files:
             raise FileNotFoundError(path)
@@ -113,13 +114,13 @@ def _saves_with_legacy_snapshot(tmp_path):
 def test_updater_migrates_snapshot_and_deletes_old_on_a_later_cycle(tmp_path):
     saves = _saves_with_legacy_snapshot(tmp_path)
     fhc, plugin = saves / ".fhc", _updater_plugin(tmp_path)
-    legacy = json.loads((fhc / "daily_snapshot.json").read_text())
+    legacy = json.loads((fhc / "daily_snapshot.json").read_text(encoding="utf-8"))
     (saves / "foothold_x.lua").write_text(
-        (saves / "foothold_x.lua").read_text().replace('["Points"]=150', '["Points"]=250'))
+        (saves / "foothold_x.lua").read_text(encoding="utf-8").replace('["Points"]=150', '["Points"]=250'), encoding="utf-8", newline="")
 
     _cycle(plugin, str(saves))                               # first cycle: old read, new written
     assert (fhc / "fhr_daily_snapshot.json").exists() and (fhc / "daily_snapshot.json").exists()
-    migrated = json.loads((fhc / "fhr_daily_snapshot.json").read_text())
+    migrated = json.loads((fhc / "fhr_daily_snapshot.json").read_text(encoding="utf-8"))
     assert migrated["date"] == legacy["date"]                # baseline carried over, not restarted
     assert migrated["players"] != legacy["players"]          # and today's progress was recorded
 
@@ -131,7 +132,7 @@ def test_updater_migrates_snapshot_and_deletes_old_on_a_later_cycle(tmp_path):
 def test_player_command_never_deletes_the_old_file(tmp_path):
     saves = _saves_with_legacy_snapshot(tmp_path)
     fhc = saves / ".fhc"
-    (fhc / "fhr_daily_snapshot.json").write_text((fhc / "daily_snapshot.json").read_text())
+    (fhc / "fhr_daily_snapshot.json").write_text((fhc / "daily_snapshot.json").read_text(encoding="utf-8"), encoding="utf-8", newline="")
     plugin = _updater_plugin(tmp_path)
     asyncio.run(plugin._load_daily_snapshot(str(saves), FileNode()))             # what /foothold player does
     assert (fhc / "daily_snapshot.json").exists()

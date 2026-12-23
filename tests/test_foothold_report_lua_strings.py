@@ -28,7 +28,7 @@ def run(coro):
 
 def write(tmp_path, name, text):
     path = tmp_path / name
-    path.write_text(text, encoding="utf-8")
+    path.write_bytes(text.encode("utf-8"))
     return str(path)
 
 
@@ -141,7 +141,7 @@ def test_hot_write_waypoints_quotes_zone_names_and_load_reads_long_bracket_names
     fhc.mkdir()
     name = "Zone]]Name"
     (fhc / "fhc_waypoints.lua").write_text(
-        "WaypointList = {\n  [" + q(name) + "] = " + q("12") + ",\n}\n", encoding="utf-8")
+        "WaypointList = {\n  [" + q(name) + "] = " + q("12") + ",\n}\n", encoding="utf-8", newline="")
     assert run(commands.load_waypoint_list(str(tmp_path), FileNode())) == {name: 12}
 
 
@@ -157,7 +157,7 @@ def test_dedup_writes_names_the_way_foothold_does(tmp_path, base):
                  f'RankSave["ucidToName"] = {{\n  [{q(ucid(1))}]={q(old_name)},\n}}\n')
     assert run(commands.deduplicate_ranks(path, None, FileNode()))
     canonical = commands.strip_callsign(old_name)                     # a backslash is a callsign separator
-    text = open(path, encoding="utf-8").read()
+    text = open(path, encoding="utf-8", newline="").read()
     assert f"[{q(canonical)}]={{" in text and f"[{q(ucid(1))}]={q(canonical)}," in text
     players = run(commands.parse_ranks(path, [], FileNode()))
     assert list(players) == [canonical]

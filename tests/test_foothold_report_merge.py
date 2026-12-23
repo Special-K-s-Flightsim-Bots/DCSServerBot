@@ -12,7 +12,7 @@ COMMANDS = ("player", "podium", "sessions", "session_close", "session_delete",
 
 
 def _source(name):
-    with open(os.path.join(PLUGIN_DIR, name), encoding="utf-8") as f:
+    with open(os.path.join(PLUGIN_DIR, name), encoding="utf-8", newline="") as f:
         return f.read()
 
 

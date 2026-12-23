@@ -32,7 +32,7 @@ def test_node_listing_reads_the_json_list_a_remote_node_returns():
 
 
 def _touch(path, mtime):
-    path.write_text("x")
+    path.write_text("x", encoding="utf-8", newline="")
     os.utime(path, (mtime, mtime))
 
 
@@ -41,7 +41,7 @@ def test_fallback_picks_the_most_recently_modified_save(tmp_path):
     _touch(tmp_path / "foothold_a_new.lua", 2_000)                  # newest, but first by name
     _touch(tmp_path / "Foothold_Ranks.lua", 3_000)                  # never a campaign save
     _touch(tmp_path / "notes.lua", 4_000)
-    (tmp_path / "foothold.status").write_text(r"C:\Gone\foothold_deleted.lua")   # stale pointer
+    (tmp_path / "foothold.status").write_text(r"C:\Gone\foothold_deleted.lua", encoding="utf-8", newline="")   # stale pointer
     assert run(commands.find_persistence_file(str(tmp_path), FileNode())) == str(tmp_path / "foothold_a_new.lua")
 
 
@@ -72,7 +72,7 @@ def test_dir_exists_distinguishes_missing_folders_that_list_as_empty(tmp_path):
     assert run(commands._dir_exists(node, str(tmp_path / "Saves [1]") + os.sep)) is True
     assert run(commands._dir_exists(node, str(tmp_path / "Missing"))) is False
     assert run(commands._dir_exists(node, str(tmp_path / "x" / "y" / "Saves"))) is False
-    (tmp_path / "afile").write_text("x")
+    (tmp_path / "afile").write_text("x", encoding="utf-8", newline="")
     assert run(commands._dir_exists(node, str(tmp_path / "afile"))) is False      # a file is not a folder
 
 
@@ -121,7 +121,7 @@ def test_remove_file_gets_an_escaped_pattern(tmp_path):
     folder = tmp_path / "Saves [1]" / ".fhc"                         # '[1]' would be a glob class
     folder.mkdir(parents=True)
     target = folder / "daily_snapshot.json"
-    target.write_text("{}")
+    target.write_text("{}", encoding="utf-8", newline="")
     run(commands._remove_file(FileNode(), str(target)))
     assert not target.exists()
 
@@ -146,12 +146,18 @@ class RemoteNode:
     def __init__(self, folders, files=None):
         self.folders, self.files, self.removed = set(folders), dict(files or {}), []
 
+    @staticmethod
+    def _norm(path):
+        return path.replace("\\", "/")
+
     async def read_file(self, path):
+        path = self._norm(path)
         if path not in self.files:
             raise FileNotFoundError(path)
         return self.files[path]
 
     async def write_file(self, target, source, overwrite=False):
+        target = self._norm(target)
         if posixpath.dirname(target) not in self.folders:
             return UploadStatus.WRITE_ERROR
         with open(source, "rb") as f:
@@ -159,7 +165,7 @@ class RemoteNode:
         return UploadStatus.OK
 
     async def list_directory(self, path, *, pattern="*", order=None, is_dir=False, ignore=None, traverse=False):
-        path = path.rstrip("/")
+        path = self._norm(path).rstrip("/")
         if is_dir:
             found = [d for d in self.folders if posixpath.dirname(d) == path and fnmatch.fnmatch(posixpath.basename(d), pattern)]
         else:
@@ -167,9 +173,10 @@ class RemoteNode:
         return path, sorted(found)
 
     async def create_directory(self, path):
-        self.folders.add(path)
+        self.folders.add(self._norm(path))
 
     async def remove_file(self, path):
+        path = self._norm(path)
         self.removed.append(path)
         for f in [f for f in self.files if fnmatch.fnmatch(f, path)]:
             del self.files[f]

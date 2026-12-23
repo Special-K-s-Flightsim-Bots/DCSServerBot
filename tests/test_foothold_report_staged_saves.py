@@ -15,7 +15,7 @@ def run(coro):
 
 def _write(tmp_path, text, name="foothold_x.lua"):
     path = tmp_path / name
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="")
     return str(path)
 
 

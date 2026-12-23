@@ -1022,6 +1022,5 @@ def test_the_image_column_is_not_null_on_both_paths():
     assert "ALTER COLUMN image_url SET DEFAULT ''" in update
 
     version = (REPO / "plugins" / "userstats" / "version.py").read_text(encoding="utf-8")
-    # the version is the revision ABOVE the newest update file, so the loader starts at 3.17 and
-    # runs update_v3.16.sql — the file that carries this column, and the only one it needs
-    assert '"3.17"' in version
+    # the version is the revision ABOVE the newest update file, so the loader runs every migration up to it
+    assert '"3.18"' in version

@@ -115,7 +115,7 @@ def test_stale_status_file_falls_back_to_newest_save(tmp_path):
     saves = tmp_path / "Saves"
     saves.mkdir()
     shutil.copy(os.path.join(FIXTURES, "foothold_new.lua"), saves / "foothold_b.lua")
-    (saves / "foothold.status").write_text("C:\\Old\\foothold_gone.lua")
+    (saves / "foothold.status").write_text("C:\\Old\\foothold_gone.lua", encoding="utf-8", newline="")
     found = asyncio.run(commands.find_persistence_file(str(saves), FileNode()))
     assert found == str(saves / "foothold_b.lua")
 

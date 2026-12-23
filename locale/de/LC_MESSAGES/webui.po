@@ -3906,18 +3906,6 @@ msgstr "Verfügbare Flugzeuge suchen"
 msgid "Search available aircraft by name or DCS ID"
 msgstr "Verfügbare Flugzeuge nach Name oder DCS-ID suchen"
 
-#: plugins/foothold/templates/editor.html:741
-msgid "Search available weapons"
-msgstr "Verfügbare Waffen suchen"
-
-#: plugins/foothold/templates/editor.html:741
-msgid "Search available weapons by DCS ID"
-msgstr "Verfügbare Waffen nach DCS-ID suchen"
-
-#: plugins/foothold/templates/editor.html:693
-msgid "Search or enter an exact DCS weapon ID"
-msgstr "Exakte DCS-Waffen-ID suchen oder eingeben"
-
 #: plugins/foothold/templates/editor.html:211
 msgid "Search settings"
 msgstr "Einstellungen durchsuchen"
@@ -16805,9 +16793,6 @@ msgstr "Ausgewählte entfernen"
 msgid "Restore defaults"
 msgstr "Standardwerte wiederherstellen"
 
-msgid "Save becomes available when a setting differs from the file."
-msgstr "Speichern wird verfügbar, sobald eine Einstellung von der Datei abweicht."
-
 msgid "Saved — wrote {path}."
 msgstr "Gespeichert — {path} geschrieben."
 
@@ -16956,10 +16941,10 @@ msgid "Amount"
 msgstr "Anzahl"
 
 msgid "Applied matching scalar values from older preset {name}."
-msgstr "Passende Skalarwerte aus der älteren Voreinstellung {name} übernommen."
+msgstr "Passende Skalarwerte aus dem älteren Preset {name} übernommen."
 
 msgid "Applied preset {name}."
-msgstr "Voreinstellung {name} übernommen."
+msgstr "Preset {name} übernommen."
 
 msgid "Apply Era defaults"
 msgstr "Era-Standardwerte übernehmen"
@@ -17130,10 +17115,10 @@ msgid "Open the release on GitHub"
 msgstr "Release auf GitHub öffnen"
 
 msgid "Preset action failed: {error}"
-msgstr "Voreinstellungsaktion fehlgeschlagen: {error}"
+msgstr "Preset-Aktion fehlgeschlagen: {error}"
 
 msgid "Preset {name} already matches the saved Config."
-msgstr "Voreinstellung {name} entspricht bereits der gespeicherten Konfiguration."
+msgstr "Preset {name} entspricht bereits der gespeicherten Konfiguration."
 
 msgid "Published mission packages are unavailable."
 msgstr "Veröffentlichte Missionspakete sind nicht verfügbar."
@@ -17142,13 +17127,13 @@ msgid "Read only"
 msgstr "Nur lesen"
 
 msgid "Remove the saved preset {name}?"
-msgstr "Gespeicherte Voreinstellung {name} entfernen?"
+msgstr "Gespeichertes Preset {name} entfernen?"
 
 msgid "Remove the selected stage row?"
 msgstr "Ausgewählte Stufenzeile entfernen?"
 
 msgid "Removed preset {name}."
-msgstr "Voreinstellung {name} entfernt."
+msgstr "Preset {name} entfernt."
 
 msgid "Restored {count} value(s) from the mission's embedded Config."
 msgstr "{count} Wert(e) aus der eingebetteten Konfiguration der Mission wiederhergestellt."
@@ -17166,16 +17151,16 @@ msgid "Rows are read from top to bottom. The first row where active players is l
 msgstr "Zeilen werden von oben nach unten gelesen. Die erste Zeile, in der die aktiven Spieler kleiner oder gleich „Bis zu Spieler“ sind, bestimmt die Menge."
 
 msgid "Save new preset"
-msgstr "Neue Voreinstellung speichern"
+msgstr "Neues Preset speichern"
 
 msgid "Save or discard your pending Config changes first."
 msgstr "Speichere oder verwirf zuerst deine ausstehenden Konfigurationsänderungen."
 
 msgid "Save up to three presets for this Config. Applying a preset saves it to this instance."
-msgstr "Speichere bis zu drei Voreinstellungen für diese Konfiguration. Das Anwenden einer Voreinstellung speichert sie auf dieser Instanz."
+msgstr "Speichere bis zu drei Presets für diese Konfiguration. Das Anwenden eines Presets speichert es auf dieser Instanz."
 
 msgid "Saved preset {name}."
-msgstr "Voreinstellung {name} gespeichert."
+msgstr "Preset {name} gespeichert."
 
 msgid "Search by aircraft or template ID"
 msgstr "Nach Flugzeug- oder Vorlagen-ID suchen"
@@ -17199,7 +17184,7 @@ msgid "The mission defaults changed. Open Restore defaults again."
 msgstr "Die Missionsstandardwerte haben sich geändert. Öffne „Standardwerte wiederherstellen“ erneut."
 
 msgid "The preset is missing or changed. Open Presets again."
-msgstr "Die Voreinstellung fehlt oder hat sich geändert. Öffne „Voreinstellungen“ erneut."
+msgstr "Das Preset fehlt oder hat sich geändert. Öffne „Presets“ erneut."
 
 msgid "The release has no verified files-only package."
 msgstr "Das Release hat kein verifiziertes Nur-Dateien-Paket."
@@ -17223,7 +17208,7 @@ msgid "This Config does not specify an editor for this flight table."
 msgstr "Diese Konfiguration legt keinen Editor für diese Flugtabelle fest."
 
 msgid "This Config has no saved presets."
-msgstr "Diese Konfiguration hat keine gespeicherten Voreinstellungen."
+msgstr "Diese Konfiguration hat keine gespeicherten Presets."
 
 msgid "This Config has no supported difficulty levels with player and amount rows."
 msgstr "Diese Konfiguration hat keine unterstützten Schwierigkeitsstufen mit Spieler- und Mengenzeilen."
@@ -17325,3 +17310,129 @@ msgstr "Ergänzungen als geprüft markieren"
 #: plugins/foothold/templates/import.html:44
 msgid "Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings."
 msgstr "Verwende eine vertrauenswürdige Lua-Datei. Sie liefert die neue Konfiguration einschließlich der Skripte. Jede Instanz behält ihre Epoche und die kompatiblen Einstellungen."
+
+msgid "1 changed setting"
+msgstr ""
+
+msgid "Checking release…"
+msgstr ""
+
+msgid "Could not confirm the save. Your edits are still here."
+msgstr ""
+
+msgid "Custom Lua script detected"
+msgstr ""
+
+msgid "Custom Lua scripts detected"
+msgstr ""
+
+msgid "Delete files from disk"
+msgstr ""
+
+msgid "Delete mission"
+msgstr ""
+
+msgid "Delete mission from disk?"
+msgstr ""
+
+msgid "Delete mission…"
+msgstr ""
+
+msgid "Deletes the mission, its .dcssb copy and .orig backup. This cannot be undone. The Config and campaign saves stay in place."
+msgstr ""
+
+msgid "Full download required"
+msgstr ""
+
+msgid "Latest release · {version}"
+msgstr ""
+
+msgid "Mission changed or in use. Refresh the mission list."
+msgstr ""
+
+msgid "Mission layout"
+msgstr ""
+
+msgid "Modified embedded Config detected"
+msgstr ""
+
+msgid "Permanently delete these mission files"
+msgstr ""
+
+msgid "Release check unavailable"
+msgstr ""
+
+msgid "Remove and delete"
+msgstr ""
+
+msgid "Remove from rotation or delete files"
+msgstr ""
+
+msgid "Remove mission from rotation?"
+msgstr ""
+
+msgid "Remove mission…"
+msgstr ""
+
+msgid "Removing the mission takes it out of rotation. If you keep the files, auto-scan may add it back."
+msgstr ""
+
+msgid "Replace the embedded Config in the new copy"
+msgstr ""
+
+msgid "Saving…"
+msgstr ""
+
+msgid "Switch instance"
+msgstr ""
+
+msgid "The active mission is protected."
+msgstr ""
+
+msgid "The bot logs this action and your name."
+msgstr ""
+
+msgid "The map and version match. Review this mission to check local changes."
+msgstr ""
+
+msgid "The new copy will use the release Config. Your embedded edits stay in the original mission."
+msgstr ""
+
+msgid "The update keeps your custom scripts. Changes to groups, units or functions may affect them. Test them after updating."
+msgstr ""
+
+msgid "This mission is outside the rotation. Deleting it permanently removes its files from the server."
+msgstr ""
+
+msgid "Up to date"
+msgstr ""
+
+msgid "Up to date · {version}"
+msgstr ""
+
+msgid "Update available · {version}"
+msgstr ""
+
+msgid "Update check unavailable"
+msgstr ""
+
+msgid "Updated copy exists"
+msgstr ""
+
+msgid "and {count} more"
+msgstr ""
+
+msgid "same-side transfers"
+msgstr ""
+
+msgid "zones"
+msgstr ""
+
+msgid "{count} changed settings"
+msgstr ""
+
+msgid "{version} available"
+msgstr ""
+
+msgid "✓ Saved"
+msgstr ""

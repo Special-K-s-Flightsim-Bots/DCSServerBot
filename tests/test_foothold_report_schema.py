@@ -20,13 +20,13 @@ REPORT = os.path.join(ROOT, "plugins", "foothold", "report.py")
 
 
 def _element_keys() -> set:
-    with open(SCHEMA, encoding="utf-8") as f:
+    with open(SCHEMA, encoding="utf-8", newline="") as f:
         doc = yaml.safe_load(f)
     return set(doc["schema;element_schema"]["mapping"])
 
 
 def test_every_option_the_plugin_reads_is_in_the_schema():
-    with open(REPORT, encoding="utf-8") as f:
+    with open(REPORT, encoding="utf-8", newline="") as f:
         code = f.read()
     used = set(re.findall(r'cfg\.get\(\s*"(\w+)"', code)) | {f"points_detail_{r}" for r in "DSR"}
     keys = _element_keys() - {"disable_updates"}          # the old name, kept as deprecated
@@ -40,16 +40,16 @@ def test_every_option_the_plugin_reads_is_in_the_schema():
 
 def test_the_removed_self_update_option_is_not_in_the_schema_or_sample():
     assert "show_new_release" not in _element_keys()
-    with open(SCHEMA, encoding="utf-8") as f:
+    with open(SCHEMA, encoding="utf-8", newline="") as f:
         assert "show_new_release" not in f.read()
-    with open(SAMPLE, encoding="utf-8") as f:
+    with open(SAMPLE, encoding="utf-8", newline="") as f:
         text = f.read()
     assert "show_new_release" not in text
     assert text.splitlines()[0] == "# config/plugins/foothold.yaml"
 
 
 def test_report_layout_pattern_takes_letters_and_comma_separated_groups():
-    with open(SCHEMA, encoding="utf-8") as f:
+    with open(SCHEMA, encoding="utf-8", newline="") as f:
         pat = yaml.safe_load(f)["schema;element_schema"]["mapping"]["report_layout"]["pattern"]
     for ok in ("R", "DPSR", "DPSRH", "RD", "DP, SR", "dp,sr", "DP,SR,R", "H"):
         assert re.match(pat, ok), ok
@@ -84,10 +84,10 @@ def _validate(tmp_path, **docs) -> dict:
     files = []
     for name, text in docs.items():
         p = tmp_path / f"{name}.yaml"
-        p.write_text(text, encoding="utf-8")
+        p.write_text(text, encoding="utf-8", newline="")
         files.append(str(p))
     out = subprocess.run([sys.executable, "-c", CHECK, str(tmp_path / "h"), DCSSB, SCHEMA, *files],
-                         capture_output=True, text=True, timeout=120)
+                         capture_output=True, text=True, encoding="utf-8", timeout=120)
     return dict(line.split()[:2] for line in out.stdout.splitlines() if line.endswith(("OK", "INVALID")))
 
 
@@ -95,7 +95,7 @@ def _validate(tmp_path, **docs) -> dict:
                                                                 capture_output=True).returncode != 0,
                     reason="needs pykwalify and a DCSServerBot checkout (DCSSB_DIR)")
 def test_the_schema_accepts_our_config_forms_and_refuses_mistakes(tmp_path):
-    example = open(SAMPLE, encoding="utf-8").read()
+    example = open(SAMPLE, encoding="utf-8", newline="").read()
     by_node = ("DEFAULT:\n  report_layout: \"DP, SR\"\n  update_interval: 120\n"
                "  admin: Admin\nMaster:\n  DCS_Server:\n"
                "    channel_id: 123456789012345678\n    campaign_name: A\n"

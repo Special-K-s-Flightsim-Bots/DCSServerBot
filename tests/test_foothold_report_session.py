@@ -89,7 +89,7 @@ class _Game:
             _Server(), str(self.dir), node, self.source, str(self.dir / name), points, kills))
 
     def state(self):
-        return json.loads((self.dir / ".fhc" / "fhr_session.json").read_text())
+        return json.loads((self.dir / ".fhc" / "fhr_session.json").read_text(encoding="utf-8"))
 
     def restart_bot(self):
         self.plugin = make_plugin(apool=self.pool)
@@ -206,7 +206,7 @@ def test_state_from_the_creation_time_experiment_is_migrated(tmp_path, monkeypat
     (tmp_path / ".fhc").mkdir()
     (tmp_path / ".fhc" / "fhr_session.json").write_text(json.dumps({
         "file": "foothold_x.lua", "start": "2026-01-01T00:00:00", "kind": "exact",
-        "fallback": "2026-10-03T09:00:00", "fallback_kind": "first_seen", "probe": 1}))
+        "fallback": "2026-10-03T09:00:00", "fallback_kind": "first_seen", "probe": 1}), encoding="utf-8", newline="")
     assert g.cycle(0, *_points()) == D0      # first seen 09:00 -> counted from the day start
 
 
@@ -268,7 +268,7 @@ def test_update_server_follows_a_real_campaign_reset_and_a_map_change(tmp_path, 
     assert _state(d)["start"] == first["start"]                     # normal play: untouched
 
     # the campaign is won: Foothold empties the same file, the mission reloads
-    (tmp_path / "foothold_afghanistan.lua").write_text("zonePersistance = {}\n")
+    (tmp_path / "foothold_afghanistan.lua").write_text("zonePersistance = {}\n", encoding="utf-8", newline="")
     pool.mission_start = T0 + timedelta(minutes=11)
     _full_cycle(plugin, d, 10, clock)
     assert _state(d)["start"] == first["start"]                     # first look only
