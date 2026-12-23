@@ -4,7 +4,7 @@
 
 | | Requirement |
 |:--|:------------|
-| **Python** | 3.11 – 3.14, with *Add python.exe to PATH* ticked during the install |
+| **Python** | 3.11 – 3.15, with *Add python.exe to PATH* ticked during the install |
 | **PostgreSQL** | version 15+; on Linux install the `postgresXX-contrib` package too |
 | **Git** *(optional)* | only needed for autoupdate straight from the development branch |
 | **DCS** | a client or dedicated-server installation, with write permission for the bot |

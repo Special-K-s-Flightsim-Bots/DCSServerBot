@@ -32,7 +32,7 @@ can be operated by someone who has no Discord account at all.
 
 ## Install in five steps
 
-1. Install [Python 3.11 - 3.14](https://www.python.org/downloads/) and
+1. Install [Python 3.11 - 3.15](https://www.python.org/downloads/) and
    [PostgreSQL](https://www.postgresql.org/download/).
 2. Download [git for Windows](https://git-scm.com/install/windows).
 3. Get the code: `git clone https://github.com/Special-K-s-Flightsim-Bots/DCSServerBot.git`

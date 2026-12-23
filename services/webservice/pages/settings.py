@@ -644,6 +644,8 @@ def scheduler_write_guard(request: Request, posted_scope) -> tuple[GlobalFile, S
     the route (``scheduler.write``), so the deny-by-default gate answers a caller who holds none.
     """
     entry = resolve_file(request, SCHEDULER_KIND, SCHEDULER_FILE_NAME)
+    if not entry.path.is_file():
+        raise HTTPException(status_code=404)
     raw = readmodels.text(posted_scope).strip()
     if not raw:
         raise SchedulerRefusal(SCHEDULER_SCOPE_MISSING)

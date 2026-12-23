@@ -155,7 +155,7 @@ NEW_TITLES = [
 #: titles that are the same string in the language on purpose (a name or a genuine cognate)
 COGNATES = {"Discord", "OpenAIP"}
 COGNATES_BY_LANG = {
-    "de": {"Board", "Server", "Mission", "Moderation", "Installation"},
+    "de": {"Board", "Server", "Mission", "Moderation", "Installation", "Presets"},
     "es": {"General"},
     "fr": {"Mission", "Options", "Points", "Messages", "Installation", "Exemptions"},
     "it": {"Server", "Database"},

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import importlib.util
 import logging
 import os
 import re
@@ -241,9 +242,32 @@ def _load_schema(include_name: str, _path: str) -> str:
     return partial_schema_rule.schema
 
 
+def _core(**kwargs) -> Core:
+    """Build a Core whose ``func:`` helpers are read from this file.
+
+    pykwalify loads extension files through ``SourceFileLoader.load_module()``, which Python 3.15
+    removed; :func:`_load_extension` performs the same load with ``exec_module()``.
+    """
+    c = Core(extensions=[], **kwargs)
+    c.loaded_extensions = [_load_extension()]
+    return c
+
+
+def _load_extension():
+    """Execute this file into a NEW module object — the state pykwalify's own loader produced.
+
+    Each Core gets its own module, so ``COMMAND_LINE_ARGS`` and the ``NodeData`` singleton are
+    re-read for every validation instead of being frozen at the first import.
+    """
+    spec = importlib.util.spec_from_file_location(f'{__name__}._extension', EXTENSION_FILE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _validate_schema(schema, value, path):
     with _pykwalify_lock:
-        c = Core(source_data=value, schema_data=schema, extensions=[EXTENSION_FILE])
+        c = _core(source_data=value, schema_data=schema)
         try:
             c.validate()
         except SchemaError as ex:
@@ -486,8 +510,7 @@ def check_main_structure(value, _rule_obj, path) -> str | bool:
 
 def validate(source_file: str, schema_files: list[str], *, raise_exception: bool = False):
     with _pykwalify_lock:
-        c = Core(source_file=source_file, schema_files=schema_files, file_encoding='utf-8',
-                 extensions=[EXTENSION_FILE])
+        c = _core(source_file=source_file, schema_files=schema_files, file_encoding='utf-8')
         try:
             c.validate(raise_exception=True)
         except PyKwalifyException as ex:

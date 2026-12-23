@@ -18,9 +18,13 @@ from typing import Generator
 if sys.platform == 'win32':
     import ctypes
     import pywintypes
+    import warnings
     import win32api
     import win32console
     import winreg
+
+    # pywinauto 0.6.9 docstrings carry invalid escape sequences (SyntaxWarning from Python 3.12 on)
+    warnings.filterwarnings('ignore', category=SyntaxWarning, module=r'pywinauto(\.|$)')
 
     from pywinauto.win32defines import SEE_MASK_NOCLOSEPROCESS, SW_HIDE
 

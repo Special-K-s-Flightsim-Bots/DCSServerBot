@@ -5,7 +5,7 @@ aiofiles==25.1.0
 astral==3.2
 
 # For discord.py on Python 3.13
-audioop-lts==0.2.2 ; python_version >= "3.13"
+audioop-lts==0.3.1 ; python_version >= "3.13"
 
 # AIOHTTP: Uses asyncio for async/await native coroutines for establishing and handling HTTP connections
 aiohttp==3.14.5
@@ -18,7 +18,7 @@ contourpy==1.3.3 ; python_version == "3.11"
 contourpy==1.4.0 ; python_version >= "3.12"
 
 # Croniter: Python iterator implementing a cron schedule format
-croniter==8.0.0
+croniter==8.0.1
 
 # Cryptography for JWS
 cryptography==51.0.1
@@ -30,7 +30,7 @@ discord.py==2.7.1
 eyeD3==0.9.11
 
 # FastAPI: A modern, fast (high-performance), web framework for building APIs with Python 3.6+ based on standard Python type hints
-fastapi==0.168.1
+fastapi==0.168.4
 
 # FuzzyWuzzy: Python library that uses Levenshtein Distance to calculate the differences between strings
 fuzzywuzzy==0.18.0
@@ -48,13 +48,13 @@ jinja2==3.1.6
 jsonschema==4.26.0
 
 # Fast LUA parser
-lupa==2.8
+lupa==2.9
 
 # Matplotlib: Python 2D plotting library
 matplotlib==3.11.2
 
 # MCP: MCP Python SDK
-mcp==2.3.0
+mcp==2.4.1
 
 # MGRS: Python library for handling MGRS conversions
 mgrs==1.7.1
@@ -63,7 +63,8 @@ mgrs==1.7.1
 minidump==0.0.24 ; sys_platform == 'win32'
 
 # NumPy: Package for scientific computing with Python (locked to 2.3.5 until py 3.11 support is dropped)
-numpy==2.3.5
+numpy==2.3.5 ; python_version == '3.11'
+numpy==2.5.5 ; python_version >= '3.12'
 
 # Openpyxl: Python library to read/write Excel 2010 xlsx/xlsm/xltx/xltm files
 openpyxl==3.1.5
@@ -78,7 +79,7 @@ packaging==26.4
 pid==3.0.5
 
 # Psycopg: PostgreSQL database adapter for Python
-psycopg[binary]==3.3.10
+psycopg[binary]==3.3.11
 
 # Psycopg Pool: PostgreSQL database adapter pool for Python
 psycopg-pool==3.3.4
@@ -93,10 +94,10 @@ PyJWT==2.15.1
 pykwalify==1.8.0
 
 # python-Levenshtein: Python extension for computing string edit distances and similarities
-python-Levenshtein==0.27.5
+python-Levenshtein==0.28.0
 
 # python-multipart: A library for parsing multipart/form-data input requests
-python-multipart==0.0.33
+python-multipart==0.0.37
 
 # Pywin32: Set of Python extensions for MS Windows
 pywin32==312 ; sys_platform == 'win32'
@@ -136,10 +137,10 @@ trueskill==0.4.5
 
 # UPnPY: UPnP discoveries
 upnpy==1.1.8 ; python_version >= "3.14"
-miniupnpc==2.3.3 ; python_version < "3.14"
+miniupnpc==2.3.3 ; python_version < "3.14"  # locked to version 2.3.3!
 
 # Uvicorn: ASGI server implemented using asyncio and uvloop
-uvicorn==0.57.0
+uvicorn==0.58.0
 
 # Watchdog: API library and shell utilities to monitor file system events
 watchdog==7.1.1

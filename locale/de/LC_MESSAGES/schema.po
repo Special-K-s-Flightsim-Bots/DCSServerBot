@@ -5856,7 +5856,7 @@ msgstr "Preset-Name."
 #. tournament_schema:schema;element_schema.presets
 #: plugins/tournament/schemas/tournament_schema.yaml:127
 msgid "Presets"
-msgstr "Voreinstellungen"
+msgstr "Presets"
 
 #. tournament_schema:schema;element_schema.presets
 #: plugins/tournament/schemas/tournament_schema.yaml:130
