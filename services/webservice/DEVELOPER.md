@@ -590,6 +590,14 @@ includes -> layout chooser (List/Single); `func:` -> the control is flagged **va
 an unresolved/`any` leaf is too — the schema is the last word on it);
 `default:` -> prefilled; `nullable: false`/`required: true` -> marked required.
 
+**Sections (optional).** On a scoped page (a plugin, a service, an extension) a rule's `name:` is the title
+of the collapsible section the field is drawn in: `podium_days: {type: int, name: 'Podium', desc: '…'}`.
+Fields with the same `name:` share a section, in order of first appearance, and each section has its own
+`+ Add`. Fields without one come first; a schema that uses none keeps the flat list. `name:` is a pykwalify
+keyword that validates nothing, so it changes neither the config file nor its validation. Titles are
+translated with the descriptions (`schema_i18n`). `class: 'index'` on the map that holds the fields adds an
+index of its sections beside them. `plugins/foothold/schemas/foothold_schema.yaml` is an example.
+
 **What the schemas carry, and what they do not.** The schemas hold IDENTIFIERS, not prose — a field's
 label is its schema KEY, printed verbatim and left English in every language (translating a key would
 break the link between the page and the file it writes). The generator's own chrome words

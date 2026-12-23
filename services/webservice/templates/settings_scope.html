@@ -12,6 +12,7 @@
   its key RELATIVE to the tab: no `default.x.y.z` appears anywhere.
 -#}
 {% extends "base.html" %}
+{% import "_editor.html" as editor %}
 {% from "_scope_fields.html" import scope_field, picker, presets_choice %}
 
 {% block content %}
@@ -101,8 +102,30 @@
           <span class="notice-msg">{% trans %}This file could not be read, so its fields cannot be shown. Fix it in Expert Mode.{% endtrans %}</span></div>
         {% elif no_schema %}
         {% else %}
+        {%- macro body(fields, options) %}
         {% for field in fields %}{% if cfg_id(field) not in hidden %}{% if presets_control is defined and presets_control and field.name == presets_control.path %}{{ presets_choice(field, presets_control) }}{% else %}{{ scope_field(field, values, displays, rows, customs, elements, choices, sections, hidden, picks, removable) }}{% endif %}{% endif %}{% endfor %}
-        {{ picker(picks.get('', []), values, displays, rows, customs, elements, choices, sections, hidden, picks, removable) }}
+        {{ picker(options, values, displays, rows, customs, elements, choices, sections, hidden, picks, removable) }}
+        {%- endmacro %}
+        {#-  THE SCHEMA'S SECTIONS (`configgen.grouped`): native `<details>`, closed until the reader opens
+             them. A schema that names none keeps the one flat list, markup unchanged. The index beside
+             them is the schema's choice.  -#}
+        {%- if not (groups | default([])) %}{{ body(fields, picks.get('', [])) }}
+        {%- else %}
+        {% if group_index %}
+        <div class="st-indexed">
+        <nav class="cfg-nav st-index" aria-label="{% trans %}Sections{% endtrans %}">
+          {% for group in groups %}{% if group.title %}<a href="#st-sec-{{ loop.index }}">{{ schema_text(group.title) }}</a>{% endif %}{% endfor %}
+        </nav>
+        <div>
+        {% endif %}
+        {% for group in groups %}
+        {% if group.title %}
+        {% set summary %}<span class="gt">{{ schema_text(group.title) }}</span><span class="r"><span class="st-badge">{{ group.fields | length }}</span></span>{% endset %}
+        <div class="st-sec" id="st-sec-{{ loop.index }}">{% call editor.panel(summary, cls='st-block st-group') %}{{ body(group.fields, group.options) }}{% endcall %}</div>
+        {% else %}{{ body(group.fields, group.options) }}{% endif %}
+        {% endfor %}
+        {% if group_index %}</div></div>{% endif %}
+        {%- endif %}
         {% endif %}
       </div>
     </div>
@@ -139,5 +162,7 @@
 <script src="/static/vendor/codemirror/mode/yaml.min.js?v={{ asset_version }}" defer></script>
 <script src="/static/vendor/codemirror/addon/hint/show-hint.js?v={{ asset_version }}" defer></script>
 <script src="/static/configgen.js" defer></script>
-<script src="/static/settings-yaml.js?v={{ asset_version }}" defer></script>
+{% if groups | default([]) %}
+<script src="/static/settings-sections.js?v={{ asset_version }}" defer></script>
+{% endif %}<script src="/static/settings-yaml.js?v={{ asset_version }}" defer></script>
 {% endblock %}
