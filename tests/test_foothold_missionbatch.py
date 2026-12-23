@@ -174,6 +174,62 @@ class CopyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 missionlayout.compare(old, other, change)
 
+    def test_local_jhmcs_survives_partial_and_full_coalition_updates(self):
+        def aircraft(data, **props):
+            raw = data["mission"]
+            doc = batch._parse(raw if isinstance(raw, bytes) else raw.encode())
+            plane = group("Client", 20)
+            plane.update(x=10, y=20)
+            plane["units"][1].update(type="F-16C_50", skill="Client", x=10, y=20, AddPropAircraft=props)
+            country = {"id": 2, "plane": {"group": {1: plane}}}
+            doc["coalition"]["blue"] = {"country": {1: country}}
+            doc["coalitions"] = {"blue": {1: 2}}
+            return dict(data, mission="mission=" + table(doc))
+
+        for layout in (False, True):
+            make = layout_entries if layout else entries
+            change = self.rule.change
+            if layout:
+                change = dict(change, planes=0, vehicles=0, layout=dict(moved=0, keys={}))
+            for authored in ({}, {"AllowJHMCS": True}):
+                source = aircraft(make("v1.0"), PilotGender=1, **authored)
+                target = aircraft(make("v1.1", True), PilotGender=1, **authored)
+                old, left = package("v1.0", source)
+                new, right = package("v1.1", target)
+                rule = replace(self.rule, change=change, old_hash=left["miz"], new_hash=right["miz"],
+                               source=replace(self.rule.source, size=len(old), digest=left["sha256"]),
+                               target=replace(self.rule.target, size=len(new), digest=right["sha256"]))
+                plan = batch.prepare(rule, old, new)
+                for flag in (True, False, 1, "true", None):
+                    props = {} if flag is None else {"AllowJHMCS": flag}
+                    local = archive(aircraft(source, PilotGender=1, **props))
+                    if (authored and flag is not True) or (flag is not None and type(flag) is not bool):
+                        with self.assertRaises(ValueError):
+                            batch.build_copy(plan, local)
+                        continue
+                    self.assertIsNone(batch.build_copy(plan, local, review=True))
+                    with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local))) as result:
+                        doc = batch._parse(result.read("mission"))
+                        unit = doc["coalition"]["blue"]["country"][1]["plane"]["group"][1]["units"][1]
+                        self.assertEqual(unit["AddPropAircraft"], dict(PilotGender=1, **props))
+                for invalid in (dict(PilotGender=2), dict(NewOption=1), {"bad key": True}):
+                    props = dict(PilotGender=1, AllowJHMCS=True)
+                    props.update(invalid)
+                    with self.assertRaises(ValueError):
+                        batch.build_copy(plan, archive(aircraft(source, **props)), review=True)
+
+                props = dict(PilotGender=1, AllowJHMCS=True, NewOption=False, OtherOption=True)
+                local = archive(aircraft(source, **props))
+                _, _, settings = batch._review_or_build(plan, local, review=True)
+                self.assertEqual(settings, ("NewOption = false", "OtherOption = true"))
+                for approval in ((), settings[:1], ("NewOption = true", settings[1])):
+                    with self.assertRaisesRegex(ValueError, "Confirm the new aircraft settings"):
+                        batch.build_copy(plan, local, keep_aircraft=approval)
+                with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local, keep_aircraft=settings))) as result:
+                    doc = batch._parse(result.read("mission"))
+                    unit = doc["coalition"]["blue"]["country"][1]["plane"]["group"][1]["units"][1]
+                    self.assertEqual(unit["AddPropAircraft"], props)
+
     def test_layout_keeps_the_local_warehouse_and_still_checks_the_mission(self):
         source = layout_entries("v1.0")
         target = layout_entries("v1.1", True)
@@ -317,7 +373,7 @@ class CopyTests(unittest.TestCase):
         plan = batch.prepare(self.rule, self.source, self.target)
         name = batch.ROOT + CONFIG
         local = {**self.old, name: self.old[name] + "-- personal notes\n"}
-        self.assertEqual(batch._review_or_build(plan, archive(local), review=True), ((), 0))
+        self.assertEqual(batch._review_or_build(plan, archive(local), review=True), ((), 0, ()))
         with self.assertRaisesRegex(ValueError, "Confirm replacement"):
             batch.build_copy(plan, archive(local))
         result = batch.build_copy(plan, archive(local), replace_embedded=True)
@@ -407,6 +463,18 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(self.one.replace_embedded or self.two.replace_embedded)
         self.job.start("writing", ["0", "1"])
         self.assertTrue(self.one.replace_embedded and self.two.replace_embedded)
+
+    def test_aircraft_approval_is_separate_from_config_and_per_mission(self):
+        self.job.select(["0", "1"], {})
+        self.one.config_changes = 2
+        self.one.aircraft_settings = self.two.aircraft_settings = ("NewOption = true",)
+        for approval in ([], ["0"], ["1"], ["1", "2"]):
+            with self.assertRaisesRegex(ValueError, "Confirm the new aircraft settings"):
+                self.job.start("writing", ["0"], approval)
+            self.assertFalse(self.one.keep_aircraft or self.two.keep_aircraft or self.one.replace_embedded)
+        self.job.start("writing", ["0"], ["0", "1"])
+        self.assertTrue(self.one.keep_aircraft and self.two.keep_aircraft and self.one.replace_embedded)
+        self.assertFalse(self.two.replace_embedded)
 
     def test_only_selected_load_target_and_no_load_after_conflict(self):
         flags = {"0.add_rotation": "1", "0.load": "1", "0.launch": "1"}

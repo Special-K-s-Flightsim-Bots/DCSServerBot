@@ -85,6 +85,13 @@
                 {% if c.zones %} · {{ c.zones }} {{ _("zones") if c.get("layout") else _("subzones") }}{% endif %}
                 {% if c.moose %} · Moose_Foothold.lua{% endif %}
               </span>
+              {% if job.phase == 'confirm' and entry.aircraft_settings %}
+              <span class="cfg-hint warn">
+                <strong>{{ _("New aircraft settings detected") }}</strong> · <bdi>{{ entry.aircraft_settings|join(', ')|e }}</bdi>
+              </span>
+              <label class="cfg-hint"><input type="checkbox" name="keep_aircraft" value="{{ entry.index }}" required autocomplete="off">
+                {{ _("Keep these aircraft settings in the new copy") }}</label>
+              {% endif %}
               {% if job.phase == 'confirm' and entry.config_changes is not none %}
               <span class="cfg-hint warn">
                 <strong>{{ _("Modified embedded Config detected") }}</strong>

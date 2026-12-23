@@ -224,6 +224,40 @@ def _protected(doc, statics):
     return _fingerprint(result)
 
 
+def _aircraft_properties(doc):
+    for side in doc["coalition"].values():
+        for country in side["country"].values():
+            for kind in ("plane", "helicopter"):
+                for group in country.get(kind, {}).get("group", {}).values():
+                    for unit in group["units"].values():
+                        props = unit.get("AddPropAircraft")
+                        if isinstance(props, dict) and type(unit.get("unitId")) is int:
+                            yield unit["unitId"], props
+
+
+def _aircraft_slots(source, target):
+    # Only existing aircraft with a property table in both releases qualify.
+    # Record target positions by unit ID, since groups can change country.
+    existing = {uid: props.keys() for uid, props in _aircraft_properties(source)}
+    start = target["coalition"].start
+    return {uid: (props.start + 1 - start, existing[uid] | props.keys())
+            for uid, props in _aircraft_properties(target) if uid in existing}
+
+
+def _take_aircraft_flags(doc, slots):
+    # Strip only local additions from the comparison tree. Keep every author field protected.
+    flags = {}
+    for uid, props in _aircraft_properties(doc):
+        if uid not in slots:
+            continue
+        offset, protected = slots[uid]
+        for name in props.keys() - protected:
+            if (isinstance(name, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name)
+                    and type(props[name]) is bool):
+                flags[offset, name] = props.pop(name)
+    return flags
+
+
 def _identities(doc, incoming):
     names, groups, units = set(), set(), set()
     for data in doc["coalition"].values():
@@ -327,6 +361,7 @@ class Plan:
     blobs: dict
     prior_configs: dict = field(default_factory=dict)
     last_rule: int = 0
+    aircraft_slots: dict = field(default_factory=dict)
 
     @property
     def size(self):
@@ -401,7 +436,7 @@ def prepare(rule: Transition, source: bytes, target: bytes) -> Plan:
         _identities(a, [_at(b, p) for p in planes])
         return Plan(rule, refs, hashes, statics, _protected(a, statics), _protected(b, statics),
                     spans(planes), spans(changed), blobs, prior_configs,
-                    last_rule=max(a.get("trigrules", {}), default=0))
+                    last_rule=max(a.get("trigrules", {}), default=0), aircraft_slots=_aircraft_slots(a, b))
 
 
 def _player_bindings(refs, plan, entries, hashes):
@@ -456,10 +491,18 @@ def _base_doc(doc, last, extra):
     return {**doc, "trig": stripped, "trigrules": {k: v for k, v in rules.items() if k not in added}}
 
 
-def _patch(raw, doc, plan, extra):
+def _patch(raw, doc, plan, extra, flags):
     edits = []
     for path, block in plan.replacements.items():
         local = _at(doc, path)
+        if path == ("coalition",) and flags:
+            # Layout updates replace the entire coalition. Keep this copy's flags by unit ID.
+            parts, start = [], 0
+            view = memoryview(block)
+            for (offset, name), value in sorted(flags.items()):
+                parts.extend((view[start:offset], f'["{name}"]={json.dumps(value)},'.encode()))
+                start = offset
+            block = b"".join([*parts, view[start:]])
         edits.append((local.start, local.end, block))
     keys = plan.rule.change.get("layout", {}).get("keys", {})
     if keys:
@@ -488,6 +531,7 @@ def _patch(raw, doc, plan, extra):
         start = j
     result = b''.join([*chunks, raw[start:]])
     finished = _parse(result)
+    _check(_take_aircraft_flags(finished, plan.aircraft_slots) == flags, "Aircraft settings mismatch.")
     _check(_protected(_base_doc(finished, plan.last_rule, extra), plan.statics) == plan.after,
            "Updated mission did not match the target.")
     if keys:
@@ -495,8 +539,8 @@ def _patch(raw, doc, plan, extra):
     return result
 
 
-def build_copy(plan: Plan, data: bytes, *, review=False, replace_embedded=False) -> bytes | None:
-    result = _review_or_build(plan, data, review=review, replace_embedded=replace_embedded)
+def build_copy(plan: Plan, data: bytes, *, review=False, replace_embedded=False, keep_aircraft=()) -> bytes | None:
+    result = _review_or_build(plan, data, review=review, replace_embedded=replace_embedded, keep_aircraft=keep_aircraft)
     return result if isinstance(result, bytes) else None
 
 
@@ -511,7 +555,7 @@ def _embedded_changes(original: bytes, local: bytes) -> int:
 
 
 def _review_or_build(plan: Plan, data: bytes, *, review: bool,
-                     replace_embedded=False) -> bytes | tuple[tuple[str, ...], int | None]:
+                     replace_embedded=False, keep_aircraft=()) -> bytes | tuple[tuple[str, ...], int | None, tuple[str, ...]]:
     _check(0 < len(data) <= files.MAX_MISSION_BYTES, "Invalid source size.")
     change = plan.rule.change
     key = change["moose"]
@@ -570,13 +614,18 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool,
         if change.get("layout"):
             from . import missionlayout
             missionlayout.check_player(doc, archive)
+        flags = _take_aircraft_flags(doc, plan.aircraft_slots)
         _check(_protected(_base_doc(doc, plan.last_rule, extra), plan.statics) == plan.before,
                "Local groups, triggers or zones differ from the source.")
         _identities(doc, [_parse(b"mission=" + group) for group in plan.additions.values()])
+        # DCS adds AllowJHMCS on save. Other new flags need approval for this exact source.
+        settings = tuple(sorted({f"{name} = {json.dumps(value)}" for (_, name), value in flags.items()
+                                 if name != "AllowJHMCS"}))
+        _check(review or settings == keep_aircraft, "Confirm the new aircraft settings before updating.")
         if plan.additions or plan.replacements or keys:
-            replacements["mission"] = _patch(raw, doc, plan, extra)
+            replacements["mission"] = _patch(raw, doc, plan, extra, flags)
         if review:
-            return tuple(sorted(refs[k] for k in extra)), config_changes
+            return tuple(sorted(refs[k] for k in extra)), config_changes, settings
         replacements.update({k: zlib.decompress(v) for k, v in plan.blobs.items()})
         result = files.write_copy(archive, entries, replacements)
         info = missions._parse_mission_bytes(result)
@@ -611,6 +660,8 @@ class Item:
     custom_scripts: tuple[str, ...] = field(default=(), init=False)
     config_changes: int | None = field(default=None, init=False)
     replace_embedded: bool = field(default=False, init=False)
+    aircraft_settings: tuple[str, ...] = field(default=(), init=False)
+    keep_aircraft: bool = field(default=False, init=False)
 
     @property
     def config(self):
@@ -676,7 +727,8 @@ async def review(server, item, plans):
     _check(plan.rule == rule, "Ambiguous transition.")
     source = await missions.update_source(server, path)
     data = await server.node.read_file(source)
-    item.custom_scripts, item.config_changes = await asyncio.to_thread(_review_or_build, plan, data, review=True)
+    item.custom_scripts, item.config_changes, item.aircraft_settings = await asyncio.to_thread(
+        _review_or_build, plan, data, review=True)
     item.source_path = source
     item.source_hash = files.digest(data)
 
@@ -700,7 +752,8 @@ async def _reviewed_source(server, path, item, message):
 async def install(server, item, plans):
     path, dest = await _location(server, item)
     data = await _reviewed_source(server, path, item, "Mission changed after review.")
-    output = await asyncio.to_thread(build_copy, plans[item.rule.source], data, replace_embedded=item.replace_embedded)
+    output = await asyncio.to_thread(build_copy, plans[item.rule.source], data, replace_embedded=item.replace_embedded,
+                                     keep_aircraft=item.aircraft_settings if item.keep_aircraft else ())
     await _reviewed_source(server, path, item, "Source changed while making the copy.")
     await _check_destination(server, dest)
     status = await missions._write_bytes(server.node, dest, output, overwrite=False, suffix=".miz")
@@ -840,14 +893,17 @@ class Batch:
         self.groups = groups
         self.start("checking")
 
-    def start(self, phase, replacements=()):
+    def start(self, phase, replacements=(), keep_aircraft=()):
         queue = [(g, r) for g in self.groups for r in g.ready]
         _check(queue, "No verified missions to copy.")
         if phase == "writing":
             required = {str(row.index) for _, row in queue if row.config_changes is not None}
             _check(set(replacements) == required, "Confirm replacement of each modified embedded Config.")
+            aircraft = {str(row.index) for _, row in queue if row.aircraft_settings}
+            _check(set(keep_aircraft) == aircraft, "Confirm the new aircraft settings for each mission.")
             for _, row in queue:
                 row.replace_embedded = str(row.index) in required
+                row.keep_aircraft = str(row.index) in aircraft
         self.phase = phase
         self.queue = queue
         self.count = len(queue)
