@@ -422,7 +422,7 @@ async def test_files_only_preview_and_install_use_the_original(config_dir, monke
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("case", ["next_start", "custom", "embedded", "unconfirmed", "multi", "stale", "write_failed", "markers_failed", "copy_failed",
+@pytest.mark.parametrize("case", ["next_start", "custom", "aircraft", "declined", "loadout", "skip_loadout", "embedded", "unconfirmed", "multi", "stale", "write_failed", "markers_failed", "copy_failed",
                                   "unchanged", "load", "later", "mixed_load", "two_loads", "slow_load", "failed_load"])
 async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypatch, case):
     from unittest.mock import AsyncMock
@@ -435,6 +435,13 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
     if case == "custom":
         for mission in (old, new):
             mission["mission"] = mission["mission"][:-1] + b'["trig"]={},["trigrules"]={},}'
+    if case in ("aircraft", "declined"):
+        for mission in (old, new):
+            mission["mission"] = mission["mission"].replace(b'["unitId"]=2,', b'["unitId"]=2,["AddPropAircraft"]={},')
+    if case in ("loadout", "skip_loadout"):
+        for mission in (old, new):
+            mission["mission"] = mission["mission"].replace(
+                b'["unitId"]=2,["skill"]="High"', b'["unitId"]=2,["skill"]="High",["payload"]={["fuel"]=10}')
     source, left = package("v1.0", old)
     target, right = package("v1.1", new)
     change = dict(planes=1, vehicles=1, zones=1, moose="ResKey_Action_1", scripts=BINDINGS)
@@ -453,6 +460,10 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
     if case == "custom":
         old[batch.RESOURCE] = "mapResource=" + table({**BINDINGS, "ResKey_Action_88": "Friends&Family.lua"})
         old[batch.ROOT + "Friends&Family.lua"] = "-- custom script"
+    if case in ("aircraft", "declined"):
+        old["mission"] = old["mission"].replace(b'["AddPropAircraft"]={}', b'["AddPropAircraft"]={["NewOption"]=false}')
+    if case in ("loadout", "skip_loadout"):
+        old["mission"] = old["mission"].replace(b'["fuel"]=10', b'["fuel"]=20')
     original = archive(old)
     if case in ("embedded", "unconfirmed"):
         local = old[batch.ROOT + CONFIG] + defaults[defaults.index("-- ==="):defaults.index("-- Supported maps.")]
@@ -545,6 +556,26 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
             page = await step(page)
         assert "Create verified copies" in page.text and "without a backup" in page.text
         assert ("Custom Lua script detected" in page.text) == (case == "custom")
+        assert ("Aircraft customizations detected" in page.text) == (case in ("loadout", "skip_loadout"))
+        if case in ("loadout", "skip_loadout"):
+            assert "1 aircraft has modified settings." in page.text and "0 player · 1 AI" in page.text
+            assert "Fuel" in page.text and "Custom liveries" not in page.text
+            assert "Keep my aircraft customizations in the updated mission" in page.text
+            assert f'name="keep_aircraft" value="{ids[0]}" required autocomplete="off">' in page.text
+            if case == "skip_loadout":
+                page = await step(page, create="1")
+                assert "Confirm the new aircraft settings" in page.text and not writes
+                rotation.assert_not_awaited()
+                return
+        assert ("New aircraft settings detected" in page.text) == (case in ("aircraft", "declined"))
+        if case in ("aircraft", "declined"):
+            assert "NewOption = false" in page.text
+            assert f'name="keep_aircraft" value="{ids[0]}" required' in page.text
+            if case == "declined":
+                page = await step(page, create="1")
+                assert "Confirm the new aircraft settings" in page.text and not writes
+                rotation.assert_not_awaited()
+                return
         assert ("Modified embedded Config detected" in page.text) == (case in ("embedded", "unconfirmed"))
         if case in ("embedded", "unconfirmed"):
             assert "1 changed setting" in page.text
@@ -655,7 +686,15 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
             return
         if case == "stale":
             data[config] = b"-- edited after review\n" + current
-        page = await step(page, create="1", **({"replace_embedded": ids[0]} if case == "embedded" else {}))
+        confirmations = {"embedded": {"replace_embedded": ids[0]}, "aircraft": {"keep_aircraft": ids[0]},
+                         "loadout": {"keep_aircraft": ids[0]}}
+        page = await step(page, create="1", **confirmations.get(case, {}))
+        if case == "loadout":
+            with zipfile.ZipFile(io.BytesIO(data[directory + "/Day_1.1.miz"])) as copy:
+                assert b'["fuel"]=20' in copy.read("mission")
+        if case == "aircraft":
+            with zipfile.ZipFile(io.BytesIO(data[directory + "/Day_1.1.miz"])) as copy:
+                assert b'["NewOption"]=false' in copy.read("mission")
         if case == "embedded":
             with zipfile.ZipFile(io.BytesIO(data[directory + "/Day_1.1.miz"])) as copy:
                 assert copy.read(batch.ROOT + CONFIG) == defaults.encode()

@@ -20,11 +20,11 @@
 </style>
 {% endblock %}
 {% block content %}
-{% from "foothold/_messages.html" import messages, load_notice with context %}
+{% from "foothold/_messages.html" import messages, load_notice, translate with context %}
 {{ messages('download') }}
 <div class="fh-batch">
   <h1>{{ _(page_title) }}{% if job %} · {{ job.release.tag }}{% endif %}</h1>
-  {% if error %}<p role="alert" class="warn">{{ _(error) }}</p>{% endif %}
+  {% if error %}<p role="alert" class="warn">{{ translate(error, error) }}</p>{% endif %}
   {% if job %}
   {% set checking = job.phase == 'checking' %}
   {% set running = checking or job.phase == 'writing' %}
@@ -69,7 +69,7 @@
           {% if entry.info.active %}<span class="tag">{{ _("active now") }}</span>{% endif %}
           <span class="cfg-hint">{{ entry.info.map }} · {{ entry.info.release }}</span></div>
           <div>
-            {% if entry.message %}<span class="warn">{{ _(entry.message) }}</span>
+            {% if entry.message %}<span class="warn">{{ translate(entry.message, entry.message) }}</span>
               {% if entry.written %}<span class="cfg-hint">{{ entry.output }}</span>{% endif %}
             {% else %}
               {% if not overview.count %}{% set overview.first = (batch_group, entry) %}{% endif %}
@@ -85,6 +85,22 @@
                 {% if c.zones %} · {{ c.zones }} {{ _("zones") if c.get("layout") else _("subzones") }}{% endif %}
                 {% if c.moose %} · Moose_Foothold.lua{% endif %}
               </span>
+              {% if job.phase == 'confirm' and entry.aircraft_settings %}
+              <span class="cfg-hint warn">
+                {% if entry.customized_aircraft %}
+                <strong>{{ translate('aircraftChanges', "Aircraft customizations detected") }}</strong><br>
+                {{ translate('aircraftChangedOne', "1 aircraft has modified settings.") if entry.customized_aircraft == 1
+                   else translate('aircraftChangedMany', "{count} aircraft have modified settings.").format(count=entry.customized_aircraft) }}
+                {{ translate('aircraftCounts', "{player} player · {ai} AI").format(player=entry.customized_aircraft - entry.customized_ai, ai=entry.customized_ai) }}
+                {% for setting in entry.aircraft_settings %}<br>• <bdi>{{ translate(setting, setting)|e }}</bdi>{% endfor %}
+                {% else %}
+                <strong>{{ translate('newAircraftSettings', "New aircraft settings detected") }}</strong> · <bdi>{{ entry.aircraft_settings|join(', ')|e }}</bdi>
+                {% endif %}
+              </span>
+              <label class="cfg-hint"><input type="checkbox" name="keep_aircraft" value="{{ entry.index }}" required autocomplete="off">
+                {{ translate('keepAircraftChanges', "Keep my aircraft customizations in the updated mission") if entry.customized_aircraft
+                   else translate('keepAircraftSettings', "Keep these aircraft settings in the new copy") }}</label>
+              {% endif %}
               {% if job.phase == 'confirm' and entry.config_changes is not none %}
               <span class="cfg-hint warn">
                 <strong>{{ _("Modified embedded Config detected") }}</strong>
