@@ -428,7 +428,7 @@ async def test_files_only_preview_and_install_use_the_original(config_dir, monke
 async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypatch, case):
     from unittest.mock import AsyncMock
     from plugins.foothold import missionbatch as batch, releases
-    from test_foothold_missionbatch import (BINDINGS, CONFIG, OLD, archive, delayed_script, entries, package,
+    from test_foothold_missionbatch import (BINDINGS, CONFIG, archive, delayed_script, entries, package,
                                             manual_fixture, roster_mission, table)
 
     old, new = entries("v1.0"), entries("v1.1", True)

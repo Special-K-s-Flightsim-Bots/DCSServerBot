@@ -8,8 +8,7 @@ import re
 import pytest
 
 from foothold_report_helpers import FileNode, commands, make_plugin
-from test_foothold_report_campaign_history import HISTORY, _entry
-from test_foothold_report_session import IDS
+from test_foothold_report_campaign_history import HISTORY
 
 UTC = commands.timezone.utc
 RUNNING = HISTORY["sessions"][-1]                 # Syria, running
@@ -298,5 +297,4 @@ def test_a_list_still_called_campaigns_is_read_and_written_back_as_sessions(tmp_
     assert "campaigns" not in stored and len(stored["sessions"]) == 4 and stored["version"] == 1
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

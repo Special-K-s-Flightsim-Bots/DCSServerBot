@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from plugins.foothold import missions
-from plugins.foothold import configdoc
 
 
 class _Status(enum.Enum):

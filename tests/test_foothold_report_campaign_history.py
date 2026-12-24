@@ -4,7 +4,7 @@ import json
 from datetime import timedelta
 
 from foothold_report_helpers import commands, make_plugin
-from test_foothold_report_session import IDS, T0, _Clock, _Game, _Server
+from test_foothold_report_session import IDS, T0, _Game, _Server
 
 NAMES = {i: f"Pilot{n}" for n, i in enumerate(IDS)}
 
@@ -364,5 +364,4 @@ def test_a_pilots_own_medal_replaces_the_first_place_medal_when_only_the_champio
     assert several[0][1].startswith("🥇 `Zarpa`") and "🦇" not in "".join(several[0])                       # three places: medals
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

@@ -15,7 +15,7 @@ import pytest
 from plugins.foothold import configdoc, configimport, configrules, filesupdate
 from plugins.foothold import missionoptions, missions, releases
 from plugins.foothold import webui as foothold_page
-from plugins.foothold.missions import TargetText, WriteResult
+from plugins.foothold.missions import TargetText
 from test_foothold_missions import FakeNode, FakeServer, _config, _make_miz
 
 

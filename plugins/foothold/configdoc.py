@@ -1471,12 +1471,12 @@ class ConfigDocument:
         numbers = []
 
         def collect(bounds: tuple[int, int], prefix: tuple) -> None:
-            for index, field in enumerate(_parse_table_fields(self.tokens, *bounds, self.text), start=1):
-                path = (*prefix, field.key if field.key is not None else index)
-                if len(path) == 3 and field.value_type == "number":
-                    numbers.append(NestedNumber(path, field.value, field.value_start, field.value_end))
-                elif len(path) < 3 and field.value_tokens is not None:
-                    collect(field.value_tokens, path)
+            for index, entry in enumerate(_parse_table_fields(self.tokens, *bounds, self.text), start=1):
+                path = (*prefix, entry.key if entry.key is not None else index)
+                if len(path) == 3 and entry.value_type == "number":
+                    numbers.append(NestedNumber(path, entry.value, entry.value_start, entry.value_end))
+                elif len(path) < 3 and entry.value_tokens is not None:
+                    collect(entry.value_tokens, path)
 
         collect((start, end), ())
         return numbers
@@ -1618,7 +1618,7 @@ class ConfigDocument:
                 start = bisect_left(self.tokens, group.value_start, key=lambda token: token.start)
                 end = bisect_left(self.tokens, group.value_end, key=lambda token: token.start) - 1
                 fields = _parse_table_fields(self.tokens, start, end, self.text)
-                existing = {field.key: field for field in fields}
+                existing = {entry.key: entry for entry in fields}
                 if len(existing) != len(fields):
                     raise UnsupportedEditError("Duplicate weapon rules in " + mission)
             added = []

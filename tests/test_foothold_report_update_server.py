@@ -107,5 +107,4 @@ def test_no_folders_are_created_for_a_saves_dir_that_does_not_exist(tmp_path):
     assert not os.path.exists(os.path.dirname(missing))
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

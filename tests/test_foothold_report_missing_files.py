@@ -120,5 +120,4 @@ def test_stale_status_file_falls_back_to_newest_save(tmp_path):
     assert found == str(saves / "foothold_b.lua")
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

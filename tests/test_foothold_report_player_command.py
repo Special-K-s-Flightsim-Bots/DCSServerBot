@@ -1,5 +1,6 @@
 """/foothold player: self lookup, admin lookup by UCID, one DB connection per call."""
 import asyncio
+import os
 from datetime import datetime, timezone
 
 from foothold_report_helpers import FileNode, commands, make_plugin
@@ -184,7 +185,6 @@ def test_bnb_list_is_trimmed_to_the_field_limit_and_says_so():
 
 
 def test_bnb_session_unknown_without_a_start():
-    from datetime import datetime
     bnb = {"total": 1, "day": 1, "session": 0, "destroyed": 1, "damaged": 0, "session_known": False, "recent": []}
     e = commands._build_player_report_embed("P", {}, None, None, 0, 0, {}, "ok", bnb=bnb)
     assert "**Session:** n/a" in next(f.value for f in e.fields if "Blue-on-Blue" in f.name)
@@ -402,7 +402,6 @@ def test_punishment_points_are_summed_before_the_positive_filter():
     assert "HAVING SUM(points) > 0" in seen[0] and "WHERE points" not in seen[0]
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401
 
 

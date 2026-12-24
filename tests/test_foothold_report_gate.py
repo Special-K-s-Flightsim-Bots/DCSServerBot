@@ -8,7 +8,7 @@ import posixpath
 
 import pytest
 
-from foothold_report_helpers import FIXTURES, UCID, UploadStatus, commands, embed_dump, make_plugin
+from foothold_report_helpers import FIXTURES, UploadStatus, commands, embed_dump, make_plugin
 
 BASE = "/saves"
 SAVE = posixpath.join(BASE, "foothold_x.lua")
@@ -455,5 +455,4 @@ def test_missing_save_posts_once_then_skips_unchanged_beats(tmp_path):
     assert published == 1
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

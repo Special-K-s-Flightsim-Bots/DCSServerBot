@@ -227,7 +227,7 @@ class LotAtc(InstallableExtension, FileSystemEventHandler):
             self.locals = self.locals | config
             path = os.path.join(self.home, 'config.custom.lua')
             with open(path, mode='wb') as outfile:
-                outfile.write((f"lotatc_inst.options = " + luadata.serialize(self.locals, indent='\t',
+                outfile.write(("lotatc_inst.options = " + luadata.serialize(self.locals, indent='\t',
                                                                              indent_level=0)).encode('utf-8'))
             self.log.debug(f"  => New {path} written.")
 

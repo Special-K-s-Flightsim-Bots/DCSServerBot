@@ -164,5 +164,4 @@ def test_dedup_writes_names_the_way_foothold_does(tmp_path, base):
     assert players[canonical] == {"credits": 350.0, "ucid": ucid(1), "career": {1: 60.0}}
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

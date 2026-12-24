@@ -1,11 +1,13 @@
 """Servers are identified by node + instance: instance names repeat across the nodes of a cluster."""
 import asyncio
 import logging
+import os
+import shutil
 
 import pytest
 
 from foothold_report_helpers import FileNode, commands, make_plugin
-from test_foothold_report_update_server import _Bot, _Channel
+from test_foothold_report_update_server import _Channel
 
 Status = commands.Status
 
@@ -152,5 +154,4 @@ def saved_ranks(tmp_path_factory):
     return str(d)
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

@@ -909,7 +909,7 @@ class ServerImpl(Server):
                 self.set_priority(self.locals['priority'])
             self.log.info(f"  => DCS server starting up with PID {self.process.pid}")
         except Exception:
-            self.log.error(f"  => Error while trying to launch DCS!", exc_info=True)
+            self.log.error("  => Error while trying to launch DCS!", exc_info=True)
             self.process = None
 
     def load_extension(self, name: str, config: dict | None = None) -> Extension | None:
@@ -1238,7 +1238,7 @@ class ServerImpl(Server):
                 if isinstance(res, Exception):
                     tb_str = "".join(
                         traceback.format_exception(type(res), res, res.__traceback__))
-                    self.log.error(f"Error during startup_extension(): %s", tb_str)
+                    self.log.error("Error during startup_extension(): %s", tb_str)
 
     async def _shutdown_extensions(self) -> None:
         async with self._lock:
@@ -1251,7 +1251,7 @@ class ServerImpl(Server):
 
             for res in results:
                 if isinstance(res, Exception):
-                    self.log.error(f"Error during shutdown_extension()", exc_info=res)
+                    self.log.error("Error during shutdown_extension()", exc_info=res)
 
     async def do_shutdown(self):
         self.status = Status.SHUTTING_DOWN

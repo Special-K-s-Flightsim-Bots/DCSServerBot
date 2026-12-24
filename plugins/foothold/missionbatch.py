@@ -13,7 +13,7 @@ import zlib
 from copy import copy
 from dataclasses import dataclass, field, replace
 
-from . import configdoc, configimport, filesupdate as files, missions, releases
+from . import configimport, filesupdate as files, missions, releases
 
 MANIFEST = "foothold-mission-updates.json"
 LAYOUT_MANIFEST = "foothold-mission-updates-v2.json"
@@ -371,14 +371,14 @@ def _take_aircraft(doc, slots, raw, expected=None, *, manual=False):
                 table[field] = prior
             return True
 
-        for field, label in _AIRCRAFT_FIELDS.items():
-            value = unit.get(field)
-            if field == "AddPropAircraft" and isinstance(value, dict) and isinstance(baseline.get(field), dict):
+        for setting, label in _AIRCRAFT_FIELDS.items():
+            value = unit.get(setting)
+            if setting == "AddPropAircraft" and isinstance(value, dict) and isinstance(baseline.get(setting), dict):
                 # Apply only locally changed keys. Keep other incoming option defaults.
-                original, incoming = slot.original[field], slot.target[field]
-                for name in value.keys() | baseline[field].keys():
+                original, incoming = slot.original[setting], slot.target[setting]
+                for name in value.keys() | baseline[setting].keys():
                     option = value.get(name)
-                    if not take(value, name, (field, name), baseline[field], slot.spans[None]):
+                    if not take(value, name, (setting, name), baseline[setting], slot.spans[None]):
                         continue
                     category = _aircraft_option(name, option, original.get(name), incoming.get(name), manual=manual)
                     if name == "AllowJHMCS":
@@ -389,15 +389,15 @@ def _take_aircraft(doc, slots, raw, expected=None, *, manual=False):
                         categories.add(category or label)
                     changed = True
                 continue
-            if not take(unit, field, field, baseline, slot.insert):
+            if not take(unit, setting, setting, baseline, slot.insert):
                 continue
-            if field == "AddPropAircraft":
-                _check(isinstance(value, dict) and field not in baseline, "Missing or invalid aircraft options.")
+            if setting == "AddPropAircraft":
+                _check(isinstance(value, dict) and setting not in baseline, "Missing or invalid aircraft options.")
                 for name, option in value.items():
                     if category := _aircraft_option(name, option, None, None, manual=manual):
                         categories.add(category)
             else:
-                kind = bool if field == "hardpoint_racks" else str
+                kind = bool if setting == "hardpoint_racks" else str
                 _check(value is None or type(value) is kind, "Invalid aircraft customization.")
             categories.add(label)
             changed = True
@@ -437,12 +437,12 @@ def _identities(doc, incoming):
                         names.add(u["name"].casefold())
     ids = groups | units
     for g in incoming:
-        for obj, field in [(g, "groupId"), *((u, "unitId") for u in g["units"].values())]:
+        for obj, id_key in [(g, "groupId"), *((u, "unitId") for u in g["units"].values())]:
             name = obj["name"].casefold()
-            _check(name and name not in names and type(obj[field]) is int and obj[field] > 0
-                   and obj[field] not in ids, "New aircraft conflicts with an existing name or ID.")
+            _check(name and name not in names and type(obj[id_key]) is int and obj[id_key] > 0
+                   and obj[id_key] not in ids, "New aircraft conflicts with an existing name or ID.")
             names.add(name)
-            ids.add(obj[field])
+            ids.add(obj[id_key])
 
 
 def _operations(a, b, change):

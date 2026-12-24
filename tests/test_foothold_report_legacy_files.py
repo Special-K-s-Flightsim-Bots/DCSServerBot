@@ -138,5 +138,4 @@ def test_player_command_never_deletes_the_old_file(tmp_path):
     assert (fhc / "daily_snapshot.json").exists()
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

@@ -135,5 +135,4 @@ def test_the_latest_reset_follows_the_config():
     assert got is not None and (got.hour, got.minute) == (4, 0) and got <= datetime.now(timezone.utc)
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

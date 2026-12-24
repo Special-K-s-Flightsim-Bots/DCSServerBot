@@ -237,5 +237,4 @@ def test_the_daily_counters_roll_over_at_08_30_not_at_08_00(tmp_path, fake_clock
     assert at_0845.get(ids[0], 0) == 0        # 08:45, after 08:30: a new period started
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

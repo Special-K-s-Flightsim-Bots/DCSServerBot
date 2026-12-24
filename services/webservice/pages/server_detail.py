@@ -1524,7 +1524,6 @@ def add_log_window_route(router: APIRouter) -> APIRouter:
                                      "An offset or a behind position is required."))},
                                 status_code=400)
         server = dashboard_page.scoped_server(request, name)
-        server_name = readmodels.text(attr(server, "name", None)) or name
         node_name = readmodels.text(attr(attr(server, "node", None), "name", None))
         events = readmodels.text(which) == dcs_log.EVENTS_WHICH
         node = _reachable_log_node(request, server)

@@ -130,5 +130,4 @@ def test_a_reply_that_cannot_be_deleted_is_not_an_error(monkeypatch):
     assert _reply_delays(monkeypatch, ok=True, delete_fails=True) == ([10], [])
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

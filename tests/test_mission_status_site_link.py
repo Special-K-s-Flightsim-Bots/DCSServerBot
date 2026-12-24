@@ -22,7 +22,6 @@ import asyncio
 import types
 
 import discord
-import pytest
 
 from core import Status
 from core.report.env import ReportEnv

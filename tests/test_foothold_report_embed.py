@@ -198,7 +198,6 @@ def test_footer_tag_reaches_every_embed():
 
 
 def test_every_pilot_gets_a_medal_and_only_the_top_three_differ():
-    import discord
     players = {f"P{i:03d}": {"credits": 100000 - i, "ucid": f"u{i}"} for i in range(70)}
     embed = commands.discord.Embed(title="t")
     commands._render_layout_tables(embed, {"max_pilots": 0, "show_all_pilots": True}, "R", {}, players, {}, False, None, None, None)
@@ -465,5 +464,4 @@ def test_the_table_shows_the_badge_of_a_pilot_with_a_look_of_its_own_and_no_poin
     assert "Dee" in embed.fields[0].value and "🥁 Rowdy" in embed.fields[0].value
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401
