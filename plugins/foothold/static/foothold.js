@@ -248,13 +248,13 @@
   if (batchProgress) {
     var batchForm = batchProgress.closest('form');
     var create = batchForm.querySelector('button[name="create"]');
-    if (create && batchForm.querySelector('input[name="replace_embedded"]')) {
-      function checkReplacements() {
-        create.disabled = !!batchForm.querySelector('input[name="replace_embedded"]:not(:checked)');
+    if (create && batchForm.querySelector('input[type="checkbox"][required]')) {
+      function checkConfirmations() {
+        create.disabled = !!batchForm.querySelector('input[type="checkbox"][required]:enabled:not(:checked)');
       }
-      batchForm.addEventListener('change', checkReplacements);
-      window.addEventListener('pageshow', checkReplacements);
-      checkReplacements();
+      batchForm.addEventListener('change', checkConfirmations);
+      window.addEventListener('pageshow', checkConfirmations);
+      checkConfirmations();
     }
     if (batchProgress.open) batchProgress.close();
     batchProgress.addEventListener('cancel', function (event) { event.preventDefault(); });
