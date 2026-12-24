@@ -3893,7 +3893,9 @@ def add_routes(router: APIRouter) -> APIRouter:
                                           replace_pending=str(int(preferences.replace_pending)))
                 if await releases.latest() != job.release:
                     raise ValueError("Release changed. Review the missions again.")
-                job.start("writing", _form_values(form, "replace_embedded"), _form_values(form, "keep_aircraft"))
+                job.start("writing", _form_values(form, "replace_embedded"), _form_values(form, "keep_aircraft"),
+                          _form_values(form, "keep_roster"), _form_values(form, "keep_scripts"),
+                          _form_values(form, "allow_custom"))
         except (OSError, ValueError, RuntimeError) as exc:
             return batch_page(request, error=str(exc))
         return await advance_batch(request, job)

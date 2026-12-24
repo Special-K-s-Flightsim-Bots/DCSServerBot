@@ -423,13 +423,23 @@ async def test_files_only_preview_and_install_use_the_original(config_dir, monke
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", ["next_start", "custom", "aircraft", "declined", "loadout", "skip_loadout", "embedded", "unconfirmed", "multi", "stale", "write_failed", "markers_failed", "copy_failed",
-                                  "unchanged", "load", "later", "mixed_load", "two_loads", "slow_load", "failed_load"])
+                                  "unchanged", "load", "later", "mixed_load", "two_loads", "slow_load", "failed_load",
+                                  "roster", "skip_roster", "skip_scripts", "custom_copy", "skip_custom"])
 async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypatch, case):
     from unittest.mock import AsyncMock
     from plugins.foothold import missionbatch as batch, releases
-    from test_foothold_missionbatch import BINDINGS, CONFIG, OLD, archive, entries, package, table
+    from test_foothold_missionbatch import (BINDINGS, CONFIG, OLD, archive, delayed_script, entries, package,
+                                            manual_fixture, roster_mission, table)
 
     old, new = entries("v1.0"), entries("v1.1", True)
+    custom_copy = case in ("custom_copy", "skip_custom")
+    if custom_copy:
+        manual_fixture(old)
+        manual_fixture(new)
+    roster = case in ("roster", "skip_roster", "skip_scripts")
+    if roster:
+        for mission in (old, new):
+            mission["mission"] = roster_mission(mission["mission"])
     defaults = new[batch.ROOT + CONFIG] + SYNTHETIC[SYNTHETIC.index("-- ==="):]
     new[batch.ROOT + CONFIG] = defaults
     if case == "custom":
@@ -457,6 +467,9 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
     monkeypatch.setattr(releases, "download", AsyncMock(side_effect=lambda asset, **kw: files[asset.name]))
     two_servers = case in ("mixed_load", "two_loads")
     servers = _cluster()[:2 if case == "multi" or two_servers else 1]
+    if roster:
+        old["mission"] = roster_mission(entries("v1.0")["mission"], custom=True)
+        delayed_script(old)
     if case == "custom":
         old[batch.RESOURCE] = "mapResource=" + table({**BINDINGS, "ResKey_Action_88": "Friends&Family.lua"})
         old[batch.ROOT + "Friends&Family.lua"] = "-- custom script"
@@ -464,6 +477,8 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         old["mission"] = old["mission"].replace(b'["AddPropAircraft"]={}', b'["AddPropAircraft"]={["NewOption"]=false}')
     if case in ("loadout", "skip_loadout"):
         old["mission"] = old["mission"].replace(b'["fuel"]=10', b'["fuel"]=20')
+    if custom_copy:
+        old["mission"] = old["mission"].replace(b'"CHAP_MATV"', b'"BRDM-2"')
     original = archive(old)
     if case in ("embedded", "unconfirmed"):
         local = old[batch.ROOT + CONFIG] + defaults[defaults.index("-- ==="):defaults.index("-- Supported maps.")]
@@ -554,8 +569,17 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         page = await step(page, mission_id=ids, **selection)
         for _ in ids[1:]:
             page = await step(page)
-        assert "Create verified copies" in page.text and "without a backup" in page.text
-        assert ("Custom Lua script detected" in page.text) == (case == "custom")
+        assert ("Create updated copies" if custom_copy else "Create verified copies") in page.text and "without a backup" in page.text
+        assert ("Custom mission detected" in page.text) == custom_copy
+        if custom_copy:
+            assert f'name="allow_custom" value="{ids[0]}" required autocomplete="off">' in page.text
+            assert "Kept local changes (1)" in page.text and "Truck-1" in page.text
+            if case == "skip_custom":
+                page = await step(page, create="1")
+                assert "Confirm each custom mission update" in page.text and not writes
+                rotation.assert_not_awaited()
+                return
+        assert ("Custom Lua script detected" in page.text) == (case == "custom" or roster)
         assert ("Aircraft customizations detected" in page.text) == (case in ("loadout", "skip_loadout"))
         if case in ("loadout", "skip_loadout"):
             assert "1 aircraft has modified settings." in page.text and "0 player · 1 AI" in page.text
@@ -588,6 +612,18 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
                 return
         if case == "custom":
             assert "Friends&amp;Family.lua" in page.text and "Friends&Family.lua" not in page.text
+            assert f'name="keep_scripts" value="{ids[0]}" required autocomplete="off">' in page.text
+        if roster:
+            assert "Aircraft added · 1" in page.text and "Aircraft removed · 1" in page.text
+            assert "Local.lua — runs once after 5 s" in page.text
+            for name in ("keep_scripts", "keep_roster"):
+                assert f'name="{name}" value="{ids[0]}" required autocomplete="off">' in page.text
+            if case != "roster":
+                key = "keep_scripts" if case == "skip_roster" else "keep_roster"
+                page = await step(page, create="1", **{key: ids[0]})
+                assert "Confirm the" in page.text and not writes
+                rotation.assert_not_awaited()
+                return
         assert not writes
         if case == "two_loads":
             gates = [asyncio.Event(), asyncio.Event()]
@@ -687,8 +723,18 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         if case == "stale":
             data[config] = b"-- edited after review\n" + current
         confirmations = {"embedded": {"replace_embedded": ids[0]}, "aircraft": {"keep_aircraft": ids[0]},
-                         "loadout": {"keep_aircraft": ids[0]}}
+                         "loadout": {"keep_aircraft": ids[0]}, "custom": {"keep_scripts": ids[0]},
+                         "roster": {"keep_roster": ids[0], "keep_scripts": ids[0]},
+                         "custom_copy": {"allow_custom": ids[0]}}
         page = await step(page, create="1", **confirmations.get(case, {}))
+        if custom_copy:
+            with zipfile.ZipFile(io.BytesIO(data[directory + "/Day_1.1.miz"])) as copy:
+                body = copy.read("mission")
+                assert b'"BRDM-2"' in body and b'"RED_B"' in body
+        if roster:
+            with zipfile.ZipFile(io.BytesIO(data[directory + "/Day_1.1.miz"])) as copy:
+                assert copy.read(batch.ROOT + "Local.lua") == b"-- preserved verbatim"
+                assert b'"Added-1"' in copy.read("mission") and b'"Client10"' not in copy.read("mission")
         if case == "loadout":
             with zipfile.ZipFile(io.BytesIO(data[directory + "/Day_1.1.miz"])) as copy:
                 assert b'["fuel"]=20' in copy.read("mission")

@@ -310,18 +310,37 @@ _PROTECTED_OPTION = re.compile(
     r"persistentaircraftkey|iff|ky28|unitid|groupid", re.I)
 
 
-def _aircraft_option(name, value, old, target):
-    _check(isinstance(name, str) and name and not _PROTECTED_OPTION.search(name),
+# Only these individual AddPropAircraft values can be approved in a manual review.
+_REVIEW_OPTIONS = {
+    "STN_L16": ("Datalink station numbers", r"[A-Za-z0-9]{5}"),
+    "TN_IDM_LB": ("Datalink station numbers", r"[0-9]{1,3}"),
+    "VoiceCallsignLabel": ("Aircraft callsigns", r"[A-Za-z0-9]{2}"),
+    "VoiceCallsignNumber": ("Aircraft callsigns", r"[0-9]{1,3}"),
+    "OwnshipCallSign": ("Aircraft callsigns", r"[A-Za-z0-9-]{1,12}"),
+    "IFFMode2Code": ("IFF Mode 2", r"auto|[0-7]{4}"),
+    **{f"IffMode2Digit{i}": ("IFF Mode 2", None) for i in range(1, 5)},
+}
+
+
+def _aircraft_option(name, value, old, target, *, manual=False):
+    option = _REVIEW_OPTIONS.get(name) if manual else None
+    _check(isinstance(name, str) and name and (option or not _PROTECTED_OPTION.search(name)),
            "Changed aircraft identity, radio or datalink setting.")
+    if option:
+        _, pattern = option
+        valid = (type(value) is int and 0 <= value <= 7 if pattern is None
+                 else isinstance(value, str) and re.fullmatch(pattern, value))
+        _check(valid, "Invalid aircraft station number, callsign or IFF setting.")
     _check(value is None or type(value) in (str, bool, int, float), "Invalid aircraft option.")
     if name == "AllowJHMCS":
         _check(old is None and target is None and type(value) is bool, "Invalid AllowJHMCS change.")
     elif old is not None and value is not None:
         _check(type(value) is type(old) or type(value) in (int, float) and type(old) in (int, float),
                "Changed aircraft option type.")
+    return option[0] if option else None
 
 
-def _take_aircraft(doc, slots, raw, expected=None):
+def _take_aircraft(doc, slots, raw, expected=None, *, manual=False):
     # Only normalize the disposable comparison tree. Re-read the final copy and
     # compare the preserved literals as well as the rest of the mission.
     edits, categories, flags, count, ai = {}, set(), set(), 0, 0
@@ -361,13 +380,13 @@ def _take_aircraft(doc, slots, raw, expected=None):
                     option = value.get(name)
                     if not take(value, name, (field, name), baseline[field], slot.spans[None]):
                         continue
-                    _aircraft_option(name, option, original.get(name), incoming.get(name))
+                    category = _aircraft_option(name, option, original.get(name), incoming.get(name), manual=manual)
                     if name == "AllowJHMCS":
                         continue
                     if name not in original and name not in incoming and type(option) is bool:
                         flags.add(f"{name} = {json.dumps(option)}")
                     else:
-                        categories.add(label)
+                        categories.add(category or label)
                     changed = True
                 continue
             if not take(unit, field, field, baseline, slot.insert):
@@ -375,7 +394,8 @@ def _take_aircraft(doc, slots, raw, expected=None):
             if field == "AddPropAircraft":
                 _check(isinstance(value, dict) and field not in baseline, "Missing or invalid aircraft options.")
                 for name, option in value.items():
-                    _aircraft_option(name, option, None, None)
+                    if category := _aircraft_option(name, option, None, None, manual=manual):
+                        categories.add(category)
             else:
                 kind = bool if field == "hardpoint_racks" else str
                 _check(value is None or type(value) is kind, "Invalid aircraft customization.")
@@ -396,7 +416,8 @@ def _take_aircraft(doc, slots, raw, expected=None):
     if "Fuel" in categories and "Countermeasures" in categories:
         categories -= {"Fuel", "Countermeasures"}
         categories.add("Fuel and countermeasures")
-    labels = [*_AIRCRAFT_FIELDS.values(), "Fuel", "Countermeasures", "Fuel and countermeasures"]
+    labels = [*_AIRCRAFT_FIELDS.values(), "Fuel", "Countermeasures", "Fuel and countermeasures",
+              "Datalink station numbers", "Aircraft callsigns", "IFF Mode 2"]
     settings = tuple(k for k in labels if k in categories) + tuple(sorted(flags))
     return edits, settings, count if categories else 0, ai if categories else 0
 
@@ -505,10 +526,12 @@ class Plan:
     prior_configs: dict = field(default_factory=dict)
     last_rule: int = 0
     aircraft_slots: dict = field(default_factory=dict)
+    source_mission: bytes = b""
+    static_aircraft: int = 0
 
     @property
     def size(self):
-        return sum(len(x) for group in (self.blobs, self.additions, self.replacements, self.prior_configs)
+        return len(self.source_mission) + sum(len(x) for group in (self.blobs, self.additions, self.replacements, self.prior_configs)
                    for x in group.values())
 
 
@@ -521,7 +544,7 @@ def _read_archive(data, asset, tag, digest, label):
     return zipfile.ZipFile(io.BytesIO(miz))
 
 
-def prepare(rule: Transition, source: bytes, target: bytes) -> Plan:
+def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False) -> Plan:
     """Verify both Publisher inputs once for all matching instances in a review."""
     with (_read_archive(source, rule.source, rule.old, rule.old_hash, rule.map) as old,
           _read_archive(target, rule.target, rule.new, rule.new_hash, rule.map) as new):
@@ -559,7 +582,8 @@ def prepare(rule: Transition, source: bytes, target: bytes) -> Plan:
                     prior_configs[dst] = zlib.compress(old.read(src), 1)
         _check(expected == target_hashes, "Unexpected archive member change.")
         raw = new.read("mission")
-        a, b = _parse(old.read("mission")), _parse(raw)
+        original = old.read("mission")
+        a, b = _parse(original), _parse(raw)
         if layout:
             from . import missionlayout
             missionlayout.compare(a, b, change)
@@ -577,12 +601,19 @@ def prepare(rule: Transition, source: bytes, target: bytes) -> Plan:
             return {p: raw[v.start:v.end] for p in paths for v in [_at(b, p)]}
 
         _identities(a, [_at(b, p) for p in planes])
+        roster, static_count = b"", 0
+        if manual:
+            from .missionroster import static_aircraft
+            section = a["coalition"]
+            roster = zlib.compress(original, 1)
+            static_count = static_aircraft(section)
         return Plan(rule, refs, hashes, statics, _protected(a, statics), _protected(b, statics),
                     spans(planes), spans(changed), blobs, prior_configs,
-                    last_rule=max(a.get("trigrules", {}), default=0), aircraft_slots=_aircraft_slots(a, b))
+                    last_rule=max(a.get("trigrules", {}), default=0), aircraft_slots=_aircraft_slots(a, b),
+                    source_mission=roster, static_aircraft=static_count)
 
 
-def _player_bindings(refs, plan, entries, hashes):
+def _player_bindings(refs, plan, entries, hashes, *, manual=False):
     edits = plan.rule.change.get("layout", {}).get("keys", {})
     _check(not (set(edits.values()) & refs.keys()), "Incoming script key already used locally.")
     extra = set()
@@ -597,7 +628,8 @@ def _player_bindings(refs, plan, entries, hashes):
                "Missing or ambiguous custom resource.")
         if re.fullmatch(r"ResKey_ImageBriefing_[0-9]+", k) and _image(name):
             continue
-        _check(k not in plan.resources and re.fullmatch(r"ResKey_Action_[0-9]+", k)
+        pattern = r"ResKey_Action_[0-9]+(?:__reference)?" if manual else r"ResKey_Action_[0-9]+"
+        _check(k not in plan.resources and re.fullmatch(pattern, k)
                and name.lower().endswith(".lua") and ROOT + name not in plan.hashes
                and name.casefold() != MOOSE.casefold()
                and sum(v == name for v in refs.values()) == 1, "Conflicting custom script.")
@@ -606,8 +638,8 @@ def _player_bindings(refs, plan, entries, hashes):
     return extra
 
 
-def _base_doc(doc, last, extra):
-    # Compare every author field. Only separate, appended startup rules may be omitted.
+def _base_doc(doc, last, extra, delayed=None):
+    # Omit only verified appended rules from comparison. Keep their original text in the copy.
     if not extra:
         return doc
     rules, trig = doc["trigrules"], doc["trig"]
@@ -616,25 +648,43 @@ def _base_doc(doc, last, extra):
         return doc
     _check(sorted(added) == list(range(last + 1, last + 1 + len(added))), "Non-contiguous custom triggers.")
     stripped = dict(trig)
-    fields = ("actions", "flag", "conditions", "funcStartup")
+    fields = ("actions", "flag", "conditions", "funcStartup", "func")
     for key in fields:
-        stripped[key] = dict(trig[key])
+        if key in trig:
+            stripped[key] = dict(trig[key])
+    seen = set()
     for i in added:
         r = rules[i]
         _check(r.keys() <= {"predicate", "comment", "rules", "eventlist", "actions", "colorItem"}
-               and r["predicate"] == "triggerStart" and r["rules"] == {} and r["eventlist"] == ""
+               and r["eventlist"] == ""
                and r["actions"].keys() == {1}, "Unsupported custom trigger.")
         action = r["actions"][1]
         key = action["file"]
+        if delayed is not None:
+            _check(key not in seen, "Duplicate custom script trigger.")
+            seen.add(key)
+        call = f'a_do_script_file(getValueResourceByKey(\\"{key}\\"));'
+        field, condition = "funcStartup", "return(true)"
+        if delayed is not None and r["predicate"] == "triggerOnce":
+            ruleset = r["rules"]
+            timer = ruleset.get(1)
+            seconds = timer.get("seconds") if isinstance(timer, dict) else None
+            _check(type(seconds) is int and seconds > 0
+                   and ruleset == {1: {"predicate": "c_time_after", "seconds": seconds}}, "Unsupported delayed script trigger.")
+            field, condition = "func", f"return(c_time_after({seconds}) )"
+            call += f" mission.trig.func[{i}]=nil;"
+            delayed[key] = seconds
+        else:
+            _check(r["predicate"] == "triggerStart" and r["rules"] == {}, "Unsupported custom trigger.")
         _check(key in extra and action == {"file": key, "predicate": "a_do_script_file"}
-               and stripped["actions"].pop(i) == f'a_do_script_file(getValueResourceByKey(\\"{key}\\"));'
-               and stripped["flag"].pop(i) is True and stripped["conditions"].pop(i) == "return(true)"
-               and stripped["funcStartup"].pop(i) == f"if mission.trig.conditions[{i}]() then mission.trig.actions[{i}]() end",
+               and stripped["actions"].pop(i, None) == call
+               and stripped["flag"].pop(i, None) is True and stripped["conditions"].pop(i, None) == condition
+               and stripped.get(field, {}).pop(i, None) == f"if mission.trig.conditions[{i}]() then mission.trig.actions[{i}]() end",
                "Custom script and trigger disagree.")
     return {**doc, "trig": stripped, "trigrules": {k: v for k, v in rules.items() if k not in added}}
 
 
-def _patch(raw, doc, plan, extra, custom):
+def _patch(raw, doc, plan, extra, custom, *, delayed=None, roster=None, target=None, append=None):
     edits = []
     for path, block in plan.replacements.items():
         local = _at(doc, path)
@@ -647,7 +697,14 @@ def _patch(raw, doc, plan, extra, custom):
                 parts.extend((view[start:i], value))
                 start = j
             block = b"".join([*parts, view[start:]])
+        if path == ("coalition",) and roster:
+            block = roster.apply_layout(block)
         edits.append((local.start, local.end, block))
+    highest = _trigger_edits(raw, doc, plan, edits)
+    return _finish_patch(raw, doc, plan, extra, custom, delayed, roster, target, append, edits, highest)
+
+
+def _trigger_edits(raw, doc, plan, edits):
     keys = plan.rule.change.get("layout", {}).get("keys", {})
     if keys:
         # A player comment may mention an old key. Only rewrite the action records.
@@ -661,11 +718,20 @@ def _patch(raw, doc, plan, extra, custom):
         if doc["maxDictId"] < highest:
             match, = re.finditer(rb'\["maxDictId"\]\s*=\s*(\d+)', raw)
             edits.append((match.start(1), match.end(1), str(highest).encode()))
+        return highest
+    return 0
+
+
+def _finish_patch(raw, doc, plan, extra, custom, delayed, roster, target, append, edits, highest):
     additions = {}
     for path, block in plan.additions.items():
-        parent = _at(doc, path[:-1])
-        _check(path[-1] not in parent, "Aircraft slot already taken.")
-        additions.setdefault(parent.end - 1, []).append(b'\n[%d] = ' % path[-1] + block + b',\n')
+        if roster and append:
+            offset, index = append[path]
+        else:
+            parent = _at(doc, path[:-1])
+            _check(path[-1] not in parent, "Aircraft slot already taken.")
+            offset, index = parent.end - 1, path[-1]
+        additions.setdefault(offset, []).append(b'\n[%d] = ' % index + block + b',\n')
     for offset, parts in additions.items():
         edits.append((offset, offset, b''.join(parts)))
     chunks, start = [], 0
@@ -675,11 +741,19 @@ def _patch(raw, doc, plan, extra, custom):
         start = j
     result = b''.join([*chunks, raw[start:]])
     finished = _parse(result)
-    saved_edits, _, _, _ = _take_aircraft(finished, plan.aircraft_slots, result, custom)
+    saved_edits, _, _, _ = _take_aircraft(finished, plan.aircraft_slots, result, custom, manual=delayed is not None)
     _check(saved_edits == custom, "Aircraft settings mismatch.")
-    _check(_protected(_base_doc(finished, plan.last_rule, extra), plan.statics) == plan.after,
+    saved_delays = {} if delayed is not None else None
+    base = _base_doc(finished, plan.last_rule, extra, saved_delays)
+    _check(saved_delays == delayed, "Custom script timing changed.")
+    if roster:
+        from .missionroster import Roster
+        saved = Roster()
+        saved.normalize(base, result, target)
+        _check(saved == roster, "Aircraft additions or removals changed.")
+    _check(_protected(base, plan.statics) == plan.after,
            "Updated mission did not match the target.")
-    if keys:
+    if highest:
         _check(finished["maxDictId"] >= highest, "Resource counter mismatch.")
     return result
 
@@ -699,7 +773,14 @@ def _embedded_changes(original: bytes, local: bytes) -> int:
                for k in before.keys() | after.keys())
 
 
-def _review_or_build(plan: Plan, data: bytes, *, review: bool,
+@dataclass
+class ManualChanges:
+    counts: tuple[int, int] = (0, 0)
+    scripts: tuple[str, ...] = ()
+    custom: str = ""
+
+
+def _review_or_build(plan: Plan, data: bytes, *, review: bool, manual: ManualChanges | None = None,
                      replace_embedded=False, keep_aircraft=()) -> bytes | tuple[tuple[str, ...], int | None, tuple[str, ...], int, int]:
     _check(0 < len(data) <= files.MAX_MISSION_BYTES, "Invalid source size.")
     change = plan.rule.change
@@ -714,18 +795,26 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool,
                     or re.fullmatch(r"DTC/[^/\\:\x00-\x1f]+\.dtc", name, re.IGNORECASE | re.ASCII)):
                 del hashes[name]
         config_changes = None
+        unstamped = False
         for name, original in plan.prior_configs.items():
             if name in hashes and hashes[name] != plan.hashes[name]:
-                _check(review or replace_embedded, "Confirm replacement of the modified embedded Config.")
-                if review:
-                    config_changes = _embedded_changes(zlib.decompress(original), archive.read(name))
+                stock, local = zlib.decompress(original), archive.read(name)
+                lines = stock.split(b"\n", 3)
+                unstamped = (manual is not None and len(lines) == 4 and lines[3] == local
+                             and lines[0].rstrip() == b"-- Foothold release: " + plan.rule.old.encode()
+                             and lines[1].rstrip() == b"-- Foothold mission version: " + plan.rule.old.encode()
+                             and lines[2].rstrip() == b"-- Foothold map: " + plan.rule.map.encode())
+                if not unstamped:
+                    _check(review or replace_embedded, "Confirm replacement of the modified embedded Config.")
+                    if review or manual is not None:
+                        config_changes = _embedded_changes(stock, local)
                 # Only this verified Config is replaced. Compare every other member as usual.
                 hashes[name] = plan.hashes[name]
         mapping = archive.read(RESOURCE)
         refs = _parse(mapping, b"mapResource")
         _check(all(isinstance(k, str) and isinstance(v, str) for k, v in refs.items()), "Invalid resource table.")
         _bindings(refs, change["scripts"])
-        extra = _player_bindings(refs, plan, entries, hashes)
+        extra = _player_bindings(refs, plan, entries, hashes, manual=manual is not None)
         _check(hashes == plan.hashes, "Modified or missing script or mission resource.")
         replacements = {}
         keys = change.get("layout", {}).get("keys", {})
@@ -759,16 +848,67 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool,
         if change.get("layout"):
             from . import missionlayout
             missionlayout.check_player(doc, archive)
-        custom, settings, count, ai = _take_aircraft(doc, plan.aircraft_slots, raw)
-        _check(_protected(_base_doc(doc, plan.last_rule, extra), plan.statics) == plan.before,
-               "Local groups, triggers or zones differ from the source.")
-        _identities(doc, [_parse(b"mission=" + group) for group in plan.additions.values()])
+        delayed = {} if manual is not None else None
+        base = _base_doc(doc, plan.last_rule, extra, delayed)
+        labels = ()
+        if manual is not None:
+            _check(all(k in delayed or not k.endswith("__reference") for k in extra), "Unbound custom script.")
+            labels = tuple(sorted(f"{refs[k]} — runs once after {delayed[k]} s" if k in delayed else refs[k] for k in extra))
+        summary = ""
+        try:
+            _check(not unstamped, "Missing Config stamps.")
+            custom, settings, count, ai = _take_aircraft(doc, plan.aircraft_slots, raw, manual=manual is not None)
+            _identities(doc, [_parse(b"mission=" + group) for group in plan.additions.values()])
+            roster, target, append = None, None, {}
+            counts = (0, 0)
+            if manual is not None:
+                from .missionroster import Roster, reference_pair, static_aircraft
+                if (plan.source_mission and (static_aircraft(doc["coalition"]) != plan.static_aircraft
+                                              or _protected(base, plan.statics) != plan.before)):
+                    source, target = reference_pair(plan)
+                    for path in plan.additions:
+                        parent = _at(doc, path[:-1])
+                        offset = parent.end - 1
+                        index = max(parent, default=0) + 1 + sum(pos == offset for pos, _ in append.values())
+                        append[path] = offset, index
+                    roster = Roster()
+                    roster.normalize(base, raw, source)
+
+                    def scripts():
+                        for name in archive.namelist():
+                            if name.lower().endswith(".lua") and name not in plan.prior_configs:
+                                yield archive.read(name)
+                        for name, blob in plan.blobs.items():
+                            if name.lower().endswith(".lua") and name not in plan.prior_configs:
+                                yield zlib.decompress(blob)
+
+                    roster.check(source, target, scripts())
+                    if roster.routes:
+                        settings += ("Dynamic client waypoints and automatic options",)
+                counts = roster.counts if roster else (0, 0)
+            if manual is None or roster or not plan.source_mission:
+                _check(_protected(base, plan.statics) == plan.before,
+                       "Local groups, triggers or zones differ from the source.")
+
+        except (ValueError, KeyError):
+            if manual is None or not plan.source_mission:
+                raise
+            from .missioncustom import merge
+            replacements["mission"], summary = merge(plan, archive, raw, extra, delayed, unstamped)
+            settings, count, ai, counts = (), 0, 0, (0, 0)
+        if manual is not None:
+            if review:
+                manual.counts, manual.scripts, manual.custom = counts, labels, summary
+            else:
+                _check(manual == ManualChanges(counts, labels, summary), "Confirm aircraft, script and custom changes for this mission.")
         # The auto-updater supplies no consent. Only a new Boolean AllowJHMCS is automatic.
         _check(review or settings == keep_aircraft, "Confirm the new aircraft settings before updating.")
-        if plan.additions or plan.replacements or keys:
-            replacements["mission"] = _patch(raw, doc, plan, extra, custom)
+        if not summary and (plan.additions or plan.replacements or keys):
+            replacements["mission"] = _patch(raw, doc, plan, extra, custom, delayed=delayed, roster=roster,
+                                             target=target, append=append)
         if review:
-            return tuple(sorted(refs[k] for k in extra)), config_changes, settings, count, ai
+            return (manual.scripts if manual is not None else tuple(sorted(refs[k] for k in extra)),
+                    config_changes, settings, count, ai)
         replacements.update({k: zlib.decompress(v) for k, v in plan.blobs.items()})
         result = files.write_copy(archive, entries, replacements)
         info = missions._parse_mission_bytes(result)
@@ -801,6 +941,10 @@ class Item:
     written: str = ""
     source_path: str = field(default="", init=False)
     custom_scripts: tuple[str, ...] = field(default=(), init=False)
+    manual: ManualChanges = field(default_factory=ManualChanges, init=False)
+    keep_roster: bool = field(default=False, init=False)
+    keep_scripts: bool = field(default=False, init=False)
+    allow_custom: bool = field(default=False, init=False)
     config_changes: int | None = field(default=None, init=False)
     replace_embedded: bool = field(default=False, init=False)
     aircraft_settings: tuple[str, ...] = field(default=(), init=False)
@@ -813,11 +957,28 @@ class Item:
         return missions.ConfigTarget(missions.config_variant(self.info.config_entry, self.info.map))
 
 
+def _candidate(data, candidates):
+    # A filename can narrow the download only. Review must still prove the Config body and scripts.
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            names = set(archive.namelist())
+            matches = [r for r in candidates if all(ROOT+s in names for s in r.change["scripts"].values())]
+            return matches[0] if len(matches) == 1 else None
+    except (OSError, zipfile.BadZipFile):
+        return None
+
+
 async def inventory(server, rules, tag, first):
     items = []
     installed = await missions._list_missions(server, for_update=True)
     for info in installed:
         rule = rules.get((info.release, info.map))
+        if not info.release and not info.mission_version:
+            candidates = [r for r in rules.values() if re.search(r"(?<![\d.])" + re.escape(r.old[1:]) +
+                                                                  r"(?![\d.])", info.name[:-4])]
+            if candidates:
+                path = await missions.update_source(server, info.path)
+                rule = await asyncio.to_thread(_candidate, await server.node.read_file(path), candidates)
         item = Item(first + len(items), info, rule)
         items.append(item)
         if info.release == tag:
@@ -854,10 +1015,10 @@ async def _check_destination(server, dest, *, created=False):
            "Destination or its bot backup already exists.")
 
 
-async def download_plan(rule: Transition) -> Plan:
+async def download_plan(rule: Transition, *, manual=False) -> Plan:
     source = await releases.download(rule.source, max_bytes=files.MAX_MISSION_BYTES)
     target = await releases.download(rule.target, max_bytes=files.MAX_MISSION_BYTES)
-    return await asyncio.to_thread(prepare, rule, source, target)
+    return await asyncio.to_thread(prepare, rule, source, target, manual=manual)
 
 
 async def review(server, item, plans):
@@ -865,15 +1026,18 @@ async def review(server, item, plans):
     await _check_destination(server, dest)
     rule = item.rule
     if rule.source not in plans:
-        plan = await download_plan(rule)
+        plan = await download_plan(rule, manual=True)
         _check(sum(p.size for p in plans.values()) + plan.size <= MAX_PLANS, "Select fewer maps for this review.")
         plans[rule.source] = plan
     plan = plans[rule.source]
     _check(plan.rule == rule, "Ambiguous transition.")
     source = await missions.update_source(server, path)
     data = await server.node.read_file(source)
+    item.manual = ManualChanges()
+    item.keep_roster = item.keep_scripts = item.allow_custom = False
     (item.custom_scripts, item.config_changes, item.aircraft_settings,
-     item.customized_aircraft, item.customized_ai) = await asyncio.to_thread(_review_or_build, plan, data, review=True)
+     item.customized_aircraft, item.customized_ai) = await asyncio.to_thread(
+        _review_or_build, plan, data, review=True, manual=item.manual)
     item.source_path = source
     item.source_hash = files.digest(data)
 
@@ -897,7 +1061,11 @@ async def _reviewed_source(server, path, item, message):
 async def install(server, item, plans):
     path, dest = await _location(server, item)
     data = await _reviewed_source(server, path, item, "Mission changed after review.")
-    output = await asyncio.to_thread(build_copy, plans[item.rule.source], data, replace_embedded=item.replace_embedded,
+    approved = ManualChanges(item.manual.counts if item.keep_roster else (0, 0),
+                             item.manual.scripts if item.keep_scripts else (),
+                             item.manual.custom if item.allow_custom else "")
+    output = await asyncio.to_thread(_review_or_build, plans[item.rule.source], data, review=False, manual=approved,
+                                     replace_embedded=item.replace_embedded,
                                      keep_aircraft=item.aircraft_settings if item.keep_aircraft else ())
     await _reviewed_source(server, path, item, "Source changed while making the copy.")
     await _check_destination(server, dest)
@@ -1038,7 +1206,7 @@ class Batch:
         self.groups = groups
         self.start("checking")
 
-    def start(self, phase, replacements=(), keep_aircraft=()):
+    def start(self, phase, replacements=(), keep_aircraft=(), keep_roster=(), keep_scripts=(), allow_custom=()):
         queue = [(g, r) for g in self.groups for r in g.ready]
         _check(queue, "No verified missions to copy.")
         if phase == "writing":
@@ -1046,7 +1214,16 @@ class Batch:
             _check(set(replacements) == required, "Confirm replacement of each modified embedded Config.")
             aircraft = {str(row.index) for _, row in queue if row.aircraft_settings}
             _check(set(keep_aircraft) == aircraft, "Confirm the new aircraft settings for each mission.")
+            roster = {str(r.index) for _, r in queue if any(r.manual.counts)}
+            scripts = {str(r.index) for _, r in queue if r.manual.scripts}
+            custom = {str(r.index) for _, r in queue if r.manual.custom}
+            _check(set(allow_custom) == custom, "Confirm each custom mission update.")
+            _check(set(keep_roster) == roster, "Confirm the aircraft additions and removals for each mission.")
+            _check(set(keep_scripts) == scripts, "Confirm the custom scripts for each mission.")
             for _, row in queue:
+                row.allow_custom = str(row.index) in custom
+                row.keep_roster = str(row.index) in roster
+                row.keep_scripts = str(row.index) in scripts
                 row.replace_embedded = str(row.index) in required
                 row.keep_aircraft = str(row.index) in aircraft
         self.phase = phase

@@ -86,6 +86,68 @@ def package(tag, data):
                          sha256=filesupdate.digest(payload), miz=filesupdate.digest(miz))
 
 
+def roster_mission(raw, *, custom=False):
+    """Complete the small classic fixture so the real reference checks can run."""
+    doc = batch._parse(raw)
+    doc.update(coalitions={"red": {1: 81}}, trigrules={},
+               trig={name: {} for name in ("func", "funcStartup", "conditions", "flag", "actions")})
+    country = doc["coalition"]["red"]["country"][1]
+    country["id"] = 81
+    for i, zone in doc["triggers"]["zones"].items():
+        zone.update(zoneId=i, x=zone.get("x", 1), y=1, radius=100)
+    for kind in ("vehicle", "plane"):
+        for g in country[kind]["group"].values():
+            g.update(x=10, y=20)
+            unit = g["units"][1]
+            unit.update(x=10, y=20, type=unit.get("type", "Jet"))
+    slots = country["helicopter"] = {"group": {}}
+    for number in (10, 20):
+        g = group("Client" + str(number), number)
+        g.update(x=30, y=40, lateActivation=False)
+        g["units"][1].update(type="Helo", x=30, y=40, skill="Client")
+        slots["group"][len(slots["group"]) + 1] = g
+    if custom:
+        # Delete slot one, renumber slot two and insert a locally authored client.
+        first, second = slots["group"].values()
+        first.update(groupId=30, name="Added")
+        first["units"][1].update(unitId=31, name="Added-1")
+        slots["group"] = {1: second, 2: first}
+    return ("mission=" + table(doc)).encode()
+
+
+def manual_fixture(data):
+    """Complete classic operations with a real client route and the custom review prerequisites."""
+    doc = batch._parse(roster_mission(data["mission"]))
+    model = layout_entries("v1.0")
+    world = batch._parse(model["mission"].encode())
+    for k in ("weather", "date", "forcedOptions", "start_time", "descriptionText", "descriptionBlueTask",
+              "descriptionRedTask", "descriptionNeutralsTask", "sortie"):
+        doc[k] = world[k]
+    doc["theatre"] = "Syria"
+    client = doc["coalition"]["red"]["country"][1]["helicopter"]["group"][1]
+    point = dict(x=1, y=2, type="Turning Point", action="Turning Point",
+                 task=dict(id="ComboTask", params=dict(tasks={})))
+    client.update(dynSpawnTemplate=True, lateActivation=True, route=dict(points={1: point, 2: dict(point, x=10)}))
+    data.update(mission=("mission=" + table(doc)).encode(), options="options={}")
+    data[batch.ROOT+"dictionary"] = "dictionary={}"
+    data[batch.ROOT+CONFIG] += "FootholdConfigLoadedOk = true\n"
+    return data
+
+
+def delayed_script(data, key="ResKey_Action_88__reference"):
+    doc = batch._parse(data["mission"])
+    doc["trigrules"][1] = dict(predicate="triggerOnce", eventlist="",
+                               rules={1: dict(predicate="c_time_after", seconds=5)},
+                               actions={1: dict(predicate="a_do_script_file", file=key)})
+    doc["trig"]["flag"][1] = True
+    doc["trig"]["conditions"][1] = "return(c_time_after(5) )"
+    doc["trig"]["actions"][1] = f'a_do_script_file(getValueResourceByKey("{key}")); mission.trig.func[1]=nil;'
+    doc["trig"]["func"][1] = "if mission.trig.conditions[1]() then mission.trig.actions[1]() end"
+    data.update({"mission": ("mission=" + table(doc)).encode(),
+                 batch.RESOURCE: "mapResource=" + table({**BINDINGS, key: "Local.lua"}),
+                 batch.ROOT + "Local.lua": b"-- preserved verbatim"})
+
+
 class CopyTests(unittest.TestCase):
     def setUp(self):
         self.old = entries("v1.0")
@@ -278,6 +340,29 @@ class CopyTests(unittest.TestCase):
                     country = doc["coalition"]["blue"]["country"][1]
                     self.assertEqual(country["id"], 4 if layout else 2)
                     return country[kind]["group"][1]["units"][1]
+
+            # Use the same approval for individual DCS station, callsign and IFF fields.
+            props = dict(STN_L16="02632", VoiceCallsignLabel="UI", VoiceCallsignNumber="31",
+                         TN_IDM_LB="3", OwnshipCallSign="G-3", IFFMode2Code="auto",
+                         IffMode2Digit1=1, IffMode2Digit2=3, IffMode2Digit3=2, IffMode2Digit4=3)
+            manual = batch.ManualChanges()
+            local = archive(aircraft(source, **args, AddPropAircraft=props))
+            _, _, labels, count, ai = batch._review_or_build(plan, local, review=True, manual=manual)
+            self.assertEqual(labels, ("Datalink station numbers", "Aircraft callsigns", "IFF Mode 2"))
+            self.assertEqual((count, ai), (1, int(skill == "High")))
+            with self.assertRaisesRegex(ValueError, "Confirm the new aircraft settings"):
+                batch._review_or_build(plan, local, review=False, manual=manual)
+            with self.assertRaises(ValueError):
+                batch.build_copy(plan, local, keep_aircraft=labels)
+            saved = batch._review_or_build(plan, local, review=False, manual=manual, keep_aircraft=labels)
+            self.assertEqual(read(saved)["AddPropAircraft"], props)
+            for bad in [dict(STN_L16=True), dict(IffMode2Digit1=8), dict(IffMode2Digit1=False),
+                        dict(IFFMode2Code="8899"), dict(VoiceCallsignLabel={}), dict(VoiceCallsignNumber=42),
+                        dict(TN_IDM_LB="3\n"), dict(STN_L16_other="00160"), dict(RadioFrequency=123),
+                        dict(PersistentAircraftKey="other"), dict(IffMode4=True)]:
+                invalid = archive(aircraft(source, **args, AddPropAircraft={**props, **bad}))
+                with self.assertRaises(ValueError):
+                    batch._review_or_build(plan, invalid, review=True, manual=manual)
 
             loadout = dict(fuel="82.5", chaff=11, flare=5, gun=60, ammo_type=1,
                            pylons={1: dict(CLSID="Test", settings={"mode": 2})}, restricted={1: "keep"})
@@ -494,6 +579,117 @@ class CopyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 batch._operations(batch._parse(mission(**args)), batch._parse(mission(True, **args)), self.rule.change)
 
+    def test_dynamic_templates_and_custom_copy(self):
+        old, new = manual_fixture(entries("v1.0")), manual_fixture(entries("v1.1", True))
+        source, left = package("v1.0", old)
+        target, right = package("v1.1", new)
+        rule = replace(self.rule, old_hash=left["miz"], new_hash=right["miz"],
+                       source=replace(self.rule.source, size=len(source), digest=left["sha256"]),
+                       target=replace(self.rule.target, size=len(target), digest=right["sha256"]))
+        plan = batch.prepare(rule, source, target, manual=True)
+        auto = batch.prepare(rule, source, target)
+        doc = batch._parse(old["mission"])
+        country = doc["coalition"]["red"]["country"][1]
+        client = country["helicopter"]["group"][1]
+        client["route"]["points"].pop(2)
+        client["units"][2] = dict(client["units"][1], unitId=45, name="Another", type="Other helo")
+        # Also remove a whole fixed spawn client.
+        del country["helicopter"]["group"][2]
+
+        def pack():
+            return archive(dict(old, mission="mission=" + table(doc)))
+
+        changes = batch.ManualChanges()
+        data = pack()
+        labels = batch._review_or_build(plan, data, review=True, manual=changes)[2]
+        self.assertEqual(changes, batch.ManualChanges((1, 1)))
+        self.assertTrue(labels)
+        with self.assertRaises(ValueError):
+            batch.build_copy(auto, data)
+        with self.assertRaises(ValueError):
+            batch._review_or_build(plan, data, manual=changes, review=False)
+        result = batch._review_or_build(plan, data, manual=changes, keep_aircraft=labels, review=False)
+        with zipfile.ZipFile(io.BytesIO(result)) as saved:
+            row = batch._parse(saved.read("mission"))["coalition"]["red"]["country"][1]
+            self.assertEqual(row["helicopter"], country["helicopter"])
+
+        # A player vehicle occupies both incoming IDs. Move only the incoming template.
+        vehicle = group("My SAM", 5)
+        vehicle.update(x=10, y=20)
+        vehicle["units"][1].update(x=10, y=20, type="SAM")
+        country["vehicle"]["group"][2] = vehicle
+        country["vehicle"]["group"][1]["units"][1]["type"] = "My truck"
+        data = pack()
+        batch._review_or_build(plan, data, review=True, manual=changes)
+        self.assertIn("Reassigned IDs · 2", changes.custom)
+        self.assertIn("Truck-1", changes.custom)
+        with self.assertRaises(ValueError):
+            batch.build_copy(auto, data)
+        with self.assertRaises(ValueError):
+            batch._review_or_build(plan, data, manual=batch.ManualChanges(), review=False)
+        output = batch._review_or_build(plan, data, manual=changes, review=False)
+        with zipfile.ZipFile(io.BytesIO(output)) as saved:
+            result = batch._parse(saved.read("mission"))
+            row = result["coalition"]["red"]["country"][1]
+            self.assertEqual(row["vehicle"], country["vehicle"])
+            self.assertEqual(row["helicopter"], country["helicopter"])
+            self.assertEqual(row["plane"]["group"][2]["name"], "RED_B")
+            self.assertEqual(result["triggers"]["zones"][2]["x"], 20)
+        original = old[batch.ROOT+CONFIG]
+        old[batch.ROOT+CONFIG] = original.split("\n", 3)[-1]
+        batch._review_or_build(plan, pack(), review=True, manual=changes)
+        self.assertIn("Missing Config stamps", changes.custom)
+        old[batch.ROOT+CONFIG] += "-- edited"
+        with self.assertRaises(ValueError):
+            batch._review_or_build(plan, pack(), review=True, manual=changes)
+        old[batch.ROOT+CONFIG] = original
+        doc["theatre"] = "Caucasus"
+        with self.assertRaises(ValueError):
+            batch._review_or_build(plan, pack(), review=True, manual=changes)
+
+    def test_manual_aircraft_and_delayed_script(self):
+        old = dict(self.old, mission=roster_mission(mission()))
+        new = dict(entries("v1.1", True), mission=roster_mission(mission(True)))
+        source, left = package("v1.0", old)
+        target, right = package("v1.1", new)
+        rule = replace(self.rule, old_hash=left["miz"], new_hash=right["miz"],
+                       source=replace(self.rule.source, size=len(source), digest=left["sha256"]),
+                       target=replace(self.rule.target, size=len(target), digest=right["sha256"]))
+        plan = batch.prepare(rule, source, target, manual=True)
+        auto = batch.prepare(rule, source, target)
+        local = dict(old, mission=roster_mission(mission(), custom=True))
+        with self.assertRaises(ValueError):
+            batch.build_copy(auto, archive(local))
+        delayed_script(local)
+        data = archive(local)
+        changes = batch.ManualChanges()
+        batch._review_or_build(plan, data, review=True, manual=changes)
+        self.assertEqual(changes.counts, (1, 1))
+        self.assertEqual(changes.scripts, ("Local.lua — runs once after 5 s",))
+        for approval in (None, batch.ManualChanges(), batch.ManualChanges(counts=(1, 1)),
+                         batch.ManualChanges(scripts=changes.scripts)):
+            with self.subTest(approval=approval), self.assertRaises(ValueError):
+                batch._review_or_build(plan, data, review=False, manual=approval)
+        result = batch._review_or_build(plan, data, review=False, manual=changes)
+        with zipfile.ZipFile(io.BytesIO(result)) as z:
+            doc = batch._parse(z.read("mission"))
+            country = doc["coalition"]["red"]["country"][1]
+            self.assertEqual([x["groupId"] for x in country["helicopter"]["group"].values()], [20, 30])
+            self.assertEqual(country["plane"]["group"][2]["name"], "RED_B")
+            self.assertEqual(doc["trig"], batch._parse(local["mission"])["trig"])
+            self.assertEqual(z.read(batch.ROOT + "Local.lua"), b"-- preserved verbatim")
+        # Applying a customized copy must not mutate the cached plan for another server.
+        self.assertEqual(batch.build_copy(plan, archive(old)), batch.build_copy(auto, archive(old)))
+        for before, after in ((b"c_time_after(5)", b"c_time_after(1)"), (b"triggerOnce", b"triggerContinuous"),
+                              (b" mission.trig.func[1]=nil;", b""), (b'["seconds"]=5', b'["seconds"]=true'),
+                              (b'["groupId"]=30', b'["groupId"]=20'), (b'["unitId"]=31', b'["unitId"]=11'),
+                              (b'"Added-1"', b'"RED_B-1"'), (b'"Client"', b'"High"'), (b'"Helo"', b'"Jet"')):
+            with self.subTest(before=before):
+                self.assertIn(before, local["mission"])
+                invalid = archive(dict(local, mission=local["mission"].replace(before, after)))
+                with self.assertRaises(ValueError):
+                    batch._review_or_build(plan, invalid, review=True, manual=batch.ManualChanges())
+
 
 class ReviewTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -568,6 +764,29 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.one.keep_aircraft and self.two.keep_aircraft and self.one.replace_embedded)
         self.assertFalse(self.two.replace_embedded)
 
+    def test_custom_approval_is_specific_to_each_mission(self):
+        self.job.select(["0", "1"], {})
+        self.one.manual = batch.ManualChanges(scripts=("Mine.lua",), custom="Custom")
+        for ids, scripts in (([], ["0"]), (["1"], ["0"]), (["0", "1"], ["0"]), (["0"], [])):
+            with self.assertRaises(ValueError):
+                self.job.start("writing", allow_custom=ids, keep_scripts=scripts)
+            self.assertFalse(self.one.allow_custom or self.two.allow_custom or self.one.keep_scripts)
+        self.job.start("writing", allow_custom=["0"], keep_scripts=["0"])
+        self.assertTrue(self.one.allow_custom and self.one.keep_scripts)
+        self.assertFalse(self.two.allow_custom)
+
+    def test_roster_and_script_consent_are_separate_and_per_mission(self):
+        self.job.select(["0", "1"], {})
+        self.one.manual = batch.ManualChanges((2, 1), ("Example.lua",))
+        self.two.manual = batch.ManualChanges((1, 0))
+        for slots, scripts in (([], ["0"]), (["0"], ["0"]), (["0", "1"], []), (["0", "1"], ["1"])):
+            with self.assertRaises(ValueError):
+                self.job.start("writing", keep_roster=slots, keep_scripts=scripts)
+            self.assertFalse(self.one.keep_roster or self.two.keep_roster or self.one.keep_scripts)
+        self.job.start("writing", keep_roster=["0", "1"], keep_scripts=["0"])
+        self.assertTrue(self.one.keep_roster and self.two.keep_roster and self.one.keep_scripts)
+        self.assertFalse(self.two.keep_scripts)
+
     def test_only_selected_load_target_and_no_load_after_conflict(self):
         flags = {"0.add_rotation": "1", "0.load": "1", "0.launch": "1"}
         with self.assertRaises(ValueError):
@@ -602,6 +821,29 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(missions, "_write_bytes") as writer, self.assertRaises(ValueError):
             await batch.install(server, self.one, {})
         writer.assert_not_called()
+
+    async def test_unstamped_candidate_needs_unique_managed_files_and_version(self):
+        fixture = CopyTests()
+        fixture.setUp()
+        directory = "D:/Missions"
+        path = directory + "/Local_1.0.miz"
+        data = manual_fixture(entries("v1.0"))
+        data[batch.ROOT + CONFIG] = "FootholdConfigLoadedOk = true\n"
+        data[batch.ROOT + "zoneCommanderv2.lua"] = "present"
+        node = SimpleNamespace(name="agent", list_files=AsyncMock(return_value=[]),
+                               read_file=AsyncMock(return_value=archive(data)),
+                               list_directory=AsyncMock(side_effect=[("", [path]), ("", [])]))
+        server = SimpleNamespace(node=node, is_remote=True, instance=SimpleNamespace(home="D:"),
+                                 get_missions_dir=AsyncMock(return_value=directory))
+        missions.clear_cache()
+        self.addCleanup(missions.clear_cache)
+        item, = await batch.inventory(server, fixture.rules([fixture.row]), "v1.1", 0)
+        self.assertEqual(item.info.release, "")
+        self.assertEqual(item.output, "Local_1.1.miz")
+        self.assertEqual(item.rule, fixture.rule)
+        self.assertIsNone(batch._candidate(archive(data), [fixture.rule, fixture.rule]))
+        del data[batch.ROOT + OLD]
+        self.assertIsNone(batch._candidate(archive(data), [fixture.rule]))
 
     async def test_remote_original_drives_inventory_review_and_copy(self):
         fixture = CopyTests()
