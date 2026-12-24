@@ -72,10 +72,15 @@ class RecordingSettings(dict):
     def __init__(self, **entries):
         super().__init__(**entries)
         self.writes: list[tuple[str, Any]] = []
+        self.cached: list[tuple[str, Any]] = []
 
     def __setitem__(self, key, value):
         self.writes.append((key, value))
         super().__setitem__(key, value)
+
+    def set_cached(self, key, value):
+        self.cached.append((key, value))
+        dict.__setitem__(self, key, value)
 
 
 class Node:
@@ -216,13 +221,15 @@ async def test_adding_a_mission_already_in_the_list_still_moves_the_pointer_in_s
 
 
 @pytest.mark.asyncio
-async def test_adding_a_mission_already_in_the_list_keeps_its_pointer_write_while_running():
-    """The already-in-list branch writes the pointer directly — it never takes the DCS route."""
+async def test_adding_a_mission_already_in_the_list_keeps_the_pointer_in_the_cache_while_running():
+    """The already-in-list branch moves the pointer in the CACHE: a running DCS owns the file."""
     server = stub(Status.RUNNING, start=2)
     assert await ServerImpl.addMission(server, "A.miz", autostart=True) == \
         ["A.miz", "B.miz", "C.miz"]
 
-    assert server.settings.writes == [("listStartIndex", 1)]
+    assert server.settings.writes == [], "the file is DCS's while it is running"
+    assert server.settings.cached == [("listStartIndex", 1)]
+    assert server.settings["listStartIndex"] == 1
     assert server.sync == [] and server.dcs == [], "no DCS round-trip on this branch"
 
 

@@ -8153,7 +8153,7 @@ msgstr "电台"
 
 #: services/webservice/pages/player_detail.py
 msgid "Recent sessions"
-msgstr ""
+msgstr "最近的会话"
 
 #: services/webservice/pages/player_detail.py
 msgid "SAM sites"
@@ -10168,7 +10168,6 @@ msgstr "这些服务器上还没有记录任何架次。"
 msgid "Every flight counts — a takeoff, or an air start where the event log records it. One bar per week of the same window, the current week drawn in the brighter fill."
 msgstr "每一次飞行都算——起飞，或在事件日志记录下的空中开始。同一时间窗每周一根柱子，当前周用更亮的填充。"
 
-
 #: services/webservice/templates/site_overview.html:76
 msgid "Our pilots' time in the air on these servers, from the first mission to today."
 msgstr "我们的飞行员在这些服务器上的飞行时间，从第一次任务到今天。"
@@ -11893,7 +11892,6 @@ msgstr "本期内起飞"
 msgid "ended otherwise"
 msgstr "以其他方式结束"
 
-
 msgid "{count} kills"
 msgstr "{count} 次击杀"
 
@@ -12237,8 +12235,6 @@ msgstr "全部拦阻索"
 msgid "Clean fifty"
 msgstr "连续五十次"
 
-
-
 msgid "one column per trap"
 msgstr "每次着舰一列"
 
@@ -12388,8 +12384,6 @@ msgstr "每个中队、其成员及其两个指挥岗位。"
 msgid "Create a squadron"
 msgstr "创建中队"
 
-
-
 #: services/webservice/pages/squadrons.py:144
 msgid "Discord role"
 msgstr "Discord 角色"
@@ -12413,8 +12407,6 @@ msgstr "副指挥官"
 #: services/webservice/pages/squadrons.py:89
 msgid "open"
 msgstr "开放"
-
-
 
 #: services/webservice/pages/squadrons.py:95
 msgid "No squadron exists yet."
@@ -12487,10 +12479,8 @@ msgstr "除非与此中队的名称完全一致，否则删除会被拒绝。"
 msgid "Not done (that player is not on this squadron's roster)."
 msgstr "未执行（该玩家不在本中队名册中）。"
 
-
 msgid "That squadron was not found."
 msgstr "未找到该中队。"
-
 
 msgid "Image"
 msgstr "图像"
@@ -12509,7 +12499,6 @@ msgstr "除非与此玩家的名称完全一致，否则移除会被拒绝。"
 
 msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
 msgstr "该成员担任 {rank} 职位。移除后该职位将被清空，在任命他人之前，中队将没有 {rank}。"
-
 
 #: services/webservice/pages/actions.py
 msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
@@ -13230,7 +13219,6 @@ msgstr "该战区暂无地图资源"
 msgid "The radar service is not running on this node, so no map tiles are being built"
 msgstr "此节点上的雷达服务未运行，因此不会生成地图瓦片"
 
-
 msgid "Mission time"
 msgstr "任务时间"
 
@@ -13282,7 +13270,6 @@ msgstr "录像"
 msgid "Recordings"
 msgstr "录像"
 
-
 msgid "Show only this pilot"
 msgstr "只显示此飞行员"
 
@@ -13306,7 +13293,6 @@ msgstr "类型"
 
 msgid "View"
 msgstr "查看"
-
 
 msgid "Zoom in"
 msgstr "放大"
@@ -13544,7 +13530,6 @@ msgstr "工作人员"
 msgid "system"
 msgstr "系统"
 
-
 #: services/webservice/pages/access.py
 msgid "the ticket inbox and one ticket, for the queues you hold"
 msgstr "工单收件箱与单个工单，仅限你管理的队列"
@@ -13552,7 +13537,6 @@ msgstr "工单收件箱与单个工单，仅限你管理的队列"
 #: services/webservice/pages/access.py
 msgid "close a ticket and freeze its transcript"
 msgstr "关闭工单并冻结其记录"
-
 
 msgid "Support"
 msgstr "支持"
@@ -13641,7 +13625,6 @@ msgstr "工单信息"
 
 msgid "Reply"
 msgstr "回复"
-
 
 msgid ""
 "This ticket is closed, so it takes no new replies. Open a new ticket if the "
@@ -13782,3 +13765,1540 @@ msgstr "全屏"
 msgid "Exit fullscreen"
 msgstr "退出全屏"
 
+msgid "+ Add row"
+msgstr "+ 添加行"
+
+msgid "Config file"
+msgstr "配置文件"
+
+msgid "Could not save: {error}"
+msgstr "无法保存：{error}"
+
+msgid "Create from the mission's Config"
+msgstr "从任务的 Config 创建"
+
+msgid "Created from the Config embedded in {mission}."
+msgstr "已从 {mission} 内嵌的 Config 创建。"
+
+msgid "Created {path} from the mission's Config."
+msgstr "已从任务的 Config 创建 {path}。"
+
+msgid "DCS instance"
+msgstr "DCS 实例"
+
+msgid "Disabled: {reason}."
+msgstr "已禁用：{reason}。"
+
+msgid "Discard changes"
+msgstr "放弃更改"
+
+msgid "Foothold"
+msgstr "Foothold"
+
+msgid "Foothold manager"
+msgstr "Foothold 管理器"
+
+msgid "Foothold release"
+msgstr "Foothold 版本"
+
+msgid "Help"
+msgstr "帮助"
+
+msgid "Key"
+msgstr "键"
+
+msgid "Lua syntax is valid."
+msgstr "Lua 语法有效。"
+
+msgid "Mission file"
+msgstr "任务文件"
+
+msgid "Mission version"
+msgstr "任务版本"
+
+msgid "Missions in {server}"
+msgstr "{server} 中的任务"
+
+msgid "Missions/ · map {map} · Foothold {release} · mission {version}"
+msgstr "Missions/ · 地图 {map} · Foothold {release} · 任务 {version}"
+
+msgid "New row"
+msgstr "新行"
+
+msgid "No Foothold mission in this server's Missions/ folder."
+msgstr "该服务器的 Missions/ 文件夹中没有 Foothold 任务。"
+
+msgid "No pending changes."
+msgstr "没有待处理的更改。"
+
+msgid "No server is assigned to this account."
+msgstr "此账户未分配任何服务器。"
+
+msgid "Not available in this round"
+msgstr "本轮不可用"
+
+msgid "Off"
+msgstr "关"
+
+msgid "On"
+msgstr "开"
+
+msgid "Open the editor"
+msgstr "打开编辑器"
+
+msgid "Remove selected"
+msgstr "移除所选"
+
+msgid "Restore defaults"
+msgstr "恢复默认值"
+
+msgid "Saved — wrote {path}."
+msgstr "已保存——已写入 {path}。"
+
+msgid "Scoped by managed_by · only servers naming {tokens} are offered."
+msgstr "受 managed_by 限制 · 仅提供声明 {tokens} 的服务器。"
+
+msgid "Select row {name}"
+msgstr "选择行 {name}"
+
+msgid "Template"
+msgstr "模板"
+
+msgid "That server or mission was not found."
+msgstr "未找到该服务器或任务。"
+
+msgid "The Saves config already exists."
+msgstr "Saves 配置已存在。"
+
+msgid "The Saves config could not be created: {error}"
+msgstr "无法创建 Saves 配置：{error}"
+
+msgid "The config inside the .miz is never written; this file is the mission's external config."
+msgstr ".miz 内的 Config 从不写入；此文件是任务的外部配置。"
+
+msgid "Validate"
+msgstr "校验"
+
+msgid "Validate found a problem: {error}"
+msgstr "校验发现一个问题：{error}"
+
+msgid "active now"
+msgstr "当前活动"
+
+msgid "is not created yet."
+msgstr "尚未创建。"
+
+msgid "modified"
+msgstr "已修改"
+
+msgid "not created yet"
+msgstr "尚未创建"
+
+msgid "older release"
+msgstr "旧版本"
+
+msgid "save a Foothold mission's Saves config and create it from its Config"
+msgstr "保存 Foothold 任务的 Saves 配置并从其 Config 创建"
+
+msgid "the Foothold mission picker and its Config editor, for the servers you hold"
+msgstr "你所管理服务器的 Foothold 任务选择器和 Config 编辑器"
+
+msgid "unsaved"
+msgstr "未保存"
+
+msgid "{count} Foothold mission(s)"
+msgstr "{count} 个 Foothold 任务"
+
+msgid "{count} unsaved change(s)"
+msgstr "{count} 项未保存的更改"
+
+msgid "{nodes} node(s) · {servers} server(s)"
+msgstr "{nodes} 个节点 · {servers} 个服务器"
+
+msgid "{nodes} node(s) · {servers} server(s) in your scope"
+msgstr "{nodes} 个节点 · 你范围内的 {servers} 个服务器"
+
+msgid "{sections} sections · {settings} settings"
+msgstr "{sections} 个部分 · {settings} 项设置"
+
+msgid "Commented out"
+msgstr "已注释"
+
+msgid "Search or type an id"
+msgstr "搜索或输入 ID"
+
+msgid "Select all"
+msgstr "全选"
+
+msgid "Comment out selected"
+msgstr "注释所选"
+
+msgid "Enable selected"
+msgstr "启用所选"
+
+msgid "Filter ids"
+msgstr "筛选 id"
+
+msgid "commented"
+msgstr "已注释"
+
+msgid "{count} items"
+msgstr "{count} 项"
+
+msgid "{count} commented"
+msgstr "{count} 项已注释"
+
+msgid "{n} selected"
+msgstr "已选 {n} 项"
+
+msgid "Nothing in this list yet — search or type an id below."
+msgstr "此列表还没有内容——在下方搜索或输入 id。"
+
+msgid "No commented-out candidates."
+msgstr "没有已注释的候选项。"
+
+msgid "not in the list — the file holds each as -- \"id\","
+msgstr "不在列表中——文件中每项写成 -- \"id\","
+
+msgid "{value} is already in this list."
+msgstr "{value} 已在此列表中。"
+
+msgid "{value} is commented out — enable it from the list below."
+msgstr "{value} 已注释——请在下方列表启用它。"
+
+msgid "No catalog match — Add takes the id as typed."
+msgstr "目录中无匹配——“添加”会按输入内容接受该 id。"
+
+msgid "Select {value}"
+msgstr "选择 {value}"
+
+msgid "Select {value} (commented out)"
+msgstr "选择 {value}（已注释）"
+
+msgid "+ Add template"
+msgstr "+ 添加模板"
+
+msgid "1 Config file"
+msgstr "1 个配置文件"
+
+msgid "2 Config files"
+msgstr "2 个配置文件"
+
+msgid "A mission with that name already exists."
+msgstr "已存在同名任务。"
+
+msgid "Added {name} to the server's Missions folder."
+msgstr "已将 {name} 添加到服务器的 Missions 文件夹。"
+
+msgid "Allowed aircraft"
+msgstr "允许的飞机"
+
+msgid "Already matches"
+msgstr "已匹配"
+
+msgid "Amount"
+msgstr "数量"
+
+msgid "Applied matching scalar values from older preset {name}."
+msgstr "已应用旧预设 {name} 中匹配的标量值。"
+
+msgid "Applied preset {name}."
+msgstr "已应用预设 {name}。"
+
+msgid "Apply Era defaults"
+msgstr "应用 Era 默认值"
+
+msgid "Apply template and Shop defaults for this Era?"
+msgstr "为此 Era 应用模板和商店默认值？"
+
+msgid "Back to editor"
+msgstr "返回编辑器"
+
+msgid "Back to Foothold manager"
+msgstr "返回 Foothold 管理器"
+
+msgid "Callsign"
+msgstr "呼号"
+
+msgid "Change server or Config"
+msgstr "切换服务器或配置"
+
+msgid "Changed"
+msgstr "已更改"
+
+msgid "Choose a mission ZIP"
+msgstr "选择任务 ZIP"
+
+msgid "Choose a server, then open its Normal or WW2 Config."
+msgstr "选择服务器，然后打开它的普通配置或 WW2 配置。"
+
+msgid "Choose a source and the instances to update. Review the changes before saving."
+msgstr "选择来源以及要更新的实例。保存前先查看更改。"
+
+msgid "Choose a source in Foothold manager to create this Config."
+msgstr "在 Foothold 管理器中选择一个来源以创建此配置。"
+
+msgid "Choose a valid mission filename. Start with a letter or number and use only A–Z, 0–9, spaces, dots, underscores, hyphens and parentheses (up to 186 characters before .miz)."
+msgstr "选择有效的任务文件名。以字母或数字开头，仅使用 A–Z、0–9、空格、点、下划线、连字符和括号（.miz 前最多 186 个字符）。"
+
+msgid "Choose an installed mission in Mission management to check files-only compatibility."
+msgstr "在任务管理中选择一个已安装的任务以检查仅文件更新的兼容性。"
+
+msgid "Choose at least one setting to restore."
+msgstr "至少选择一个要恢复的设置。"
+
+msgid "Choose one or more instances and how to import their Config."
+msgstr "选择一个或多个实例以及导入其配置的方式。"
+
+msgid "Choose settings to reset using the defaults embedded in {mission}."
+msgstr "选择要使用 {mission} 中嵌入的默认值重置的设置。"
+
+msgid "Clear the mission"
+msgstr "清除任务"
+
+msgid "Config exists"
+msgstr "配置已存在"
+
+msgid "Confirm removal"
+msgstr "确认移除"
+
+msgid "Could not import: {error}"
+msgstr "无法导入：{error}"
+
+msgid "Could not read the Saves folder."
+msgstr "无法读取 Saves 文件夹。"
+
+msgid "Create from mission"
+msgstr "从任务创建"
+
+msgid "Create the missing Config from this mission’s defaults."
+msgstr "使用此任务的默认值创建缺失的配置。"
+
+msgid "Create updated copy"
+msgstr "创建更新副本"
+
+msgid "Created"
+msgstr "已创建"
+
+msgid "Current value"
+msgstr "当前值"
+
+msgid "Destination Config"
+msgstr "目标配置"
+
+msgid "Edit the Config shared by missions of this type on the selected instance."
+msgstr "编辑所选实例上此类任务共享的配置。"
+
+msgid "Embedded Config"
+msgstr "嵌入的配置"
+
+msgid "Enter a filename only. The .miz extension is added automatically."
+msgstr "只输入文件名。.miz 扩展名会自动添加。"
+
+msgid "Era"
+msgstr "Era"
+
+msgid "Files-only update"
+msgstr "仅文件更新"
+
+msgid "From the embedded Config"
+msgstr "来自嵌入的配置"
+
+msgid "From this instance’s saved Config"
+msgstr "来自此实例保存的配置"
+
+msgid "Full mission download"
+msgstr "完整任务下载"
+
+msgid "Install mission"
+msgstr "安装任务"
+
+msgid "Installed {name} and updated {config}."
+msgstr "已安装 {name} 并更新 {config}。"
+
+msgid "Installed {name}. Config update failed. {error}"
+msgstr "已安装 {name}。配置更新失败。{error}"
+
+msgid "Item"
+msgstr "项目"
+
+msgid "Keep compatible values and back up the existing Config to .bak before updating it."
+msgstr "保留兼容值，并在更新前将现有配置备份为 .bak。"
+
+msgid "Keep current rows"
+msgstr "保留当前行"
+
+msgid "Keep each instance's values"
+msgstr "保留每个实例的值"
+
+msgid "Leave unchecked to skip writing the Config. Missions of this type share the same Config on this instance."
+msgstr "不勾选以跳过写入配置。此类任务在此实例上共享同一配置。"
+
+msgid "Linked setting: {label}. Controls amount by active player count."
+msgstr "关联设置：{label}。按活跃玩家数量控制数量。"
+
+msgid "Mission default"
+msgstr "任务默认值"
+
+msgid "Mission destination"
+msgstr "任务目标位置"
+
+msgid "Mission update failed: {error}"
+msgstr "任务更新失败：{error}"
+
+msgid "Mission updates"
+msgstr "任务更新"
+
+msgid "Mission ZIP"
+msgstr "任务 ZIP"
+
+msgid "Name your mission"
+msgstr "命名你的任务"
+
+msgid "Needs mission defaults"
+msgstr "需要任务默认值"
+
+msgid "No Config entry"
+msgstr "无配置项"
+
+msgid "No Config files"
+msgstr "无配置文件"
+
+msgid "No era set"
+msgstr "未设置 Era"
+
+msgid "No values selected"
+msgstr "未选择任何值"
+
+msgid "Normandy uses the WW2 Config"
+msgstr "Normandy 使用 WW2 配置"
+
+msgid "Not done (the server password could not be written, so nothing was started)."
+msgstr "未执行（无法写入服务器密码，因此未启动任何内容）。"
+
+msgid "Open the release on GitHub"
+msgstr "在 GitHub 上打开发布版本"
+
+msgid "Preset action failed: {error}"
+msgstr "预设操作失败：{error}"
+
+msgid "Preset {name} already matches the saved Config."
+msgstr "预设 {name} 已与保存的配置匹配。"
+
+msgid "Published mission packages are unavailable."
+msgstr "已发布的任务包不可用。"
+
+msgid "Read only"
+msgstr "只读"
+
+msgid "Remove the saved preset {name}?"
+msgstr "移除已保存的预设 {name}？"
+
+msgid "Remove the selected stage row?"
+msgstr "移除所选阶段行？"
+
+msgid "Removed preset {name}."
+msgstr "已移除预设 {name}。"
+
+msgid "Restored {count} value(s) from the mission's embedded Config."
+msgstr "已从任务的嵌入配置恢复 {count} 个值。"
+
+msgid "Review installation"
+msgstr "检查安装"
+
+msgid "Review the installation again. The package, destination or Config may have changed."
+msgstr "再次检查安装。包、目标位置或配置可能已更改。"
+
+msgid "Review the mission, era and Config before installing. Nothing is written during review."
+msgstr "安装前检查任务、Era 和配置。检查期间不会写入任何内容。"
+
+msgid "Rows are read from top to bottom. The first row where active players is less than or equal to Up to players controls the amount."
+msgstr "行按从上到下读取。第一个满足活跃玩家小于或等于“最多玩家”的行决定数量。"
+
+msgid "Save new preset"
+msgstr "保存新预设"
+
+msgid "Save or discard your pending Config changes first."
+msgstr "请先保存或放弃未保存的配置更改。"
+
+msgid "Save up to three presets for this Config. Applying a preset saves it to this instance."
+msgstr "为此配置最多保存三个预设。应用预设会将其保存到此实例。"
+
+msgid "Saved preset {name}."
+msgstr "已保存预设 {name}。"
+
+msgid "Search by aircraft or template ID"
+msgstr "按飞机或模板 ID 搜索"
+
+msgid "Server password"
+msgstr "服务器密码"
+
+msgid "Skipped because the Config changed"
+msgstr "因配置已更改而跳过"
+
+msgid "Source mission"
+msgstr "源任务"
+
+msgid "Source server"
+msgstr "源服务器"
+
+msgid "Start server"
+msgstr "启动服务器"
+
+msgid "The embedded Config changed. Open the import page again."
+msgstr "嵌入的配置已更改。请重新打开导入页面。"
+
+msgid "The embedded Config has no different values this editor can restore."
+msgstr "嵌入的配置没有此编辑器可恢复的不同值。"
+
+msgid "The mission defaults changed. Open Restore defaults again."
+msgstr "任务默认值已更改。请重新打开“恢复默认值”。"
+
+msgid "The password a client needs to join. It is written before the server starts. Leave it as it is to keep it, empty it to remove it."
+msgstr "客户端加入所需的密码。它会在服务器启动前写入。保持不变可保留，清空可移除。"
+
+msgid "The preset is missing or changed. Open Presets again."
+msgstr "预设缺失或已更改。请重新打开“预设”。"
+
+msgid "The release has no verified files-only package."
+msgstr "此发布版本没有经过验证的仅文件包。"
+
+msgid "The release or source mission changed. Review Mission updates again."
+msgstr "发布版本或源任务已更改。请再次检查“任务更新”。"
+
+msgid "The selected mission's embedded Config could not be read."
+msgstr "无法读取所选任务的嵌入配置。"
+
+msgid "The selected {family} mission matches the published {version} source."
+msgstr "所选 {family} 任务与已发布的 {version} 来源匹配。"
+
+msgid "The server is stopped. The mission picked here becomes its start mission, and this start loads it; the password row below writes the DCS password first, so the server comes up with the one you set."
+msgstr "服务器已停止。在此选择的任务将成为其起始任务，且本次启动会加载它；下方的密码行会先写入 DCS 密码，因此服务器会以你设置的密码启动。"
+
+msgid "The warehouse picker needs the mission catalog and location rules."
+msgstr "仓库选择器需要任务目录和位置规则。"
+
+msgid "This Config does not describe the linked columns needed to edit this table."
+msgstr "此配置未描述编辑此表所需的关联列。"
+
+msgid "This Config does not specify an editor for this flight table."
+msgstr "此配置未指定此飞行表的编辑器。"
+
+msgid "This Config has no saved presets."
+msgstr "此配置没有已保存的预设。"
+
+msgid "This Config has no supported difficulty levels with player and amount rows."
+msgstr "此配置没有支持的包含玩家和数量行的难度级别。"
+
+msgid "This Config uses a different callsign or escort format, or lacks its template sources."
+msgstr "此配置使用不同的呼号或护航格式，或缺少其模板来源。"
+
+msgid "This instance's Config could not be read."
+msgstr "无法读取此实例的配置。"
+
+msgid "This mission does not match a source listed in foothold-files.json."
+msgstr "此任务与 foothold-files.json 中列出的任何来源都不匹配。"
+
+msgid "Up to players"
+msgstr "最多玩家"
+
+msgid "Update Config"
+msgstr "更新配置"
+
+msgid "Update Config after download"
+msgstr "下载后更新配置"
+
+msgid "Update from Config File"
+msgstr "从配置文件更新"
+
+msgid "Update from MIZ"
+msgstr "从 MIZ 更新"
+
+msgid "Updated"
+msgstr "已更新"
+
+msgid "Use mission defaults"
+msgstr "使用任务默认值"
+
+msgid "used"
+msgstr "已使用"
+
+msgid "Will create Config"
+msgstr "将创建配置"
+
+msgid "+ Add custom aircraft"
+msgstr "+ 添加自定义飞机"
+
+msgid "+ Add custom weapon"
+msgstr "+ 添加自定义武器"
+
+msgid "+ Add fog point"
+msgstr "+ 添加雾点"
+
+msgid "+ New profile"
+msgstr "+ 新建配置档案"
+
+msgid "500 m · linked"
+msgstr "500 米 · 关联"
+
+msgid "ADDED"
+msgstr "已添加"
+
+msgid "Activated for AI"
+msgstr "已为 AI 激活"
+
+msgid "Add to rotation"
+msgstr "加入轮换"
+
+msgid "Add weapon"
+msgstr "添加武器"
+
+msgid "Adding to rotation is unavailable for this account or server."
+msgstr "此账户或服务器无法加入轮换。"
+
+msgid "After mission start"
+msgstr "任务开始后"
+
+msgid "After save"
+msgstr "保存后"
+
+msgid "All copies share one Foothold Config and the same DCS mission options."
+msgstr "所有副本共享同一份 Foothold 配置和相同的 DCS 任务选项。"
+
+msgid "All eras"
+msgstr "所有 Era"
+
+msgid "Allow aircraft systems to fail at random."
+msgstr "允许飞机系统随机故障。"
+
+msgid "Allow cameras outside the cockpit."
+msgstr "允许座舱外的摄像机。"
+
+msgid "Allow players to mark ground objects from the cockpit."
+msgstr "允许玩家在座舱内标记地面目标。"
+
+msgid "Altitude"
+msgstr "高度"
+
+msgid "Apply changes"
+msgstr "应用更改"
+
+msgid "Apply rules"
+msgstr "应用规则"
+
+msgid "Apply to {count} instances"
+msgstr "应用到 {count} 个实例"
+
+msgid "Atmosphere & fog"
+msgstr "大气与雾"
+
+msgid "Authorized admins can reuse saved settings across all instances on this bot."
+msgstr "经授权的管理员可在此机器人的所有实例间复用已保存的设置。"
+
+msgid "Automatic"
+msgstr "自动"
+
+msgid "Automatically recover the aircraft after a crash."
+msgstr "坠机后自动恢复飞机。"
+
+msgid "Blows to · DCS"
+msgstr "吹向 · DCS"
+
+msgid "CAP groups"
+msgstr "CAP 编组"
+
+msgid "Carry compatible settings forward into the mission's Config. New settings use mission defaults."
+msgstr "将兼容设置延续到任务的配置中。新设置使用任务默认值。"
+
+msgid "Change file"
+msgstr "更换文件"
+
+msgid "Change mission date"
+msgstr "更改任务日期"
+
+msgid "Change selection"
+msgstr "更改选择"
+
+msgid "Change start time"
+msgstr "更改开始时间"
+
+msgid "Check for a newer release"
+msgstr "检查是否有更新的发布版本"
+
+msgid "Check mission"
+msgstr "检查任务"
+
+msgid "Check the destination before confirming."
+msgstr "确认前请检查目标位置。"
+
+msgid "Checking missions"
+msgstr "正在检查任务"
+
+msgid "Checking mission…"
+msgstr "正在检查任务…"
+
+msgid "Choose .miz file…"
+msgstr "选择 .miz 文件…"
+
+msgid "Choose a Normal or WW2 Config matching this mission. Select one instance to review individual values. New instances start with the mission defaults."
+msgstr "选择与此任务匹配的普通或 WW2 配置。选择一个实例可查看各自的数值。新实例以任务默认值开始。"
+
+msgid "Choose a file below"
+msgstr "在下方选择文件"
+
+msgid "Choose a matching package. Review the mission name and Config before installing."
+msgstr "选择匹配的包。安装前检查任务名称和配置。"
+
+msgid "Choose a mission"
+msgstr "选择任务"
+
+msgid "Choose a mission or package"
+msgstr "选择任务或包"
+
+msgid "Choose a selected copy"
+msgstr "选择其中一份副本"
+
+msgid "Choose how DCS displays distant units before their models become visible."
+msgstr "选择 DCS 在远处单位的模型可见之前如何显示它们。"
+
+msgid "Choose how much information appears next to units in the 3D view."
+msgstr "选择 3D 视图中单位旁显示的信息量。"
+
+msgid "Choose missions to check against the Publisher’s original files. The review makes no changes."
+msgstr "选择要与发布者的原始文件对比检查的任务。检查不会做任何更改。"
+
+msgid "Choose the amount of civilian road traffic."
+msgstr "选择民用道路交通的流量。"
+
+msgid "Choose values to import"
+msgstr "选择要导入的值"
+
+msgid "Choose which units players can see on the F10 map."
+msgstr "选择玩家可在 F10 地图上看到的单位。"
+
+msgid "Choose which warehouses can stock each weapon in PvE."
+msgstr "选择 PvE 中哪些仓库可以储备每种武器。"
+
+msgid "Clear selection"
+msgstr "清除选择"
+
+msgid "Cloud base"
+msgstr "云底高度"
+
+msgid "Cloud presets are unavailable on this node. Clear and custom weather remain available."
+msgstr "此节点上没有可用的云预设。晴朗和自定义天气仍然可用。"
+
+msgid "Clouds & time"
+msgstr "云与时间"
+
+msgid "Comes from · METAR"
+msgstr "来向 · METAR"
+
+msgid "Compatible settings are kept. The current Config will be backed up to .bak."
+msgstr "兼容设置会被保留。当前配置将备份为 .bak。"
+
+msgid "Config comparison"
+msgstr "配置对比"
+
+msgid "Config file from your computer"
+msgstr "来自你电脑的配置文件"
+
+msgid "Config file on this computer"
+msgstr "此电脑上的配置文件"
+
+msgid "Config file on this computer (.lua)"
+msgstr "此电脑上的配置文件（.lua）"
+
+msgid "Config source"
+msgstr "配置来源"
+
+msgid "Config update results"
+msgstr "配置更新结果"
+
+msgid "Copy compatible values to each Config"
+msgstr "将兼容值复制到每个配置"
+
+msgid "Create Config"
+msgstr "创建配置"
+
+msgid "Create Config from this mission"
+msgstr "从此任务创建配置"
+
+msgid "Create a new Config with these defaults."
+msgstr "使用这些默认值创建新配置。"
+
+msgid "Create verified copies"
+msgstr "创建已验证的副本"
+
+msgid "Creating copies"
+msgstr "正在创建副本"
+
+msgid "Current"
+msgstr "当前"
+
+msgid "Custom / legacy"
+msgstr "自定义 / 旧版"
+
+msgid "Custom options change the file. Files-only updates require an exact match to a published mission."
+msgstr "自定义选项会更改文件。仅文件更新要求与已发布的任务完全匹配。"
+
+msgid "Custom settings"
+msgstr "自定义设置"
+
+msgid "DCS Mission options"
+msgstr "DCS 任务选项"
+
+msgid "DCS aircraft ID"
+msgstr "DCS 飞机 ID"
+
+msgid "DCS weapon ID"
+msgstr "DCS 武器 ID"
+
+msgid "Delete preset"
+msgstr "删除预设"
+
+msgid "Delete profile"
+msgstr "删除配置档案"
+
+msgid "Destination instances"
+msgstr "目标实例"
+
+msgid "Direction"
+msgstr "方向"
+
+msgid "Double-click a callsign or press F2 to rename it."
+msgstr "双击呼号或按 F2 重命名。"
+
+msgid "Download a mission"
+msgstr "下载任务"
+
+msgid "Downloads, updates and mission defaults"
+msgstr "下载、更新和任务默认值"
+
+msgid "Dust visibility (m)"
+msgstr "沙尘能见度（米）"
+
+msgid "Each selected profile creates a separate .miz file."
+msgstr "每个所选配置档案会创建一个单独的 .miz 文件。"
+
+msgid "Edit options"
+msgstr "编辑选项"
+
+msgid "Edit profiles"
+msgstr "编辑配置档案"
+
+msgid "Edit rotation"
+msgstr "编辑轮换"
+
+msgid "Enable dust storm"
+msgstr "启用沙尘暴"
+
+msgid "Enforce"
+msgstr "强制"
+
+msgid "File on this computer"
+msgstr "此电脑上的文件"
+
+msgid "Filename on server"
+msgstr "服务器上的文件名"
+
+msgid "Files to install"
+msgstr "要安装的文件"
+
+msgid "Fog mode"
+msgstr "雾模式"
+
+msgid "Foothold detected"
+msgstr "检测到 Foothold"
+
+msgid "Give pilots who start in the air a completed G warm-up."
+msgstr "为空中起飞的飞行员完成 G 过载热身。"
+
+msgid "Ground and 1,600 ft speeds are linked. Upper layers stay independent. Arrows show where the wind blows."
+msgstr "地面和 1,600 英尺处的风速相互关联。上层保持独立。箭头显示风吹向的方向。"
+
+msgid "Height units"
+msgstr "高度单位"
+
+msgid "People are flying!"
+msgstr "有玩家正在飞行！"
+
+msgid "Load when empty or at next restart"
+msgstr "在服务器无人时或下次重启时加载"
+
+msgid "Another server action is pending. Continue and replace any action queued for when the server is empty."
+msgstr "服务器有其他待执行的操作。继续并替换原定在服务器无人时执行的操作。"
+
+msgid "Confirm the selected immediate loads before continuing."
+msgstr "请确认要立即加载的任务，然后继续。"
+
+msgid "Load skipped. Another server action is pending."
+msgstr "已跳过加载。服务器有其他待执行的操作。"
+
+msgid "The mission was not loaded. Check server status."
+msgstr "未加载任务。请检查服务器状态。"
+
+msgid "Load skipped. Loading when empty is unavailable."
+msgstr "已跳过加载。无法使用服务器无人时加载的功能。"
+
+msgid "{name} will load when the server is empty or on the next restart."
+msgstr "服务器无人时或下次重启时将加载 {name}。"
+
+msgid "Load skipped. Players joined during the review."
+msgstr "已跳过加载。检查期间有玩家加入。"
+
+msgid "Ice crystal preset"
+msgstr "冰晶预设"
+
+msgid "Ice halo"
+msgstr "冰晕"
+
+msgid "Import from MIZ"
+msgstr "从 MIZ 导入"
+
+msgid "Import from file"
+msgstr "从文件导入"
+
+msgid "Install one mission using the package weather and start time."
+msgstr "使用包中的天气和开始时间安装一个任务。"
+
+msgid "Installation settings"
+msgstr "安装设置"
+
+msgid "Installed Foothold mission"
+msgstr "已安装的 Foothold 任务"
+
+msgid "Installed on the server (.miz)"
+msgstr "服务器上已安装的（.miz）"
+
+msgid "Interrupts the current mission for connected players. Available while running, paused or stopped."
+msgstr "会为已连接的玩家中断当前任务。在运行、暂停或停止时均可用。"
+
+msgid "Keep Config unchanged"
+msgstr "保持配置不变"
+
+msgid "Keep compatible settings. Review new defaults before saving."
+msgstr "保留兼容设置。保存前检查新的默认值。"
+
+msgid "Keep this tab open. Closing it stops the batch after the current step. Completed copies stay in place."
+msgstr "请保持此标签页打开。关闭它会在当前步骤后停止批处理。已完成的副本会保留在原处。"
+
+msgid "Knots"
+msgstr "节"
+
+msgid "Leave rotation unchanged"
+msgstr "保持轮换不变"
+
+msgid "Let DCS handle radio tuning for supported communications."
+msgstr "让 DCS 为支持的通信自动调谐无线电。"
+
+msgid "Let players fly without using up their fuel."
+msgstr "让玩家飞行时不消耗燃油。"
+
+msgid "Let players lock their view onto a target to keep it in sight."
+msgstr "让玩家可将视角锁定到目标上以保持其可见。"
+
+msgid "Let players place and edit F10 map markers, including markers for commands such as -smoke."
+msgstr "让玩家放置和编辑 F10 地图标记，包括 -smoke 等命令的标记。"
+
+msgid "List this file in Missions. The first entry in an empty rotation becomes the start mission."
+msgstr "将此文件列入 Missions。空轮换中的第一个条目会成为启动任务。"
+
+msgid "Load at next start"
+msgstr "下次启动时载入"
+
+msgid "Load now"
+msgstr "立即载入"
+
+msgid "Loading now interrupts the current mission for connected players."
+msgstr "立即载入会为已连接的玩家中断当前任务。"
+
+msgid "Loading now will interrupt the current mission."
+msgstr "立即载入将中断当前任务。"
+
+msgid "Local MIZ files require mission upload permission."
+msgstr "本地 MIZ 文件需要任务上传权限。"
+
+msgid "Local mission time"
+msgstr "本地任务时间"
+
+msgid "Make this the start mission for this server."
+msgstr "将此设为该服务器的启动任务。"
+
+msgid "Manual"
+msgstr "手动"
+
+msgid "Missing"
+msgstr "缺失"
+
+msgid "Mission and Config"
+msgstr "任务与配置"
+
+msgid "Mission defaults"
+msgstr "任务默认值"
+
+msgid "Mission defaults for the new Config"
+msgstr "新配置的任务默认值"
+
+msgid "Mission from this computer"
+msgstr "来自此电脑的任务"
+
+msgid "Mission management"
+msgstr "任务管理"
+
+msgid "Mission package"
+msgstr "任务包"
+
+msgid "Mission to load"
+msgstr "要载入的任务"
+
+msgid "Missions of this type share this Config on this server. Only use missions you trust. The embedded Config includes Lua code."
+msgstr "此类任务在此服务器上共享此配置。只使用你信任的任务。嵌入的配置包含 Lua 代码。"
+
+msgid "NEW"
+msgstr "新"
+
+msgid "New copy"
+msgstr "新副本"
+
+msgid "No Foothold missions found."
+msgstr "未找到 Foothold 任务。"
+
+msgid "No aircraft allowed"
+msgstr "不允许任何飞机"
+
+msgid "No matching changes."
+msgstr "没有匹配的更改。"
+
+msgid "No matching installed mission."
+msgstr "没有匹配的已安装任务。"
+
+msgid "No matching mission defaults are available."
+msgstr "没有可用的匹配任务默认值。"
+
+msgid "No matching mission installed on this server."
+msgstr "此服务器上没有匹配的已安装任务。"
+
+msgid "No matching mission package in this release."
+msgstr "此发布版本中没有匹配的任务包。"
+
+msgid "No matching missions installed."
+msgstr "没有匹配的已安装任务。"
+
+msgid "No matching settings"
+msgstr "无匹配的设置"
+
+msgid "No visible setting changes."
+msgstr "没有可见的设置更改。"
+
+msgid "No visible settings change. The embedded Config file will replace the current one."
+msgstr "没有可见的设置更改。嵌入的配置文件将替换当前文件。"
+
+msgid "No weapons selected"
+msgstr "未选择任何武器"
+
+msgid "None"
+msgstr "无"
+
+msgid "Nothing has been written. Each existing Config will be backed up before it changes."
+msgstr "尚未写入任何内容。每个现有配置在更改前都会备份。"
+
+msgid "On this computer"
+msgstr "此电脑上"
+
+msgid "On this computer (.miz)"
+msgstr "此电脑上的（.miz）"
+
+msgid "Only compatible, editable settings are copied. Scripts and lists stay with the destination Config."
+msgstr "仅复制兼容且可编辑的设置。脚本和列表保留在目标配置中。"
+
+msgid "Only matching, editable values are listed. Unchecked values keep their current settings. Lists and scripts stay unchanged."
+msgstr "仅列出匹配且可编辑的值。未勾选的值保持当前设置。列表和脚本保持不变。"
+
+msgid "Only the Config layout or metadata changes."
+msgstr "仅配置的布局或元数据发生变化。"
+
+msgid "Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept."
+msgstr "已验证的副本会保留简报、图片和天气。各共享配置会自动更新，保留兼容的设置，且不创建备份。"
+
+msgid "Open Actions beside the mission you want to use and choose Restore defaults."
+msgstr "在你要使用的任务旁打开“操作”并选择“恢复默认值”。"
+
+msgid "Open each editor after saving to see its changes."
+msgstr "保存后打开各个编辑器以查看其更改。"
+
+msgid "Or choose a local .miz file"
+msgstr "或选择本地 .miz 文件"
+
+msgid "Play Supercarrier announcements over the ship’s loudspeakers."
+msgstr "通过舰上扩音器播放超级航母广播。"
+
+msgid "Player choice"
+msgstr "玩家自选"
+
+msgid "Present"
+msgstr "存在"
+
+msgid "Pressure units"
+msgstr "气压单位"
+
+msgid "Prevent players from taking damage."
+msgstr "让玩家不会受到伤害。"
+
+msgid "Profile name"
+msgstr "配置档案名称"
+
+msgid "Profile settings"
+msgstr "配置档案设置"
+
+msgid "Proposed"
+msgstr "建议值"
+
+msgid "Provide extra radio cues to help pilots during a flight."
+msgstr "在飞行中为飞行员提供额外的无线电提示。"
+
+msgid "Quick review"
+msgstr "快速检查"
+
+msgid "REMOVED"
+msgstr "已移除"
+
+msgid "Rain"
+msgstr "雨"
+
+msgid "Remove date restrictions on satellite navigation."
+msgstr "移除卫星导航的日期限制。"
+
+msgid "Remove entry…"
+msgstr "移除条目…"
+
+msgid "Replace the entire external Config with the mission defaults, including the era."
+msgstr "用任务默认值替换整个外部配置，包括 Era。"
+
+msgid "Replenish weapons after use."
+msgstr "使用后补充武器。"
+
+msgid "Reset options"
+msgstr "重置选项"
+
+msgid "Reset selected settings"
+msgstr "重置所选设置"
+
+msgid "Review Config changes"
+msgstr "检查配置更改"
+
+msgid "Review both files before anything is written."
+msgstr "在写入任何内容前检查两个文件。"
+
+msgid "Review changes"
+msgstr "检查更改"
+
+msgid "Review destination instances"
+msgstr "检查目标实例"
+
+msgid "Review instances"
+msgstr "检查实例"
+
+msgid "Review selected missions"
+msgstr "检查所选任务"
+
+msgid "Review the mission defaults before creating the missing Config."
+msgstr "在创建缺失的配置前检查任务默认值。"
+
+msgid "Role"
+msgstr "角色"
+
+msgid "Role F10 view"
+msgstr "角色 F10 视图"
+
+msgid "Rotation and load will be skipped on this server because the selection includes conflicts."
+msgstr "此服务器将跳过轮换和载入，因为所选内容包含冲突。"
+
+msgid "Save mission as"
+msgstr "任务另存为"
+
+msgid "Scripts"
+msgstr "脚本"
+
+msgid "Search available aircraft"
+msgstr "搜索可用飞机"
+
+msgid "Search available aircraft by name or DCS ID"
+msgstr "按名称或 DCS ID 搜索可用飞机"
+
+msgid "Search settings"
+msgstr "搜索设置"
+
+msgid "Select all candidates"
+msgstr "全选候选项"
+
+msgid "Selected mission"
+msgstr "所选任务"
+
+msgid "Selected mission (.miz)"
+msgstr "所选任务（.miz）"
+
+msgid "Selected server"
+msgstr "所选服务器"
+
+msgid "Set how G-forces affect the pilot."
+msgstr "设置 G 力对飞行员的影响方式。"
+
+msgid "Set the chance of bird strikes at low altitude. Zero disables them."
+msgstr "设置低空鸟撞的概率。零表示禁用。"
+
+msgid "Setting"
+msgstr "设置"
+
+msgid "Shared across this bot. Each profile creates a separate mission."
+msgstr "在此机器人范围内共享。每个配置档案会创建一个单独的任务。"
+
+msgid "Shared by missions that use this Config on this instance."
+msgstr "由此实例上使用此配置的任务共享。"
+
+msgid "Show a small flight information display on supported aircraft."
+msgstr "在支持的飞机上显示小型飞行信息显示屏。"
+
+msgid "Show all missions"
+msgstr "显示所有任务"
+
+msgid "Show players feedback about damage they cause."
+msgstr "向玩家显示其造成伤害的反馈。"
+
+msgid "Show the Supercarrier deck crew."
+msgstr "显示超级航母甲板人员。"
+
+msgid "Show the cockpit status bar when supported."
+msgstr "在支持时显示座舱状态栏。"
+
+msgid "Simulate disturbed air behind a moving aircraft."
+msgstr "模拟移动飞机后方的扰动气流。"
+
+msgid "Skip Config creation"
+msgstr "跳过配置创建"
+
+msgid "Snow"
+msgstr "雪"
+
+msgid "Snowstorm"
+msgstr "暴雪"
+
+msgid "Start a new review"
+msgstr "开始新的检查"
+
+msgid "Start with this mission’s defaults"
+msgstr "以此任务的默认值开始"
+
+msgid "Temperature (°C)"
+msgstr "温度（°C）"
+
+msgid "The Config already matches. Only the mission will be saved."
+msgstr "配置已匹配。只会保存任务。"
+
+msgid "The embedded Config supplies the new layout and rules. Tables are shown as a summary."
+msgstr "嵌入的配置提供新的布局和规则。表格以摘要形式显示。"
+
+msgid "The matching editable values are already the same. No files will be created or updated."
+msgstr "匹配的可编辑值已经相同。不会创建或更新任何文件。"
+
+msgid "The server may add this mission automatically."
+msgstr "服务器可能会自动添加此任务。"
+
+msgid "The values already match. Apply to create the Config from the mission defaults."
+msgstr "这些值已经匹配。点击“应用”以根据任务默认值创建配置。"
+
+msgid "Thickness (m)"
+msgstr "厚度（米）"
+
+msgid "This mission uses a cloud base outside the current preset range. Keep it unchanged or choose a value within the range."
+msgstr "此任务使用的云底高度超出了当前预设范围。请保持不变，或选择范围内的值。"
+
+msgid "This package has an unfamiliar mission layout. It can only be installed with its original DCS options."
+msgstr "此包使用不熟悉的任务布局。只能使用其原始 DCS 选项安装。"
+
+msgid "This server also scans for missions and may add the file automatically."
+msgstr "此服务器还会扫描任务，可能会自动添加该文件。"
+
+msgid "Thunderstorm"
+msgstr "雷暴"
+
+msgid "Tick Enforce to set a value for everyone. Untick it to let each player choose."
+msgstr "勾选“强制”可为所有人设定该值。取消勾选则让每位玩家自行选择。"
+
+msgid "Turbulence (kt)"
+msgstr "湍流（节）"
+
+msgid "Unchanged"
+msgstr "未更改"
+
+msgid "Update"
+msgstr "更新"
+
+msgid "Update from"
+msgstr "更新来源"
+
+msgid "Update from Config File…"
+msgstr "从配置文件更新…"
+
+msgid "Update from MIZ…"
+msgstr "从 MIZ 更新…"
+
+msgid "Update missions"
+msgstr "更新任务"
+
+msgid "Update missions across servers"
+msgstr "跨服务器更新任务"
+
+msgid "Update results"
+msgstr "更新结果"
+
+msgid "Upload & create Config"
+msgstr "上传并创建配置"
+
+msgid "Upload & update Config"
+msgstr "上传并更新配置"
+
+msgid "Upload a mission"
+msgstr "上传任务"
+
+msgid "Upload a mission to {server}"
+msgstr "上传任务到 {server}"
+
+msgid "Uploads, downloads, updates and mission defaults"
+msgstr "上传、下载、更新和任务默认值"
+
+msgid "Use an installed mission"
+msgstr "使用已安装的任务"
+
+msgid "Use an installed mission or a release package for the Config layout and scripts. This does not install a mission."
+msgstr "使用已安装的任务或发布包作为配置布局和脚本的来源。此操作不会安装任务。"
+
+msgid "Use increasing times. Zero visibility or thickness clears the fog. Positive values below 100 m become 100 m."
+msgstr "使用递增的时间。能见度或厚度为零会清除雾。低于 100 米的正值会变为 100 米。"
+
+msgid "Use only trusted missions. The embedded Config contains Lua code. This does not install a mission or change the rotation."
+msgstr "只使用信任的任务。嵌入的配置包含 Lua 代码。此操作不会安装任务，也不会更改轮换。"
+
+msgid "Use saved weather and time profiles"
+msgstr "使用已保存的天气和时间配置档案"
+
+msgid "Use simplified controls on aircraft that support them."
+msgstr "在支持的飞机上使用简化操控。"
+
+msgid "Use this mission as the source"
+msgstr "使用此任务作为来源"
+
+msgid "Used by AI"
+msgstr "由 AI 使用"
+
+msgid "View first addition"
+msgstr "查看第一个新增项"
+
+msgid "Visibility (km)"
+msgstr "能见度（千米）"
+
+msgid "Visible layers"
+msgstr "可见图层"
+
+msgid "Weather & time"
+msgstr "天气与时间"
+
+msgid "Wind direction convention"
+msgstr "风向约定"
+
+msgid "subzones"
+msgstr "子区域"
+
+msgid "vehicles"
+msgstr "载具"
+
+msgid "{count} instances"
+msgstr "{count} 个实例"
+
+msgid "Mission changed after review."
+msgstr "任务在检查后已更改。"
+
+msgid "Source changed while making the copy."
+msgstr "创建副本时，源任务发生了变化。"
+
+#: plugins/foothold/webui.py:201
+msgid "Selected missions have different defaults for the same Config."
+msgstr "所选任务对同一配置使用了不同的默认值。"
+
+#: plugins/foothold/webui.py:202
+msgid "Check the existing Config before updating this mission."
+msgstr "请先检查现有配置，再更新此任务。"
+
+#: plugins/foothold/webui.py:203
+msgid "The existing Config is newer than this release."
+msgstr "现有配置比此发布版本更新。"
+
+#: plugins/foothold/webui.py:204
+msgid "Could not review the instance Config."
+msgstr "无法检查此实例的配置。"
+
+#: plugins/foothold/webui.py:3404
+msgid "Could not update the instance Config."
+msgstr "无法更新此实例的配置。"
+
+#: plugins/foothold/webui.py:205
+msgid "Invalid mission Config."
+msgstr "任务配置无效。"
+
+#: plugins/foothold/webui.py:206
+msgid "This Config update would change the current era."
+msgstr "此次配置更新会更改当前年代。"
+
+#: plugins/foothold/webui.py:3448
+msgid "Rotation and load skipped because a mission or Config update failed."
+msgstr "任务或配置更新失败，已跳过轮换和加载。"
+
+#: plugins/foothold/templates/import.html:117
+msgid "Skipped hidden or locked settings"
+msgstr "已跳过隐藏或锁定的设置"
+
+#: plugins/foothold/templates/import.html:62
+msgid "Failed Config updates"
+msgstr "配置更新失败"
+
+#: plugins/foothold/templates/import.html:135
+msgid "This copies settings from the file, including the era if selected. To upgrade a release and keep each instance’s values, use Update from MIZ."
+msgstr "此操作将从文件中复制设置，包括选中的年代。要升级版本并保留各实例的设置，请使用“从 MIZ 更新”。"
+
+#: plugins/foothold/templates/import.html:167
+msgid "If all values are selected, these settings become hidden or locked and will be skipped."
+msgstr "如果选中所有值，以下设置将被隐藏或锁定，导入时会跳过这些设置。"
+
+#: plugins/foothold/templates/editor.html:939
+msgid "Mark additions as reviewed"
+msgstr "将新增项标记为已查看"
+
+#: plugins/foothold/templates/import.html:44
+msgid "Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings."
+msgstr "请使用可信的 Lua 文件。该文件提供新配置及其脚本。每个实例都会保留自己的时代和兼容设置。"
+
+msgid "1 changed setting"
+msgstr ""
+
+msgid "Checking release…"
+msgstr ""
+
+msgid "Could not confirm the save. Your edits are still here."
+msgstr ""
+
+msgid "Custom Lua script detected"
+msgstr ""
+
+msgid "Custom Lua scripts detected"
+msgstr ""
+
+msgid "Delete files from disk"
+msgstr ""
+
+msgid "Delete mission"
+msgstr ""
+
+msgid "Delete mission from disk?"
+msgstr ""
+
+msgid "Delete mission…"
+msgstr ""
+
+msgid "Deletes the mission, its .dcssb copy and .orig backup. This cannot be undone. The Config and campaign saves stay in place."
+msgstr ""
+
+msgid "Full download required"
+msgstr ""
+
+msgid "Latest release · {version}"
+msgstr ""
+
+msgid "Mission changed or in use. Refresh the mission list."
+msgstr ""
+
+msgid "Mission layout"
+msgstr ""
+
+msgid "Modified embedded Config detected"
+msgstr ""
+
+msgid "Permanently delete these mission files"
+msgstr ""
+
+msgid "Release check unavailable"
+msgstr ""
+
+msgid "Remove and delete"
+msgstr ""
+
+msgid "Remove from rotation or delete files"
+msgstr ""
+
+msgid "Remove mission from rotation?"
+msgstr ""
+
+msgid "Remove mission…"
+msgstr ""
+
+msgid "Removing the mission takes it out of rotation. If you keep the files, auto-scan may add it back."
+msgstr ""
+
+msgid "Replace the embedded Config in the new copy"
+msgstr ""
+
+msgid "Saving…"
+msgstr ""
+
+msgid "Switch instance"
+msgstr ""
+
+msgid "The active mission is protected."
+msgstr ""
+
+msgid "The bot logs this action and your name."
+msgstr ""
+
+msgid "The map and version match. Review this mission to check local changes."
+msgstr ""
+
+msgid "The new copy will use the release Config. Your embedded edits stay in the original mission."
+msgstr ""
+
+msgid "The update keeps your custom scripts. Changes to groups, units or functions may affect them. Test them after updating."
+msgstr ""
+
+msgid "This mission is outside the rotation. Deleting it permanently removes its files from the server."
+msgstr ""
+
+msgid "Up to date"
+msgstr ""
+
+msgid "Up to date · {version}"
+msgstr ""
+
+msgid "Update available · {version}"
+msgstr ""
+
+msgid "Update check unavailable"
+msgstr ""
+
+msgid "Updated copy exists"
+msgstr ""
+
+msgid "and {count} more"
+msgstr ""
+
+msgid "same-side transfers"
+msgstr ""
+
+msgid "zones"
+msgstr ""
+
+msgid "{count} changed settings"
+msgstr ""
+
+msgid "{version} available"
+msgstr ""
+
+msgid "✓ Saved"
+msgstr ""

@@ -32,9 +32,9 @@ from test_webui_node_page import (_add_options, _app, _block, _ext_card,  # noqa
 
 #: The two EXHAUSTIVE schema sets (the same lists the sibling cards pin).
 NODE_EXTENSIONS = ["Lardoon", "LotAtc", "Olympus", "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview"]
-INSTANCE_EXTENSIONS = ["DKS", "DSMC", "GitHub", "gRPC", "HoundTTS", "Lardoon", "LogAnalyser", "LotAtc",
-                       "MizEdit", "ModManager", "Olympus", "Persistence", "Pretense", "RealWeather",
-                       "SkyEye", "Sneaker", "SRS", "Tacview", "Trackfile", "VoiceChat"]
+INSTANCE_EXTENSIONS = ["DKS", "DSMC", "Foothold", "GitHub", "gRPC", "HoundTTS", "Lardoon", "LogAnalyser",
+                       "LotAtc", "MizEdit", "ModManager", "Olympus", "Persistence", "Pretense",
+                       "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview", "Trackfile", "VoiceChat"]
 #: THE NODE-WIDE SET — the union of the two schema sets.
 NODE_WIDE_EXTENSIONS = sorted(set(NODE_EXTENSIONS) | set(INSTANCE_EXTENSIONS))
 

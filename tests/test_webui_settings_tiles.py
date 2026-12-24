@@ -258,6 +258,43 @@ async def test_the_landing_lists_plugins_and_services_and_offers_no_main_tile(la
     assert "extension" not in settings_page.SETTINGS_TILES_LEAD.lower()
 
 
+# ------------------------------------------------- 5c. a schema-bearing plugin with no YAML yet
+
+
+@pytest.mark.asyncio
+async def test_a_plugin_with_a_schema_and_no_yaml_gets_a_cog_but_a_schema_less_one_does_not(
+        landing_dir):
+    """A shipped plugin with ``schemas/<name>_schema.yaml`` and NO ``config/plugins/<name>.yaml``
+    still opens a config page, so its tile carries the cogwheel; a plugin with no schema keeps none."""
+    (landing_dir / "main.yaml").write_text(
+        "guild_id: 112233445566\n"
+        "guild_name: My Server\n"
+        "language: en\n"
+        "plugins:\n"
+        "  - mission\n"
+        "opt_plugins:\n"
+        "  - foothold\n"
+        "  - backup\n",
+        encoding="utf-8")
+    app, _ = _app(landing_dir)
+    async with asgi_client(app) as client:
+        await _login(client, "staff")
+        page = await _landing(client)
+
+    def tile_for(name: str) -> str:
+        for tile in re.findall(r'<article class="st-tile plugin[^"]*"[^>]*>.*?</article>',
+                               page, re.S):
+            if f'<h3 class="st-name">{name}</h3>' in tile:
+                return tile
+        raise AssertionError(f"no plugin tile for {name!r}")
+
+    foothold = tile_for("foothold")
+    assert 'class="st-cog"' in foothold, "the schema-bearing plugin with no YAML lost its cogwheel"
+    assert '/settings/plugin/foothold' in foothold
+    backup = tile_for("backup")
+    assert 'class="st-cog"' not in backup, "a plugin with no schema was given a cogwheel"
+
+
 # ----------------------------------------------------------------------- 6. the capability gate
 
 @pytest.mark.asyncio

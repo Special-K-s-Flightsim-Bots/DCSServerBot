@@ -70,7 +70,7 @@ def test_the_widget_is_served_from_the_public_asset_path(config_dir, bus):
     response = get(app, "/static/embed.js")
     assert response.status_code == 200, "the widget's URL is not served"
     body = response.text
-    assert body == SCRIPT.read_text(encoding="utf-8"), "the served file is not the shipped file"
+    assert body == SCRIPT.read_bytes().decode("utf-8"), "the served file is not the shipped file"
     assert "javascript" in response.headers["content-type"]
 
 

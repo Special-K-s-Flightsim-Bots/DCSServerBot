@@ -11,7 +11,7 @@ import sys
 from contextlib import suppress
 from core.const import SAVED_GAMES
 from core.data.node import Node
-from core.utils.helper import alternate_parse_settings
+from core.utils.helper import alternate_parse_settings, stated_server_name
 
 __all__ = [
     "ParseError",
@@ -50,22 +50,23 @@ def findDCSInstances(server_name: str | None = None) -> dict[str, str]:
         if os.path.isdir(os.path.join(SAVED_GAMES, dirname)):
             path = os.path.join(SAVED_GAMES, dirname, 'Config', 'serverSettings.lua')
             if os.path.exists(path):
+                clean_parse = True
                 try:
                     settings = luadata.read(path, encoding='utf-8')
                 except Exception:
+                    clean_parse = False
                     try:
                         # DSMC workaround
                         settings = alternate_parse_settings(path)
                     except Exception as ex:
                         raise ParseError(path, ex)
-                if 'name' not in settings:
-                    settings['name'] = 'DCS Server'
+                name = stated_server_name(settings, clean_parse=clean_parse) or 'n/a'
                 if server_name:
-                    if settings['name'] == server_name:
+                    if name == server_name:
                         instances[dirname] = server_name
                         break
                 else:
-                    instances[dirname] = settings['name']
+                    instances[dirname] = name
     return instances
 
 

@@ -501,7 +501,7 @@ def test_a_message_without_a_diagnosis_still_ends_with_an_instruction():
     assert "main.yaml" not in message
 
 
-def test_the_recovery_message_ends_with_an_instruction():
+def test_the_recovery_message_closes_the_incident_without_do_this():
     service = _service()
     pstats = {"pool_available": 4, "requests_queued": 0, "requests_wait_ms": 0}
 
@@ -509,7 +509,23 @@ def test_the_recovery_message_ends_with_an_instruction():
                                           PoolState(warn_minutes=3), None)
 
     assert len(message.splitlines()) == 2
-    assert message.splitlines()[1].startswith("Do this: ")
+    assert message.splitlines()[1] == "This message closes the incident.", message
+    assert "Do this:" not in message
+    assert "nothing" not in message
+
+
+def test_the_recovery_message_ignores_the_configured_alert_template():
+    service = _service()
+    service.node = SimpleNamespace(name="NODE1")
+    pstats = {"pool_available": 4, "requests_queued": 0, "requests_wait_ms": 0}
+
+    message = service.render_pool_message("AsyncPool", pstats, LEVEL_RECOVERY,
+                                          PoolState(warn_minutes=3), None,
+                                          _shipped_template())
+
+    assert message.splitlines()[1] == "This message closes the incident.", message
+    assert "out of database connections" not in message
+    assert "Do this:" not in message
 
 
 def test_the_sample_pool_message_shows_the_two_line_shape():
@@ -646,7 +662,7 @@ def test_zero_wait_never_warns_however_long_the_pool_is_full():
               for n in range(1, 7)]
 
     assert LEVEL_WARN not in levels, "a pool handing connections back in under a millisecond is healthy"
-    assert levels.count(LEVEL_NOTE) == 1, "the empty-with-no-wait case is said once, at INFO"
+    assert levels.count(LEVEL_NOTE) == 1, "the empty-with-no-wait case is said once, at DEBUG"
 
 
 def test_the_owner_case_full_for_three_minutes_with_no_wait_is_silent(caplog):
@@ -712,8 +728,8 @@ def test_a_full_pool_that_delays_nobody_is_noted_once_per_incident(caplog):
     lines = _drive(service, 5, OWNER_PSTATS)
 
     assert lines == [None] * 5, "a note is logged, never returned as a message"
-    notes = _level_records(caplog, logging.INFO)
-    assert len(notes) == 1, "one INFO line per incident, not one per minute"
+    notes = _level_records(caplog, logging.DEBUG)
+    assert len(notes) == 1, "one DEBUG line per incident, not one per minute"
     assert "AsyncPool" in notes[0].getMessage()
     assert _level_records(caplog, logging.WARNING) == []
 
@@ -1115,8 +1131,8 @@ def test_a_warning_from_an_empty_final_minute_still_names_the_dwell(caplog):
 
     _drive(service, 3, OWNER_PSTATS)
 
-    notes = _level_records(caplog, logging.INFO)
-    assert notes, "the no-wait incident is logged at INFO"
+    notes = _level_records(caplog, logging.DEBUG)
+    assert notes, "the no-wait incident is logged at DEBUG"
     assert "thresholds.Pool.warn_minutes" in notes[0].getMessage()
     assert _level_records(caplog, logging.WARNING) == []
 
@@ -1450,7 +1466,7 @@ def test_a_burst_below_the_mean_threshold_is_noted_once_and_never_alerted(caplog
     assert lines == [None, None], "a burst under the mean threshold is logged, never pushed"
     assert bot.alerts == [] and bot.audits == []
     assert _level_records(caplog, logging.ERROR) == []
-    notes = _level_records(caplog, logging.INFO)
+    notes = _level_records(caplog, logging.DEBUG)
     assert len(notes) == 1, "one note per burst, not one per minute"
     note = notes[0].getMessage()
     assert "29.7 s in total, 0.42 s each on average" in note, note

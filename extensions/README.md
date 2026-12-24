@@ -510,6 +510,7 @@ class WeatherInjector(Extension):
 | **Sneaker**     | `InstallableExtension` | ALICAT radar / live web-map visualization tool for DCS instances.                           |
 | **MizEdit**     | `Extension`            | Dynamic mission modifier for presets, trigger injection, script modifications.              |
 | **Cloud**       | `Extension`            | Syncs server status and operational telemetry with DCSServerBot cloud services.             |
+| **Foothold**    | `Extension`            | Updates a selected Foothold mission to the latest release when the mission loads.           |
 | **LogAnalyser** | `Extension`            | Scans `dcs.log` in real-time for crashes, script errors, and mod warnings.                  |
 | **DSMC**        | `InstallableExtension` | Dynamic Server Mission Campaign state tracking and persistence.                             |
 | **DKS**         | `InstallableExtension` | Installs the DKS exporter (recordings for DKS); replaces Tacview.                           |

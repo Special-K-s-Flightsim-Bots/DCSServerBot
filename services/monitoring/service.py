@@ -505,7 +505,7 @@ class MonitoringService(Service):
         The diagnosis runs only for a minute that earns a message, on its own connection, and can
         never hold the message back: a failed or timed-out diagnosis leaves the measured line in
         place and appends nothing. A minute that is full but delayed nobody, or a queued burst whose
-        mean wait stays below the alert threshold, is logged at INFO once per episode and never
+        mean wait stays below the alert threshold, is logged at DEBUG once per episode and never
         pushed.
         """
         available = int(pstats.get('pool_available', 0) or 0)
@@ -631,16 +631,17 @@ class MonitoringService(Service):
 
     async def _emit_pool_note(self, name: str, pool: Any, pstats: dict,
                               state: poolhealth.PoolState) -> None:
-        """Log a minute that earns no pushed message: a queued burst or a full pool nobody waited on."""
+        """Log at DEBUG a minute that earns no pushed message: a queued burst or a full pool
+        nobody waited on."""
         available = int(pstats.get('pool_available', 0) or 0)
         queued = int(pstats.get('requests_queued', 0) or 0)
         wait_total_ms = int(pstats.get('requests_wait_ms', 0) or 0)
         pool_max = getattr(pool, 'max_size', None)
         if queued > 0 and wait_total_ms > 0:
             observed = self.pool_observed(available, queued, wait_total_ms, "", pool_max)
-            self.log.info(f"{observed} \u2014 {name} on {self.node.name}: no action needed")
+            self.log.debug(f"{observed} \u2014 {name} on {self.node.name}: no action needed")
             return
-        self.log.info(
+        self.log.debug(
             f"The pool {name} on node {self.node.name} had no free connection for "
             f"{state.warn_minutes} consecutive minutes ({poolhealth.WARN_THRESHOLD_KEY}), "
             f"but no request waited for one "
@@ -651,7 +652,7 @@ class MonitoringService(Service):
                             verdict: poolhealth.Verdict | None,
                             template: str | None = None,
                             pool_max: int | None = None) -> str:
-        """Two lines: what happened, with the measured numbers, then ``Do this: <edit>``.
+        """Two lines: what happened, with the measured numbers, then the second line.
 
         The pool's own numbers lead and the rule that fired follows them, named with the threshold
         the operator set — an alert from one sample, a warning from a dwell — so a message that
@@ -659,8 +660,9 @@ class MonitoringService(Service):
         the minute's total and the mean per queued request, never as a longest wait. The server-wide
         figure in the verdict's facts follows as context. A minute in which no request waited is
         never told to grow the pool: the size is offered for a growing load, not demanded as a
-        repair. Every path — warn, alert, recovery and a diagnosis that did not finish — ends with
-        an instruction: a message that stops at the numbers leaves the operator with nothing to do.
+        repair. Every path — warn, alert and a diagnosis that did not finish — ends with
+        ``Do this: <edit>``; a recovery ends with the sentence that closes the incident, never an
+        edit, never a ``Do this:``, and never the configured template's alert wording.
         """
         available = int(pstats.get('pool_available', 0) or 0)
         queued = int(pstats.get('requests_queued', 0) or 0)
@@ -680,7 +682,7 @@ class MonitoringService(Service):
             else:
                 happened = f"The pool has connections again: {available} free"
             facts: tuple[str, ...] = ()
-            action = 'nothing \u2014 this message closes the incident.'
+            action = 'This message closes the incident.'
             observed = None
         elif not delayed:
             if queued > 0:
@@ -697,9 +699,10 @@ class MonitoringService(Service):
             facts = ()
             action = ('check that the Postgres service answers on this machine; the pool\'s own '
                       'configuration is fine if it does.')
-        body = poolhealth.Verdict(verdict.cause if verdict else level, happened, action, facts)
+        body = poolhealth.Verdict(verdict.cause if verdict else level, happened, action, facts,
+                                  instruction=level != poolhealth.LEVEL_RECOVERY)
         message = body.render(pool=name, node=self.node.name, observed=observed)
-        if template:
+        if template and level != poolhealth.LEVEL_RECOVERY:
             return template.format(
                 node=self.node.name, pool=name, available=available, queued=queued,
                 wait_ms=wait_total_ms, wait_total_ms=wait_total_ms,

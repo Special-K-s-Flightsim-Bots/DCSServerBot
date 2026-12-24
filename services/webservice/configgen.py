@@ -39,6 +39,10 @@ schema construct       control
 ``required: true``     marked required — the operator must supply it
 ``nullable: false``    a blank is refused, not defaulted (no marker)
 ``default:``           prefilled; shown as the field's default
+``name: 'x'``          the SECTION the field is drawn in on a scoped page (optional):
+                       fields with the same name share one collapsible section
+``class: 'index'``     on the ``map`` that holds those fields: list its sections in an index
+                       beside them (optional)
 ====================  ===========================================================
 
 SPREAD OVER ``include``
@@ -83,7 +87,7 @@ from __future__ import annotations
 
 import hashlib
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -104,7 +108,7 @@ __all__ = [
     "value_at", "collect_current", "apply_form", "read_document", "find_field",
     "flatten", "element_leaves", "form_leaves", "rows_for", "custom_entries", "regex_value",
     "relative_name", "scopes", "alternatives", "SECTION_LABEL", "section_state", "view_id",
-    "BLOCK_KINDS", "is_mandatory", "field_set", "field_shown", "hidden_options", "visibility",
+    "BLOCK_KINDS", "grouped", "is_mandatory", "field_set", "field_shown", "hidden_options", "visibility",
     "encode_path", "decode_path", "REMOVED_COMPANION", "REMOVE_ACK_COMPANION",
 ]
 
@@ -281,6 +285,11 @@ class Field:
     #: the schema's ``example:`` value: shown as the control's PLACEHOLDER while the field is empty,
     #: never as a value (it is an illustration, not a default, and never translated).
     example: Any = None
+    #: the title of the SECTION a scoped page draws this field in (the rule's ``name:``, a pykwalify
+    #: keyword that validates nothing), translated like :attr:`desc`. Empty: the field has no section.
+    group: str = ""
+    #: TRUE when the map holding this field asks for an INDEX of its sections (``class: 'index'``)
+    indexed: bool = False
     #: the BASENAME of the OTHER file that declared the included partial — the page marks a fieldset
     #: with it. ``None`` when the partial was declared in the primary file (nothing to mark).
     include_source: str | None = None
@@ -693,6 +702,13 @@ def _children_from_mapping(mapping: dict, partials: dict, included_files: dict, 
     return tuple(children)
 
 
+def _indexed(rule: dict, children: tuple) -> tuple:
+    """*children*, marked when the map *rule* that holds them asks for an index (``class: 'index'``)."""
+    if rule.get("class") != "index":
+        return children
+    return tuple(replace(child, indexed=True) for child in children)
+
+
 def _field(key: str, rule: Any, partials: dict, included_files: dict, path: tuple, *,
            regex: str | None = None, _seen: tuple = ()) -> Field:
     """One control, built from one (resolved) rule.
@@ -723,6 +739,7 @@ def _field(key: str, rule: Any, partials: dict, included_files: dict, path: tupl
         validate_on_save=validate,
         include=include,
         desc="" if desc is None else str(desc), example=example,
+        group=str(rule.get("name") or ""),
         include_source=included_files.get(include) if include else None,
         include_cycle=cycle,
     )
@@ -730,8 +747,8 @@ def _field(key: str, rule: Any, partials: dict, included_files: dict, path: tupl
     if type_ == "map":
         mapping = rule.get("mapping") or {}
         if mapping:
-            return Field(kind=KIND_MAP,
-                         children=_children_from_mapping(mapping, partials, included_files, path, seen),
+            children = _indexed(rule, _children_from_mapping(mapping, partials, included_files, path, seen))
+            return Field(kind=KIND_MAP, children=children,
                          kind_label=KIND_LABELS[KIND_MAP], **common)
         # a map with no ``mapping`` (a ``func`` that shapes it, or an empty map): the generator cannot
         # invent its keys — it is an editable value flagged "validate on save", never a guess.
@@ -820,8 +837,8 @@ def describe(schema: Schema) -> Field:
     root, seen, _cycle = _resolve_chain(schema.root, schema.partials, ())
     if root.get("type") == "map" and root.get("mapping"):
         return Field(key="", kind=KIND_MAP, path=(),
-                     children=_children_from_mapping(root["mapping"], schema.partials,
-                                                     schema.included_files, (), seen),
+                     children=_indexed(root, _children_from_mapping(root["mapping"], schema.partials,
+                                                                    schema.included_files, (), seen)),
                      kind_label=KIND_LABELS[KIND_MAP])
     return _field("", root, schema.partials, schema.included_files, (), _seen=seen)
 
@@ -1222,6 +1239,32 @@ def visibility(tree: Field, container: Field, document: Any) -> dict:
 
     walk("", container.children)
     return {"picks": picks, "hidden": frozenset(hidden), "removable": frozenset(removable)}
+
+
+def grouped(fields, hidden, options) -> list[dict]:
+    """The SECTIONS of one scope's body: ``{title, fields, options}``, in order of first appearance.
+
+    A schema puts a field in a section with ``name:`` (:attr:`Field.group`). ``fields`` are the ones to
+    draw, ``options`` the section's own ``+ Add`` choices (*options* is the body's
+    :func:`hidden_options`). Under an empty title, the fields without a section come first and their
+    ``+ Add`` choices last, where the flat list has them. A schema that names no section returns ``[]``: the page then draws its one flat list, unchanged.
+    """
+    if not any(field.group for field in fields):
+        return []
+    sections: dict[str, dict] = {"": {"title": "", "fields": [], "options": []}}
+    owner: dict[str, str] = {}
+    for field in fields:
+        section = sections.setdefault(field.group, {"title": field.group, "fields": [], "options": []})
+        owner[view_id(field)] = field.group
+        if view_id(field) not in hidden:
+            section["fields"].append(field)
+    for option in options:
+        # an ``any_of`` choice carries its field's id plus its own block name (see hidden_options)
+        group = owner.get(option["id"], owner.get(option["id"].rpartition(_VIEW_ID_SEP)[0], ""))
+        sections[group]["options"].append(option)
+    sections["\0"] = {"title": "", "fields": [], "options": sections[""]["options"]}
+    sections[""]["options"] = []
+    return [section for section in sections.values() if section["fields"] or section["options"]]
 
 
 #: The companion a form posts to name the fields/blocks the operator REMOVED — newline-joined ENCODED

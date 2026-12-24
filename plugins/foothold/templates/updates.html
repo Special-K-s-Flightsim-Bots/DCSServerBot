@@ -1,0 +1,329 @@
+{% extends "base.html" %}
+{% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
+{% block head %}
+<style>
+  #foothold-mission-asset, #foothold-download-name { width:min(100%,36rem); min-width:0; }
+  .cfg-ctx-v, .cfg-ctx-s, .mono { overflow-wrap:anywhere; }
+  #foothold-name-error { color:var(--danger); }
+  .fh-download, #fh-files { display:grid; gap:1rem; grid-template-columns:minmax(0,1fr); }
+  .fh-download { max-width:76rem; }
+  .fh-download .cfg-sub { color:var(--text-2); font-size:.82rem; }
+  .fh-download .cfg-hint { margin-top:.55rem; }
+  #fh-options > .card { margin-bottom:.85rem; }
+  #fh-options > .card .hd { justify-content:space-between; flex-wrap:wrap; }
+  #fh-options > fieldset { border:0; margin:0; padding:0; min-width:0; }
+  #fh-options > fieldset > .cfg-tools { margin-bottom:.75rem; }
+  .fh-download .fh-settings .cfg-sub { font-size:.75rem; }
+  .fh-download [data-config-preview] .cfg-tbl { max-height:40vh; overflow:auto; }
+  .fh-download [data-config-preview] th { position:sticky; top:0; background:var(--panel-2); }
+  .fh-download [data-config-preview] td { white-space:normal; padding:.45rem; }
+  .fh-download [data-config-preview] .cfg-sub { display:block; }
+  .fh-download input[type=checkbox] { accent-color:var(--accent); }
+  .fh-download .cfg-form { gap:0; }
+  .fh-download [hidden] { display:none !important; }
+  .fh-tabs { display:flex; flex-wrap:wrap; gap:.3rem; border-bottom:1px solid var(--line); margin-bottom:1rem; }
+  .fh-tabs .btn { border:none; border-radius:6px 6px 0 0; background:transparent; }
+  .fh-tabs [aria-pressed=true] { background:var(--nav-active); box-shadow:inset 0 -2px var(--accent); }
+  .fh-settings { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr)); gap:1rem; }
+  .fh-settings .card { margin:0; align-self:start; }
+  .fh-settings .fh-option, .fh-settings [data-f10] label { display:grid; grid-template-columns:minmax(0,1fr) minmax(8.5rem,42%); align-items:center;
+                       padding:.55rem .95rem; gap:.5rem; border-top:1px solid var(--line); }
+  .fh-settings .cfg-input { width:100%; min-width:0; }
+  .fh-settings [data-changed] { box-shadow:inset 3px 0 var(--accent); background:var(--nav-active); }
+  .fh-settings [data-f10] { margin:0; border:0; padding:.7rem 1rem 1rem; min-width:0; background:var(--ground-2); }
+  .fh-settings [data-f10] label { padding:.35rem 0; border:0; }
+  .fh-settings [data-f10] table { width:100%; margin-top:.5rem; font-size:.8rem; }
+  .fh-settings [data-f10] th:first-child { text-align:left; }
+  .fh-settings [data-f10] td { text-align:center; }
+  .fh-settings [data-f10] input { accent-color:var(--accent); }
+  .fh-settings [data-f10] input:disabled { opacity:.4; }
+  .fh-download .cfg-tools { flex-wrap:wrap; }
+  .fh-download .fh-actions { position:sticky; bottom:0; padding:.75rem 0; margin-top:.85rem; background:var(--ground); z-index:2; }
+  .fh-download .fh-actions .cfg-sub { flex:1 1 14rem; }
+  .fh-download [data-custom-mission] { display:block; font-size:.75rem; margin-top:.25rem; }
+  {% if review %}{% include "foothold/_review_style.html" %}{% endif %}
+</style>
+{% endblock %}
+{% block content %}
+{% from "foothold/_messages.html" import messages, translate with context %}
+{{ messages('download') }}
+{% set create = create|default(none) %}
+<div class="fh-download">
+<div class="page-head">
+  <h1>{{ _(page_title) }}</h1>
+  <div class="sub">{{ server_name }}{% if create %} · {{ create.filename }}{% endif %}{% if mission_name %} · {{ mission_name }}{% endif %}{% if release %} · {{ release.tag }}{% endif %}</div>
+</div>
+{% include "_notice.html" %}
+{% macro targets() %}
+<input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+<input type="hidden" name="{{ server_param }}" value="{{ server_value }}">
+{% if create %}<input type="hidden" name="config" value="{{ create.variant }}">
+{% else %}<input type="hidden" name="{{ mission_param }}" value="{{ mission_value }}">{% endif %}
+<input type="hidden" name="release_tag" value="{{ release.tag }}">
+{% endmacro %}
+{% if review %}
+<div class="cfg-ctx">
+  <div class="cfg-ctx-i">
+    <span class="cfg-ctx-k">{{ _(text.era) }}</span>
+    <b class="cfg-ctx-v">{{ review.era or _(text.no_era) }}</b>
+    <span class="cfg-ctx-s">{{ _(text.era_source) }}</span>
+  </div>
+  <div class="cfg-ctx-i wide">
+    <span class="cfg-ctx-k">{{ _(text.package) }}</span>
+    <b class="cfg-ctx-v">{{ asset_name }}</b>
+    <span class="cfg-ctx-s">{{ _(text.embedded) }} · {{ review.entry }}</span>
+  </div>
+  <div class="cfg-ctx-i wide">
+    <span class="cfg-ctx-k">{{ _(text.output) }}</span>
+    <b class="cfg-ctx-v" data-mission-filename aria-live="polite">{{ filename }}</b>
+    <span class="cfg-ctx-s">{{ review_directory }}</span>
+  </div>
+</div>
+<form class="cfg-form" method="post" action="{{ updates_path }}" data-fh-validation
+      data-profiles="{{ profiles_path }}" data-options='{{ package_options | tojson }}'
+      data-csrf="{{ csrf_field }}" data-server="{{ server_param }}">
+  {{ targets() }}
+  <input type="hidden" name="mission_asset" value="{{ asset_name }}">
+  <input type="hidden" name="review_revision" value="{{ review.revision }}">
+  <div class="fh-tabs" role="group" aria-label="{{ _('Installation settings') }}">
+    <button class="btn" type="button" aria-pressed="true" aria-controls="fh-files">{{ _("Mission and Config") }}</button>
+    <button class="btn" type="button" aria-pressed="false" aria-controls="fh-options">{{ _("DCS Mission options") }}
+      <span class="cfg-badge warn" data-option-count hidden></span></button>
+    <button class="btn" type="button" aria-pressed="false" aria-controls="fh-weather">{{ _("Weather & time") }}
+      <span class="cfg-badge warn" data-profile-count hidden></span></button>
+  </div>
+  <div role="alert" data-review-error hidden></div>
+  <div id="fh-files">
+  <div class="card">
+    <div class="hd"><h3><label for="foothold-download-name">{{ _(text.name) }}</label></h3></div>
+    <div class="bd">
+      <input id="foothold-download-name" class="cfg-input mono" name="download_name" value="{{ filename }}"
+             required autofocus autocomplete="off" spellcheck="false" aria-describedby="foothold-name-hint foothold-name-error"
+             data-conflict="{{ conflict }}" data-invalid="{{ translate('invalidName', text.invalid) }}" data-exists="{{ translate('nameTaken', text.exists) }}">
+      <div id="foothold-name-hint" class="cfg-hint">{{ _(text.hint) }}</div>
+      <div id="foothold-name-error" role="alert">{% if invalid %}{{ translate('invalidName', text.invalid) }}{% elif conflict %}{{ translate('nameTaken', text.exists) }}{% endif %}</div>
+      {% include "foothold/_rotation.html" %}
+      <label data-launch hidden>{{ _("Mission to load") }} <select class="cfg-input" name="launch"></select></label>
+    </div>
+  </div>
+  <div class="card">
+    <div class="hd"><h3>{{ _(text.destination) }}</h3></div>
+    <div class="bd">
+      <div class="mono">{{ review_config_path }}</div>
+      <p><label><input type="checkbox" name="update_config" value="1"
+                       data-checked-summary="{{ _('Update Config') if review.current.present else _('Create Config') }}"
+                       data-unchecked-summary="{{ _('Keep Config unchanged') if review.current.present else _('Skip Config creation') }}"
+                       {% if update_config %}checked{% endif %}>
+        <b>{{ _(text.update_config) if review.current.present else _("Create Config from this mission") }}</b></label></p>
+      <p class="cfg-sub">{{ _(text.config_action) }}</p>
+      <p class="cfg-sub">{{ _(text.note) }}</p>
+      {% if config_error %}<p class="notice bad" role="alert">{{ config_error }}</p>
+      {% else %}
+      <div data-config-preview{% if not update_config %} hidden{% endif %}>
+        {% if changes %}{% include "foothold/_config_changes.html" %}
+        {% else %}{{ _("No visible setting changes.") }}{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="hd"><h3>{{ _("Quick review") }}</h3></div>
+    <div class="bd fh-review-list">
+      <div class="cfg-tools"><b>{{ _("DCS Mission options") }}</b>
+        <span class="cfg-badge">{{ _("Changed") }} · <span data-options-quick>0</span></span>
+        <button type="button" class="btn" data-go="fh-options">{{ _("Edit options") }}</button></div>
+      <div class="cfg-tools"><b>{{ _("Weather & time") }}</b><span data-weather-quick></span>
+        <button type="button" class="btn" data-go="fh-weather">{{ _("Edit profiles") }}</button></div>
+    </div>
+  </div>
+  </div>
+  <div id="fh-options" hidden>
+    {% if option_groups %}
+    <div class="card">
+      <div class="hd"><h3><label><input type="checkbox" name="use_options" value="1"
+        aria-controls="fh-option-editor"{% if use_options %} checked{% endif %}>
+        {{ translate('customizeDcs', 'Customize DCS mission options') }}</label></h3>
+        <span class="cfg-badge" data-options-status></span></div>
+    </div>
+    <fieldset id="fh-option-editor"{% if not use_options %} disabled hidden{% endif %}>
+    <div class="cfg-tools">
+      <label>{{ _("Preset") }} <select class="cfg-input" data-preset>
+        <option value="">{{ _("Mission package") }}</option>
+        <option value="custom" disabled>{{ _("Custom settings") }}</option>
+      </select></label>
+      <button class="btn" type="button" data-import="options">{{ _("Import from MIZ") }}</button>
+      <button class="btn" type="button" data-save-options>{{ _("Save preset") }}</button>
+      <button class="btn" type="button" data-remove-options hidden>{{ _("Delete preset") }}</button>
+      <span class="spacer"></span>
+      <button class="btn" type="button" data-reset-options>{{ _("Reset options") }}</button>
+    </div>
+    <div class="cfg-tools"><span class="cfg-sub">{{ _("Tick Enforce to set a value for everyone. Untick it to let each player choose.") }}</span>
+      <span class="spacer"></span><span class="cfg-badge" data-enforced></span></div>
+    {% from "foothold/_option_help.html" import help_text with context %}
+    <div class="fh-settings">
+    <div class="fh-stack">
+    {% set groups = option_groups.items() | list %}
+    {% for index in (0, 2, 1, 3) %}
+      {% set group, items = groups[index] %}
+      {% if loop.index == 3 %}</div><div class="fh-stack">{% endif %}
+      <div class="card">
+        <div class="hd"><h3>{{ _(group) }}</h3><span data-group-count class="cfg-sub"></span></div>
+        {% for item in items %}
+        <div class="fh-option" data-key="{{ item.key }}">
+          <div><b>{{ _(item.label) }}</b>
+            <button type="button" class="cfg-q" aria-expanded="false" aria-controls="help-{{ item.key }}" aria-label="{{ _(item.label) }}">?</button>
+            <div class="cfg-sub">{{ _("Package") }} · {{ _(item.current) }}
+              <button type="button" class="fh-link" data-revert hidden>{{ _("Revert") }}</button></div>
+          </div>
+          <label class="fh-enforce"><input type="checkbox" data-enforce aria-label="{{ _('Enforce') }} {{ _(item.label) }}"> {{ _("Enforce") }}</label>
+          <input type="hidden" name="dcs.{{ item.key }}" value="{{ item.selected }}">
+          <div class="fh-choice"><span class="cfg-sub" data-player>{{ _("Player choice") }}</span>
+          {% if item.key == 'birds' %}
+          <input class="cfg-input" type="number" min="0" max="1000" step="1" data-value aria-label="{{ _(item.label) }}" required>
+          <input type="range" min="0" max="1000" data-birds aria-label="{{ _(item.label) }}">
+          {% elif item.choices[0][1] == "true" %}
+          <button type="button" class="fh-switch" role="switch" aria-checked="false" aria-label="{{ _(item.label) }}" data-value>
+            <span>{{ _("Off") }}</span><span>{{ _("On") }}</span><i></i></button>
+          {% else %}
+          <select class="cfg-input" data-value aria-label="{{ _(item.label) }}">
+            {% for label, code in item.choices %}
+            {% if code != 'optview_extended' or f10_roles %}
+            <option value="{{ code }}"{% if item.selected == code %} selected{% endif %}>{{ _(label) }}</option>
+            {% endif %}
+            {% endfor %}
+          </select>
+          {% endif %}
+          </div>
+          <div class="cfg-sub" id="help-{{ item.key }}" hidden>{{ help_text[item.key] }}</div>
+        </div>
+        {% if item.key == "optionsView" and f10_roles %}
+        <fieldset data-f10 hidden disabled>
+          <label>{{ _("Role") }}<select class="cfg-input" data-f10-role>
+            {% for role in f10_roles %}<option value="{{ role.id }}">{{ _(role.label) }}</option>{% endfor %}
+          </select></label>
+          {% for role in f10_roles %}
+          <div data-f10-panel="{{ role.id }}" hidden>
+            <label>{{ _("Role F10 view") }}
+              <select class="cfg-input" name="dcs.f10.{{ role.id }}.view" data-original="{{ role.original_view }}">
+                {% for name, value in role.choices %}
+                <option value="{{ value }}"{% if value == role.view %} selected{% endif %}>{{ _(name) }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <input type="hidden" name="dcs.f10.{{ role.id }}.mask" value="{{ role.mask }}" data-original="{{ role.original_mask }}">
+            {% set sides = ('Allies', 'Enemies', 'Neutral') %}
+            <table>
+              <thead><tr><th>{{ _("Visible layers") }}</th>{% for side in sides %}<th>{{ _(side) }}</th>{% endfor %}</tr></thead>
+              <tbody>
+              {% for unit in ('Planes', 'Helicopters', 'Ground', 'Naval', 'Weapons') %}
+              <tr><th scope="row">{{ _(unit) }}</th>
+              {% for side in sides %}<td><input type="checkbox" aria-label="{{ _(unit) }} · {{ _(side) }}"></td>{% endfor %}</tr>
+              {% endfor %}
+              </tbody>
+            </table>
+            <span class="cfg-sub" data-f10-lock></span>
+          </div>
+          {% endfor %}
+        </fieldset>
+        {% endif %}
+        {% endfor %}
+      </div>
+    {% endfor %}
+    </div>
+    </div>
+    </fieldset>
+    {% else %}
+      <p>{{ _("This package has an unfamiliar mission layout. It can only be installed with its original DCS options.") }}</p>
+    {% endif %}
+  </div>
+  <div id="fh-weather" hidden>
+    <div class="card">
+      <div class="hd"><h3><label><input type="checkbox" name="use_profiles" value="1" disabled>
+        {{ _("Use saved weather and time profiles") }}</label></h3><span data-selected class="cfg-badge"></span></div>
+      <div class="bd">
+        <div data-package-weather>{{ _("Install one mission using the package weather and start time.") }}</div>
+        <div data-variants hidden>
+          <div class="cfg-tools"><span class="cfg-sub">{{ _("Each selected profile creates a separate .miz file.") }}</span>
+            <span class="spacer"></span><button type="button" class="btn" data-import="weather">{{ _("Import from MIZ") }}</button>
+            <button type="button" class="btn" data-new-profile>{{ _("+ New profile") }}</button></div>
+          <div data-profiles-list></div>
+          <p class="cfg-sub">{{ _("All copies share one Foothold Config and the same DCS mission options.") }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="card"><div class="hd"><h3>{{ _("Files to install") }}</h3><span data-file-count></span></div>
+      <div class="bd fh-review-list" data-files></div></div>
+    <div class="cfg-tools"><span data-weather-rotation class="cfg-sub"></span><span class="spacer"></span>
+      <button class="btn" type="button" data-go="fh-files">{{ _("Edit rotation") }} →</button></div>
+    <input type="hidden" name="profiles">
+  </div>
+  <div class="cfg-tools fh-actions">
+    <a class="btn" href="{{ cancel_url }}">{{ _(text.cancel) }}</a>
+    <div class="cfg-sub" aria-live="polite">
+      <span data-install-summary></span>
+      <span data-custom-mission hidden>{{ _("Custom options change the file. Files-only updates require an exact match to a published mission.") }}</span>
+    </div>
+    <button class="btn primary" type="submit" name="update_action" value="mission">{{ _(text.install) }}</button>
+  </div>
+</form>
+{% include "foothold/_review_dialog.html" %}
+{% else %}
+{% if not create %}
+<div class="card">
+  <div class="hd"><h3>{{ _(text.files) }}</h3></div>
+  <div class="bd">
+    <p>{{ say(files_message) }}</p>
+    <a class="btn" href="{{ batch_url }}">{{ _("Update missions across servers") }}</a>
+    {% if source_digest %}
+    <form method="post" action="{{ updates_path }}">
+      {{ targets() }}
+      <input type="hidden" name="source_digest" value="{{ source_digest }}">
+      <button class="btn primary" type="submit" name="update_action" value="files">{{ _(text["copy"]) }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% set packages = assets|default(release.mission_assets if release else []) %}
+{% if packages %}
+<div class="card">
+  <div class="hd"><h3 id="foothold-full-title">{{ _("Download a mission") if create else _(text.full) }}</h3></div>
+  <div class="bd">
+    <p class="cfg-sub">{{ _("Choose a matching package. Review the mission name and Config before installing.") if create else _(text.note) }}</p>
+    <form class="cfg-tools" method="post" action="{{ updates_path }}" data-fh-validation>
+      {{ targets() }}
+      <select class="cfg-input" id="foothold-mission-asset" name="mission_asset" required aria-labelledby="foothold-full-title">
+        {% if not create or packages|length > 1 %}<option value="" disabled selected>{{ _(text.pick_zip) }}</option>{% endif %}
+        {% for asset in packages %}
+        <option value="{{ asset.name }}">{{ asset.name }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn primary" type="submit" name="update_action" value="review">{{ _(text.review) }}</button>
+    </form>
+  </div>
+</div>
+{% elif create %}
+<div class="card"><div class="bd" role="status">
+  {{ _("No matching mission package in this release.") if release else say(files_message) }}
+</div></div>
+{% endif %}
+{% if create %}
+<div class="card">
+  <div class="hd"><h3>{{ _("Use an installed mission") }}</h3></div>
+  <div class="bd">
+    {% if installed_error %}{{ _(installed_error) }}
+    {% elif installed %}
+    {% for item in installed %}<p><a href="{{ item.url }}">{{ item.ref }}</a></p>{% endfor %}
+    {% else %}<span class="cfg-sub">{{ _("No matching mission installed on this server.") }}</span>{% endif %}
+  </div>
+</div>
+{% endif %}
+<div class="cfg-tools">
+  <a class="btn" href="{{ editor_url }}">{{ _(text.back) }}</a>
+  <a class="btn" href="{{ release_url }}">{{ _(text.catalog) }}</a>
+</div>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ script_src }}" defer></script>
+{% if review %}<script src="{{ review_script }}" defer></script>{% endif %}{% endblock %}

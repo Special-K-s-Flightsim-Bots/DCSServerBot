@@ -85,6 +85,7 @@ that server's resources.
 | Cloud | Cloud registration and statistics uploads |
 | DKS | [Digital Kneeboard Simulator](https://www.digitalkneeboardsimulator.com/) support |
 | DSMC | Support for DSMC |
+| Foothold | Update a selected Foothold mission to the latest release on mission load |
 | gRPC | DCS-gRPC support |
 | GitHub | Load and update missions or scripts from GitHub |
 | HoundTTS | Hound text-to-speech support |

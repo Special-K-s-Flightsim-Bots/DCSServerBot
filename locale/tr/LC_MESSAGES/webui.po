@@ -11891,7 +11891,6 @@ msgstr "Bu sunucularda henüz hiçbir sorti kaydedilmedi."
 msgid "Every flight counts — a takeoff, or an air start where the event log records it. One bar per week of the same window, the current week drawn in the brighter fill."
 msgstr "Her uçuş sayılır — kalkış ya da olay günlüğünün kaydettiği havada başlangıç. Aynı pencerenin her haftası için bir çubuk, geçerli hafta daha parlak dolguda."
 
-
 #: services/webservice/templates/site_overview.html:76
 msgid "Our pilots' time in the air on these servers, from the first mission to today."
 msgstr "Pilotlarımızın bu sunucularda havada geçirdiği süre, ilk görevden bugüne."
@@ -14005,7 +14004,6 @@ msgstr "bu dönemde uçuldu"
 msgid "ended otherwise"
 msgstr "başka şekilde bitti"
 
-
 msgid "{count} kills"
 msgstr "{count} düşürme"
 
@@ -14351,8 +14349,6 @@ msgstr "Her tel"
 msgid "Clean fifty"
 msgstr "Temiz elli"
 
-
-
 msgid "one column per trap"
 msgstr "her iniş için bir sütun"
 
@@ -14502,8 +14498,6 @@ msgstr "Her filo, üyeleri ve iki komuta makamı."
 msgid "Create a squadron"
 msgstr "Filo oluştur"
 
-
-
 #: services/webservice/pages/squadrons.py:144
 msgid "Discord role"
 msgstr "Discord rolü"
@@ -14528,8 +14522,6 @@ msgstr "Komutan yardımcısı"
 #: services/webservice/pages/squadrons.py:89
 msgid "open"
 msgstr "açık"
-
-
 
 #: services/webservice/pages/squadrons.py:95
 msgid "No squadron exists yet."
@@ -14604,10 +14596,8 @@ msgstr "Bu, filonun adıyla tam olarak eşleşmezse silme reddedilir."
 msgid "Not done (that player is not on this squadron's roster)."
 msgstr "Yapılmadı (bu oyuncu bu filonun kadrosunda değil)."
 
-
 msgid "That squadron was not found."
 msgstr "O filo bulunamadı."
-
 
 msgid "Image"
 msgstr "Görsel"
@@ -14628,7 +14618,6 @@ msgid "This member holds the {rank} post. The removal clears it, and the squadro
 msgstr ""
 "Bu üye {rank} görevini yürütüyor. Kaldırma bu görevi boşaltır ve başka "
 "biri atanana kadar filoda {rank} olmaz."
-
 
 #: services/webservice/pages/actions.py
 msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
@@ -15339,7 +15328,6 @@ msgstr "Bu kayıttaki hava araçları"
 msgid "All recordings"
 msgstr "Tüm kayıtlar"
 
-
 #: services/webservice/templates/site_replays.html:47
 msgid "Callsign, e.g. Viper"
 msgstr "Çağrı adı, örn. Viper"
@@ -15379,9 +15367,6 @@ msgstr "Kayıt"
 #: services/webservice/templates/site_replays.html:82
 msgid "Recordings"
 msgstr "Kayıtlar"
-
-
-
 
 #: services/webservice/templates/site_replays_record.html:44
 msgid "Size"
@@ -15511,7 +15496,6 @@ msgstr ""
 "Radar servisi bu düğümde çalışmıyor, bu yüzden harita karoları "
 "oluşturulmuyor"
 
-
 msgid "Mission time"
 msgstr "Görev saati"
 
@@ -15545,13 +15529,11 @@ msgstr "Radar çalışmıyor"
 msgid "Recentre"
 msgstr "Ortala"
 
-
 msgid "Show only this pilot"
 msgstr "Yalnızca bu pilotu göster"
 
 msgid "Symbols"
 msgstr "Semboller"
-
 
 msgid "Zoom in"
 msgstr "Yakınlaştır"
@@ -15786,7 +15768,6 @@ msgstr "ekip"
 msgid "system"
 msgstr "sistem"
 
-
 #: services/webservice/pages/access.py
 msgid "the ticket inbox and one ticket, for the queues you hold"
 msgstr "talep gelen kutusu ve tek bir talep, yönettiğin kuyruklar için"
@@ -15794,7 +15775,6 @@ msgstr "talep gelen kutusu ve tek bir talep, yönettiğin kuyruklar için"
 #: services/webservice/pages/access.py
 msgid "close a ticket and freeze its transcript"
 msgstr "bir talebi kapatmak ve kaydını dondurmak"
-
 
 msgid "Support"
 msgstr "Destek"
@@ -15889,7 +15869,6 @@ msgstr "Talep"
 msgid "Reply"
 msgstr "Yanıtla"
 
-
 msgid ""
 "This ticket is closed, so it takes no new replies. Open a new ticket if the "
 "same thing happens again."
@@ -15914,7 +15893,6 @@ msgid "The ban appeal is the only ticket type here, and it is offered to banned 
 msgstr ""
 "Buradaki tek bilet türü ban itirazıdır ve yalnızca banlanmış oyunculara "
 "sunulur."
-
 
 msgid "Tickets · #%(id)s"
 msgstr "Talepler · #%(id)s"
@@ -16036,3 +16014,1540 @@ msgstr "Tam ekran"
 msgid "Exit fullscreen"
 msgstr "Tam ekrandan çık"
 
+msgid "+ Add row"
+msgstr "+ Satır ekle"
+
+msgid "Config file"
+msgstr "Yapılandırma dosyası"
+
+msgid "Could not save: {error}"
+msgstr "Kaydedilemedi: {error}"
+
+msgid "Create from the mission's Config"
+msgstr "Görevin Config dosyasından oluştur"
+
+msgid "Created from the Config embedded in {mission}."
+msgstr "{mission} içine gömülü Config dosyasından oluşturuldu."
+
+msgid "Created {path} from the mission's Config."
+msgstr "{path}, görevin Config dosyasından oluşturuldu."
+
+msgid "DCS instance"
+msgstr "DCS örneği"
+
+msgid "Disabled: {reason}."
+msgstr "Devre dışı: {reason}."
+
+msgid "Discard changes"
+msgstr "Değişiklikleri at"
+
+msgid "Foothold"
+msgstr "Foothold"
+
+msgid "Foothold manager"
+msgstr "Foothold yöneticisi"
+
+msgid "Foothold release"
+msgstr "Foothold sürümü"
+
+msgid "Help"
+msgstr "Yardım"
+
+msgid "Key"
+msgstr "Anahtar"
+
+msgid "Lua syntax is valid."
+msgstr "Lua sözdizimi geçerlidir."
+
+msgid "Mission file"
+msgstr "Görev dosyası"
+
+msgid "Mission version"
+msgstr "Görev sürümü"
+
+msgid "Missions in {server}"
+msgstr "{server} içindeki görevler"
+
+msgid "Missions/ · map {map} · Foothold {release} · mission {version}"
+msgstr "Missions/ · harita {map} · Foothold {release} · görev {version}"
+
+msgid "New row"
+msgstr "Yeni satır"
+
+msgid "No Foothold mission in this server's Missions/ folder."
+msgstr "Bu sunucunun Missions/ klasöründe Foothold görevi yok."
+
+msgid "No pending changes."
+msgstr "Bekleyen değişiklik yok."
+
+msgid "No server is assigned to this account."
+msgstr "Bu hesaba hiçbir sunucu atanmamış."
+
+msgid "Not available in this round"
+msgstr "Bu turda kullanılamaz"
+
+msgid "Off"
+msgstr "Kapalı"
+
+msgid "On"
+msgstr "Açık"
+
+msgid "Open the editor"
+msgstr "Düzenleyiciyi aç"
+
+msgid "Remove selected"
+msgstr "Seçilenleri kaldır"
+
+msgid "Restore defaults"
+msgstr "Varsayılanları geri yükle"
+
+msgid "Saved — wrote {path}."
+msgstr "Kaydedildi — {path} yazıldı."
+
+msgid "Scoped by managed_by · only servers naming {tokens} are offered."
+msgstr "managed_by ile sınırlandı · yalnızca {tokens} adını anan sunucular sunulur."
+
+msgid "Select row {name}"
+msgstr "{name} satırını seç"
+
+msgid "Template"
+msgstr "Şablon"
+
+msgid "That server or mission was not found."
+msgstr "Bu sunucu veya görev bulunamadı."
+
+msgid "The Saves config already exists."
+msgstr "Saves yapılandırması zaten var."
+
+msgid "The Saves config could not be created: {error}"
+msgstr "Saves yapılandırması oluşturulamadı: {error}"
+
+msgid "The config inside the .miz is never written; this file is the mission's external config."
+msgstr ".miz içindeki Config hiçbir zaman yazılmaz; bu dosya görevin dış yapılandırmasıdır."
+
+msgid "Validate"
+msgstr "Doğrula"
+
+msgid "Validate found a problem: {error}"
+msgstr "Doğrulama bir sorun buldu: {error}"
+
+msgid "active now"
+msgstr "şu an etkin"
+
+msgid "is not created yet."
+msgstr "henüz oluşturulmadı."
+
+msgid "modified"
+msgstr "değiştirildi"
+
+msgid "not created yet"
+msgstr "henüz oluşturulmadı"
+
+msgid "older release"
+msgstr "eski sürüm"
+
+msgid "save a Foothold mission's Saves config and create it from its Config"
+msgstr "bir Foothold görevinin Saves yapılandırmasını kaydetmek ve Config dosyasından oluşturmak"
+
+msgid "the Foothold mission picker and its Config editor, for the servers you hold"
+msgstr "yönettiğiniz sunucular için Foothold görev seçici ve Config düzenleyicisi"
+
+msgid "unsaved"
+msgstr "kaydedilmedi"
+
+msgid "{count} Foothold mission(s)"
+msgstr "{count} Foothold görevi"
+
+msgid "{count} unsaved change(s)"
+msgstr "{count} kaydedilmemiş değişiklik"
+
+msgid "{nodes} node(s) · {servers} server(s)"
+msgstr "{nodes} düğüm · {servers} sunucu"
+
+msgid "{nodes} node(s) · {servers} server(s) in your scope"
+msgstr "{nodes} düğüm · {servers} sunucu kapsamınızda"
+
+msgid "{sections} sections · {settings} settings"
+msgstr "{sections} bölüm · {settings} ayar"
+
+msgid "Commented out"
+msgstr "Yorumlandı"
+
+msgid "Search or type an id"
+msgstr "Bir kimlik ara veya yaz"
+
+msgid "Select all"
+msgstr "Tümünü seç"
+
+msgid "Comment out selected"
+msgstr "Seçilenleri yorum satırına al"
+
+msgid "Enable selected"
+msgstr "Seçilenleri etkinleştir"
+
+msgid "Filter ids"
+msgstr "Kimlikleri filtrele"
+
+msgid "commented"
+msgstr "yorum satırında"
+
+msgid "{count} items"
+msgstr "{count} öğe"
+
+msgid "{count} commented"
+msgstr "{count} yorum satırında"
+
+msgid "{n} selected"
+msgstr "{n} seçildi"
+
+msgid "Nothing in this list yet — search or type an id below."
+msgstr "Bu listede henüz bir şey yok — aşağıdan ara veya bir kimlik yaz."
+
+msgid "No commented-out candidates."
+msgstr "Yorum satırına alınmış aday yok."
+
+msgid "not in the list — the file holds each as -- \"id\","
+msgstr "listede değil — dosya her birini -- \"id\", olarak tutar"
+
+msgid "{value} is already in this list."
+msgstr "{value} zaten bu listede."
+
+msgid "{value} is commented out — enable it from the list below."
+msgstr "{value} yorum satırında — aşağıdaki listeden etkinleştir."
+
+msgid "No catalog match — Add takes the id as typed."
+msgstr "Katalogda eşleşme yok — Ekle, yazılan kimliği olduğu gibi alır."
+
+msgid "Select {value}"
+msgstr "{value} seç"
+
+msgid "Select {value} (commented out)"
+msgstr "{value} seç (yorum satırında)"
+
+msgid "+ Add template"
+msgstr "+ Şablon ekle"
+
+msgid "1 Config file"
+msgstr "1 yapılandırma dosyası"
+
+msgid "2 Config files"
+msgstr "2 yapılandırma dosyası"
+
+msgid "A mission with that name already exists."
+msgstr "Bu adda bir görev zaten var."
+
+msgid "Added {name} to the server's Missions folder."
+msgstr "{name} sunucunun Missions klasörüne eklendi."
+
+msgid "Allowed aircraft"
+msgstr "İzin verilen uçaklar"
+
+msgid "Already matches"
+msgstr "Zaten eşleşiyor"
+
+msgid "Amount"
+msgstr "Miktar"
+
+msgid "Applied matching scalar values from older preset {name}."
+msgstr "Eski {name} ön ayarından eşleşen skaler değerler uygulandı."
+
+msgid "Applied preset {name}."
+msgstr "{name} ön ayarı uygulandı."
+
+msgid "Apply Era defaults"
+msgstr "Era varsayılanlarını uygula"
+
+msgid "Apply template and Shop defaults for this Era?"
+msgstr "Bu Era için şablon ve Mağaza varsayılanları uygulansın mı?"
+
+msgid "Back to editor"
+msgstr "Düzenleyiciye dön"
+
+msgid "Back to Foothold manager"
+msgstr "Foothold yöneticisine dön"
+
+msgid "Callsign"
+msgstr "Çağrı adı"
+
+msgid "Change server or Config"
+msgstr "Sunucuyu veya yapılandırmayı değiştir"
+
+msgid "Changed"
+msgstr "Değiştirildi"
+
+msgid "Choose a mission ZIP"
+msgstr "Bir görev ZIP'i seçin"
+
+msgid "Choose a server, then open its Normal or WW2 Config."
+msgstr "Bir sunucu seçin, ardından Normal veya WW2 yapılandırmasını açın."
+
+msgid "Choose a source and the instances to update. Review the changes before saving."
+msgstr "Bir kaynak ve güncellenecek örnekleri seçin. Kaydetmeden önce değişiklikleri gözden geçirin."
+
+msgid "Choose a source in Foothold manager to create this Config."
+msgstr "Bu yapılandırmayı oluşturmak için Foothold yöneticisinde bir kaynak seçin."
+
+msgid "Choose a valid mission filename. Start with a letter or number and use only A–Z, 0–9, spaces, dots, underscores, hyphens and parentheses (up to 186 characters before .miz)."
+msgstr "Geçerli bir görev dosya adı seçin. Bir harf veya rakamla başlayın ve yalnızca A–Z, 0–9, boşluk, nokta, alt çizgi, tire ve parantez kullanın (.miz öncesi en fazla 186 karakter)."
+
+msgid "Choose an installed mission in Mission management to check files-only compatibility."
+msgstr "Yalnızca dosya uyumluluğunu kontrol etmek için Görev yönetiminde kurulu bir görev seçin."
+
+msgid "Choose at least one setting to restore."
+msgstr "Geri yüklemek için en az bir ayar seçin."
+
+msgid "Choose one or more instances and how to import their Config."
+msgstr "Bir veya daha fazla örnek ve yapılandırmalarının nasıl içe aktarılacağını seçin."
+
+msgid "Choose settings to reset using the defaults embedded in {mission}."
+msgstr "{mission} içinde gömülü varsayılanları kullanarak sıfırlanacak ayarları seçin."
+
+msgid "Clear the mission"
+msgstr "Görevi temizle"
+
+msgid "Config exists"
+msgstr "Yapılandırma var"
+
+msgid "Confirm removal"
+msgstr "Kaldırmayı onayla"
+
+msgid "Could not import: {error}"
+msgstr "İçe aktarılamadı: {error}"
+
+msgid "Could not read the Saves folder."
+msgstr "Saves klasörü okunamadı."
+
+msgid "Create from mission"
+msgstr "Görevden oluştur"
+
+msgid "Create the missing Config from this mission’s defaults."
+msgstr "Bu görevin varsayılanlarından eksik yapılandırmayı oluştur."
+
+msgid "Create updated copy"
+msgstr "Güncellenmiş kopya oluştur"
+
+msgid "Created"
+msgstr "Oluşturuldu"
+
+msgid "Current value"
+msgstr "Geçerli değer"
+
+msgid "Destination Config"
+msgstr "Hedef yapılandırma"
+
+msgid "Edit the Config shared by missions of this type on the selected instance."
+msgstr "Seçilen örnekte bu tür görevlerin paylaştığı yapılandırmayı düzenleyin."
+
+msgid "Embedded Config"
+msgstr "Gömülü yapılandırma"
+
+msgid "Enter a filename only. The .miz extension is added automatically."
+msgstr "Yalnızca bir dosya adı girin. .miz uzantısı otomatik olarak eklenir."
+
+msgid "Era"
+msgstr "Era"
+
+msgid "Files-only update"
+msgstr "Yalnızca dosya güncellemesi"
+
+msgid "From the embedded Config"
+msgstr "Gömülü yapılandırmadan"
+
+msgid "From this instance’s saved Config"
+msgstr "Bu örneğin kayıtlı yapılandırmasından"
+
+msgid "Full mission download"
+msgstr "Tam görev indirmesi"
+
+msgid "Install mission"
+msgstr "Görevi kur"
+
+msgid "Installed {name} and updated {config}."
+msgstr "{name} kuruldu ve {config} güncellendi."
+
+msgid "Installed {name}. Config update failed. {error}"
+msgstr "{name} kuruldu. Yapılandırma güncellemesi başarısız oldu. {error}"
+
+msgid "Item"
+msgstr "Öğe"
+
+msgid "Keep compatible values and back up the existing Config to .bak before updating it."
+msgstr "Uyumlu değerleri koruyun ve güncellemeden önce mevcut yapılandırmayı .bak olarak yedekleyin."
+
+msgid "Keep current rows"
+msgstr "Geçerli satırları koru"
+
+msgid "Keep each instance's values"
+msgstr "Her örneğin değerlerini koru"
+
+msgid "Leave unchecked to skip writing the Config. Missions of this type share the same Config on this instance."
+msgstr "Yapılandırmayı yazmayı atlamak için işaretsiz bırakın. Bu tür görevler bu örnekte aynı yapılandırmayı paylaşır."
+
+msgid "Linked setting: {label}. Controls amount by active player count."
+msgstr "Bağlı ayar: {label}. Miktarı etkin oyuncu sayısına göre kontrol eder."
+
+msgid "Mission default"
+msgstr "Görev varsayılanı"
+
+msgid "Mission destination"
+msgstr "Görev hedefi"
+
+msgid "Mission update failed: {error}"
+msgstr "Görev güncellemesi başarısız oldu: {error}"
+
+msgid "Mission updates"
+msgstr "Görev güncellemeleri"
+
+msgid "Mission ZIP"
+msgstr "Görev ZIP'i"
+
+msgid "Name your mission"
+msgstr "Görevinize ad verin"
+
+msgid "Needs mission defaults"
+msgstr "Görev varsayılanlarını gerektirir"
+
+msgid "No Config entry"
+msgstr "Yapılandırma girdisi yok"
+
+msgid "No Config files"
+msgstr "Yapılandırma dosyası yok"
+
+msgid "No era set"
+msgstr "Era ayarlanmadı"
+
+msgid "No values selected"
+msgstr "Değer seçilmedi"
+
+msgid "Normandy uses the WW2 Config"
+msgstr "Normandy WW2 yapılandırmasını kullanır"
+
+msgid "Not done (the server password could not be written, so nothing was started)."
+msgstr "Yapılmadı (sunucu parolası yazılamadı, bu yüzden hiçbir şey başlatılmadı)."
+
+msgid "Open the release on GitHub"
+msgstr "Sürümü GitHub'da aç"
+
+msgid "Preset action failed: {error}"
+msgstr "Ön ayar işlemi başarısız oldu: {error}"
+
+msgid "Preset {name} already matches the saved Config."
+msgstr "{name} ön ayarı kayıtlı yapılandırmayla zaten eşleşiyor."
+
+msgid "Published mission packages are unavailable."
+msgstr "Yayınlanan görev paketleri kullanılamıyor."
+
+msgid "Read only"
+msgstr "Salt okunur"
+
+msgid "Remove the saved preset {name}?"
+msgstr "Kayıtlı {name} ön ayarı kaldırılsın mı?"
+
+msgid "Remove the selected stage row?"
+msgstr "Seçili aşama satırı kaldırılsın mı?"
+
+msgid "Removed preset {name}."
+msgstr "{name} ön ayarı kaldırıldı."
+
+msgid "Restored {count} value(s) from the mission's embedded Config."
+msgstr "Görevin gömülü yapılandırmasından {count} değer geri yüklendi."
+
+msgid "Review installation"
+msgstr "Kurulumu gözden geçir"
+
+msgid "Review the installation again. The package, destination or Config may have changed."
+msgstr "Kurulumu yeniden gözden geçirin. Paket, hedef veya yapılandırma değişmiş olabilir."
+
+msgid "Review the mission, era and Config before installing. Nothing is written during review."
+msgstr "Kurmandan önce görevi, erayı ve yapılandırmayı gözden geçirin. İnceleme sırasında hiçbir şey yazılmaz."
+
+msgid "Rows are read from top to bottom. The first row where active players is less than or equal to Up to players controls the amount."
+msgstr "Satırlar yukarıdan aşağıya okunur. Etkin oyuncuların 'En fazla oyuncu' değerine eşit veya küçük olduğu ilk satır miktarı belirler."
+
+msgid "Save new preset"
+msgstr "Yeni ön ayarı kaydet"
+
+msgid "Save or discard your pending Config changes first."
+msgstr "Önce bekleyen yapılandırma değişikliklerinizi kaydedin veya atın."
+
+msgid "Save up to three presets for this Config. Applying a preset saves it to this instance."
+msgstr "Bu yapılandırma için en fazla üç ön ayar kaydedin. Bir ön ayarı uygulamak onu bu örneğe kaydeder."
+
+msgid "Saved preset {name}."
+msgstr "{name} ön ayarı kaydedildi."
+
+msgid "Search by aircraft or template ID"
+msgstr "Uçak veya şablon kimliğine göre ara"
+
+msgid "Server password"
+msgstr "Sunucu parolası"
+
+msgid "Skipped because the Config changed"
+msgstr "Yapılandırma değiştiği için atlandı"
+
+msgid "Source mission"
+msgstr "Kaynak görev"
+
+msgid "Source server"
+msgstr "Kaynak sunucu"
+
+msgid "Start server"
+msgstr "Sunucuyu başlat"
+
+msgid "The embedded Config changed. Open the import page again."
+msgstr "Gömülü yapılandırma değişti. İçe aktarma sayfasını yeniden açın."
+
+msgid "The embedded Config has no different values this editor can restore."
+msgstr "Gömülü yapılandırmada bu düzenleyicinin geri yükleyebileceği farklı değer yok."
+
+msgid "The mission defaults changed. Open Restore defaults again."
+msgstr "Görev varsayılanları değişti. Varsayılanları geri yükle'yi yeniden açın."
+
+msgid "The password a client needs to join. It is written before the server starts. Leave it as it is to keep it, empty it to remove it."
+msgstr "Bir istemcinin katılmak için ihtiyaç duyduğu parola. Sunucu başlamadan önce yazılır. Korumak için olduğu gibi bırakın, kaldırmak için boş bırakın."
+
+msgid "The preset is missing or changed. Open Presets again."
+msgstr "Ön ayar eksik veya değişmiş. Ön ayarlar'ı yeniden açın."
+
+msgid "The release has no verified files-only package."
+msgstr "Sürümün doğrulanmış yalnızca dosya paketi yok."
+
+msgid "The release or source mission changed. Review Mission updates again."
+msgstr "Sürüm veya kaynak görev değişti. Görev güncellemeleri'ni yeniden gözden geçirin."
+
+msgid "The selected mission's embedded Config could not be read."
+msgstr "Seçilen görevin gömülü yapılandırması okunamadı."
+
+msgid "The selected {family} mission matches the published {version} source."
+msgstr "Seçilen {family} görevi yayınlanan {version} kaynağıyla eşleşiyor."
+
+msgid "The server is stopped. The mission picked here becomes its start mission, and this start loads it; the password row below writes the DCS password first, so the server comes up with the one you set."
+msgstr "Sunucu durduruldu. Burada seçilen görev onun başlangıç görevi olur ve bu başlangıç onu yükler; aşağıdaki parola satırı önce DCS parolasını yazar, böylece sunucu sizin belirlediğiniz parolayla açılır."
+
+msgid "The warehouse picker needs the mission catalog and location rules."
+msgstr "Ambar seçici görev kataloğuna ve konum kurallarına ihtiyaç duyar."
+
+msgid "This Config does not describe the linked columns needed to edit this table."
+msgstr "Bu yapılandırma, bu tabloyu düzenlemek için gereken bağlı sütunları açıklamıyor."
+
+msgid "This Config does not specify an editor for this flight table."
+msgstr "Bu yapılandırma bu uçuş tablosu için bir düzenleyici belirtmiyor."
+
+msgid "This Config has no saved presets."
+msgstr "Bu yapılandırmanın kayıtlı ön ayarı yok."
+
+msgid "This Config has no supported difficulty levels with player and amount rows."
+msgstr "Bu yapılandırmada oyuncu ve miktar satırlarıyla desteklenen zorluk seviyeleri yok."
+
+msgid "This Config uses a different callsign or escort format, or lacks its template sources."
+msgstr "Bu yapılandırma farklı bir çağrı adı veya refakat formatı kullanıyor ya da şablon kaynaklarından yoksun."
+
+msgid "This instance's Config could not be read."
+msgstr "Bu örneğin yapılandırması okunamadı."
+
+msgid "This mission does not match a source listed in foothold-files.json."
+msgstr "Bu görev foothold-files.json içinde listelenen hiçbir kaynakla eşleşmiyor."
+
+msgid "Up to players"
+msgstr "En fazla oyuncu"
+
+msgid "Update Config"
+msgstr "Yapılandırmayı güncelle"
+
+msgid "Update Config after download"
+msgstr "İndirmeden sonra yapılandırmayı güncelle"
+
+msgid "Update from Config File"
+msgstr "Yapılandırma dosyasından güncelle"
+
+msgid "Update from MIZ"
+msgstr "MIZ'den güncelle"
+
+msgid "Updated"
+msgstr "Güncellendi"
+
+msgid "Use mission defaults"
+msgstr "Görev varsayılanlarını kullan"
+
+msgid "used"
+msgstr "kullanıldı"
+
+msgid "Will create Config"
+msgstr "Yapılandırma oluşturulacak"
+
+msgid "+ Add custom aircraft"
+msgstr "+ Özel uçak ekle"
+
+msgid "+ Add custom weapon"
+msgstr "+ Özel silah ekle"
+
+msgid "+ Add fog point"
+msgstr "+ Sis noktası ekle"
+
+msgid "+ New profile"
+msgstr "+ Yeni profil"
+
+msgid "500 m · linked"
+msgstr "500 m · bağlı"
+
+msgid "ADDED"
+msgstr "EKLENDİ"
+
+msgid "Activated for AI"
+msgstr "Yapay zeka için etkinleştirildi"
+
+msgid "Add to rotation"
+msgstr "Rotasyona ekle"
+
+msgid "Add weapon"
+msgstr "Silah ekle"
+
+msgid "Adding to rotation is unavailable for this account or server."
+msgstr "Rotasyona ekleme bu hesap veya sunucu için kullanılamıyor."
+
+msgid "After mission start"
+msgstr "Görev başladıktan sonra"
+
+msgid "After save"
+msgstr "Kaydettikten sonra"
+
+msgid "All copies share one Foothold Config and the same DCS mission options."
+msgstr "Tüm kopyalar tek bir Foothold yapılandırmasını ve aynı DCS görev seçeneklerini paylaşır."
+
+msgid "All eras"
+msgstr "Tüm eralar"
+
+msgid "Allow aircraft systems to fail at random."
+msgstr "Uçak sistemlerinin rastgele arızalanmasına izin ver."
+
+msgid "Allow cameras outside the cockpit."
+msgstr "Kokpit dışındaki kameralara izin ver."
+
+msgid "Allow players to mark ground objects from the cockpit."
+msgstr "Oyuncuların kokpitten kara nesnelerini işaretlemesine izin ver."
+
+msgid "Altitude"
+msgstr "İrtifa"
+
+msgid "Apply changes"
+msgstr "Değişiklikleri uygula"
+
+msgid "Apply rules"
+msgstr "Kuralları uygula"
+
+msgid "Apply to {count} instances"
+msgstr "{count} örneğe uygula"
+
+msgid "Atmosphere & fog"
+msgstr "Atmosfer ve sis"
+
+msgid "Authorized admins can reuse saved settings across all instances on this bot."
+msgstr "Yetkili yöneticiler kayıtlı ayarları bu botun tüm örneklerinde yeniden kullanabilir."
+
+msgid "Automatic"
+msgstr "Otomatik"
+
+msgid "Automatically recover the aircraft after a crash."
+msgstr "Kazadan sonra uçağı otomatik olarak kurtar."
+
+msgid "Blows to · DCS"
+msgstr "Estiği yön · DCS"
+
+msgid "CAP groups"
+msgstr "CAP grupları"
+
+msgid "Carry compatible settings forward into the mission's Config. New settings use mission defaults."
+msgstr "Uyumlu ayarları görevin yapılandırmasına aktar. Yeni ayarlar görev varsayılanlarını kullanır."
+
+msgid "Change file"
+msgstr "Dosyayı değiştir"
+
+msgid "Change mission date"
+msgstr "Görev tarihini değiştir"
+
+msgid "Change selection"
+msgstr "Seçimi değiştir"
+
+msgid "Change start time"
+msgstr "Başlangıç saatini değiştir"
+
+msgid "Check for a newer release"
+msgstr "Daha yeni bir sürüm olup olmadığını kontrol et"
+
+msgid "Check mission"
+msgstr "Görevi kontrol et"
+
+msgid "Check the destination before confirming."
+msgstr "Onaylamadan önce hedefi kontrol edin."
+
+msgid "Checking missions"
+msgstr "Görevler kontrol ediliyor"
+
+msgid "Checking mission…"
+msgstr "Görev kontrol ediliyor…"
+
+msgid "Choose .miz file…"
+msgstr ".miz dosyası seç…"
+
+msgid "Choose a Normal or WW2 Config matching this mission. Select one instance to review individual values. New instances start with the mission defaults."
+msgstr "Bu görevle eşleşen Normal veya WW2 yapılandırmasını seçin. Tek tek değerleri gözden geçirmek için bir örnek seçin. Yeni örnekler görev varsayılanlarıyla başlar."
+
+msgid "Choose a file below"
+msgstr "Aşağıdan bir dosya seçin"
+
+msgid "Choose a matching package. Review the mission name and Config before installing."
+msgstr "Eşleşen bir paket seçin. Kurulumdan önce görev adını ve yapılandırmayı gözden geçirin."
+
+msgid "Choose a mission"
+msgstr "Bir görev seç"
+
+msgid "Choose a mission or package"
+msgstr "Bir görev veya paket seç"
+
+msgid "Choose a selected copy"
+msgstr "Kopyalardan birini seç"
+
+msgid "Choose how DCS displays distant units before their models become visible."
+msgstr "Uzak birimlerin modelleri görünür olmadan önce DCS'in bunları nasıl gösterdiğini seçin."
+
+msgid "Choose how much information appears next to units in the 3D view."
+msgstr "3B görünümde birimlerin yanında ne kadar bilgi görüneceğini seçin."
+
+msgid "Choose missions to check against the Publisher’s original files. The review makes no changes."
+msgstr "Yayıncının orijinal dosyalarıyla karşılaştırılacak görevleri seçin. İnceleme hiçbir değişiklik yapmaz."
+
+msgid "Choose the amount of civilian road traffic."
+msgstr "Sivil karayolu trafiğinin miktarını seçin."
+
+msgid "Choose values to import"
+msgstr "İçe aktarılacak değerleri seçin"
+
+msgid "Choose which units players can see on the F10 map."
+msgstr "Oyuncuların F10 haritasında hangi birimleri görebileceğini seçin."
+
+msgid "Choose which warehouses can stock each weapon in PvE."
+msgstr "PvE'de hangi ambarların her silahı stoklayabileceğini seçin."
+
+msgid "Clear selection"
+msgstr "Seçimi temizle"
+
+msgid "Cloud base"
+msgstr "Bulut tabanı"
+
+msgid "Cloud presets are unavailable on this node. Clear and custom weather remain available."
+msgstr "Bu düğümde bulut ön ayarları kullanılamıyor. Açık ve özel hava durumu kullanılabilir durumda."
+
+msgid "Clouds & time"
+msgstr "Bulutlar ve saat"
+
+msgid "Comes from · METAR"
+msgstr "Geldiği yön · METAR"
+
+msgid "Compatible settings are kept. The current Config will be backed up to .bak."
+msgstr "Uyumlu ayarlar korunur. Mevcut yapılandırma .bak olarak yedeklenecek."
+
+msgid "Config comparison"
+msgstr "Yapılandırma karşılaştırması"
+
+msgid "Config file from your computer"
+msgstr "Bilgisayarınızdan yapılandırma dosyası"
+
+msgid "Config file on this computer"
+msgstr "Bu bilgisayardaki yapılandırma dosyası"
+
+msgid "Config file on this computer (.lua)"
+msgstr "Bu bilgisayardaki yapılandırma dosyası (.lua)"
+
+msgid "Config source"
+msgstr "Yapılandırma kaynağı"
+
+msgid "Config update results"
+msgstr "Yapılandırma güncelleme sonuçları"
+
+msgid "Copy compatible values to each Config"
+msgstr "Uyumlu değerleri her yapılandırmaya kopyala"
+
+msgid "Create Config"
+msgstr "Yapılandırma oluştur"
+
+msgid "Create Config from this mission"
+msgstr "Bu görevden yapılandırma oluştur"
+
+msgid "Create a new Config with these defaults."
+msgstr "Bu varsayılanlarla yeni bir yapılandırma oluştur."
+
+msgid "Create verified copies"
+msgstr "Doğrulanmış kopyalar oluştur"
+
+msgid "Creating copies"
+msgstr "Kopyalar oluşturuluyor"
+
+msgid "Current"
+msgstr "Geçerli"
+
+msgid "Custom / legacy"
+msgstr "Özel / eski"
+
+msgid "Custom options change the file. Files-only updates require an exact match to a published mission."
+msgstr "Özel seçenekler dosyayı değiştirir. Yalnızca dosya güncellemeleri yayınlanmış bir görevle tam eşleşme gerektirir."
+
+msgid "Custom settings"
+msgstr "Özel ayarlar"
+
+msgid "DCS Mission options"
+msgstr "DCS görev seçenekleri"
+
+msgid "DCS aircraft ID"
+msgstr "DCS uçak kimliği"
+
+msgid "DCS weapon ID"
+msgstr "DCS silah kimliği"
+
+msgid "Delete preset"
+msgstr "Ön ayarı sil"
+
+msgid "Delete profile"
+msgstr "Profili sil"
+
+msgid "Destination instances"
+msgstr "Hedef örnekler"
+
+msgid "Direction"
+msgstr "Yön"
+
+msgid "Double-click a callsign or press F2 to rename it."
+msgstr "Bir çağrı adını yeniden adlandırmak için çift tıklayın veya F2'ye basın."
+
+msgid "Download a mission"
+msgstr "Görev indir"
+
+msgid "Downloads, updates and mission defaults"
+msgstr "İndirmeler, güncellemeler ve görev varsayılanları"
+
+msgid "Dust visibility (m)"
+msgstr "Toz görüş mesafesi (m)"
+
+msgid "Each selected profile creates a separate .miz file."
+msgstr "Seçilen her profil ayrı bir .miz dosyası oluşturur."
+
+msgid "Edit options"
+msgstr "Seçenekleri düzenle"
+
+msgid "Edit profiles"
+msgstr "Profilleri düzenle"
+
+msgid "Edit rotation"
+msgstr "Rotasyonu düzenle"
+
+msgid "Enable dust storm"
+msgstr "Toz fırtınasını etkinleştir"
+
+msgid "Enforce"
+msgstr "Zorunlu tut"
+
+msgid "File on this computer"
+msgstr "Bu bilgisayardaki dosya"
+
+msgid "Filename on server"
+msgstr "Sunucudaki dosya adı"
+
+msgid "Files to install"
+msgstr "Kurulacak dosyalar"
+
+msgid "Fog mode"
+msgstr "Sis modu"
+
+msgid "Foothold detected"
+msgstr "Foothold algılandı"
+
+msgid "Give pilots who start in the air a completed G warm-up."
+msgstr "Havada başlayan pilotlara tamamlanmış G ısınması ver."
+
+msgid "Ground and 1,600 ft speeds are linked. Upper layers stay independent. Arrows show where the wind blows."
+msgstr "Yer ve 1.600 ft hızları bağlıdır. Üst katmanlar bağımsız kalır. Oklar rüzgarın estiği yönü gösterir."
+
+msgid "Height units"
+msgstr "Yükseklik birimleri"
+
+msgid "People are flying!"
+msgstr "Oyuncular uçuşta!"
+
+msgid "Load when empty or at next restart"
+msgstr "Sunucu boşalınca veya bir sonraki yeniden başlatmada yükle"
+
+msgid "Another server action is pending. Continue and replace any action queued for when the server is empty."
+msgstr "Sunucuda başka bir işlem bekliyor. Devam et ve sunucu boşaldığında yapılacak işlemi değiştir."
+
+msgid "Confirm the selected immediate loads before continuing."
+msgstr "Devam etmeden önce hemen yüklenecek görevleri onayla."
+
+msgid "Load skipped. Another server action is pending."
+msgstr "Yükleme atlandı. Sunucuda başka bir işlem bekliyor."
+
+msgid "The mission was not loaded. Check server status."
+msgstr "Görev yüklenmedi. Sunucu durumunu kontrol et."
+
+msgid "Load skipped. Loading when empty is unavailable."
+msgstr "Yükleme atlandı. Sunucu boşalınca yükleme seçeneği kullanılamıyor."
+
+msgid "{name} will load when the server is empty or on the next restart."
+msgstr "{name} sunucu boşalınca veya bir sonraki yeniden başlatmada yüklenecek."
+
+msgid "Load skipped. Players joined during the review."
+msgstr "Yükleme atlandı. İnceleme sırasında oyuncular katıldı."
+
+msgid "Ice crystal preset"
+msgstr "Buz kristali ön ayarı"
+
+msgid "Ice halo"
+msgstr "Buz halesi"
+
+msgid "Import from MIZ"
+msgstr "MIZ'den içe aktar"
+
+msgid "Import from file"
+msgstr "Dosyadan içe aktar"
+
+msgid "Install one mission using the package weather and start time."
+msgstr "Paketin hava durumunu ve başlangıç saatini kullanarak bir görev kur."
+
+msgid "Installation settings"
+msgstr "Kurulum ayarları"
+
+msgid "Installed Foothold mission"
+msgstr "Kurulu Foothold görevi"
+
+msgid "Installed on the server (.miz)"
+msgstr "Sunucuda kurulu (.miz)"
+
+msgid "Interrupts the current mission for connected players. Available while running, paused or stopped."
+msgstr "Bağlı oyuncular için mevcut görevi kesintiye uğratır. Sunucu çalışırken, duraklatılmışken veya durdurulmuşken kullanılabilir."
+
+msgid "Keep Config unchanged"
+msgstr "Yapılandırmayı değiştirme"
+
+msgid "Keep compatible settings. Review new defaults before saving."
+msgstr "Uyumlu ayarları koruyun. Kaydetmeden önce yeni varsayılanları gözden geçirin."
+
+msgid "Keep this tab open. Closing it stops the batch after the current step. Completed copies stay in place."
+msgstr "Bu sekmeyi açık tutun. Kapatmak, toplu işlemi geçerli adımdan sonra durdurur. Tamamlanan kopyalar yerinde kalır."
+
+msgid "Knots"
+msgstr "Knot"
+
+msgid "Leave rotation unchanged"
+msgstr "Rotasyonu değiştirme"
+
+msgid "Let DCS handle radio tuning for supported communications."
+msgstr "Desteklenen iletişimler için telsiz ayarını DCS'nin yapmasına izin ver."
+
+msgid "Let players fly without using up their fuel."
+msgstr "Oyuncuların yakıt tüketmeden uçmasına izin ver."
+
+msgid "Let players lock their view onto a target to keep it in sight."
+msgstr "Oyuncuların görüşlerini bir hedefe kilitleyerek onu görüş alanında tutmasına izin ver."
+
+msgid "Let players place and edit F10 map markers, including markers for commands such as -smoke."
+msgstr "Oyuncuların F10 harita işaretlerini, -smoke gibi komutlar için işaretler dahil, yerleştirmesine ve düzenlemesine izin ver."
+
+msgid "List this file in Missions. The first entry in an empty rotation becomes the start mission."
+msgstr "Bu dosyayı Missions içinde listele. Boş bir rotasyondaki ilk giriş başlangıç görevi olur."
+
+msgid "Load at next start"
+msgstr "Sonraki başlatmada yükle"
+
+msgid "Load now"
+msgstr "Şimdi yükle"
+
+msgid "Loading now interrupts the current mission for connected players."
+msgstr "Şimdi yüklemek, bağlı oyuncular için mevcut görevi kesintiye uğratır."
+
+msgid "Loading now will interrupt the current mission."
+msgstr "Şimdi yüklemek mevcut görevi kesintiye uğratacak."
+
+msgid "Local MIZ files require mission upload permission."
+msgstr "Yerel MIZ dosyaları görev yükleme izni gerektirir."
+
+msgid "Local mission time"
+msgstr "Yerel görev saati"
+
+msgid "Make this the start mission for this server."
+msgstr "Bunu bu sunucu için başlangıç görevi yap."
+
+msgid "Manual"
+msgstr "Manuel"
+
+msgid "Missing"
+msgstr "Eksik"
+
+msgid "Mission and Config"
+msgstr "Görev ve yapılandırma"
+
+msgid "Mission defaults"
+msgstr "Görev varsayılanları"
+
+msgid "Mission defaults for the new Config"
+msgstr "Yeni yapılandırma için görev varsayılanları"
+
+msgid "Mission from this computer"
+msgstr "Bu bilgisayardan görev"
+
+msgid "Mission management"
+msgstr "Görev yönetimi"
+
+msgid "Mission package"
+msgstr "Görev paketi"
+
+msgid "Mission to load"
+msgstr "Yüklenecek görev"
+
+msgid "Missions of this type share this Config on this server. Only use missions you trust. The embedded Config includes Lua code."
+msgstr "Bu tür görevler bu sunucuda bu yapılandırmayı paylaşır. Yalnızca güvendiğiniz görevleri kullanın. Gömülü yapılandırma Lua kodu içerir."
+
+msgid "NEW"
+msgstr "YENİ"
+
+msgid "New copy"
+msgstr "Yeni kopya"
+
+msgid "No Foothold missions found."
+msgstr "Foothold görevi bulunamadı."
+
+msgid "No aircraft allowed"
+msgstr "Hiçbir uçağa izin verilmiyor"
+
+msgid "No matching changes."
+msgstr "Eşleşen değişiklik yok."
+
+msgid "No matching installed mission."
+msgstr "Eşleşen kurulu görev yok."
+
+msgid "No matching mission defaults are available."
+msgstr "Eşleşen görev varsayılanı mevcut değil."
+
+msgid "No matching mission installed on this server."
+msgstr "Bu sunucuda eşleşen kurulu görev yok."
+
+msgid "No matching mission package in this release."
+msgstr "Bu sürümde eşleşen görev paketi yok."
+
+msgid "No matching missions installed."
+msgstr "Eşleşen kurulu görev yok."
+
+msgid "No matching settings"
+msgstr "Eşleşen ayar yok"
+
+msgid "No visible setting changes."
+msgstr "Görünür ayar değişikliği yok."
+
+msgid "No visible settings change. The embedded Config file will replace the current one."
+msgstr "Görünür ayar değişikliği yok. Gömülü yapılandırma dosyası mevcut olanın yerini alacak."
+
+msgid "No weapons selected"
+msgstr "Silah seçilmedi"
+
+msgid "None"
+msgstr "Yok"
+
+msgid "Nothing has been written. Each existing Config will be backed up before it changes."
+msgstr "Hiçbir şey yazılmadı. Mevcut her yapılandırma değişmeden önce yedeklenecek."
+
+msgid "On this computer"
+msgstr "Bu bilgisayarda"
+
+msgid "On this computer (.miz)"
+msgstr "Bu bilgisayarda (.miz)"
+
+msgid "Only compatible, editable settings are copied. Scripts and lists stay with the destination Config."
+msgstr "Yalnızca uyumlu, düzenlenebilir ayarlar kopyalanır. Betikler ve listeler hedef yapılandırmada kalır."
+
+msgid "Only matching, editable values are listed. Unchecked values keep their current settings. Lists and scripts stay unchanged."
+msgstr "Yalnızca eşleşen, düzenlenebilir değerler listelenir. İşaretsiz değerler mevcut ayarlarını korur. Listeler ve betikler değişmez."
+
+msgid "Only the Config layout or metadata changes."
+msgstr "Yalnızca yapılandırmanın düzeni veya üst verileri değişir."
+
+msgid "Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept."
+msgstr "Doğrulanmış kopyalar brifinglerinizi, resimlerinizi ve hava durumunu korur. Her paylaşılan yapılandırma yedek alınmadan otomatik olarak güncellenir. Uyumlu ayarlar korunur."
+
+msgid "Open Actions beside the mission you want to use and choose Restore defaults."
+msgstr "Kullanmak istediğiniz görevin yanındaki İşlemler'i açın ve Varsayılanları geri yükle'yi seçin."
+
+msgid "Open each editor after saving to see its changes."
+msgstr "Değişikliklerini görmek için kaydettikten sonra her düzenleyiciyi açın."
+
+msgid "Or choose a local .miz file"
+msgstr "Veya yerel bir .miz dosyası seçin"
+
+msgid "Play Supercarrier announcements over the ship’s loudspeakers."
+msgstr "Supercarrier duyurularını geminin hoparlörlerinden çal."
+
+msgid "Player choice"
+msgstr "Oyuncu seçimi"
+
+msgid "Present"
+msgstr "Mevcut"
+
+msgid "Pressure units"
+msgstr "Basınç birimleri"
+
+msgid "Prevent players from taking damage."
+msgstr "Oyuncuların hasar almasını önle."
+
+msgid "Profile name"
+msgstr "Profil adı"
+
+msgid "Profile settings"
+msgstr "Profil ayarları"
+
+msgid "Proposed"
+msgstr "Önerilen"
+
+msgid "Provide extra radio cues to help pilots during a flight."
+msgstr "Uçuş sırasında pilotlara yardımcı olmak için ek telsiz ipuçları sağla."
+
+msgid "Quick review"
+msgstr "Hızlı inceleme"
+
+msgid "REMOVED"
+msgstr "KALDIRILDI"
+
+msgid "Rain"
+msgstr "Yağmur"
+
+msgid "Remove date restrictions on satellite navigation."
+msgstr "Uydu navigasyonundaki tarih kısıtlamalarını kaldır."
+
+msgid "Remove entry…"
+msgstr "Girdiyi kaldır…"
+
+msgid "Replace the entire external Config with the mission defaults, including the era."
+msgstr "Tüm harici yapılandırmayı, era dahil, görev varsayılanlarıyla değiştir."
+
+msgid "Replenish weapons after use."
+msgstr "Kullanımdan sonra silahları yenile."
+
+msgid "Reset options"
+msgstr "Seçenekleri sıfırla"
+
+msgid "Reset selected settings"
+msgstr "Seçilen ayarları sıfırla"
+
+msgid "Review Config changes"
+msgstr "Yapılandırma değişikliklerini gözden geçir"
+
+msgid "Review both files before anything is written."
+msgstr "Herhangi bir şey yazılmadan önce iki dosyayı da gözden geçirin."
+
+msgid "Review changes"
+msgstr "Değişiklikleri gözden geçir"
+
+msgid "Review destination instances"
+msgstr "Hedef örnekleri gözden geçir"
+
+msgid "Review instances"
+msgstr "Örnekleri gözden geçir"
+
+msgid "Review selected missions"
+msgstr "Seçilen görevleri gözden geçir"
+
+msgid "Review the mission defaults before creating the missing Config."
+msgstr "Eksik yapılandırmayı oluşturmadan önce görev varsayılanlarını gözden geçirin."
+
+msgid "Role"
+msgstr "Rol"
+
+msgid "Role F10 view"
+msgstr "Rol F10 görünümü"
+
+msgid "Rotation and load will be skipped on this server because the selection includes conflicts."
+msgstr "Seçim çakışmalar içerdiği için bu sunucuda rotasyon ve yükleme atlanacak."
+
+msgid "Save mission as"
+msgstr "Görevi farklı kaydet"
+
+msgid "Scripts"
+msgstr "Betikler"
+
+msgid "Search available aircraft"
+msgstr "Kullanılabilir uçakları ara"
+
+msgid "Search available aircraft by name or DCS ID"
+msgstr "Ad veya DCS kimliğine göre kullanılabilir uçakları ara"
+
+msgid "Search settings"
+msgstr "Ayarları ara"
+
+msgid "Select all candidates"
+msgstr "Tüm adayları seç"
+
+msgid "Selected mission"
+msgstr "Seçilen görev"
+
+msgid "Selected mission (.miz)"
+msgstr "Seçilen görev (.miz)"
+
+msgid "Selected server"
+msgstr "Seçilen sunucu"
+
+msgid "Set how G-forces affect the pilot."
+msgstr "G kuvvetlerinin pilotu nasıl etkileyeceğini ayarla."
+
+msgid "Set the chance of bird strikes at low altitude. Zero disables them."
+msgstr "Alçak irtifada kuş çarpması olasılığını ayarla. Sıfır bunları devre dışı bırakır."
+
+msgid "Setting"
+msgstr "Ayar"
+
+msgid "Shared across this bot. Each profile creates a separate mission."
+msgstr "Bu bot genelinde paylaşılır. Her profil ayrı bir görev oluşturur."
+
+msgid "Shared by missions that use this Config on this instance."
+msgstr "Bu örnekte bu yapılandırmayı kullanan görevler tarafından paylaşılır."
+
+msgid "Show a small flight information display on supported aircraft."
+msgstr "Desteklenen uçaklarda küçük bir uçuş bilgi ekranı göster."
+
+msgid "Show all missions"
+msgstr "Tüm görevleri göster"
+
+msgid "Show players feedback about damage they cause."
+msgstr "Oyunculara verdikleri hasar hakkında geri bildirim göster."
+
+msgid "Show the Supercarrier deck crew."
+msgstr "Supercarrier güverte ekibini göster."
+
+msgid "Show the cockpit status bar when supported."
+msgstr "Desteklendiğinde kokpit durum çubuğunu göster."
+
+msgid "Simulate disturbed air behind a moving aircraft."
+msgstr "Hareket eden bir uçağın arkasındaki bozuk havayı simüle et."
+
+msgid "Skip Config creation"
+msgstr "Yapılandırma oluşturmayı atla"
+
+msgid "Snow"
+msgstr "Kar"
+
+msgid "Snowstorm"
+msgstr "Tipi"
+
+msgid "Start a new review"
+msgstr "Yeni bir inceleme başlat"
+
+msgid "Start with this mission’s defaults"
+msgstr "Bu görevin varsayılanlarıyla başla"
+
+msgid "Temperature (°C)"
+msgstr "Sıcaklık (°C)"
+
+msgid "The Config already matches. Only the mission will be saved."
+msgstr "Yapılandırma zaten eşleşiyor. Yalnızca görev kaydedilecek."
+
+msgid "The embedded Config supplies the new layout and rules. Tables are shown as a summary."
+msgstr "Gömülü yapılandırma yeni düzeni ve kuralları sağlar. Tablolar özet olarak gösterilir."
+
+msgid "The matching editable values are already the same. No files will be created or updated."
+msgstr "Eşleşen düzenlenebilir değerler zaten aynı. Hiçbir dosya oluşturulmayacak veya güncellenmeyecek."
+
+msgid "The server may add this mission automatically."
+msgstr "Sunucu bu görevi otomatik olarak ekleyebilir."
+
+msgid "The values already match. Apply to create the Config from the mission defaults."
+msgstr "Değerler zaten eşleşiyor. Görev varsayılanlarından yapılandırmayı oluşturmak için Uygula'ya basın."
+
+msgid "Thickness (m)"
+msgstr "Kalınlık (m)"
+
+msgid "This mission uses a cloud base outside the current preset range. Keep it unchanged or choose a value within the range."
+msgstr "Bu görev, geçerli ön ayar aralığının dışında bir bulut tabanı kullanıyor. Değiştirmeden bırakın veya aralık içinde bir değer seçin."
+
+msgid "This package has an unfamiliar mission layout. It can only be installed with its original DCS options."
+msgstr "Bu paket tanıdık olmayan bir görev düzenine sahip. Yalnızca orijinal DCS seçenekleriyle kurulabilir."
+
+msgid "This server also scans for missions and may add the file automatically."
+msgstr "Bu sunucu ayrıca görevleri tarar ve dosyayı otomatik olarak ekleyebilir."
+
+msgid "Thunderstorm"
+msgstr "Gök gürültülü fırtına"
+
+msgid "Tick Enforce to set a value for everyone. Untick it to let each player choose."
+msgstr "Herkes için bir değer ayarlamak üzere Zorunlu tut seçeneğini işaretleyin. Her oyuncunun kendi seçimini yapması için işareti kaldırın."
+
+msgid "Turbulence (kt)"
+msgstr "Türbülans (kt)"
+
+msgid "Unchanged"
+msgstr "Değişmedi"
+
+msgid "Update"
+msgstr "Güncelle"
+
+msgid "Update from"
+msgstr "Güncelleme kaynağı"
+
+msgid "Update from Config File…"
+msgstr "Yapılandırma dosyasından güncelle…"
+
+msgid "Update from MIZ…"
+msgstr "MIZ'den güncelle…"
+
+msgid "Update missions"
+msgstr "Görevleri güncelle"
+
+msgid "Update missions across servers"
+msgstr "Görevleri sunucular arasında güncelle"
+
+msgid "Update results"
+msgstr "Güncelleme sonuçları"
+
+msgid "Upload & create Config"
+msgstr "Yükle ve yapılandırma oluştur"
+
+msgid "Upload & update Config"
+msgstr "Yükle ve yapılandırmayı güncelle"
+
+msgid "Upload a mission"
+msgstr "Görev yükle"
+
+msgid "Upload a mission to {server}"
+msgstr "{server} sunucusuna görev yükle"
+
+msgid "Uploads, downloads, updates and mission defaults"
+msgstr "Yüklemeler, indirmeler, güncellemeler ve görev varsayılanları"
+
+msgid "Use an installed mission"
+msgstr "Kurulu bir görev kullan"
+
+msgid "Use an installed mission or a release package for the Config layout and scripts. This does not install a mission."
+msgstr "Yapılandırma düzeni ve betikleri için kurulu bir görev veya sürüm paketi kullan. Bu bir görev kurmaz."
+
+msgid "Use increasing times. Zero visibility or thickness clears the fog. Positive values below 100 m become 100 m."
+msgstr "Artan zamanlar kullanın. Sıfır görüş mesafesi veya kalınlık sisi temizler. 100 m'nin altındaki pozitif değerler 100 m olur."
+
+msgid "Use only trusted missions. The embedded Config contains Lua code. This does not install a mission or change the rotation."
+msgstr "Yalnızca güvendiğiniz görevleri kullanın. Gömülü yapılandırma Lua kodu içerir. Bu bir görev kurmaz veya rotasyonu değiştirmez."
+
+msgid "Use saved weather and time profiles"
+msgstr "Kayıtlı hava durumu ve saat profillerini kullan"
+
+msgid "Use simplified controls on aircraft that support them."
+msgstr "Destekleyen uçaklarda basitleştirilmiş kontrolleri kullan."
+
+msgid "Use this mission as the source"
+msgstr "Bu görevi kaynak olarak kullan"
+
+msgid "Used by AI"
+msgstr "Yapay zeka tarafından kullanılır"
+
+msgid "View first addition"
+msgstr "İlk eklemeyi görüntüle"
+
+msgid "Visibility (km)"
+msgstr "Görüş mesafesi (km)"
+
+msgid "Visible layers"
+msgstr "Görünür katmanlar"
+
+msgid "Weather & time"
+msgstr "Hava durumu ve saat"
+
+msgid "Wind direction convention"
+msgstr "Rüzgar yönü kuralı"
+
+msgid "subzones"
+msgstr "alt bölgeler"
+
+msgid "vehicles"
+msgstr "araçlar"
+
+msgid "{count} instances"
+msgstr "{count} örnek"
+
+msgid "Mission changed after review."
+msgstr "Görev incelemeden sonra değişti."
+
+msgid "Source changed while making the copy."
+msgstr "Kopya oluşturulurken kaynak görev değişti."
+
+#: plugins/foothold/webui.py:201
+msgid "Selected missions have different defaults for the same Config."
+msgstr "Seçilen görevlerin aynı yapılandırma için farklı varsayılan değerleri var."
+
+#: plugins/foothold/webui.py:202
+msgid "Check the existing Config before updating this mission."
+msgstr "Bu görevi güncellemeden önce mevcut yapılandırmayı kontrol edin."
+
+#: plugins/foothold/webui.py:203
+msgid "The existing Config is newer than this release."
+msgstr "Mevcut yapılandırma bu sürümden daha yeni."
+
+#: plugins/foothold/webui.py:204
+msgid "Could not review the instance Config."
+msgstr "Sunucu örneğinin yapılandırması incelenemedi."
+
+#: plugins/foothold/webui.py:3404
+msgid "Could not update the instance Config."
+msgstr "Sunucu örneğinin yapılandırması güncellenemedi."
+
+#: plugins/foothold/webui.py:205
+msgid "Invalid mission Config."
+msgstr "Geçersiz görev yapılandırması."
+
+#: plugins/foothold/webui.py:206
+msgid "This Config update would change the current era."
+msgstr "Bu yapılandırma güncellemesi mevcut dönemi değiştirir."
+
+#: plugins/foothold/webui.py:3448
+msgid "Rotation and load skipped because a mission or Config update failed."
+msgstr "Görev veya yapılandırma güncellemesi başarısız olduğu için rotasyon ve yükleme atlandı."
+
+#: plugins/foothold/templates/import.html:117
+msgid "Skipped hidden or locked settings"
+msgstr "Atlanan gizli veya kilitli ayarlar"
+
+#: plugins/foothold/templates/import.html:62
+msgid "Failed Config updates"
+msgstr "Başarısız yapılandırma güncellemeleri"
+
+#: plugins/foothold/templates/import.html:135
+msgid "This copies settings from the file, including the era if selected. To upgrade a release and keep each instance’s values, use Update from MIZ."
+msgstr "Ayarlar dosyadan kopyalanır. Seçiliyse dönem de kopyalanır. Sürümü güncellerken her sunucu örneğinin değerlerini korumak için “MIZ'den güncelle” seçeneğini kullanın."
+
+#: plugins/foothold/templates/import.html:167
+msgid "If all values are selected, these settings become hidden or locked and will be skipped."
+msgstr "Tüm değerleri seçerseniz bu ayarlar gizlenir veya kilitlenir ve atlanır."
+
+#: plugins/foothold/templates/editor.html:939
+msgid "Mark additions as reviewed"
+msgstr "Eklenenleri incelendi olarak işaretle"
+
+#: plugins/foothold/templates/import.html:44
+msgid "Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings."
+msgstr "Güvenilir bir Lua dosyası kullanın. Bu dosya, betikler dahil yeni yapılandırmayı sağlar. Her sunucu örneği kendi dönemini ve uyumlu ayarlarını korur."
+
+msgid "1 changed setting"
+msgstr ""
+
+msgid "Checking release…"
+msgstr ""
+
+msgid "Could not confirm the save. Your edits are still here."
+msgstr ""
+
+msgid "Custom Lua script detected"
+msgstr ""
+
+msgid "Custom Lua scripts detected"
+msgstr ""
+
+msgid "Delete files from disk"
+msgstr ""
+
+msgid "Delete mission"
+msgstr ""
+
+msgid "Delete mission from disk?"
+msgstr ""
+
+msgid "Delete mission…"
+msgstr ""
+
+msgid "Deletes the mission, its .dcssb copy and .orig backup. This cannot be undone. The Config and campaign saves stay in place."
+msgstr ""
+
+msgid "Full download required"
+msgstr ""
+
+msgid "Latest release · {version}"
+msgstr ""
+
+msgid "Mission changed or in use. Refresh the mission list."
+msgstr ""
+
+msgid "Mission layout"
+msgstr ""
+
+msgid "Modified embedded Config detected"
+msgstr ""
+
+msgid "Permanently delete these mission files"
+msgstr ""
+
+msgid "Release check unavailable"
+msgstr ""
+
+msgid "Remove and delete"
+msgstr ""
+
+msgid "Remove from rotation or delete files"
+msgstr ""
+
+msgid "Remove mission from rotation?"
+msgstr ""
+
+msgid "Remove mission…"
+msgstr ""
+
+msgid "Removing the mission takes it out of rotation. If you keep the files, auto-scan may add it back."
+msgstr ""
+
+msgid "Replace the embedded Config in the new copy"
+msgstr ""
+
+msgid "Saving…"
+msgstr ""
+
+msgid "Switch instance"
+msgstr ""
+
+msgid "The active mission is protected."
+msgstr ""
+
+msgid "The bot logs this action and your name."
+msgstr ""
+
+msgid "The map and version match. Review this mission to check local changes."
+msgstr ""
+
+msgid "The new copy will use the release Config. Your embedded edits stay in the original mission."
+msgstr ""
+
+msgid "The update keeps your custom scripts. Changes to groups, units or functions may affect them. Test them after updating."
+msgstr ""
+
+msgid "This mission is outside the rotation. Deleting it permanently removes its files from the server."
+msgstr ""
+
+msgid "Up to date"
+msgstr ""
+
+msgid "Up to date · {version}"
+msgstr ""
+
+msgid "Update available · {version}"
+msgstr ""
+
+msgid "Update check unavailable"
+msgstr ""
+
+msgid "Updated copy exists"
+msgstr ""
+
+msgid "and {count} more"
+msgstr ""
+
+msgid "same-side transfers"
+msgstr ""
+
+msgid "zones"
+msgstr ""
+
+msgid "{count} changed settings"
+msgstr ""
+
+msgid "{version} available"
+msgstr ""
+
+msgid "✓ Saved"
+msgstr ""

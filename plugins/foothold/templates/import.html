@@ -1,0 +1,309 @@
+{% extends "base.html" %}
+{% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
+{% block head %}
+<style>
+  .fh-update { max-width:76rem; display:grid; gap:1rem; grid-template-columns:minmax(0,1fr); }
+  .fh-update .cfg-sub { color:var(--text-2); font-size:.82rem; }
+  .fh-update .fh-target .cfg-sub { display:block; font-size:.74rem; margin-bottom:.12rem; }
+  .fh-update .cfg-tbl + .cfg-tools { margin-top:1rem; }
+  .fh-update .bd > form > h3:first-of-type { margin-top:.15rem; }
+  .fh-update [data-source-mission], .fh-update [data-source-file] {
+    background:var(--ground-2); border:1px solid var(--line); border-radius:var(--radius-s); padding:.85rem 1rem;
+  }
+  .fh-update [data-source-mission] .fh-modes { margin-top:0; }
+  .fh-update [data-source-mission] p, .fh-update [data-source-file] p { margin: .55rem 0 0; }
+  .fh-update .file-pick-control { max-width:100%; }
+  .fh-update .file-pick { flex:none; }
+  .fh-update [data-file-name]:not(:empty) + span { display:none; }
+  .fh-update input[type=radio] { accent-color:var(--accent); }
+  .fh-update [hidden] { display:none !important; }
+  .fh-update .cfg-ctx-v, .fh-update .mono { overflow-wrap:anywhere; white-space:normal; }
+  .fh-update .cfg-tools { gap:.7rem; flex-wrap:wrap; }
+  .fh-update label { cursor:pointer; }
+  .fh-update .cfg-tbl { max-height:24rem; overflow:auto; }
+  .fh-update .cfg-tbl td { padding:.65rem .8rem; }
+  .fh-update .cfg-tbl th { position:sticky; top:0; background:var(--panel); }
+  .fh-update .fh-modes { display:flex; flex-wrap:wrap; gap:.75rem 1.6rem; margin:.8rem 0; }
+  .fh-update [data-miz-panel] { padding:.85rem 1rem; border-radius:8px; border:1px solid var(--line); background:var(--ground-2); }
+  .fh-update .fh-instance { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; padding:.9rem 0; border-top:1px solid var(--line); }
+  .fh-update .fh-instance > :first-child { flex:0 1 16rem; overflow-wrap:anywhere; }
+  .fh-update .fh-instance .mono { flex:1 1 24rem; font-size:.82rem; color:var(--text-2); }
+  .fh-update .fh-instance .fh-error { flex:1 0 100%; color:var(--danger); overflow-wrap:anywhere; }
+  .fh-update .fh-skipped { width:100%; overflow-wrap:anywhere; color:var(--accent); }
+  .fh-update .fh-target { display:flex; align-items:center; gap:.6rem; }
+  .fh-update .fh-review-actions { border-top:1px solid var(--line); padding-top:1rem; justify-content:space-between; }
+  .fh-update .fh-proposed { color:var(--accent); }
+</style>
+{% endblock %}
+{% block content %}
+{% from "foothold/_messages.html" import messages, translate with context %}
+{{ messages('import') }}
+{% set file_only = file_only|default(false) %}
+{% set file_mode = "template" if can_install_template else "file" %}
+{% macro template_note() %}
+  <p class="cfg-sub">{{ _("Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings.") }}</p>
+{% endmacro %}
+{% macro config_picker(disabled=false) %}
+  <span class="file-pick-control" data-file-pick>
+    <input type="file" id="fh-config-file" name="config_file" class="file-input-sr"
+           aria-label="{{ _('Config file') }}" accept=".lua" required{% if disabled %} disabled{% endif %}>
+    <label class="btn file-pick" for="fh-config-file">{{ translate('chooseFile', 'Choose file') }}</label>
+    <span class="file-name" aria-live="polite"><span data-file-name></span><span>{{ translate('noFile', 'No file selected') }}</span></span>
+  </span>
+{% endmacro %}
+<div class="fh-update">
+<div class="page-head">
+  <h1>{% if results %}{{ _("Config update results") }}{% elif review and review.multi %}{{ _("Review destination instances") }}{% elif review %}{{ _("Review Config changes") }}{% else %}{{ _(page_title) }}{% endif %}</h1>
+  {% if review %}<div class="sub">{{ _("Nothing has been written. Each existing Config will be backed up before it changes.") }}</div>
+  {% elif not results %}<div class="sub">{{ _(lead) }}</div>{% endif %}
+</div>
+{% include "_notice.html" %}
+{% if results %}
+{% set failed = results|rejectattr('ok')|list %}
+{% if failed %}
+<div class="notice bad" role="alert">
+  <span class="dot dead" aria-hidden="true"></span>
+  <strong class="notice-msg">{{ _("Failed Config updates") }} · {{ failed|length }} / {{ results|length }}</strong>
+</div>
+{% endif %}
+{% endif %}
+<div class="cfg-ctx">
+  {% if direct or file_only %}
+  {% if miz and source_filename %}
+  <div class="cfg-ctx-i wide"><span class="cfg-ctx-k">{{ _(text.source_mission) }} · {{ server_value if base else _("On this computer") }}</span>
+    <b class="cfg-ctx-v">{{ source_filename }}</b>
+    <span class="cfg-ctx-s mono">{{ entry }}</span></div>
+  {% elif not review and not results %}
+  <div class="cfg-ctx-i"><span class="cfg-ctx-k">{{ _("Selected server") }}</span>
+    <b class="cfg-ctx-v">{{ server_value }}</b></div>
+  {% endif %}
+  <div class="cfg-ctx-i wide"><span class="cfg-ctx-k">{{ _("Destination Config") }}</span>
+    <b class="cfg-ctx-v">{{ source_config }}</b>
+    {% if review and review.multi %}<span class="cfg-ctx-s">{{ _("{count} instances").replace("{count}", review.plans|length|string) }} · {{ mission_value }}</span>{% endif %}</div>
+  {% if source_filename and not miz %}
+  <div class="cfg-ctx-i wide"><span class="cfg-ctx-k">{{ _("File on this computer") }}</span>
+    <b class="cfg-ctx-v">{{ source_filename }}</b></div>
+  {% endif %}
+  {% if base and not miz %}
+  <div class="cfg-ctx-i wide"><span class="cfg-ctx-k">{{ _("Mission defaults") }}</span>
+    <b class="cfg-ctx-v">{{ base[4:] }}</b></div>
+  {% endif %}
+  {% else %}
+  <div class="cfg-ctx-i">
+    <span class="cfg-ctx-k" data-local-label="{{ _('Selected server') }}">{% if source_filename %}{{ _("Selected server") }}{% else %}{{ _(text.source_server) }}{% endif %}</span>
+    <b class="cfg-ctx-v">{{ server_value }}</b>
+  </div>
+  <div class="cfg-ctx-i wide">
+    <span class="cfg-ctx-k" data-local-label="{{ _('Selected mission') }}">{% if source_filename %}{{ _("Selected mission") }}{% else %}{{ _(text.source_mission) }}{% endif %}</span>
+    <b class="cfg-ctx-v">{{ mission_value }}</b>
+  </div>
+  <div class="cfg-ctx-i wide">
+    {% if source_filename %}
+    <span class="cfg-ctx-k">{{ _("Config file from your computer") }}</span>
+    <b class="cfg-ctx-v mono">{{ source_filename }}</b>
+    {% else %}
+    <span class="cfg-ctx-k" data-local-label="{{ _('Config file from your computer') }}">{{ _(text.embedded) }}</span>
+    <span class="cfg-ctx-v mono" data-local-label="{{ _('Choose a file below') }}" data-file-title>{{ source_config }}</span>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+<div class="card">
+  <div class="bd">
+    {% if results %}
+    <h3>{{ _(text.destination) }}</h3>
+    {% for row in results %}
+    <div class="fh-instance">
+      <div><b>{{ row.name }}</b>{% if row.ok %}<div class="cfg-sub">{{ _(row.message) }}</div>{% endif %}</div>
+      <span class="mono">{{ row.path }}</span>
+      {% if row.editor %}<a class="btn" href="{{ row.editor }}">{{ _("Open the editor") }}</a>{% endif %}
+      {% if not row.ok %}<strong class="fh-error">{{ _(row.message) }}</strong>
+      {% elif row.skipped %}<span class="fh-skipped">{{ _("Skipped hidden or locked settings") }} · {{ row.skipped|join(", ") }}</span>{% endif %}
+    </div>
+    {% endfor %}
+    <a class="btn" href="{{ import_url }}">{{ _(page_title) if file_only else _(text.import) }}</a>
+    {% else %}
+    <form method="post" action="{{ import_path }}" data-import-targets data-fh-validation{% if not review %} enctype="multipart/form-data"{% endif %}>
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <input type="hidden" name="{{ server_param }}" value="{{ server_value }}">
+      <input type="hidden" name="{{ mission_param }}" value="{{ mission_value }}">
+      <input type="hidden" name="source_revision" value="{{ source_revision }}">
+      {% if review %}
+      {% if miz %}<input type="hidden" name="source" value="{{ review.source_kind }}">{% endif %}
+      {% if (file_only or miz) and base %}<input type="hidden" name="base" value="{{ base }}">{% endif %}
+      <input type="hidden" name="import_mode" value="{{ review.mode }}">
+      {% for target in review.selected %}<input type="hidden" name="import_target" value="{{ target }}">{% endfor %}
+      {% if review.filename %}
+      <input type="hidden" name="file_name" value="{{ review.filename }}">
+      <input type="hidden" name="file_data" value="{{ review.encoded }}">
+      <p>{{ _("This copies settings from the file, including the era if selected. To upgrade a release and keep each instance’s values, use Update from MIZ.") }}</p>
+      {% endif %}
+      {% if review.multi %}
+      <h3>{{ _("Copy compatible values to each Config") if review.filename else _(text.replace if review.mode == 'replace' else text.keep) }}</h3>
+      {% if review.mode == 'template' %}{{ template_note() }}{% endif %}
+      <p class="cfg-sub">{{ _("Open each editor after saving to see its changes.") }}</p>
+      {% for plan in review.plans %}
+      <div class="fh-instance"><b>{{ plan.name }}</b><span class="mono">{{ plan.path }}</span>
+        <span class="tag">{{ _("Unchanged") if not plan.changed else _("Create") if not plan.present else _("Replace") if review.mode == "replace" else _("Update") }}</span>
+        {% if plan.era_change %}<strong class="fh-skipped">{{ _("Era") }} · {{ plan.era_change|join(" → ") }}</strong>{% endif %}
+        {% if plan.skipped %}<span class="fh-skipped">{{ _("Skipped hidden or locked settings") }} · {{ plan.skipped|join(", ") }}</span>{% endif %}
+      </div>
+      {% endfor %}
+      {% else %}
+      {% if review.filename %}
+      {% if review.plans|selectattr("differences")|list %}
+      <h3>{{ _("Choose values to import") }}</h3>
+      <p class="cfg-sub">{{ _("Only matching, editable values are listed. Unchecked values keep their current settings. Lists and scripts stay unchanged.") }}</p>
+      <div class="cfg-tools">
+        <button class="btn" type="button" data-import-select="all">{{ _(text.select_all) }}</button>
+        <button class="btn" type="button" data-import-select="clear">{{ _(text["clear"]) }}</button>
+      </div>
+      {% else %}
+      <h3>{{ _("Config comparison") }}</h3>
+      <p class="cfg-sub">{{ _("The values already match. Apply to create the Config from the mission defaults.") if not review.plans[0].present else _("The matching editable values are already the same. No files will be created or updated.") }}</p>
+      {% endif %}
+      {% else %}
+      <h3>{{ _(text.replace if review.mode == 'replace' else text.keep) }}</h3>
+      {% if review.mode == 'template' %}{{ template_note() }}{% else %}
+      <p class="cfg-sub">{{ _("The embedded Config supplies the new layout and rules. Tables are shown as a summary.") }}</p>
+      {% endif %}
+      {% endif %}
+      {% for plan in review.plans %}
+      <h3>{{ plan.name }} · {% if not plan.changed %}{{ _("Unchanged") }}{% elif plan.present %}{{ _("Update") }}{% else %}{{ _("Create") }}{% endif %}</h3>
+      <p class="mono">{{ plan.path }}</p>
+      {% if plan.skipped %}<p class="fh-skipped">{{ _("If all values are selected, these settings become hidden or locked and will be skipped.") }} {{ plan.skipped|join(", ") }}</p>{% endif %}
+      {% if plan.differences %}
+      <div class="cfg-tbl"><table>
+        <thead><tr><th>{{ _("Setting") }} · {{ plan.differences|length }}</th>
+          <th>{{ _("Current") if plan.present else _("Mission default") }}</th><th>{{ _("Proposed") }}</th></tr></thead>
+        <tbody>
+        {% for item in plan.differences %}
+          <tr>
+            <td><label class="fh-target">{% if review.filename %}<input type="checkbox" name="value.{{ plan.index }}" value="{{ item.start }}" checked>{% endif %}
+              <span><span class="cfg-sub">{{ item.section }}</span>{{ item.label }}</span></label></td>
+            <td class="mono">{{ item.current }}</td>
+            <td class="mono fh-proposed">{{ item.default }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% elif plan.changed %}<p>{{ _("Create a new Config with these defaults.") if not plan.present else _("Only the Config layout or metadata changes.") }}</p>
+      {% else %}<p>{{ _("No matching changes.") }}</p>{% endif %}
+      {% endfor %}
+      {% endif %}
+      <div class="cfg-tools fh-review-actions">
+        <a class="btn" href="{{ import_url }}">{{ _("Change selection") }}</a>
+        {% if review.changed %}<button class="btn primary" type="submit" name="import_action" value="apply">{{ _("Apply to {count} instances").replace("{count}", review.plans|length|string) if review.multi else _("Apply changes") }}</button>{% endif %}
+      </div>
+      {% else %}
+      {% if miz %}
+      <h3>{{ _("Mission file") }}</h3>
+      <div class="fh-modes">
+        {% if local_miz %}<label><input type="radio" name="source" value="local_miz" checked> {{ _("On this computer (.miz)") }}</label>{% endif %}
+        <label><input type="radio" name="source" value="installed"{% if not local_miz %} checked{% endif %}{% if not bases %} disabled{% endif %}> {{ _("Installed on the server (.miz)") }}</label>
+      </div>
+      {% if local_miz %}
+      <div data-miz-panel="local_miz">
+        <span class="file-pick-control" data-file-pick>
+          <input type="file" id="fh-local-miz" name="file" class="file-input-sr" accept=".miz" required>
+          <label class="btn file-pick" for="fh-local-miz">{{ _("Choose .miz file…") }}</label>
+          <span class="file-name" aria-live="polite"><span data-file-name></span><span>{{ translate('noFile', 'No file selected') }}</span></span>
+        </span>
+        <p class="cfg-sub">{{ _("Use only trusted missions. The embedded Config contains Lua code. This does not install a mission or change the rotation.") }}</p>
+      </div>
+      {% else %}<p class="cfg-sub">{{ _("Local MIZ files require mission upload permission.") }}</p>{% endif %}
+      <div data-miz-panel="installed"{% if local_miz %} hidden{% endif %}>
+        {% if bases %}
+        <label>{{ server_value }}
+          <select class="cfg-input" name="base" required{% if local_miz %} disabled{% endif %}>
+            {% for ref, name in bases %}<option value="{{ ref }}">{{ name }}</option>{% endfor %}
+          </select>
+        </label>
+        {% else %}{{ _("No matching missions installed.") }}{% endif %}
+      </div>
+      {% if base_error %}<p role="status">{{ _(base_error) }}</p>{% endif %}
+      {% elif file_only %}
+      <input type="hidden" name="import_mode" value="{{ file_mode }}">
+      <h3>{{ _("Config file on this computer") }}</h3>
+      {{ config_picker() }}
+      {% if can_install_template %}{{ template_note() }}{% else %}
+      <p class="cfg-sub">{{ _("Only compatible, editable settings are copied. Scripts and lists stay with the destination Config.") }}</p>
+      {% if not source_revision %}
+      <h3><label for="fh-base">{{ _("Mission defaults for the new Config") }}</label></h3>
+      <p class="cfg-sub">{{ _("Use an installed mission or a release package for the Config layout and scripts. This does not install a mission.") }}</p>
+      {% if base_error %}<p role="status">{{ _(base_error) }}</p>{% endif %}
+      {% if bases %}
+      <select class="cfg-input" name="base" id="fh-base" required>
+        {% if bases|length > 1 %}<option value="" disabled selected>{{ _("Choose a mission or package") }}</option>{% endif %}
+        {% for ref, name in bases %}<option value="{{ ref }}">{{ _("Installed") if ref.startswith('miz:') else _("Download") }} · {{ name }}</option>{% endfor %}
+      </select>
+      {% else %}<p>{{ _("No matching mission defaults are available.") }}</p>{% endif %}
+      {% endif %}
+      {% endif %}
+      {% else %}
+      <h3>{{ _("Update from") }}</h3>
+      <div class="fh-modes">
+        <label><input type="radio" name="source" value="mission" checked> {{ _("Selected mission (.miz)") }}</label>
+        <label><input type="radio" name="source" value="file"> {{ _("Config file on this computer (.lua)") }}</label>
+      </div>
+      <div data-source-file hidden>
+        {{ config_picker(disabled=true) }}
+        {% if can_install_template %}{{ template_note() }}{% else %}
+        <p class="cfg-sub">{{ _("Choose a Normal or WW2 Config matching this mission. Select one instance to review individual values. New instances start with the mission defaults.") }}</p>
+        {% endif %}
+      </div>
+      {% endif %}
+      {% if not file_only %}
+      <div data-source-mission>
+        <div class="fh-modes">
+          <label><input type="radio" name="import_mode" value="keep" checked> {{ _(text.keep) }}</label>
+          <label><input type="radio" name="import_mode" value="replace"> {{ _(text.replace) }}</label>
+        </div>
+        <p class="cfg-sub" data-keep-note>{{ _("Carry compatible settings forward into the mission's Config. New settings use mission defaults.") }}</p>
+        <p class="cfg-sub" data-replace-note hidden>{{ _("Replace the entire external Config with the mission defaults, including the era.") }}</p>
+      </div>
+      {% if not miz %}<input type="hidden" name="import_mode" value="{{ file_mode }}" disabled>{% endif %}
+      {% endif %}
+      <h3>{{ _("Destination instances") }}</h3>
+      <p class="cfg-tools">
+        <button class="btn" type="button" data-import-select="all">{{ _(text.select_all) }}</button>
+        <button class="btn" type="button" data-import-select="clear">{{ _(text["clear"]) }}</button>
+      </p>
+      <div class="cfg-tbl"><table>
+        <thead><tr>
+          <th>{{ _(text.server) }}</th>
+          <th>{{ _(text.destination) }}</th>
+          <th>{{ _(text.status) }}</th>
+        </tr></thead>
+        <tbody>
+        {% for target in choices %}
+          <tr>
+            <td>{% if target.choice %}<label class="fh-target"><input type="checkbox" name="import_target" value="{{ target.choice }}"{% if target.name == server_value %} checked{% endif %}>
+              {{ target.name }}</label>{% else %}{{ target.name }}{% endif %}</td>
+            <td class="mono">{{ target.path }}</td>
+            <td>{{ _(target.status) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      <div class="cfg-tools">
+        {% if (not miz or local_miz or bases) and (not file_only or can_install_template or bases or source_revision) %}
+        <button class="btn primary" type="submit" name="import_action" value="review" data-many="{{ _('Review instances') }}">{{ _("Review changes") }}</button>
+        {% endif %}
+        <span class="cfg-sub" data-import-count aria-live="polite"></span>
+      </div>
+      {% endif %}
+    </form>
+    {% endif %}
+  </div>
+</div>
+<div class="cfg-tools">
+  <a class="btn" href="{{ editor_url }}">{{ _(text.back) }}</a>
+  {% if file_only and not review and not results %}<a class="btn" href="{{ manage_url }}">{{ _("Use an installed mission") }}</a>{% endif %}
+</div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if not review and not results %}<script src="/static/filepick.js" defer></script>{% endif %}
+<script src="{{ script_src }}" defer></script>
+{% endblock %}

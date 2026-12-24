@@ -21,6 +21,7 @@ mapping:
   # paths keep their addresses, so a bookmark to the door still works. Removing the block — or
   # leaving it empty — keeps the console at `/`.
   sites:
+    name: 'Public sites'
     type: map
     nullable: true
     desc: One block per public site, keyed by the site's name.

@@ -216,6 +216,11 @@
 
   `ban` draws the ROW set's own ban mark (`GLYPHS` above) rather than a second, slightly different
   circle-and-slash: one console, one ban drawing.
+
+  `foothold` is the Foothold plugin page's Setup entry: a folded MAP — three panels on a zigzag top
+  and bottom edge, closed by two vertical fold lines. It is deliberately NOT `layers` (stacked
+  sheets, the Public site page) and NOT `chart`: at 15px the fold lines are what make it read as a
+  map opened flat rather than a second stack of sheets.
 -#}
 {% set NAV_GLYPHS = {
   'grid': '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
@@ -232,7 +237,8 @@
   'key': '<circle cx="8" cy="12" r="3.4"/><path d="M11.4 12H20.5"/><path d="M17 12v3.2"/><path d="M20 12v2.4"/>',
   'cog': '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.2v2.6M12 18.2v2.6M3.2 12h2.6M18.2 12h2.6M5.8 5.8l1.9 1.9M16.3 16.3l1.9 1.9M18.2 5.8l-1.9 1.9M7.7 16.3l-1.9 1.9"/>',
   'squadron': '<path d="M5.8 3.4v17.2"/><path d="M5.8 4.2 20.4 9.6 5.8 15Z"/>',
-  'external': '<path d="M18.4 13.4v5a2 2 0 0 1-2 2H6.4a2 2 0 0 1-2-2V8.4a2 2 0 0 1 2-2h5"/><path d="M14.6 3.6h5.8v5.8"/><path d="M10.6 13.4 20.4 3.6"/>'
+  'external': '<path d="M18.4 13.4v5a2 2 0 0 1-2 2H6.4a2 2 0 0 1-2-2V8.4a2 2 0 0 1 2-2h5"/><path d="M14.6 3.6h5.8v5.8"/><path d="M10.6 13.4 20.4 3.6"/>',
+  'foothold': '<path d="M3.4 6.4 9 4.2l6 2.2 5.6-2.2v13.4L15 19.8l-6-2.2-5.6 2.2z"/><path d="M9 4.2v13.4"/><path d="M15 6.4v13.4"/>'
 } %}
 {%- macro nav_sprite() -%}
 <svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">{% for name in NAV_GLYPHS %}<symbol id="i-{{ name }}" viewBox="0 0 24 24">{{ NAV_GLYPHS[name]|safe }}</symbol>{% endfor %}</svg>

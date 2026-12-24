@@ -63,9 +63,17 @@ class ServiceBus(Service):
                 utils.desanitize(self)
         self.loop = asyncio.get_event_loop()
 
-        cpool_url, lpool_url = self.node.get_database_urls()
-        self.intercom_channel = PubSub(self.node, 'intercom', cpool_url, self.handle_rpc)
-        self.broadcasts_channel = PubSub(self.node, 'broadcasts', lpool_url, self.handle_broadcast_event)
+        # Both channels exist only when the node has at least one peer in all_nodes; otherwise they
+        # are None and no connection or table is opened. They are constructed here, at boot: a peer
+        # added later requires a restart to get its channels.
+        self.channels_enabled = len(self.node.all_nodes) > 1
+        if self.channels_enabled:
+            cpool_url, lpool_url = self.node.get_database_urls()
+            self.intercom_channel = PubSub(self.node, 'intercom', cpool_url, self.handle_rpc)
+            self.broadcasts_channel = PubSub(self.node, 'broadcasts', lpool_url, self.handle_broadcast_event)
+        else:
+            self.intercom_channel = None
+            self.broadcasts_channel = None
         self._lock = asyncio.Lock()
         self._registering_nodes: set[str] = set()
 
@@ -97,20 +105,24 @@ class ServiceBus(Service):
             await self.start_udp_listener()
 
             # clean up the intercom and broadcast channels
-            await self.intercom_channel.clear()
-            await self.broadcasts_channel.clear()
+            if self.intercom_channel is not None:
+                await self.intercom_channel.clear()
+                await self.broadcasts_channel.clear()
+            else:
+                self.log.info("Single-node cluster: intercom/broadcasts channels are not started.")
             # clean up the files: the staged upload rows a killed process left behind
             await sweep_staged_uploads(self.node.apool, guild_id=self.node.guild_id)
 
             # subscribe to the intercom and broadcast channels
-            self.intercom_subscribe_task = self.intercom_channel.observe_task(asyncio.create_task(
-                self.intercom_channel.subscribe(),
-                name="intercom_channel_subscribe"
-            ))
-            self.broadcasts_subscribe_task = self.broadcasts_channel.observe_task(asyncio.create_task(
-                self.broadcasts_channel.subscribe(),
-                name="broadcasts_channel_subscribe"
-            ))
+            if self.intercom_channel is not None:
+                self.intercom_subscribe_task = self.intercom_channel.observe_task(asyncio.create_task(
+                    self.intercom_channel.subscribe(),
+                    name="intercom_channel_subscribe"
+                ))
+                self.broadcasts_subscribe_task = self.broadcasts_channel.observe_task(asyncio.create_task(
+                    self.broadcasts_channel.subscribe(),
+                    name="broadcasts_channel_subscribe"
+                ))
             await self.switch(self.master)
 
         except FatalException:
@@ -123,18 +135,20 @@ class ServiceBus(Service):
         await super().switch(master)
         if master:
             if master and not self.master:
-                await self.intercom_channel.purge()
-                await self.broadcasts_channel.purge()
+                if self.intercom_channel is not None:
+                    await self.intercom_channel.purge()
+                    await self.broadcasts_channel.purge()
             asyncio.create_task(self.register_local_servers(master))
-            for node in await self.node.get_active_nodes():
-                await self.send_to_node({
-                    "command": "rpc",
-                    "service": self.__class__.__name__,
-                    "method": "switch",
-                    "params": {
-                        "master": False
-                    }
-                }, node=node)
+            if self.intercom_channel is not None:
+                for node in await self.node.get_active_nodes():
+                    await self.send_to_node({
+                        "command": "rpc",
+                        "service": self.__class__.__name__,
+                        "method": "switch",
+                        "params": {
+                            "master": False
+                        }
+                    }, node=node)
         else:
             # figure the master node
             async with self.node.cpool.connection() as conn:
@@ -213,7 +227,8 @@ class ServiceBus(Service):
             self.log.debug("- Processing unprocessed messages ...")
             self.udp_server.transport.close()
             self.log.debug("- All messages processed.")
-        await self.broadcasts_channel.close()
+        if self.broadcasts_channel is not None:
+            await self.broadcasts_channel.close()
         self.log.debug('- Listener stopped.')
         if self.executor:
             self.executor.shutdown(wait=True)
@@ -228,7 +243,8 @@ class ServiceBus(Service):
                 }
             })
             self.log.debug('- Unregistered from Master node.')
-        await self.intercom_channel.close()
+        if self.intercom_channel is not None:
+            await self.intercom_channel.close()
         await self._stop_subscribe_tasks()
         await super().stop()
 
@@ -445,6 +461,24 @@ class ServiceBus(Service):
         self.node.all_nodes[node.name] = None
         self.log.info(f"- Remote node {node.name} unregistered.")
 
+    @staticmethod
+    def _reported_name_is_stated(server: ServerImpl, reported_name: Any) -> bool:
+        """Whether the name DCS reported in its registration is a stated one.
+
+        Only a name that ``serverSettings.lua`` states through a clean luadata parse counts; a
+        missing/default name or one that came from the regex fallback parser is never a rename
+        trigger.
+        """
+        if not utils.is_stated_server_name(reported_name):
+            return False
+        try:
+            settings = server.settings
+        except Exception:
+            return False
+        if getattr(settings, 'used_fallback_parser', False):
+            return False
+        return utils.stated_server_name(settings) == str(reported_name).strip()
+
     async def register_server(self, data: dict) -> bool:
         server_name = data['server_name']
 
@@ -533,7 +567,23 @@ class ServiceBus(Service):
                 _server_name = (await cursor.fetchone())[0]
 
         if _server_name and _server_name != server_name:
-            if utils.findDCSInstances(_server_name) and not self.servers.get(_server_name):
+            if not self._reported_name_is_stated(server, server_name):
+                # An unstated name is never a rename trigger: keep the stored identity (or abort
+                # when that name is already live).
+                if self.servers.get(_server_name):
+                    self.log.warning(f'Registration of server "{server_name}" aborted due to conflict.')
+                    self.servers.pop(server_name, None)
+                    return False
+                self.log.warning(f'Server "{server_name}" reported an unstated name; keeping the '
+                                 f'stored name "{_server_name}" instead of renaming.')
+                try:
+                    self.rename_server(server, _server_name)
+                except Exception as ex:
+                    self.log.warning(f'Registration of server "{server_name}" aborted due to conflict: {ex}')
+                    self.servers.pop(server_name, None)
+                    return False
+                server.name = _server_name
+            elif utils.findDCSInstances(_server_name) and not self.servers.get(_server_name):
                 self.log.info(f'Auto-renaming server "{_server_name}" to "{server_name}"')
                 await server.rename(server_name)
             else:
@@ -767,11 +817,11 @@ class ServiceBus(Service):
             if node and node != self.node.name:
                 self.log.debug('MASTER->{}: {}'.format(node, json.dumps(data, default=default_serializer)))
                 if data.get('command', '') == 'rpc':
-                    await self.intercom_channel.publish({
-                        'guild_id': self.node.guild_id, 'node': node, 'data': Json(data)
-                    })
+                    channel = self.intercom_channel
                 else:
-                    await self.broadcasts_channel.publish({
+                    channel = self.broadcasts_channel
+                if channel is not None:
+                    await channel.publish({
                         'guild_id': self.node.guild_id, 'node': node, 'data': Json(data)
                     })
             elif data.get('command', '') != 'rpc':
@@ -786,11 +836,11 @@ class ServiceBus(Service):
         else:
             data['node'] = self.node.name
             if data.get('command', '') == 'rpc':
-                await self.intercom_channel.publish({
-                    'guild_id': self.node.guild_id, 'node': 'Master', 'data': Json(data)
-                })
+                channel = self.intercom_channel
             else:
-                await self.broadcasts_channel.publish({
+                channel = self.broadcasts_channel
+            if channel is not None:
+                await channel.publish({
                     'guild_id': self.node.guild_id, 'node': 'Master', 'data': Json(data)
                 })
             self.log.debug(f"{self.node.name}->MASTER: {json.dumps(data, default=default_serializer)}")

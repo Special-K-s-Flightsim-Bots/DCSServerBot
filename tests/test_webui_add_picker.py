@@ -8,7 +8,7 @@ tooltips?" - "the 'Load off' can vanish in that 'Add' tile".
 Pinned here, over the REAL app:
 
 * the ``+ Add`` selection of a scope is EXACTLY that scope's SCHEMA extensions
-  (``node_extensions_schema`` 8 / ``instance_extensions_schema`` 19) MINUS the ones the scope itself
+  (``node_extensions_schema`` 8 / ``instance_extensions_schema`` 20) MINUS the ones the scope itself
   configures — NEVER the set another node happens to configure. A scope that configures NOTHING still
   renders an add tile offering its whole schema set (an empty list, not a design, used to hide it);
 * an INSTANCE-scoped extension the scope does not configure — ``LogAnalyser`` — is always offered on
@@ -39,9 +39,9 @@ from test_webui_settings_node_scope import _csrf, _revision
 
 #: The two EXHAUSTIVE schema sets (the same lists the sibling cards pin).
 NODE_EXTENSIONS = ["Lardoon", "LotAtc", "Olympus", "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview"]
-INSTANCE_EXTENSIONS = ["DKS", "DSMC", "GitHub", "gRPC", "HoundTTS", "Lardoon", "LogAnalyser", "LotAtc",
-                       "MizEdit", "ModManager", "Olympus", "Persistence", "Pretense", "RealWeather",
-                       "SkyEye", "Sneaker", "SRS", "Tacview", "Trackfile", "VoiceChat"]
+INSTANCE_EXTENSIONS = ["DKS", "DSMC", "Foothold", "GitHub", "gRPC", "HoundTTS", "Lardoon", "LogAnalyser",
+                       "LotAtc", "MizEdit", "ModManager", "Olympus", "Persistence", "Pretense",
+                       "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview", "Trackfile", "VoiceChat"]
 #: THE NODE-WIDE SET: the node schema's names PLUS the instance schema's — the operator's
 #: decision, so an instance-scoped extension (LogAnalyser) can be set once for every instance. Every
 #: node-scoped name is also instance-scoped, so the union IS the instance set here (the test pins the

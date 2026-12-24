@@ -9,45 +9,53 @@ schema;instance_schema:
 
 schema;element_schema:
   type: map
+  class: 'index'
   func: is_element
   nullable: false
   desc: Applies to every instance.
   mapping:
     enabled:
+      name: 'Server'
       type: bool
       nullable: false
       desc: Enable or disable the punishment system on this server.
       example: "true"
     reslot_window:
+      name: 'Windows'
       type: int
       nullable: false
       range: {min: 1, max: 60}
       desc: Seconds after being shot at that a reslot counts as a kill steal.
       example: "60"
     survival_window:
+      name: 'Windows'
       type: int
       nullable: false
       range: {min: 1}
       desc: Seconds survived after being shot at that grant no kill.
       example: "300"
     csar_timeout:
+      name: 'Windows'
       type: int
       nullable: false
       range: {min: 1}
       desc: CSAR timeout in seconds for landing away from an airfield.
       example: "180"
     repair_timeout:
+      name: 'Windows'
       type: int
       nullable: false
       range: {min: 1}
       desc: Seconds to wait for repair after ejecting without being hit.
       example: "180"
     channel:
+      name: 'Server'
       type: int
       nullable: false
       desc: Channel that reports who was punished for what (-1 disables).
       example: "1122334455667788"
     penalties:
+      name: 'Penalties'
       type: seq
       nullable: false
       desc: Penalty points given per event type.
@@ -112,12 +120,14 @@ schema;element_schema:
               desc: Credits taken away when the action is credits.
               example: "12"
     forgive:
+      name: 'Windows'
       type: int
       range: {min: 30}
       nullable: false  # it does not make sense to specify a forgive value lower than 30s
       desc: Seconds a victim can forgive the last action in-game.
       example: "30"
     punishments:
+      name: 'Penalties'
       type: seq
       nullable: false
       desc: Actions triggered when a player reaches a point level.
@@ -162,6 +172,7 @@ schema;element_schema:
               desc: Number of credits to take when the action is credits.
               example: "12"
     flightHoursWeight:
+      name: 'Penalties'
       type: seq
       nullable: false
       desc: Point multiplier based on the player's total flight hours.
@@ -187,6 +198,7 @@ schema;element_schema:
               desc: Point multiplier for players with that flight time.
               example: "0.7"
     decay:
+      name: 'Penalties'
       type: seq
       nullable: false
       desc: How penalty points fade away over time.
@@ -211,6 +223,7 @@ schema;element_schema:
               desc: Fraction of the points kept after those days.
               example: "0.75"
     exemptions:
+      name: 'Exemptions'
       type: map
       nullable: false
       desc: Players that must never be punished.
@@ -257,8 +270,10 @@ mapping:
   DEFAULT:
     include: 'element_schema'
   commands:
+    name: 'Discord commands'
     include: 'commands_schema'
   chat_commands:
+    name: 'Discord commands'
     include: 'chat_commands_schema'
   regex;(.+):
     type: any

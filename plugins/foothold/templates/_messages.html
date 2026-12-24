@@ -1,0 +1,35 @@
+{# Use the console's translator first. Older webui catalogs lack some plugin messages. #}
+{% import "foothold/_translations.html" as catalog %}
+{% set local = catalog.languages.get(language.current if language is defined and language else 'en', {}) %}
+{% macro translate(key, source) -%}
+  {%- set translated = _(source) -%}
+  {{- local.get(key, source) if translated == source else translated -}}
+{%- endmacro %}
+
+{% macro messages(page) -%}
+  {%- set labels = {} -%}
+  {%- for group in ['common', page] -%}
+    {%- for key, source in catalog.english[group].items() -%}
+      {%- set translated = _(source) -%}
+      {%- set _unused = labels.update({key: local.get(key, source) if translated == source else translated}) -%}
+    {%- endfor -%}
+  {%- endfor -%}
+  <span hidden id="fh-messages" data-labels='{{ labels | tojson }}'></span>
+{%- endmacro %}
+
+{% macro load_notice(load) -%}
+  {% if load %}
+  {% set words = {
+    'pending': translate('batchLoad', 'Loading mission in the background…'),
+    'loaded': translate('batchLoaded', 'Mission loaded'),
+    'failed': translate('batchFailed', 'Mission load failed'),
+    'unknown': translate('batchUnknown', 'Load status unavailable. Check the server’s Missions tab.')
+  } %}
+  <div class="notice {{ 'ok' if load.state == 'loaded' else 'bad' if load.state != 'pending' else '' }}"
+       role="status" aria-atomic="true" style="overflow-wrap:anywhere"
+       {% if load.state == 'pending' %}data-load-status="{{ load.url }}" data-words='{{ words | tojson }}'{% endif %}>
+    <span class="dot {{ 'run' if load.state == 'loaded' else 'pause' if load.state == 'pending' else 'dead' }}" aria-hidden="true"></span>
+    <span><strong>{{ words[load.state] }}</strong> · {{ load.name }}<span data-reason>{% if load.message %} · {{ load.message }}{% endif %}</span></span>
+  </div>
+  {% endif %}
+{%- endmacro %}

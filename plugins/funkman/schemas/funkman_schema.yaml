@@ -12,6 +12,7 @@ schema;default_schema:
   nullable: false
   mapping:
     install:
+      name: 'Installation'
       type: str
       required: true
       nullable: false
@@ -20,21 +21,25 @@ schema;default_schema:
       desc: Path to your FunkMan installation directory.
       example: "../FunkMan"
     CHANNELID_MAIN:  # TODO: change this to int some day
+      name: 'Channels'
       type: text
       nullable: false
       desc: Discord channel for the main FunkMan output.
       example: "1122334455667788"
     CHANNELID_RANGE:  # s.s.
+      name: 'Channels'
       type: text
       nullable: false
       desc: Discord channel for strafing and bombing range sheets.
       example: "8877665544332211"
     CHANNELID_AIRBOSS:  # s.s.
+      name: 'Channels'
       type: text
       nullable: false
       desc: Discord channel for LSO trap sheets.
       example: "1188227733664455"
     IMAGEPATH:
+      name: 'Installation'
       type: str
       required: true
       nullable: false
@@ -43,26 +48,31 @@ schema;default_schema:
       desc: Directory holding the generated range and trap images.
       example: "../FunkMan/funkpics/"
     strafe_board:
+      name: 'Range boards'
       type: bool
       nullable: false
       desc: Show a persistent strafing range board in a channel.
       example: "true"
     strafe_channel:
+      name: 'Range boards'
       type: int
       nullable: false
       desc: Discord channel that shows the strafing board.
       example: "1122334455667788"
     bomb_board:
+      name: 'Range boards'
       type: bool
       nullable: false
       desc: Show a persistent bombing range board in a channel.
       example: "true"
     bomb_channel:
+      name: 'Range boards'
       type: int
       nullable: false
       desc: Discord channel that shows the bombing board.
       example: "8877665544332211"
     message_autodelete:
+      name: 'Messages'
       type: int
       nullable: false
       desc: Delete range or trap sheets after this many seconds.
@@ -75,41 +85,49 @@ schema;element_schema:
   desc: Applies to every instance.
   mapping:
     CHANNELID_MAIN:  # TODO: change this to int some day
+      name: 'Channels'
       type: text
       nullable: false
       desc: Discord channel for the main FunkMan output.
       example: "1122334455667788"
     CHANNELID_RANGE:  # s.s.
+      name: 'Channels'
       type: text
       nullable: false
       desc: Discord channel for strafing and bombing range sheets.
       example: "8877665544332211"
     CHANNELID_AIRBOSS:  # s.s.
+      name: 'Channels'
       type: text
       nullable: false
       desc: Discord channel for LSO trap sheets.
       example: "1188227733664455"
     strafe_board:
+      name: 'Range boards'
       type: bool
       nullable: false
       desc: Show a persistent strafing range board in a channel.
       example: "true"
     strafe_channel:
+      name: 'Range boards'
       type: int
       nullable: false
       desc: Discord channel that shows the strafing board.
       example: "1122334455667788"
     bomb_board:
+      name: 'Range boards'
       type: bool
       nullable: false
       desc: Show a persistent bombing range board in a channel.
       example: "true"
     bomb_channel:
+      name: 'Range boards'
       type: int
       nullable: false
       desc: Discord channel that shows the bombing board.
       example: "8877665544332211"
     message_autodelete:
+      name: 'Messages'
       type: int
       nullable: false
       desc: Delete range or trap sheets after this many seconds.

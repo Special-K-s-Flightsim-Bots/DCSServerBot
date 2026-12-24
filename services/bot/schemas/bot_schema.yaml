@@ -2,27 +2,32 @@ type: map
 nullable: false
 mapping:
   no_discord:
+    name: 'Discord connection'
     type: bool
     nullable: false
     desc: Run the bot without any Discord integration.
     example: "true"
   token:
+    name: 'Discord connection'
     type: str
     nullable: false
     range: {min: 1}
     desc: Discord bot token from the developer portal.
     example: "***"
   owner:
+    name: 'Discord connection'
     type: int
     nullable: false
     desc: Discord user ID of the bot's owner.
     example: "1122334455667788"
   privileged_intents:
+    name: 'Discord connection'
     type: bool
     nullable: false
     desc: Use Discord's members and message content intents.
     example: "true"
   audit_log:
+    name: 'Discord connection'
     type: map
     nullable: false
     desc: Audit log polling used when privileged intents are off.
@@ -36,16 +41,19 @@ mapping:
         desc: Seconds between two reads of the Discord audit log.
         example: "30"
   automatch:
+    name: 'Members and roles'
     type: bool
     nullable: false
     desc: Auto-match Discord users to DCS player names.
     example: "true"
   autoban:
+    name: 'Moderation'
     type: bool
     nullable: false
     desc: Ban players on Discord when banned on a DCS server.
     example: "false"
   autorole:
+    name: 'Members and roles'
     type: map
     nullable: false
     desc: Discord roles granted automatically on certain events.
@@ -70,23 +78,27 @@ mapping:
         desc: Role given while a member is online on a server.
         example: "Online"
   no_dcs_autoban:
+    name: 'Moderation'
     type: bool
     nullable: false
     desc: Skip the DCS ban when a player is banned on Discord.
     example: "false"
   message_ban:
+    name: 'Moderation'
     type: str
     nullable: false
     range: {min: 1}
     desc: Reason shown to Discord-banned players joining a server.
     example: "User has been banned on Discord."
   message_autodelete:
+    name: 'Moderation'
     type: int
     range: {min: 1}
     nullable: false
     desc: Seconds before the bot's public messages are deleted.
     example: "300"
   channels:
+    name: 'Members and roles'
     type: map
     nullable: false
     desc: Central Discord channels used by the bot.
@@ -105,12 +117,14 @@ mapping:
         desc: Central admin channel for alerts and reports.
         example: "1122334455667788"
   greeting_dm:
+    name: 'Members and roles'
     type: str
     nullable: false
     range: {min: 1}
     desc: Welcome DM sent to a new member; holds {name} and {guild}.
     example: "{name}, welcome to {guild}!"
   reports:
+    name: 'Reports'
     type: map
     nullable: false
     desc: Settings for the reports the bot generates.
@@ -131,11 +145,13 @@ mapping:
         desc: CJK font used when reports contain Asian characters.
         example: "KR"
   discord_status:
+    name: 'Discord connection'
     type: str
     nullable: false
     desc: Text shown as the bot's Discord activity status.
     example: "Managing DCS servers ..."
   proxy:
+    name: 'Discord connection'
     type: map
     nullable: false
     desc: Optional proxy used to reach Discord.
@@ -161,6 +177,7 @@ mapping:
         desc: Password for the proxy; moved to the secret store.
         example: "***"
   roles:
+    name: 'Members and roles'
     type: map
     nullable: false
     desc: Maps the bot's internal roles to Discord roles.

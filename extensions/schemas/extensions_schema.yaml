@@ -26,6 +26,8 @@ schema;instance_extensions_schema:
       include: 'dsmc_schema'
     DKS:
       include: 'dks_schema'
+    Foothold:
+      include: 'foothold_schema'
     GitHub:
       include: 'github_schema'
     gRPC:

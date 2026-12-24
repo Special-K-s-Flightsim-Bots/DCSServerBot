@@ -1,0 +1,128 @@
+schema;instance_schema:
+  type: map
+  func: is_node
+  nullable: false
+  mapping:
+    regex;(.+):
+      include: 'element_schema'
+
+schema;element_schema:
+  type: map
+  class: 'index'   # list the sections beside them in the web console
+  nullable: false
+  mapping:
+    # `name` is the section the option is shown in there
+    channel_id: {type: any, name: 'Server', nullable: false, func: int_or_list, desc: 'Discord channel ID where the report is posted (one channel; a one-item list also works)'}
+    campaign_name: {type: str, name: 'Server', nullable: false, desc: 'Name shown in the title and footer of the report'}
+    saves_dir: {type: str, name: 'Server', desc: 'Foothold saves folder; leave empty to find it automatically from the instance'}   # an empty value means auto-resolve
+    commands_channel_id: {type: any, name: 'Server', func: text_or_list, desc: 'Extra channel(s), besides channel_id, where /foothold player and podium may be used'}
+    admin: {type: any, name: 'Server', nullable: false, func: str_or_list, desc: 'Discord role name(s) and/or username(s) allowed to look up other players, comma-separated or a list'}
+    enable_updates: {type: bool, name: 'Server', nullable: false, desc: 'false switches this instance off completely (no reads, no posts, no edits)'}
+    disable_updates: {type: any, name: 'Server', func: deprecated, enum: ['Use "enable_updates" instead (the opposite value).']}
+    update_interval: {type: int, name: 'Refresh and reset', nullable: false, range: {min: 1}, desc: 'Seconds between refreshes (not below 60; the shortest one in the file sets the pace)'}
+    daily_reset_hour: {type: str, name: 'Refresh and reset', nullable: false, desc: 'HH:MM when the daily points reset, in the server''s Scheduler time zone (UTC without one)'}   # HH:MM (the migration turns a plain hour into HH:MM)
+    daily_reset_schedule:
+      name: 'Refresh and reset'
+      desc: 'Reset time for specific weekdays (mon to sun), the days that differ from daily_reset_hour'
+      type: map
+      nullable: false
+      mapping:
+        mon: {type: str, nullable: false}
+        tue: {type: str, nullable: false}
+        wed: {type: str, nullable: false}
+        thu: {type: str, nullable: false}
+        fri: {type: str, nullable: false}
+        sat: {type: str, nullable: false}
+        sun: {type: str, nullable: false}
+    # report_layout: letters D/P/S/R/H, or several such groups separated by commas (one per update cycle)
+    report_layout: {type: str, name: 'Tables', nullable: false, pattern: '^\s*[DPSRHdpsrh]{1,5}(\s*,\s*[DPSRHdpsrh]{1,5})*\s*$', desc: 'Tables to show, any order - D daily, P podium, S session, R rank, H session history; groups separated by commas rotate; a rotating layout disables the metadata change gate for that server (every cycle refreshes because the table rotation itself is a change)'}
+    points_detail_D: {type: str, name: 'Tables', pattern: '^[DSRdsr]*$', desc: 'Values shown in the Daily table, in this order, from the letters D S R'}
+    points_detail_S: {type: str, name: 'Tables', pattern: '^[DSRdsr]*$', desc: 'Values shown in the Session table, in this order, from the letters D S R'}
+    points_detail_R: {type: str, name: 'Tables', pattern: '^[DSRdsr]*$', desc: 'Values shown in the Rank table, in this order, from the letters D S R'}
+    max_pilots: {type: int, name: 'Pilots', nullable: false, range: {min: 0}, desc: 'Most pilots listed in each table (0 = no limit); a table''s own max_pilots_X overrides it'}
+    max_pilots_R: {type: int, name: 'Pilots', nullable: false, range: {min: 0}, desc: 'Most pilots in the Rank table'}
+    max_pilots_S: {type: int, name: 'Pilots', nullable: false, range: {min: 0}, desc: 'Most pilots in the Session table'}
+    max_pilots_D: {type: int, name: 'Pilots', nullable: false, range: {min: 0}, desc: 'Most pilots in the Daily table'}
+    show_all_pilots: {type: bool, name: 'Pilots', nullable: false, desc: 'true splits what does not fit into more fields instead of cutting the list'}
+    strip_callsign: {type: bool, name: 'Pilots', nullable: false, desc: 'true removes the flight callsign prefix from pilot names (squadron tags like [MA] stay)'}
+    show_unranked_pilots: {type: bool, name: 'Pilots', nullable: false, desc: 'true also lists pilots that only the campaign save knows (no record in Foothold_Ranks.lua), without a rank'}
+    excluded_ucids:
+      name: 'Pilots'
+      desc: 'UCIDs to hide from the tables'
+      type: seq
+      sequence:
+        - {type: str, nullable: false, unique: true}
+    show_punishment: {type: bool, name: 'Pilots', nullable: false, desc: 'true shows punishment badges under sanctioned pilots (needs the Punishment plugin of DCSServerBot)'}
+    show_bob: {type: bool, name: 'Pilots', nullable: false, desc: 'Show blue-on-blue (friendly fire) counts, from the Mission Statistics plugin of DCSServerBot'}
+    show_pilot_card: {type: bool, name: 'Pilot stats lines', nullable: false, desc: 'true shows a career line under each pilot of the Rank table (needs Foothold 4.5 or later)'}
+    pilot_card_icon: {type: str, name: 'Pilot stats lines', nullable: false, desc: 'Emoji at the start of the career line'}
+    show_session_card: {type: bool, name: 'Pilot stats lines', nullable: false, desc: 'true shows a stats line under each pilot of the Session table'}
+    session_card_icon: {type: str, name: 'Pilot stats lines', nullable: false, desc: 'Emoji at the start of the session stats line'}
+    show_daily_card: {type: bool, name: 'Pilot stats lines', nullable: false, desc: 'true shows a stats line under each pilot of the Daily table'}
+    daily_card_icon: {type: str, name: 'Pilot stats lines', nullable: false, desc: 'Emoji at the start of the daily stats line'}
+    podium_days: {type: int, name: 'Podium', nullable: false, range: {min: 0}, desc: 'Days shown when the layout is only P (0 = since the campaign started)'}
+    podium_top: {type: int, name: 'Podium', nullable: false, range: {min: 1, max: 50}, desc: 'Positions shown for each day when the layout is only P (1 to 50)'}
+    podium_combined_days: {type: int, name: 'Podium', nullable: false, range: {min: 0}, desc: 'Days shown when P is combined with other tables (0 = since the campaign started)'}
+    podium_combined_top: {type: int, name: 'Podium', nullable: false, range: {min: 1, max: 50}, desc: 'Positions shown for each day when P is combined with other tables (1 to 50)'}
+    podium_combined_min3_latest_day: {type: bool, name: 'Podium', nullable: false, desc: 'true always shows at least the top 3 for the most recent day when P is combined'}
+    session_history_count: {type: int, name: 'Session history', nullable: false, range: {min: 0}, desc: 'Finished sessions listed by the H block (0 = every one recorded)'}
+    session_history_latest_top: {type: int, name: 'Session history', nullable: false, range: {min: 1, max: 3}, desc: 'Positions shown for the most recent session in the H block (1 to 3)'}
+    session_history_top: {type: int, name: 'Session history', nullable: false, range: {min: 1, max: 3}, desc: 'Positions shown for each older session in the H block (1 to 3)'}
+    session_history_min_points: {type: int, name: 'Session history', nullable: false, range: {min: 0}, desc: 'A session whose pilots add up to fewer season points is not recorded (0 records all)'}
+    show_map: {type: bool, name: 'Map and zones', nullable: false, desc: 'Show the mission''s map on the second line of the title'}
+    bar_length: {type: int, name: 'Map and zones', nullable: false, range: {min: 1}, desc: 'Number of squares of the progress bar'}
+    bar_style_emoji: {type: bool, name: 'Map and zones', nullable: false, desc: 'false draws ANSI blocks (desktop only), true draws emoji blocks (also on mobile)'}
+    max_zones: {type: int, name: 'Map and zones', nullable: false, range: {min: 0}, desc: 'Most zones listed per column'}
+    zone_name_length: {type: int, name: 'Map and zones', nullable: false, range: {min: 8, max: 24}, desc: 'Most characters of a zone name (8 to 24)'}
+    slot_status: {type: bool, name: 'Map and zones', nullable: false, desc: 'true shows active against destroyed upgrade slots (first 5) instead of the maximum level'}
+    sort_zones_by_waypoint: {type: bool, name: 'Map and zones', nullable: false, desc: 'true orders zones by their mission waypoint number instead of level and damage'}
+    show_player_cmd_hint: {type: bool, name: 'Footer', nullable: false, desc: 'true adds a footer line reminding players of /foothold player'}
+    player_cmd_hint_text: {type: str, name: 'Footer', nullable: false, desc: 'Text of that footer line'}
+    # Discord upload of Foothold Config .lua files
+    uploads:
+      name: 'Config uploads'
+      type: map
+      nullable: false
+      desc: 'Foothold Config upload handling.'
+      example: |
+        enabled: true
+        channel: 112233445566778899
+        discord:
+          - DCS Admin
+      mapping:
+        enabled:
+          type: bool
+          nullable: false
+          desc: 'Allow uploading Foothold Config .lua files to the server.'
+          example: "true"
+        channel:
+          type: int
+          nullable: false
+          desc: 'Discord channel that accepts Foothold Config uploads.'
+          example: "112233445566778899"
+        discord:
+          type: seq
+          desc: 'Roles allowed to upload Foothold Config files.'
+          example: |
+            - DCS Admin
+          sequence:
+            - type: text
+              nullable: false
+
+type: map
+func: check_main_structure
+nullable: false
+mapping:
+  DEFAULT:
+    include: 'element_schema'
+  commands:
+    name: 'Discord commands'
+    include: 'commands_schema'
+  chat_commands:
+    name: 'Discord commands'
+    include: 'chat_commands_schema'
+  regex;(.+):
+    type: any
+    func: any_of
+    nullable: false
+    enum: ['element_schema', 'instance_schema']

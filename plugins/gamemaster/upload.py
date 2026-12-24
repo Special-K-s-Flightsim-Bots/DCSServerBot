@@ -51,7 +51,7 @@ class GameMasterUploadHandler(ServerUploadHandler):
 
         for att in attachments:
             if att.filename.endswith('.lua'):
-                await super().upload(base_dir, ignore_list)
+                await super().upload(base_dir, ignore_list, [att])
             elif att.filename.endswith('.json'):
                 await self.create_embed(att)
 

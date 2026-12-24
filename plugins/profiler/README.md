@@ -28,7 +28,7 @@ The plugin itself is configured with a file named config/plugins/profiler.yaml. 
 # config/plugins/profiler.yaml
 DCS.dcsserver_release:
   profiler: chrome        # one of chrome, callgrind, sample
-  attach_on_launch: true  # attach the profiler on mission launch (default: true)
+  attach_on_launch: false # attach the profiler on mission launch (default: false)
   verbose: true           # Enable verbose profiling (default: false). This will slow down even more! 
   memory: false           # (Chrome only) emit throttled Lua heap counter events (default: false)
   interval: 10000         # (Sample only) VM instructions between samples (default: 10000)

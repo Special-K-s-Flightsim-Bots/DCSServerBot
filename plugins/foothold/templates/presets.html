@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
+{% block head %}
+<style>
+  .fh-new-preset { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.8rem; }
+  .fh-new-preset label { display:grid; gap:.45rem; width:min(26rem,100%); min-width:0; }
+  .fh-new-preset .cfg-input { min-width:0; padding-block:8px; font-size:12.5px; }
+</style>
+{% endblock %}
+{% block content %}
+{% from "foothold/_messages.html" import messages with context %}
+{{ messages('preset') }}
+<div class="page-head">
+  <h1>{{ _(page_title) }}</h1>
+  <div class="sub">{{ _(lead) }}</div>
+</div>
+{% include "_notice.html" %}
+{% macro targets() %}
+<input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+<input type="hidden" name="{{ server_param }}" value="{{ server_value }}">
+<input type="hidden" name="{{ mission_param }}" value="{{ mission_value }}">
+<input type="hidden" name="config_revision" value="{{ target.revision }}">
+{% endmacro %}
+<div class="card">
+  <div class="bd">
+    {% if confirmation %}
+    <form method="post" action="{{ presets_path }}">
+      {{ targets() }}
+      <input type="hidden" name="preset_name" value="{{ confirmation.name }}">
+      <input type="hidden" name="preset_revision" value="{{ confirmation.revision }}">
+      <p>{{ say(confirmation_text) }}</p>
+      <a class="btn" href="{{ presets_url }}">{{ _(text.back) }}</a>
+      <button class="btn danger" type="submit" name="preset_action" value="remove">{{ _(text.confirm) }}</button>
+    </form>
+    {% elif presets %}
+    <div class="cfg-tbl"><table>
+      <thead><tr><th>{{ _(text.name) }}</th><th>{{ _(text.apply) }}</th><th>{{ _(text.remove) }}</th></tr></thead>
+      <tbody>
+        {% for preset in presets %}
+        <tr>
+          <td>{{ preset.name }}</td>
+          <td><form method="post" action="{{ presets_path }}">
+            {{ targets() }}
+            <input type="hidden" name="preset_name" value="{{ preset.name }}">
+            <input type="hidden" name="preset_revision" value="{{ preset.revision }}">
+            <button class="btn" type="submit" name="preset_action" value="apply">{{ _(text.apply) }}</button>
+          </form></td>
+          <td><a class="btn" href="{{ presets_url }}&amp;remove={{ preset.name | urlencode }}">{{ _(text.remove) }}</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <p>{{ _(text.empty) }}</p>
+    {% endif %}
+  </div>
+</div>
+{% if can_add and not confirmation %}
+<div class="card">
+  <div class="bd">
+    <form class="fh-new-preset" method="post" action="{{ presets_path }}" data-fh-validation>
+      {{ targets() }}
+      <label>{{ _(text.name) }}
+        <input class="cfg-input" name="preset_name" maxlength="48" required>
+      </label>
+      <button class="btn primary" type="submit" name="preset_action" value="save">{{ _(text.save) }}</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+<div class="cfg-tools"><a class="btn" href="{{ editor_url }}">{{ _(text.back) }}</a></div>
+{% endblock %}
+{% block scripts %}<script src="{{ script_src }}" defer></script>{% endblock %}

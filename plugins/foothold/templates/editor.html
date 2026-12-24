@@ -1,0 +1,1066 @@
+{% if not form_only|default(false) %}
+{% extends "base.html" %}
+{% block title %}{{ _(page_title) }} — DCSServerBot{% endblock %}
+{% block head %}
+<style>
+  #foothold-form [hidden] { display:none !important; }
+  #foothold-form .cfg-foot-actions { display:flex; align-items:center; gap:.8rem; margin-left:auto; max-width:100%; }
+  #foothold-form [data-jump-top] { flex:none; width:2rem; height:2rem; padding:0; }
+  @media (max-width:480px) {
+    #foothold-form .cfg-foot-actions { gap:.4rem; }
+    #foothold-form .cfg-foot-actions .btn { padding-inline:.5rem; }
+  }
+  #foothold-form .cfg-body > h4 { margin:.6rem 0 .25rem; font-size:.88rem; color:var(--text); }
+  #foothold-form .cfg-label .cfg-hint { flex-basis:100%; margin:0; }
+  #foothold-form .cfg-switches { display:flex; flex-wrap:wrap; gap:.3rem; align-items:center; }
+  #foothold-form .cfg-roles { border-bottom:1px solid var(--line); margin-bottom:.55rem; }
+  #foothold-form .cfg-switches .btn { font-size:.8rem; padding:.35rem .7rem; }
+  #foothold-form .cfg-roles .btn { background:transparent; border:0; border-radius:var(--radius-s) var(--radius-s) 0 0; padding:.55rem .85rem; }
+  #foothold-form .cfg-switches .btn:hover { background:var(--row-hover); }
+  #foothold-form .cfg-switches .btn[aria-pressed=true] { background:var(--nav-active); color:var(--text); box-shadow:inset 0 -2px var(--accent); }
+  #foothold-form .cfg-field:has(.cfg-tblwrap, .cfg-list, [data-locations]) { grid-template-columns:minmax(0,1fr); gap:.45rem; }
+  .fh-new { display:inline-flex; align-items:center; font:650 .69rem/1.1 'Segoe UI',sans-serif; padding:2px 5px; letter-spacing:.025em; color:#d5ffe5; background:#174d39; border:1px solid #31835b; border-radius:4px; white-space:nowrap; margin-left:.3rem; pointer-events:none; }
+  .cfg-nav a:has(.fh-new) { flex-wrap:nowrap; }
+  .cfg-nav .fh-new { flex:none; margin-left:0; }
+  .fh-new-dot::after { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#50e08e; vertical-align:middle; margin-left:7px; }
+  #foothold-form td .fh-new { float:right; }
+  #foothold-form tr.fh-added td, #foothold-form li.fh-added { background:rgba(95,180,101,.15); }
+  #foothold-form tr.fh-added td:first-child, #foothold-form li.fh-added { box-shadow:inset 3px 0 #53c681; }
+  #foothold-form [data-first-addition][hidden] { display:none; }
+  .fh-update-menu { position:relative; }
+  .fh-update-menu [aria-expanded=true] { border-color:var(--accent); }
+  #fh-update-items, #fh-instance-items { position:absolute; z-index:12; top:calc(100% + 4px); right:0; width:min(16rem,82vw); padding:.25rem; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 24px #0006; }
+  {% if instance_choices|default([]) %}
+  #fh-instance-items { right:auto; left:0; width:min(22rem,82vw); max-height:50vh; overflow:auto; }
+  #fh-instance-items > * { display:flex; align-items:center; gap:.75rem; width:100%; padding:.65rem .75rem; border:0; background:none; color:var(--text); font:inherit; text-align:left; }
+  #fh-instance-items button { border-radius:5px; cursor:pointer; }
+  #fh-instance-items button:hover, #fh-instance-items button:focus-visible { background:var(--nav-active); }
+  #fh-instance-items [aria-current] { border-bottom:1px solid var(--line); color:var(--accent); margin-bottom:.25rem; }
+  #fh-instance-items .fh-instance-name { display:grid; gap:.15rem; overflow-wrap:anywhere; margin-right:auto; }
+  #fh-instance-items small { color:var(--text-3); font-size:.78rem; }
+  #fh-instance-items .dot, #fh-instance-items .tag { flex:none; }
+  @media (min-width:761px) {
+    .fh-instance-menu:last-child #fh-instance-items { left:auto; right:0; }
+  }
+  @media (max-width:960px) {
+    #foothold-form .cfg-tools { position:relative; }
+    .fh-instance-menu { position:static; }
+    #fh-instance-items { top:auto; margin-top:4px; max-width:100%; }
+  }
+  {% endif %}
+  [data-change-instance][aria-disabled=true] { color:var(--text-3); }
+  #fh-update-items button { display:block; font:inherit; width:100%; text-align:left; border:0; border-radius:5px; background:transparent; color:var(--text); padding:.68rem .72rem; cursor:pointer; }
+  #fh-update-items button:hover, #fh-update-items button:focus-visible { background:var(--nav-active); }
+  #foothold-form .cfg-key { font-weight:600; }
+  #foothold-form [data-validation] { padding:.65rem .85rem; background:var(--panel); border-left:3px solid var(--accent); overflow-wrap:anywhere; }
+  #foothold-form [data-validation][data-error] { border-color:var(--danger); }
+  #foothold-form [data-save-status] { font-size:.84rem; font-weight:600; overflow-wrap:anywhere; }
+  #foothold-form .fh-editing { font-size:.8rem; color:var(--text-2); overflow-wrap:anywhere; border-left:1px solid var(--line-2); padding-left:.8rem; }
+  #foothold-form .fh-editing b { color:var(--text); font-weight:600; margin-inline:.16rem; }
+  @media (max-width:760px) {
+    #foothold-form .fh-editing { order:-1; flex-basis:100%; border:0; padding:0; }
+  }
+  #foothold-form .cfg-foot[data-tucked]:not(:focus-within) { opacity:0; pointer-events:none; }
+  @media (prefers-reduced-motion:no-preference) {
+    #foothold-form .cfg-foot[data-tucked]:not(:focus-within) { transition:opacity .15s; }
+  }
+  #foothold-form [data-save-status][data-state="saved"] { color:var(--ok); }
+  #foothold-form [data-save-status][data-state="error"] { color:var(--danger); }
+  .cfg-nav [data-settings-search] { width:100%; min-width:0; flex:none; margin-bottom:.3rem; position:sticky; top:0; }
+  .cfg-nav[data-searching] [data-nav-section] { display:none !important; }
+  .cfg-nav [data-search-results] button { display:block; width:100%; padding:.4rem .5rem; border:0; background:none; color:var(--text); font:inherit; font-size:.83rem; text-align:left; overflow-wrap:anywhere; cursor:pointer; }
+  .cfg-nav [data-search-results] button:is(:hover,:focus-visible) { background:var(--nav-active); }
+  .cfg-nav [data-search-results] small { display:block; color:var(--text-2); }
+  #foothold-form .cfg-cat { overflow:clip; }
+  #foothold-form .cfg-cat > summary { cursor:pointer; list-style:none; }
+  #foothold-form .cfg-cat > summary::-webkit-details-marker { display:none; }
+  #foothold-form .cfg-cat > summary:hover { background:var(--row-hover); }
+  #foothold-form .cfg-cat > summary:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  #foothold-form .cfg-cat:not([open]) > summary { border-bottom:0; }
+  #foothold-form .cfg-cat[open] > summary { scroll-margin-bottom:min(14rem,35vh); }
+  #foothold-form .cfg-cat > summary::after, .cfg-nav a[aria-expanded=true]::after {
+    content:""; flex:none; width:.45rem; height:.45rem; margin-inline-end:.2rem;
+    border:solid var(--text-2); border-width:0 2px 2px 0; transform:rotate(-45deg);
+  }
+  #foothold-form .cfg-cat[open] > summary::after, .cfg-nav a[aria-expanded=true]::after {
+    transform:translateY(-2px) rotate(45deg); border-color:var(--accent);
+  }
+  .cfg-nav a[aria-expanded=true]::after { margin-inline-start:auto; align-self:center; width:.35rem; height:.35rem; }
+  @media (min-width:1101px) {
+    /* Offset the desktop editor's 20px scroll padding so fields stay behind the heading. */
+    #foothold-form .cfg-cat > summary { position:sticky; top:-20px; z-index:2; }
+  }
+  .cfg-field[data-search-key] { scroll-margin-top:5rem; }
+  .cfg-field[data-search-key]:focus { outline:2px solid var(--accent); outline-offset:2px; }
+  @media (max-width:1100px) {
+    #foothold-form [data-section], #foothold-form .cfg-cat > summary { scroll-margin-top:4rem; }
+    .cfg-nav [data-settings-search] { width:10rem; margin-bottom:0; }
+    .cfg-nav[data-searching] { flex-direction:column; max-height:35vh; overflow-y:auto; white-space:normal; }
+    .cfg-nav[data-searching] [data-settings-search] { width:100%; }
+  }
+  #foothold-form [data-lock-note] strong { color:var(--danger); margin-right:.35rem; }
+  #foothold-form .cfg-tblwrap { display:grid; grid-template-columns:minmax(0,1fr); }
+  #foothold-form .cfg-tblact { flex-direction:row; flex-wrap:wrap; }
+  #foothold-form .cfg-field:has([data-toggle-grid]) .cfg-tblact { order:-1; }
+  #foothold-form .cfg-tbl { max-height:27rem; }
+  #foothold-form .cfg-tbl thead { position:sticky; top:0; background:var(--ground-2); z-index:1; }
+  #foothold-form .cfg-tbl th:not(:first-child) { width:1%; white-space:nowrap; }
+  #foothold-form .cfg-tbl td:not(:first-child) .cfg-input[type=number] { width:5.5rem; }
+  #foothold-form [data-stage-panel] .cfg-tbl td:first-child .cfg-input { max-width:none; }
+  #foothold-form [data-escorts] th:nth-child(n+3) { width:35%; }
+  #foothold-form [data-toggle-grid] { display:flex; align-items:center; gap:.55rem; background:transparent; padding:.3rem 0; border:0; font-family:inherit; cursor:pointer; }
+  #foothold-form [data-toggle-grid]::before { content:'▸'; color:var(--text-3); }
+  #foothold-form [data-toggle-grid][aria-expanded=true]::before { content:'▾'; }
+  #foothold-form [data-role-panel] .cfg-switches { margin-left:auto; }
+  #foothold-form .fh-picker { flex:1 0 100%; min-width:0; border:1px solid var(--line-2); border-radius:var(--radius-s); background:var(--ground-2); overflow:hidden; scroll-margin-bottom:6rem; }
+  #foothold-form .fh-picker .cfg-switches { padding:.55rem .65rem; gap:.5rem; }
+  #foothold-form .fh-picker .cfg-switches + .cfg-switches { padding-top:0; }
+  #foothold-form .fh-picker .cfg-input { flex:1 1 13rem; min-width:0; max-width:none; }
+  #foothold-form .fh-picker [data-options] { max-height:min(18rem,39vh); overflow-y:auto; overscroll-behavior:contain; border-block:1px solid var(--line); }
+  #foothold-form .fh-picker label { display:flex; gap:.55rem; cursor:pointer; align-items:center; padding:.35rem .65rem; overflow-wrap:anywhere; box-shadow:inset 0 -1px var(--line); }
+  #foothold-form .fh-picker label:hover { background:var(--row-hover); }
+  #foothold-form .fh-picker label:has(:checked) { background:var(--nav-active); box-shadow:inset 3px 0 var(--accent); }
+  #foothold-form .fh-picker label input { flex:none; width:15px; height:15px; margin:0; accent-color:var(--accent); }
+  #foothold-form .fh-picker small { color:var(--text-2); }
+  #foothold-form .fh-picker [data-chosen] { flex:1 1 6rem; min-width:0; display:flex; flex-wrap:wrap; gap:.3rem; max-height:5rem; overflow:auto; }
+  #foothold-form .fh-picker [data-chosen] button { padding:.2rem .4rem; overflow-wrap:anywhere; white-space:normal; }
+  #foothold-form .fh-picker [data-options] p { padding:0 .65rem; color:var(--text-2); }
+  @media (max-width:1100px) {
+    #foothold-form .fh-picker { scroll-margin-bottom:10rem; }
+    #foothold-form .fh-picker .cfg-switches:last-child { justify-content:flex-end; }
+  }
+  #foothold-form [data-equipment-title] { margin-right:auto; font-size:.88rem; }
+  #foothold-form [data-aircraft-list] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem 1rem; }
+  #foothold-form [data-aircraft-list] > :not(.cfg-list-pane) { grid-column:1 / -1; }
+  #foothold-form [data-aircraft-list] .cfg-list-rows { height:21rem; max-height:50vh; }
+  #foothold-form [data-aircraft-list] .cfg-list-pick { cursor:default; }
+  #foothold-form [data-aircraft-list] .cfg-list-pick input:enabled { cursor:pointer; }
+  #foothold-form [data-aircraft-list] .cfg-list-id { flex-grow:0; }
+  #foothold-form [data-aircraft-list] [data-list="active"] .cfg-list-id { color:var(--text); }
+  #foothold-form [data-weapon] { --hit:light-dark(#007570,#51ddd1); }
+  #foothold-form [data-weapon] [data-list-filter] { flex:1 1 15rem; min-width:0; }
+  #foothold-form [data-weapon-type] { width:auto; }
+  #foothold-form [data-weapon-nav]:not([hidden]) { display:flex; gap:.3rem; align-items:center; color:var(--hit); }
+  #foothold-form [data-weapon-hit] .cfg-list-pick {
+    background:color-mix(in srgb,var(--hit) 12%,transparent); border-radius:var(--radius-s);
+  }
+  #foothold-form [data-weapon-hit] .cfg-list-pick::after {
+    content:""; flex:none; margin-left:auto; width:.95rem; height:.95rem; background:var(--hit);
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='6' cy='6' r='4.4'/%3E%3Cpath d='M9.3 9.3L15 15'/%3E%3C/svg%3E") center/contain no-repeat;
+  }
+  #foothold-form [data-weapon-suggestions] { max-height:12rem; overflow:auto; flex-basis:100%; }
+  #foothold-form [data-weapon-suggestions] button { width:100%; text-align:left; justify-content:start; white-space:normal; }
+  #foothold-form [data-aircraft-change] { flex:none; border-radius:.2rem; padding:0 .25rem; font-weight:700; }
+  #foothold-form [data-aircraft-change="added"] { color:var(--ok); background:var(--ok-wash); border-color:var(--ok-line); }
+  #foothold-form [data-aircraft-list] [data-required-by] { color:var(--link); background:none; border:0; padding:0; }
+  #foothold-form [data-aircraft-list] [data-required-by]::before { content:'· '; }
+  #foothold-form [data-aircraft-list] [data-list-add] { flex:1 1 12rem; max-width:26rem; }
+  #foothold-form [data-locations] { display:grid; gap:.6rem; }
+  #foothold-form [data-warehouses] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.45rem; max-height:16rem; overflow:auto; padding:.6rem; border:1px solid var(--line); }
+  #foothold-form [data-location-weapon] { flex:1 1 18rem; min-width:0; }
+  #foothold-form [data-location-saved] .cfg-switches { padding:.4rem 0; border-top:1px solid var(--line); }
+  #foothold-form [data-locations] .btn { overflow-wrap:anywhere; white-space:normal; }
+  #foothold-form [data-escorts] select { width:100%; min-width:12rem; max-width:32rem; }
+  #foothold-form [data-callsigns] .cfg-tbl { max-height:40rem; }
+  #foothold-form [data-callsigns] .cfg-tbl th:nth-child(2) { width:auto; min-width:10rem; }
+  #foothold-form [data-callsigns] .cfg-tbl th:first-child { width:10rem; }
+  #foothold-form [data-callsigns] td:first-child { white-space:nowrap; }
+  #foothold-form [data-callsigns] .cfg-input { width:100%; min-width:0; max-width:none; }
+  #foothold-form [data-callsigns] input[inputmode] { width:4.7rem; }
+  #foothold-form [data-stage-panel] td:last-child { width:8rem; }
+  #foothold-form [data-filtered] { display:none; }
+  #foothold-form .cfg-tuple-row { display:grid; grid-template-columns:3rem 6rem minmax(0,1fr); align-items:center; gap:.65rem; margin-bottom:.3rem; }
+  #foothold-form [data-time-preview] { grid-column:3; margin:0; }
+  @media (max-width:760px) {
+    #foothold-form [data-aircraft-list] { grid-template-columns:minmax(0,1fr); }
+    #foothold-form [data-aircraft-list] .cfg-list-rows { height:auto; max-height:16rem; }
+    #foothold-form [data-time-preview] { grid-column:1 / -1; }
+  }
+</style>
+{% endblock %}
+{% endif %}
+{% block content %}
+{% from "foothold/_messages.html" import messages, translate, load_notice with context %}
+{% if not form_only|default(false) %}
+{{ messages('editor') }}
+{% if weapon_search is defined and weapon_search %}
+<span hidden id="fh-weapon-search" data-index='{{ weapon_search | tojson }}'></span>
+{% endif %}
+<div class="page-head">
+  <h1 id="fh-editor-title" tabindex="-1">{{ _(page_title) }}</h1>
+  <div class="sub">{{ _(lead) }}
+    <a href="{{ picker_path }}" data-change-instance data-config-review-pending="{{ _(text.restore_pending) }}">{{ _(text.change_target) }}</a></div>
+</div>
+
+<div class="cfg-ctx">
+  <div class="cfg-ctx-i">
+    <span class="cfg-ctx-k">{{ _(text.server) }}</span>
+    <span class="cfg-ctx-v"><b>{{ server.name }}</b>
+      <span class="dot {{ server.dot }}" aria-hidden="true"></span>
+      <span class="tag">{{ server.word }}</span></span>
+    <span class="cfg-ctx-s">{{ server.instance }} · node {{ server.node }}</span>
+  </div>
+  {% if mission %}
+  <div class="cfg-ctx-i">
+    <span class="cfg-ctx-k">{{ _(text.mission) }}</span>
+    <span class="cfg-ctx-v"><b>{{ mission.name }}</b>
+      {% if mission.active %}<span class="tag a">{{ _(text.active_now) }}</span>{% endif %}</span>
+    <span class="cfg-ctx-s">{{ say(mission.facts) }}</span>
+  </div>
+  {% endif %}
+  <div class="cfg-ctx-i wide">
+    <span class="cfg-ctx-k">{{ _(text.config_file) }}{% if not mission %} · {{ mission_value }}{% endif %}</span>
+    <span class="cfg-ctx-v"><b class="mono">{{ config_file }}</b></span>
+    <span class="cfg-ctx-s">{{ _(text.config_rule) if mission else _('Shared by missions that use this Config on this instance.') }}</span>
+  </div>
+</div>
+
+{% include "_notice.html" %}
+{{ load_notice(launch_status) }}
+
+{% if instance_choices|default([]) %}
+<template id="fh-instance-switch">
+  <div class="fh-update-menu fh-instance-menu">
+    <button class="btn" type="button" aria-expanded="false" aria-controls="fh-instance-items"
+            data-config-review-pending="{{ _(text.restore_pending) }}">{{ _("Switch instance") }} ▾</button>
+    <div id="fh-instance-items" hidden>
+      {% for item in instance_choices %}
+      {% if item.url %}
+      <button type="button" data-config-review-url="{{ item.url }}" data-config-review-pending="{{ _(text.restore_pending) }}">
+      {% else %}
+      <div aria-current="true">
+      {% endif %}
+        <span class="dot {{ item.dot }}" title="{{ item.word }}"></span>
+        <span class="fh-instance-name"><b>{{ item.name }}</b><small>{{ item.node }} · {{ item.instance }}</small></span>
+        <span class="tag{% if not item.url %} a{% endif %}">{% if not item.url %}✓ {% endif %}{{ item.variant }}</span>
+      {% if item.url %}</button>{% else %}</div>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</template>
+{% endif %}
+{% endif %}
+
+{% if missing %}
+<div class="card cfg-missing">
+  <div class="bd">
+    <span class="cfg-missing-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor"
+           stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 2.5h8.8L19.5 8.8V21.5h-15z"/><path d="M13.3 2.5v6.3h6.2"/>
+      </svg>
+    </span>
+    <div class="cfg-missing-txt">
+      <p class="cfg-missing-t"><b class="mono">{{ config_file }}</b> {{ _(text.missing_line_tail) }}</p>
+      <p class="cfg-missing-s">{{ say(missing_sub_sentence) }}</p>
+    </div>
+    {% if can_write and mission %}
+    <form method="post" action="{{ create_path }}" data-no-change>
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <input type="hidden" name="{{ server_param }}" value="{{ server_value }}">
+      <input type="hidden" name="{{ mission_param }}" value="{{ mission_value }}">
+      <button class="btn primary" type="submit">{{ _(text.create_button) }}</button>
+      <a class="btn" href="{{ import_url }}">{{ _(text.import) }}</a>
+    </form>
+    {% elif not mission %}
+    <a class="btn" href="{{ picker_path }}">{{ _(text.change_target) }}</a>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<form class="cfg-form" method="post" action="{{ save_path }}" id="foothold-form" data-fh-validation
+      data-unsaved-pattern="{{ _(text.unsaved_changes) }}"
+      data-unsaved-word="{{ _(text.unsaved) }}">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <input type="hidden" name="config_revision" value="{{ target.revision }}">
+  <input type="hidden" name="{{ server_param }}" value="{{ server_value }}">
+  <input type="hidden" name="{{ mission_param }}" value="{{ mission_value }}">
+
+  <div class="cfg-tools">
+    <span class="cfg-sub cfg-tools-n">{{ say(toolbar_sentence) }}</span>
+    <button class="btn" type="button" data-first-addition data-label="{{ _('NEW') }}" hidden>{{ _("View first addition") }}</button>
+    <span class="spacer"></span>
+    {% if can_write %}
+    <button class="btn" type="button" data-config-review-url="{{ updates_url }}"
+            data-config-review-pending="{{ _(text.restore_pending) }}">{{ _(text.updates) }}</button>
+    <div class="fh-update-menu">
+      <button class="btn" type="button" aria-expanded="false" aria-controls="fh-update-items"
+              data-config-review-pending="{{ _(text.restore_pending) }}">{{ _(text.import) }} ▾</button>
+      <div id="fh-update-items" hidden>
+        <button type="button" data-config-review-url="{{ import_url }}&amp;source=miz" data-config-review-pending="{{ _(text.restore_pending) }}">{{ _("Update from MIZ…") }}</button>
+        <button type="button" data-config-review-url="{{ import_url }}" data-config-review-pending="{{ _(text.restore_pending) }}">{{ _("Update from Config File…") }}</button>
+      </div>
+    </div>
+    <button class="btn" type="button" data-config-review-url="{{ presets_url }}"
+            data-config-review-pending="{{ _(text.restore_pending) }}">{{ _(text.presets) }}</button>
+    <button class="btn" type="submit" data-validate formaction="{{ validate_path }}">{{ _(text.validate) }}</button>
+    <button class="btn" type="button" data-config-review-url="{{ restore_url }}"
+            data-config-review-pending="{{ _(text.restore_pending) }}">{{ _(text.restore) }}</button>
+    {% endif %}
+  </div>
+
+  <div role="status" data-validation hidden></div>
+  <div class="cfg-split">
+    <nav class="cfg-nav" aria-label="{{ _(text.sections_label) }}">
+      <input type="search" class="cfg-input" data-settings-search placeholder="{{ _('Search settings') }}"
+             aria-label="{{ _('Search settings') }}" autocomplete="off">
+      <div data-search-results data-empty="{{ _('No matching settings') }}" hidden></div>
+      {% set nav_state = namespace(active=none) %}
+      {% for section in sections %}
+      <a href="{{ section.anchor }}" data-nav-section="{{ section.id }}"
+         {% if not nav_state.active and not section.pvp_hidden %}aria-current="true"{% set nav_state.active = section.id %}{% endif %}
+         {% if section.pvp_hidden %}hidden style="display:none"{% endif %}>{{ section.name }}</a>
+      {% endfor %}
+    </nav>
+    <div class="cfg-col">
+      {% for section in sections %}
+      <section id="{{ section.id }}" data-section="{{ section.id }}"
+               data-section-name="{{ section.name }}"{% if section.pvp_only %} data-pvp-only{% endif %}
+               {% if section.pvp_hidden %}hidden{% endif %}>
+      <details class="card cfg-cat"{% if section.id == nav_state.active %} open{% endif %}>
+        <summary class="hd"><h3>{{ section.name }}</h3><span class="spacer"></span>
+          <span class="cfg-badge warn" data-section-badge hidden></span>
+          <span class="tag">{{ section.settings }}</span></summary>
+        <div class="bd">
+          {% if section.pvp_only %}
+          <fieldset class="cfg-body" style="border:0;margin:0;padding:0;min-inline-size:0"
+                    {% if section.pvp_hidden %}disabled{% endif %}>
+          {% else %}
+          <div class="cfg-body">
+          {% endif %}
+            {% if section.roles and section.category != 'Ground Units' %}
+            <div class="cfg-switches cfg-roles" role="group" aria-label="{{ section.name }}">
+              {% for role in section.roles %}
+              <button type="button" class="btn" data-role="{{ role }}">{{ _(role) }}</button>
+              {% endfor %}
+            </div>
+            {% endif %}
+            {% if section.equipment %}
+            <div data-equipment-nav>
+              <div class="cfg-switches cfg-roles" role="group" aria-label="{{ section.name }}">
+                {% for tab in section.equipment %}
+                <button type="button" class="btn" data-equipment-tab="{{ tab }}">{{ _(tab) }}</button>
+                {% endfor %}
+              </div>
+              <div class="cfg-switches">
+                <strong data-equipment-title></strong>
+                {% for side in ('Blue', 'Red') %}
+                <button type="button" class="btn" data-equipment-side="{{ side }}" hidden>{{ _(side) }}</button>
+                {% endfor %}
+                <button type="button" class="btn" data-restriction="era" hidden></button>
+                <button type="button" class="btn" data-restriction="all" hidden>{{ _('All eras') }}</button>
+              </div>
+            </div>
+            {% endif %}
+            {% for field in section.fields %}
+            {% if field.get('equipment') %}
+            <div data-equipment-panel="{{ field.equipment }}" data-equipment-key="{{ field.key }}">
+            {% elif field.get('role') %}
+            <div data-role-panel="{{ field.key }}" data-role-name="{{ field.role }}"
+                 data-choice="{{ section.roles[field.role][field.key] }}">
+            {% elif field.get('heading') %}
+            <h4>{{ _(field.heading) }}</h4>
+            {% endif %}
+            {% if field.kind == 'hint' %}
+            <div class="cfg-hint">
+              {% if field.get('badge') %}<span class="cfg-badge">{{ _(field.badge) }}</span> {% endif %}
+              {% if field.get('sentence') %}{{ say(field.text) }}{% else %}{{ _(field.text) }}{% endif %}
+            </div>
+            {% else %}
+            <div class="cfg-field" data-field data-search-key="{{ field.key }}" tabindex="-1"
+                 {% if field.new_items is defined %}data-new-items='{{ field.new_items | tojson }}'{% endif %}
+                 {% if field.get('linked_columns') %}data-linked-keys="{{ field.linked_columns|join(' ') }}"{% endif %}
+                 {% if field.rule %}data-live-field='{{ field.rule | tojson }}'{% endif %}
+                 {% if field.rule_hidden %}hidden style="display:none"{% endif %}>
+              <div class="cfg-label">
+                {% if field.kind in ('checktable', 'valuetable', 'fieldtable', 'escorts', 'callsigns', 'bucket') and not field.get('role') and field.key != 'StartupFunds' %}
+                <button type="button" class="cfg-key" data-toggle-grid aria-expanded="true"
+                        aria-controls="grid-{{ field.field_id }}">{{ field.label }}</button>
+                {% else %}
+                <span class="cfg-key">{{ field.label }}</span>
+                {% endif %}
+                {% if field.help %}
+                <button type="button" class="cfg-q" aria-expanded="false"
+                        aria-controls="{{ field.help_id }}" title="{{ _(text.help_title) }}">?</button>
+                {% endif %}
+                <span class="cfg-badge warn" data-modified hidden>{{ _(text.modified) }}</span>
+                {% if field.help and field.kind in ('check', 'select', 'number', 'text', 'textarea', 'tuple') %}
+                <span class="cfg-hint" data-inline-help>{{ field.help.splitlines()[0] }}</span>
+                {% endif %}
+                {% if field.rule and (field.rule.legacy or field.rule.locked) %}
+                <span class="cfg-hint" data-lock-note hidden><strong>{{ translate('lockedWord', 'Locked') }}</strong> <span></span></span>
+                {% endif %}
+                {% if field.get('role') and section.roles[field.role] | length > 1 %}
+                <div class="cfg-switches" role="group" aria-label="{{ _(field.role) }}">
+                  {% for key, choice in section.roles[field.role].items() %}
+                  <button type="button" class="btn" data-choice-target="{{ key }}"
+                          aria-pressed="{{ 'true' if field.key == key else 'false' }}">{{ _(choice) }}</button>
+                  {% endfor %}
+                </div>
+                {% endif %}
+              </div>
+              {% if field.rule %}
+              <fieldset class="cfg-control" id="grid-{{ field.get('field_id', field.key) }}" style="border:0;margin:0;padding:0;min-inline-size:0"
+                        {% if field.rule_hidden or field.rule_locked %}disabled{% endif %}>
+              {% else %}
+              <div class="cfg-control" id="grid-{{ field.get('field_id', field.key) }}">
+              {% endif %}
+                {% if field.kind == 'check' %}
+                <label class="cfg-chk">
+                  {% if not field.disabled %}<input type="hidden" name="f.{{ field.key }}" value="0">{% endif %}
+                  <input type="checkbox" id="{{ field.field_id }}" name="f.{{ field.key }}" value="1"
+                         {% if field.rule %}data-live-boolean data-saved-checked="{{ 'true' if field.checked else 'false' }}"{% endif %}
+                         {% if (field.forced_checked if field.rule else field.checked) %}checked {% endif %}{{ field.disabled_attr }}>
+                  <span class="w on">{{ _(text.on) }}</span><span class="w off">{{ _(text.off) }}</span>
+                </label>
+                {% elif field.kind == 'select' %}
+                {% set era_bulk_choices = field.get('era_bulk_choices') %}
+                <select class="cfg-input" id="{{ field.field_id }}" name="f.{{ field.key }}"{{ field.disabled_attr }}
+                        {% if era_bulk_choices %}data-era-defaults='{{ era_bulk_choices | tojson }}'{% endif %}>
+                  {% for option in field.options %}
+                  <option value="{{ option.literal }}"{% if option.selected %} selected{% endif %}>{{ option.display }}</option>
+                  {% endfor %}
+                </select>
+                {% if era_bulk_choices %}
+                <div class="cfg-hint" data-era-choice hidden role="group" aria-labelledby="{{ field.field_id }}-defaults">
+                  <div id="{{ field.field_id }}-defaults">{{ _(text.era_defaults_prompt) }}</div>
+                  <label><input type="radio" name="era_defaults" value="apply" required disabled> {{ _(text.era_defaults_apply) }}</label>
+                  <label><input type="radio" name="era_defaults" value="keep" disabled> {{ _(text.era_defaults_keep) }}</label>
+                </div>
+                {% endif %}
+                {% elif field.kind == 'number' %}
+                <input type="number" class="cfg-input mono" id="{{ field.field_id }}"
+                       name="f.{{ field.key }}" value="{{ field.value }}"
+                       {% if field.min is not none %}min="{{ field.min }}" {% endif %}
+                       {% if field.max is not none %}max="{{ field.max }}" {% endif %}
+                       {% if field.step is not none %}step="{{ field.step }}" {% endif %}{{ field.disabled_attr }}>
+                {% elif field.kind == 'text' %}
+                <input type="text" class="cfg-input mono" id="{{ field.field_id }}"
+                       name="f.{{ field.key }}" value="{{ field.value }}"{{ field.disabled_attr }}>
+                {% elif field.kind == 'textarea' %}
+                <textarea class="cfg-input mono" id="{{ field.field_id }}" name="f.{{ field.key }}"
+                          rows="{{ field.rows }}"{{ field.disabled_attr }}>{{ field.value }}</textarea>
+                {% elif field.kind == 'raw' %}
+                <code class="mono">{{ field.raw }}</code>
+                {% elif field.kind == 'callsigns' %}
+                <div class="cfg-tblwrap" data-table-key="{{ field.key }}" data-callsigns>
+                  <div class="cfg-tblact">
+                    <button type="button" class="cfg-add" data-add-row{{ field.disabled_attr }}>{{ _(text.add) }}</button>
+                    <button type="button" class="btn" data-rm-selected data-confirm="{{ translate('callsign', 'Remove the selected callsign?') }}" disabled>{{ _(text.remove) }}</button>
+                    <span class="cfg-hint">{{ _('Double-click a callsign or press F2 to rename it.') }}</span>
+                  </div>
+                  <div class="cfg-tbl"><table>
+                    <thead><tr><th>{{ _('Aircraft') }}</th><th>{{ _(field.row_label) }}</th>
+                      {% for i in range(1, 5) %}<th>IFF {{ i }}</th>{% endfor %}
+                    </tr></thead>
+                    <tbody>
+                      {% for row in field.rows %}
+                      <tr data-row-index="{{ row.index }}" tabindex="0"{% if field.disabled %} data-row-disabled="true"{% endif %}>
+                        <td>{{ row.aircraft }}</td>
+                        <td><input class="cfg-input" type="text" data-callsign readonly required spellcheck="false"
+                                   aria-label="{{ row.aircraft }} {{ _(field.row_label) }}" value="{{ row.name }}"
+                                   name="nested.{{ field.key }}.name.{{ row.index }}"{{ field.disabled_attr }}></td>
+                        {% for code in row.codes %}
+                        <td><input class="cfg-input mono" type="text" inputmode="numeric" pattern="[0-7]{1,4}" required
+                                   aria-label="{{ row.aircraft }} {{ row.name }} IFF {{ loop.index }}" value="{{ code }}"
+                                   name="nested.{{ field.key }}.{{ 4 * (row.index - 1) + loop.index }}"{{ field.disabled_attr }}></td>
+                        {% endfor %}
+                      </tr>
+                      {% endfor %}
+                      <tr data-add-row-template hidden>
+                        <td><select class="cfg-input" aria-label="{{ _('Aircraft') }}" name="nested.{{ field.key }}.new.aircraft">
+                          {% for aircraft in field.aircraft_ids %}<option>{{ aircraft }}</option>{% endfor %}
+                        </select></td>
+                        <td><input type="text" class="cfg-input" required name="nested.{{ field.key }}.new.name"
+                                   aria-label="{{ _(field.row_label) }}" placeholder="{{ _(field.row_label) }}"></td>
+                        {% for i in range(1, 5) %}
+                        <td><input class="cfg-input mono" type="text" inputmode="numeric" required pattern="[0-7]{1,4}"
+                                   aria-label="IFF {{ i }}" name="nested.{{ field.key }}.new.{{ i }}" value="{{ 999 + i }}"></td>
+                        {% endfor %}
+                      </tr>
+                    </tbody>
+                  </table></div>
+                </div>
+                {% elif field.kind == 'nested_numbers' and field.get('role') %}
+                {% if field.linked_label %}
+                <div class="cfg-hint">{{ _(text.stage_link).replace('{label}', field.linked_label) }}</div>
+                {% endif %}
+                <div class="cfg-switches" data-stage-source="{{ field.linked }}" data-used="{{ field.used }}">
+                  {% for group in field.groups %}
+                  <button type="button" class="btn" data-stage="{{ group }}">{{ _(group | capitalize) }}
+                    <span hidden>({{ _(text.used) }})</span></button>
+                  {% endfor %}
+                </div>
+                {% for group, rows in field.groups.items() %}
+                <div data-stage-panel="{{ group }}">
+                  <div class="cfg-tblwrap" data-table-key="{{ field.key }}.{{ group }}">
+                    <div class="cfg-tblact"><button type="button" class="cfg-add" data-stage-add>{{ _(text.add) }}</button></div>
+                    <div class="cfg-tbl"><table>
+                      <thead><tr><th>{{ _(text.players) }}</th><th>{{ _(text.amount) }}</th></tr></thead>
+                      <tbody>
+                        {% for row, cells in rows.items() %}
+                        <tr data-row-index="{{ row }}" tabindex="0">
+                          {% for cell in cells %}
+                          <td><input class="cfg-input mono" type="number" min="0" step="{{ field.step }}"
+                                     aria-label="{{ _(cell.label) }}" required
+                                     name="{{ cell.name }}" value="{{ cell.value }}"{{ field.disabled_attr }}></td>
+                          {% endfor %}
+                        </tr>
+                        {% endfor %}
+                      </tbody>
+                    </table></div>
+                    <div class="cfg-tblact">
+                    <button type="button" class="btn" data-rm-selected data-confirm="{{ translate('stage', text.remove_stage) }}" disabled>{{ _(text.remove) }}</button>
+                    </div>
+                  </div>
+                </div>
+                {% endfor %}
+                <div class="cfg-hint">{{ _(text.stage_help) }}</div>
+                {% elif field.kind == 'nested_numbers' %}
+                {% for group, rows in field.groups.items() %}
+                <details{% if loop.first %} open{% endif %}>
+                  <summary>{{ group }}</summary>
+                  <div class="cfg-tbl"><table>
+                    <tbody>
+                      {% for row, cells in rows.items() %}
+                      <tr>
+                        {% if field.row_label %}<th scope="row">{{ row }}</th>{% endif %}
+                        {% for cell in cells %}
+                        <td><label>{{ _(cell.label) }}
+                          <input class="cfg-input mono" type="number" min="0" step="{{ field.step }}"
+                                 name="{{ cell.name }}" value="{{ cell.value }}"{{ field.disabled_attr }}>
+                        </label></td>
+                        {% endfor %}
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table></div>
+                </details>
+                {% endfor %}
+                {% elif field.kind == 'escorts' %}
+                <div class="cfg-tblwrap" data-table-key="{{ field.key }}" data-escorts='{{ field.columns | tojson }}'>
+                  <div class="cfg-tbl"><table>
+                    <thead><tr>
+                      <th>{{ _(text.item) }}</th><th class="c">{{ _(text.enabled) }}</th>
+                      {% for column in field.columns %}<th>{{ column.label }}</th>{% endfor %}
+                    </tr></thead>
+                    <tbody>
+                      {% for row in field.rows + [none] %}
+                      {% set prefix = 'escort.' ~ (row.index if row else 'new') %}
+                      <tr {% if row %}data-row-index="{{ row.index }}" data-aircraft="{{ row.key }}" tabindex="0"{% else %}hidden data-add-row-template{% endif %}>
+                        <td>{% if row %}{{ row.key }}{% else %}
+                          <input class="cfg-input mono" name="escort.new.key" placeholder="{{ _(text.new_row_key) }}" required>
+                        {% endif %}</td>
+                        <td class="c">
+                          <input type="hidden" name="{{ prefix }}.1" value="0">
+                          <input type="checkbox" name="{{ prefix }}.1" value="1"{% if row and row.enabled %} checked{% endif %}>
+                        </td>
+                        {% for column in field.columns %}
+                        <td><select class="cfg-input" name="{{ prefix }}.{{ column.index }}" aria-label="{{ column.label }}"
+                                    data-saved-template="{{ row.templates[loop.index0] if row else '' }}"></select></td>
+                        {% endfor %}
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table></div>
+                  <div class="cfg-tblact">
+                    <button type="button" class="cfg-add" data-add-row>{{ _(text.add) }}</button>
+                    <button type="button" class="btn" data-rm-selected disabled>{{ _(text.remove) }}</button>
+                  </div>
+                </div>
+                {% elif field.kind == 'checktable' %}
+                {% set ignored = field.get('role') == 'Ignored aircraft' %}
+                <div class="cfg-tblwrap" data-table-key="{{ field.key }}"
+                     {% if field.mode_locks %}data-mode-locks='{{ field.mode_locks | tojson }}'{% endif %}>
+                  {% if field.template_rows %}
+                  <div class="cfg-switches" style="margin:0">
+                    <input type="search" class="cfg-input" data-template-search style="flex:1;min-width:9rem"
+                           placeholder="{{ _(text.search_templates) }}" aria-label="{{ _(text.search_templates) }}">
+                    <button type="button" class="cfg-add" data-add-row{% if field.disabled %} disabled{% endif %}>{{ _(text.add_template) }}</button>
+                  </div>
+                  {% endif %}
+                  <div class="cfg-tbl"><table>
+                    <thead><tr>
+                      <th>{{ _(text.template if field.template_rows else text.item) }}
+                        {% if field.template_rows %}<span style="float:right" data-template-count="{{ _(text.enabled) | lower }}"></span>{% endif %}
+                      </th><th class="c">{{ _(text.enabled) }}</th>
+                    </tr></thead>
+                    <tbody>
+                      {% for row in field.rows %}
+                      <tr data-row-index="{{ row.index }}" tabindex="0"
+                          {% if row.hidden %}hidden data-rule-hidden{% endif %}
+                          {% if row.mode_states %}data-mode-states='{{ row.mode_states | tojson }}'{% endif %}
+                          {% if row.rule %}data-row-lock='{{ row.rule | tojson }}'{% endif %}
+                          {% if row.disabled or row.hidden %}data-row-disabled="true" aria-disabled="true"{% endif %}>
+                        <td title="{{ row.key }}">{{ row.label }}
+                          <span class="cfg-badge warn" data-row-changed hidden>{{ _(text.row_changed) }}</span>
+                          {% if row.disabled_note and not row.rule %}<div class="cfg-hint">{{ say(row.disabled_note) }}</div>{% endif %}
+                        </td>
+                        <td class="c">
+                          <input type="hidden" name="t.{{ field.key }}.{{ row.index }}" value="0"
+                                 {% if row.disabled or row.hidden %}disabled{% endif %}>
+                          <input type="checkbox" name="t.{{ field.key }}.{{ row.index }}" value="1"
+                                 data-saved-checked="{{ 'true' if row.saved_checked else 'false' }}"
+                                 data-rule-source="{{ field.key }}.{{ row.key }}"
+                                 {% if row.get('era_defaults') %}data-era-row='{{ row.era_defaults | tojson }}'
+                                 data-era-identity='{{ row.era_identity | tojson }}'{% endif %}
+                                 {% if row.checked %}checked {% endif %}{% if row.disabled or row.hidden %}disabled{% endif %}>
+                        </td>
+                      </tr>
+                      {% endfor %}
+                      <tr hidden data-add-row-template>
+                        {% if ignored %}
+                        <td><span data-aircraft-id></span> <span class="cfg-badge warn">{{ _(text.row_new) }}</span>
+                          <input type="hidden" name="add.{{ field.key }}.aircraft">
+                        </td>
+                        <td class="c"><input type="checkbox" name="add.{{ field.key }}.checked"></td>
+                        {% else %}
+                        <td>{% if not field.is_array %}<input class="cfg-input mono" name="add.{{ field.key }}.key"
+                            placeholder="{{ _(text.new_row_key) }}">{% else %}{{ _(text.new_row) }}{% endif %}
+                          <span class="cfg-badge">{{ _(text.row_new) }}</span>
+                        </td>
+                        <td class="c">
+                          <input type="hidden" name="add.{{ field.key }}.enabled" value="0"{% if field.disabled %} disabled{% endif %}>
+                          <input type="checkbox" name="add.{{ field.key }}.enabled" value="1"
+                                 {% if field.disabled %}disabled{% endif %}>
+                        </td>
+                        {% endif %}
+                      </tr>
+                    </tbody>
+                  </table></div>
+                  {% if not field.disabled or field.mode_locks %}
+                  <div class="cfg-tblact">
+                    {% if ignored %}
+                    <button type="button" class="cfg-add" data-add-row aria-expanded="false"
+                            data-pick-aircraft="{{ translate('addToRole', 'Add aircraft to {role}').replace('{role}', _(section.roles[field.role][field.key])) }}"
+                            {% if field.disabled %}disabled{% endif %}>+ {{ translate('addAircraft', 'Add aircraft') }}</button>
+                    {% elif not field.template_rows %}
+                    <button type="button" class="cfg-add" data-add-row{% if field.disabled %} disabled{% endif %}>{{ _(text.add) }}</button>
+                    {% endif %}
+                    <button type="button" class="btn" data-rm-selected disabled>{{ _(text.remove) }}</button>
+                  </div>
+                  {% endif %}
+                </div>
+                {% elif field.kind == 'fieldtable' %}
+                {% set linked_rows_only = field.get('linked_rows_only') %}
+                <div class="cfg-tblwrap" data-table-key="{{ field.key }}">
+                  <div class="cfg-tbl"><table>
+                    <thead><tr>
+                      <th>{{ _(text.item) }}</th>
+                      {% for spec in field.specs %}<th>{{ spec.label }}</th>{% endfor %}
+                    </tr></thead>
+                    <tbody>
+                      {% for row in field.rows %}
+                      <tr data-row-index="{{ row.index }}" tabindex="0"
+                          {% if row.rule %}data-live-row='{{ row.rule | tojson }}'{% endif %}
+                          {% if row.hidden %}hidden data-rule-hidden{% endif %}
+                          {% if row.disabled or row.hidden %}data-row-disabled="true" aria-disabled="true"{% endif %}>
+                        <td title="{{ row.key }}">{{ row.label }}
+                          {% if row.get('era_defaults') %}<span class="cfg-badge warn" data-row-changed hidden>{{ _(text.row_changed) }}</span>{% endif %}
+                          {% if row.disabled and row.disabled_note and not row.rule %}<div class="cfg-hint">{{ say(row.disabled_note) }}</div>{% endif %}
+                        </td>
+                        {% for cell in row.cells %}
+                        <td{% if cell.get('rules') %} data-live-cell='{{ cell.rules | tojson }}'{% endif %}>
+                          {% if cell.get('unavailable') %}
+                          <span aria-label="{{ _(text.linked_cell_unavailable) }}">—</span>
+                          {% elif cell.kind == 'check' %}
+                          {% if not field.disabled and not row.disabled %}<input type="hidden" name="tf.{{ field.key }}.{{ row.index }}.{{ cell.name }}" value="0">{% endif %}
+                          <input type="checkbox" name="tf.{{ field.key }}.{{ row.index }}.{{ cell.name }}" value="1"
+                                  {% if cell.name == 'self' %}data-rule-source="{{ field.key }}.{{ row.key }}"{% endif %}
+                                  {% if row.get('era_defaults') and cell.name == 'self' %}data-era-row='{{ row.era_defaults | tojson }}'
+                                  data-era-identity='{{ row.era_identity | tojson }}' data-saved-checked="{{ cell.value }}"{% endif %}
+                                 {% if cell.value == 'true' %}checked {% endif %}{% if field.disabled or row.disabled %} disabled{% endif %}>
+                          {% else %}
+                          {% if cell.get('rules') %}
+                          <span data-live-unavailable aria-label="{{ _(text.linked_cell_unavailable) }}"
+                                {% if not cell.hidden %}hidden{% endif %}>—</span>
+                          {% endif %}
+                          <input class="cfg-input mono" type="{{ 'number' if cell.kind == 'num' else 'text' }}"{% if cell.kind == 'num' %} step="{{ field.step or 'any' }}"{% endif %}
+                                 {% if cell.get('hidden') %}hidden{% endif %}
+                                 name="tf.{{ field.key }}.{{ row.index }}.{{ cell.name }}"
+                                 value="{{ cell.value }}"
+                                 data-original="{{ cell.value }}"{% if field.disabled or row.disabled or cell.get('disabled') or cell.get('hidden') %} disabled{% endif %}{% if cell.get('required') %} required{% endif %}>
+                          {% endif %}
+                        </td>
+                        {% endfor %}
+                      </tr>
+                      {% endfor %}
+                      {% if not linked_rows_only %}
+                      <tr hidden data-add-row-template>
+                        <td>{% if not field.is_array %}<input class="cfg-input mono" name="add.{{ field.key }}.key"
+                            placeholder="{{ _(text.new_row_key) }}">{% else %}{{ _(text.new_row) }}{% endif %}</td>
+                        {% for spec in field.specs %}
+                        <td>
+                          {% if spec.name not in field.linked_columns %}
+                          {% if spec.type == 'boolean' %}
+                          {% if not field.disabled %}<input type="hidden" name="add.{{ field.key }}.{{ spec.name }}" value="0">{% endif %}
+                          <input type="checkbox" name="add.{{ field.key }}.{{ spec.name }}" value="1"
+                                 {% if field.disabled %}disabled{% endif %}>
+                          {% else %}
+                          <input class="cfg-input mono" type="{{ 'number' if spec.type == 'number' else 'text' }}"{% if spec.type == 'number' %} step="{{ field.step or 'any' }}"{% endif %}
+                                 name="add.{{ field.key }}.{{ spec.name }}"{% if field.disabled %} disabled{% endif %}>
+                          {% endif %}
+                          {% endif %}
+                        </td>
+                        {% endfor %}
+                      </tr>
+                      {% endif %}
+                    </tbody>
+                  </table></div>
+                  {% if not field.disabled and not linked_rows_only %}
+                  <div class="cfg-tblact">
+                    <button type="button" class="cfg-add" data-add-row>{{ _(text.add) }}</button>
+                    <button type="button" class="btn" data-rm-selected disabled>{{ _(text.remove) }}</button>
+                  </div>
+                  {% endif %}
+                </div>
+                {% elif field.kind == 'valuetable' %}
+                <div class="cfg-tblwrap" data-table-key="{{ field.key }}">
+                  <div class="cfg-tbl"><table>
+                    <thead><tr>
+                      <th>{{ _(text.item) }}</th>
+                      {% for column in field.columns %}<th>{{ column.label }}</th>{% endfor %}
+                    </tr></thead>
+                    <tbody>
+                      {% for row in field.rows %}
+                      <tr data-row-index="{{ row.index }}" tabindex="0"
+                          {% if row.rule %}data-live-row='{{ row.rule | tojson }}'{% endif %}
+                          {% if row.hidden %}hidden data-rule-hidden{% endif %}
+                          {% if row.disabled or row.hidden %}data-row-disabled="true" aria-disabled="true"{% endif %}>
+                        <td title="{{ row.key }}">{{ row.label }}{% if row.disabled and row.disabled_note and not row.rule %}<div class="cfg-hint">{{ say(row.disabled_note) }}</div>{% endif %}</td>
+                        {% for cell in row.cells %}
+                        <td>
+                          {% if cell.kind == 'check' %}
+                          {% if not field.disabled and not row.disabled %}<input type="hidden" name="{{ cell.input_name }}" value="0">{% endif %}
+                          <input type="checkbox" name="{{ cell.input_name }}" value="1"
+                                 {% if cell.value == 'true' %}checked {% endif %}{% if field.disabled or row.disabled %} disabled{% endif %}>
+                          {% else %}
+                          <input class="cfg-input mono" type="{{ 'number' if cell.kind == 'num' else 'text' }}"{% if cell.kind == 'num' %} step="{{ field.step or 'any' }}"{% endif %}
+                                 name="{{ cell.input_name }}" value="{{ cell.value }}"
+                                 data-original="{{ cell.value }}"{% if field.disabled or row.disabled %} disabled{% endif %}>
+                          {% endif %}
+                        </td>
+                        {% endfor %}
+                      </tr>
+                      {% endfor %}
+                      <tr hidden data-add-row-template>
+                        <td>{% if not field.is_array %}<input class="cfg-input mono" name="add.{{ field.key }}.key"
+                            placeholder="{{ _(text.new_row_key) }}">{% else %}{{ _(text.new_row) }}{% endif %}</td>
+                        {% if field.columns|length > 1 %}
+                        {% for column in field.columns %}
+                        <td>
+                          {% if column.get('kind') == 'check' %}
+                          <input type="hidden" name="add.{{ field.key }}.{{ column.name }}" value="0">
+                          <input type="checkbox" name="add.{{ field.key }}.{{ column.name }}" value="1">
+                          {% else %}
+                          <input class="cfg-input mono" name="add.{{ field.key }}.{{ column.name }}"
+                                 {% if column.get('kind') == 'num' %}type="number" step="{{ field.step or 'any' }}" required{% endif %}
+                                 {% if field.disabled %}disabled{% endif %}>
+                          {% endif %}
+                        </td>
+                        {% endfor %}
+                        {% else %}
+                        <td><input class="cfg-input mono" name="add.{{ field.key }}.value" data-original=""
+                                   {% if field.disabled %}disabled{% endif %}></td>
+                        {% endif %}
+                      </tr>
+                    </tbody>
+                  </table></div>
+                  {% if not field.disabled %}
+                  <div class="cfg-tblact">
+                    <button type="button" class="cfg-add" data-add-row>{{ _(text.add) }}</button>
+                    <button type="button" class="btn" data-rm-selected disabled>{{ _(text.remove) }}</button>
+                  </div>
+                  {% endif %}
+                </div>
+                {% elif field.kind == 'locations' %}
+                <div data-locations data-catalog='{{ field.warehouses | tojson }}' data-rules='{{ field.rules | tojson }}'>
+                  <span class="cfg-hint">{{ _('Choose which warehouses can stock each weapon in PvE.') }}</span>
+                  <label>{{ _('Mission') }}
+                    <select class="cfg-input" data-location-mission>
+                      {% for mission in field.warehouses %}
+                      <option>{{ mission }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <div class="cfg-switches">
+                    <input class="cfg-input mono" data-location-weapon autocomplete="off"
+                           aria-label="{{ _('DCS weapon ID') }}" placeholder="{{ translate('weaponSearch', 'Search by weapon, aircraft, or DCS ID') }}">
+                    <select class="cfg-input" data-weapon-type aria-label="{{ translate('allTypes', 'All types') }}"></select>
+                    <datalist id="location-weapons">
+                      {% for weapon in field.weapons %}
+                      <option value="{{ weapon }}"></option>
+                      {% endfor %}
+                    </datalist>
+                    <button class="btn" type="button" data-location-add>{{ _('Add weapon') }}</button>
+                    <div data-weapon-suggestions hidden></div>
+                  </div>
+                  <div class="cfg-switches" data-location-selected></div>
+                  <div data-warehouses></div>
+                  <div class="cfg-switches">
+                    <button class="btn" type="button" data-location-apply disabled>{{ _('Apply rules') }}</button>
+                    <button class="btn" type="button" data-location-clear>{{ _('Clear selection') }}</button>
+                    <span class="cfg-hint" data-location-summary aria-live="polite"></span>
+                  </div>
+                  <div data-location-saved></div>
+                </div>
+                {% elif field.kind == 'bucket' %}
+                {% set weapon_label = translate(field.weapon, field.weapon) if field.weapon else '' %}
+                <div class="cfg-list" data-list-key="{{ field.key }}"{% if field.disabled %} data-list-locked="1"{% endif %}
+                     {% if field.weapon %}data-weapon="{{ weapon_label }}"{% endif %}
+                     {% if field.aircraft or field.weapon %}data-aircraft-list data-added="{{ _('ADDED') }}" data-removed="{{ _('REMOVED') }}"{% endif %}
+                     {% if field.get('requirements') %}data-requirements='{{ field.requirements | tojson }}'
+                     data-required="{{ _('Used by AI') }}" data-activated="{{ _('Activated for AI') }}"{% endif %}
+                     data-text-selected="{{ _(text.bucket_selected) }}"
+                     data-text-items="{{ _(text.bucket_items) }}"
+                     data-text-commented="{{ _(text.bucket_commented_count) }}"
+                     data-text-word="{{ _(text.bucket_commented_word) }}"
+                     data-text-select="{{ _(text.bucket_select) }}"
+                     data-text-select-commented="{{ _(text.bucket_select_commented) }}"
+                     data-text-note-in="{{ _(text.bucket_note_in_list) }}"
+                     data-text-note-out="{{ _(text.bucket_note_commented) }}"
+                     data-text-note-none="{{ _(text.bucket_note_no_catalog) }}">
+                  {% if field.aircraft or field.weapon %}
+                  {% set id_label = _('DCS weapon ID') if field.weapon else _('DCS aircraft ID') %}
+                  <div class="cfg-switches">
+                    <button type="button" class="btn" data-custom-aircraft aria-expanded="false"
+                            aria-controls="custom-{{ field.field_id }}">{{ _('+ Add custom weapon') if field.weapon else _('+ Add custom aircraft') }}</button>
+                    <button type="button" class="btn" data-remove-aircraft disabled>{{ _('Remove entry…') }}</button>
+                    <span class="cfg-hint" data-aircraft-info>{% if field.weapon %}{{ translate('weaponTip', 'Check a weapon to move it to {list}. Uncheck it to move it back to Available.').replace('{list}', weapon_label) }}{% else %}{{ translate('aircraftTip', 'Check an aircraft to allow it. Uncheck it to move it back to Available.') }}{% endif %}</span>
+                  </div>
+                  <div class="cfg-switches" id="custom-{{ field.field_id }}" data-aircraft-add hidden>
+                    <input type="text" class="cfg-input mono" data-list-add autocomplete="off" spellcheck="false"
+                           placeholder="{{ id_label }}" aria-label="{{ id_label }}">
+                    <button type="button" class="btn" data-list-op="add" disabled>{{ _(text.bucket_add) }}</button>
+                    <span class="cfg-hint" data-aircraft-error role="status"></span>
+                    {% if field.weapon %}<div data-weapon-suggestions hidden></div>{% endif %}
+                  </div>
+                  {% if field.weapon %}<div class="cfg-switches">{% endif %}
+                  <input type="search" class="cfg-input" data-list-filter autocomplete="off" spellcheck="false"
+                         placeholder="{{ translate('weaponSearch', 'Search by weapon, aircraft, or DCS ID') if field.weapon else _('Search available aircraft by name or DCS ID') }}" aria-label="{{ translate('weaponSearch', 'Search by weapon, aircraft, or DCS ID') if field.weapon else _('Search available aircraft') }}">
+                  {% if field.weapon %}
+                    <select class="cfg-input" data-weapon-type aria-label="{{ translate('allTypes', 'All types') }}"></select>
+                  </div>
+                  {% endif %}
+                  {% set available = translate('weaponList', 'Available weapons') if field.weapon else translate('aircraftList', 'Available aircraft') %}
+                  {% set active = weapon_label or (translate('allowedList', field.active_label) if field.active_label == 'Allowed aircraft' else _(field.active_label)) %}
+                  {% for which, title, items in [('commented', available, field.candidates), ('active', active, field.active)] %}
+                  <section class="cfg-list-pane" data-list="{{ which }}" aria-label="{{ title }}">
+                    <div class="cfg-list-hd">
+                      <span class="cfg-list-t">{{ title }}</span><span class="spacer"></span>
+                      <span class="cfg-list-n" data-list-n>{{ items | length }}</span>
+                      {% if field.weapon and which == 'active' %}
+                      <span class="cfg-list-n" data-weapon-nav hidden>
+                        <span role="status" aria-atomic="true"></span>
+                        <button class="btn" type="button" data-prev aria-label="{{ translate('prevMatch', 'Previous match') }}">↑</button>
+                        <button class="btn" type="button" data-next aria-label="{{ translate('nextMatch', 'Next match') }}">↓</button>
+                      </span>
+                      {% endif %}
+                    </div>
+                    <ul class="cfg-list-rows" data-list-rows aria-label="{{ title }}">
+                      {% for item in items %}
+                      <li class="cfg-list-row" data-value="{{ item.value }}"{% if item.get('suggested') %} data-suggested{% endif %}>
+                        <div class="cfg-list-pick">
+                          <input type="checkbox" data-list-pick value="{{ item.value }}" aria-label="{{ item.value }}"
+                                 {% if which == 'active' %}checked{% endif %}>
+                          <span class="mono cfg-list-id" title="{{ item.value }}">{{ item.value }}</span>
+                        </div>
+                      </li>
+                      {% endfor %}
+                      <li class="cfg-list-none" data-list-none{% if items %} hidden{% endif %}>
+                        {{ translate('noMatches', 'No matches') if which == 'commented' else (_('No weapons selected') if field.weapon else _('No aircraft allowed')) }}
+                      </li>
+                    </ul>
+                  </section>
+                  {% endfor %}
+                  {% else %}
+                  <section class="cfg-list-pane" data-list="active" aria-label="{{ field.active_label }}">
+                    <div class="cfg-list-hd">
+                      <label class="cfg-list-all">
+                        <input type="checkbox" data-list-all aria-label="{{ _(text.bucket_select_all) }} {{ field.active_label }}">
+                        <span>{{ _(text.bucket_select_all) }}</span>
+                      </label>
+                      <span class="cfg-list-t">{{ field.active_label }}</span>
+                      <span class="cfg-list-n" data-list-n>{{ _(text.bucket_items).replace('{count}', field.counts.active|string) }}</span>
+                      <span class="spacer"></span>
+                      <span class="cfg-list-sel" data-list-sel hidden></span>
+                      <button type="button" class="btn" data-list-op="deactivate" disabled>{{ _(text.bucket_deactivate) }}</button>
+                      <button type="button" class="btn" data-list-op="remove" disabled>{{ _(text.remove) }}</button>
+                    </div>
+                    <ul class="cfg-list-rows" data-list-rows aria-label="{{ field.active_label }}">
+                      {% for item in field.active %}
+                      <li class="cfg-list-row" data-value="{{ item.value }}">
+                        <label class="cfg-list-pick">
+                          <input type="checkbox" data-list-pick value="{{ item.value }}"
+                                 aria-label="{{ _(text.bucket_select).replace('{value}', item.value) }}">
+                          <span class="mono cfg-list-id" title="{{ item.value }}">{{ item.value }}</span>
+                        </label>
+                      </li>
+                      {% endfor %}
+                      <li class="cfg-list-none" data-list-none{% if field.active %} hidden{% endif %}>{{ _(text.bucket_none_active) }}</li>
+                    </ul>
+                    <div class="cfg-list-add">
+                      <div class="cfg-list-find">
+                        <input type="text" class="cfg-input mono" id="l-{{ field.field_id }}-add"
+                               data-list-add
+                               placeholder="{{ _(text.bucket_search) }}" autocomplete="off" spellcheck="false"
+                               role="combobox" aria-haspopup="listbox" aria-expanded="false"
+                               aria-controls="l-{{ field.field_id }}-pop" aria-autocomplete="list"
+                               {% if field.disabled %}disabled{% endif %}>
+                        <ul class="cfg-opts cfg-list-pop" id="l-{{ field.field_id }}-pop" role="listbox"
+                            aria-label="{{ field.active_label }}" hidden>
+                          <li class="cfg-list-no" data-list-note hidden></li>
+                          {% for item_id in field.suggestions %}
+                          <li role="option" data-value="{{ item_id }}"><span class="mono">{{ item_id }}</span></li>
+                          {% endfor %}
+                        </ul>
+                      </div>
+                      <button type="button" class="btn" data-list-op="add" disabled>{{ _(text.bucket_add) }}</button>
+                    </div>
+                  </section>
+                  <details class="cfg-list-pane quiet" data-list="commented">
+                    <summary class="cfg-list-hd cfg-list-sum">
+                      <span class="cfg-list-t">{{ field.commented_label }}</span>
+                      <span class="cfg-list-n" data-list-n>{{ _(text.bucket_commented_count).replace('{count}', field.counts.commented|string) }}</span>
+                      <span class="spacer"></span>
+                      <span class="cfg-list-s">{{ _(text.bucket_helper) }}</span>
+                    </summary>
+                    <div class="cfg-list-bar">
+                      <label class="cfg-list-all">
+                        <input type="checkbox" data-list-all aria-label="{{ _(text.bucket_select_all) }} {{ field.commented_label }}">
+                        <span>{{ _(text.bucket_select_all) }}</span>
+                      </label>
+                      <input type="text" class="cfg-input mono cfg-list-filter" data-list-filter
+                             placeholder="{{ _(text.bucket_filter) }}" aria-label="{{ _(text.bucket_filter) }}"
+                             autocomplete="off">
+                      <span class="spacer"></span>
+                      <span class="cfg-list-sel" data-list-sel hidden></span>
+                      <button type="button" class="btn" data-list-op="activate" disabled>{{ _(text.bucket_activate) }}</button>
+                      <button type="button" class="btn" data-list-op="remove" disabled>{{ _(text.remove) }}</button>
+                    </div>
+                    <ul class="cfg-list-rows" data-list-rows aria-label="{{ field.commented_label }}">
+                      {% for item in field.candidates %}
+                      <li class="cfg-list-row" data-value="{{ item.value }}">
+                        <label class="cfg-list-pick">
+                          <input type="checkbox" data-list-pick value="{{ item.value }}"
+                                 aria-label="{{ _(text.bucket_select_commented).replace('{value}', item.value) }}">
+                          <span class="cfg-list-mark" aria-hidden="true">--</span>
+                          <span class="mono cfg-list-id" title="{{ item.value }}">{{ item.value }}</span>
+                          <span class="cfg-list-w">{{ _(text.bucket_commented_word) }}</span>
+                        </label>
+                      </li>
+                      {% endfor %}
+                      <li class="cfg-list-none" data-list-none{% if field.candidates %} hidden{% endif %}>{{ _(text.bucket_none_commented) }}</li>
+                    </ul>
+                  </details>
+                  {% endif %}
+                </div>
+                {% elif field.kind == 'tuple' %}
+                <div class="cfg-tuple">
+                  {% for row in field.rows %}
+                  <label class="cfg-tuple-row">
+                    <span>{{ row.label }}</span>
+                    <input type="number" class="cfg-input mono" name="f.{{ field.key }}.{{ row.index }}"
+                           value="{{ row.value }}" data-original="{{ row.value }}"
+                           {% if field.min is not none %}min="{{ field.min }}" {% endif %}
+                           {% if field.max is not none %}max="{{ field.max }}" {% endif %}
+                           {% if field.step is not none %}step="{{ field.step }}" {% endif %}
+                           {% if field.disabled or row.disabled %}disabled{% endif %}>
+                    {% if row.preview %}
+                    <span class="cfg-hint" data-time-preview="{{ row.preview }}"
+                          {% if field.shared_rule %}data-time-rule='{{ field.shared_rule | tojson }}'
+                          data-time-shared="{{ field.shared_preview }}"{% endif %}></span>
+                    {% endif %}
+                  </label>
+                  {% endfor %}
+                </div>
+                {% endif %}
+              {% if field.rule %}</fieldset>{% else %}</div>{% endif %}
+              {% if field.kind == 'text' and field.example_format %}
+              <div class="cfg-hint" data-config-example="{{ field.example_format }}"
+                   data-config-example-for="{{ field.field_id }}">{{ field.example_format | replace('{value}', field.value) }}</div>
+              {% endif %}
+              {% for prompt in field.get('untick_prompts', ()) %}
+              <label class="cfg-hint" hidden data-untick-source="{{ field.field_id }}"
+                     data-untick-value="{{ prompt.literal }}">
+                <input type="checkbox" name="untick_table" value="{{ prompt.table }}" disabled> {{ prompt.text }}
+              </label>
+              {% endfor %}
+              {% if field.disabled and field.disabled_note and not field.get('mode_locks') %}
+              <div class="cfg-hint">{{ say(field.disabled_note) }}</div>
+              {% endif %}
+              {% if field.hint %}
+              <div class="cfg-hint">
+                {% if field.hint_badge %}<span class="cfg-badge">{{ _(field.hint_badge) }}</span> {% endif %}{{ _(field.hint) }}
+              </div>
+              {% endif %}
+              {% if field.help %}
+              <div class="cfg-help" id="{{ field.help_id }}" hidden>{{ field.help }}</div>
+              {% endif %}
+            </div>
+            {% endif %}
+            {% if field.get('role') or field.get('equipment') %}</div>{% endif %}
+            {% endfor %}
+          {% if section.pvp_only %}</fieldset>{% else %}</div>{% endif %}
+        </div>
+      </details>
+      </section>
+      {% endfor %}
+    </div>
+  </div>
+
+  <template id="fh-aircraft-picker">
+    <div class="fh-picker" role="group" aria-labelledby="fh-picker-title"
+         data-duplicate="{{ _(text.bucket_note_in_list) }}" data-empty="{{ translate('noMatches', 'No matches') }}">
+      <div class="cfg-switches">
+        <strong id="fh-picker-title"></strong><span class="spacer"></span>
+        <span class="cfg-hint" data-count role="status"></span>
+      </div>
+      <div class="cfg-switches">
+        <input type="search" class="cfg-input" autocomplete="off" spellcheck="false"
+               placeholder="{{ translate('searchAircraft', 'Search by aircraft name or DCS ID') }}" aria-label="{{ translate('searchAircraft', 'Search by aircraft name or DCS ID') }}">
+        <button type="button" class="btn" data-custom aria-expanded="false" aria-controls="fh-picker-custom">+ {{ translate('customId', 'Custom ID') }}</button>
+      </div>
+      <div class="cfg-switches" id="fh-picker-custom" hidden>
+        <input type="text" class="cfg-input mono" autocomplete="off" spellcheck="false"
+               placeholder="{{ _('DCS aircraft ID') }}" aria-label="{{ _('DCS aircraft ID') }}">
+        <button type="button" class="btn" data-select disabled>{{ translate('selectId', 'Select ID') }}</button>
+        <span class="cfg-hint" data-error role="status"></span>
+      </div>
+      <div data-options role="group" aria-label="{{ translate('aircraftList', 'Available aircraft') }}"></div>
+      <div class="cfg-switches">
+        <div data-chosen></div>
+        <button type="button" class="btn" data-cancel>{{ _('Cancel') }}</button>
+        <button type="button" class="btn primary" data-accept disabled>{{ translate('addSelected', 'Add selected') }}<span></span></button>
+      </div>
+    </div>
+  </template>
+
+  <div class="cfg-foot" role="status" aria-live="polite" data-pending-zero="{{ _(text.no_pending) }}">
+    <span data-save-status hidden data-saving="{{ _('Saving…') }}" data-saved="{{ _('✓ Saved') }}"
+          data-failed="{{ _('Could not confirm the save. Your edits are still here.') }}"></span>
+    <span class="cfg-foot-n"><span data-pending-summary>{{ _(text.no_pending) }}</span>
+      <span class="cfg-foot-brk" data-pending-break hidden></span></span>
+    <span class="fh-editing">{{ _("Editing") }} <b>{{ server.instance }}</b> · <b>{{ server.name }}</b></span>
+    <span class="spacer"></span>
+    <span class="cfg-foot-actions">
+      {% if can_write %}
+      <button class="cfg-save btn" type="submit" formaction="{{ save_path }}" disabled>{{ _(text.save) }}</button>
+      {% if has_additions %}
+      <button class="btn" type="submit" name="review_additions" value="1" formnovalidate>{{ _("Mark additions as reviewed") }}</button>
+      {% endif %}
+      {% endif %}
+      <button type="button" class="btn" data-discard hidden>{{ _(text.discard) }}</button>
+      {% set jump_label = translate('jumpTop', 'Jump to top') %}
+      <button type="button" class="btn" data-jump-top aria-label="{{ jump_label }}" title="{{ jump_label }}" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 21V8m-6 6 6-6 6 6"/></svg>
+      </button>
+    </span>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
+{% if not form_only|default(false) %}
+{% block scripts %}<script src="{{ script_src }}" defer></script>{% endblock %}
+{% endif %}

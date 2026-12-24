@@ -3090,7 +3090,6 @@ msgstr "Auf diesen Servern wurde noch kein Einsatz aufgezeichnet."
 msgid "Every flight counts — a takeoff, or an air start where the event log records it. One bar per week of the same window, the current week drawn in the brighter fill."
 msgstr "Jeder Flug zählt — ein Start, oder ein Beginn in der Luft, wo das Ereignisprotokoll ihn festhält. Ein Balken pro Woche desselben Zeitraums, die aktuelle Woche in der helleren Füllung."
 
-
 #: services/webservice/templates/site_overview.html:76
 msgid "Our pilots' time in the air on these servers, from the first mission to today."
 msgstr "Die Flugzeit unserer Piloten auf diesen Servern, von der ersten Mission bis heute."
@@ -3106,6 +3105,1058 @@ msgstr "Spitzenstunde"
 #: services/webservice/pages/site_leaderboard.py:120
 msgid "PvP"
 msgstr "PvP"
+
+#: plugins/foothold/templates/editor.html:730
+msgid "+ Add custom aircraft"
+msgstr "+ Eigenes Flugzeug hinzufügen"
+
+#: plugins/foothold/templates/editor.html:730
+msgid "+ Add custom weapon"
+msgstr "+ Eigene Waffe hinzufügen"
+
+#: plugins/foothold/templates/_review_dialog.html:113
+msgid "+ Add fog point"
+msgstr "+ Nebelpunkt hinzufügen"
+
+#: plugins/foothold/templates/updates.html:248
+msgid "+ New profile"
+msgstr "+ Neues Profil"
+
+#: plugins/foothold/templates/_review_dialog.html:49
+msgid "500 m · linked"
+msgstr "500 m · gekoppelt"
+
+#: plugins/foothold/templates/editor.html:714
+msgid "ADDED"
+msgstr "HINZUGEFÜGT"
+
+#: plugins/foothold/templates/editor.html:716
+msgid "Activated for AI"
+msgstr "Für KI aktiviert"
+
+#: plugins/foothold/templates/_rotation.html:5
+msgid "Add to rotation"
+msgstr "Zur Rotation hinzufügen"
+
+#: plugins/foothold/templates/editor.html:699
+msgid "Add weapon"
+msgstr "Waffe hinzufügen"
+
+#: plugins/foothold/templates/_rotation.html:24
+msgid "Adding to rotation is unavailable for this account or server."
+msgstr "Das Hinzufügen zur Rotation ist für dieses Konto oder diesen Server nicht verfügbar."
+
+#: plugins/foothold/templates/_review_dialog.html:109
+msgid "After mission start"
+msgstr "Nach Missionsstart"
+
+#: plugins/foothold/templates/_config_changes.html:2
+msgid "After save"
+msgstr "Nach dem Speichern"
+
+#: plugins/foothold/templates/updates.html:250
+msgid "All copies share one Foothold Config and the same DCS mission options."
+msgstr "Alle Kopien teilen eine Foothold-Konfiguration und dieselben DCS-Missionsoptionen."
+
+#: plugins/foothold/templates/editor.html:256
+msgid "All eras"
+msgstr "Alle Eras"
+
+#: plugins/foothold/templates/_option_help.html:20
+msgid "Allow aircraft systems to fail at random."
+msgstr "Zufällige Ausfälle von Flugzeugsystemen erlauben."
+
+#: plugins/foothold/templates/_option_help.html:5
+msgid "Allow cameras outside the cockpit."
+msgstr "Kameras außerhalb des Cockpits erlauben."
+
+#: plugins/foothold/templates/_option_help.html:8
+msgid "Allow players to mark ground objects from the cockpit."
+msgstr "Spielern erlauben, Bodenobjekte aus dem Cockpit zu markieren."
+
+#: plugins/foothold/templates/_review_dialog.html:47
+msgid "Altitude"
+msgstr "Höhe"
+
+#: plugins/foothold/templates/import.html:172
+msgid "Apply changes"
+msgstr "Änderungen anwenden"
+
+#: plugins/foothold/templates/editor.html:704
+msgid "Apply rules"
+msgstr "Regeln anwenden"
+
+#: plugins/foothold/templates/import.html:172
+msgid "Apply to {count} instances"
+msgstr "Auf {count} Instanzen anwenden"
+
+#: plugins/foothold/templates/_review_dialog.html:39
+msgid "Atmosphere & fog"
+msgstr "Atmosphäre & Nebel"
+
+#: plugins/foothold/templates/_review_dialog.html:25
+msgid "Authorized admins can reuse saved settings across all instances on this bot."
+msgstr "Berechtigte Administratoren können gespeicherte Einstellungen über alle Instanzen auf diesem Bot hinweg wiederverwenden."
+
+#: plugins/foothold/templates/_review_dialog.html:96
+msgid "Automatic"
+msgstr "Automatisch"
+
+#: plugins/foothold/templates/_option_help.html:17
+msgid "Automatically recover the aircraft after a crash."
+msgstr "Das Flugzeug nach einem Absturz automatisch bergen."
+
+#: plugins/foothold/templates/_review_dialog.html:44
+msgid "Blows to · DCS"
+msgstr "Weht nach · DCS"
+
+#: plugins/foothold/templates/batch.html:74
+msgid "CAP groups"
+msgstr "CAP-Gruppen"
+
+#: plugins/foothold/templates/import.html:234
+msgid "Carry compatible settings forward into the mission's Config. New settings use mission defaults."
+msgstr "Kompatible Einstellungen in die Konfiguration der Mission übernehmen. Neue Einstellungen verwenden die Missionsstandards."
+
+#: plugins/foothold/templates/_mission_file.html:9
+msgid "Change file"
+msgstr "Datei ändern"
+
+#: plugins/foothold/templates/_review_dialog.html:33
+msgid "Change mission date"
+msgstr "Missionsdatum ändern"
+
+#: plugins/foothold/templates/import.html:171
+msgid "Change selection"
+msgstr "Auswahl ändern"
+
+#: plugins/foothold/templates/_review_dialog.html:34
+msgid "Change start time"
+msgstr "Startzeit ändern"
+
+#: plugins/foothold/templates/picker.html:181
+msgid "Check for a newer release"
+msgstr "Auf neuere Version prüfen"
+
+#: plugins/foothold/templates/_mission_file.html:12
+msgid "Check mission"
+msgstr "Mission prüfen"
+
+#: plugins/foothold/templates/upload.html:123
+msgid "Check the destination before confirming."
+msgstr "Prüfe das Ziel, bevor du bestätigst."
+
+#: plugins/foothold/templates/batch.html:36
+msgid "Checking missions"
+msgstr "Missionen werden geprüft"
+
+#: plugins/foothold/templates/_mission_file.html:7
+msgid "Checking mission…"
+msgstr "Mission wird geprüft…"
+
+#: plugins/foothold/templates/import.html:185
+msgid "Choose .miz file…"
+msgstr ".miz-Datei wählen…"
+
+#: plugins/foothold/templates/import.html:225
+msgid "Choose a Normal or WW2 Config matching this mission. Select one instance to review individual values. New instances start with the mission defaults."
+msgstr "Wähle eine Normal- oder WW2-Konfiguration, die zu dieser Mission passt. Wähle eine Instanz aus, um einzelne Werte zu prüfen. Neue Instanzen starten mit den Missionsstandards."
+
+#: plugins/foothold/templates/import.html:91
+msgid "Choose a file below"
+msgstr "Wähle unten eine Datei"
+
+#: plugins/foothold/templates/updates.html:292
+msgid "Choose a matching package. Review the mission name and Config before installing."
+msgstr "Wähle ein passendes Paket. Prüfe Missionsname und Konfiguration, bevor du installierst."
+
+#: plugins/foothold/templates/_review_dialog.html:17
+msgid "Choose a mission"
+msgstr "Mission wählen"
+
+#: plugins/foothold/templates/import.html:212
+msgid "Choose a mission or package"
+msgstr "Mission oder Paket wählen"
+
+#: plugins/foothold/templates/_rotation.html:17
+msgid "Choose a selected copy"
+msgstr "Gewählte Kopie auswählen"
+
+#: plugins/foothold/templates/_option_help.html:4
+msgid "Choose how DCS displays distant units before their models become visible."
+msgstr "Wähle, wie DCS entfernte Einheiten darstellt, bevor ihre Modelle sichtbar werden."
+
+#: plugins/foothold/templates/_option_help.html:3
+msgid "Choose how much information appears next to units in the 3D view."
+msgstr "Wähle, wie viele Informationen in der 3D-Ansicht neben Einheiten erscheinen."
+
+#: plugins/foothold/templates/batch.html:44
+msgid "Choose missions to check against the Publisher’s original files. The review makes no changes."
+msgstr "Wähle Missionen, die gegen die Originaldateien des Publishers geprüft werden sollen. Die Prüfung nimmt keine Änderungen vor."
+
+#: plugins/foothold/templates/_option_help.html:22
+msgid "Choose the amount of civilian road traffic."
+msgstr "Wähle die Menge des zivilen Straßenverkehrs."
+
+#: plugins/foothold/templates/import.html:134
+msgid "Choose values to import"
+msgstr "Zu importierende Werte wählen"
+
+#: plugins/foothold/templates/_option_help.html:2
+msgid "Choose which units players can see on the F10 map."
+msgstr "Wähle, welche Einheiten Spieler auf der F10-Karte sehen können."
+
+#: plugins/foothold/templates/editor.html:683
+msgid "Choose which warehouses can stock each weapon in PvE."
+msgstr "Wähle, welche Lagerhäuser in PvE jede Waffe vorhalten können."
+
+#: plugins/foothold/templates/editor.html:705
+msgid "Clear selection"
+msgstr "Auswahl aufheben"
+
+#: plugins/foothold/templates/_review_dialog.html:74
+msgid "Cloud base"
+msgstr "Wolkenuntergrenze"
+
+#: plugins/foothold/templates/_review_dialog.html:73
+msgid "Cloud presets are unavailable on this node. Clear and custom weather remain available."
+msgstr "Wolken-Presets sind auf diesem Knoten nicht verfügbar. Klar und benutzerdefiniertes Wetter bleiben verfügbar."
+
+#: plugins/foothold/templates/_review_dialog.html:38
+msgid "Clouds & time"
+msgstr "Wolken & Zeit"
+
+#: plugins/foothold/templates/_review_dialog.html:44
+msgid "Comes from · METAR"
+msgstr "Kommt aus · METAR"
+
+#: plugins/foothold/templates/upload.html:94
+msgid "Compatible settings are kept. The current Config will be backed up to .bak."
+msgstr "Kompatible Einstellungen werden beibehalten. Die aktuelle Konfiguration wird nach .bak gesichert."
+
+#: plugins/foothold/templates/import.html:141
+msgid "Config comparison"
+msgstr "Konfigurationsvergleich"
+
+#: plugins/foothold/templates/import.html:87
+msgid "Config file from your computer"
+msgstr "Konfigurationsdatei von deinem Computer"
+
+#: plugins/foothold/templates/import.html:203
+msgid "Config file on this computer"
+msgstr "Konfigurationsdatei auf diesem Computer"
+
+#: plugins/foothold/templates/import.html:221
+msgid "Config file on this computer (.lua)"
+msgstr "Konfigurationsdatei auf diesem Computer (.lua)"
+
+#: plugins/foothold/templates/upload.html:91
+msgid "Config source"
+msgstr "Konfigurationsquelle"
+
+#: plugins/foothold/templates/import.html:50
+msgid "Config update results"
+msgstr "Ergebnisse der Konfigurationsaktualisierung"
+
+#: plugins/foothold/templates/import.html:124
+msgid "Copy compatible values to each Config"
+msgstr "Kompatible Werte in jede Konfiguration kopieren"
+
+#: plugins/foothold/templates/picker.html:178
+msgid "Create Config"
+msgstr "Konfiguration erstellen"
+
+#: plugins/foothold/templates/updates.html:117
+msgid "Create Config from this mission"
+msgstr "Konfiguration aus dieser Mission erstellen"
+
+#: plugins/foothold/templates/import.html:166
+msgid "Create a new Config with these defaults."
+msgstr "Eine neue Konfiguration mit diesen Standardwerten erstellen."
+
+#: plugins/foothold/templates/batch.html:103
+msgid "Create verified copies"
+msgstr "Geprüfte Kopien erstellen"
+
+#: plugins/foothold/templates/batch.html:36
+msgid "Creating copies"
+msgstr "Kopien werden erstellt"
+
+#: plugins/foothold/templates/_config_changes.html:2
+msgid "Current"
+msgstr "Aktuell"
+
+#: plugins/foothold/templates/_review_dialog.html:71
+msgid "Custom / legacy"
+msgstr "Benutzerdefiniert / Legacy"
+
+#: plugins/foothold/templates/updates.html:264
+msgid "Custom options change the file. Files-only updates require an exact match to a published mission."
+msgstr "Benutzerdefinierte Optionen ändern die Datei. Nur-Dateien-Updates erfordern eine exakte Übereinstimmung mit einer veröffentlichten Mission."
+
+#: plugins/foothold/templates/updates.html:152
+msgid "Custom settings"
+msgstr "Benutzerdefinierte Einstellungen"
+
+#: plugins/foothold/templates/updates.html:90
+msgid "DCS Mission options"
+msgstr "DCS-Missionsoptionen"
+
+#: plugins/foothold/templates/editor.html:727
+msgid "DCS aircraft ID"
+msgstr "DCS-Flugzeug-ID"
+
+#: plugins/foothold/templates/editor.html:693
+msgid "DCS weapon ID"
+msgstr "DCS-Waffen-ID"
+
+#: plugins/foothold/templates/updates.html:156
+msgid "Delete preset"
+msgstr "Preset löschen"
+
+#: plugins/foothold/templates/_review_dialog.html:127
+msgid "Delete profile"
+msgstr "Profil löschen"
+
+#: plugins/foothold/templates/import.html:239
+msgid "Destination instances"
+msgstr "Zielinstanzen"
+
+#: plugins/foothold/templates/_review_dialog.html:47
+msgid "Direction"
+msgstr "Richtung"
+
+#: plugins/foothold/templates/editor.html:355
+msgid "Double-click a callsign or press F2 to rename it."
+msgstr "Doppelklicke auf ein Rufzeichen oder drücke F2, um es umzubenennen."
+
+#: plugins/foothold/templates/picker.html:139
+msgid "Download a mission"
+msgstr "Mission herunterladen"
+
+#: plugins/foothold/templates/picker.html:131
+msgid "Downloads, updates and mission defaults"
+msgstr "Downloads, Updates und Missionsstandards"
+
+#: plugins/foothold/templates/_review_dialog.html:100
+msgid "Dust visibility (m)"
+msgstr "Staubsichtweite (m)"
+
+#: plugins/foothold/templates/updates.html:246
+msgid "Each selected profile creates a separate .miz file."
+msgstr "Jedes gewählte Profil erstellt eine eigene .miz-Datei."
+
+#: plugins/foothold/templates/updates.html:134
+msgid "Edit options"
+msgstr "Optionen bearbeiten"
+
+#: plugins/foothold/templates/updates.html:136
+msgid "Edit profiles"
+msgstr "Profile bearbeiten"
+
+#: plugins/foothold/templates/updates.html:257
+msgid "Edit rotation"
+msgstr "Rotation bearbeiten"
+
+#: plugins/foothold/templates/_review_dialog.html:99
+msgid "Enable dust storm"
+msgstr "Staubsturm aktivieren"
+
+#: plugins/foothold/templates/updates.html:178
+msgid "Enforce"
+msgstr "Erzwingen"
+
+#: plugins/foothold/templates/import.html:69
+msgid "File on this computer"
+msgstr "Datei auf diesem Computer"
+
+#: plugins/foothold/templates/upload.html:104
+msgid "Filename on server"
+msgstr "Dateiname auf dem Server"
+
+#: plugins/foothold/templates/updates.html:254
+msgid "Files to install"
+msgstr "Zu installierende Dateien"
+
+#: plugins/foothold/templates/_review_dialog.html:102
+msgid "Fog mode"
+msgstr "Nebelmodus"
+
+#: plugins/foothold/templates/upload.html:66
+msgid "Foothold detected"
+msgstr "Foothold erkannt"
+
+#: plugins/foothold/templates/_option_help.html:21
+msgid "Give pilots who start in the air a completed G warm-up."
+msgstr "Piloten, die in der Luft starten, ein abgeschlossenes G-Warm-up geben."
+
+#: plugins/foothold/templates/_review_dialog.html:59
+msgid "Ground and 1,600 ft speeds are linked. Upper layers stay independent. Arrows show where the wind blows."
+msgstr "Geschwindigkeiten am Boden und auf 1.600 ft sind gekoppelt. Höhere Schichten bleiben unabhängig. Pfeile zeigen, wohin der Wind weht."
+
+#: plugins/foothold/templates/_review_dialog.html:68
+msgid "Height units"
+msgstr "Höheneinheiten"
+
+#: plugins/foothold/templates/_load_choices.html
+msgid "People are flying!"
+msgstr "Es sind Spieler im Flug!"
+
+#: plugins/foothold/templates/_load_choices.html
+msgid "Load when empty or at next restart"
+msgstr "Laden, wenn der Server leer ist oder beim nächsten Neustart"
+
+#: plugins/foothold/templates/_load_choices.html
+msgid "Another server action is pending. Continue and replace any action queued for when the server is empty."
+msgstr "Eine andere Serveraktion steht aus. Fortfahren und die für den leeren Server vorgemerkte Aktion ersetzen."
+
+#: plugins/foothold/webui.py
+msgid "Confirm the selected immediate loads before continuing."
+msgstr "Bestätige vor dem Fortfahren, welche Missionen sofort geladen werden sollen."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Another server action is pending."
+msgstr "Laden übersprungen. Eine andere Serveraktion steht aus."
+
+#: plugins/foothold/webui.py
+msgid "The mission was not loaded. Check server status."
+msgstr "Die Mission wurde nicht geladen. Prüfe den Serverstatus."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Loading when empty is unavailable."
+msgstr "Laden übersprungen. Das Laden bei leerem Server ist nicht verfügbar."
+
+#: plugins/foothold/webui.py
+msgid "{name} will load when the server is empty or on the next restart."
+msgstr "{name} wird geladen, sobald der Server leer ist oder beim nächsten Neustart."
+
+#: plugins/foothold/webui.py
+msgid "Load skipped. Players joined during the review."
+msgstr "Laden übersprungen. Während der Überprüfung sind Spieler beigetreten."
+
+#: plugins/foothold/templates/_review_dialog.html:98
+msgid "Ice crystal preset"
+msgstr "Eiskristall-Preset"
+
+#: plugins/foothold/templates/_review_dialog.html:95
+msgid "Ice halo"
+msgstr "Eishalo"
+
+#: plugins/foothold/templates/updates.html:154
+msgid "Import from MIZ"
+msgstr "Aus MIZ importieren"
+
+#: plugins/foothold/templates/picker.html:121
+msgid "Import from file"
+msgstr "Aus Datei importieren"
+
+#: plugins/foothold/templates/updates.html:244
+msgid "Install one mission using the package weather and start time."
+msgstr "Eine Mission mit dem Wetter und der Startzeit des Pakets installieren."
+
+#: plugins/foothold/templates/updates.html:88
+msgid "Installation settings"
+msgstr "Installationseinstellungen"
+
+#: plugins/foothold/templates/_review_dialog.html:16
+msgid "Installed Foothold mission"
+msgstr "Installierte Foothold-Mission"
+
+#: plugins/foothold/templates/import.html:179
+msgid "Installed on the server (.miz)"
+msgstr "Auf dem Server installiert (.miz)"
+
+#: plugins/foothold/templates/_rotation.html:14
+msgid "Interrupts the current mission for connected players. Available while running, paused or stopped."
+msgstr "Unterbricht die aktuelle Mission für verbundene Spieler. Verfügbar, während der Server läuft, pausiert oder gestoppt ist."
+
+#: plugins/foothold/templates/updates.html:115
+msgid "Keep Config unchanged"
+msgstr "Konfiguration unverändert lassen"
+
+#: plugins/foothold/templates/upload.html:117
+msgid "Keep compatible settings. Review new defaults before saving."
+msgstr "Kompatible Einstellungen beibehalten. Prüfe die neuen Standardwerte, bevor du speicherst."
+
+#: plugins/foothold/templates/batch.html:39
+msgid "Keep this tab open. Closing it stops the batch after the current step. Completed copies stay in place."
+msgstr "Lass diesen Tab geöffnet. Wenn du ihn schließt, endet der Batch nach dem aktuellen Schritt. Fertige Kopien bleiben erhalten."
+
+#: plugins/foothold/templates/_review_dialog.html:47
+msgid "Knots"
+msgstr "Knoten"
+
+#: plugins/foothold/templates/upload.html:89
+msgid "Leave rotation unchanged"
+msgstr "Rotation unverändert lassen"
+
+#: plugins/foothold/templates/_option_help.html:14
+msgid "Let DCS handle radio tuning for supported communications."
+msgstr "DCS die Funkabstimmung für unterstützte Kommunikation übernehmen lassen."
+
+#: plugins/foothold/templates/_option_help.html:12
+msgid "Let players fly without using up their fuel."
+msgstr "Spieler fliegen lassen, ohne dass ihr Treibstoff verbraucht wird."
+
+#: plugins/foothold/templates/_option_help.html:7
+msgid "Let players lock their view onto a target to keep it in sight."
+msgstr "Spieler ihre Sicht auf ein Ziel fixieren lassen, um es im Blick zu behalten."
+
+#: plugins/foothold/templates/_option_help.html:6
+msgid "Let players place and edit F10 map markers, including markers for commands such as -smoke."
+msgstr "Spieler F10-Kartenmarker setzen und bearbeiten lassen, auch Marker für Befehle wie -smoke."
+
+#: plugins/foothold/templates/_rotation.html:7
+msgid "List this file in Missions. The first entry in an empty rotation becomes the start mission."
+msgstr "Diese Datei in Missions aufführen. Der erste Eintrag einer leeren Rotation wird zur Startmission."
+
+#: plugins/foothold/templates/_rotation.html:9
+msgid "Load at next start"
+msgstr "Beim nächsten Start laden"
+
+#: plugins/foothold/templates/_rotation.html:12
+msgid "Load now"
+msgstr "Jetzt laden"
+
+#: plugins/foothold/templates/_review_dialog.html:122
+msgid "Loading now interrupts the current mission for connected players."
+msgstr "Sofortiges Laden unterbricht die aktuelle Mission für verbundene Spieler."
+
+#: plugins/foothold/templates/upload.html:123
+msgid "Loading now will interrupt the current mission."
+msgstr "Sofortiges Laden unterbricht die aktuelle Mission."
+
+#: plugins/foothold/templates/import.html:190
+msgid "Local MIZ files require mission upload permission."
+msgstr "Lokale MIZ-Dateien erfordern die Berechtigung zum Hochladen von Missionen."
+
+#: plugins/foothold/templates/_review_dialog.html:64
+msgid "Local mission time"
+msgstr "Lokale Missionszeit"
+
+#: plugins/foothold/templates/_rotation.html:11
+msgid "Make this the start mission for this server."
+msgstr "Diese Mission zur Startmission dieses Servers machen."
+
+#: plugins/foothold/templates/_review_dialog.html:104
+msgid "Manual"
+msgstr "Manuell"
+
+#: plugins/foothold/templates/picker.html:115
+msgid "Missing"
+msgstr "Fehlt"
+
+#: plugins/foothold/templates/updates.html:89
+msgid "Mission and Config"
+msgstr "Mission und Konfiguration"
+
+#: plugins/foothold/templates/import.html:73
+msgid "Mission defaults"
+msgstr "Missionsstandards"
+
+#: plugins/foothold/templates/import.html:207
+msgid "Mission defaults for the new Config"
+msgstr "Missionsstandards für die neue Konfiguration"
+
+#: plugins/foothold/templates/upload.html:63
+msgid "Mission from this computer"
+msgstr "Mission von diesem Computer"
+
+#: plugins/foothold/templates/picker.html:130
+msgid "Mission management"
+msgstr "Missionsverwaltung"
+
+#: plugins/foothold/templates/updates.html:151
+msgid "Mission package"
+msgstr "Missionspaket"
+
+#: plugins/foothold/templates/_rotation.html:16
+msgid "Mission to load"
+msgstr "Zu ladende Mission"
+
+#: plugins/foothold/templates/upload.html:93
+msgid "Missions of this type share this Config on this server. Only use missions you trust. The embedded Config includes Lua code."
+msgstr "Missionen dieses Typs teilen diese Konfiguration auf diesem Server. Verwende nur Missionen, denen du vertraust. Die eingebettete Konfiguration enthält Lua-Code."
+
+#: plugins/foothold/templates/editor.html:187
+msgid "NEW"
+msgstr "NEU"
+
+#: plugins/foothold/templates/batch.html:72
+msgid "New copy"
+msgstr "Neue Kopie"
+
+#: plugins/foothold/templates/batch.html:58
+msgid "No Foothold missions found."
+msgstr "Keine Foothold-Missionen gefunden."
+
+#: plugins/foothold/templates/editor.html:761
+msgid "No aircraft allowed"
+msgstr "Keine Flugzeuge erlaubt"
+
+#: plugins/foothold/templates/import.html:167
+msgid "No matching changes."
+msgstr "Keine passenden Änderungen."
+
+#: plugins/foothold/templates/picker.html:196
+msgid "No matching installed mission."
+msgstr "Keine passende installierte Mission."
+
+#: plugins/foothold/templates/import.html:215
+msgid "No matching mission defaults are available."
+msgstr "Keine passenden Missionsstandards verfügbar."
+
+#: plugins/foothold/templates/updates.html:317
+msgid "No matching mission installed on this server."
+msgstr "Keine passende Mission auf diesem Server installiert."
+
+#: plugins/foothold/templates/updates.html:307
+msgid "No matching mission package in this release."
+msgstr "Kein passendes Missionspaket in dieser Version."
+
+#: plugins/foothold/templates/import.html:198
+msgid "No matching missions installed."
+msgstr "Keine passenden Missionen installiert."
+
+#: plugins/foothold/templates/editor.html:213
+msgid "No matching settings"
+msgstr "Keine passenden Einstellungen"
+
+#: plugins/foothold/templates/updates.html:124
+msgid "No visible setting changes."
+msgstr "Keine sichtbaren Einstellungsänderungen."
+
+#: plugins/foothold/templates/upload.html:99
+msgid "No visible settings change. The embedded Config file will replace the current one."
+msgstr "Keine sichtbare Einstellungsänderung. Die eingebettete Konfigurationsdatei ersetzt die aktuelle."
+
+#: plugins/foothold/templates/editor.html:761
+msgid "No weapons selected"
+msgstr "Keine Waffen ausgewählt"
+
+#: plugins/foothold/templates/_review_dialog.html:80
+msgid "None"
+msgstr "Keine"
+
+#: plugins/foothold/templates/import.html:51
+msgid "Nothing has been written. Each existing Config will be backed up before it changes."
+msgstr "Es wurde noch nichts geschrieben. Jede vorhandene Konfiguration wird vor der Änderung gesichert."
+
+#: plugins/foothold/templates/import.html:58
+msgid "On this computer"
+msgstr "Auf diesem Computer"
+
+#: plugins/foothold/templates/import.html:178
+msgid "On this computer (.miz)"
+msgstr "Auf diesem Computer (.miz)"
+
+#: plugins/foothold/templates/import.html:205
+msgid "Only compatible, editable settings are copied. Scripts and lists stay with the destination Config."
+msgstr "Nur kompatible, bearbeitbare Einstellungen werden kopiert. Skripte und Listen bleiben bei der Ziel-Konfiguration."
+
+#: plugins/foothold/templates/import.html:135
+msgid "Only matching, editable values are listed. Unchecked values keep their current settings. Lists and scripts stay unchanged."
+msgstr "Nur passende, bearbeitbare Werte werden aufgeführt. Nicht angehakte Werte behalten ihre aktuellen Einstellungen. Listen und Skripte bleiben unverändert."
+
+#: plugins/foothold/templates/import.html:166
+msgid "Only the Config layout or metadata changes."
+msgstr "Nur das Layout oder die Metadaten der Konfiguration ändern sich."
+
+#: plugins/foothold/templates/batch.html:50
+msgid "Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept."
+msgstr "Geprüfte Kopien behalten Briefings, Bilder und Wetter bei. Jede gemeinsam genutzte Konfiguration wird automatisch ohne Sicherung aktualisiert. Kompatible Einstellungen bleiben erhalten."
+
+#: plugins/foothold/templates/picker.html:198
+msgid "Open Actions beside the mission you want to use and choose Restore defaults."
+msgstr "Öffne „Aktionen“ neben der Mission, die du verwenden willst, und wähle „Standardwerte wiederherstellen“."
+
+#: plugins/foothold/templates/import.html:125
+msgid "Open each editor after saving to see its changes."
+msgstr "Öffne jeden Editor nach dem Speichern, um seine Änderungen zu sehen."
+
+#: plugins/foothold/templates/_review_dialog.html:19
+msgid "Or choose a local .miz file"
+msgstr "Oder wähle eine lokale .miz-Datei"
+
+#: plugins/foothold/templates/_option_help.html:27
+msgid "Play Supercarrier announcements over the ship’s loudspeakers."
+msgstr "Supercarrier-Durchsagen über die Lautsprecher des Schiffs abspielen."
+
+#: plugins/foothold/templates/updates.html:180
+msgid "Player choice"
+msgstr "Spielerwahl"
+
+#: plugins/foothold/templates/picker.html:115
+msgid "Present"
+msgstr "Vorhanden"
+
+#: plugins/foothold/templates/_review_dialog.html:91
+msgid "Pressure units"
+msgstr "Druckeinheiten"
+
+#: plugins/foothold/templates/_option_help.html:11
+msgid "Prevent players from taking damage."
+msgstr "Verhindern, dass Spieler Schaden nehmen."
+
+#: plugins/foothold/templates/_review_dialog.html:29
+msgid "Profile name"
+msgstr "Profilname"
+
+#: plugins/foothold/templates/_review_dialog.html:36
+msgid "Profile settings"
+msgstr "Profileinstellungen"
+
+#: plugins/foothold/templates/import.html:154
+msgid "Proposed"
+msgstr "Vorgeschlagen"
+
+#: plugins/foothold/templates/_option_help.html:15
+msgid "Provide extra radio cues to help pilots during a flight."
+msgstr "Zusätzliche Funkhinweise geben, die Piloten während eines Fluges helfen."
+
+#: plugins/foothold/templates/updates.html:130
+msgid "Quick review"
+msgstr "Schnellprüfung"
+
+#: plugins/foothold/templates/editor.html:714
+msgid "REMOVED"
+msgstr "ENTFERNT"
+
+#: plugins/foothold/templates/_review_dialog.html:80
+msgid "Rain"
+msgstr "Regen"
+
+#: plugins/foothold/templates/_option_help.html:16
+msgid "Remove date restrictions on satellite navigation."
+msgstr "Datumsbeschränkungen für Satellitennavigation entfernen."
+
+#: plugins/foothold/templates/editor.html:731
+msgid "Remove entry…"
+msgstr "Eintrag entfernen…"
+
+#: plugins/foothold/templates/import.html:235
+msgid "Replace the entire external Config with the mission defaults, including the era."
+msgstr "Die gesamte externe Konfiguration durch die Missionsstandards ersetzen, einschließlich der Era."
+
+#: plugins/foothold/templates/_option_help.html:13
+msgid "Replenish weapons after use."
+msgstr "Waffen nach Gebrauch auffüllen."
+
+#: plugins/foothold/templates/updates.html:158
+msgid "Reset options"
+msgstr "Optionen zurücksetzen"
+
+#: plugins/foothold/templates/picker.html:175
+msgid "Reset selected settings"
+msgstr "Ausgewählte Einstellungen zurücksetzen"
+
+#: plugins/foothold/templates/import.html:50
+msgid "Review Config changes"
+msgstr "Änderungen an der Konfiguration prüfen"
+
+#: plugins/foothold/templates/upload.html:123
+msgid "Review both files before anything is written."
+msgstr "Prüfe beide Dateien, bevor etwas geschrieben wird."
+
+#: plugins/foothold/templates/import.html:263
+msgid "Review changes"
+msgstr "Änderungen prüfen"
+
+#: plugins/foothold/templates/import.html:50
+msgid "Review destination instances"
+msgstr "Zielinstanzen prüfen"
+
+#: plugins/foothold/templates/import.html:263
+msgid "Review instances"
+msgstr "Instanzen prüfen"
+
+#: plugins/foothold/templates/batch.html:102
+msgid "Review selected missions"
+msgstr "Ausgewählte Missionen prüfen"
+
+#: plugins/foothold/templates/upload.html:117
+msgid "Review the mission defaults before creating the missing Config."
+msgstr "Prüfe die Missionsstandards, bevor du die fehlende Konfiguration erstellst."
+
+#: plugins/foothold/templates/updates.html:201
+msgid "Role"
+msgstr "Rolle"
+
+#: plugins/foothold/templates/updates.html:206
+msgid "Role F10 view"
+msgstr "F10-Ansicht der Rolle"
+
+#: plugins/foothold/templates/batch.html:85
+msgid "Rotation and load will be skipped on this server because the selection includes conflicts."
+msgstr "Rotation und Laden werden auf diesem Server übersprungen, weil die Auswahl Konflikte enthält."
+
+#: plugins/foothold/templates/upload.html:87
+msgid "Save mission as"
+msgstr "Mission speichern als"
+
+#: plugins/foothold/templates/batch.html:74
+msgid "Scripts"
+msgstr "Skripte"
+
+#: plugins/foothold/templates/editor.html:741
+msgid "Search available aircraft"
+msgstr "Verfügbare Flugzeuge suchen"
+
+#: plugins/foothold/templates/editor.html:741
+msgid "Search available aircraft by name or DCS ID"
+msgstr "Verfügbare Flugzeuge nach Name oder DCS-ID suchen"
+
+#: plugins/foothold/templates/editor.html:211
+msgid "Search settings"
+msgstr "Einstellungen durchsuchen"
+
+#: plugins/foothold/templates/batch.html:46
+msgid "Select all candidates"
+msgstr "Alle Kandidaten auswählen"
+
+#: plugins/foothold/templates/import.html:82
+msgid "Selected mission"
+msgstr "Ausgewählte Mission"
+
+#: plugins/foothold/templates/import.html:220
+msgid "Selected mission (.miz)"
+msgstr "Ausgewählte Mission (.miz)"
+
+#: plugins/foothold/templates/import.html:62
+msgid "Selected server"
+msgstr "Ausgewählter Server"
+
+#: plugins/foothold/templates/_option_help.html:19
+msgid "Set how G-forces affect the pilot."
+msgstr "Festlegen, wie G-Kräfte auf den Piloten wirken."
+
+#: plugins/foothold/templates/_option_help.html:23
+msgid "Set the chance of bird strikes at low altitude. Zero disables them."
+msgstr "Wahrscheinlichkeit für Vogelschläge in geringer Höhe festlegen. Null deaktiviert sie."
+
+#: plugins/foothold/templates/_config_changes.html:2
+msgid "Setting"
+msgstr "Einstellung"
+
+#: plugins/foothold/templates/_review_dialog.html:30
+msgid "Shared across this bot. Each profile creates a separate mission."
+msgstr "Auf diesem Bot gemeinsam genutzt. Jedes Profil erstellt eine eigene Mission."
+
+#: plugins/foothold/templates/editor.html:144
+msgid "Shared by missions that use this Config on this instance."
+msgstr "Wird von Missionen geteilt, die diese Konfiguration auf dieser Instanz verwenden."
+
+#: plugins/foothold/templates/_option_help.html:9
+msgid "Show a small flight information display on supported aircraft."
+msgstr "Auf unterstützten Flugzeugen ein kleines Fluginformationsdisplay anzeigen."
+
+#: plugins/foothold/templates/picker.html:199
+msgid "Show all missions"
+msgstr "Alle Missionen anzeigen"
+
+#: plugins/foothold/templates/_option_help.html:25
+msgid "Show players feedback about damage they cause."
+msgstr "Spielern eine Rückmeldung zu dem Schaden anzeigen, den sie verursachen."
+
+#: plugins/foothold/templates/_option_help.html:26
+msgid "Show the Supercarrier deck crew."
+msgstr "Die Deckbesatzung des Supercarriers anzeigen."
+
+#: plugins/foothold/templates/_option_help.html:24
+msgid "Show the cockpit status bar when supported."
+msgstr "Die Cockpit-Statusleiste anzeigen, wenn sie unterstützt wird."
+
+#: plugins/foothold/templates/_option_help.html:18
+msgid "Simulate disturbed air behind a moving aircraft."
+msgstr "Verwirbelte Luft hinter einem fliegenden Flugzeug simulieren."
+
+#: plugins/foothold/templates/updates.html:115
+msgid "Skip Config creation"
+msgstr "Erstellung der Konfiguration überspringen"
+
+#: plugins/foothold/templates/_review_dialog.html:80
+msgid "Snow"
+msgstr "Schnee"
+
+#: plugins/foothold/templates/_review_dialog.html:80
+msgid "Snowstorm"
+msgstr "Schneesturm"
+
+#: plugins/foothold/templates/batch.html:109
+msgid "Start a new review"
+msgstr "Neue Prüfung starten"
+
+#: plugins/foothold/templates/picker.html:178
+msgid "Start with this mission’s defaults"
+msgstr "Mit den Standardwerten dieser Mission starten"
+
+#: plugins/foothold/templates/_review_dialog.html:88
+msgid "Temperature (°C)"
+msgstr "Temperatur (°C)"
+
+#: plugins/foothold/templates/upload.html:98
+msgid "The Config already matches. Only the mission will be saved."
+msgstr "Die Konfiguration stimmt bereits überein. Nur die Mission wird gespeichert."
+
+#: plugins/foothold/templates/import.html:146
+msgid "The embedded Config supplies the new layout and rules. Tables are shown as a summary."
+msgstr "Die eingebettete Konfiguration liefert das neue Layout und die neuen Regeln. Tabellen werden als Übersicht angezeigt."
+
+#: plugins/foothold/templates/import.html:142
+msgid "The matching editable values are already the same. No files will be created or updated."
+msgstr "Die passenden bearbeitbaren Werte sind bereits gleich. Es werden keine Dateien erstellt oder aktualisiert."
+
+#: plugins/foothold/templates/upload.html:89
+msgid "The server may add this mission automatically."
+msgstr "Der Server kann diese Mission automatisch hinzufügen."
+
+#: plugins/foothold/templates/import.html:142
+msgid "The values already match. Apply to create the Config from the mission defaults."
+msgstr "Die Werte stimmen bereits überein. Wende an, um die Konfiguration aus den Missionsstandards zu erstellen."
+
+#: plugins/foothold/templates/_review_dialog.html:77
+msgid "Thickness (m)"
+msgstr "Dicke (m)"
+
+#: plugins/foothold/templates/_review_dialog.html:75
+msgid "This mission uses a cloud base outside the current preset range. Keep it unchanged or choose a value within the range."
+msgstr "Diese Mission verwendet eine Wolkenuntergrenze außerhalb des Bereichs des aktuellen Presets. Behalte sie bei oder wähle einen Wert innerhalb des Bereichs."
+
+#: plugins/foothold/templates/updates.html:236
+msgid "This package has an unfamiliar mission layout. It can only be installed with its original DCS options."
+msgstr "Dieses Paket hat ein unbekanntes Missionslayout. Es kann nur mit seinen ursprünglichen DCS-Optionen installiert werden."
+
+#: plugins/foothold/templates/_rotation.html:25
+msgid "This server also scans for missions and may add the file automatically."
+msgstr "Dieser Server sucht auch nach Missionen und kann die Datei automatisch hinzufügen."
+
+#: plugins/foothold/templates/_review_dialog.html:80
+msgid "Thunderstorm"
+msgstr "Gewitter"
+
+#: plugins/foothold/templates/updates.html:160
+msgid "Tick Enforce to set a value for everyone. Untick it to let each player choose."
+msgstr "Aktiviere „Erzwingen“, um einen Wert für alle festzulegen. Deaktiviere es, damit jeder Spieler selbst wählen kann."
+
+#: plugins/foothold/templates/_review_dialog.html:94
+msgid "Turbulence (kt)"
+msgstr "Turbulenz (kt)"
+
+#: plugins/foothold/templates/import.html:128
+msgid "Unchanged"
+msgstr "Unverändert"
+
+#: plugins/foothold/templates/import.html:128
+msgid "Update"
+msgstr "Aktualisieren"
+
+#: plugins/foothold/templates/import.html:218
+msgid "Update from"
+msgstr "Aktualisieren von"
+
+#: plugins/foothold/templates/editor.html:197
+msgid "Update from Config File…"
+msgstr "Aus Konfigurationsdatei aktualisieren…"
+
+#: plugins/foothold/templates/editor.html:196
+msgid "Update from MIZ…"
+msgstr "Aus MIZ aktualisieren…"
+
+#: plugins/foothold/templates/picker.html:138
+msgid "Update missions"
+msgstr "Missionen aktualisieren"
+
+#: plugins/foothold/templates/updates.html:276
+msgid "Update missions across servers"
+msgstr "Missionen serverübergreifend aktualisieren"
+
+#: plugins/foothold/templates/batch.html:51
+msgid "Update results"
+msgstr "Aktualisierungsergebnisse"
+
+#: plugins/foothold/templates/upload.html:127
+msgid "Upload & create Config"
+msgstr "Hochladen & Konfiguration erstellen"
+
+#: plugins/foothold/templates/upload.html:127
+msgid "Upload & update Config"
+msgstr "Hochladen & Konfiguration aktualisieren"
+
+#: plugins/foothold/templates/_mission_file.html:9
+msgid "Upload a mission"
+msgstr "Mission hochladen"
+
+#: plugins/foothold/templates/upload.html:53
+msgid "Upload a mission to {server}"
+msgstr "Mission auf {server} hochladen"
+
+#: plugins/foothold/templates/picker.html:131
+msgid "Uploads, downloads, updates and mission defaults"
+msgstr "Uploads, Downloads, Updates und Missionsstandards"
+
+#: plugins/foothold/templates/import.html:274
+msgid "Use an installed mission"
+msgstr "Installierte Mission verwenden"
+
+#: plugins/foothold/templates/import.html:208
+msgid "Use an installed mission or a release package for the Config layout and scripts. This does not install a mission."
+msgstr "Verwende eine installierte Mission oder ein Release-Paket für Layout und Skripte der Konfiguration. Eine Mission wird dabei nicht installiert."
+
+#: plugins/foothold/templates/_review_dialog.html:115
+msgid "Use increasing times. Zero visibility or thickness clears the fog. Positive values below 100 m become 100 m."
+msgstr "Verwende aufsteigende Zeiten. Sichtweite oder Dicke Null entfernt den Nebel. Positive Werte unter 100 m werden zu 100 m."
+
+#: plugins/foothold/templates/import.html:188
+msgid "Use only trusted missions. The embedded Config contains Lua code. This does not install a mission or change the rotation."
+msgstr "Verwende nur Missionen, denen du vertraust. Die eingebettete Konfiguration enthält Lua-Code. Dies installiert keine Mission und ändert die Rotation nicht."
+
+#: plugins/foothold/templates/updates.html:242
+msgid "Use saved weather and time profiles"
+msgstr "Gespeicherte Wetter- und Zeitprofile verwenden"
+
+#: plugins/foothold/templates/_option_help.html:10
+msgid "Use simplified controls on aircraft that support them."
+msgstr "Vereinfachte Steuerung auf Flugzeugen verwenden, die sie unterstützen."
+
+#: plugins/foothold/templates/picker.html:176
+msgid "Use this mission as the source"
+msgstr "Diese Mission als Quelle verwenden"
+
+#: plugins/foothold/templates/editor.html:716
+msgid "Used by AI"
+msgstr "Von KI verwendet"
+
+#: plugins/foothold/templates/editor.html:187
+msgid "View first addition"
+msgstr "Erste Hinzufügung ansehen"
+
+#: plugins/foothold/templates/_review_dialog.html:89
+msgid "Visibility (km)"
+msgstr "Sichtweite (km)"
+
+#: plugins/foothold/templates/updates.html:216
+msgid "Visible layers"
+msgstr "Sichtbare Ebenen"
+
+#: plugins/foothold/templates/updates.html:92
+msgid "Weather & time"
+msgstr "Wetter & Zeit"
+
+#: plugins/foothold/templates/_review_dialog.html:43
+msgid "Wind direction convention"
+msgstr "Konvention für die Windrichtung"
+
+#: plugins/foothold/templates/batch.html:74
+msgid "subzones"
+msgstr "Subzonen"
+
+#: plugins/foothold/templates/batch.html:74
+msgid "vehicles"
+msgstr "Fahrzeuge"
+
+#: plugins/foothold/templates/import.html:67
+msgid "{count} instances"
+msgstr "{count} Instanzen"
 
 #~ msgid "Sorties by hour of day"
 #~ msgstr "Einsätze nach Tagesstunde"
@@ -13609,7 +14660,6 @@ msgstr "Die Farbe zeigt, wer mitliest: alle, nur Rot, nur Blau — Spieler könn
 msgid "Type a line to the players on this server…  (Enter sends, Shift+Enter breaks the line)"
 msgstr "Schreibe eine Zeile an die Spieler auf diesem Server…  (Eingabe sendet, Umschalt+Eingabe bricht die Zeile)"
 
-
 #: services/webservice/templates/_missions_filter.html
 msgid "Filter missions"
 msgstr "Missionen filtern"
@@ -13645,7 +14695,6 @@ msgstr "in diesem Zeitraum geflogen"
 
 msgid "ended otherwise"
 msgstr "anders beendet"
-
 
 msgid "{count} kills"
 msgstr "{count} Abschüsse"
@@ -13992,8 +15041,6 @@ msgstr "Jedes Seil"
 msgid "Clean fifty"
 msgstr "Fünfzig sauber"
 
-
-
 msgid "one column per trap"
 msgstr "eine Spalte pro Landung"
 
@@ -14143,8 +15190,6 @@ msgstr "Jede Staffel, ihre Mitglieder und ihre beiden Kommandoposten."
 msgid "Create a squadron"
 msgstr "Staffel anlegen"
 
-
-
 #: services/webservice/pages/squadrons.py:144
 msgid "Discord role"
 msgstr "Discord-Rolle"
@@ -14170,8 +15215,6 @@ msgstr "Stellvertreter"
 #: services/webservice/pages/squadrons.py:89
 msgid "open"
 msgstr "offen"
-
-
 
 #: services/webservice/pages/squadrons.py:95
 msgid "No squadron exists yet."
@@ -14248,10 +15291,8 @@ msgstr ""
 msgid "Not done (that player is not on this squadron's roster)."
 msgstr "Nicht ausgeführt (dieser Spieler ist nicht im Kader dieser Staffel)."
 
-
 msgid "That squadron was not found."
 msgstr "Diese Staffel wurde nicht gefunden."
-
 
 msgid "Image"
 msgstr "Bild"
@@ -14276,7 +15317,6 @@ msgid "This member holds the {rank} post. The removal clears it, and the squadro
 msgstr ""
 "Dieses Mitglied hat das Amt {rank} inne. Das Entfernen gibt es frei, und "
 "die Staffel bleibt ohne {rank}, bis jemand anderes zugewiesen wird."
-
 
 #: services/webservice/pages/actions.py
 msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
@@ -14958,7 +15998,6 @@ msgstr "Flugzeuge in dieser Aufzeichnung"
 msgid "All recordings"
 msgstr "Alle Aufzeichnungen"
 
-
 #: services/webservice/templates/site_replays.html:47
 msgid "Callsign, e.g. Viper"
 msgstr "Rufzeichen, z. B. Viper"
@@ -14998,9 +16037,6 @@ msgstr "Aufzeichnung"
 #: services/webservice/templates/site_replays.html:82
 msgid "Recordings"
 msgstr "Aufzeichnungen"
-
-
-
 
 #: services/webservice/templates/site_replays_record.html:44
 msgid "Size"
@@ -15130,7 +16166,6 @@ msgstr ""
 "Der Radardienst läuft auf diesem Knoten nicht, deshalb werden keine "
 "Kartenkacheln erzeugt"
 
-
 msgid "Mission time"
 msgstr "Missionszeit"
 
@@ -15164,13 +16199,11 @@ msgstr "Radar läuft nicht"
 msgid "Recentre"
 msgstr "Zentrieren"
 
-
 msgid "Show only this pilot"
 msgstr "Nur diesen Piloten zeigen"
 
 msgid "Symbols"
 msgstr "Symbole"
-
 
 msgid "Zoom in"
 msgstr "Vergrößern"
@@ -15230,22 +16263,22 @@ msgid "The recording's file is no longer available on the node that holds it."
 msgstr "Die Datei dieser Aufzeichnung liegt nicht mehr auf dem Knoten, der sie hält."
 
 msgid "Not done (the server password could not be written, so nothing was started)."
-msgstr ""
+msgstr "Nicht ausgeführt (das Server-Passwort konnte nicht geschrieben werden, deshalb wurde nichts gestartet)."
 
 msgid "Server password"
-msgstr ""
+msgstr "Server-Passwort"
 
 msgid "Start server"
-msgstr ""
+msgstr "Server starten"
 
 msgid "The password a client needs to join. It is written before the server starts. Leave it as it is to keep it, empty it to remove it."
-msgstr ""
+msgstr "Das Passwort, das ein Client zum Beitreten benötigt. Es wird vor dem Serverstart geschrieben. Lasse es unverändert, um es zu behalten; leere es, um es zu entfernen."
 
 msgid "The server is stopped. The mission picked here becomes its start mission, and this start loads it; the password row below writes the DCS password first, so the server comes up with the one you set."
-msgstr ""
+msgstr "Der Server ist gestoppt. Die hier gewählte Mission wird seine Startmission, und dieser Start lädt sie; die Passwortzeile unten schreibt zuerst das DCS-Passwort, sodass der Server mit dem von dir gesetzten hochfährt."
 
 msgid "Clear the mission"
-msgstr ""
+msgstr "Mission leeren"
 
 #: services/webservice/templates/site_replays_record.html:107
 msgid "This recording is too long to trim one flight out of it quickly, so only the whole file is offered here. Download it above and trim it in Tacview."
@@ -15423,7 +16456,6 @@ msgstr "Team"
 msgid "system"
 msgstr "System"
 
-
 #: services/webservice/pages/access.py
 msgid "the ticket inbox and one ticket, for the queues you hold"
 msgstr "der Ticket-Posteingang und ein Ticket, für die Warteschlangen, die du verwaltest"
@@ -15431,7 +16463,6 @@ msgstr "der Ticket-Posteingang und ein Ticket, für die Warteschlangen, die du v
 #: services/webservice/pages/access.py
 msgid "close a ticket and freeze its transcript"
 msgstr "ein Ticket schließen und seinen Verlauf einfrieren"
-
 
 msgid "Support"
 msgstr "Support"
@@ -15528,7 +16559,6 @@ msgstr "Das Ticket"
 msgid "Reply"
 msgstr "Antwort"
 
-
 msgid ""
 "This ticket is closed, so it takes no new replies. Open a new ticket if the "
 "same thing happens again."
@@ -15555,7 +16585,6 @@ msgid "The ban appeal is the only ticket type here, and it is offered to banned 
 msgstr ""
 "Die einzige Ticket-Art hier ist der Einspruch gegen eine Sperre, und er "
 "wird gesperrten Spielern angeboten."
-
 
 msgid "Tickets · #%(id)s"
 msgstr "Tickets · #%(id)s"
@@ -15677,3 +16706,733 @@ msgstr "Vollbild"
 msgid "Exit fullscreen"
 msgstr "Vollbild beenden"
 
+msgid "+ Add row"
+msgstr "+ Zeile hinzufügen"
+
+msgid "Config file"
+msgstr "Konfigurationsdatei"
+
+msgid "Could not save: {error}"
+msgstr "Speichern fehlgeschlagen: {error}"
+
+msgid "Create from the mission's Config"
+msgstr "Aus der Config der Mission erstellen"
+
+msgid "Created from the Config embedded in {mission}."
+msgstr "Erstellt aus der Config in {mission}."
+
+msgid "Created {path} from the mission's Config."
+msgstr "{path} aus der Config der Mission erstellt."
+
+msgid "DCS instance"
+msgstr "DCS-Instanz"
+
+msgid "Disabled: {reason}."
+msgstr "Deaktiviert: {reason}."
+
+msgid "Discard changes"
+msgstr "Änderungen verwerfen"
+
+msgid "Foothold"
+msgstr "Foothold"
+
+msgid "Foothold manager"
+msgstr "Foothold-Manager"
+
+msgid "Foothold release"
+msgstr "Foothold-Version"
+
+msgid "Help"
+msgstr "Hilfe"
+
+msgid "Key"
+msgstr "Schlüssel"
+
+msgid "Lua syntax is valid."
+msgstr "Die Lua-Syntax ist gültig."
+
+msgid "Mission file"
+msgstr "Missionsdatei"
+
+msgid "Mission version"
+msgstr "Missionsversion"
+
+msgid "Missions in {server}"
+msgstr "Missionen in {server}"
+
+msgid "Missions/ · map {map} · Foothold {release} · mission {version}"
+msgstr "Missions/ · Karte {map} · Foothold {release} · Mission {version}"
+
+msgid "New row"
+msgstr "Neue Zeile"
+
+msgid "No Foothold mission in this server's Missions/ folder."
+msgstr "Keine Foothold-Mission im Missions/-Ordner dieses Servers."
+
+msgid "No pending changes."
+msgstr "Keine ausstehenden Änderungen."
+
+msgid "No server is assigned to this account."
+msgstr "Diesem Konto ist kein Server zugewiesen."
+
+msgid "Not available in this round"
+msgstr "In diesem Durchgang nicht verfügbar"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "On"
+msgstr "An"
+
+msgid "Open the editor"
+msgstr "Editor öffnen"
+
+msgid "Remove selected"
+msgstr "Ausgewählte entfernen"
+
+msgid "Restore defaults"
+msgstr "Standardwerte wiederherstellen"
+
+msgid "Saved — wrote {path}."
+msgstr "Gespeichert — {path} geschrieben."
+
+msgid "Scoped by managed_by · only servers naming {tokens} are offered."
+msgstr "Beschränkt durch managed_by · nur Server, die {tokens} nennen, werden angeboten."
+
+msgid "Select row {name}"
+msgstr "Zeile {name} auswählen"
+
+msgid "Template"
+msgstr "Vorlage"
+
+msgid "That server or mission was not found."
+msgstr "Dieser Server oder diese Mission wurde nicht gefunden."
+
+msgid "The Saves config already exists."
+msgstr "Die Saves-Konfiguration existiert bereits."
+
+msgid "The Saves config could not be created: {error}"
+msgstr "Die Saves-Konfiguration konnte nicht erstellt werden: {error}"
+
+msgid "The config inside the .miz is never written; this file is the mission's external config."
+msgstr "Die Config in der .miz wird niemals geschrieben; diese Datei ist die externe Konfiguration der Mission."
+
+msgid "Validate"
+msgstr "Prüfen"
+
+msgid "Validate found a problem: {error}"
+msgstr "Prüfung fand ein Problem: {error}"
+
+msgid "active now"
+msgstr "aktuell aktiv"
+
+msgid "is not created yet."
+msgstr "wurde noch nicht erstellt."
+
+msgid "modified"
+msgstr "geändert"
+
+msgid "not created yet"
+msgstr "noch nicht erstellt"
+
+msgid "older release"
+msgstr "ältere Version"
+
+msgid "save a Foothold mission's Saves config and create it from its Config"
+msgstr "die Saves-Konfiguration einer Foothold-Mission speichern und aus ihrer Config erstellen"
+
+msgid "the Foothold mission picker and its Config editor, for the servers you hold"
+msgstr "die Foothold-Missionsauswahl und ihren Config-Editor für die Server, die du verwaltest"
+
+msgid "unsaved"
+msgstr "ungespeichert"
+
+msgid "{count} Foothold mission(s)"
+msgstr "{count} Foothold-Mission(en)"
+
+msgid "{count} unsaved change(s)"
+msgstr "{count} ungespeicherte Änderung(en)"
+
+msgid "{nodes} node(s) · {servers} server(s)"
+msgstr "{nodes} Knoten · {servers} Server"
+
+msgid "{nodes} node(s) · {servers} server(s) in your scope"
+msgstr "{nodes} Knoten · {servers} Server in deinem Bereich"
+
+msgid "{sections} sections · {settings} settings"
+msgstr "{sections} Abschnitte · {settings} Einstellungen"
+
+msgid "Commented out"
+msgstr "Auskommentiert"
+
+msgid "Search or type an id"
+msgstr "ID suchen oder eingeben"
+
+msgid "Select all"
+msgstr "Alle auswählen"
+
+msgid "Comment out selected"
+msgstr "Auswahl auskommentieren"
+
+msgid "Enable selected"
+msgstr "Auswahl aktivieren"
+
+msgid "Filter ids"
+msgstr "IDs filtern"
+
+msgid "commented"
+msgstr "auskommentiert"
+
+msgid "{count} items"
+msgstr "{count} Einträge"
+
+msgid "{count} commented"
+msgstr "{count} auskommentiert"
+
+msgid "{n} selected"
+msgstr "{n} ausgewählt"
+
+msgid "Nothing in this list yet — search or type an id below."
+msgstr "Noch nichts in dieser Liste — suche unten oder gib eine ID ein."
+
+msgid "No commented-out candidates."
+msgstr "Keine auskommentierten Kandidaten."
+
+msgid "not in the list — the file holds each as -- \"id\","
+msgstr "nicht in der Liste — die Datei enthält jede als -- \"id\","
+
+msgid "{value} is already in this list."
+msgstr "{value} ist bereits in dieser Liste."
+
+msgid "{value} is commented out — enable it from the list below."
+msgstr "{value} ist auskommentiert — aktiviere es in der Liste unten."
+
+msgid "No catalog match — Add takes the id as typed."
+msgstr "Kein Katalogtreffer — die ID wird beim Hinzufügen so übernommen."
+
+msgid "Select {value}"
+msgstr "{value} auswählen"
+
+msgid "Select {value} (commented out)"
+msgstr "{value} auswählen (auskommentiert)"
+
+msgid "+ Add template"
+msgstr "+ Vorlage hinzufügen"
+
+msgid "1 Config file"
+msgstr "1 Konfigurationsdatei"
+
+msgid "2 Config files"
+msgstr "2 Konfigurationsdateien"
+
+msgid "A mission with that name already exists."
+msgstr "Eine Mission mit diesem Namen existiert bereits."
+
+msgid "Added {name} to the server's Missions folder."
+msgstr "{name} wurde dem Missions-Ordner des Servers hinzugefügt."
+
+msgid "Allowed aircraft"
+msgstr "Erlaubte Flugzeuge"
+
+msgid "Already matches"
+msgstr "Entspricht bereits"
+
+msgid "Amount"
+msgstr "Anzahl"
+
+msgid "Applied matching scalar values from older preset {name}."
+msgstr "Passende Skalarwerte aus dem älteren Preset {name} übernommen."
+
+msgid "Applied preset {name}."
+msgstr "Preset {name} übernommen."
+
+msgid "Apply Era defaults"
+msgstr "Era-Standardwerte übernehmen"
+
+msgid "Apply template and Shop defaults for this Era?"
+msgstr "Vorlagen- und Shop-Standardwerte für diese Era übernehmen?"
+
+msgid "Back to editor"
+msgstr "Zurück zum Editor"
+
+msgid "Back to Foothold manager"
+msgstr "Zurück zum Foothold-Manager"
+
+msgid "Callsign"
+msgstr "Rufzeichen"
+
+msgid "Change server or Config"
+msgstr "Server oder Konfiguration wechseln"
+
+msgid "Changed"
+msgstr "Geändert"
+
+msgid "Choose a mission ZIP"
+msgstr "Missions-ZIP wählen"
+
+msgid "Choose a server, then open its Normal or WW2 Config."
+msgstr "Wähle einen Server und öffne dann seine normale Konfiguration oder seine WW2-Konfiguration."
+
+msgid "Choose a source and the instances to update. Review the changes before saving."
+msgstr "Wähle eine Quelle und die Instanzen, die aktualisiert werden sollen. Prüfe die Änderungen vor dem Speichern."
+
+msgid "Choose a source in Foothold manager to create this Config."
+msgstr "Wähle eine Quelle im Foothold-Manager, um diese Konfiguration zu erstellen."
+
+msgid "Choose a valid mission filename. Start with a letter or number and use only A–Z, 0–9, spaces, dots, underscores, hyphens and parentheses (up to 186 characters before .miz)."
+msgstr "Wähle einen gültigen Missionsdateinamen. Beginne mit einem Buchstaben oder einer Zahl und verwende nur A–Z, 0–9, Leerzeichen, Punkte, Unterstriche, Bindestriche und Klammern (bis zu 186 Zeichen vor .miz)."
+
+msgid "Choose an installed mission in Mission management to check files-only compatibility."
+msgstr "Wähle in der Missionsverwaltung eine installierte Mission, um die Kompatibilität des Datei-Updates zu prüfen."
+
+msgid "Choose at least one setting to restore."
+msgstr "Wähle mindestens eine Einstellung zum Wiederherstellen."
+
+msgid "Choose one or more instances and how to import their Config."
+msgstr "Wähle eine oder mehrere Instanzen und wie ihre Konfiguration importiert werden soll."
+
+msgid "Choose settings to reset using the defaults embedded in {mission}."
+msgstr "Wähle die Einstellungen, die mit den in {mission} eingebetteten Standardwerten zurückgesetzt werden sollen."
+
+msgid "Config exists"
+msgstr "Konfiguration vorhanden"
+
+msgid "Confirm removal"
+msgstr "Entfernung bestätigen"
+
+msgid "Could not import: {error}"
+msgstr "Import fehlgeschlagen: {error}"
+
+msgid "Could not read the Saves folder."
+msgstr "Der Saves-Ordner konnte nicht gelesen werden."
+
+msgid "Create from mission"
+msgstr "Aus Mission erstellen"
+
+msgid "Create the missing Config from this mission’s defaults."
+msgstr "Erstelle die fehlende Konfiguration aus den Standardwerten dieser Mission."
+
+msgid "Create updated copy"
+msgstr "Aktualisierte Kopie erstellen"
+
+msgid "Created"
+msgstr "Erstellt"
+
+msgid "Current value"
+msgstr "Aktueller Wert"
+
+msgid "Destination Config"
+msgstr "Zielkonfiguration"
+
+msgid "Edit the Config shared by missions of this type on the selected instance."
+msgstr "Bearbeite die Konfiguration, die sich Missionen dieses Typs auf der gewählten Instanz teilen."
+
+msgid "Embedded Config"
+msgstr "Eingebettete Konfiguration"
+
+msgid "Enter a filename only. The .miz extension is added automatically."
+msgstr "Gib nur einen Dateinamen ein. Die Erweiterung .miz wird automatisch angehängt."
+
+msgid "Era"
+msgstr "Era"
+
+msgid "Files-only update"
+msgstr "Nur-Dateien-Update"
+
+msgid "From the embedded Config"
+msgstr "Aus der eingebetteten Konfiguration"
+
+msgid "From this instance’s saved Config"
+msgstr "Aus der gespeicherten Konfiguration dieser Instanz"
+
+msgid "Full mission download"
+msgstr "Vollständiger Mission-Download"
+
+msgid "Install mission"
+msgstr "Mission installieren"
+
+msgid "Installed {name} and updated {config}."
+msgstr "{name} installiert und {config} aktualisiert."
+
+msgid "Installed {name}. Config update failed. {error}"
+msgstr "{name} installiert. Konfigurationsaktualisierung fehlgeschlagen. {error}"
+
+msgid "Item"
+msgstr "Eintrag"
+
+msgid "Keep compatible values and back up the existing Config to .bak before updating it."
+msgstr "Kompatible Werte behalten und die bestehende Konfiguration vor dem Aktualisieren als .bak sichern."
+
+msgid "Keep current rows"
+msgstr "Aktuelle Zeilen behalten"
+
+msgid "Keep each instance's values"
+msgstr "Werte jeder Instanz behalten"
+
+msgid "Leave unchecked to skip writing the Config. Missions of this type share the same Config on this instance."
+msgstr "Leer lassen, um das Schreiben der Konfiguration zu überspringen. Missionen dieses Typs teilen sich auf dieser Instanz dieselbe Konfiguration."
+
+msgid "Linked setting: {label}. Controls amount by active player count."
+msgstr "Verknüpfte Einstellung: {label}. Steuert die Menge anhand der aktiven Spielerzahl."
+
+msgid "Mission default"
+msgstr "Missionsstandard"
+
+msgid "Mission destination"
+msgstr "Missionsziel"
+
+msgid "Mission update failed: {error}"
+msgstr "Mission-Aktualisierung fehlgeschlagen: {error}"
+
+msgid "Mission updates"
+msgstr "Mission-Aktualisierungen"
+
+msgid "Mission ZIP"
+msgstr "Missions-ZIP"
+
+msgid "Name your mission"
+msgstr "Benenne deine Mission"
+
+msgid "Needs mission defaults"
+msgstr "Benötigt Missionsstandardwerte"
+
+msgid "No Config entry"
+msgstr "Kein Konfigurationseintrag"
+
+msgid "No Config files"
+msgstr "Keine Konfigurationsdateien"
+
+msgid "No era set"
+msgstr "Keine Era festgelegt"
+
+msgid "No values selected"
+msgstr "Keine Werte ausgewählt"
+
+msgid "Normandy uses the WW2 Config"
+msgstr "Normandy verwendet die WW2-Konfiguration"
+
+msgid "Open the release on GitHub"
+msgstr "Release auf GitHub öffnen"
+
+msgid "Preset action failed: {error}"
+msgstr "Preset-Aktion fehlgeschlagen: {error}"
+
+msgid "Preset {name} already matches the saved Config."
+msgstr "Preset {name} entspricht bereits der gespeicherten Konfiguration."
+
+msgid "Published mission packages are unavailable."
+msgstr "Veröffentlichte Missionspakete sind nicht verfügbar."
+
+msgid "Read only"
+msgstr "Nur lesen"
+
+msgid "Remove the saved preset {name}?"
+msgstr "Gespeichertes Preset {name} entfernen?"
+
+msgid "Remove the selected stage row?"
+msgstr "Ausgewählte Stufenzeile entfernen?"
+
+msgid "Removed preset {name}."
+msgstr "Preset {name} entfernt."
+
+msgid "Restored {count} value(s) from the mission's embedded Config."
+msgstr "{count} Wert(e) aus der eingebetteten Konfiguration der Mission wiederhergestellt."
+
+msgid "Review installation"
+msgstr "Installation prüfen"
+
+msgid "Review the installation again. The package, destination or Config may have changed."
+msgstr "Prüfe die Installation erneut. Paket, Ziel oder Konfiguration können sich geändert haben."
+
+msgid "Review the mission, era and Config before installing. Nothing is written during review."
+msgstr "Prüfe Mission, Era und Konfiguration vor der Installation. Während der Prüfung wird nichts geschrieben."
+
+msgid "Rows are read from top to bottom. The first row where active players is less than or equal to Up to players controls the amount."
+msgstr "Zeilen werden von oben nach unten gelesen. Die erste Zeile, in der die aktiven Spieler kleiner oder gleich „Bis zu Spieler“ sind, bestimmt die Menge."
+
+msgid "Save new preset"
+msgstr "Neues Preset speichern"
+
+msgid "Save or discard your pending Config changes first."
+msgstr "Speichere oder verwirf zuerst deine ausstehenden Konfigurationsänderungen."
+
+msgid "Save up to three presets for this Config. Applying a preset saves it to this instance."
+msgstr "Speichere bis zu drei Presets für diese Konfiguration. Das Anwenden eines Presets speichert es auf dieser Instanz."
+
+msgid "Saved preset {name}."
+msgstr "Preset {name} gespeichert."
+
+msgid "Search by aircraft or template ID"
+msgstr "Nach Flugzeug- oder Vorlagen-ID suchen"
+
+msgid "Skipped because the Config changed"
+msgstr "Übersprungen, weil sich die Konfiguration geändert hat"
+
+msgid "Source mission"
+msgstr "Quellmission"
+
+msgid "Source server"
+msgstr "Quellserver"
+
+msgid "The embedded Config changed. Open the import page again."
+msgstr "Die eingebettete Konfiguration hat sich geändert. Öffne die Importseite erneut."
+
+msgid "The embedded Config has no different values this editor can restore."
+msgstr "Die eingebettete Konfiguration hat keine abweichenden Werte, die dieser Editor wiederherstellen kann."
+
+msgid "The mission defaults changed. Open Restore defaults again."
+msgstr "Die Missionsstandardwerte haben sich geändert. Öffne „Standardwerte wiederherstellen“ erneut."
+
+msgid "The preset is missing or changed. Open Presets again."
+msgstr "Das Preset fehlt oder hat sich geändert. Öffne „Presets“ erneut."
+
+msgid "The release has no verified files-only package."
+msgstr "Das Release hat kein verifiziertes Nur-Dateien-Paket."
+
+msgid "The release or source mission changed. Review Mission updates again."
+msgstr "Das Release oder die Quellmission hat sich geändert. Prüfe die Mission-Aktualisierungen erneut."
+
+msgid "The selected mission's embedded Config could not be read."
+msgstr "Die eingebettete Konfiguration der gewählten Mission konnte nicht gelesen werden."
+
+msgid "The selected {family} mission matches the published {version} source."
+msgstr "Die gewählte {family}-Mission entspricht der veröffentlichten {version}-Quelle."
+
+msgid "The warehouse picker needs the mission catalog and location rules."
+msgstr "Die Lagerauswahl benötigt den Missionskatalog und die Standortregeln."
+
+msgid "This Config does not describe the linked columns needed to edit this table."
+msgstr "Diese Konfiguration beschreibt nicht die verknüpften Spalten, die zum Bearbeiten dieser Tabelle benötigt werden."
+
+msgid "This Config does not specify an editor for this flight table."
+msgstr "Diese Konfiguration legt keinen Editor für diese Flugtabelle fest."
+
+msgid "This Config has no saved presets."
+msgstr "Diese Konfiguration hat keine gespeicherten Presets."
+
+msgid "This Config has no supported difficulty levels with player and amount rows."
+msgstr "Diese Konfiguration hat keine unterstützten Schwierigkeitsstufen mit Spieler- und Mengenzeilen."
+
+msgid "This Config uses a different callsign or escort format, or lacks its template sources."
+msgstr "Diese Konfiguration verwendet ein anderes Rufzeichen- oder Geleitformat oder entbehrt seine Vorlagenquellen."
+
+msgid "This instance's Config could not be read."
+msgstr "Die Konfiguration dieser Instanz konnte nicht gelesen werden."
+
+msgid "This mission does not match a source listed in foothold-files.json."
+msgstr "Diese Mission entspricht keiner Quelle in foothold-files.json."
+
+msgid "Up to players"
+msgstr "Bis zu Spieler"
+
+msgid "Update Config"
+msgstr "Konfiguration aktualisieren"
+
+msgid "Update Config after download"
+msgstr "Konfiguration nach Download aktualisieren"
+
+msgid "Update from Config File"
+msgstr "Aus Konfigurationsdatei aktualisieren"
+
+msgid "Update from MIZ"
+msgstr "Aus MIZ aktualisieren"
+
+msgid "Updated"
+msgstr "Aktualisiert"
+
+msgid "Use mission defaults"
+msgstr "Missionsstandardwerte verwenden"
+
+msgid "used"
+msgstr "verwendet"
+
+msgid "Will create Config"
+msgstr "Konfiguration wird erstellt"
+
+msgid "Mission changed after review."
+msgstr "Die Mission wurde nach der Prüfung geändert."
+
+msgid "Source changed while making the copy."
+msgstr "Die Quellmission wurde während des Kopierens geändert."
+
+#: plugins/foothold/webui.py:201
+msgid "Selected missions have different defaults for the same Config."
+msgstr "Die ausgewählten Missionen haben unterschiedliche Standardwerte für dieselbe Konfiguration."
+
+#: plugins/foothold/webui.py:202
+msgid "Check the existing Config before updating this mission."
+msgstr "Prüfe die vorhandene Konfiguration, bevor du diese Mission aktualisierst."
+
+#: plugins/foothold/webui.py:203
+msgid "The existing Config is newer than this release."
+msgstr "Die vorhandene Konfiguration ist neuer als diese Version."
+
+#: plugins/foothold/webui.py:204
+msgid "Could not review the instance Config."
+msgstr "Die Konfiguration der Instanz konnte nicht geprüft werden."
+
+#: plugins/foothold/webui.py:3404
+msgid "Could not update the instance Config."
+msgstr "Die Konfiguration der Instanz konnte nicht aktualisiert werden."
+
+#: plugins/foothold/webui.py:205
+msgid "Invalid mission Config."
+msgstr "Ungültige Missionskonfiguration."
+
+#: plugins/foothold/webui.py:206
+msgid "This Config update would change the current era."
+msgstr "Diese Aktualisierung der Konfiguration würde die aktuelle Epoche ändern."
+
+#: plugins/foothold/webui.py:3448
+msgid "Rotation and load skipped because a mission or Config update failed."
+msgstr "Rotation und Laden wurden übersprungen, weil eine Mission oder Konfiguration nicht aktualisiert werden konnte."
+
+#: plugins/foothold/templates/import.html:117
+msgid "Skipped hidden or locked settings"
+msgstr "Übersprungene ausgeblendete oder gesperrte Einstellungen"
+
+#: plugins/foothold/templates/import.html:62
+msgid "Failed Config updates"
+msgstr "Fehlgeschlagene Konfigurationsaktualisierungen"
+
+#: plugins/foothold/templates/import.html:135
+msgid "This copies settings from the file, including the era if selected. To upgrade a release and keep each instance’s values, use Update from MIZ."
+msgstr "Die Einstellungen werden aus der Datei übernommen, einschließlich der Epoche, falls ausgewählt. Wähle „Aus MIZ aktualisieren“, um bei einem Versionswechsel die Werte jeder Instanz zu behalten."
+
+#: plugins/foothold/templates/import.html:167
+msgid "If all values are selected, these settings become hidden or locked and will be skipped."
+msgstr "Wenn alle Werte ausgewählt sind, werden diese Einstellungen ausgeblendet oder gesperrt und daher übersprungen."
+
+#: plugins/foothold/templates/editor.html:939
+msgid "Mark additions as reviewed"
+msgstr "Ergänzungen als geprüft markieren"
+
+#: plugins/foothold/templates/import.html:44
+msgid "Use a trusted Lua file. It supplies the new Config, including scripts. Each instance keeps its era and compatible settings."
+msgstr "Verwende eine vertrauenswürdige Lua-Datei. Sie liefert die neue Konfiguration einschließlich der Skripte. Jede Instanz behält ihre Epoche und die kompatiblen Einstellungen."
+
+msgid "1 changed setting"
+msgstr ""
+
+msgid "Checking release…"
+msgstr ""
+
+msgid "Could not confirm the save. Your edits are still here."
+msgstr ""
+
+msgid "Custom Lua script detected"
+msgstr ""
+
+msgid "Custom Lua scripts detected"
+msgstr ""
+
+msgid "Delete files from disk"
+msgstr ""
+
+msgid "Delete mission"
+msgstr ""
+
+msgid "Delete mission from disk?"
+msgstr ""
+
+msgid "Delete mission…"
+msgstr ""
+
+msgid "Deletes the mission, its .dcssb copy and .orig backup. This cannot be undone. The Config and campaign saves stay in place."
+msgstr ""
+
+msgid "Full download required"
+msgstr ""
+
+msgid "Latest release · {version}"
+msgstr ""
+
+msgid "Mission changed or in use. Refresh the mission list."
+msgstr ""
+
+msgid "Mission layout"
+msgstr ""
+
+msgid "Modified embedded Config detected"
+msgstr ""
+
+msgid "Permanently delete these mission files"
+msgstr ""
+
+msgid "Release check unavailable"
+msgstr ""
+
+msgid "Remove and delete"
+msgstr ""
+
+msgid "Remove from rotation or delete files"
+msgstr ""
+
+msgid "Remove mission from rotation?"
+msgstr ""
+
+msgid "Remove mission…"
+msgstr ""
+
+msgid "Removing the mission takes it out of rotation. If you keep the files, auto-scan may add it back."
+msgstr ""
+
+msgid "Replace the embedded Config in the new copy"
+msgstr ""
+
+msgid "Saving…"
+msgstr ""
+
+msgid "Switch instance"
+msgstr ""
+
+msgid "The active mission is protected."
+msgstr ""
+
+msgid "The bot logs this action and your name."
+msgstr ""
+
+msgid "The map and version match. Review this mission to check local changes."
+msgstr ""
+
+msgid "The new copy will use the release Config. Your embedded edits stay in the original mission."
+msgstr ""
+
+msgid "The update keeps your custom scripts. Changes to groups, units or functions may affect them. Test them after updating."
+msgstr ""
+
+msgid "This mission is outside the rotation. Deleting it permanently removes its files from the server."
+msgstr ""
+
+msgid "Up to date"
+msgstr ""
+
+msgid "Up to date · {version}"
+msgstr ""
+
+msgid "Update available · {version}"
+msgstr ""
+
+msgid "Update check unavailable"
+msgstr ""
+
+msgid "Updated copy exists"
+msgstr ""
+
+msgid "and {count} more"
+msgstr ""
+
+msgid "same-side transfers"
+msgstr ""
+
+msgid "zones"
+msgstr ""
+
+msgid "{count} changed settings"
+msgstr ""
+
+msgid "{version} available"
+msgstr ""
+
+msgid "✓ Saved"
+msgstr ""

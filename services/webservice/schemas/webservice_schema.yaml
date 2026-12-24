@@ -3,6 +3,7 @@ nullable: false
 mapping:
   DEFAULT:
     type: map
+    class: 'index'
     nullable: false
     desc: Web service settings applied to every node.
     example: |
@@ -12,17 +13,20 @@ mapping:
       frontend: true
     mapping:
       debug:
+        name: 'Server'
         type: bool
         nullable: false
         desc: Serve the API docs endpoints and log one line per request, naming the client the server reports — marked '[proxied]' when that came from a trusted proxy.
         example: "false"
       listen:
+        name: 'Server'
         type: str
         pattern: '\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}'
         nullable: false
         desc: Interface the HTTP server binds to.
         example: "0.0.0.0"
       port:
+        name: 'Server'
         type: int
         nullable: false
         default: 9876
@@ -36,6 +40,7 @@ mapping:
       # evaluated at all, so a stale login block cannot stop an API-only installation. The REST API
       # is unaffected in both modes. A non-boolean value is refused here.
       frontend:
+        name: 'Server'
         type: bool
         nullable: false
         default: false
@@ -46,6 +51,7 @@ mapping:
       # connection the bot's own work needs. Every key is optional and the code carries the same
       # default, so an installation that writes none of them gets exactly the numbers below.
       db_pool_min:
+        name: 'Database'
         type: int
         nullable: false
         default: 2
@@ -55,18 +61,21 @@ mapping:
       # against the database's connection limit, not against the node's pool. A page never draws a
       # connection from the bot's pool, so this is the whole extra cost the web frontend can add.
       db_pool_max:
+        name: 'Database'
         type: int
         nullable: false
         default: 8
         desc: Most connections this pool may hold, on top of the node's own pools; a page never draws from the bot's pool.
         example: "8"
       db_pool_timeout:
+        name: 'Database'
         type: float
         nullable: false
         default: 10.0
         desc: Seconds a page request waits for a free connection before it gives up.
         example: "10.0"
       db_statement_timeout:
+        name: 'Database'
         type: int
         nullable: false
         default: 15000
@@ -77,6 +86,7 @@ mapping:
       # everything. An unknown value is refused here by the schema and again in the read model, so
       # a value nobody defined can never widen or narrow the panel.
       log_level:
+        name: 'Server'
         type: str
         nullable: false
         default: info
@@ -88,6 +98,7 @@ mapping:
       # reader does not have to refresh the page. Every value below has a code default too, so an
       # installation that never writes this block still works.
       dashboard:
+        name: 'Console pages'
         type: map
         nullable: false
         desc: Live update settings of the read-only dashboard.
@@ -127,6 +138,7 @@ mapping:
       # inside the window below. The value is clamped to its range at render time, so a hand-edited
       # file can neither widen the view to the whole database nor narrow it to nothing.
       players:
+        name: 'Console pages'
         type: map
         nullable: false
         desc: Settings of the console's Players page.
@@ -147,6 +159,7 @@ mapping:
       # explicit configuration - nothing is derived from a request, so the cookie behaves the
       # same behind a reverse proxy as it does on localhost.
       session:
+        name: 'Session and access'
         type: map
         nullable: false
         desc: Session cookie settings of the admin web UI.
@@ -208,6 +221,7 @@ mapping:
       # An unknown capability or role name is refused at startup (logged, the whole block ignored)
       # and refused as a save on the page, so a typo never silently grants nothing.
       access:
+        name: 'Session and access'
         type: map
         nullable: true
         desc: Per-capability role overrides of the console.
@@ -258,6 +272,7 @@ mapping:
       # paths keep their addresses, so a bookmark to the door still works. Removing the block — or
       # leaving it empty — keeps the console at `/`.
       sites:
+        name: 'Public sites'
         type: map
         nullable: true
         desc: One block per public site, keyed by the site's name.
@@ -606,6 +621,7 @@ mapping:
       # The identity layer of the admin web UI (services/webservice/auth/). Optional: without it
       # every non-public page is refused (deny by default), which is the safe direction.
       auth:
+        name: 'Sign-in'
         type: map
         nullable: true
         desc: Identity layer of the admin web UI; optional.

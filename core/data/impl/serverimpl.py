@@ -597,8 +597,12 @@ class ServerImpl(Server):
             outfile.write("usersTable = " + luadata.serialize(data, 'utf-8', indent='\t', indent_level=0))
 
     def _prepare(self):
-        if self.settings.get('name', 'DCS Server') != self.name:
-            self.settings['name'] = self.name
+        settings = self.settings
+        stated = utils.stated_server_name(settings,
+                                          clean_parse=not getattr(settings, 'used_fallback_parser', False))
+        if stated is None and settings.get('name') != self.name:
+            self.log.warning(f"Server {self.name}: serverSettings.lua states no usable name, restoring it.")
+            settings['name'] = self.name
         # enable persistence
         if not self.settings.get('advanced'):
             self.settings['advanced'] = {}
@@ -1569,13 +1573,16 @@ class ServerImpl(Server):
             mission_id = 1
         if self.status in [Status.STOPPED, Status.PAUSED, Status.RUNNING]:
             await self.send_to_dcs({"command": "setStartIndex", "id": mission_id})
+            # the process saves the file itself in these states, so only the cache is updated
+            self.settings.set_cached('listStartIndex', mission_id)
         elif await self._mission_write_refused():
             # the pointer write below lands in DCS's own copy of ``serverSettings.lua`` while it loads
             raise RuntimeError(MISSION_LIST_BUSY_REFUSAL)
-        # The pointer is written in every branch that is not refused: the DCS command moves
-        # ``net.missionlist`` in the running process, but the bot's own cache — what ``getStartIndex``
-        # and the mission list read — would otherwise keep the old index until a restart.
-        self.settings['listStartIndex'] = mission_id
+        else:
+            # The pointer is written in every branch that is not refused: the DCS command moves
+            # ``net.missionlist`` in the running process, but the bot's own cache — what ``getStartIndex``
+            # and the mission list read — would otherwise keep the old index until a restart.
+            self.settings['listStartIndex'] = mission_id
 
     @override
     async def setPassword(self, password: str | None):
@@ -1638,17 +1645,22 @@ class ServerImpl(Server):
             else:
                 idx = missions.index(path) + 1
             if autostart:
-                self.settings['listStartIndex'] = idx
+                if self.status in [Status.STOPPED, Status.PAUSED, Status.RUNNING]:
+                    self.settings.set_cached('listStartIndex', idx)
+                else:
+                    self.settings['listStartIndex'] = idx
             return missions
 
-        if self.status in [Status.STOPPED, Status.PAUSED, Status.RUNNING]:
+        live = self.status in [Status.STOPPED, Status.PAUSED, Status.RUNNING]
+        if live:
             data = await self.send_to_dcs_sync({
                 "command": "addMission",
                 "path": path,
                 "index": idx,
                 "autostart": autostart
             })
-            self.settings['missionList'] = [os.path.normpath(x) for x in data['missionList']]
+            self.settings.set_cached('missionList',
+                                     [os.path.normpath(x) for x in data['missionList']])
         else:
             if idx > 0:
                 missions.insert(idx - 1, path)
@@ -1662,9 +1674,13 @@ class ServerImpl(Server):
             # pointer whether or not the box was ticked. Any later mission must be ticked to become the
             # start one: adding never moves the pointer on its own.
             try:
-                self.settings['listStartIndex'] = self.settings['missionList'].index(path) + 1
+                pointer = self.settings['missionList'].index(path) + 1
             except ValueError:
-                self.settings['listStartIndex'] = 1
+                pointer = 1
+            if live:
+                self.settings.set_cached('listStartIndex', pointer)
+            else:
+                self.settings['listStartIndex'] = pointer
         return self.settings['missionList']
 
     @override
@@ -1676,9 +1692,12 @@ class ServerImpl(Server):
         except (KeyError, TypeError, ValueError):
             start = 1
         if self.status in [Status.STOPPED, Status.PAUSED, Status.RUNNING]:
+            live = True
             data = await self.send_to_dcs_sync({"command": "deleteMission", "id": mission_id})
-            self.settings['missionList'] = [os.path.normpath(x) for x in data['missionList']]
+            self.settings.set_cached('missionList',
+                                     [os.path.normpath(x) for x in data['missionList']])
         else:
+            live = False
             if await self._mission_write_refused():
                 raise RuntimeError(MISSION_LIST_BUSY_REFUSAL)
             missions = self.settings['missionList']
@@ -1695,10 +1714,18 @@ class ServerImpl(Server):
             new_start = start - 1 if mission_id < start else start
             new_start = max(1, min(new_start, count))
         if new_start != start:
-            if new_start and self.status in [Status.STOPPED, Status.PAUSED, Status.RUNNING]:
-                # the process owns the index in those states: move it there too, so its own copy of
-                # the list does not put the old slot back
-                await self.setStartIndex(new_start)
+            if live:
+                dcs_index = data.get('listStartIndex')
+                if dcs_index is not None and dcs_index == new_start:
+                    # DCS already holds the computed pointer: cache it, send nothing
+                    self.settings.set_cached('listStartIndex', new_start)
+                    self.settings.set_cached('current', new_start)
+                elif new_start:
+                    # the process owns the index in those states: move it there too, so its own copy
+                    # of the list does not put the old slot back
+                    await self.setStartIndex(new_start)
+                else:
+                    self.settings.set_cached('listStartIndex', new_start)
             else:
                 self.settings['listStartIndex'] = new_start
         return self.settings['missionList']
@@ -1782,7 +1809,17 @@ class ServerImpl(Server):
     async def replaceMission(self, mission_id: int, path: str) -> list[str]:
         path = os.path.normpath(path)
         if self.status in [Status.STOPPED, Status.PAUSED, Status.RUNNING]:
-            await self.send_to_dcs_sync({"command": "replaceMission", "index": mission_id, "path": path})
+            data = await self.send_to_dcs_sync({
+                "command": "replaceMission",
+                "index": mission_id,
+                "path": path
+            })
+            if data:
+                if data.get('missionList') is not None:
+                    self.settings.set_cached('missionList',
+                                             [os.path.normpath(x) for x in data['missionList']])
+                if data.get('listStartIndex') is not None:
+                    self.settings.set_cached('listStartIndex', data['listStartIndex'])
         else:
             if await self._mission_write_refused():
                 raise RuntimeError(MISSION_LIST_BUSY_REFUSAL)
@@ -1832,8 +1869,11 @@ class ServerImpl(Server):
             else:
                 filename = mission
 
-        if mission == current_mission and filename != mission:
-            mission_list = await self.replaceMission(current_index, filename)
+        if filename is not None and filename != mission:
+            if mission == current_mission:
+                mission_list = await self.replaceMission(current_index, filename)
+            elif mission in mission_list:
+                mission_list = await self.replaceMission(mission_list.index(mission) + 1, filename)
 
         if self.status == Status.STOPPED:
             try:

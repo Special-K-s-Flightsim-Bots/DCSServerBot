@@ -6,9 +6,14 @@ import psutil
 import pywintypes
 import sys
 import time
+import warnings
 import win32gui
 
 from pathlib import Path
+
+# pywinauto 0.6.9 docstrings carry invalid escape sequences (SyntaxWarning from Python 3.12 on)
+warnings.filterwarnings('ignore', category=SyntaxWarning, module=r'pywinauto(\.|$)')
+
 from pywinauto import Application, findwindows, Desktop
 
 log_dir = Path("logs")

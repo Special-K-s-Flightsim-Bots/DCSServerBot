@@ -1,0 +1,13 @@
+<form method="post" enctype="multipart/form-data" action="{{ upload_url }}" data-mission-file>
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <input type="hidden" name="{{ server_param }}" value="{{ selected_server }}">
+  <input type="hidden" name="upload_action" value="inspect">
+  <span class="file-pick-control">
+    <input type="file" id="fh-miz" name="file" class="file-input-sr" accept=".miz" required>
+    <label class="btn file-pick" for="fh-miz" data-reading="{{ _('Checking mission…') }}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M4 14v6h16v-6"/></svg>
+      {{ _("Change file") if plan is defined else _("Upload a mission") }}
+    </label>
+  </span>
+  <noscript><button class="btn" type="submit">{{ _("Check mission") }}</button></noscript>
+</form>

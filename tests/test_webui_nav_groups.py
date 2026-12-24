@@ -373,8 +373,10 @@ def test_every_shipped_entry_draws_its_glyph(console):
             assert '<use href="#i-' in entry, f"{url} draws no glyph"
     symbols = set(re.findall(r'<symbol id="i-([a-z_]+)"', rendered))
     # the fourteen entries' drawings, plus `menu` — the phone-width menu control's glyph, which is
-    # chrome in the same sprite and is not a rail entry
-    assert len(symbols) == 15, f"the sprite is not the fourteen entry symbols plus `menu`: {symbols}"
+    # chrome in the same sprite and is not a rail entry — plus `foothold`, the Foothold plugin page's
+    # entry, whose page is not registered in this console
+    assert len(symbols) == 16, (
+        f"the sprite is not the fourteen entry symbols plus `menu` and `foothold`: {symbols}")
     assert "menu" in symbols, "the phone-width menu control has no glyph in the sprite"
 
 

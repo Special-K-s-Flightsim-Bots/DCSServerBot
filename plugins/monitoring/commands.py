@@ -223,7 +223,7 @@ class Monitoring(Plugin[MonitoringListener]):
                           period: app_commands.Transform[
                               StatisticsFilter, PeriodTransformer(
                                   flt=[PeriodFilter, CampaignFilter, MissionFilter, SquadronFilter]
-                              )] = PeriodFilter()):
+                              )] = PeriodFilter('month')):
         try:
             ephemeral = utils.get_ephemeral(interaction)
             if _server:

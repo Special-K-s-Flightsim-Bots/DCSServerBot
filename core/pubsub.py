@@ -8,6 +8,8 @@ from typing import Callable
 from core import FatalException
 from core.data.impl.nodeimpl import NodeImpl
 
+_APPLICATION_NAME_MAX_BYTES = 63
+
 
 class PubSub:
 
@@ -25,6 +27,19 @@ class PubSub:
         self.read_worker.add_done_callback(self._handle_worker_done)
         self.write_worker = asyncio.create_task(self._process_write())
         self.write_worker.add_done_callback(self._handle_worker_done)
+
+    def _application_name(self) -> str:
+        """The connection name shown in pg_stat_activity: node and PubSub channel, at most 63 UTF-8 bytes.
+
+        The node part is truncated when the whole name would exceed the limit, so the channel part
+        always survives.
+        """
+        head = b"DCSSB:"
+        tail = f"/PubSub:{self.name}".encode("utf-8")
+        budget = max(_APPLICATION_NAME_MAX_BYTES - len(head) - len(tail), 0)
+        node = self.node.name.encode("utf-8")[:budget]
+        name = (head + node + tail)[:_APPLICATION_NAME_MAX_BYTES]
+        return name.decode("utf-8", errors="ignore")
 
     def _handle_worker_done(self, task: asyncio.Task) -> None:
         try:
@@ -45,7 +60,7 @@ class PubSub:
     def create_table(self):
         lock_key = zlib.crc32(f"PubSubDDL:{self.name}".encode("utf-8"))
 
-        with Connection.connect(self.url, autocommit=True) as conn:
+        with Connection.connect(self.url, autocommit=True, application_name=self._application_name()) as conn:
             try:
                 conn.execute("SELECT pg_advisory_lock(%s)", (lock_key,))
 
@@ -108,7 +123,8 @@ class PubSub:
 
         while not self._stop_event.is_set():
             try:
-                async with await AsyncConnection.connect(self.url, autocommit=True) as conn:
+                async with await AsyncConnection.connect(
+                        self.url, autocommit=True, application_name=self._application_name()) as conn:
                     delay = 1
                     retries = 0
 
@@ -219,7 +235,8 @@ class PubSub:
 
         while not self._stop_event.is_set():
             try:
-                async with await AsyncConnection.connect(self.url, autocommit=True) as conn:
+                async with await AsyncConnection.connect(
+                        self.url, autocommit=True, application_name=self._application_name()) as conn:
                     delay = 1
                     retries = 0
 
@@ -279,7 +296,8 @@ class PubSub:
 
         while not self._stop_event.is_set():
             try:
-                async with await AsyncConnection.connect(self.url, autocommit=True) as conn:
+                async with await AsyncConnection.connect(
+                        self.url, autocommit=True, application_name=self._application_name()) as conn:
                     delay = 1
                     retries = 0
 
@@ -325,7 +343,8 @@ class PubSub:
 
         for attempt in range(max_retries + 1):
             try:
-                async with await AsyncConnection.connect(self.url, autocommit=True) as conn:
+                async with await AsyncConnection.connect(
+                        self.url, autocommit=True, application_name=self._application_name()) as conn:
                     if self.node.master:
                         query = sql.SQL("""
                             DELETE FROM {table} 
@@ -372,7 +391,8 @@ class PubSub:
 
         for attempt in range(max_retries + 1):
             try:
-                async with await AsyncConnection.connect(self.url, autocommit=True) as conn:
+                async with await AsyncConnection.connect(
+                        self.url, autocommit=True, application_name=self._application_name()) as conn:
                     query = sql.SQL("""
                         DELETE FROM {table} 
                         WHERE guild_id = %s 

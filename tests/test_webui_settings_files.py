@@ -117,6 +117,28 @@ def _rendered_form(page: str) -> dict:
     return form
 
 
+def test_plugin_entry_builds_a_schema_plugin_with_no_yaml_and_refuses_schema_less(
+        files_dir):
+    """The missing-file helper answers only for a shipped plugin that ships its own schema."""
+    (files_dir / "plugins").mkdir()
+    assert not [entry for entry in settings_page.discover_files(files_dir)
+                if entry.kind == settings_page.KIND_PLUGIN and entry.name == "foothold"], \
+        "discover_files listed a plugin whose YAML does not exist yet"
+    entry = settings_page.plugin_entry(files_dir, "foothold")
+    assert entry is not None
+    assert (entry.kind, entry.name) == (settings_page.KIND_PLUGIN, "foothold")
+    assert entry.path == files_dir / "plugins" / "foothold.yaml"
+    assert entry.primary_schema and entry.primary_schema.endswith("foothold_schema.yaml")
+    assert entry.schema_files
+    # case-insensitive match answers the shipped directory's canonical name
+    upper = settings_page.plugin_entry(files_dir, "Foothold")
+    assert upper is not None and upper.name == "foothold"
+    # a plugin with no schema ships no page, and a traversal name is refused outright
+    assert settings_page.plugin_entry(files_dir, "backup") is None
+    assert settings_page.plugin_entry(files_dir, "../foothold") is None
+    assert settings_page.plugin_entry(files_dir, "foo/bar") is None
+
+
 # ------------------------------------------------------ 1. the file list comes from DISK
 
 def test_discover_files_reads_every_kind_from_disk(files_dir):

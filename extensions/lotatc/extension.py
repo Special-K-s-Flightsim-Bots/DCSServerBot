@@ -17,7 +17,7 @@ import xml.etree.ElementTree as ET
 from core import utils, Server, get_translation, InstallException, PortType, Port, InstallableExtension, Status
 from discord.ext import tasks
 from extensions.srs import SRS
-from packaging.version import parse
+from packaging.version import parse, InvalidVersion
 from typing import cast
 from typing_extensions import override
 from watchdog.events import FileSystemEventHandler, FileSystemEvent
@@ -25,8 +25,66 @@ from watchdog.observers import Observer
 
 _ = get_translation(__name__.split('.')[1])
 
+# old feed: LotAtc 2.x packages (download/packages/Updates.xml)
 UPDATER_CODE = '4dctdtna'
-MISSION_SCRIPTING = 'dofile(lfs.writedir().."Mods/services/LotAtc/lua utils/lotatcMissionServer.lua")'
+# new feed: LotAtc 3.x packages (download/v3/softs/public/windows/Updates.xml)
+UPDATER_CODE_V3 = 'ytaazeke'
+MISSION_SCRIPTING = """
+-- LotAtc Link automatic install
+do local f = lfs.writedir().."Mods/services/LotAtc/lua utils/lotatcMissionServer.lua" if lfs.attributes(f) then local ok, err = pcall(dofile, f) if not ok then env.error("LotAtc Link: "..tostring(err)) end end end
+-- End
+"""
+MISSION_SCRIPTING_PATTERN = 'Mods/services/LotAtc/lua utils/lotatcMissionServer.lua'
+PACKAGE_PATTERN = re.compile(r'^com\.lotatc\.server\.server\d+$')
+
+
+def parse_feed_version(xml_text: str) -> str | None:
+    """The newest LotAtc server package version in one updater feed, or None when absent."""
+    root = ET.fromstring(xml_text)
+    versions = []
+    for package in root.findall('.//PackageUpdate'):
+        name = package.find('Name')
+        if name is None or not name.text or not PACKAGE_PATTERN.match(name.text.strip()):
+            continue
+        version = package.find('Version')
+        if version is None or not version.text or not version.text.strip():
+            continue
+        try:
+            parse(version.text.strip())
+        except InvalidVersion:
+            continue
+        versions.append(version.text.strip())
+    return max(versions, key=parse) if versions else None
+
+
+def is_prerelease(version: str) -> bool:
+    """True for the 4th-component channels 2xx (beta) and 3xx (release candidate)."""
+    parts = parse(version).release
+    return len(parts) >= 4 and parts[3] // 100 in (2, 3)
+
+
+def installed_major(version: str | None) -> int | None:
+    """The major number of the installed base version, or None when unknown/unparseable."""
+    if not version:
+        return None
+    try:
+        release = parse(version).release
+    except InvalidVersion:
+        return None
+    return release[0] if release else None
+
+
+def pick_latest_version(candidates: list[tuple[str, bool]], *, beta: bool, major: int) -> str | None:
+    """The highest candidate of the installed major; pre-releases only qualify when beta is enabled."""
+    eligible = []
+    for version, prerelease in candidates:
+        parsed = parse(version)
+        if not parsed.release or parsed.release[0] != major:
+            continue
+        if prerelease and not beta:
+            continue
+        eligible.append((parsed, version))
+    return max(eligible)[1] if eligible else None
 
 __all__ = [
     "LotAtc"
@@ -45,6 +103,11 @@ class LotAtc(InstallableExtension, FileSystemEventHandler):
             "placeholder": _("Path to LotAtc installation"),
             "required": True,
             "default": os.path.join('%ProgramFiles%', 'LotAtc')
+        },
+        "beta": {
+            "type": bool,
+            "label": _("Use Beta"),
+            "default": False
         },
         "autoupdate": {
             "type": bool,
@@ -102,6 +165,9 @@ class LotAtc(InstallableExtension, FileSystemEventHandler):
     @override
     def load_config(self) -> dict:
         cfg = {}
+        # the mod is not installed into this instance yet; install() loads the config afterwards
+        if not os.path.exists(self.home):
+            return cfg
         # fix a potentially missing config.lua
         config_path = os.path.join(self.home, 'config.lua')
         if not os.path.exists(config_path):
@@ -138,6 +204,7 @@ class LotAtc(InstallableExtension, FileSystemEventHandler):
         config.pop('show_passwords', None)
         config.pop('host', None)
         config.pop('autoupdate', None)
+        config.pop('beta', None)
 
         # create the default config
         config['dedicated_mode'] = True
@@ -189,7 +256,7 @@ class LotAtc(InstallableExtension, FileSystemEventHandler):
             for idx, line in enumerate(orig):
                 if "dofile('Scripts/ScriptingSystem.lua')" in line:
                     start = idx
-                elif MISSION_SCRIPTING in line:
+                elif MISSION_SCRIPTING_PATTERN in line:
                     update_needed = False
 
             if update_needed:
@@ -320,19 +387,30 @@ class LotAtc(InstallableExtension, FileSystemEventHandler):
 
     @override
     async def get_latest_version(self) -> str | None:
+        installed = self.get_inst_version()[1]
+        major = installed_major(installed)
+        # an unknown installed base selects nothing: stay on the installed version
+        if major is None:
+            return installed
+        candidates: list[tuple[str, bool]] = []
         async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(
                 ssl=ssl.create_default_context(cafile=certifi.where()))) as session:
-            async with session.get(f"https://tinyurl.com/{UPDATER_CODE}", proxy=self.node.proxy,
-                                   proxy_auth=self.node.proxy_auth) as response:
-                if response.status in [200, 302]:
-                    root = ET.fromstring(await response.text(encoding='utf-8'))
-                    for package in root.findall('.//PackageUpdate'):
-                        name = package.find('Name')
-                        if name is not None and name.text == 'com.lotatc.server.server23':
-                            version = package.find('Version')
-                            if version is not None:
-                                return version.text
-        return self.get_inst_version()[1]
+            for code in (UPDATER_CODE, UPDATER_CODE_V3):
+                try:
+                    async with session.get(f"https://tinyurl.com/{code}", proxy=self.node.proxy,
+                                           proxy_auth=self.node.proxy_auth) as response:
+                        if response.status not in [200, 302]:
+                            continue
+                        version = parse_feed_version(await response.text(encoding='utf-8'))
+                except Exception as ex:
+                    self.log.debug(f"LotAtc update feed {code} skipped: {ex}")
+                    continue
+                if version:
+                    candidates.append((version, is_prerelease(version)))
+        latest = pick_latest_version(candidates, beta=bool(self.config.get('beta', False)), major=major)
+        if latest is not None:
+            return latest
+        return installed
 
     def do_update(self):
         cwd = self.get_inst_path()

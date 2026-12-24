@@ -119,7 +119,7 @@ SCHEMA_KEYWORDS = frozenset({
 
 
 def _descriptions(node, path: tuple, out: list) -> None:
-    """Collect every ``desc:`` under *node*, with its dotted path and value line.
+    """Collect every ``desc:`` and section title (``name:``) under *node*, with its dotted path and value line.
 
     Walks mappings AND sequence items: a description is legal on any rule — a leaf, a block, or one
     alternative inside a ``sequence:`` — and the console renders them all through the same field model.
@@ -129,6 +129,12 @@ def _descriptions(node, path: tuple, out: list) -> None:
         loc = getattr(node, "lc", None)
         if loc is not None and "desc" in getattr(loc, "data", {}):
             line = loc.data["desc"][2] + 1          # ruamel: value's line, 0-based -> 1-based
+        # a rule's ``name:`` is a section title, shown like a description. Only on a RULE: under a
+        # ``mapping:`` a key called ``name`` is a field, and its value is a rule, never text.
+        title = node.get("name")
+        if isinstance(title, str) and title.strip() and ("type" in node or "include" in node):
+            at = getattr(loc, "data", {}).get("name")
+            out.append((path, at[2] + 1 if at else None, title))
         for key, value in node.items():
             if key == "desc":
                 if isinstance(value, str) and value.strip():

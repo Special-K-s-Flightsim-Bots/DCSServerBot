@@ -1,0 +1,529 @@
+# config/plugins/foothold.yaml
+# Foothold Report Plugin Configuration
+# Place this file in: config/plugins/foothold.yaml
+#
+# SERVER IDENTIFICATION:
+#   Each server block key must match the DCSServerBot instance name as defined in nodes.yaml.
+#   The plugin resolves the Foothold saves directory automatically, including in multi-node
+#   cluster setups where DCS instances run on remote agent nodes.
+#   If Foothold saves are in a non-standard location, override with saves_dir.
+#   Two forms are accepted, and they can be mixed in the same file:
+#     - FLAT (the classic form): the block is named after the instance. Fine while instance
+#       names are unique across your nodes:
+#         DCS.otra:
+#           channel_id: 1234567890123456781
+#     - BY NODE: on a cluster instance names repeat from node to node (every node starts with
+#       DCS.dcs_serverrelease), so write each block under its node, the way DCSServerBot's own
+#       plugin configs do:
+#         MyNode1:
+#           DCS.dcs_serverrelease:
+#             channel_id: 1234567890123456789
+#             campaign_name: "Server A"
+#         MyNode2:
+#           DCS.dcs_serverrelease:
+#             channel_id: 1234567890123456780
+#             campaign_name: "Server B"
+#   A `<node>:` entry wins over the flat one with the same instance name. A flat block whose
+#   name is shared by instances of several nodes cannot say which one it is for: none of
+#   them gets a report (a warning in the bot log says so).
+#
+# REQUIRED per server:
+#   channel_id     - Discord channel ID where the embed will be posted. A
+#                    single value, either written directly or as a one-item
+#                    YAML list (same two styles accepted by
+#                    commands_channel_id below) — it's always one channel
+#   campaign_name  - Name displayed in the embed title and footer
+#
+# OPTIONAL per server:
+#   saves_dir           - Override Foothold saves path (default: auto-resolved from instance home)
+#   commands_channel_id - Extra channel(s) (besides channel_id itself) where
+#                         /foothold player and /foothold podium may be used
+#                         for THIS server. Comma-separated list, or a YAML list.
+#                         Two independent things, decided separately:
+#                           - WHICH CHANNELS are allowed — governed purely by
+#                             whether this is set for the server in question,
+#                             regardless of how many servers you have
+#                             configured overall:
+#                               not set at all -> any channel is allowed
+#                                                 (today's default)
+#                               set            -> only channel_id itself, or
+#                                                 one of these
+#                           - WHETHER you must specify `server` on the
+#                             command — only needed if you have MORE THAN
+#                             ONE server available (configured here AND
+#                             registered in DCSServerBot, i.e. the ones the
+#                             `server` option lists). With several, leaving
+#                             `server` empty works only in the channel that
+#                             DCSServerBot assigns to one of them (the one
+#                             the option pre-selects); anywhere else you
+#                             must pick. With exactly one server available,
+#                             `server` is never asked for — a leftover
+#                             block of a server that is off or not
+#                             registered does not count.
+#                         Example:
+#                           commands_channel_id:
+#                             - 1234567890123456789
+#                             - 1234567890123456780
+#
+
+# OPTIONAL - define in DEFAULT to apply to all servers,
+#             or override per server block. Listed below in the same order
+#             they appear in the DEFAULT block.
+#
+#   admin            - Who can query other players' stats with /foothold player
+#                      (default: "Admin"). Comma-separated list where each
+#                      entry can be a Discord role name (as defined in DCSSB)
+#                      or a specific username.
+#                      Anyone not listed here can only view their own stats
+#                      (Discord account must be linked via /linkme).
+#                      Example:
+#                        admin: Admin, SomeSpecificUser
+#   report_layout    - Which leaderboard tables to show, and in what order (default: R)
+#                      A string built from these letters, used in any order/subset:
+#                        D = Daily Leaderboard (today's points)
+#                        P = Daily Podium (historical closing events)
+#                        S = Session Leaderboard (current session)
+#                        R = Pilot Leaderboard (by Rank)
+#                        H = Session History (the finished sessions)
+#                      Examples:
+#                        R        = just the Rank table (default)
+#                        DS       = Daily table, then Session table
+#                        DPS      = Daily, Podium, then Session (no Rank table)
+#                        DPSR     = Daily, Podium, Session, Rank (all four)
+#                      P only makes sense combined with at least one of D/S/R —
+#                      "P" alone shows just the Podium, nothing else.
+#                      none     = no tables at all — just campaign progress and
+#                                 the BLUE/RED bases (daily files are then not
+#                                 read or written either). Can also be one of
+#                                 the groups in a rotation, e.g. DPS, none
+#                      Comma-separated = rotate between compositions, one step
+#                      per update_interval, back to the first after the last —
+#                      any number of groups is allowed. Example:
+#                        report_layout: DP, SR
+#                      shows "DP" one cycle, "SR" the next, "DP" again, and so
+#                      on. Daily/Podium data is still kept up to date every
+#                      cycle regardless of which group is currently showing.
+#                      Rotation position isn't saved across a bot restart —
+#                      it always starts at the first group again on load.
+#                      A rotating layout disables the metadata change gate for
+#                      that server: every cycle refreshes because the table
+#                      rotation itself is a change.
+#                      points_detail_D/S/R (below) are NOT part of the
+#                      rotation — they apply the same no matter which group
+#                      is showing.
+#   points_detail_D  - Exactly what the Daily table shows, in this order  (default: none)
+#   points_detail_S  - Exactly what the Session table shows, in this order (default: none)
+#   points_detail_R  - Exactly what the Rank table shows, in this order   (default: none)
+#                      Opt-in, like every other show_*-style feature below —
+#                      a table with no points_detail_<its own letter> key at
+#                      all shows only its own value, same as the old
+#                      compact_points: true. There's no points_detail_P —
+#                      Podium has no per-player value to show.
+#                      Each is a string of the letters D, S, R, in the order
+#                      you want them shown — nothing is added automatically,
+#                      not even the table's own letter, so if you want a
+#                      table to show its own value it has to be in its own
+#                      string explicitly.
+#                      Example: report_layout: DPSR
+#                        points_detail_D: DSR   → Daily table:   (D: nnn · S: nnn · R: nnn)
+#                        points_detail_S: R     → Session table: (R: nnn)               — own S value omitted on purpose
+#                        (points_detail_R not set) → Rank table: (R: nnn)               — own value only
+#   update_interval  - Seconds between embed refreshes              (default: 300)
+#                          Not below 60: Foothold saves its file about every 60 s, so
+#                          shorter times gain nothing.
+#                          In DEFAULT it applies to every server. Written inside a server's
+#                          block it applies to that server alone and DEFAULT's is ignored
+#                          for it: a long interval saves reads on a remote node, a short
+#                          one keeps a local server fresher. The shortest interval in the
+#                          file sets the beat of the whole plugin; the others update every
+#                          whole number of beats, rounded up (beat 60 + a server with 100:
+#                          that one updates every 120). Use multiples of the shortest.
+#                          Only a RUNNING mission is refreshed: a paused, loading or stopped
+#                          server is skipped (its files do not change), apart from one
+#                          refresh each time its status changes and one when its daily
+#                          reset time passes (so the day closes on time).
+#   daily_reset_hour     - Time when the daily points counter resets, HH:MM  (default: 0:00)
+#                          24-hour clock: 8:30, 08:30 and 15:30 are all valid. A plain
+#                          number (4) still works and means 4:00. The counters are
+#                          checked every update_interval, so the change shows in the
+#                          first update after that time.
+#                          The time is in the time zone of this server's `timezone` in
+#                          DCSServerBot's Scheduler plugin (config/plugins/scheduler.yaml,
+#                          for example `timezone: Europe/Madrid` on the instance; it follows
+#                          summer/winter time by itself). Without one, or without the
+#                          Scheduler plugin, the time is UTC. There is no separate setting
+#                          here: change the Scheduler's timezone and the reset moves with it
+#                          (one daily period is then longer or shorter than 24 hours, once).
+#                          Manual reset (no commands in this plugin): delete
+#                          saves_dir/.fhc/fhr_daily_snapshot.json (and the older
+#                          daily_snapshot.json too, if it's still there) — the daily
+#                          counter restarts cleanly at 0, it never retroactively counts
+#                          everything accumulated up to that point.
+#                          Campaign restart is also detected automatically: if both
+#                          total points and total kills drop for common players,
+#                          the daily snapshot resets on its own — no action needed.
+#   daily_reset_schedule - Optional: override the reset time for specific days of the week.
+#                          Only define the days that differ from daily_reset_hour (same HH:MM format).
+#                          Days: mon, tue, wed, thu, fri, sat, sun
+#                          The days are the days in that same time zone.
+#                          Example: reset at midnight except Thursday at 6:00 and Saturday at 7:30:
+#                            daily_reset_schedule:
+#                              thu: 6:00
+#                              sat: 7:30
+#   show_map         - Show the mission's map on a second line of the embed title  (default: true)
+#                      The map is read from DCSServerBot (never configured here) and the
+#                      last known one is kept while the bot runs; if none is known yet it
+#                      is read once from the mission file. Nothing is shown until it is known.
+#                      false = hide it
+#   bar_length       - Number of squares in the progress bar        (default: 40)
+#   bar_style_emoji  - Progress bar style                              (default: false)
+#                      false = ANSI colored blocks (desktop/browser only)
+#                      true  = emoji blocks 🟦🟥 (recommended for mobile compatibility)
+#                              Note: emoji mode uses bar_length / 2 automatically
+#   max_zones        - Max zones shown per column, omit = all       (default: 15)
+#   zone_name_length - Max characters shown for zone names (8-24)   (default: 16)
+#                      Values outside range are clamped automatically.
+#   slot_status      - Show upgrade slot damage per zone            (default: false)
+#                      false = show max level slots, all filled
+#                      true  = show active vs destroyed status per zone
+#                              Checks all upgrade slots and shows up to 5 symbols,
+#                              prioritizing active slots over their position — so a
+#                              zone with active slots beyond position 5 still shows
+#                              them as active rather than appearing fully destroyed.
+#                              🔹/🔺 = active unit slot  ◇/△ = destroyed slot
+#   sort_zones_by_waypoint - Order active zones by their mission waypoint
+#                      number instead of level/damage           (default: false)
+#                      false = current behavior (sort by level, then active
+#                              slot count)
+#                      true  = BLUE zones: highest waypoint number first
+#                              (descending). RED zones: lowest waypoint
+#                              number first (ascending). Zones with no
+#                              waypoint assigned fall to the end of the
+#                              active block (same secondary order as
+#                              false), before suspended zones — which are
+#                              always last regardless of this setting.
+#                      Waypoint numbers come from Foothold's in-memory
+#                      WaypointList table (set from the .miz's trigger zone
+#                      flavorText) — never written to any save file on its
+#                      own, so this requires a one-time hot-injection dump
+#                      to a shared cache file (saves_dir/.fhc/fhc_waypoints.lua,
+#                      also used by Fh_Control if installed). The dump is
+#                      only triggered when that cache is missing, or when a
+#                      campaign restart was just detected — never on every
+#                      ordinary cycle, since the mapping is static for the
+#                      life of a stable campaign. Requires the mission to
+#                      be running at the time of the (re)trigger; falls
+#                      back to the false behavior until a fresh cache is
+#                      available.
+#   strip_callsign   - Remove flight callsign prefix from pilot names (default: false)
+#                      false = show names as-is
+#                      true  = strip prefix. Squadron tags like [MA] are preserved.
+#   max_pilots       - Max pilots listed in each leaderboard table: Rank, Session,
+#                      Daily (default: 20 here; without the line, no limit). A whole number
+#                      of 1 or more; 0 = no limit. The 20 keeps a new install on a big
+#                      community from listing everyone until you choose.
+#   max_pilots_R     - Same, only for the Rank table       (default: max_pilots)
+#   max_pilots_S     - Same, only for the Session table    (default: max_pilots)
+#   max_pilots_D     - Same, only for the Daily table      (default: max_pilots)
+#                      Every table has its own limit, whatever report_layout is or
+#                      rotates through: nothing is shared or moved between tables. The
+#                      Podium has no limit here. What does not fit is cut with
+#                      "+ N more pilots" (see show_all_pilots), and Discord's size
+#                      limits still apply when you set none.
+#   show_all_pilots  - Show all pilots beyond the field limit       (default: false)
+#                      false = cut at limit, show "+ X more pilots"
+#                      true  = split into multiple fields showing all pilots
+#   show_pilot_card  - Show pilot career card below each pilot in the rank leaderboard
+#                      (default: false). Requires Foothold v4.5 or later.
+#                      Data sourced from Foothold_Ranks.lua — historical career totals only,
+#                      not session or daily stats. Shown only on rank-ordered tables.
+#                      Displays: fixed-wing hrs, helo hrs, kills, traps, refuels, deaths.
+#                      Values of zero are omitted. If all values are zero the card is not shown.
+#   pilot_card_icon  - Emoji shown at the start of the pilot career card line (default: 🔸)
+#                      Example output:
+#                        🥇 `Pilot1` — Colonel (R: 241,500)
+#                        ·　🔸 129h fixed · 13h helo · 47 kills · 23 traps · 12 refuels · 3 deaths
+#   show_session_card - Show session stats card below each pilot in the session leaderboard
+#                      (default: false). Shown only on session-ordered tables.
+#                      Data sourced from the campaign save file (playerStats) — current
+#                      session kills and missions only, not career totals.
+#                      "missions" counts only keys containing the word "mission"
+#                      (CAP mission, SEAD mission, CAS mission, etc.)
+#                      Displays up to 6 fields, priority order: missions, air, helo,
+#                      SAM, ground, structure, infantry, deaths. Lowest-priority
+#                      fields are dropped first if there are more than 6 with data.
+#                      Deaths is always shown if > 0. Values of zero are omitted.
+#                      If all values are zero the card is not shown.
+#   session_card_icon - Emoji shown at the start of the session stats card line (default: 🔸)
+#                      Mirrors the pilot career card categories (flight time, total kills,
+#                      refuels, deaths), computed from session data (playerStats) using
+#                      Foothold's confirmed session↔career field correlation. Session data
+#                      has no fixed-wing/helicopter time split and no carrier traps
+#                      equivalent — Foothold does not track these per-session.
+#                      Example output:
+#                        🥇 `Pilot1` — Staff Sergeant (S: 11,357)
+#                        ·　🔸 4h flight · 41 kills · 3 refuels · 1 death
+#   show_daily_card  - Show daily stats card below each pilot in the daily leaderboard
+#                      (default: false). Shown only on daily-ordered tables.
+#                      Same data and rules as show_session_card, but computed as the
+#                      delta since the daily reset (daily_reset_hour / daily_reset_schedule)
+#                      instead of full session totals.
+#   daily_card_icon  - Emoji shown at the start of the daily stats card line (default: 🔸)
+#                      Example output:
+#                        🥇 `Pilot1` — Staff Sergeant (D: 890)
+#                        ·　🔸 1h flight · 8 kills · 1 refuel
+#   podium_days      - Window of days shown when report_layout is JUST "P"
+#                      (Podium alone, no other table)                (default: 7)
+#                      0 = all available history (since campaign start)
+#                      A positive number = only the most recent N calendar
+#                      dates that have at least one recorded closing event.
+#                      Only affects report_layout: P on its own. The Podium
+#                      icon is fixed (👑) everywhere and not configurable.
+#   podium_top       - Show the top N positions (1-50) for each closing
+#                      event when report_layout is JUST "P"
+#                      (default: 1) — e.g. 3 shows 1st, 2nd AND 3rd place,
+#                      not just 3rd place alone.
+#                      Only affects report_layout: P on its own — see
+#                      podium_days above.
+#   podium_combined_days - Same as podium_days, but for the Podium table when
+#                      "P" is combined with other letters in report_layout
+#                      (e.g. DPSR, DPS, RPSD)                        (default: 7).
+#                      Independent from podium_days — the two Podium
+#                      displays can be configured differently.
+#   podium_combined_top - Same as podium_top (top N positions, 1-50), but for
+#                      "P" combined with other letters (default: 1).
+#                      Independent from podium_top.
+#   podium_combined_min3_latest_day - Force at least the top 3 positions to show
+#                      for the single most recent closing event(s) when "P"
+#                      is combined with other letters, even if
+#                      podium_combined_top is set lower (1 or 2)  (default: false)
+#                      false = every day strictly follows podium_combined_top
+#                      true  = the most recent date always shows at least
+#                              3 positions (both closures if that day had
+#                              two); all other days still follow
+#                              podium_combined_top exactly. Has no effect if
+#                              podium_combined_top is already 3 or higher.
+#                      Only affects "P" combined with other letters — "P" on
+#                      its own never uses this.
+#   session_history_count - How many finished sessions the H block of report_layout
+#                      lists, newest first                           (default: 3)
+#                      0 = every session recorded. A session is the life of one
+#                      Foothold save: it ends when the map changes (finished or not)
+#                      or when the same save is reset. Its final season points are
+#                      recorded, so each one shows its best pilots.
+#   session_history_latest_top - Positions shown for the most recent session of the
+#                      H block, with its start and end dates        (default: 3)
+#   session_history_top - Positions shown for each older session of the H block
+#                      (default: 1). 1 gives one line each: end date, map, champion.
+#   session_history_min_points - Season points all the pilots of a session must add
+#                      up to for it to be recorded when it ends     (default: 200)
+#                      Keeps out a map that was loaded for a moment. 0 = record all.
+#   show_punishment  - Show punishment badges below sanctioned pilots (default: false)
+#                      false = disabled
+#                      true  = enabled (requires DCSServerBot punishment plugin)
+#                      Reads from pu_events table. Thresholds:
+#                      1pt 🧿 JAG's watch        11pt 🔍 JAG's investigation
+#                      26pt ⚖️ JAG indictment    51pt ⛓️ Confined to quarters
+#                      101pt 🔒 Brig time        200pt 💀 Dishonorably discharged
+#   show_bob         - Show the Blue on Blue (BoB) friendly-fire counts  (default: true)
+#                      Taken from the Mission Statistics plugin of DCSServerBot (never from
+#                      Foothold): friendly units destroyed + damaged. Without that plugin
+#                      nothing is shown and nothing breaks.
+#                      false = hidden everywhere
+#                      true  = shown: "n BoB" in the stats card (it also needs show_pilot_card,
+#                              show_session_card and/or show_daily_card), and in /foothold
+#                              player the BoB row of the stats table, the Blue-on-Blue section
+#                              and a line in Career Stats.
+#                      A config without this line counts as true.
+#   excluded_ucids   - UCIDs to hide from the leaderboard          (default: none)
+#   enable_updates   - Switch Fh_Report on/off for this instance   (default: true)
+#                      true  = normal operation
+#                      false = this instance never reads, posts, or edits
+#                              anything for this server — as if it weren't
+#                              in the config at all (its settings stay in the
+#                              file, so you can switch it back on later).
+#                              Also useful when the same Foothold instance is
+#                              reachable from more than one foothold report
+#                              installation in the same cluster (e.g. one
+#                              config per agent box) — set this to false on
+#                              every duplicate copy except the one that should
+#                              actually post.
+#                              Can be set in DEFAULT (e.g. false) and turned on
+#                              only for the instances that should have it.
+#   show_player_cmd_hint - Show a reminder of /foothold player in the embed
+#                      footer                                        (default: true)
+#                      false = disabled
+#                      true  = adds a second line to the footer reminding
+#                              players they can check their own stats.
+#   player_cmd_hint_text - Customize the footer reminder text        (default:
+#                      "Type /foothold player to see your own stats.")
+#   show_unranked_pilots - Also list pilots that only the campaign save knows  (default: true)
+#                      Foothold keeps no ranks when its config has RankingSystem = false
+#                      (and a new pilot has none yet), so Foothold_Ranks.lua has no
+#                      record of them although the campaign save holds their points
+#                      and stats.
+#                      false = only pilots with a record in Foothold_Ranks.lua
+#                      true  = they are also listed in the Session and Daily tables,
+#                              without a rank (the Rank table needs credits and skips
+#                              them), and /foothold player works for them.
+#
+#   uploads          - Upload Foothold Config.lua files through Discord (optional)
+#                      enabled: false ignores uploaded Foothold Config files (default: true)
+#                      discord: Discord role names allowed to upload (default: DCS Admin)
+#                      channel: optional server channel that accepts Config uploads
+#                      Files must be named "Foothold Config.lua" or "Foothold Config WW2.lua"
+#                      (any name starting with "Foothold Config"). The Normal or WW2 variant is
+#                      read from the file content. The existing Saves Config keeps its settings
+#                      and incoming defaults are added; new settings are marked NEW in the web
+#                      editor. Nothing is loaded: the next mission start uses the new Config.
+#
+# ZONE DISPLAY NOTES:
+#   - Neutral zones are counted in the progress bar as ⬜ but not listed.
+#   - Suspended zones are shown fully filled at the bottom of each column.
+#   - Hidden zones (name starts with "hidden") are fully ignored.
+#
+# UPGRADE SLOT INDICATORS (when slot_status: true):
+#   🔹 = active BLUE slot   ◇ = destroyed BLUE slot
+#   🔺 = active RED slot    △ = destroyed RED slot
+
+
+DEFAULT:
+  admin: Admin  # Comma-separated Discord role name(s) and/or username(s)
+  report_layout: R  # Letters D/P/S/R, any order/subset — see header
+  update_interval: 300  # Seconds between embed refreshes (not below 60: Foothold saves about every 60 s, shorter gains nothing)
+  daily_reset_hour: 0:00  # HH:MM when daily points reset, in the server's Scheduler time zone (UTC without one)
+#  daily_reset_schedule:
+#    sat: 7:00
+#    sun: 7:30
+  show_map: true  # false = hide  |  true = show the map on the title's second line
+  bar_length: 40  # Number of squares in the progress bar
+  bar_style_emoji: false  # false = ANSI blocks (desktop only)  true = emoji blocks (mobile compatible)
+  max_zones: 15  # Max zones shown per column (omit for all)
+  zone_name_length: 16  # Max chars for zone names (8-24, default 16)
+  slot_status: false  # false = max level only  |  true = first 5 slots: active 🔹/🔺 vs destroyed ◇/△
+  sort_zones_by_waypoint: false  # false = sort by level/damage  |  true = sort by mission waypoint number
+  strip_callsign: false  # false = show names as-is  |  true = remove the flight callsign prefix (squadron tags like [MA] are kept)
+  max_pilots: 20  # Max pilots listed in every table without a limit of its own (0 = no limit)
+#  max_pilots_R: 20  # Max pilots in the Rank table
+#  max_pilots_S: 20  # Max pilots in the Session table
+#  max_pilots_D: 20  # Max pilots in the Daily table
+  show_all_pilots: false  # false = cut at limit  |  true = split into multiple fields
+  show_pilot_card: false  # false = disabled  |  true = show career card per pilot (requires Foothold v4.5+)
+  pilot_card_icon: 🔸  # Emoji at the start of the pilot career card line (default: 🔸)
+  show_session_card: false  # false = disabled  |  true = show session stats card per pilot
+  session_card_icon: 🔸  # Emoji at the start of the session stats card line (default: 🔸)
+  show_daily_card: false  # false = disabled  |  true = show daily stats card per pilot
+  daily_card_icon: 🔸  # Emoji at the start of the daily stats card line (default: 🔸)
+  podium_days: 7  # 0 = since campaign start  |  N = last N days. Only affects report_layout: P alone
+  podium_top: 1  # 1-50, shows the top N positions each day. Only affects report_layout: P alone
+  podium_combined_days: 7  # Same as podium_days, but when "P" is combined with other letters
+  podium_combined_top: 1  # Same as podium_top, but when "P" is combined with other letters
+  podium_combined_min3_latest_day: false  # false = strictly follow podium_combined_top  |  true = force top 3 for the most recent day
+  session_history_count: 3  # Finished sessions the H block lists, newest first (0 = every one recorded)
+  session_history_latest_top: 3  # 1-3, positions shown for the most recent session of the H block
+  session_history_top: 1  # 1-3, positions shown for each older session of the H block
+  session_history_min_points: 200  # A session whose pilots add up to fewer season points is not recorded (0 = record all)
+  show_punishment: false  # false = disabled  |  true = show punishment badges in leaderboard
+  show_bob: true  # false = hide  |  true = show Blue on Blue (BoB) counts from DCSSB Mission Statistics
+  show_player_cmd_hint: true  # false = disabled  |  true = show /foothold player reminder in footer
+  player_cmd_hint_text: "Type /foothold player to see your own stats."  # Text shown in the footer when show_player_cmd_hint is true
+  show_unranked_pilots: true  # false = only pilots with a record in Foothold_Ranks.lua  |  true = also list pilots only the campaign save knows
+#  uploads:  # Discord upload of Foothold Config.lua files (see the header)
+#    enabled: true  # false = ignore uploaded Foothold Config files
+#    discord:
+#      - DCS Admin  # roles allowed to upload a Foothold Config
+#  excluded_ucids:
+
+DCS_Server:                             # instance name from nodes.yaml
+  channel_id: 1234567890123456789       # your Discord channel ID
+  campaign_name: "Operation — FootHold"  # Foot embed
+#  admin: Admin, SomeSpecificUser        # default: "Admin" if omitted
+#  saves_dir:                           # auto-resolved — override only if needed
+#  commands_channel_id:                 # extra channel(s) allowed for /foothold player & podium
+#    - 1234567890123456789
+#    - 1234567890123456780
+#  report_layout: R
+#  points_detail_R: SRD
+#  update_interval: 300                # this server only; DEFAULT's is ignored for it
+#  daily_reset_hour: 0:00
+#  daily_reset_schedule:
+#    sat: 7:00
+#    sun: 7:30
+#  show_map: true
+#  bar_style_emoji: false
+#  max_zones: 15
+#  zone_name_length: 16
+#  slot_status: false
+#  sort_zones_by_waypoint: false
+#  strip_callsign: false
+#  max_pilots: 15
+#  max_pilots_R: 20
+#  max_pilots_S: 10
+#  max_pilots_D: 10
+#  show_all_pilots: false
+#  show_pilot_card: false
+#  pilot_card_icon: 🔸
+#  show_session_card: false
+#  session_card_icon: 🔸
+#  show_daily_card: false
+#  daily_card_icon: 🔸
+#  podium_days: 7                        # options below only affect report_layout: P alone
+#  podium_top: 1
+#  podium_combined_days: 7                      # options below only affect "P" combined w/ other letters
+#  podium_combined_top: 1
+#  podium_combined_min3_latest_day: false
+#  show_punishment: false
+#  show_bob: true
+#  excluded_ucids:
+#    - abcdef1234567890abcdef1234567890   # UCID to hide
+#  show_player_cmd_hint: true
+#  player_cmd_hint_text: "Type /foothold player to see your own stats."
+#  enable_updates: true                  # false = switch this instance off
+                                          # (e.g. duplicate config on another agent box)
+#  uploads:                              # optional per-server overrides (DEFAULT is kept)
+#    enabled: true
+#    discord:
+#      - DCS Admin
+#    channel: 1234567890123456789        # only this channel accepts Config uploads
+
+
+#DCS_Server_2:                          # second instance (if applicable)
+#  channel_id: 1234567890123456789
+#  campaign_name: "Operation — FootHold 2"
+#  admin: Admin, SomeSpecificUser
+#  saves_dir:
+#  commands_channel_id:
+#    - 1234567890123456789
+#    - 1234567890123456780
+#  report_layout: R
+#  points_detail_R: SRD
+#  update_interval: 300                # this server only; DEFAULT's is ignored for it
+#  daily_reset_hour: 0:00
+#  daily_reset_schedule:
+#    sat: 7:00
+#    sun: 7:30
+#  show_map: true
+#  bar_style_emoji: false
+#  max_zones: 15
+#  zone_name_length: 16
+#  slot_status: false
+#  sort_zones_by_waypoint: false
+#  strip_callsign: false
+#  max_pilots: 15
+#  max_pilots_R: 20
+#  max_pilots_S: 10
+#  max_pilots_D: 10
+#  show_all_pilots: false
+#  show_pilot_card: false
+#  pilot_card_icon: 🔸
+#  podium_days: 7
+#  podium_top: 1
+#  podium_combined_days: 7
+#  podium_combined_top: 1
+#  podium_combined_min3_latest_day: false
+#  show_punishment: false
+#  show_bob: true
+#  excluded_ucids:
+#  show_player_cmd_hint: true
+#  player_cmd_hint_text: "Type /foothold player to see your own stats."
+#  enable_updates: true

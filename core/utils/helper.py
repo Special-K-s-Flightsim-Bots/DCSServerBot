@@ -18,7 +18,6 @@ import os
 import pkgutil
 import re
 import secrets
-import shutil
 import ssl
 import string
 import sys
@@ -62,6 +61,9 @@ __all__ = [
     "format_period",
     "slugify",
     "alternate_parse_settings",
+    "DEFAULT_SERVER_NAME",
+    "stated_server_name",
+    "is_stated_server_name",
     "exception_to_dict",
     "rebuild_exception",
     "ReprException",
@@ -322,6 +324,35 @@ def slugify(value, allow_unicode=False):
         value = unicodedata.normalize('NFKD', value).encode('ascii', 'ignore').decode('ascii')
     value = re.sub(r'[^\w\s-]', '', value.lower())
     return re.sub(r'[-\s]+', '-', value).strip('-_')
+
+
+#: The name DCS writes into a serverSettings.lua that was never named.
+DEFAULT_SERVER_NAME = 'DCS Server'
+
+
+def stated_server_name(settings, *, clean_parse: bool = True) -> str | None:
+    """The server name *settings* states, or ``None`` when it states none.
+
+    A name counts as stated only when the file was read by the luadata parser (``clean_parse``)
+    and the value is a non-empty string after strip that is neither the default literal
+    :data:`DEFAULT_SERVER_NAME` nor the reserved ``n/a`` marker.
+    """
+    if not clean_parse or not isinstance(settings, Mapping):
+        return None
+    name = settings.get('name')
+    return name.strip() if _is_stated_name(name) else None
+
+
+def is_stated_server_name(name: Any) -> bool:
+    """Whether *name* on its own is a stated server name (see :func:`stated_server_name`)."""
+    return _is_stated_name(name)
+
+
+def _is_stated_name(name: Any) -> bool:
+    if not isinstance(name, str):
+        return False
+    name = name.strip()
+    return bool(name) and name not in (DEFAULT_SERVER_NAME, 'n/a')
 
 
 def alternate_parse_settings(path: str):
@@ -866,6 +897,40 @@ class ThreadSafeDict(dict):
             super().clear()
 
 
+def _write_temp_file(directory: str, filename: str, data: bytes, identity: tuple | None) -> str:
+    """Write *data* to a hidden temp file beside *filename* and return its path.
+
+    The temp file is fsynced, given *identity* (``(mode, uid, gid)``) or a sane default mode when
+    *identity* is ``None``, and removed again if anything fails before the caller can replace the
+    target with it.
+    """
+    fd, name = tempfile.mkstemp(dir=directory, prefix='.' + filename + '.', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'wb') as outfile:
+            outfile.write(data)
+            outfile.flush()
+            os.fsync(outfile.fileno())
+        if identity is not None:
+            os.chmod(name, identity[0])
+            chown = getattr(os, 'chown', None)
+            if chown is not None:
+                try:
+                    chown(name, identity[1], identity[2])
+                except OSError:
+                    pass
+        else:
+            umask = os.umask(0)
+            os.umask(umask)
+            os.chmod(name, 0o666 & ~umask)
+    except BaseException:
+        try:
+            os.remove(name)
+        except OSError:
+            pass
+        raise
+    return name
+
+
 class SettingsDict(dict):
     """
     A dictionary subclass that represents settings stored in a file.
@@ -885,9 +950,12 @@ class SettingsDict(dict):
         self.obj = obj
         self.log = obj.log
         self._bus = None
+        #: True when the last read fell back to the regex parser instead of the luadata parser.
+        self.used_fallback_parser = False
         self.read_file()
 
     def read_file(self):
+        self.used_fallback_parser = False
         if not os.path.exists(self.path):
             return
         self.mtime = os.path.getmtime(self.path)
@@ -906,10 +974,17 @@ class SettingsDict(dict):
                     raise last_error
             except Exception as ex:
                 self.log.debug(f"Exception while reading {self.path}:\n{ex}")
-                data = alternate_parse_settings(self.path)
-                if not data:
-                    self.log.error("- Error while parsing {}:\n{}".format(os.path.basename(self.path), ex))
-                    raise ex
+                try:
+                    data = alternate_parse_settings(self.path)
+                except Exception:
+                    data = None
+                if data:
+                    self.used_fallback_parser = True
+                else:
+                    data = self._restore_backup()
+                    if data is None:
+                        self.log.error("- Error while parsing {}:\n{}".format(os.path.basename(self.path), ex))
+                        raise ex
         elif self.path.lower().endswith('.yaml'):
             with open(self.path, mode='r', encoding='utf-8') as file:
                 data = new_yaml().load(file)
@@ -917,29 +992,118 @@ class SettingsDict(dict):
             self.clear()
             self.update(data)
 
+    def _restore_backup(self):
+        """Restore a clean ``.bak`` over an unparseable file; return its data, or ``None``."""
+        backup_path = self.path + '.bak'
+        if not os.path.exists(backup_path):
+            return None
+        try:
+            with open(backup_path, 'rb') as infile:
+                content = infile.read()
+            data = luadata.read(backup_path, encoding='utf-8')
+        except Exception as ex:
+            self.log.warning(f"- Could not restore {self.path} from {backup_path}: {ex}")
+            return None
+        if not data:
+            return None
+        corrupt_path = self.path + '.corrupt'
+        suffix = 1
+        while os.path.exists(corrupt_path):
+            corrupt_path = f"{self.path}.corrupt.{suffix}"
+            suffix += 1
+        try:
+            st = os.stat(self.path)
+            identity = (st.st_mode & 0o7777, st.st_uid, st.st_gid)
+        except OSError:
+            identity = None
+        tmp_name = None
+        try:
+            tmp_name = _write_temp_file(os.path.dirname(os.path.abspath(self.path)),
+                                        os.path.basename(self.path), content, identity)
+            os.replace(self.path, corrupt_path)
+            os.replace(tmp_name, self.path)
+            tmp_name = None
+        except Exception as ex:
+            self.log.warning(f"- Could not restore {self.path} from {backup_path}: {ex}")
+            if not os.path.exists(self.path) and os.path.exists(corrupt_path):
+                os.replace(corrupt_path, self.path)
+            return None
+        finally:
+            if tmp_name:
+                try:
+                    os.remove(tmp_name)
+                except OSError:
+                    pass
+        self.mtime = os.path.getmtime(self.path)
+        self.log.warning(
+            f"- {os.path.basename(self.path)} could not be parsed and was restored from "
+            f"{os.path.basename(backup_path)}; the broken file was kept as "
+            f"{os.path.basename(corrupt_path)}.")
+        return data
+
     def write_file(self):
         # DO NOT write empty config files. This means in general that there is an error.
         if not len(self):
             self.log.error("- Writing of {} aborted due to empty set.".format(os.path.basename(self.path)))
             return
-        tmpfd, tmpname = tempfile.mkstemp()
-        os.close(tmpfd)
-        if self.path.lower().endswith('.lua'):
-            with open(tmpname, mode='wb') as outfile:
-                outfile.write((f"{self.root} = " + luadata.serialize(self, indent='\t',
-                                                                     indent_level=0)).encode('utf-8'))
-        elif self.path.lower().endswith('.yaml'):
-            with open(tmpname, mode="w", encoding='utf-8') as outfile:
-                new_yaml().dump(self, outfile)
-        if not os.path.exists(self.path):
-            self.log.info(f"- Creating {self.path} as it did not exist yet.")
+        target = os.path.abspath(self.path)
+        directory = os.path.dirname(target) or os.curdir
+        filename = os.path.basename(target)
+        is_lua = self.path.lower().endswith('.lua')
+        is_yaml = self.path.lower().endswith('.yaml')
+
         try:
-            shutil.copy2(tmpname, self.path)
-            self.mtime = os.path.getmtime(self.path)
-        except Exception as ex:
-            self.log.exception(ex)
+            st = os.stat(target)
+            identity = (st.st_mode & 0o7777, st.st_uid, st.st_gid)
+        except FileNotFoundError:
+            identity = None
+
+        def serialize():
+            if is_lua:
+                return (f"{self.root} = " + luadata.serialize(
+                    self, indent='\t', indent_level=0)).encode('utf-8')
+            if is_yaml:
+                import io
+                buffer = io.StringIO()
+                new_yaml().dump(dict(self), buffer)
+                return buffer.getvalue().encode('utf-8')
+            return b''
+
+        def write_temp(data):
+            return _write_temp_file(directory, filename, data, identity)
+
+        data = serialize()
+        try:
+            with open(target, 'rb') as infile:
+                current = infile.read()
+        except FileNotFoundError:
+            current = None
+        if current == data:
+            return
+
+        tmp_name = None
+        bak_tmp = None
+        try:
+            tmp_name = write_temp(data)
+            if identity is not None:
+                with open(target, 'rb') as infile:
+                    previous = infile.read()
+                if previous:
+                    bak_tmp = write_temp(previous)
+                    os.replace(bak_tmp, target + '.bak')
+                    bak_tmp = None
+            if not os.path.exists(target):
+                self.log.info(f"- Creating {self.path} as it did not exist yet.")
+            os.replace(tmp_name, target)
+            tmp_name = None
+            self.mtime = os.path.getmtime(target)
         finally:
-            os.remove(tmpname)
+            for leftover in (tmp_name, bak_tmp):
+                if leftover:
+                    try:
+                        os.remove(leftover)
+                    except OSError:
+                        pass
 
     @property
     def bus(self) -> "ServiceBus":
@@ -983,6 +1147,15 @@ class SettingsDict(dict):
         self.write_file()
         if not self.obj.node.master:
             self.update_master(key, value, method='__setitem__')
+
+    def set_cached(self, key, value, *, sync: bool = False):
+        """Assign *key* in the cache without writing the settings file."""
+        if os.path.exists(self.path) and self.mtime < os.path.getmtime(self.path):
+            self.log.debug(f'{self.path} changed, re-reading from disk.')
+            self.read_file()
+        super().__setitem__(key, value)
+        if not self.obj.node.master:
+            self.update_master(key, value, method='set_cached')
 
     def __getitem__(self, item):
         if os.path.exists(self.path) and self.mtime < os.path.getmtime(self.path):
@@ -1068,6 +1241,24 @@ class RemoteSettingsDict(dict):
                 "method": f"{self.obj}.__delitem__",
                 "params": {
                     "key": key
+                }
+            }
+            self.bus.loop.create_task(self.bus.send_to_node(msg, node=self.server.node))
+
+    def set_cached(self, key, value, *, sync: bool = False):
+        """Assign *key* in the cache. The RPC receiver already holds the value, so it never echoes
+        it back; *sync* True forwards the value to the owning node, whose own cache then answers."""
+        super().__setitem__(key, value)
+        if sync:
+            msg = {
+                "command": "rpc",
+                "object": "Server",
+                "server_name": self.server.name,
+                "method": f"{self.obj}.set_cached",
+                "params": {
+                    "key": key,
+                    "value": value,
+                    "sync": False
                 }
             }
             self.bus.loop.create_task(self.bus.send_to_node(msg, node=self.server.node))

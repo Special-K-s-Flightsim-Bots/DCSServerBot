@@ -1,0 +1,661 @@
+"""Offline Publisher-to-bot contract tests. No DCS files or network required."""
+
+import io
+import json
+import unittest
+import zipfile
+import zlib
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from plugins.foothold import filesupdate, missionbatch as batch, missions, releases
+
+
+def archive(entries):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as f:
+        for path, data in entries.items():
+            f.writestr(path, data)
+    return buf.getvalue()
+
+
+def table(value):
+    if isinstance(value, dict):
+        return "{" + "".join(f"[{json.dumps(k)}]={table(v)}," for k, v in value.items()) + "}"
+    return json.dumps(value)
+
+
+def group(name, index):
+    return {"name": name, "groupId": index, "units": {1: {"name": name+"-1", "unitId": index+1,
+            "skill": "High"}}, "task": "CAP", "lateActivation": True}
+
+
+def mission(new=False, *, static=None, zone_x=None, parent="Base", skill="High"):
+    country = {"plane": {"group": {1: group("RED_A", 1)}},
+               "vehicle": {"group": {1: group("Truck", 3)}}}
+    country["vehicle"]["group"][1]["units"][1]["type"] = "CHAP_Atlet" if new else "CHAP_MATV"
+    if new:
+        aircraft = country["plane"]["group"][2] = group("RED_B", 5)
+        aircraft["units"][1]["skill"] = skill
+    if static:
+        country["static"] = {"group": {1: static}}
+    doc = {"coalition": {"red": {"country": {1: country}}},
+           "triggers": {"zones": {1: {"name": parent, "type": 0},
+                                  2: {"name": "Base-1", "type": 0, "x": zone_x or (20 if new else 10)}}},
+           "weather": {"qnh": 720 if static else 760}}
+    return ("mission=" + table(doc)).encode()
+
+
+OLD = "Moose_2026-01-01.lua"
+CONFIG = "Foothold Config.lua"
+BINDINGS = {"ResKey_Action_1": OLD, "ResKey_Action_2": CONFIG}
+
+
+def entries(tag, new=False, **kwargs):
+    refs = dict(BINDINGS, ResKey_Action_1=batch.MOOSE) if new else BINDINGS
+    return {"mission": mission(new, **kwargs), batch.RESOURCE: "mapResource=" + table(refs),
+            batch.ROOT + refs["ResKey_Action_1"]: tag, batch.ROOT + "dictionary": "briefing",
+            batch.ROOT + CONFIG: f"-- Foothold release: {tag}\n-- Foothold mission version: {tag}\n"
+                                 "-- Foothold map: Syria Extended\n"}
+
+
+def layout_entries(tag, new=False):
+    data = entries(tag, new)
+    data[batch.ROOT + CONFIG] += ('-- ========================================\n-- Mission options\n'
+                                  '-- ========================================\nEra = "Modern"\nPvP = false\n')
+    wind = {level: dict(speed=1, dir=2) for level in ("atGround", "at2000", "at8000")}
+    zone = dict(zoneId=1, name="Base", type=0, x=1, y=2, radius=15 if new else 10)
+    doc = dict(coalitions={}, coalition={}, triggers=dict(zones={1: zone}), trig={}, trigrules={},
+               date=dict(Year=2020, Month=1, Day=1), start_time=0, forcedOptions={},
+               weather=dict(clouds={}, wind=wind), descriptionText="", descriptionBlueTask="",
+               descriptionRedTask="", descriptionNeutralsTask="", sortie="")
+    data.update(mission="mission=" + table(doc), options="options={}")
+    data[batch.ROOT + "dictionary"] = "dictionary={}"
+    row = dict(coalition="RED", dynamicSpawn=True, jet_fuel=dict(InitFuel=100), suppliers={},
+               aircrafts=dict(planes={"F-16": dict(initialAmount=7 if new else 1)}),
+               weapons={1: dict(initialAmount=9 if new else 2)})
+    data["warehouses"] = "warehouses=" + table(dict(airports={1: row}, warehouses={42: row}))
+    return data
+
+
+def package(tag, data):
+    miz = archive(data)
+    payload = archive({"Foothold_SY.miz": miz})
+    return payload, dict(tag=tag, name=f"Foothold_SY_{tag}.zip", size=len(payload),
+                         sha256=filesupdate.digest(payload), miz=filesupdate.digest(miz))
+
+
+class CopyTests(unittest.TestCase):
+    def setUp(self):
+        self.old = entries("v1.0")
+        self.source, left = package("v1.0", self.old)
+        self.target, right = package("v1.1", entries("v1.1", True))
+        name = right["name"]
+        asset = releases.ReleaseAsset(name, f"{releases.RELEASE_URL}/download/v1.1/{name}",
+                                      len(self.target), right["sha256"])
+        self.release = releases.Release("v1.1", {name: asset})
+        change = dict(planes=1, vehicles=1, zones=1, moose="ResKey_Action_1", scripts=BINDINGS)
+        self.row = dict(source=left, target=right, map="Syria Extended", change=change)
+        self.rule = self.rules([self.row])["v1.0", "Syria Extended"]
+
+    def rules(self, rows):
+        raw = json.dumps(dict(schema=1, release=self.release.tag, transitions=rows)).encode()
+        return batch.catalog(raw, self.release)
+
+    def test_release_identity_and_duplicate_rows(self):
+        for rows in ([self.row] * 2, [dict(self.row, source=dict(self.row["source"], name="../file.zip"))],
+                     [dict(self.row, target=dict(self.row["target"], size=1))]):
+            with self.assertRaises(ValueError):
+                self.rules(rows)
+        with self.assertRaises(ValueError):
+            batch.catalog(b'{"schema":1,"schema":1}', self.release)
+
+    def test_publisher_counts_and_both_archives_are_verified(self):
+        for left, right in ((self.source[:-1], self.target), (self.source, self.target + b"!")):
+            with self.assertRaises(ValueError):
+                batch.prepare(self.rule, left, right)
+        with self.assertRaises(ValueError):
+            batch.prepare(replace(self.rule, change=dict(self.rule.change, planes=2)), self.source, self.target)
+
+    def test_compatible_copy_and_exact_rename(self):
+        plan = batch.prepare(self.rule, self.source, self.target)
+        entry = batch.ROOT + CONFIG
+        self.assertEqual(zlib.decompress(plan.prior_configs[entry]), self.old[entry].encode())
+        static = group("f15", 10)
+        local = archive({**self.old, "mission": mission(static=static), batch.ROOT+"dictionary": "local",
+                         "KNEEBOARD/IMAGES/a.png": b"picture", "options": b"settings", "warehouses": b"local"})
+        self.assertIsNone(batch.build_copy(plan, local, review=True))
+        result = batch.build_copy(plan, local)
+        with zipfile.ZipFile(io.BytesIO(result)) as f:
+            self.assertEqual(batch._parse(f.read("mission")), batch._parse(mission(True, static=static)))
+            self.assertEqual(f.read(batch.ROOT + batch.MOOSE), b"v1.1")
+            self.assertNotIn(batch.ROOT + OLD, f.namelist())
+            self.assertEqual(f.read(batch.RESOURCE), entries("v1.1", True)[batch.RESOURCE].encode())
+            self.assertEqual(f.read(batch.ROOT+"dictionary"), b"local")
+            self.assertEqual(f.read("KNEEBOARD/IMAGES/a.png"), b"picture")
+            self.assertEqual(f.read("options"), b"settings")
+            self.assertEqual(f.read("warehouses"), b"local")
+        self.assertEqual(batch.build_copy(plan, local), result)
+
+    def test_v2_requires_matching_schema_and_unique_script_keys(self):
+        release = replace(self.release, assets={**self.release.assets, batch.LAYOUT_MANIFEST: None})
+
+        def parse(schema, keys):
+            change = dict(self.row["change"], layout=dict(moved=1, keys=keys))
+            raw = json.dumps(dict(schema=schema, release=release.tag,
+                                  transitions=[dict(self.row, change=change)])).encode()
+            return batch.catalog(raw, release)
+
+        self.assertIn(("v1.0", "Syria Extended"), parse(2, {"ResKey_Action_1": "ResKey_Action_3"}))
+        for schema, keys in [(1, {}), (2, {"unknown": "ResKey_Action_3"}),
+                             (2, dict.fromkeys(BINDINGS, "ResKey_Action_3"))]:
+            with self.assertRaises(ValueError):
+                parse(schema, keys)
+
+    def test_ground_movement_and_trigger_rekey_require_a_matching_plan(self):
+        from plugins.foothold import missionlayout
+
+        def layout(x, key, side="red"):
+            truck = group("Truck", 3)
+            truck.update(x=x, y=8)
+            truck["units"][1].update(type="Truck", x=x, y=8)
+            country = {"id": 2, "vehicle": {"group": {1: truck}}}
+            return {"coalition": {"red": {"country": {1: country}}},
+                    "coalitions": {side: {1: 2}}, "triggers": {"zones": {}},
+                    "trig": {"actions": {1: key}}, "trigrules": {}}
+
+        change = dict(planes=0, vehicles=0, zones=0, layout=dict(moved=0, keys={"ResKey_Action_1": "ResKey_Action_3"}))
+        old = layout(2, "ResKey_Action_1")
+        new = layout(12, "ResKey_Action_3")
+        missionlayout.compare(old, new, change)
+        for other in (layout(12, "ResKey_Action_4"), layout(12, "ResKey_Action_3", "blue"),
+                      layout(2, "ResKey_Action_3")):
+            with self.assertRaises(ValueError):
+                missionlayout.compare(old, other, change)
+
+    def test_local_jhmcs_survives_partial_and_full_coalition_updates(self):
+        def aircraft(data, **props):
+            raw = data["mission"]
+            doc = batch._parse(raw if isinstance(raw, bytes) else raw.encode())
+            plane = group("Client", 20)
+            plane.update(x=10, y=20)
+            plane["units"][1].update(type="F-16C_50", skill="Client", x=10, y=20, AddPropAircraft=props)
+            country = {"id": 2, "plane": {"group": {1: plane}}}
+            doc["coalition"]["blue"] = {"country": {1: country}}
+            doc["coalitions"] = {"blue": {1: 2}}
+            return dict(data, mission="mission=" + table(doc))
+
+        for layout in (False, True):
+            make = layout_entries if layout else entries
+            change = self.rule.change
+            if layout:
+                change = dict(change, planes=0, vehicles=0, layout=dict(moved=0, keys={}))
+            for authored in ({}, {"AllowJHMCS": True}):
+                source = aircraft(make("v1.0"), PilotGender=1, **authored)
+                target = aircraft(make("v1.1", True), PilotGender=1, **authored)
+                old, left = package("v1.0", source)
+                new, right = package("v1.1", target)
+                rule = replace(self.rule, change=change, old_hash=left["miz"], new_hash=right["miz"],
+                               source=replace(self.rule.source, size=len(old), digest=left["sha256"]),
+                               target=replace(self.rule.target, size=len(new), digest=right["sha256"]))
+                plan = batch.prepare(rule, old, new)
+                for flag in (True, False, 1, "true", None):
+                    props = {} if flag is None else {"AllowJHMCS": flag}
+                    local = archive(aircraft(source, PilotGender=1, **props))
+                    if (authored and flag is not True) or (flag is not None and type(flag) is not bool):
+                        with self.assertRaises(ValueError):
+                            batch.build_copy(plan, local)
+                        continue
+                    self.assertIsNone(batch.build_copy(plan, local, review=True))
+                    with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local))) as result:
+                        doc = batch._parse(result.read("mission"))
+                        unit = doc["coalition"]["blue"]["country"][1]["plane"]["group"][1]["units"][1]
+                        self.assertEqual(unit["AddPropAircraft"], dict(PilotGender=1, **props))
+                for invalid in (dict(PilotGender="other"), dict(NewOption={}), {"VoiceCallsignLabel": "changed"}):
+                    props = dict(PilotGender=1, AllowJHMCS=True)
+                    props.update(invalid)
+                    with self.assertRaises(ValueError):
+                        batch.build_copy(plan, archive(aircraft(source, **props)), review=True)
+
+                props = dict(PilotGender=2, AllowJHMCS=True)
+                local = archive(aircraft(source, **props))
+                _, _, labels, count, ai = batch._review_or_build(plan, local, review=True)
+                self.assertEqual((labels, count, ai), (("Aircraft options",), 1, 0))
+                with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local, keep_aircraft=labels))) as result:
+                    unit = dict(batch._aircraft_units(batch._parse(result.read("mission"))))[21]
+                    self.assertEqual(unit["AddPropAircraft"], props)
+
+                props = dict(PilotGender=1, AllowJHMCS=True, NewOption=False, OtherOption=True)
+                local = archive(aircraft(source, **props))
+                _, _, settings, count, ai = batch._review_or_build(plan, local, review=True)
+                self.assertEqual((count, ai), (0, 0))
+                self.assertEqual(settings, ("NewOption = false", "OtherOption = true"))
+                for approval in ((), settings[:1], ("NewOption = true", settings[1])):
+                    with self.assertRaisesRegex(ValueError, "Confirm the new aircraft settings"):
+                        batch.build_copy(plan, local, keep_aircraft=approval)
+                with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local, keep_aircraft=settings))) as result:
+                    doc = batch._parse(result.read("mission"))
+                    unit = doc["coalition"]["blue"]["country"][1]["plane"]["group"][1]["units"][1]
+                    self.assertEqual(unit["AddPropAircraft"], props)
+
+    def test_aircraft_customizations_follow_the_unit_across_layout_updates(self):
+        def aircraft(data, *, kind="plane", skill="Client", skin="Stock", country=2, **changes):
+            raw = data["mission"]
+            doc = batch._parse(raw if isinstance(raw, bytes) else raw.encode())
+            g = group("Flight", 20)
+            g.update(x=10, y=20, route={"points": {1: dict(x=10, y=20, type="Turning Point")}})
+            u = g["units"][1]
+            u.update(type="Client type", skill=skill, x=10, y=20, AddPropAircraft={},
+                     payload=dict(fuel=100, chaff=30, flare=10, gun=100, pylons={}, restricted={1: "keep"}))
+            if skin is not None:
+                u["livery_id"] = skin
+            u.update(changes)
+            doc["coalition"]["blue"] = {"country": {1: {"id": country, kind: {"group": {1: g}}}}}
+            doc["coalitions"] = {"blue": {1: 2, 2: 4}}
+            return dict(data, mission="mission=" + table(doc))
+
+        for layout, kind, skill in [(False, "plane", "Client"), (True, "plane", "Client"),
+                                    (True, "helicopter", "Player"), (True, "plane", "High")]:
+            make = layout_entries if layout else entries
+            args = dict(kind=kind, skill=skill)
+            source = aircraft(make("v1.0"), **args)
+            incoming = None if layout and kind == "helicopter" else "New" if layout else "Stock"
+            target = aircraft(make("v1.1", True), **args, skin=incoming, country=4 if layout else 2)
+            old, left = package("v1.0", source)
+            new, right = package("v1.1", target)
+            change = self.rule.change
+            if layout:
+                change = dict(change, planes=0, vehicles=0, layout=dict(moved=1, keys={}))
+            rule = replace(self.rule, change=change, old_hash=left["miz"], new_hash=right["miz"],
+                           source=replace(self.rule.source, size=len(old), digest=left["sha256"]),
+                           target=replace(self.rule.target, size=len(new), digest=right["sha256"]))
+            plan = batch.prepare(rule, old, new)
+
+            def read(data):
+                with zipfile.ZipFile(io.BytesIO(data)) as result:
+                    doc = batch._parse(result.read("mission"))
+                    country = doc["coalition"]["blue"]["country"][1]
+                    self.assertEqual(country["id"], 4 if layout else 2)
+                    return country[kind]["group"][1]["units"][1]
+
+            loadout = dict(fuel="82.5", chaff=11, flare=5, gun=60, ammo_type=1,
+                           pylons={1: dict(CLSID="Test", settings={"mode": 2})}, restricted={1: "keep"})
+            for invalid in [dict(type="Other"), dict(x=91), dict(unitId=104), dict(name="Other"),
+                            dict(Radio={1: 150}), dict(datalinks={}), dict(callsign=4), dict(onboard_num=7),
+                            dict(hardpoint_racks=1), dict(AddPropAircraft={"STN_L16": "12345"}),
+                            dict(AddPropAircraft={"ADF_NEAR_Frequency": 123}), dict(AddPropAircraft={"Mode": {}}),
+                            dict(payload=dict(loadout, restricted={})), dict(payload=dict(loadout, fuel=True)),
+                            dict(payload=dict(loadout, pylons={1: {"unknown": "invalid"}})), dict(skin=12)]:
+                with self.assertRaises(ValueError):
+                    batch.build_copy(plan, archive(aircraft(source, **args, **invalid)), review=True)
+            for skin in ('Local "blue"', None, incoming):
+                local = archive(aircraft(source, **args, skin=skin, payload=loadout,
+                                         AddPropAircraft={"AllowJHMCS": True, "NewOption": False}))
+                _, _, settings, count, ai = batch._review_or_build(plan, local, review=True)
+                self.assertEqual((count, ai), (1, int(skill == "High")))
+                expected = {"Fuel and countermeasures", "Weapon loadouts", "NewOption = false"}
+                if skin != "Stock":
+                    expected.add("Custom liveries")
+                self.assertEqual(set(settings), expected)
+                for approval in ((), settings[:-1]):
+                    with self.assertRaisesRegex(ValueError, "Confirm the new aircraft settings"):
+                        batch.build_copy(plan, local, keep_aircraft=approval)
+                unit = read(batch.build_copy(plan, local, keep_aircraft=settings))
+                self.assertEqual(unit.get("livery_id"), json.dumps(skin)[1:-1] if skin is not None else None)
+                self.assertEqual(unit["payload"], loadout)
+                self.assertEqual(unit["AddPropAircraft"], {"AllowJHMCS": True, "NewOption": False})
+            options = {"HelmetMountedDevice": 2, "Remove doors": False, "Paint": "blue"}
+            local = archive(aircraft(source, **args, onboard_num="010", hardpoint_racks=True, AddPropAircraft=options))
+            _, _, details, count, ai = batch._review_or_build(plan, local, review=True)
+            self.assertEqual((count, ai), (1, int(skill == "High")))
+            self.assertEqual(set(details), {"Onboard numbers", "Weapon loadouts", "Aircraft options", "Remove doors = false"})
+            with self.assertRaises(ValueError):
+                batch.build_copy(plan, local)
+            approved = read(batch.build_copy(plan, local, keep_aircraft=details))
+            self.assertEqual(approved["onboard_num"], "010")
+            self.assertEqual(approved["AddPropAircraft"], options)
+            self.assertTrue(approved["hardpoint_racks"])
+            self.assertEqual(approved.get("livery_id"), incoming)
+            # Neither the custom payload nor the chosen livery leaks into the next copy.
+            stock = read(batch.build_copy(plan, archive(source)))
+            self.assertEqual(stock.get("livery_id"), incoming)
+            self.assertEqual(stock["payload"]["fuel"], 100)
+
+    def test_layout_keeps_the_local_warehouse_and_still_checks_the_mission(self):
+        source = layout_entries("v1.0")
+        target = layout_entries("v1.1", True)
+        old, left = package("v1.0", source)
+        new, right = package("v1.1", target)
+        change = dict(self.row["change"], planes=0, vehicles=0, layout=dict(moved=0, keys={}))
+        rule = replace(self.rule, change=change, source=replace(self.rule.source, size=len(old), digest=left["sha256"]),
+                       target=replace(self.rule.target, size=len(new), digest=right["sha256"]),
+                       old_hash=left["miz"], new_hash=right["miz"])
+        plan = batch.prepare(rule, old, new)
+        self.assertNotIn("warehouses", plan.blobs)
+        original = source["warehouses"]
+        custom = original.replace("RED", "BLUE").replace("100", "99").replace("true", "false")
+        for value in (original, custom, b"local warehouse data", None):
+            data = dict(source, warehouses=value)
+            if value is None:
+                del data["warehouses"]
+            local = archive(data)
+            self.assertIsNone(batch.build_copy(plan, local, review=True))
+            with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local))) as result:
+                if value is None:
+                    self.assertNotIn("warehouses", result.namelist())
+                else:
+                    self.assertEqual(result.read("warehouses"), value if isinstance(value, bytes) else value.encode())
+                self.assertEqual(result.read("mission"), target["mission"].encode())
+        invalid = source["mission"].replace('["Day"]=1', '["Day"]=0')
+        for review in (True, False):
+            with self.assertRaisesRegex(ValueError, "Invalid mission date"):
+                batch.build_copy(plan, archive(dict(source, mission=invalid, warehouses=custom)), review=review)
+
+    def test_circular_zone_sizes_and_new_disabled_failures(self):
+        from plugins.foothold import missionlayout
+
+        def mission_with(zone, faults):
+            return dict(coalition={}, coalitions={}, triggers={"zones": {1: zone}},
+                        trig={}, trigrules={}, failures=faults)
+
+        zone = dict(name="Base", zoneId=9, type=0, x=1, y=2, radius=5)
+        faults = {"Original": dict(enable=False, prob=100)}
+        old = mission_with(zone, faults)
+        change = dict(planes=0, vehicles=0, zones=1, layout=dict(moved=0, keys={}))
+        disabled = dict(faults, Extra=dict(id="Extra", enable=False, hidden=True))
+        larger = dict(zone, radius=15.5)
+        missionlayout.compare(old, mission_with(larger, faults), change)
+        missionlayout.compare(old, mission_with(dict(zone, x=3, radius=2), disabled), change)
+        missionlayout.compare(old, mission_with(zone, disabled), dict(change, zones=0))
+        for prop in (dict(radius=0), dict(radius=-1), dict(radius=True), dict(radius="15"),
+                     dict(name="Other"), dict(zoneId=13), dict(color="blue")):
+            with self.subTest(prop=prop), self.assertRaises(ValueError):
+                missionlayout.compare(old, mission_with(dict(larger, **prop), disabled), change)
+        for bad in ({}, {"Original": dict(enable=False, prob=10)}, dict(faults, Extra=dict(enable=True)),
+                    dict(faults, Extra=dict(enable=0)), dict(faults, Extra=dict(enable=False, id="Original")),
+                    dict(faults, Extra={})):
+            with self.subTest(failures=bad), self.assertRaises(ValueError):
+                missionlayout.compare(old, mission_with(larger, bad), change)
+        with self.assertRaises(ValueError):
+            missionlayout.compare(old, mission_with(larger, disabled), dict(change, zones=2))
+
+    def test_layout_checks_apply_by_structure_and_reject_unrelated_edits(self):
+        from copy import deepcopy
+        from plugins.foothold import missionlayout
+
+        def row(name, uid, kind):
+            item = group(name, uid)
+            item.update(x=10, y=20, tasks={}, hidden=True)
+            item["units"][1].update(type=kind, x=10, y=20)
+            item["route"] = {"points": {1: dict(x=10, y=20, speed=0, task={"params": {"tasks": {}}})}}
+            return item
+
+        ship = row("Fleet", 100, "Carrier")
+        ship["tasks"][1] = dict(id="ActivateACLS", params={"unitId": 981})
+        parked = row("Client slot", 120, "Fighter")
+        parked["units"][1].update(skill="Client", alt=0, hardpoint_racks=True)
+        point = parked["route"]["points"][1]
+        point.update(type="TakeOffParking", alt=0)
+        tasks = point["task"]["params"]["tasks"]
+        tasks[1] = dict(auto=True, enabled=True, number=1, id="WrappedAction",
+                        params={"action": {"id": "EPLRS", "params": {"groupId": 4}}})
+        vehicles = {1: row("RED SAM", 150, "Radar"), 2: row("Red SAM Long", 170, "Radar")}
+        country = dict(id=9, ship={"group": {1: ship}}, plane={"group": {1: parked}}, vehicle={"group": vehicles})
+        old = dict(coalition={"red": {"country": {1: country}}}, coalitions={"red": {1: 9}},
+                   triggers={"zones": {}}, trig={}, trigrules={})
+        new = deepcopy(old)
+        new["coalitions"]["red"][1] = 15
+        next_country = new["coalition"]["red"]["country"][1]
+        next_country["id"] = 15
+        del next_country["vehicle"]["group"][1]
+        slot = next_country["plane"]["group"][1]
+        unit = slot["units"][1]
+        point = slot["route"]["points"][1]
+        del unit["hardpoint_racks"]
+        unit["alt"] = point["alt"] = 52
+        action = {"id": "Option", "params": {"name": 9, "value": True}}
+        point["task"]["params"]["tasks"][2] = dict(auto=True, enabled=True, number=2, id="WrappedAction",
+                                                  params={"action": action})
+        change = dict(planes=0, vehicles=0, zones=0, layout=dict(moved=3, keys={}))
+        missionlayout.compare(old, new, change)
+        for obj, key, value in (
+            (ship["tasks"][1]["params"], "unitId", 982), (action, "id", "Script"),
+            (unit, "alt", 99), (unit, "type", "Different"), (unit, "skill", "High"),
+            (vehicles[1], "hidden", False), (vehicles[1], "lateActivation", False),
+            (vehicles[1]["units"][1], "type", "Truck"), (vehicles[1]["units"][1], "skill", "Client"),
+            (vehicles[1]["units"][1], "unitId", 981), (vehicles[1]["route"]["points"][1], "speed", 20),
+        ):
+            with self.subTest(key=key, value=value):
+                original = obj[key]
+                obj[key] = value
+                with self.assertRaises(ValueError):
+                    missionlayout.compare(old, new, change)
+                obj[key] = original
+
+    def test_preserve_briefing_image_and_reject_script_collision(self):
+        plan = batch.prepare(self.rule, self.source, self.target)
+        refs = {**BINDINGS, "ResKey_ImageBriefing_3": "QR.png"}
+        local = {**self.old, batch.RESOURCE: "mapResource=" + table(refs), batch.ROOT + "QR.png": b"custom"}
+        with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, archive(local)))) as f:
+            self.assertEqual(f.read(batch.ROOT + "QR.png"), b"custom")
+            self.assertEqual(batch._parse(f.read(batch.RESOURCE), b"mapResource"),
+                             dict(refs, ResKey_Action_1=batch.MOOSE))
+        refs["ResKey_Action_4"] = OLD
+        local[batch.RESOURCE] = "mapResource=" + table(refs)
+        with self.assertRaises(ValueError):
+            batch.build_copy(plan, archive(local), review=True)
+
+    def test_player_cartridges_survive_without_exempting_scripts_or_author_files(self):
+        plan = batch.prepare(self.rule, self.source, self.target)
+        name = "DTC/AH-64D BLK.II DTC_SYFH.dtc"
+        local = archive({**self.old, "DTC/": b"", name: b"player\x00data", "DTC/Two.DTC": b"second"})
+        self.assertIsNone(batch.build_copy(plan, local, review=True))
+        with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local))) as result:
+            self.assertEqual(result.read(name), b"player\x00data")
+            self.assertEqual(result.read("DTC/Two.DTC"), b"second")
+        for path in ("DTC/", "DTC/extra.dtc.lua", "DTC/nested/extra.dtc", "DTC/../extra.dtc", "extra.dtc"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                batch.build_copy(plan, archive({**self.old, path: b"x"}), review=True)
+        owned = replace(plan, hashes={**plan.hashes, name: filesupdate.digest(b"author")})
+        with self.assertRaises(ValueError):
+            batch.build_copy(owned, local, review=True)
+
+    def test_embedded_config_consent_is_limited_to_the_new_config(self):
+        plan = batch.prepare(self.rule, self.source, self.target)
+        name = batch.ROOT + CONFIG
+        local = {**self.old, name: self.old[name] + "-- personal notes\n"}
+        self.assertEqual(batch._review_or_build(plan, archive(local), review=True), ((), 0, (), 0, 0))
+        with self.assertRaisesRegex(ValueError, "Confirm replacement"):
+            batch.build_copy(plan, archive(local))
+        result = batch.build_copy(plan, archive(local), replace_embedded=True)
+        with zipfile.ZipFile(io.BytesIO(result)) as copy:
+            self.assertEqual(copy.read(name), entries("v1.1", True)[name].encode())
+        for field in ("Foothold release", "Foothold mission version", "Foothold map"):
+            with self.assertRaisesRegex(ValueError, "identity"):
+                batch.build_copy(plan, archive({**local, name: local[name].replace(field, "missing")}), review=True)
+        with self.assertRaises(ValueError):
+            batch.build_copy(plan, archive({**local, batch.ROOT + OLD: "edited"}), replace_embedded=True)
+        del local[name]
+        with self.assertRaises(ValueError):
+            batch.build_copy(plan, archive(local), replace_embedded=True)
+
+    def test_local_conflicts_refused_during_review(self):
+        plan = batch.prepare(self.rule, self.source, self.target)
+        for changes in ({"mission": mission(zone_x=30)}, {"mission": mission(static=group("RED_B", 10))},
+                        {"mission": mission(static=group("Mine", 5))}, {"mission": mission()+b"\nreturn nil"},
+                        {batch.ROOT + OLD: "user library"}, {"../extra.png": b"bad"}, {"MISSION": b"duplicate"},
+                        {batch.ROOT + "mod.lua": "extra"}, {batch.RESOURCE: "mapResource={}"}):
+            with self.assertRaises(ValueError):
+                batch.build_copy(plan, archive({**self.old, **changes}), review=True)
+
+    def test_non_subzone_and_player_aircraft_denied(self):
+        for args in ({"parent": "Unrelated"}, {"skill": "Client"}):
+            with self.assertRaises(ValueError):
+                batch._operations(batch._parse(mission(**args)), batch._parse(mission(True, **args)), self.rule.change)
+
+
+class ReviewTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.one = batch.Item(0, None, None, output="A.miz")
+        self.two = batch.Item(1, None, None, output="B.miz")
+        self.server = batch.Group("Server", "Node", "Instance", False, [self.one, self.two])
+        self.job = batch.Batch(None, [self.server])
+
+    def test_shared_config_accepts_map_stamp_only_and_refuses_incompatible_defaults(self):
+        entry = batch.ROOT + CONFIG
+        defaults = (entries("v1.1", True)[entry] +
+                    '-- ========================================\n-- Mission options\n'
+                    '-- ========================================\nEra = "Modern"\nPvP = true\n')
+        current = missions.TargetText("Saves/" + CONFIG, defaults.replace("Modern", "Coldwar"), True)
+
+        def plan(text):
+            return SimpleNamespace(rule=SimpleNamespace(old="v1.0", new="v1.1"),
+                                   blobs={entry: zlib.compress(text.encode())}, prior_configs={})
+
+        shared = [plan(defaults), plan(defaults.replace("Syria Extended", "Caucasus"))]
+        self.assertEqual(batch.prepare_config(entry, shared, current).text, current.text)
+        with self.assertRaisesRegex(ValueError, "different defaults"):
+            batch.prepare_config(entry, [*shared, plan(defaults.replace("true", "false"))], current)
+        with self.assertRaisesRegex(ValueError, "existing Config"):
+            batch.prepare_config(entry, shared, replace(current, text="AllowedWW2Planes = {}\n"))
+
+    def test_previous_release_distinguishes_removed_planes_from_new_ones(self):
+        entry = batch.ROOT + CONFIG
+        layout = ('-- ========================================\n-- Mission options\n'
+                  '-- ========================================\nEra = "Coldwar"\n'
+                  '-- @gui editor="bucket" installPolicy="mergeRows" visibleWhen="Era:Coldwar" '
+                  'newItemPolicy="commentWhenVisible"\nPlanes = {\n    "F-5E",\n    "A-10A",\n}\n')
+        original = entries("v1.0")[entry] + layout
+        saved = original.replace('    "A-10A",\n', '')
+        current = missions.TargetText("Saves/" + CONFIG, saved, True)
+        defaults = entries("v1.1", True)[entry] + layout.replace('}\n', '    "MV-22B",\n}\n')
+        plan = SimpleNamespace(rule=SimpleNamespace(old="v1.0", new="v1.1"),
+                               blobs={entry: zlib.compress(defaults.encode())},
+                               prior_configs={entry: zlib.compress(original.encode())})
+        updated = batch.prepare_config(entry, [plan], current).text
+        self.assertNotIn("A-10A", updated)
+        self.assertIn('-- "MV-22B"', updated)
+        other = replace(current, text=saved.replace("v1.0", "v0.9"))
+        self.assertIn('-- "A-10A"', batch.prepare_config(entry, [plan], other).text)
+
+    def test_paths(self):
+        for src, dst in (("Day/Training 1.0.miz", "Day/Training 1.1.miz"), ("Night.miz", "Night_1.1.miz")):
+            self.assertEqual(batch.destination(src, "v1.0", "v1.1"), dst)
+        for src in ("../skip.miz", ".dcssb/Test.miz", "1.0_1.0.miz", "C:/bad.miz", "x.lua"):
+            with self.assertRaises(ValueError):
+                batch.destination(src, "v1.0", "v1.1")
+
+    def test_each_modified_mission_needs_its_own_confirmation(self):
+        self.job.select(["0", "1"], {})
+        self.one.config_changes, self.two.config_changes = 0, 42
+        for replacements in ([], ["0"], ["1"], ["1", "2"]):
+            with self.assertRaisesRegex(ValueError, "Confirm replacement"):
+                self.job.start("writing", replacements)
+            self.assertFalse(self.one.replace_embedded or self.two.replace_embedded)
+        self.job.start("writing", ["0", "1"])
+        self.assertTrue(self.one.replace_embedded and self.two.replace_embedded)
+
+    def test_aircraft_approval_is_separate_from_config_and_per_mission(self):
+        self.job.select(["0", "1"], {})
+        self.one.config_changes = 2
+        self.one.aircraft_settings = self.two.aircraft_settings = ("NewOption = true",)
+        for approval in ([], ["0"], ["1"], ["1", "2"]):
+            with self.assertRaisesRegex(ValueError, "Confirm the new aircraft settings"):
+                self.job.start("writing", ["0"], approval)
+            self.assertFalse(self.one.keep_aircraft or self.two.keep_aircraft or self.one.replace_embedded)
+        self.job.start("writing", ["0"], ["0", "1"])
+        self.assertTrue(self.one.keep_aircraft and self.two.keep_aircraft and self.one.replace_embedded)
+        self.assertFalse(self.two.replace_embedded)
+
+    def test_only_selected_load_target_and_no_load_after_conflict(self):
+        flags = {"0.add_rotation": "1", "0.load": "1", "0.launch": "1"}
+        with self.assertRaises(ValueError):
+            self.job.select(["0"], flags)
+        self.job.select(["0", "1"], flags)
+        self.assertEqual(self.job.immediate, [self.server])
+        self.assertIs(self.server.launch, self.two)
+        self.one.message = "conflict"
+        self.assertFalse(self.job.immediate)
+        self.job.start("writing")
+        self.assertEqual(self.job.queue, [(self.server, self.two)])
+
+    def test_duplicate_destination_or_forged_selection(self):
+        self.two.output = self.one.output.lower()
+        for ids in (["0", "1"], ["2"], []):
+            with self.assertRaises(ValueError):
+                self.job.select(ids, {})
+
+    async def test_old_orig_blocks_rotation(self):
+        server = SimpleNamespace(node=SimpleNamespace(list_files=AsyncMock(return_value=[("A.miz.orig", 1, 0)])))
+        with self.assertRaises(ValueError):
+            await batch._check_destination(server, "Missions/A.miz", created=True)
+        self.assertIn(".dcssb/A.miz.orig", server.node.list_files.await_args.kwargs["pattern"])
+
+    async def test_changed_source_never_writes(self):
+        node = SimpleNamespace(read_file=AsyncMock(return_value=b"changed"), list_files=AsyncMock(return_value=[]))
+        server = SimpleNamespace(is_remote=True, node=node,
+                                 get_missions_dir=AsyncMock(return_value="Missions"))
+        self.one.info = SimpleNamespace(relative_path="original.miz", path="Missions/original.miz")
+        self.one.source_path = self.one.info.path
+        self.one.source_hash = filesupdate.digest(b"original")
+        with patch.object(missions, "_write_bytes") as writer, self.assertRaises(ValueError):
+            await batch.install(server, self.one, {})
+        writer.assert_not_called()
+
+    async def test_remote_original_drives_inventory_review_and_copy(self):
+        fixture = CopyTests()
+        fixture.setUp()
+        folder = "D:/Missions/Team.dcssb-test"
+        path = folder + "/Syria 1.0.miz"
+        backup = folder + "/.dcssb/Syria 1.0.miz.orig"
+        dest = folder + "/Syria 1.1.miz"
+        original = archive({**fixture.old, "DTC/Player.dtc": b"data", batch.ROOT + "dictionary": "local briefing"})
+        data = {path: archive({**entries("v0.9"), batch.ROOT + "alarm.ogg": "sound"}),
+                backup: original, backup[:-5]: b"working copy"}
+
+        async def listing(directory, *, pattern):
+            if directory == folder and pattern in (".dcssb/*.orig", ".dcssb/Syria 1.0.miz.orig") and backup in data:
+                return [(backup, len(data[backup]), 1)]
+            return []
+
+        async def write(node, target, payload, **kwargs):
+            self.assertEqual(target, dest)
+            self.assertFalse(kwargs["overwrite"])
+            data[target] = payload
+            return "OK"
+
+        node = SimpleNamespace(name="agent", list_files=listing, read_file=AsyncMock(side_effect=data.__getitem__),
+                               list_directory=AsyncMock(spec=(), side_effect=[("", [path]), ("", [])]))
+        server = SimpleNamespace(node=node, is_remote=True, instance=SimpleNamespace(home="D:"),
+                                 get_missions_dir=AsyncMock(return_value="D:/Missions"))
+        missions.clear_cache()
+        self.addCleanup(missions.clear_cache)
+        item, = await batch.inventory(server, fixture.rules([fixture.row]), "v1.1", 0)
+        self.assertEqual((item.info.path, item.info.release, item.message), (path, "v1.0", ""))
+        plans = {fixture.rule.source: batch.prepare(fixture.rule, fixture.source, fixture.target)}
+        await batch.review(server, item, plans)
+        # A preset rewrite during review has no bearing on the original.
+        data[path] = b"live rewrite"
+        with patch.object(missions, "_write_bytes", write):
+            await batch.install(server, item, plans)
+        self.assertEqual(data[backup], original)
+        self.assertNotIn(path, [call.args[0] for call in node.read_file.await_args_list])
+        with zipfile.ZipFile(io.BytesIO(data[dest])) as result:
+            self.assertEqual(result.read("DTC/Player.dtc"), b"data")
+            self.assertEqual(result.read(batch.ROOT + "dictionary"), b"local briefing")
+            self.assertNotIn(batch.ROOT + "alarm.ogg", result.namelist())
+            self.assertEqual(batch._parse(result.read("mission")), batch._parse(mission(True)))
+
+        # A vanished backup must not switch to the live file, even if its bytes match.
+        data[path] = data.pop(backup)
+        with patch.object(missions, "_write_bytes") as writer, self.assertRaisesRegex(ValueError, "changed"):
+            await batch.install(server, item, plans)
+        writer.assert_not_called()
+        # An edited original cannot be bypassed using the clean visible mission.
+        data[backup] = archive({**fixture.old, batch.ROOT + OLD: "edited script"})
+        with self.assertRaisesRegex(ValueError, "Modified or missing script"):
+            await batch.review(server, item, plans)
+        del data[backup]
+        await batch.review(server, item, plans)
+        self.assertEqual(item.source_path, path)

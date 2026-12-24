@@ -231,8 +231,11 @@ async def test_init_instances_stamps_ports_and_leaves_other_block_byte_identical
         "the missing ports must really be stamped"
     assert "home: /home/a-syria" in target and "bot_port: 6666" in target, \
         "existing keys must survive"
-    assert node.apool.log and node.apool.log[0][1] == (TARGET_NODE,), \
-        "the DELETE of this node's instances still runs"
+    assert node.apool.log and node.apool.log[0][0] == \
+        "DELETE FROM instances WHERE node = %s AND instance <> ALL(%s)", \
+        "the stale rows of this node are deleted"
+    assert node.apool.log[0][1] == (TARGET_NODE, ["Syria"]), \
+        "the DELETE keeps the row of the instance still configured on this node"
 
 
 @pytest.mark.asyncio

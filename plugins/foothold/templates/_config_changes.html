@@ -1,0 +1,7 @@
+<div class="cfg-tbl"><table>
+  <thead><tr><th>{{ _("Setting") }} · {{ changes|length }}</th><th>{{ _("Current") }}</th><th>{{ _("After save") }}</th></tr></thead>
+  <tbody>{% for item in changes %}
+    <tr><td>{{ item.label }}<span class="cfg-sub">{{ item.section }}</span></td>
+      <td class="mono">{{ item.current }}</td><td class="mono">{{ item.default }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
