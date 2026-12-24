@@ -1249,15 +1249,15 @@ def grouped(fields, hidden, options) -> list[dict]:
     :func:`hidden_options`). Under an empty title, the fields without a section come first and their
     ``+ Add`` choices last, where the flat list has them. A schema that names no section returns ``[]``: the page then draws its one flat list, unchanged.
     """
-    if not any(field.group for field in fields):
+    if not any(leaf.group for leaf in fields):
         return []
     sections: dict[str, dict] = {"": {"title": "", "fields": [], "options": []}}
     owner: dict[str, str] = {}
-    for field in fields:
-        section = sections.setdefault(field.group, {"title": field.group, "fields": [], "options": []})
-        owner[view_id(field)] = field.group
-        if view_id(field) not in hidden:
-            section["fields"].append(field)
+    for leaf in fields:
+        section = sections.setdefault(leaf.group, {"title": leaf.group, "fields": [], "options": []})
+        owner[view_id(leaf)] = leaf.group
+        if view_id(leaf) not in hidden:
+            section["fields"].append(leaf)
     for option in options:
         # an ``any_of`` choice carries its field's id plus its own block name (see hidden_options)
         group = owner.get(option["id"], owner.get(option["id"].rpartition(_VIEW_ID_SEP)[0], ""))
@@ -1357,11 +1357,11 @@ def _path_missing(document: Any, tokens: tuple) -> bool:
 def collect_current(tree: Field, document: Any) -> dict[str, Any]:
     """``{field.name: current value}`` for every leaf — what the template prefills from."""
     values: dict[str, Any] = {}
-    for field in leaves(tree):
-        if field.kind == KIND_LIST:
-            values[field.name] = value_at(document, field.path) or []
+    for leaf in leaves(tree):
+        if leaf.kind == KIND_LIST:
+            values[leaf.name] = value_at(document, leaf.path) or []
         else:
-            values[field.name] = value_at(document, field.path)
+            values[leaf.name] = value_at(document, leaf.path)
     return values
 
 
@@ -1690,23 +1690,23 @@ def _custom_entry_context(tree: Field, stated: dict[str, list[str]]) -> list[tup
             for key in new_keys:
                 if key not in named:
                     raise UnknownFieldError(name)
-        for field in containers:
-            allowed = set(field.alternatives) if field.alternatives else None
+        for item in containers:
+            allowed = set(item.alternatives) if item.alternatives else None
             own_rendered = ([token for token in rendered if token in allowed]
                             if shared and allowed is not None else rendered)
             own_new = ([key for key in new_keys if key in allowed]
                        if shared and allowed is not None else new_keys)
-            entry_covered = (frozenset(encode_token(key) for key in _literal_sibling_keys(tree, field))
+            entry_covered = (frozenset(encode_token(key) for key in _literal_sibling_keys(tree, item))
                              if shared else covered)
             # A FIXED-ALTERNATIVE container accepts ONLY its schema-named sections as new keys: the page
             # offers exactly those, so a posted key outside the list is forged or stale and is REFUSED
             # (nothing written) rather than adding a key the schema does not name.
-            if field.alternatives:
-                permitted = set(field.alternatives)
+            if item.alternatives:
+                permitted = set(item.alternatives)
                 for key in own_new:
                     if key not in permitted:
                         raise UnknownFieldError(name)
-            out.append((field, own_rendered, surviving, own_new, entry_covered, base))
+            out.append((item, own_rendered, surviving, own_new, entry_covered, base))
     return out
 
 
@@ -1739,12 +1739,12 @@ def _delete_removed_custom_entries(document: Any, context: list[tuple]) -> None:
     top-level regex) is never an operator entry, so a forged or stale ``__entries`` naming one deletes
     NOTHING. The client's list is INTERSECTED with what the schema says is deletable, never trusted.
     """
-    for field, rendered, surviving, new_keys, covered, base in context:
+    for container, rendered, surviving, new_keys, covered, base in context:
         parent = value_at(document, base)
         if not isinstance(parent, dict):
             continue
         recreated = {encode_token(key) for key in new_keys}
-        allowed = {encode_token(name) for name in field.alternatives} if field.alternatives else None
+        allowed = {encode_token(name) for name in container.alternatives} if container.alternatives else None
         for encoded in rendered:
             if encoded in covered:
                 continue                # the schema covers this key by NAME — never an operator entry

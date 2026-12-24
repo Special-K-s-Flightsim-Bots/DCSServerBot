@@ -155,7 +155,7 @@ class UserStatistics(Plugin[UserStatisticsEventListener]):
             for s in self.bot.servers.values():
                 if s.status in [Status.RUNNING, Status.PAUSED]:
                     await interaction.response.send_message(
-                        f'Please stop all servers before deleting the statistics!', ephemeral=True)
+                        'Please stop all servers before deleting the statistics!', ephemeral=True)
                     return
         elif _server.status in [Status.RUNNING, Status.PAUSED]:
             await interaction.response.send_message(
@@ -167,7 +167,7 @@ class UserStatistics(Plugin[UserStatisticsEventListener]):
         if _server:
             message += f"of server \"{_server.display_name}\"!"
         else:
-            message += f"of **ALL** servers!"
+            message += "of **ALL** servers!"
         message += "\n\nAre you sure?"
         if not await utils.yn_question(interaction, message, ephemeral=ephemeral):
             await interaction.followup.send('Aborted.', ephemeral=ephemeral)
@@ -180,7 +180,7 @@ class UserStatistics(Plugin[UserStatisticsEventListener]):
                 await self.bot.audit('reset statistics', user=interaction.user, server=_server)
             else:
                 await conn.execute("TRUNCATE TABLE missions CASCADE")
-                await interaction.followup.send(f'Statistics for ALL servers have been wiped.', ephemeral=ephemeral)
+                await interaction.followup.send('Statistics for ALL servers have been wiped.', ephemeral=ephemeral)
                 await self.bot.audit('reset statistics of ALL servers', user=interaction.user)
 
     @command(description='Shows player statistics')
@@ -878,7 +878,7 @@ class UserStatistics(Plugin[UserStatisticsEventListener]):
     async def on_member_remove(self, member):
         if self.get_config().get('wipe_stats_on_leave', True):
             async with self.apool.connection() as conn:
-                self.bot.log.debug(f'- Deleting their statistics due to wipe_stats_on_leave')
+                self.bot.log.debug('- Deleting their statistics due to wipe_stats_on_leave')
                 await conn.execute('DELETE FROM players WHERE discord_id = %s', (member.id,))
 
     @commands.Cog.listener()

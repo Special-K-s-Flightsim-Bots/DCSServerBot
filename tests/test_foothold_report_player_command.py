@@ -1,5 +1,6 @@
 """/foothold player: self lookup, admin lookup by UCID, one DB connection per call."""
 import asyncio
+import os
 from datetime import datetime, timezone
 
 from foothold_report_helpers import FileNode, commands, make_plugin
@@ -401,7 +402,6 @@ def test_punishment_points_are_summed_before_the_positive_filter():
     assert "HAVING SUM(points) > 0" in seen[0] and "WHERE points" not in seen[0]
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401
 
 

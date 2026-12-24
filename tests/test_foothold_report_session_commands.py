@@ -297,5 +297,4 @@ def test_a_list_still_called_campaigns_is_read_and_written_back_as_sessions(tmp_
     assert "campaigns" not in stored and len(stored["sessions"]) == 4 and stored["version"] == 1
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

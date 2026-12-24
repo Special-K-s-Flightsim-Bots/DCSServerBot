@@ -493,10 +493,10 @@ class NodeImpl(Node):
                         suffix = f' ({state.pinned})' if state.pinned else ''
                         self.log.info(f'- Pinned version detected{suffix}.')
                     elif state.branch == 'development':
-                        self.log.info(f'- Development version detected.')
+                        self.log.info('- Development version detected.')
             except git.InvalidGitRepositoryError:
                 if os.path.isdir('.git'):
-                    self.log.warning(f'- Your installation is corrupt. Run repair.cmd.')
+                    self.log.warning('- Your installation is corrupt. Run repair.cmd.')
                 else:
                     raise ImportError
 
@@ -2000,7 +2000,7 @@ class NodeImpl(Node):
                                 await lock_conn.execute("SELECT pg_advisory_unlock(%s)", (lock_key,))
                             await lock_conn.execute("DELETE FROM cluster WHERE guild_id = %s", (self.guild_id,))
                         elif not master:
-                            self.log.critical(f"No Master found, waiting ...")
+                            self.log.critical("No Master found, waiting ...")
                         elif not await is_node_alive(master, config.get('heartbeat', 30)):
                             self.log.critical(f"Master node {master} is not alive, waiting ...")
                         return False

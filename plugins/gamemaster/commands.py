@@ -356,7 +356,7 @@ class GameMaster(Plugin[GameMasterEventListener]):
                                             ephemeral=ephemeral)
         except discord.Forbidden:
             await interaction.followup.send(_('The bot is missing the "Manage Roles" permission!'), ephemeral=ephemeral)
-            await self.bot.audit(f'permission "Manage Roles" missing.', user=self.bot.member)
+            await self.bot.audit('permission "Manage Roles" missing.', user=self.bot.member)
 
     @command(description=_('Reset all coalition cooldowns'))
     @app_commands.guild_only()
@@ -385,7 +385,7 @@ class GameMaster(Plugin[GameMasterEventListener]):
                 await interaction.followup.send(_('Coalition bindings reset for all players.'), ephemeral=ephemeral)
         except discord.Forbidden:
             await interaction.followup.send(_('The bot is missing the "Manage Roles" permission!'), ephemeral=ephemeral)
-            await self.bot.audit(f'permission "Manage Roles" missing.', user=self.bot.member)
+            await self.bot.audit('permission "Manage Roles" missing.', user=self.bot.member)
 
     # New command group "/campaign"
     campaign = Group(name="campaign", description=_("Commands to manage DCS campaigns"))

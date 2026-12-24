@@ -206,5 +206,4 @@ def test_the_backup_is_only_for_the_lua_files_and_a_missing_file_is_still_missin
     assert run(real.read_file("/s/Foothold_Ranks.lua")) == b"new"                                # the file wins
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

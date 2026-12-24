@@ -317,5 +317,4 @@ def test_successful_write_returns_true_without_an_error_and_clears_the_dedup(tmp
     assert len([r for r in caplog.records if r.levelno == logging.ERROR]) == 1
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

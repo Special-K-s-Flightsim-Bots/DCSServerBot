@@ -464,5 +464,4 @@ def test_the_table_shows_the_badge_of_a_pilot_with_a_look_of_its_own_and_no_poin
     assert "Dee" in embed.fields[0].value and "🥁 Rowdy" in embed.fields[0].value
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

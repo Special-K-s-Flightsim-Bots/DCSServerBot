@@ -107,5 +107,4 @@ def test_day_start_uses_schedule():
     assert commands._day_start(cfg, sat.replace(hour=7)) == datetime(2026, 10, 3, 6, tzinfo=timezone.utc)
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

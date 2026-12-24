@@ -482,4 +482,4 @@ def init_profanity_filter(node: Node):
                 words, indent='\t', indent_level=0)).encode('utf-8'))
     except PermissionError:
         node.log.warning(
-            f"The bot needs write permission on your DCS installation directory to update the profanity filter.")
+            "The bot needs write permission on your DCS installation directory to update the profanity filter.")

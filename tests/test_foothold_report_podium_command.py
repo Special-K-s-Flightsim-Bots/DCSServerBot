@@ -175,5 +175,4 @@ def test_without_those_adjustments_the_podium_command_is_unchanged(saves_dir, mo
     assert "Adjusted" not in "\n".join(f.value for f in sent[0][1].fields)
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

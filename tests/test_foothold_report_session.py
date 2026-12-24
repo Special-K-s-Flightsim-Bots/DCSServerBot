@@ -327,5 +327,4 @@ def test_update_session_returns_the_widened_start_for_a_campaign_first_seen(tmp_
     assert g.state()["start"] == "2026-10-03T12:00:00"                     # what was stored is the first look
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

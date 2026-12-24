@@ -335,7 +335,7 @@ class MonitoringService(Service):
                     self.log.warning(title + ' ' + message)
                     if server.locals.get('ping_admin_on_crash', True):
                         await self.warn_admins(server, title=title, message=message, logfile=log_copy)
-                    await self.bot.audit(f'Server died.', server=server)
+                    await self.bot.audit('Server died.', server=server)
                 server.status = Status.SHUTDOWN
                 continue
             # No, check if the process is still doing something

@@ -210,5 +210,4 @@ def test_overlong_title_stays_within_discords_limit():
     assert len(commands._embed_title("x" * 300, "Syria")) == 256
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

@@ -56,7 +56,7 @@ class TopTheatresPerServer(report.EmbedElement):
             playtimes += '{:.0f}\n'.format(row['playtime'])
 
         if len(theatres) > 0:
-            self.add_field(name='TOP Theatre' if not server_name else f"TOP Theatres", value=theatres)
+            self.add_field(name='TOP Theatre' if not server_name else "TOP Theatres", value=theatres)
             self.add_field(name='Playtime (h)', value=playtimes)
             self.add_field(name='_ _', value='_ _')
 

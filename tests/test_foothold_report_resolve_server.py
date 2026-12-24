@@ -106,5 +106,4 @@ def test_the_channel_server_still_goes_through_the_commands_channel_check():
     assert name is None and "can't be used in this channel" in err
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401

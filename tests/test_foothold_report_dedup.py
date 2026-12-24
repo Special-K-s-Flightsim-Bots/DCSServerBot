@@ -24,5 +24,4 @@ def test_new_format_is_left_alone(saves_dir):
     assert open(path, encoding="utf-8", newline="").read() == before
 
 
-from foothold_report_helpers import *  # noqa: F401,F403
 from foothold_report_helpers import _fresh_run_state, saves_dir  # noqa: F401
