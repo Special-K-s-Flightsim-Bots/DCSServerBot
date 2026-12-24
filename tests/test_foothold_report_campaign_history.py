@@ -4,7 +4,7 @@ import json
 from datetime import timedelta
 
 from foothold_report_helpers import commands, make_plugin
-from test_foothold_report_session import IDS, T0, _Clock, _Game, _Server
+from test_foothold_report_session import IDS, T0, _Game, _Server
 
 NAMES = {i: f"Pilot{n}" for n, i in enumerate(IDS)}
 

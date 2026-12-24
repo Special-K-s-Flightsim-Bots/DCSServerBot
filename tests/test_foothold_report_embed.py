@@ -198,7 +198,6 @@ def test_footer_tag_reaches_every_embed():
 
 
 def test_every_pilot_gets_a_medal_and_only_the_top_three_differ():
-    import discord
     players = {f"P{i:03d}": {"credits": 100000 - i, "ucid": f"u{i}"} for i in range(70)}
     embed = commands.discord.Embed(title="t")
     commands._render_layout_tables(embed, {"max_pilots": 0, "show_all_pilots": True}, "R", {}, players, {}, False, None, None, None)

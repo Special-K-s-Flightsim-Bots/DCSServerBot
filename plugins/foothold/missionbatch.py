@@ -13,7 +13,7 @@ import zlib
 from copy import copy
 from dataclasses import dataclass, field, replace
 
-from . import configdoc, configimport, filesupdate as files, missions, releases
+from . import configimport, filesupdate as files, missions, releases
 
 MANIFEST = "foothold-mission-updates.json"
 LAYOUT_MANIFEST = "foothold-mission-updates-v2.json"

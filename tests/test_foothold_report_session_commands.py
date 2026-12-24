@@ -8,8 +8,7 @@ import re
 import pytest
 
 from foothold_report_helpers import FileNode, commands, make_plugin
-from test_foothold_report_campaign_history import HISTORY, _entry
-from test_foothold_report_session import IDS
+from test_foothold_report_campaign_history import HISTORY
 
 UTC = commands.timezone.utc
 RUNNING = HISTORY["sessions"][-1]                 # Syria, running

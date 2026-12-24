@@ -8,7 +8,7 @@ import posixpath
 
 import pytest
 
-from foothold_report_helpers import FIXTURES, UCID, UploadStatus, commands, embed_dump, make_plugin
+from foothold_report_helpers import FIXTURES, UploadStatus, commands, embed_dump, make_plugin
 
 BASE = "/saves"
 SAVE = posixpath.join(BASE, "foothold_x.lua")

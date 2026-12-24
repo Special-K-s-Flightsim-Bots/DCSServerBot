@@ -5,7 +5,7 @@ import logging
 import pytest
 
 from foothold_report_helpers import FileNode, commands, make_plugin
-from test_foothold_report_update_server import _Bot, _Channel
+from test_foothold_report_update_server import _Channel
 
 Status = commands.Status
 

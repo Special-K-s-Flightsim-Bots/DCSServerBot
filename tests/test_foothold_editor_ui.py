@@ -19,7 +19,7 @@ from conftest import asgi_client, ensure_playwright_browser, stub_identity
 from plugins.foothold import configdoc, configrules, releases, weaponcatalog
 from plugins.foothold import webui as foothold_page
 from test_webui_foothold import Seam, _app, _cluster, _mission, _Form  # noqa: F401
-from test_webui_write_pause import build, config_dir, sign_in, token_of  # noqa: F401
+from test_webui_write_pause import config_dir, sign_in  # noqa: F401
 
 _RAW_FIXTURE = '''\
 -- Foothold release: v6.7.2

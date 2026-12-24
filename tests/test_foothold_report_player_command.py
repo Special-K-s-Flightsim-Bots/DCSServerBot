@@ -184,7 +184,6 @@ def test_bnb_list_is_trimmed_to_the_field_limit_and_says_so():
 
 
 def test_bnb_session_unknown_without_a_start():
-    from datetime import datetime
     bnb = {"total": 1, "day": 1, "session": 0, "destroyed": 1, "damaged": 0, "session_known": False, "recent": []}
     e = commands._build_player_report_embed("P", {}, None, None, 0, 0, {}, "ok", bnb=bnb)
     assert "**Session:** n/a" in next(f.value for f in e.fields if "Blue-on-Blue" in f.name)

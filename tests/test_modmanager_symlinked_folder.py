@@ -23,7 +23,7 @@ import pytest
 from conftest import needs_symlinks, symlinks_available  # noqa: F401 - the skipif reads it here
 
 try:
-    from services.modmanager.service import Folder, ModManagerService, _resolved_below
+    from services.modmanager.service import Folder, _resolved_below
 except ImportError as ex:  # pragma: no cover - depends on the bot's deps being installed
     pytest.skip(f"the bot's core cannot be imported ({ex})", allow_module_level=True)
 
