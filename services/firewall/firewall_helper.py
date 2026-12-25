@@ -14,46 +14,65 @@ import threading
 import time
 import logging
 
-# Set up file logging to <bot_root>/logs/firewall_helper.log
+# File logging target of the helper process: <bot_root>/logs/firewall_helper.log
 _bot_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _log_dir = os.path.join(_bot_root, 'logs')
-os.makedirs(_log_dir, exist_ok=True)
 _log_path = os.path.join(_log_dir, 'firewall_helper.log')
 
 _logger = logging.getLogger('firewall_helper')
 _logger.setLevel(logging.DEBUG)
 _logger.propagate = False
-try:
-    _fh = logging.FileHandler(_log_path, encoding='utf-8')
-    _fh.setLevel(logging.DEBUG)
-    _fh.setFormatter(logging.Formatter(
-        fmt='%(asctime)s.%(msecs)03d %(levelname)s\t%(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
-    ))
-    _logger.addHandler(_fh)
-except Exception:
-    import traceback
-    crash_log = os.path.join(os.environ.get('TEMP', '.'), 'firewall_helper_crash.log')
-    with open(crash_log, 'a') as f:
-        f.write(traceback.format_exc() + '\n')
-    raise
+
+# Set True by _init_com() once comtypes and COM are usable on this thread.
+_COM_AVAILABLE = False
+
+
+def _configure_logging() -> None:
+    """Attach the helper's file handler for <_log_dir>/firewall_helper.log."""
+    os.makedirs(_log_dir, exist_ok=True)
+    log_path = os.path.join(_log_dir, 'firewall_helper.log')
+    try:
+        handler = logging.FileHandler(log_path, encoding='utf-8')
+        handler.setLevel(logging.DEBUG)
+        handler.setFormatter(logging.Formatter(
+            fmt='%(asctime)s.%(msecs)03d %(levelname)s\t%(message)s',
+            datefmt='%Y-%m-%d %H:%M:%S'
+        ))
+        _logger.addHandler(handler)
+    except Exception:
+        import traceback
+        crash_log = os.path.join(os.environ.get('TEMP', '.'), 'firewall_helper_crash.log')
+        with open(crash_log, 'a') as f:
+            f.write(traceback.format_exc() + '\n')
+        raise
+
 
 # ---------------------------------------------------------------------------
 # Windows Firewall COM API via comtypes
 # ---------------------------------------------------------------------------
-_logger.info("Importing comtypes...")
-try:
-    import comtypes.client
-    from comtypes import CLSCTX_ALL
-    comtypes.CoInitialize()
-    _logger.info("comtypes imported and COM initialized")
-    _COM_AVAILABLE = True
-except ImportError as _e:
-    _logger.error("comtypes not installed: %s", _e)
-    _COM_AVAILABLE = False
-except Exception as _e:
-    _logger.error("COM initialization failed: %s", _e, exc_info=True)
-    _COM_AVAILABLE = False
+
+def _init_com() -> None:
+    """Import comtypes and initialise COM on the calling thread; sets _COM_AVAILABLE.
+
+    Binds the module-level `comtypes` and `CLSCTX_ALL` names the firewall
+    functions use. COM is initialised in the apartment of the thread that
+    calls this — main() calls it before starting the pipe thread.
+    """
+    global comtypes, CLSCTX_ALL, _COM_AVAILABLE
+    _logger.info("Importing comtypes...")
+    try:
+        import comtypes.client
+        from comtypes import CLSCTX_ALL
+        comtypes.CoInitialize()
+        _logger.info("comtypes imported and COM initialized")
+        _COM_AVAILABLE = True
+    except ImportError as _e:
+        _logger.error("comtypes not installed: %s", _e)
+        _COM_AVAILABLE = False
+    except Exception as _e:
+        _logger.error("COM initialization failed: %s", _e, exc_info=True)
+        _COM_AVAILABLE = False
+
 
 # Firewall constants
 NET_FW_ACTION_BLOCK = 0
@@ -1085,6 +1104,8 @@ def pipe_server(stop_event: threading.Event):
 # ---------------------------------------------------------------------------
 
 def main():
+    _configure_logging()
+    _init_com()
     _logger.info("Firewall Helper started. Listening on %s", PIPE_NAME)
     _logger.info("DCS executable: %s", _resolve_dcs_exe() or "NOT FOUND")
 

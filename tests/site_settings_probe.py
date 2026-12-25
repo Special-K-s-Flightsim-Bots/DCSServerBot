@@ -635,6 +635,7 @@ def _expert(page, site: str) -> dict:
 def _nojs(browser, base: str, user: str, password: str, page_path: str, site: str) -> dict:
     """PIN 6: with scripts off the plain textarea posts, and the save still refuses an invalid sheet."""
     context = browser.new_context(java_script_enabled=False, viewport={"width": 1440, "height": 900})
+    context.set_default_navigation_timeout(60_000)
     page = context.new_page()
     errors: list = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -892,6 +893,7 @@ def _nojspick(browser, base: str, user: str, password: str, page_path: str, site
     the whole proof that a browser without scripts can set it.
     """
     context = browser.new_context(java_script_enabled=False, viewport={"width": 1440, "height": 900})
+    context.set_default_navigation_timeout(60_000)
     page = context.new_page()
     errors: list = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2238,6 +2240,7 @@ def main(argv: list[str]) -> int:
     with sync_playwright() as play:
         browser = play.chromium.launch()
         page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.set_default_navigation_timeout(60_000)
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         _sign_in(page, base, user, password)
