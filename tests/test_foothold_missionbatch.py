@@ -740,6 +740,72 @@ class CopyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             missionlayout.compare(old, mission_with(larger, disabled), dict(change, zones=2))
 
+    def test_retired_ships_keep_unrelated_stock_and_locally_modified_ships(self):
+        from plugins.foothold import missionlayout
+
+        def ship(name, uid):
+            item = group(name, uid)
+            item.update(x=10, y=20, route=dict(points={1: dict(x=10, y=20)}))
+            item["units"][1].update(type="Ship", x=10, y=20)
+            return item
+
+        left, right = layout_entries("v1.0"), layout_entries("v1.1", True)
+        source = batch._parse(left["mission"].encode())
+        source["trig"]["actions"] = {1: 'a_do_script_file(getValueResourceByKey("ResKey_Action_1"));'}
+        source["trigrules"][1] = dict(actions={1: dict(predicate="a_do_script_file", file="ResKey_Action_1")},
+                                     rules={})
+        fleet = {1: ship("Carrier", 10), 2: ship("Escort", 20), 3: ship("Transport", 30)}
+        source.update(theatre="Syria", coalitions={"blue": {1: 80}},
+                      coalition={"blue": {"country": {1: dict(id=80, ship=dict(group=fleet))}}})
+        target = copy.deepcopy(source)
+        ships = target["coalition"]["blue"]["country"][1]["ship"]["group"]
+        del ships[2], ships[3]
+        ships[1]["route"]["points"][1]["y"] = 80
+        left["mission"], right["mission"] = "mission=" + table(source), "mission=" + table(target)
+        stock = dict(airports={21: dict(fuel=10)}, warehouses={k: dict(fuel=k) for k in (11, 21, 31)})
+        left["warehouses"] = "warehouses=" + table(stock)
+        right["warehouses"] = "warehouses=" + table(dict(airports={}, warehouses={11: dict(fuel=999)}))
+        a, old = package("v1.0", left)
+        b, new = package("v1.1", right)
+        change = dict(self.row["change"], planes=0, vehicles=0, zones=0, layout=dict(moved=0, keys={}))
+        rule = replace(self.rule, change=change, source=replace(self.rule.source, size=len(a), digest=old["sha256"]),
+                       target=replace(self.rule.target, size=len(b), digest=new["sha256"]),
+                       old_hash=old["miz"], new_hash=new["miz"])
+        plan = batch.prepare(rule, a, b, manual=True)
+        self.assertEqual(plan.retired_units, {21, 31})
+        # A removal or a route edit is sufficient on its own, without a country transfer.
+        point = ships[1]["route"]["points"][1]
+        point["y"] = 20
+        missionlayout.compare(source, target, change)
+        point["y"] = 80
+        ships.update({2: fleet[2], 3: fleet[3]})
+        missionlayout.compare(source, target, change)
+        point["command"] = "unexpected"
+        with self.assertRaises(ValueError):
+            missionlayout.compare(source, target, change)
+        del point["command"], ships[2], ships[3]
+        for modified in (False, True):
+            if modified:
+                fleet[2]["units"][1]["heading"] = 1
+            data = archive(dict(left, mission="mission=" + table(source)))
+            approval = batch.ManualChanges()
+            batch._review_or_build(plan, data, review=True, manual=approval)
+            self.assertEqual(bool(approval.custom), modified)
+            result = batch._review_or_build(plan, data, review=False, manual=approval)
+            with zipfile.ZipFile(io.BytesIO(result)) as saved:
+                final = batch._parse(saved.read("mission"))["coalition"]["blue"]["country"][1]["ship"]["group"]
+                self.assertEqual(list(final.values()), [ships[1], fleet[2]] if modified else [ships[1]])
+                actual = batch._parse(saved.read("warehouses"), b"warehouses")
+                self.assertEqual(actual["airports"], stock["airports"])
+                self.assertEqual(actual["warehouses"], {k: stock["warehouses"][k] for k in ([11, 21] if modified else [11])})
+        ships[1]["units"][1]["linkUnit"] = 21
+        with self.assertRaises(ValueError):
+            missionlayout.compare(source, target, change)
+        del ships[1]["units"][1]["linkUnit"]
+        fleet[2]["units"][1]["skill"] = "Client"
+        with self.assertRaises(ValueError):
+            missionlayout.compare(source, target, change)
+
     def test_layout_checks_apply_by_structure_and_reject_unrelated_edits(self):
         from copy import deepcopy
         from plugins.foothold import missionlayout
