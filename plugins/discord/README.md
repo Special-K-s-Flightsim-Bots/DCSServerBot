@@ -64,9 +64,9 @@ DEFAULT:
 
 | Command              | Parameter                                              | Channel | Role  | Description                                                                |
 |----------------------|--------------------------------------------------------|---------|-------|----------------------------------------------------------------------------|
-| /addrole             | member role                                            | all     | Admin | Allow DCS Admins to add roles to people that are below the bots role.      |
-| /delrole             | member role                                            | all     | Admin | Allow DCS Admins to remove roles from people that are below the bots role. |
-| /clear               | [channel] [older_than] [ignore] [after_id] [before_id] | all     | Admin | Purge a channel (default: current).                                        |
+| /discord addrole             | member role                                            | all     | Admin | Allow DCS Admins to add roles to people that are below the bots role.      |
+| /discord delrole             | member role                                            | all     | Admin | Allow DCS Admins to remove roles from people that are below the bots role. |
+| /discord clear               | [channel] [older_than] [ignore] [after_id] [before_id] | all     | Admin | Purge a channel (default: current).                                        |
 | /discord healthcheck |                                                        | all     | Admin | Checks your Discord server for potential security issues.                  |
 
 > [!NOTE]
