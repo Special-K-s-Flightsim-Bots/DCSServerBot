@@ -27,6 +27,7 @@ import time
 import zipfile
 import zlib
 from collections.abc import Iterable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from weakref import WeakValueDictionary
@@ -849,10 +850,26 @@ async def config_additions(server, target: TargetText) -> dict:
     return pending_items(raw, target.revision) if isinstance(raw, bytes) else {}
 
 
-async def mark_reviewed(server, target: TargetText, *, fields: set[str] | None = None) -> bool:
-    key = (server.node.name, _posix(target.path).casefold())
+@asynccontextmanager
+async def config_write_lock(node, path: str):
+    """Serialize Manager saves, marker changes and auto-updates of the same Saves file."""
+    key = (node.name, _posix(path).casefold())
     lock = _CONFIG_WRITE_LOCKS.setdefault(key, asyncio.Lock())
     async with lock:
+        if getattr(node, "master", True):
+            yield
+            return
+        # A proxy and its agent run in different processes. Both use the cluster pool.
+        resource = f"foothold-config:{key[0]}:{key[1]}"
+        async with node.cpool.connection() as conn:
+            async with conn.transaction():
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (resource,))
+                yield
+
+
+async def mark_reviewed(server, target: TargetText, *, fields: set[str] | None = None) -> bool:
+    key = (server.node.name, _posix(target.path).casefold())
+    async with config_write_lock(server.node, target.path):
         current = await _read_text_file(server.node, target.path)
         if current.revision != target.revision:
             return False
@@ -966,8 +983,7 @@ async def write_target(server, mission, text: str, *, create_only: bool = False,
     data = text.encode("utf-8")
     # Missions sharing a Saves Config also share its revision check and backup.
     key = (node.name, _posix(path).casefold())
-    lock = _CONFIG_WRITE_LOCKS.setdefault(key, asyncio.Lock())
-    async with lock:
+    async with config_write_lock(node, path):
         if create_only:
             await node.create_directory(_instance_saves_dir(server))
             status = await _write_bytes(node, path, data, overwrite=False)

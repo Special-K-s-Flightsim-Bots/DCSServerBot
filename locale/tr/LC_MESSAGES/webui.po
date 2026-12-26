@@ -17534,9 +17534,6 @@ msgstr ""
 msgid "Updated copy exists"
 msgstr ""
 
-msgid "and {count} more"
-msgstr ""
-
 msgid "same-side transfers"
 msgstr ""
 
@@ -17551,3 +17548,150 @@ msgstr ""
 
 msgid "✓ Saved"
 msgstr ""
+
+#: plugins/foothold/webui.py
+msgid "Waypoint changes require the manual mission updater."
+msgstr "Rota noktası değişiklikleri için görev elle güncellenmelidir."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation table."
+msgstr "Özel diziliş tablosu geçersiz."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation record."
+msgstr "Özel diziliş kaydı geçersiz."
+
+#: plugins/foothold/webui.py
+msgid "Invalid or duplicate custom formation name."
+msgstr "Özel diziliş adı geçersiz veya yineleniyor."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation positions."
+msgstr "Özel diziliş konumları geçersiz."
+
+#: plugins/foothold/webui.py
+msgid "Removed custom formation definition."
+msgstr "Özel diziliş tanımı kaldırılmış."
+
+#: plugins/foothold/webui.py
+msgid "Unreferenced custom formation change."
+msgstr "Değiştirilen özel dizilişe hiçbir rota noktası başvurmuyor."
+
+#: plugins/foothold/webui.py
+msgid "Missing custom formation definition."
+msgstr "Özel diziliş tanımı eksik."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint group identity differs: {group}"
+msgstr "Kara rota noktasına ait grup kimliği eşleşmiyor: {group}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint position or type differs: {group}"
+msgstr "Kara rota noktasının konumu veya türü eşleşmiyor: {group}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint conflict: {group} / {field}"
+msgstr "Kara rota noktası çakışması: {group} / {field}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Custom formation conflict: {formation}"
+msgstr "Özel diziliş çakışması: {formation}"
+
+#: plugins/foothold/webui.py
+msgid "Custom formation index exhausted."
+msgstr "Özel dizilişler için kullanılabilir dizin kalmadı."
+
+#: plugins/foothold/webui.py
+msgid "Overlapping ground waypoint edits."
+msgstr "Kara rota noktası değişiklikleri çakışıyor."
+
+#: plugins/foothold/webui.py
+msgid "Ground waypoint merge changed unexpected mission data."
+msgstr "Kara rota noktaları birleştirilirken diğer görev verileri beklenmedik biçimde değişti."
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft added"
+msgstr "Eklenen hava araçları"
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft changes detected"
+msgstr "Hava aracı değişiklikleri algılandı"
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft removed"
+msgstr "Kaldırılan hava araçları"
+
+#: plugins/foothold/templates/batch.html
+msgid "Allow custom mission update"
+msgstr "Özel görevin güncellenmesine izin ver"
+
+#: plugins/foothold/templates/batch.html
+msgid "Create updated copies"
+msgstr "Güncellenmiş kopyalar oluştur"
+
+#: plugins/foothold/templates/batch.html
+msgid "Custom mission detected"
+msgstr "Özel görev algılandı"
+
+#: plugins/foothold/templates/batch.html
+msgid "Foothold will apply available release changes while preserving your custom mission content. Compatibility cannot be guaranteed. Test the updated mission before using it on a live server."
+msgstr "Foothold, görevinizin özel içeriğini koruyarak mevcut sürüm değişikliklerini uygulayacak. Uyumluluk garanti edilemez. Güncellenmiş görevi canlı sunucuda kullanmadan önce test edin."
+
+#: plugins/foothold/templates/batch.html
+msgid "Keep my aircraft additions and removals"
+msgstr "Eklediğim ve kaldırdığım hava araçlarını koru"
+
+#: plugins/foothold/templates/batch.html
+msgid "Keep my custom scripts in the updated mission"
+msgstr "Özel betiklerimi güncellenmiş görevde koru"
+
+#: plugins/foothold/templates/batch.html
+msgid "Unstamped Config"
+msgstr "Sürüm etiketi olmayan yapılandırma"
+
+#: plugins/foothold/templates/batch.html
+msgid "Ground waypoints"
+msgstr "Kara birimlerinin rota noktaları"
+
+#: plugins/foothold/templates/batch.html
+msgid "Local unit changes kept"
+msgstr "Yerel birim değişiklikleri korundu"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "New groups · {added} · Other release edits · {changed} · Reassigned IDs · {remapped}"
+msgstr "Yeni gruplar · {added} · Diğer sürüm değişiklikleri · {changed} · Yeniden atanan kimlikler · {remapped}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Kept local changes ({count}) · {names}"
+msgstr "Korunan yerel değişiklikler ({count}) · {names}"
+
+#: plugins/foothold/webui.py
+msgid "Missing Config stamps. The original settings match. The new copy restores the release stamps."
+msgstr "Config işaretleri eksik. Özgün ayarlar eşleşiyor. Yeni kopya sürüm işaretlerini geri yükler."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "{script} — runs once after {seconds} s"
+msgstr "{script} — {seconds} sn sonra bir kez çalışır"
+
+#: plugins/foothold/webui.py
+msgid "Invalid ground unit addition."
+msgstr "Geçersiz kara birimi ekleme işlemi."
+
+#: plugins/foothold/webui.py
+msgid "Reassigned zone identity."
+msgstr "Bölge kimliği yeniden atandı."
+
+#: plugins/foothold/webui.py
+msgid "Zone removals require the manual mission updater."
+msgstr "Bölgelerin kaldırılması için görevi elle güncelleyin."
+
+#: plugins/foothold/templates/batch.html
+msgid "The new copy replaces all bundled Foothold gameplay scripts, including any you edited."
+msgstr "Yeni kopyada Foothold ile gelen tüm oyun betikleri, düzenledikleriniz de dahil olmak üzere yenileriyle değiştirilir."

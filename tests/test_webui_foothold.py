@@ -424,7 +424,8 @@ async def test_files_only_preview_and_install_use_the_original(config_dir, monke
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", ["next_start", "custom", "aircraft", "declined", "loadout", "skip_loadout", "embedded", "unconfirmed", "multi", "stale", "write_failed", "markers_failed", "copy_failed",
                                   "unchanged", "load", "later", "mixed_load", "two_loads", "slow_load", "failed_load",
-                                  "roster", "skip_roster", "skip_scripts", "custom_copy", "skip_custom"])
+                                  "roster", "skip_roster", "skip_scripts", "custom_copy", "skip_custom"]
+                         + [f"waypoint_conflict_{lang}" for lang in ("cn", "de", "es", "fr", "it", "pl", "pt", "ru", "tr")])
 async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypatch, case):
     from unittest.mock import AsyncMock
     from plugins.foothold import missionbatch as batch, releases
@@ -444,7 +445,8 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
     new[batch.ROOT + CONFIG] = defaults
     if case == "custom":
         for mission in (old, new):
-            mission["mission"] = mission["mission"][:-1] + b'["trig"]={},["trigrules"]={},}'
+            trig = {field: {} for field in ("actions", "flag", "conditions", "func", "funcStartup")}
+            mission["mission"] = mission["mission"][:-1] + b'["trig"]=' + table(trig).encode() + b',["trigrules"]={},}'
     if case in ("aircraft", "declined"):
         for mission in (old, new):
             mission["mission"] = mission["mission"].replace(b'["unitId"]=2,', b'["unitId"]=2,["AddPropAircraft"]={},')
@@ -471,6 +473,8 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         old["mission"] = roster_mission(entries("v1.0")["mission"], custom=True)
         delayed_script(old)
     if case == "custom":
+        delayed_script(old, "ResKey_Action_88")
+        del old[batch.ROOT + "Local.lua"]
         old[batch.RESOURCE] = "mapResource=" + table({**BINDINGS, "ResKey_Action_88": "Friends&Family.lua"})
         old[batch.ROOT + "Friends&Family.lua"] = "-- custom script"
     if case in ("aircraft", "declined"):
@@ -552,8 +556,17 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         monkeypatch.setattr(foothold_page.actions_page, "call_action", rotation)
     path = foothold_page.BATCH_PATH
     app = _app(config_dir, servers)
+    review_language = case.removeprefix("waypoint_conflict_") if case.startswith("waypoint_conflict_") else None
+    if review_language:
+        from plugins.foothold.missionwaypoints import WaypointReviewError
+
+        message = "Ground waypoint conflict: {group} / {field}"
+        mission_data = {"group": "Red <Beta> & two", "field": "formation_template"}
+        monkeypatch.setattr(batch, "review", AsyncMock(side_effect=WaypointReviewError(message, **mission_data)))
     async with asgi_client(app) as http:
         await sign_in(http, "specialk")
+        if review_language:
+            http.headers["Accept-Language"] = review_language
 
         async def step(page, **form):
             return await http.post(path, data={"_csrf_token": token_of(page.text),
@@ -569,6 +582,16 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         page = await step(page, mission_id=ids, **selection)
         for _ in ids[1:]:
             page = await step(page)
+        if review_language:
+            from services.webservice import i18n
+
+            translated = i18n.translations_for(review_language).gettext(message)
+            assert translated != message
+            assert html.escape(translated.format(**mission_data)) in page.text
+            assert mission_data["group"] not in page.text
+            assert not writes
+            rotation.assert_not_awaited()
+            return
         assert ("Create updated copies" if custom_copy else "Create verified copies") in page.text and "without a backup" in page.text
         assert ("Custom mission detected" in page.text) == custom_copy
         if custom_copy:

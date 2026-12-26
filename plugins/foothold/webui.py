@@ -56,6 +56,7 @@ from services.webservice.readmodels import model as readmodel
 from . import configdoc, configimport, configrules, filesupdate, guimetadata, missionoptions, missions, releases, weaponcatalog
 from . import actions as foothold_actions
 from . import missionbatch, missionprofiles, missionweather
+from .missionwaypoints import WaypointReviewError
 
 __all__ = [
     "OWNER", "TEMPLATE_DIR", "STATIC_DIR", "PICKER_PATH", "EDITOR_PATH", "OPEN_PATH",
@@ -210,6 +211,28 @@ i18n._("The existing Config is newer than this release.")
 i18n._("Could not review the instance Config.")
 i18n._("Invalid mission Config.")
 i18n._("This Config update would change the current era.")
+i18n._("New groups · {added} · Other release edits · {changed} · Reassigned IDs · {remapped}")
+i18n._("Kept local changes ({count}) · {names}")
+i18n._("Missing Config stamps. The original settings match. The new copy restores the release stamps.")
+i18n._("{script} — runs once after {seconds} s")
+i18n._("Invalid ground unit addition.")
+i18n._("Reassigned zone identity.")
+i18n._("Zone removals require the manual mission updater.")
+i18n._("Waypoint changes require the manual mission updater.")
+i18n._("Invalid custom formation table.")
+i18n._("Invalid custom formation record.")
+i18n._("Invalid or duplicate custom formation name.")
+i18n._("Invalid custom formation positions.")
+i18n._("Removed custom formation definition.")
+i18n._("Unreferenced custom formation change.")
+i18n._("Missing custom formation definition.")
+i18n._("Ground waypoint group identity differs: {group}")
+i18n._("Ground waypoint position or type differs: {group}")
+i18n._("Ground waypoint conflict: {group} / {field}")
+i18n._("Custom formation conflict: {formation}")
+i18n._("Custom formation index exhausted.")
+i18n._("Overlapping ground waypoint edits.")
+i18n._("Ground waypoint merge changed unexpected mission data.")
 UPDATES_WRITTEN = i18n._("Added {name} to the server's Missions folder.")
 UPDATES_EXISTS = i18n._("A mission with that name already exists.")
 UPDATES_COPY = i18n._("Create updated copy")
@@ -3816,6 +3839,9 @@ def add_routes(router: APIRouter) -> APIRouter:
                                         ("UNREGISTERED", "SHUTDOWN", "STOPPED", "PAUSED", "RUNNING")):
                     raise ValueError("Server is busy. Try again after the transition.")
                 await missionbatch.install(server, item, job.plans)
+        except WaypointReviewError as exc:
+            item.message = str(exc)
+            item.message_sentence = exc.sentence
         except ValueError as exc:
             item.message = str(exc)
         except Exception:

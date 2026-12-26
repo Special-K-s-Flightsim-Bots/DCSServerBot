@@ -1823,9 +1823,15 @@ class ServerImpl(Server):
         else:
             if await self._mission_write_refused():
                 raise RuntimeError(MISSION_LIST_BUSY_REFUSAL)
-            missions: list[str] = self.settings['missionList']
+            previous = self.settings['missionList']
+            missions = previous.copy()
             missions[mission_id - 1] = path
-            self.settings['missionList'] = missions
+            try:
+                self.settings['missionList'] = missions
+            except OSError:
+                # SettingsDict updates its cache before writing serverSettings.lua.
+                self.settings.set_cached('missionList', previous)
+                raise
         return self.settings['missionList']
 
     @override
@@ -1870,10 +1876,12 @@ class ServerImpl(Server):
                 filename = mission
 
         if filename is not None and filename != mission:
-            if mission == current_mission:
-                mission_list = await self.replaceMission(current_index, filename)
-            elif mission in mission_list:
-                mission_list = await self.replaceMission(mission_list.index(mission) + 1, filename)
+            # An extension can already have switched this slot during apply_mission_changes.
+            if mission == current_mission or mission in mission_list:
+                index = current_index if mission == current_mission else mission_list.index(mission) + 1
+                mission_list = await self.getMissionList()
+                if index <= len(mission_list) and os.path.normpath(mission_list[index - 1]) != os.path.normpath(filename):
+                    mission_list = await self.replaceMission(index, filename)
 
         if self.status == Status.STOPPED:
             try:

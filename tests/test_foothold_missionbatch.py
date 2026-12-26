@@ -1,5 +1,6 @@
 """Offline Publisher-to-bot contract tests. No DCS files or network required."""
 
+import copy
 import io
 import json
 import unittest
@@ -199,6 +200,125 @@ class CopyTests(unittest.TestCase):
             self.assertEqual(f.read("options"), b"settings")
             self.assertEqual(f.read("warehouses"), b"local")
         self.assertEqual(batch.build_copy(plan, local), result)
+
+    def test_manual_copy_replaces_changed_and_unchanged_bundled_scripts_only(self):
+        extra = {"ResKey_Action_3": "zoneCommanderv2.lua", "ResKey_Action_4": "Foothold CTLD.lua"}
+        zone, ctld = (batch.ROOT + name for name in extra.values())
+        old, new = self.old.copy(), entries("v1.1", True)
+        for data, text in ((old, "before"), (new, "after")):
+            refs = batch._parse(data[batch.RESOURCE].encode(), b"mapResource")
+            data[batch.RESOURCE] = "mapResource=" + table({**refs, **extra})
+            data[zone], data[ctld] = text, "same in both releases"
+        source, left = package("v1.0", old)
+        target, right = package("v1.1", new)
+        rule = replace(self.rule, old_hash=left["miz"], new_hash=right["miz"],
+                       change=dict(self.rule.change, scripts={**BINDINGS, **extra}),
+                       source=replace(self.rule.source, size=len(source), digest=left["sha256"]),
+                       target=replace(self.rule.target, size=len(target), digest=right["sha256"]))
+        plan = batch.prepare(rule, source, target, manual=True)
+        auto = batch.prepare(rule, source, target)
+        local = {**old, zone: "edited", ctld: "edited " + OLD, batch.ROOT + OLD: "edited MOOSE",
+                 batch.ROOT + "extra.lua": "my script", "Notes/extra.bin": b"data"}
+        data = archive(local)
+        changes = batch.ManualChanges()
+        batch._review_or_build(plan, data, review=True, manual=changes)
+        self.assertEqual(changes, batch.ManualChanges())
+        output = batch._review_or_build(plan, data, review=False, manual=changes)
+        with zipfile.ZipFile(io.BytesIO(output)) as result:
+            for name in (zone, ctld, batch.ROOT + batch.MOOSE):
+                self.assertEqual(result.read(name), new[name].encode())
+            self.assertNotIn(batch.ROOT + OLD, result.namelist())
+            self.assertEqual(result.read(batch.ROOT + "extra.lua"), b"my script")
+            self.assertEqual(result.read("Notes/extra.bin"), b"data")
+        with self.assertRaises(ValueError):
+            batch.build_copy(auto, archive({**old, ctld: "edited"}), review=True)
+        for invalid in ({k: v for k, v in local.items() if k != ctld},
+                        {**local, batch.ROOT + batch.MOOSE: "conflicting destination"},
+                        {**local, batch.RESOURCE: old[batch.RESOURCE].replace("zoneCommanderv2.lua", "other.lua")},
+                        {**local, batch.ROOT + "dictionary": OLD}):
+            with self.assertRaises(ValueError):
+                batch._review_or_build(plan, archive(invalid), review=True, manual=batch.ManualChanges())
+
+    def test_manual_player_keys_rename_addition_and_extra_files(self):
+        def case(tag, key, filename, *, insert=False, player=False):
+            data = layout_entries(tag, tag == "v1.1")
+            del data[batch.ROOT + (batch.MOOSE if tag == "v1.1" else OLD)]
+            data[batch.ROOT + filename] = tag
+            doc = batch._parse(data["mission"].encode())
+            keys = [key]
+            refs = {key: filename, "ResKey_Action_2": CONFIG, "ResKey_Action_7": "sound.ogg"}
+            data[batch.ROOT + "sound.ogg"] = "player sound" if player else "sound"
+            if insert:
+                keys.append("ResKey_Action_90")
+                refs[keys[-1]] = "New.lua"
+                data[batch.ROOT + "New.lua"] = "new script"
+            if player:
+                # The author chose 90 for a new script. Both 90 and 91 are already taken locally.
+                refs.update(ResKey_Action_91="My.lua", ResKey_Action_1="extra.ogg")
+                data.update({batch.ROOT + "My.lua": "spare", batch.ROOT + "extra.ogg": "extra",
+                             batch.ROOT + "unbound.lua": "local", "Documents/local.bin": "notes"})
+            doc["maxDictId"] = 91
+            doc["trig"] = {"actions": {1: "".join(f'a_do_script_file(getValueResourceByKey("{k}"));' for k in keys)}}
+            doc["trigrules"] = {1: {"actions": {i: dict(predicate="a_do_script_file", file=k)
+                                                for i, k in enumerate(keys, 1)}, "rules": {}}}
+            data["mission"] = "mission=" + table(doc)
+            data[batch.RESOURCE] = "mapResource=" + table(refs)
+            return data
+
+        old = case("v1.0", "ResKey_Action_1", "Old.lua")
+        player = case("v1.0", "ResKey_Action_90", "Old.lua", player=True)
+        source, left = package("v1.0", old)
+        for insert in (False, True):
+            filename = "Renamed.lua" if insert else "Old.lua"
+            target, right = package("v1.1", case("v1.1", "ResKey_Action_5", filename, insert=insert))
+            change = dict(planes=0, vehicles=0, zones=1, moose="", scripts=dict(BINDINGS, ResKey_Action_1="Old.lua"),
+                          layout=dict(moved=0, keys={"ResKey_Action_1": "ResKey_Action_5"}))
+            rule = replace(self.rule, old_hash=left["miz"], new_hash=right["miz"], change=change,
+                           source=replace(self.rule.source, size=len(source), digest=left["sha256"]),
+                           target=replace(self.rule.target, size=len(target), digest=right["sha256"]))
+            plan = batch.prepare(rule, source, target, manual=True)
+            changes = batch.ManualChanges()
+            batch._review_or_build(plan, archive(player), review=True, manual=changes)
+            self.assertEqual(changes, batch.ManualChanges())
+            output = batch._review_or_build(plan, archive(player), review=False, manual=changes)
+            with zipfile.ZipFile(io.BytesIO(output)) as z:
+                refs = batch._parse(z.read(batch.RESOURCE), b"mapResource")
+                self.assertEqual(refs["ResKey_Action_90"], filename)
+                self.assertEqual(z.read(batch.ROOT + filename), b"v1.1")
+                for n in ("sound.ogg", "extra.ogg", "My.lua", "unbound.lua"):
+                    self.assertEqual(z.read(batch.ROOT+n), player[batch.ROOT+n].encode())
+                if not insert:
+                    self.assertEqual(z.read(batch.RESOURCE), player[batch.RESOURCE].encode())
+                else:
+                    self.assertEqual(refs["ResKey_Action_92"], "New.lua")
+                    self.assertEqual(z.read(batch.ROOT+"New.lua"), b"new script")
+                    doc = batch._parse(z.read("mission"))
+                    self.assertEqual(doc["maxDictId"], 92)
+                    self.assertEqual(doc["trigrules"][1]["actions"][2]["file"], "ResKey_Action_92")
+                    self.assertIn("ResKey_Action_92", doc["trig"]["actions"][1])
+                    self.assertNotIn(batch.ROOT+"Old.lua", z.namelist())
+            for bad in (dict(player, mission=player["mission"].replace("ResKey_Action_90", "ResKey_Action_1", 1)),
+                        {**player, batch.RESOURCE: player[batch.RESOURCE].replace("My.lua", "Old.lua")},
+                        {**player, batch.RESOURCE: player[batch.RESOURCE].replace("ResKey_Action_90", "ResKey_Action_99")}):
+                with self.assertRaises((ValueError, KeyError)):
+                    batch._review_or_build(plan, archive(bad), review=True, manual=batch.ManualChanges())
+
+    def test_manual_batch_shares_identical_release_bytes_and_still_enforces_limit(self):
+        first = batch.prepare(self.rule, self.source, self.target, manual=True)
+        key = batch.ROOT + batch.MOOSE
+        other = replace(first.rule, source=replace(first.rule.source, name="second.zip"))
+        second = replace(first, rule=other, blobs={key: memoryview(first.blobs[key]).tobytes()})
+        self.assertIsNot(first.blobs[key], second.blobs[key])
+        limit = first.size + second.size - len(first.blobs[key])
+        plans = {}
+        with patch.object(batch, "MAX_PLANS", limit):
+            batch._cache_plan(plans, first)
+            changed = replace(second, blobs={key: bytes(len(first.blobs[key]))})
+            with self.assertRaisesRegex(ValueError, "Select fewer maps"):
+                batch._cache_plan(plans, changed)
+            self.assertNotIn(other.source, plans)
+            batch._cache_plan(plans, second)
+        self.assertIs(plans[first.rule.source].blobs[key], plans[other.source].blobs[key])
 
     def test_v2_requires_matching_schema_and_unique_script_keys(self):
         release = replace(self.release, assets={**self.release.assets, batch.LAYOUT_MANIFEST: None})
@@ -437,6 +557,161 @@ class CopyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Invalid mission date"):
                 batch.build_copy(plan, archive(dict(source, mission=invalid, warehouses=custom)), review=review)
 
+    def test_layout_changes_and_local_waypoints_across_copy_levels(self):
+        from plugins.foothold.missionwaypoints import WaypointReviewError
+
+        left, right = layout_entries("v1.0"), layout_entries("v1.1", True)
+        source = batch._parse(left["mission"].encode())
+        source["trig"]["actions"] = {1: 'a_do_script_file(getValueResourceByKey("ResKey_Action_1"));'}
+        source["trigrules"][1] = dict(actions={1: dict(predicate="a_do_script_file", file="ResKey_Action_1")},
+                                     rules={})
+        unit = dict(name="Launcher", unitId=10, x=0, y=0, type="Launcher", skill="High")
+        group = dict(name="SAM", groupId=100, x=0, y=0, lateActivation=True, units={1: unit},
+                     route=dict(points={1: dict(x=0, y=0, type="Turning Point", action="Off Road")}))
+        source.update(theatre="Syria", coalitions={"red": {1: 0, 2: 81}},
+                      coalition={"red": {"country": {1: dict(id=0, vehicle=dict(group={1: group}))}}})
+        source["triggers"]["zones"][2] = dict(zoneId=2, name="Keep", type=0, x=1, y=4, radius=30)
+
+        def sam(doc):
+            return next(g for country in doc["coalition"]["red"]["country"].values()
+                        for g in country["vehicle"]["group"].values() if g["groupId"] == 100)
+
+        target = copy.deepcopy(source)
+        country = target["coalition"]["red"]["country"][1]
+        country.update(id=81, name="CJTF Red")
+        # A stock unit ID can also be the ID of an unrelated new group and vice versa.
+        country["vehicle"]["group"][2] = dict(group, groupId=10, name="Red SAM HQ-7",
+                                               units={1: dict(unit, name="HQ-7", unitId=100)})
+        target["triggers"]["zones"] = {1: target["triggers"]["zones"][2]}
+        sam(target)["route"]["points"][1].update(action="Custom", formation_template="Spread")
+        sam(target)["units"][2] = dict(unit, name="Radar", unitId=20)
+        target["customFormations"] = {1: dict(name="Spread", positions={1: dict(x=4, y=5, heading=0)})}
+        left["mission"], right["mission"] = "mission=" + table(source), "mission=" + table(target)
+        a, old = package("v1.0", left)
+        b, new = package("v1.1", right)
+        change = dict(self.row["change"], planes=0, vehicles=2, zones=1, layout=dict(moved=1, keys={}))
+        rule = replace(self.rule, change=change, source=replace(self.rule.source, size=len(a), digest=old["sha256"]),
+                       target=replace(self.rule.target, size=len(b), digest=new["sha256"]),
+                       old_hash=old["miz"], new_hash=new["miz"])
+        with self.assertRaises(ValueError):
+            batch.prepare(rule, a, b)
+        plan = batch.prepare(rule, a, b, manual=True)
+
+        def update(doc):
+            data = archive(dict(left, mission="mission=" + table(doc)))
+            consent = batch.ManualChanges()
+            batch._review_or_build(plan, data, review=True, manual=consent)
+            if consent.custom:
+                with self.assertRaises(ValueError):
+                    batch._review_or_build(plan, data, review=False, manual=batch.ManualChanges())
+            result = batch._review_or_build(plan, data, review=False, manual=consent)
+            with zipfile.ZipFile(io.BytesIO(result)) as saved:
+                self.assertEqual(saved.read("warehouses"), left["warehouses"].encode())
+                return batch._parse(saved.read("mission")), consent
+
+        updated, approval = update(source)
+        self.assertFalse(approval.custom)
+        self.assertEqual(approval.waypoints, 1)
+        self.assertEqual(sam(updated), sam(target))
+        self.assertEqual(updated["triggers"], target["triggers"])
+        self.assertEqual(updated["customFormations"], target["customFormations"])
+        local = copy.deepcopy(source)
+        local["triggers"]["zones"][1]["radius"] = 44
+        updated, approval = update(local)
+        self.assertIn("Base", approval.custom)
+        self.assertEqual(updated["triggers"], local["triggers"])
+        self.assertEqual(sam(updated), sam(target))
+        local = copy.deepcopy(source)
+        sam(local)["route"]["points"][1]["speed"] = 27
+        updated, approval = update(local)
+        self.assertTrue(approval.custom)
+        self.assertEqual(sam(updated)["units"], sam(target)["units"])
+        moved = next(c for c in updated["coalition"]["red"]["country"].values() if c["id"] == 81)
+        self.assertEqual({g["groupId"] for g in moved["vehicle"]["group"].values()}, {100, 10})
+        self.assertEqual(moved["vehicle"]["group"][2]["units"][1]["unitId"], 100)
+        self.assertEqual(sam(updated)["route"]["points"][1]["speed"], 27)
+        self.assertEqual(sam(updated)["route"]["points"][1]["formation_template"], "Spread")
+        self.assertEqual(updated["triggers"], target["triggers"])
+        sam(local)["route"]["points"][1]["action"] = "On Road"
+        with self.assertRaises(WaypointReviewError):
+            update(local)
+        replaced = copy.deepcopy(source)
+        sam(replaced)["units"][1]["unitId"] = 777
+        with self.assertRaises(WaypointReviewError):
+            update(replaced)
+
+        local = copy.deepcopy(source)
+        units = sam(local)["units"]
+        units[1]["heading"] = 0.12345
+        units[2] = dict(unit, name="Local truck", unitId=82)
+        updated, approval = update(local)
+        self.assertTrue(approval.custom)
+        self.assertEqual(sam(updated)["units"], {**units, 3: sam(target)["units"][2]})
+        units[2] = sam(target)["units"][2]
+        self.assertEqual(sam(update(local)[0])["units"], units)
+        units[2] = dict(unit, name="Conflicting truck", unitId=20)
+        with self.assertRaises(ValueError):
+            update(local)
+
+    def test_follow_up_after_template_id_collision(self):
+        source = batch._parse(layout_entries("v1.0")["mission"].encode())
+        source.update(theatre="Syria", coalitions={"red": {1: 81}},
+                      coalition={"red": {"country": {1: dict(id=81, vehicle=dict(group={}))}}})
+
+        def groups(doc):
+            return doc["coalition"]["red"]["country"][1]["vehicle"]["group"]
+
+        def data(version, doc):
+            return dict(layout_entries(version), mission="mission=" + table(doc))
+
+        def plan(start, finish, before, after, vehicles, zones):
+            a, old = package(start, data(start, before))
+            b, new = package(finish, data(finish, after))
+            change = dict(self.rule.change, planes=0, vehicles=vehicles, zones=zones,
+                          moose="", layout=dict(moved=0, keys={}))
+            rule = replace(self.rule, old=start, new=finish, change=change, old_hash=old["miz"], new_hash=new["miz"],
+                           source=replace(self.rule.source, size=len(a), digest=old["sha256"]),
+                           target=replace(self.rule.target, size=len(b), digest=new["sha256"]))
+            return batch.prepare(rule, a, b, manual=True)
+
+        def update(p, miz):
+            consent = batch.ManualChanges()
+            batch._review_or_build(p, miz, review=True, manual=consent)
+            self.assertTrue(consent.custom)
+            result = batch._review_or_build(p, miz, review=False, manual=consent)
+            with zipfile.ZipFile(io.BytesIO(result)) as saved:
+                return result, batch._parse(saved.read("mission"))
+
+        target = copy.deepcopy(source)
+        unit = dict(name="Radar", unitId=20, type="Radar", x=1, y=2, skill="High")
+        radar = dict(name="Red SAM HQ-7", groupId=10, x=1, y=2, lateActivation=True, units={1: unit},
+                     route=dict(points={1: dict(x=1, y=2, type="Turning Point", action="Off Road")}))
+        groups(target)[1] = radar
+        first = plan("v1.0", "v1.1", source, target, 1, 0)
+        local = copy.deepcopy(source)
+        groups(local)[1] = dict(radar, name="Local", units={1: dict(unit, name="Truck", type="Truck")})
+        result, saved = update(first, archive(data("v1.0", local)))
+        template = groups(saved)[2]
+        self.assertGreater(template["groupId"], 20)
+        self.assertGreater(template["units"][1]["unitId"], 20)
+        following = copy.deepcopy(target)
+        following["triggers"]["zones"][1]["radius"] = 22
+        second = plan("v1.1", "v1.2", target, following, 0, 1)
+        _, updated = update(second, result)
+        self.assertEqual(groups(saved), groups(updated))
+        self.assertEqual(updated["triggers"], following["triggers"])
+        groups(following)[1]["route"]["points"][1]["action"] = "On Road"
+        groups(following)[1]["units"][2] = dict(unit, name="Launcher", unitId=30)
+        _, updated = update(plan("v1.1", "v1.2", target, following, 1, 1), result)
+        self.assertEqual(groups(updated)[1], groups(local)[1])
+        self.assertEqual(groups(updated)[2]["groupId"], template["groupId"])
+        self.assertEqual(groups(updated)[2]["units"][1], template["units"][1])
+        self.assertEqual(groups(updated)[2]["units"][2]["unitId"], 30)
+        self.assertEqual(groups(updated)[2]["route"]["points"][1]["action"], "On Road")
+        template["units"][1]["type"] = "Different"
+        with self.assertRaises(ValueError):
+            update(second, archive(data("v1.1", saved)))
+
     def test_circular_zone_sizes_and_new_disabled_failures(self):
         from plugins.foothold import missionlayout
 
@@ -545,6 +820,49 @@ class CopyTests(unittest.TestCase):
         owned = replace(plan, hashes={**plan.hashes, name: filesupdate.digest(b"author")})
         with self.assertRaises(ValueError):
             batch.build_copy(owned, local, review=True)
+
+    def test_manual_layout_config_preservation_without_waypoints(self):
+        name = batch.ROOT + CONFIG
+        left, right = layout_entries("v1.0"), layout_entries("v1.1", True)
+        right[batch.RESOURCE] = left[batch.RESOURCE]
+        right[batch.ROOT + OLD] = right.pop(batch.ROOT + batch.MOOSE)
+        source, old = package("v1.0", left)
+        change = dict(self.rule.change, planes=0, vehicles=0, moose="", layout=dict(moved=0, keys={}))
+        player = left[name].replace("PvP = false", "PvP = true").replace("\n", "\r\n") + "-- local notes\r\n"
+        local = archive({**left, name: player})
+        for changed in (False, True):
+            with self.subTest(changed=changed):
+                incoming = right[name] + ("NewOption = true\n" if changed else "")
+                target, new = package("v1.1", {**right, name: incoming})
+                rule = replace(self.rule, change=change, old_hash=old["miz"], new_hash=new["miz"],
+                               source=replace(self.rule.source, size=len(source), digest=old["sha256"]),
+                               target=replace(self.rule.target, size=len(target), digest=new["sha256"]))
+                plan = batch.prepare(rule, source, target, manual=True)
+                self.assertIsNone(plan.waypoint_merge)
+                consent = batch.ManualChanges()
+                review = batch._review_or_build(plan, local, review=True, manual=consent)
+                self.assertEqual(review[1], 1 if changed else None)
+                if changed:
+                    with self.assertRaisesRegex(ValueError, "Confirm replacement"):
+                        batch._review_or_build(plan, local, review=False, manual=consent)
+                result = batch._review_or_build(plan, local, review=False, manual=consent, replace_embedded=changed)
+                with zipfile.ZipFile(io.BytesIO(result)) as saved:
+                    expected = incoming if changed else player.replace("v1.0", "v1.1", 2)
+                    self.assertEqual(saved.read(name), expected.encode())
+                    self.assertEqual(saved.read("mission"), right["mission"].encode())
+                with self.assertRaisesRegex(ValueError, "Confirm replacement"):
+                    batch.build_copy(batch.prepare(rule, source, target), local)
+                bom = archive({**left, name: "\ufeff" + player})
+                self.assertEqual(batch._review_or_build(plan, bom, review=True, manual=consent)[1],
+                                 1 if changed else None)
+                if not changed:
+                    result = batch._review_or_build(plan, bom, review=False, manual=consent)
+                    with zipfile.ZipFile(io.BytesIO(result)) as saved:
+                        self.assertEqual(saved.read(name), expected.encode())
+                    broken = archive({**left, name: player + "Broken = ("})
+                    for review in (True, False):
+                        with self.assertRaises(ValueError):
+                            batch._review_or_build(plan, broken, review=review, manual=consent)
 
     def test_embedded_config_consent_is_limited_to_the_new_config(self):
         plan = batch.prepare(self.rule, self.source, self.target)
@@ -875,7 +1193,7 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(missions.clear_cache)
         item, = await batch.inventory(server, fixture.rules([fixture.row]), "v1.1", 0)
         self.assertEqual((item.info.path, item.info.release, item.message), (path, "v1.0", ""))
-        plans = {fixture.rule.source: batch.prepare(fixture.rule, fixture.source, fixture.target)}
+        plans = {fixture.rule.source: batch.prepare(fixture.rule, fixture.source, fixture.target, manual=True)}
         await batch.review(server, item, plans)
         # A preset rewrite during review has no bearing on the original.
         data[path] = b"live rewrite"
@@ -894,8 +1212,17 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(missions, "_write_bytes") as writer, self.assertRaisesRegex(ValueError, "changed"):
             await batch.install(server, item, plans)
         writer.assert_not_called()
-        # An edited original cannot be bypassed using the clean visible mission.
+        # A local script edit in the actual backup is replaced, but a resource conflict still blocks.
         data[backup] = archive({**fixture.old, batch.ROOT + OLD: "edited script"})
+        await batch.review(server, item, plans)
+        self.assertEqual(item.source_hash, filesupdate.digest(data[backup]))
+        data[backup] = archive({**fixture.old, batch.ROOT + "extra.ogg": "sound"})
+        await batch.review(server, item, plans)
+        self.assertEqual(item.source_hash, filesupdate.digest(data[backup]))
+        data[backup] = archive({**fixture.old, batch.ROOT + "extra.bin": "unknown"})
+        await batch.review(server, item, plans)
+        self.assertEqual(item.source_hash, filesupdate.digest(data[backup]))
+        data[backup] = archive({k: v for k, v in fixture.old.items() if k != batch.ROOT + "dictionary"})
         with self.assertRaisesRegex(ValueError, "Modified or missing script"):
             await batch.review(server, item, plans)
         del data[backup]

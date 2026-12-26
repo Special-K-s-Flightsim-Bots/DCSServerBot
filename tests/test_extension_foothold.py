@@ -22,7 +22,7 @@ from core.data.impl.serverimpl import ServerImpl
 from extensions.foothold.extension import Foothold, MAP_ASSET_PREFIXES
 from plugins.foothold import filesupdate, missionbatch, missions, releases
 from plugins.foothold.missions import parse_mission_bytes
-from test_foothold_missionbatch import BINDINGS, OLD, archive, entries, layout_entries, package
+from test_foothold_missionbatch import BINDINGS, OLD, archive, entries, group, layout_entries, package, table
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -413,20 +413,88 @@ async def test_verified_auto_update_preserves_instance_era_and_new_items(tmp_pat
     assert not missions.pending_items(markers.read_bytes(), filesupdate.digest(original))
 
 
-@pytest.mark.asyncio
-async def test_auto_layout_update_keeps_original_warehouse(tmp_path, network, audit_bot):
-    old = layout_entries("v6.7.5")
+def _layout_doc(data, new=False, *, change=None):
+    doc = missionbatch._parse(data["mission"].encode())
+    # The Manager checks both the rule and its compiled load when MOOSE is renamed.
+    doc["trig"].update(flag={}, conditions={}, func={}, funcStartup={},
+                       actions={1: 'a_do_script_file(getValueResourceByKey("ResKey_Action_1"));'})
+    doc["trigrules"][1] = dict(actions={1: dict(predicate="a_do_script_file", file="ResKey_Action_1")}, rules={})
+    sam = group("Red SAM HQ-7", 100)
+    point = dict(x=2, y=2, type="Turning Point", action="Off Road")
+    sam.update(x=2, y=2, route=dict(points={1: point}))
+    sam["units"][1].update(type="Radar", x=2, y=2)
+    doc.update(theatre="Syria", coalitions={"red": {1: 81}},
+               coalition={"red": {"country": {1: dict(id=81, vehicle=dict(group={1: sam}))}}})
+    if change == "formation" and new:
+        point.update(action="Custom", formation_template="Spread")
+        doc["customFormations"] = {1: dict(name="Spread", positions={1: dict(x=4, y=5, heading=0)})}
+    if change == "zone" and not new:
+        doc["triggers"]["zones"][2] = dict(zoneId=2, name="Removed", type=0, x=25, y=26, radius=18)
+    return doc
+
+
+def _layout_release(network, scenario=None):
+    old, new = layout_entries("v6.7.5"), layout_entries("v6.7.7", True)
+    doc = _layout_doc(old, change=scenario)
+    old["mission"] = "mission=" + table(doc)
+    new["mission"] = "mission=" + table(_layout_doc(new, True, change=scenario))
+    scripts, label = BINDINGS, "Syria Extended"
+    if scenario == "atlantic":
+        label = "South Atlantic"
+        scripts = dict(BINDINGS, ResKey_Action_82="SA_SETUP.lua")
+        config = missionbatch.ROOT + "Foothold Config.lua"
+        for data in (old, new):
+            data["mission"] = data["mission"].replace('"Syria"', '"Falklands"')
+            data[config] = data[config].replace("Syria Extended", label)
+            data[missionbatch.ROOT + "SA_SETUP.lua"] = "-- setup"
+            refs = scripts if data is old else dict(scripts, ResKey_Action_1=missionbatch.MOOSE)
+            data[missionbatch.RESOURCE] = "mapResource=" + table(refs)
+        old[config] = old[config].replace("-- Foothold mission version: v6.7.5\n", "")
     source, left = package("v6.7.5", old)
-    target, right = package("v6.7.7", layout_entries("v6.7.7", True))
-    change = dict(planes=0, vehicles=0, zones=1, moose="ResKey_Action_1", scripts=BINDINGS,
-                  layout=dict(moved=0, keys={}))
-    row = dict(source=left, target=right, map="Syria Extended", change=change)
+    target, right = package("v6.7.7", new)
+    if scenario == "atlantic":
+        for asset in (left, right):
+            asset["name"] = asset["name"].replace("_SY_", "_SA_")
+    change = dict(planes=0, vehicles=0, zones=2 if scenario == "zone" else 1,
+                  moose="ResKey_Action_1", scripts=scripts, layout=dict(moved=0, keys={}))
+    row = dict(source=left, target=right, map=label, change=change)
     manifest = json.dumps(dict(schema=2, release="v6.7.7", transitions=[row])).encode()
     name = missionbatch.LAYOUT_MANIFEST
     network.files.update({left["name"]: source, right["name"]: target, name: manifest})
     asset = releases.ReleaseAsset(right["name"], f"{releases.RELEASE_URL}/download/v6.7.7/{right['name']}",
                                   len(target), right["sha256"])
     network.release = _release("v6.7.7", [asset, _asset(name, manifest)])
+    return old, doc
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["atlantic", "conflicting version", "another map"])
+async def test_auto_layout_legacy_version_exception(tmp_path, network, audit_bot, case):
+    old, _ = _layout_release(network, "atlantic" if case != "another map" else None)
+    config = missionbatch.ROOT + "Foothold Config.lua"
+    if case == "conflicting version":
+        old[config] = "-- Foothold mission version: v6.7.4\n" + old[config]
+    if case == "another map":
+        old[config] = old[config].replace("-- Foothold mission version: v6.7.5\n", "")
+    path = str(tmp_path / "Training 6.7.5.miz")
+    original = archive(old)
+    server = FakeServer(str(tmp_path), FakeNode({path: original}), [path])
+    updated = await _extension(server).get_mission_file(path)
+    assert Path(path).read_bytes() == original
+    if case == "atlantic":
+        assert updated != path and server.mission_list == [updated]
+        assert parse_mission_bytes(Path(updated).read_bytes()).mission_version == "v6.7.7"
+    else:
+        assert updated == path and not server.replaced and not (tmp_path / "Saves").exists()
+        assert set(network.downloads) <= {missionbatch.LAYOUT_MANIFEST}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["stock", "zone", "formation", "managed script"])
+async def test_auto_layout_update_keeps_original_warehouse(tmp_path, network, audit_bot, change):
+    old, _ = _layout_release(network, change)
+    if change == "managed script":
+        old[missionbatch.ROOT + OLD] = "local edit"
     primary = tmp_path / "Syria 6.7.5.miz"
     backup = tmp_path / ".dcssb" / (primary.name + ".orig")
     local = old["warehouses"].replace("RED", "BLUE").replace("100", "35")
@@ -439,6 +507,51 @@ async def test_auto_layout_update_keeps_original_warehouse(tmp_path, network, au
     with zipfile.ZipFile(updated) as result:
         assert result.read("warehouses") == local.encode()
         assert b'["radius"]=15' in result.read("mission")
+        assert result.read(missionbatch.ROOT + missionbatch.MOOSE) == b"v6.7.7"
+        doc = missionbatch._parse(result.read("mission"))
+        assert set(doc["triggers"]["zones"]) == {1}
+        if change == "formation":
+            sam = doc["coalition"]["red"]["country"][1]["vehicle"]["group"][1]
+            assert sam["route"]["points"][1]["formation_template"] == doc["customFormations"][1]["name"] == "Spread"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["startup", "delayed", "custom group"])
+async def test_auto_layout_leaves_manager_confirmations_for_review(tmp_path, network, audit_bot, change):
+    local, doc = _layout_release(network)
+    if change == "custom group":
+        extra = group("Local support", 200)
+        extra.update(x=10, y=20)
+        extra["units"][1].update(type="Truck", x=10, y=20)
+        doc["coalition"]["red"]["country"][1]["vehicle"]["group"][2] = extra
+    else:
+        key = "ResKey_Action_88"
+        local[missionbatch.RESOURCE] = "mapResource=" + table({**BINDINGS, key: "Local.lua"})
+        local[missionbatch.ROOT + "Local.lua"] = "-- custom"
+        late = change == "delayed"
+        doc["trigrules"][2] = dict(predicate="triggerOnce" if late else "triggerStart", eventlist="",
+                                   rules={1: dict(predicate="c_time_after", seconds=5)} if late else {},
+                                   actions={1: dict(predicate="a_do_script_file", file=key)})
+        trig = doc["trig"]
+        trig["flag"][2] = True
+        trig["conditions"][2] = "return(c_time_after(5) )" if late else "return(true)"
+        trig["actions"][2] = f'a_do_script_file(getValueResourceByKey("{key}"));' + (
+            " mission.trig.func[2]=nil;" if late else "")
+        trig["func" if late else "funcStartup"][2] = "if mission.trig.conditions[2]() then mission.trig.actions[2]() end"
+    local["mission"] = "mission=" + table(doc)
+    original = archive(local)
+    rule = missionbatch.catalog(network.files[missionbatch.LAYOUT_MANIFEST], network.release)["v6.7.5", "Syria Extended"]
+    plan = missionbatch.prepare(rule, network.files[rule.source.name], network.files[rule.target.name], manual=True)
+    review = missionbatch.ManualChanges()
+    missionbatch._review_or_build(plan, original, review=True, manual=review)
+    assert review.custom if change == "custom group" else review.scripts
+
+    path = str(tmp_path / "Syria 6.7.5.miz")
+    server = FakeServer(str(tmp_path), FakeNode({path: original}), [path])
+    assert await _extension(server).get_mission_file(path) == path
+    assert server.mission_list == [path] and not server.replaced
+    assert {str(p): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == {path: original}
+    assert "Review the mission" in audit_bot.entries[0][0]
 
 
 @pytest.mark.asyncio
@@ -502,14 +615,14 @@ async def test_verified_variants_keep_separate_slots_and_custom_files(tmp_path, 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("problem", ["no rule", "stamp", "script", "manifest", "checksum", "target",
+@pytest.mark.parametrize("problem", ["no rule", "stamp", "missing script", "manifest", "checksum", "target",
                                      "backup", "working copy", "download", "missing digest"])
 async def test_unverified_update_keeps_slot_and_warns_once(tmp_path, verified_release, audit_bot, caplog, problem):
     net = verified_release
     path = str(tmp_path / "Syria 6.7.5.miz")
     local = entries("v6.7.4" if problem == "no rule" else "v6.7.5")
-    if problem == "script":
-        local[missionbatch.ROOT + OLD] = "player edit"
+    if problem == "missing script":
+        del local[missionbatch.ROOT + OLD]
     if problem == "stamp":
         key = missionbatch.ROOT + "Foothold Config.lua"
         local[key] = local[key].replace("version: v6.7.5", "version: v6.7.4")
@@ -545,13 +658,214 @@ async def test_unverified_update_keeps_slot_and_warns_once(tmp_path, verified_re
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["refused", "ignored", "config", "concurrent edit"])
+async def test_failed_handoff_keeps_config_and_allows_retry(tmp_path, verified_release, audit_bot, failure):
+    from core.utils import configwrite
+
+    folder = tmp_path / "Missions"
+    old, new = folder / "Syria 6.7.5.miz", folder / "Syria 6.7.7.miz"
+    config = folder / "Saves" / "Foothold Config.lua"
+    original = archive(entries("v6.7.5"))
+    saved = b'-- Foothold release: v6.7.5\nEra = "Modern"\nPvP = false\n'
+    edited = saved.replace(b"false", b"true")
+    server = FakeServer(str(folder), FakeNode({str(old): original, str(config): saved}), [str(old)])
+    worker = _extension(server)
+    replace = server.replaceMission
+    write = configwrite._atomic_write
+
+    async def switch(index, path):
+        if failure == "refused":
+            raise RuntimeError("mission list busy")
+        if failure == "ignored":
+            return [str(old)]
+        return await replace(index, path)
+
+    def write_config(path, *args, **kwargs):
+        if failure == "config" and path == config:
+            raise PermissionError("locked Config")
+        write(path, *args, **kwargs)
+        if failure == "concurrent edit" and path.name.endswith(".new.json"):
+            config.write_bytes(edited)
+
+    with mock.patch.object(server, "replaceMission", switch), mock.patch.object(configwrite, "_atomic_write", write_config):
+        assert await worker.get_mission_file(str(old)) == str(old)
+    assert server.mission_list == [str(old)] and old.read_bytes() == original
+    assert config.read_bytes() == (edited if failure == "concurrent edit" else saved)
+    assert not new.exists() and not config.with_suffix(".lua.new.json").exists()
+    assert audit_bot.entries and all("updated mission" not in msg for msg, _ in audit_bot.entries)
+    assert await worker.get_mission_file(str(old)) == str(new)
+    assert server.mission_list == [str(new)] and new.exists()
+    assert b"v6.7.7" in config.read_bytes()
+    assert (b"PvP = true" in config.read_bytes()) == (failure == "concurrent edit")
+    assert sum("updated mission" in msg for msg, _ in audit_bot.entries) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["missing", "ambiguous", "path alias", "file edited", "rollback refused"])
+async def test_rotation_identity_and_recovery_boundaries(tmp_path, verified_release, audit_bot, case):
+    old, new = tmp_path / "Syria 6.7.5.miz", tmp_path / "Syria 6.7.7.miz"
+    alias = str(tmp_path / ".dcssb" / old.name.upper())
+    slots = {"missing": [], "ambiguous": [str(old), alias], "path alias": [alias]}.get(case, [str(old)])
+    server = FakeServer(str(tmp_path), FakeNode({str(old): archive(entries("v6.7.5"))}), slots.copy())
+    config = Path(await missions.saves_path(server, missions.ConfigTarget("Normal")))
+    replace = server.replaceMission
+
+    async def switch(index, path):
+        if case == "file edited":
+            new.write_bytes(b"another writer")
+            return slots
+        if case == "rollback refused":
+            if path == str(old):
+                raise RuntimeError("slot busy")
+            config.parent.mkdir(parents=True, exist_ok=True)
+            config.write_bytes(b"new local Config")
+        return await replace(index, path)
+
+    server.replaceMission = switch
+    result = await _extension(server).get_mission_file(str(old))
+    success = case == "path alias"
+    assert result == str(new if success else old)
+    assert len(audit_bot.entries) == 1
+    assert ("updated mission" in audit_bot.entries[0][0]) == success
+    if case == "rollback refused":
+        assert server.mission_list == [str(new)] and new.exists()
+        assert config.read_bytes() == b"new local Config"
+        assert "could not confirm" in audit_bot.entries[0][0]
+    elif success:
+        assert server.mission_list == [str(new)] and config.exists()
+    else:
+        assert server.mission_list == slots and not server.replaced and not config.exists()
+        if case == "file edited":
+            assert new.read_bytes() == b"another writer"
+        else:
+            assert not new.exists()
+
+
+@pytest.mark.asyncio
+async def test_simultaneous_verified_loads_use_one_confirmed_result(tmp_path, verified_release, audit_bot):
+    old, new = str(tmp_path / "Syria 6.7.5.miz"), str(tmp_path / "Syria 6.7.7.miz")
+    server = FakeServer(str(tmp_path), FakeNode({old: archive(entries("v6.7.5"))}), [old])
+    worker = _extension(server)
+    assert await asyncio.gather(worker.get_mission_file(old), worker.get_mission_file(old)) == [new, new]
+    assert server.replaced == [(1, new)] and len(audit_bot.entries) == 1
+
+
+@pytest.mark.asyncio
+async def test_auto_update_and_editor_save_share_the_revision_check(tmp_path, verified_release, audit_bot):
+    from core.utils import configwrite
+    from threading import Event
+
+    folder = tmp_path / "Missions"
+    old = str(folder / "Syria 6.7.5.miz")
+    config = folder / "Saves" / "Foothold Config.lua"
+    saved = b'-- Foothold release: v6.7.5\nEra = "Modern"\nPvP = false\n'
+    node = FakeNode({old: archive(entries("v6.7.5")), str(config): saved})
+    server = FakeServer(str(folder), node, [old])
+    node.read_file = mock.AsyncMock(side_effect=lambda path: Path(path).read_bytes())
+    staged, proceed = Event(), Event()
+    write = configwrite._atomic_write
+
+    def pause_on_markers(path, *args, **kwargs):
+        write(path, *args, **kwargs)
+        if path.name.endswith(".new.json"):
+            staged.set()
+            assert proceed.wait(10)
+
+    with mock.patch.object(configwrite, "_atomic_write", pause_on_markers):
+        automatic = asyncio.create_task(_extension(server).get_mission_file(old))
+        try:
+            assert await asyncio.to_thread(staged.wait, 10)
+            locking = asyncio.Event()
+            lock = missions.config_write_lock
+
+            def saving(node, path):
+                locking.set()
+                return lock(node, path)
+
+            with mock.patch.object(missions, "config_write_lock", saving):
+                editor = asyncio.create_task(missions.write_target(
+                    server, missions.ConfigTarget("Normal"), saved.decode().replace("false", "true"),
+                    expected_revision=filesupdate.digest(saved)))
+                await asyncio.wait_for(locking.wait(), 5)
+                assert not editor.done()
+                node.read_file.assert_not_called()
+        finally:
+            proceed.set()
+        assert await automatic == str(folder / "Syria 6.7.7.miz")
+        result = await editor
+    assert not result.ok and result.status == "stale"
+    assert b"PvP = false" in config.read_bytes() and b"v6.7.7" in config.read_bytes()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["busy", "settings locked", "timeout applied", "timeout refused",
+                                     "timeout unknown", "accepted"])
+async def test_rotation_confirmation_at_start_and_reload(tmp_path, verified_release, audit_bot, outcome):
+    class Settings(dict):
+        def __setitem__(self, key, value):
+            super().__setitem__(key, value)
+            if outcome == "settings locked":
+                raise PermissionError("serverSettings.lua locked")
+
+        set_cached = dict.__setitem__
+
+    old = str(tmp_path / "Missions" / "Syria 6.7.5.miz")
+    new = str(tmp_path / "Missions" / "Syria 6.7.7.miz")
+    server = object.__new__(ServerImpl)
+    server.name = "Syria"
+    server._instance = types.SimpleNamespace(home=str(tmp_path))
+    server.node = FakeNode({old: archive(entries("v6.7.5"))})
+    server.node.locals = {}
+    server.log = logging.getLogger("tests.load.foothold")
+    server.locals = {}
+    server._settings = Settings(missionList=[old], listStartIndex=1, current=1)
+    server.current_mission = types.SimpleNamespace(filename=old)
+    startup = outcome in ("busy", "settings locked")
+    server._status = Status.LOADING if startup else Status.RUNNING
+    server.is_running = mock.AsyncMock(return_value=outcome == "busy")
+    server.extensions = {"Foothold": _extension(server)}
+    server.wait_for_status_change = mock.AsyncMock()
+    commands = []
+
+    async def dcs(message, **kwargs):
+        commands.append(message)
+        if message["command"] == "replaceMission":
+            assert message["index"] == 1 and message["path"] == new
+            assert not audit_bot.entries
+            if outcome.startswith("timeout"):
+                raise TimeoutError()
+            return {"missionList": [new]}
+        if message["command"] == "listMissions":
+            if outcome == "timeout unknown":
+                raise TimeoutError()
+            return {"missionList": [new if outcome == "timeout applied" else old], "listStartIndex": 1}
+        return {"result": 0}
+
+    server.send_to_dcs_sync = dcs
+    success = outcome in ("accepted", "timeout applied")
+    selected = new if success else old
+    with mock.patch.object(serverimpl, "_record_launched_preset", mock.AsyncMock()):
+        if startup:
+            assert await server.apply_mission_changes(use_orig=True) == old
+        else:
+            assert await server.loadMission(1, modify_mission=True, use_orig=True)
+            assert sum(cmd["command"] == "replaceMission" for cmd in commands) == 1
+            assert commands[-1] == {"command": "startMission", "filename": selected}
+    assert server.settings["missionList"] == [selected]
+    assert Path(new).exists() == (success or outcome == "timeout unknown")
+    assert (tmp_path / "Missions/Saves/Foothold Config.lua").exists() == success
+    assert len(audit_bot.entries) == 1
+    assert ("updated mission" in audit_bot.entries[0][0]) == success
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("working_copy", [False, True])
 async def test_verified_copy_uses_original_before_presets(tmp_path, verified_release, audit_bot, working_copy):
     primary = tmp_path / "Team.dcssb-test" / "Syria 6.7.5.miz"
     working = primary.parent / ".dcssb" / primary.name
     backup = str(working) + ".orig"
     selected = str(working if working_copy else primary)
-    original = archive({**entries("v6.7.5"), "DTC/Player.dtc": b"data",
+    original = archive({**entries("v6.7.5"), "DTC/Player.dtc": b"data", missionbatch.ROOT + OLD: "edited script",
                         missionbatch.ROOT + "dictionary": "briefing before presets"})
     live = archive({**entries("v6.7.5"), "mission": b"mission={weather={}}",
                     missionbatch.ROOT + "alarm.ogg": b"sound"})
@@ -563,13 +877,15 @@ async def test_verified_copy_uses_original_before_presets(tmp_path, verified_rel
     assert all(Path(path).read_bytes() == data for path, data in files.items())
     with zipfile.ZipFile(target) as copy:
         assert copy.read("DTC/Player.dtc") == b"data"
+        assert copy.read(missionbatch.ROOT + missionbatch.MOOSE) == b"v6.7.7"
+        assert missionbatch.ROOT + OLD not in copy.namelist()
         assert copy.read(missionbatch.ROOT + "dictionary") == b"briefing before presets"
         assert missionbatch.ROOT + "alarm.ogg" not in copy.namelist()
         assert b"RED_B" in copy.read("mission")
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("problem", ["script", "unreadable", "changed", "removed", "appeared"])
+@pytest.mark.parametrize("problem", ["missing script", "unreadable", "changed", "removed", "appeared"])
 async def test_bad_or_changed_original_keeps_live_mission(tmp_path, verified_release, audit_bot, problem, caplog):
     primary = tmp_path / "Syria 6.7.5.miz"
     backup = tmp_path / ".dcssb" / (primary.name + ".orig")
@@ -577,8 +893,10 @@ async def test_bad_or_changed_original_keeps_live_mission(tmp_path, verified_rel
     files = {str(primary): live}
     if problem != "appeared":
         files[str(backup)] = live
-    if problem == "script":
-        files[str(backup)] = archive({**entries("v6.7.5"), missionbatch.ROOT + OLD: "edited script"})
+    if problem == "missing script":
+        original = entries("v6.7.5")
+        del original[missionbatch.ROOT + OLD]
+        files[str(backup)] = archive(original)
     if problem == "unreadable":
         files[str(backup)] = b"invalid"
     server = FakeServer(str(tmp_path), FakeNode(files), [str(primary)])
@@ -1155,7 +1473,7 @@ async def test_load_mission_non_current_stopped_starts_the_new_filename(tmp_path
     assert stub.started == ["start"]
     assert stub.settings["missionList"] == [other, new]
     assert stub.settings["listStartIndex"] == 2
-    assert stub.replaced[-1] == (2, new)
+    assert stub.replaced == [(2, new)]
 
 
 @pytest.mark.asyncio
@@ -1169,6 +1487,7 @@ async def test_load_mission_current_stopped_starts_the_new_filename(tmp_path):
     assert stub.started == ["start"]
     assert stub.settings["missionList"][1] == new
     assert stub.settings["listStartIndex"] == 2
+    assert stub.replaced == [(2, new)]
 
 
 @pytest.mark.asyncio
@@ -1181,6 +1500,7 @@ async def test_load_mission_non_current_running_starts_the_new_slot(tmp_path):
     assert await ServerImpl.loadMission(stub, old, modify_mission=True, use_orig=False) is True
     assert stub.settings["missionList"] == [other, new]
     assert stub.commands and stub.commands[0] == {"command": "startMission", "id": 2}
+    assert stub.replaced == [(2, new)]
 
 
 @pytest.mark.asyncio

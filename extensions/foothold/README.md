@@ -33,14 +33,17 @@ and moves its rotation slot to the new file. The original mission stays in place
   v2 is absent. It downloads both map archives to verify the changes.
   Compatible local edits, including briefings, weather, mission options and extra `DTC/*.dtc`
   files, stay in the copy. A custom name keeps its own versioned filename, so day and night
-  missions remain separate. After verifying the new copy the extension updates the instance's
-  Normal or WW2 Config without a backup before switching the slot. It keeps compatible settings,
+  missions remain separate. The extension confirms the new rotation slot before updating the
+  instance's Normal or WW2 Config without a backup. It keeps compatible settings,
   applies the current era to new AI aircraft and creates a missing Config from release defaults.
   Open the web Config editor to review **NEW** items even after restarting the bot.
 * **Review required.** If the manifest has no matching update, verification fails or the new
   filename or its bot backup already exists, the extension keeps the selected mission.
   An edited embedded Config requires explicit approval in the web manager.
-  A Config failure also keeps the old rotation entry. A verified copy already written stays on disk.
+  If a Config save fails or someone edits it during the update, the extension tries to restore
+  the old rotation entry. After a confirmed failure it removes only its own unchanged, unused
+  copy so the next load can retry. If DCS cannot confirm the switch or the rollback, the copy
+  stays on disk. Check the rotation and the instance Config before retrying.
   Check the node log for details. The bot also sends a warning to the audit log when available.
   Review the mission in the Foothold manager before choosing a full download.
 * **Older releases without either catalog.** The extension still uses an exact
@@ -49,7 +52,7 @@ and moves its rotation slot to the new file. The original mission stays in place
 
 The update is skipped, and the selected mission loads unchanged, when the mission is not a
 Foothold mission, is already on the latest release or newer, has no matching release asset for its
-map and Config variant, or when the download or write fails.
+map and Config variant, or when the download fails.
 
 The extension is hidden from server status embeds. It runs on the master or agent node
 that owns the mission files.
