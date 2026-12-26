@@ -497,7 +497,7 @@ def _image(name):
 
 
 def _proof(archive, entries, old, *, replacing=frozenset(), owned=None):
-    # Local warehouses stay outside the release proof and the replacement set, even for layout updates.
+    # Local stock stays outside the release proof. Only removed unit attachments can change.
     hashes = {}
     for n, entry in entries.items():
         if n == RESOURCE or n in replacing or (owned is not None and n == "mission" and not old):
@@ -538,6 +538,7 @@ class Plan:
     waypoint_only: bool = False
     legacy_alias: bool = False
     removed_zones: tuple = ()
+    retired_units: frozenset[int] = frozenset()
     managed_scripts: frozenset[str] = frozenset()
     renames: dict = field(default_factory=dict)
     new_scripts: dict = field(default_factory=dict)
@@ -643,6 +644,7 @@ def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False) -> 
             _check(not re.search(rb"\bResKey_Action_62\b", original), "Changed or ambiguous script binding.")
         waypoint_merge, waypoint_only = None, False
         removed_zones = ()
+        retired_units = set()
         if layout:
             from . import missionlayout
             from .missionwaypoints import Formation, WaypointMerge
@@ -650,7 +652,8 @@ def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False) -> 
             if script_changes:
                 required = {keys.get(k, k) for k in keys.keys() | renames.keys()}
                 new_rules = missionlinks.release_actions(a, b, raw, added, required)
-            waypoints, formations = missionlayout.compare(a, b, change, script_changes=script_changes)
+            waypoints, formations = missionlayout.compare(a, b, change, script_changes=script_changes,
+                                                          retired_units=retired_units)
             incoming_ids = {z["zoneId"] for z in b["triggers"]["zones"].values()}
             removed_zones = tuple((z["zoneId"], z["name"]) for z in a["triggers"]["zones"].values()
                                   if z["zoneId"] not in incoming_ids)
@@ -693,7 +696,8 @@ def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False) -> 
                     last_rule=max(a.get("trigrules", {}), default=0), aircraft_slots=_aircraft_slots(a, b),
                     source_mission=roster, static_aircraft=static_count,
                     waypoint_merge=waypoint_merge, waypoint_only=waypoint_only, legacy_alias=alias,
-                    removed_zones=removed_zones, managed_scripts=frozenset(managed_scripts),
+                    removed_zones=removed_zones, retired_units=frozenset(retired_units),
+                    managed_scripts=frozenset(managed_scripts),
                     renames=renames, new_scripts=added, new_rules=new_rules)
 
 
@@ -901,6 +905,7 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool, manual: ManualCha
     previous = change["scripts"].get(key, "")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         entries = _members(archive)
+        retired_units = plan.retired_units
         replacing = plan.managed_scripts if manual is not None else frozenset()
         hashes = _proof(archive, entries, previous, replacing=replacing,
                         owned=plan.hashes if manual is not None else None)
@@ -1076,8 +1081,10 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool, manual: ManualCha
             if manual is None or not plan.source_mission:
                 raise
             from .missioncustom import merge
+            retired_units = set()
             replacements["mission"], summary = merge(plan, archive, raw, extra, delayed, unstamped, keep_zones,
-                                                       manual.summary_lines if review else None, slots=slots)
+                                                       manual.summary_lines if review else None, slots=slots,
+                                                       retired_units=retired_units)
             settings, count, ai, counts = (), 0, 0, (0, 0)
         if manual is not None:
             if review:
@@ -1094,6 +1101,11 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool, manual: ManualCha
             replacements["mission"] = waypoint_merge.apply(_parse(mission), mission)
         if added:
             replacements["mission"] = missionlinks.insert_scripts(replacements.get("mission", raw), plan, slots, added, _parse)
+        if retired_units and "warehouses" in entries:
+            from .missionlayout import remove_retired_units
+            cleaned = remove_retired_units(archive.read("warehouses"), retired_units)
+            if cleaned is not None:
+                replacements["warehouses"] = cleaned
         if review:
             return (manual.scripts if manual is not None else tuple(sorted(refs[k] for k in extra)),
                     config_changes, settings, count, ai)
