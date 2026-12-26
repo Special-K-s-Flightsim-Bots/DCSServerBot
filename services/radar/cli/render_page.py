@@ -186,12 +186,11 @@ class _Service:
         return _Frame(dict(KEYFRAME))
 
 
-def build_app(options_view: str = "optview_all", anonymous: str = "allies"):
+def build_app(options_view: str = "optview_all", unslotted: str = "mission"):
     """The real application, stubbed at its two seams and pointed at the bake.
 
-    ``anonymous`` is the site's ``viewers.anonymous`` floor: ``allies`` is what a community sets to
-    let a visitor see the picture on a mission that shows everything (``map`` is the default and
-    draws no track at all).
+    ``unslotted`` is the site's ``viewers.unslotted`` rule for a viewer who is not in a slot:
+    ``mission`` follows the mission's own F10 view, ``all`` / ``blue`` / ``red`` override it.
     """
     from services.servicebus import ServiceBus
 
@@ -202,7 +201,7 @@ def build_app(options_view: str = "optview_all", anonymous: str = "allies"):
     install_shell(app, node=types.SimpleNamespace(master=True, config_dir=str(Path.home())),
                   config=SITE)
     app.state.webui_radar_tiles = probe_tiles()
-    app.state.webui_radar_settings = {"viewers": {"anonymous": anonymous}}
+    app.state.webui_radar_settings = {"viewers": {"unslotted": unslotted}}
     return app
 
 
@@ -252,14 +251,14 @@ def _report(page) -> dict:
     }""")
 
 
-#: The two variants: the live picture (a mission that shows everything, a public-visitor floor)
-#: and the fog picture (a mission capped at allies, so a visitor receives no track at all). Each is
+#: The two variants: the live picture (a mission that shows everything) and the fog picture (a
+#: mission capped at allies, so an unslotted viewer receives no track at all). Each is
 #: served by its OWN process: the service registry is process-wide, so two apps in one interpreter
 #: would share one server registry and the second stub would answer the first app's stream.
 VARIANTS = {
-    "live": {"options_view": "optview_all", "anonymous": "allies",
+    "live": {"options_view": "optview_all", "unslotted": "mission",
              "sizes": ((1920, 1080), (1280, 800))},
-    "fog": {"options_view": "optview_allies", "anonymous": "map",
+    "fog": {"options_view": "optview_allies", "unslotted": "mission",
             "sizes": ((1920, 1080),)},
 }
 
@@ -269,7 +268,7 @@ def shots(play, variant: str) -> list[dict]:
     OUT.mkdir(parents=True, exist_ok=True)
     plan = VARIANTS[variant]
     taken: list[dict] = []
-    server, base = serve(build_app(plan["options_view"], anonymous=plan["anonymous"]))
+    server, base = serve(build_app(plan["options_view"], unslotted=plan["unslotted"]))
     try:
         browser = play.chromium.launch()
         for width, height in plan["sizes"]:

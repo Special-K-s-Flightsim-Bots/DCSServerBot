@@ -171,7 +171,7 @@ NOTHING = set()
 #: GCI is a widening grant, so it answers every track in every view; a viewer in a slot on a blue
 #: aircraft sees blue and neutrals under an allies rule, and its own id under an own-aircraft rule.
 TABLE = {
-    (ANONYMOUS, ALL): (NOTHING, NOTHING),
+    (ANONYMOUS, ALL): (EVERY_TRACK, EVERY_WEAPON),
     (ANONYMOUS, ALLIES): (NOTHING, NOTHING),
     (ANONYMOUS, OWN): (NOTHING, NOTHING),
     (ANONYMOUS, MAP): (NOTHING, NOTHING),
@@ -397,19 +397,42 @@ def test_a_lua_map_shaped_extended_table_is_read_in_index_order():
 
 # ------------------------------------------------------------------------- 3. the operator's floor
 
-def test_the_anonymous_floor_never_widens_past_the_mission():
-    """``anonymous: allies`` is capped by the mission: an allies mission still shows nothing."""
-    policy = Policy(anonymous=ALLIES)
+def test_an_unslotted_viewer_follows_the_mission_whatever_the_sign_in():
+    """Not signed in and signed in without a slot are ONE rule: the mission's all-tracks picture."""
+    for viewer in (viewer_anonymous(), viewer_signed_in()):
+        assert ids(cut(ALL, viewer)) == (EVERY_TRACK, EVERY_WEAPON)
+        assert ids(cut(ALLIES, viewer)) == (NOTHING, NOTHING)
+        assert ids(cut(OWN, viewer)) == (NOTHING, NOTHING)
 
-    assert ids(cut(ALLIES, viewer_anonymous(), policy)) == (NOTHING, NOTHING)
-    assert ids(cut(MAP, viewer_anonymous(), policy)) == (NOTHING, NOTHING)
+
+@pytest.mark.parametrize("decision", DECISIONS)
+def test_the_unslotted_override_all_shows_every_track_on_every_mission(decision):
+    """``unslotted: all`` is an override: the mission's F10 view does not cap it."""
+    policy = Policy(unslotted=ALL)
+    for viewer in (viewer_anonymous(), viewer_signed_in()):
+        frame = cut(decision, viewer, policy)
+        assert ids(frame) == (EVERY_TRACK, EVERY_WEAPON), f"{decision}: {frame}"
+        assert frame["fog"] == fog.PUBLIC_LABELS[ALL]
 
 
-def test_the_anonymous_floor_allies_shows_a_public_radar_on_an_open_mission():
-    """The one case the floor exists for: a public radar on a mission that already shows everything."""
-    frame = cut(ALL, viewer_anonymous(), Policy(anonymous=ALLIES))
+@pytest.mark.parametrize("decision", DECISIONS)
+def test_the_unslotted_override_side_shows_one_coalition_on_every_mission(decision):
+    """``unslotted: blue`` / ``red`` show that coalition plus neutrals, whatever the mission says."""
+    blue = cut(decision, viewer_anonymous(), Policy(unslotted="blue"))
+    red = cut(decision, viewer_signed_in(), Policy(unslotted="red"))
 
-    assert ids(frame) == (EVERY_TRACK, EVERY_WEAPON)
+    assert ids(blue) == ({OWN_TRACK, NEUTRAL_TRACK}, {OWN_WEAPON}), f"{decision}: {blue}"
+    assert blue["fog"] == fog.PUBLIC_LABELS["blue"]
+    assert ids(red) == ({ENEMY_TRACK, NEUTRAL_TRACK}, {ENEMY_WEAPON}), f"{decision}: {red}"
+    assert red["fog"] == fog.PUBLIC_LABELS["red"]
+
+
+def test_the_unslotted_override_leaves_slotted_and_gci_viewers_alone():
+    """The override is only for a viewer not in a slot: a pilot and a grant holder keep their rule."""
+    policy = Policy(unslotted="red")
+
+    assert ids(cut(ALLIES, viewer_slotted(), policy)) == ({OWN_TRACK, NEUTRAL_TRACK}, {OWN_WEAPON})
+    assert ids(cut(MAP, viewer_gci(), policy)) == (EVERY_TRACK, EVERY_WEAPON)
 
 
 def test_a_spectators_side_is_not_a_slot():
@@ -502,10 +525,11 @@ def test_a_grant_holder_sees_every_track_on_a_map_only_mission():
 
 @pytest.mark.parametrize("settings,expected", [
     ({}, Policy()),
-    ({"viewers": {"anonymous": "allies", "f10_fallback": "own", "gci": {"view": "allies"}}},
-     Policy(anonymous=ALLIES, f10_fallback=OWN, gci_view=ALLIES)),
-    ({"viewers": {"anonymous": "none"}}, Policy(anonymous=MAP)),
-    ({"viewers": {"anonymous": "nonsense", "f10_fallback": "nonsense"}}, Policy()),
+    ({"viewers": {"unslotted": "all", "f10_fallback": "own", "gci": {"view": "allies"}}},
+     Policy(unslotted=ALL, f10_fallback=OWN, gci_view=ALLIES)),
+    ({"viewers": {"unslotted": "blue"}}, Policy(unslotted="blue")),
+    ({"viewers": {"unslotted": "red"}}, Policy(unslotted="red")),
+    ({"viewers": {"unslotted": "nonsense", "f10_fallback": "nonsense"}}, Policy()),
     (None, Policy()),
 ])
 def test_the_policy_reads_the_viewers_block(settings, expected):

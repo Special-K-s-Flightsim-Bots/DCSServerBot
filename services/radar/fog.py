@@ -45,10 +45,12 @@ __all__ = [
     "NONE_ENFORCED",
     "OPTIONS_VIEW",
     "OWN",
+    "PUBLIC_LABELS",
     "ROLE_ORDER",
     "SIDES",
     "SIGNED_IN",
     "SLOTTED",
+    "UNSLOTTED",
     "Filter",
     "MissionView",
     "Policy",
@@ -90,9 +92,18 @@ OPTIONS_VIEW = {
 #: ``viewers.f10_fallback`` -> the decision it stands for, read when the mission enforces none.
 F10_FALLBACK = {"all": ALL, "allies_only": ALLIES, "own": OWN, "map": MAP}
 
-#: ``viewers.anonymous`` -> the floor an operator sets for a visitor who is not signed in. ``none``
-#: and ``map`` are the same picture: the map and its airfields carry no tracks.
-ANONYMOUS_FLOOR = {"none": MAP, "map": MAP, "allies": ALLIES}
+#: ``viewers.unslotted`` -> the values a viewer who is NOT in a slot (signed in or not) can be
+#: shown. ``mission`` follows the mission's own F10 view: ``All`` shows everything and every
+#: narrower view shows the map only. ``all`` / ``blue`` / ``red`` are the operator's override and
+#: widen past the mission's view to that picture for every unslotted viewer.
+UNSLOTTED = ("mission", ALL, "blue", "red")
+
+#: The sentence the page prints for the operator's ``viewers.unslotted`` override pictures.
+PUBLIC_LABELS = {
+    ALL: "All tracks (public)",
+    "blue": "Blue tracks only (public)",
+    "red": "Red tracks only (public)",
+}
 
 #: ``viewers.gci.view`` -> what the controller grant widens to.
 GCI_VIEW = {"all": ALL, "allies": ALLIES}
@@ -287,7 +298,7 @@ def _side_name(value: Any) -> str | None:
 class Policy:
     """The ``viewers:`` block of ``radar.yaml``, normalised. Defaults are the schema's defaults."""
 
-    anonymous: str = MAP
+    unslotted: str = "mission"
     f10_fallback: str = ALLIES
     gci_view: str = ALL
     gci_roles: frozenset[str] = frozenset()
@@ -307,7 +318,7 @@ class Policy:
         block = settings.get("viewers") if isinstance(settings, Mapping) else None
         if not isinstance(block, Mapping):
             block = {}
-        anonymous = str(block.get("anonymous", "map")).strip().lower()
+        unslotted = str(block.get("unslotted", "mission")).strip().lower()
         fallback = str(block.get("f10_fallback", "allies_only")).strip().lower()
         gci = block.get("gci") if isinstance(block.get("gci"), Mapping) else {}
         grant = str(gci.get("view", "all")).strip().lower()
@@ -316,7 +327,7 @@ class Policy:
         side_ucids = {side: _names(_side_block(gci, side).get("ucids"))
                       for side in SLOT_SIDES}
         return cls(
-            anonymous=ANONYMOUS_FLOOR.get(anonymous, MAP),
+            unslotted=unslotted if unslotted in UNSLOTTED else "mission",
             f10_fallback=F10_FALLBACK.get(fallback, ALLIES),
             gci_view=GCI_VIEW.get(grant, ALL),
             gci_roles=_names(gci.get("roles")),
@@ -478,9 +489,7 @@ def filter_for(viewer: Viewer, view: MissionView | str, policy: Policy | None = 
         return _grant(viewer, policy, decision)
     if viewer.slotted:
         return _slotted(viewer, view, decision)
-    if viewer.kind == ANONYMOUS:
-        return _anonymous(policy, decision)
-    return _signed_in(decision)
+    return _unslotted(policy, decision)
 
 
 def _grant(viewer: Viewer, policy: Policy, decision: str) -> Filter:
@@ -497,20 +506,24 @@ def _grant(viewer: Viewer, policy: Policy, decision: str) -> Filter:
     return _nothing()
 
 
-def _anonymous(policy: Policy, decision: str) -> Filter:
-    """A visitor who is not signed in has no coalition, so every side rule answers nothing.
+def _public_side(side: str) -> Filter:
+    """One coalition's picture for an unslotted viewer, from the operator's override."""
+    return Filter(sides=frozenset({side, "neutral"}), all_sides=False, own_ids=None,
+                  weapons=True, decision=ALL, label=PUBLIC_LABELS[side])
 
-    The one exception is the operator's ``anonymous: allies`` floor on a mission that shows
-    everything: the operator has asked for a public radar, and a visitor with no coalition is shown
-    the whole picture rather than the empty allies picture. It can never widen past the mission.
+
+def _unslotted(policy: Policy, decision: str) -> Filter:
+    """A viewer who is not in a slot — signed in or not — receives the same picture.
+
+    The operator's ``viewers.unslotted`` override is the only rule here that widens past the
+    mission's view: ``all`` / ``blue`` / ``red`` show that picture whatever the mission enforces.
+    Under ``mission`` the mission's own view decides, and a viewer without a coalition can only be
+    shown the all-tracks picture: ``All`` shows every track, any narrower view the map only.
     """
-    if decision == ALL and policy.anonymous == ALLIES:
-        return _everything(ALL, "All tracks (public)")
-    return _nothing()
-
-
-def _signed_in(decision: str) -> Filter:
-    """An identity with no slot is a spectator: only a mission that shows everything shows them all."""
+    if policy.unslotted == ALL:
+        return _everything(ALL, PUBLIC_LABELS[ALL])
+    if policy.unslotted in SLOT_SIDES:
+        return _public_side(policy.unslotted)
     if decision == ALL:
         return _everything()
     return _nothing()

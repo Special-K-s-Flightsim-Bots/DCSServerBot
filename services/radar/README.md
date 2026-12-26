@@ -42,8 +42,10 @@ DEFAULT:
     enabled: true             # Publish missiles, bombs and projectiles.
     ttl_seconds: 30           # Seconds a weapon is kept after its last update.
     max: 2000                 # Hard cap; the oldest weapon is evicted first.
-  viewers:                    # Policy: who may see what. Never widens past the mission's own view.
-    anonymous: map            # map | allies | none - what a visitor who is not signed in sees.
+  viewers:                    # Policy: who may see what. Never widens past the mission's own view,
+                              # except the explicit unslotted and gci overrides.
+    unslotted: mission        # mission | all | blue | red - what a viewer not in a slot sees
+                              # (signed in or not): mission follows the mission's F10 view.
     f10_fallback: allies_only # Applied when the mission enforces no F10 view.
     gci:                      # The controller grant: a widening exception to the mission's view.
       roles: []               # Discord role NAMES that carry the grant.
@@ -57,7 +59,7 @@ MyNode:                       # Node name, as written in nodes.yaml.
   MyDCSInstance:              # Instance name, as in nodes.yaml.
     enabled: true
     viewers:
-      anonymous: none
+      unslotted: mission
 ```
 
 Every key:
@@ -74,7 +76,7 @@ Every key:
 | `weapons.enabled` | bool | `true` | Publish weapons at all. |
 | `weapons.ttl_seconds` | float | `30` | Seconds a weapon is kept after its last update. |
 | `weapons.max` | int | `2000` | Hard cap on stored weapons; the oldest is evicted first. |
-| `viewers.anonymous` | `map` \| `allies` \| `none` | `map` | What a visitor who is not signed in sees. Never widens past the mission's own view. |
+| `viewers.unslotted` | `mission` \| `all` \| `blue` \| `red` | `mission` | What a viewer who is not in a slot sees, signed in or not. `mission` follows the mission's F10 view (`All` shows everything, every narrower view shows the map only); `all` / `blue` / `red` override the mission's view for every unslotted viewer. |
 | `viewers.f10_fallback` | `all` \| `allies_only` \| `own` \| `map` | `allies_only` | The rule applied when the mission enforces no F10 view. |
 | `viewers.gci.roles` | list of str | `[]` | Discord role names that carry the controller grant. |
 | `viewers.gci.ucids` | list of str | `[]` | UCIDs that carry the controller grant. |
@@ -196,9 +198,10 @@ everything else is a `404`. Tiles are cached `immutable` for a year.
 
 ## What a viewer sees
 
-The mission's own F10 view is the ceiling; the operator's `viewers` policy is the floor. They are
-combined with the stricter of the two, never widened by `or`. The mission's stored `optionsView`
-value is normalised as follows:
+The mission's own F10 view is the ceiling for a viewer in a slot; the operator's `viewers` policy
+is the floor. They are combined with the stricter of the two, never widened by `or` — except where
+the operator states an explicit override: `viewers.unslotted` (below) and the GCI grant.
+The mission's stored `optionsView` value is normalised as follows:
 
 | Stored `optionsView` | Meaning | Normalised |
 |:---------------------|:--------|:-----------|
@@ -215,14 +218,20 @@ For each normalised view, what the four viewer kinds receive:
 
 | Viewer | All | Allies | Own | Map |
 |:-------|:----|:-------|:----|:----|
-| **Anonymous** (not signed in) | all tracks and weapons | nothing (a visitor has no coalition); the operator's `anonymous: allies` floor can show all on an `All` mission | nothing | nothing (map only) |
-| **Signed in, no slot** | all tracks | nothing (a spectator picks a coalition but is not in a slot) | nothing | nothing |
+| **Not in a slot** (not signed in **or** signed in — the same rule) | all tracks and weapons | nothing (no coalition to narrow to) | nothing | nothing (map only) |
 | **In a slot** | all tracks | own coalition + neutrals; no enemy tracks or weapons | own aircraft only | nothing |
 | **GCI grant** | all tracks | own coalition + neutrals **plus** all enemy tracks | all tracks | all tracks |
 
+**`viewers.unslotted`** is the one override for viewers who are not in a slot. `mission` (the
+default) follows the mission's F10 view: the all-tracks picture under `All`, the map only under any
+narrower view. `all`, `blue` or `red` ignore the mission's view and show that picture to every
+viewer who is not in a slot, signed in or not: `all` shows every track and weapon, `blue` / `red`
+their coalition's tracks, weapons and neutrals with its callsigns (enemy tracks are absent).
+
 Neutrals (terrain objects) are always visible to a slotted viewer. The map layer — tiles, airfield
 names and the outline — is served to everybody, including under `Map`. The page prints the rule in
-force ("Fog of war - allies only" / "Fog of war - map only"), so a viewer who sees nothing knows why.
+force (e.g. "Fog of war - allies only" / "Fog of war - map only" / "Blue tracks only (public)"),
+so a viewer who sees nothing knows why.
 
 An unknown `optionsView` value, or an `optview_extended` whose pilot entry hides a unit layer the
 radar cannot name, is downgraded (map-only, or allies-only respectively) and logged once, naming the

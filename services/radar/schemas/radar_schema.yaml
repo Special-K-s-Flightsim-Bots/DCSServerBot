@@ -111,15 +111,18 @@ schema;element_schema:
       nullable: false
       desc: Who may see what. Policy, not wire.
       example: |
-        anonymous: map
+        unslotted: mission
         f10_fallback: allies_only
       mapping:
-        anonymous:
+        unslotted:
           type: str
           nullable: false
-          enum: ['map', 'allies', 'none']
-          desc: What a visitor who is not signed in sees. It can never widen the mission's own view.
-          example: "map"
+          enum: ['mission', 'all', 'blue', 'red']
+          desc: What a viewer who is not in a slot sees, whether signed in or not. mission follows
+            the mission's F10 view (All shows everything, every narrower view shows the map only).
+            all, blue and red override the mission's view and show that picture to every unslotted
+            viewer; blue/red include neutrals and their own callsigns.
+          example: "mission"
         f10_fallback:
           type: str
           nullable: false

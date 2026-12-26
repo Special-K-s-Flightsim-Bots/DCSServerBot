@@ -960,7 +960,7 @@ def test_the_schema_accepts_the_default_and_a_node_block(config_dir):
         "  DCS.dcs_serverrelease:\n"
         "    enabled: true\n"
         "    viewers:\n"
-        "      anonymous: none\n",
+        "      unslotted: mission\n",
         [str(SERVICE_SCHEMA)],
         path=config_dir / "services" / "radar.yaml")
 
@@ -976,11 +976,11 @@ def test_the_schema_refuses_an_unknown_key(config_dir):
     assert "publish_rate" in said
 
 
-def test_the_schema_refuses_an_unknown_anonymous_view(config_dir):
+def test_the_schema_refuses_an_unknown_unslotted_view(config_dir):
     from core.utils.configwrite import ConfigValidationError, validate_against_schema
 
     with pytest.raises(ConfigValidationError):
-        validate_against_schema("DEFAULT:\n  viewers:\n    anonymous: everything\n",
+        validate_against_schema("DEFAULT:\n  viewers:\n    unslotted: everything\n",
                                 [str(SERVICE_SCHEMA)],
                                 path=config_dir / "services" / "radar.yaml")
 
