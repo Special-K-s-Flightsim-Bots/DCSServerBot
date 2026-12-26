@@ -17360,9 +17360,6 @@ msgstr ""
 msgid "Updated copy exists"
 msgstr ""
 
-msgid "and {count} more"
-msgstr ""
-
 msgid "same-side transfers"
 msgstr ""
 
@@ -17377,3 +17374,150 @@ msgstr ""
 
 msgid "✓ Saved"
 msgstr ""
+
+#: plugins/foothold/webui.py
+msgid "Waypoint changes require the manual mission updater."
+msgstr "Los cambios en los puntos de ruta requieren el actualizador manual de misiones."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation table."
+msgstr "La tabla de formaciones personalizadas no es válida."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation record."
+msgstr "La entrada de formación personalizada no es válida."
+
+#: plugins/foothold/webui.py
+msgid "Invalid or duplicate custom formation name."
+msgstr "El nombre de la formación personalizada no es válido o está duplicado."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation positions."
+msgstr "Las posiciones de la formación personalizada no son válidas."
+
+#: plugins/foothold/webui.py
+msgid "Removed custom formation definition."
+msgstr "Se eliminó la definición de una formación personalizada."
+
+#: plugins/foothold/webui.py
+msgid "Unreferenced custom formation change."
+msgstr "Ningún punto de ruta hace referencia a la formación personalizada modificada."
+
+#: plugins/foothold/webui.py
+msgid "Missing custom formation definition."
+msgstr "Falta la definición de una formación personalizada."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint group identity differs: {group}"
+msgstr "La identidad del grupo del punto de ruta terrestre no coincide: {group}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint position or type differs: {group}"
+msgstr "La posición o el tipo del punto de ruta terrestre no coincide: {group}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint conflict: {group} / {field}"
+msgstr "Conflicto en el punto de ruta terrestre: {group} / {field}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Custom formation conflict: {formation}"
+msgstr "Conflicto en la formación personalizada: {formation}"
+
+#: plugins/foothold/webui.py
+msgid "Custom formation index exhausted."
+msgstr "Se agotaron los índices para formaciones personalizadas."
+
+#: plugins/foothold/webui.py
+msgid "Overlapping ground waypoint edits."
+msgstr "Los cambios en los puntos de ruta terrestres se solapan."
+
+#: plugins/foothold/webui.py
+msgid "Ground waypoint merge changed unexpected mission data."
+msgstr "Al combinar los puntos de ruta terrestres se modificaron otros datos de la misión de forma inesperada."
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft added"
+msgstr "Aeronaves añadidas"
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft changes detected"
+msgstr "Se detectaron cambios en las aeronaves"
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft removed"
+msgstr "Aeronaves eliminadas"
+
+#: plugins/foothold/templates/batch.html
+msgid "Allow custom mission update"
+msgstr "Permitir la actualización de la misión personalizada"
+
+#: plugins/foothold/templates/batch.html
+msgid "Create updated copies"
+msgstr "Crear copias actualizadas"
+
+#: plugins/foothold/templates/batch.html
+msgid "Custom mission detected"
+msgstr "Misión personalizada detectada"
+
+#: plugins/foothold/templates/batch.html
+msgid "Foothold will apply available release changes while preserving your custom mission content. Compatibility cannot be guaranteed. Test the updated mission before using it on a live server."
+msgstr "Foothold aplicará los cambios disponibles de la versión y conservará el contenido personalizado de tu misión. No se puede garantizar la compatibilidad. Prueba la misión actualizada antes de usarla en un servidor en producción."
+
+#: plugins/foothold/templates/batch.html
+msgid "Keep my aircraft additions and removals"
+msgstr "Conservar las aeronaves que he añadido o eliminado"
+
+#: plugins/foothold/templates/batch.html
+msgid "Keep my custom scripts in the updated mission"
+msgstr "Conservar mis scripts personalizados en la misión actualizada"
+
+#: plugins/foothold/templates/batch.html
+msgid "Unstamped Config"
+msgstr "Configuración sin marca de versión"
+
+#: plugins/foothold/templates/batch.html
+msgid "Ground waypoints"
+msgstr "Puntos de ruta terrestres"
+
+#: plugins/foothold/templates/batch.html
+msgid "Local unit changes kept"
+msgstr "Cambios locales de unidades conservados"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "New groups · {added} · Other release edits · {changed} · Reassigned IDs · {remapped}"
+msgstr "Grupos nuevos · {added} · Otros cambios de la versión · {changed} · ID reasignados · {remapped}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Kept local changes ({count}) · {names}"
+msgstr "Cambios locales conservados ({count}) · {names}"
+
+#: plugins/foothold/webui.py
+msgid "Missing Config stamps. The original settings match. The new copy restores the release stamps."
+msgstr "Faltan las marcas de Config. Los ajustes originales coinciden. La nueva copia restaura las marcas de versión."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "{script} — runs once after {seconds} s"
+msgstr "{script} — se ejecuta una vez tras {seconds} s"
+
+#: plugins/foothold/webui.py
+msgid "Invalid ground unit addition."
+msgstr "La unidad terrestre añadida no es válida."
+
+#: plugins/foothold/webui.py
+msgid "Reassigned zone identity."
+msgstr "Se reasignó el identificador de zona."
+
+#: plugins/foothold/webui.py
+msgid "Zone removals require the manual mission updater."
+msgstr "Para eliminar zonas hay que actualizar la misión manualmente."
+
+#: plugins/foothold/templates/batch.html
+msgid "The new copy replaces all bundled Foothold gameplay scripts, including any you edited."
+msgstr "La nueva copia sustituye todos los scripts de juego incluidos en Foothold, incluso los que hayas editado."

@@ -49,6 +49,7 @@
       <button type="button" class="btn" data-batch-select="clear">{{ _("Clear") }}</button>
     </div>
     {% elif job.phase == 'confirm' %}
+    <p class="warn">{{ _("The new copy replaces all bundled Foothold gameplay scripts, including any you edited.") }}</p>
     <p>{{ _("Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept.") }}</p>
     {% else %}<h2>{{ _("Update results") }}</h2>{% endif %}
     {% for batch_group in job.groups %}
@@ -69,17 +70,23 @@
           {% if entry.info.active %}<span class="tag">{{ _("active now") }}</span>{% endif %}
           <span class="cfg-hint">{{ entry.info.map }} · {{ entry.info.release or _("Unstamped Config") }}</span></div>
           <div>
-            {% if entry.message %}<span class="warn">{{ translate(entry.message, entry.message) }}</span>
+            {% if entry.message %}<span class="warn">{{ say(entry.message_sentence) if entry.message_sentence else translate(entry.message, entry.message) }}</span>
               {% if entry.written %}<span class="cfg-hint">{{ entry.output }}</span>{% endif %}
             {% else %}
               {% if not overview.count %}{% set overview.first = (batch_group, entry) %}{% endif %}
               {% set overview.count = overview.count + 1 %}
               <b>{{ _("Created") if entry.written else _("New copy") }}</b> · {{ entry.output }}
               {% set c = entry.rule.change %}
+              {% if entry.manual and entry.manual.waypoints %}
+              <span class="cfg-hint">{{ _("Ground waypoints") }} · {{ entry.manual.waypoints }}</span>
+              {% if entry.manual.changed_rosters %}
+              <span class="cfg-hint warn">{{ _("Local unit changes kept") }} · {{ entry.manual.changed_rosters|sort|join(", ")|e }}</span>
+              {% endif %}
+              {% endif %}
               {% if entry.manual and entry.manual.custom %}
               {% set overview.custom = true %}
               <span class="cfg-hint warn"><strong>{{ _("Custom mission detected") }}</strong><br>
-                {% for line in entry.manual.custom.splitlines() %}{{ line|e }}<br>{% endfor %}
+                {% for line in entry.manual.summary_lines %}{{ say(line)|e }}<br>{% endfor %}
                 {{ _("Foothold will apply available release changes while preserving your custom mission content. Compatibility cannot be guaranteed. Test the updated mission before using it on a live server.") }}
               </span>
               {% if job.phase == 'confirm' %}
@@ -135,7 +142,7 @@
               {% if job.phase == 'confirm' and entry.custom_scripts %}
               <span class="cfg-hint warn" data-custom-scripts>
                 <strong>{{ _("Custom Lua script detected") if entry.custom_scripts|length == 1 else _("Custom Lua scripts detected") }}</strong> —
-                {% for script in entry.custom_scripts %}<br><bdi>{{ script|e }}</bdi>{% endfor %}<br>
+                {% for script in entry.custom_scripts %}<br><bdi>{{ say(entry.manual.script_messages[script])|e if script in entry.manual.script_messages else script|e }}</bdi>{% endfor %}<br>
                 {{ _("The update keeps your custom scripts. Changes to groups, units or functions may affect them. Test them after updating.") }}
               </span>
               <label class="cfg-hint"><input type="checkbox" name="keep_scripts" value="{{ entry.index }}" required autocomplete="off">

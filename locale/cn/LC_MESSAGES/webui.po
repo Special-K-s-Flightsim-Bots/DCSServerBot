@@ -15285,9 +15285,6 @@ msgstr ""
 msgid "Updated copy exists"
 msgstr ""
 
-msgid "and {count} more"
-msgstr ""
-
 msgid "same-side transfers"
 msgstr ""
 
@@ -15302,3 +15299,150 @@ msgstr ""
 
 msgid "✓ Saved"
 msgstr ""
+
+#: plugins/foothold/webui.py
+msgid "Waypoint changes require the manual mission updater."
+msgstr "航路点更改需要通过手动任务更新功能应用。"
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation table."
+msgstr "自定义编队表无效。"
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation record."
+msgstr "自定义编队记录无效。"
+
+#: plugins/foothold/webui.py
+msgid "Invalid or duplicate custom formation name."
+msgstr "自定义编队名称无效或重复。"
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation positions."
+msgstr "自定义编队位置无效。"
+
+#: plugins/foothold/webui.py
+msgid "Removed custom formation definition."
+msgstr "自定义编队定义已被删除。"
+
+#: plugins/foothold/webui.py
+msgid "Unreferenced custom formation change."
+msgstr "发生更改的自定义编队未被引用。"
+
+#: plugins/foothold/webui.py
+msgid "Missing custom formation definition."
+msgstr "缺少自定义编队定义。"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint group identity differs: {group}"
+msgstr "地面航路点的所属编组标识不一致：{group}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint position or type differs: {group}"
+msgstr "地面航路点的位置或类型不一致：{group}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint conflict: {group} / {field}"
+msgstr "地面航路点冲突：{group} / {field}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Custom formation conflict: {formation}"
+msgstr "自定义编队冲突：{formation}"
+
+#: plugins/foothold/webui.py
+msgid "Custom formation index exhausted."
+msgstr "自定义编队的索引已用尽。"
+
+#: plugins/foothold/webui.py
+msgid "Overlapping ground waypoint edits."
+msgstr "地面航路点的编辑范围重叠。"
+
+#: plugins/foothold/webui.py
+msgid "Ground waypoint merge changed unexpected mission data."
+msgstr "合并地面航路点时意外更改了其他任务数据。"
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft added"
+msgstr "新增的航空器"
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft changes detected"
+msgstr "检测到航空器更改"
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft removed"
+msgstr "移除的航空器"
+
+#: plugins/foothold/templates/batch.html
+msgid "Allow custom mission update"
+msgstr "允许更新自定义任务"
+
+#: plugins/foothold/templates/batch.html
+msgid "Create updated copies"
+msgstr "创建更新后的副本"
+
+#: plugins/foothold/templates/batch.html
+msgid "Custom mission detected"
+msgstr "检测到自定义任务"
+
+#: plugins/foothold/templates/batch.html
+msgid "Foothold will apply available release changes while preserving your custom mission content. Compatibility cannot be guaranteed. Test the updated mission before using it on a live server."
+msgstr "Foothold 将应用可用的版本更新，同时保留你的自定义任务内容。无法保证兼容性。请先测试更新后的任务，再在正式服务器上使用。"
+
+#: plugins/foothold/templates/batch.html
+msgid "Keep my aircraft additions and removals"
+msgstr "保留我新增和移除的航空器"
+
+#: plugins/foothold/templates/batch.html
+msgid "Keep my custom scripts in the updated mission"
+msgstr "在更新后的任务中保留我的自定义脚本"
+
+#: plugins/foothold/templates/batch.html
+msgid "Unstamped Config"
+msgstr "没有版本标记的配置"
+
+#: plugins/foothold/templates/batch.html
+msgid "Ground waypoints"
+msgstr "地面航路点"
+
+#: plugins/foothold/templates/batch.html
+msgid "Local unit changes kept"
+msgstr "已保留本地单位修改"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "New groups · {added} · Other release edits · {changed} · Reassigned IDs · {remapped}"
+msgstr "新增编组 · {added} · 其他版本更改 · {changed} · 重新分配的 ID · {remapped}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Kept local changes ({count}) · {names}"
+msgstr "已保留本地更改 ({count}) · {names}"
+
+#: plugins/foothold/webui.py
+msgid "Missing Config stamps. The original settings match. The new copy restores the release stamps."
+msgstr "缺少配置版本标记。原始设置一致。新副本将恢复版本标记。"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "{script} — runs once after {seconds} s"
+msgstr "{script} — {seconds} 秒后运行一次"
+
+#: plugins/foothold/webui.py
+msgid "Invalid ground unit addition."
+msgstr "新增地面单位无效。"
+
+#: plugins/foothold/webui.py
+msgid "Reassigned zone identity."
+msgstr "区域标识已重新分配。"
+
+#: plugins/foothold/webui.py
+msgid "Zone removals require the manual mission updater."
+msgstr "删除区域需要手动更新任务。"
+
+#: plugins/foothold/templates/batch.html
+msgid "The new copy replaces all bundled Foothold gameplay scripts, including any you edited."
+msgstr "新副本会替换 Foothold 自带的所有游戏脚本，包括您编辑过的脚本。"

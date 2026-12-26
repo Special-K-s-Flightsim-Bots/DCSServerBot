@@ -6,7 +6,7 @@ import os
 import zipfile
 from pathlib import Path
 
-from core import Extension, UploadStatus, get_translation, utils
+from core import Extension, Status, UploadStatus, get_translation, utils
 from typing import TYPE_CHECKING
 from typing_extensions import override
 
@@ -106,19 +106,32 @@ def _update_source(primary: Path) -> Path:
     return Path(utils.get_orig_file(str(primary), create_file=False) or primary)
 
 
-def _save_verified(primary: Path, source: Path, current: bytes, target: Path, data: bytes) -> None:
+class _UnconfirmedRotation(RuntimeError):
+    """A missing DCS reply must never cause deletion of a possibly selected mission."""
+
+
+def _save_verified(primary: Path, source: Path, current: bytes, target: Path, data: bytes) -> os.stat_result:
     if _update_source(primary) != source or source.read_bytes() != current:
         raise ValueError("Mission changed while preparing the update.")
     _check_destination(target)
     if _write_new(str(target), data) != UploadStatus.OK or target.read_bytes() != data:
         raise ValueError("Could not verify the new mission file.")
+    return target.stat()
 
 
-def _install_verified(primary: Path, source: Path, current: bytes, target: Path, data: bytes,
-                      config: Path, entry: str, plan) -> None:
-    """Run on the owning node. Agent node.read_file would return a transfer ID."""
-    from core.utils import configwrite
-    from plugins.foothold import configdoc, configimport, filesupdate, missionbatch, missions
+def _discard_copy(target: Path, created: os.stat_result, data: bytes) -> None:
+    # Only an unselected, untouched file exclusively created by this attempt is ours.
+    if not target.is_file():
+        return
+    current = target.lstat()
+    if (os.path.samestat(created, current) and created.st_mtime_ns == current.st_mtime_ns
+            and target.read_bytes() == data):
+        target.unlink()
+
+
+def _prepare_config(config: Path, entry: str, plan):
+    """Read on the owning node. Agent node.read_file would return a transfer ID."""
+    from plugins.foothold import filesupdate, missionbatch, missions
 
     try:
         original = config.read_bytes()
@@ -126,30 +139,49 @@ def _install_verified(primary: Path, source: Path, current: bytes, target: Path,
         original = None
     saved = missions.TargetText(str(config), missions._decode_text(original or b""), original is not None,
                                 revision=filesupdate.digest(original) if original is not None else None)
-    update = missionbatch.prepare_config(entry, [plan], saved)
-    markers = Path(str(config) + ".new.json")
-    pending = ""
-    if saved.present and update.changed:
-        try:
-            previous = missions.pending_items(markers.read_bytes(), saved.revision)
-        except FileNotFoundError:
-            previous = {}
-        added = configimport.additions(configimport.read_config(saved.text), configdoc.parse(update.text))
-        pending = missions.pending_update(saved, update.text, added, previous)
+    return missionbatch.prepare_config(entry, [plan], saved)
 
-    _save_verified(primary, source, current, target, data)
+
+def _commit_config(update) -> None:
+    """Commit only after the rotation slot is confirmed, under the Manager's write lock."""
+    from core.utils import configwrite
+    from plugins.foothold import configdoc, configimport, filesupdate, missions
+
+    saved = update.current
+    config = Path(saved.path)
+
     if not saved.present:
         config.parent.mkdir(parents=True, exist_ok=True)
         if _write_new(str(config), update.text.encode("utf-8")) != UploadStatus.OK:
             raise ValueError("The instance Config appeared during the update.")
         return
-    if config.read_bytes() != original:
+    if filesupdate.digest(config.read_bytes()) != saved.revision:
         raise ValueError("The instance Config changed during the update.")
-    if update.changed:
-        if pending:
-            configwrite._atomic_write(markers, pending)
+    if not update.changed:
+        return
+    markers = Path(str(config) + ".new.json")
+    try:
+        before = markers.read_bytes()
+    except FileNotFoundError:
+        before = None
+    previous = missions.pending_items(before, saved.revision) if before else {}
+    added = configimport.additions(configimport.read_config(saved.text), configdoc.parse(update.text))
+    pending = missions.pending_update(saved, update.text, added, previous)
+    if pending:
+        configwrite._atomic_write(markers, pending)
+    try:
         stat = config.stat()
+        if filesupdate.digest(config.read_bytes()) != saved.revision:
+            raise ValueError("The instance Config changed during the update.")
         configwrite._atomic_write(config, update.text, mode=stat.st_mode & 0o7777, owner=(stat.st_uid, stat.st_gid))
+    except Exception:
+        # Another writer may already have supplied new markers. Never undo that save.
+        if pending and markers.exists() and markers.read_bytes() == pending.encode("utf-8"):
+            if before is None:
+                markers.unlink()
+            else:
+                configwrite._atomic_write(markers, before.decode("utf-8"))
+        raise
 
 
 class Foothold(Extension):
@@ -167,6 +199,7 @@ class Foothold(Extension):
         super().__init__(server, config)
         self._warned: set[tuple[str, str]] = set()
         self._lock = asyncio.Lock()
+        self._selecting: dict[Path, asyncio.Future[str]] = {}
 
     @override
     @property
@@ -185,12 +218,22 @@ class Foothold(Extension):
     async def get_mission_file(self, filename: str) -> str:
         if not self.enabled:
             return filename
+        # A queued load of the same source must not fall back to the old mission
+        # just because the first load has now created the destination.
+        key = Path(filename)
+        if key in self._selecting:
+            return await asyncio.shield(self._selecting[key])
+        self._selecting[key] = asyncio.get_running_loop().create_future()
+        selected = filename
         try:
             async with self._lock:
-                return await self._update_mission(filename)
+                selected = await self._update_mission(filename)
         except Exception as error:
-            return self._warn_once(("update", str(error)), filename,
-                                   f"Foothold: could not update mission {_basename(filename)}: {error}")
+            self._warn_once(("update", str(error)), filename,
+                            f"Foothold: could not update mission {_basename(filename)}: {error}")
+        finally:
+            self._selecting.pop(key).set_result(selected)
+        return selected
 
     def _warn_once(self, key: tuple[str, str], filename: str, message: str) -> str:
         if key not in self._warned:
@@ -287,7 +330,13 @@ class Foothold(Extension):
         if any(name in latest.assets or name in latest.unverified_assets
                for name in (missionbatch.LAYOUT_MANIFEST, missionbatch.MANIFEST)):
             try:
-                target = await self._verified_copy(primary, source, current, parsed, latest, variant)
+                return await self._verified_copy(filename, primary, source, current, parsed, latest, variant)
+            except _UnconfirmedRotation as error:
+                message = (f"Foothold could not confirm the rotation for {_basename(filename)}. "
+                           "Check the mission list and instance Config before retrying.")
+                self.log.warning(f"{message} {error}")
+                await self._audit(message)
+                return filename
             except Exception as error:
                 key = ("verified", f"{filename}:{latest.tag}")
                 if key not in self._warned:
@@ -297,7 +346,6 @@ class Foothold(Extension):
                     self._warn_once(key, filename, f"{message} {error}")
                     await self._audit(message)
                 return filename
-            return await self._select(filename, str(target), target.name, latest.tag)
 
         asset = self._select_asset(latest, prefix, variant, map_name, filename)
         if asset is None:
@@ -348,13 +396,12 @@ class Foothold(Extension):
             raise ValueError(f"the write did not complete: {status}")
         return await self._select(filename, target_path, inner_name, latest.tag)
 
-    async def _verified_copy(self, primary: Path, source: Path, current: bytes, parsed, latest, variant: str) -> Path:
+    async def _verified_copy(self, filename: str, primary: Path, source: Path, current: bytes,
+                             parsed, latest, variant: str) -> str:
         from plugins.foothold import missionbatch, missions
 
         if any(part.casefold() == ".dcssb" for part in primary.parts):
             raise ValueError("Select the original mission, not a bot working copy.")
-        if parsed.mission_version != parsed.release:
-            raise ValueError("Unverified mission version.")
         target = primary.with_name(missionbatch.destination(primary.name, parsed.release, latest.tag))
         await asyncio.to_thread(_check_destination, target)
         rules = await missionbatch.release_catalog(latest)
@@ -362,15 +409,28 @@ class Foothold(Extension):
         if not rule or rule.target != self._select_asset(latest, MAP_ASSET_PREFIXES[parsed.map], variant,
                                                         parsed.map, str(primary)):
             raise ValueError("No verified update for this map and version.")
-        plan = await missionbatch.download_plan(rule)
+        if not missionbatch.matches_mission_version(parsed, rule):
+            raise ValueError("Unverified mission version.")
+        # Use the Manager's full plan. The copy must succeed without any approvals.
+        plan = await missionbatch.download_plan(rule, manual=True)
         data = await asyncio.to_thread(missionbatch.build_copy, plan, current)
         updated = await asyncio.to_thread(missions.parse_mission_bytes, data)
         if not self._matches(updated, latest.tag, parsed.map, variant, missions):
             raise ValueError("The updated mission does not match the selected mission type and release.")
         config = Path(await missions.saves_path(self.server, missions.ConfigTarget(variant)))
-        await asyncio.to_thread(_install_verified, primary, source, current, target, data,
-                                config, updated.config_entry, plan)
-        return target
+        update = await asyncio.to_thread(_prepare_config, config, updated.config_entry, plan)
+        created = await asyncio.to_thread(_save_verified, primary, source, current, target, data)
+        try:
+            return await self._select(filename, str(target), target.name, latest.tag, update=update)
+        except _UnconfirmedRotation:
+            raise
+        except Exception as error:
+            slots = await self.server.getMissionList()
+            target_key = missions._logical_key(str(target))
+            if any(missions._logical_key(item) == target_key for item in slots):
+                raise _UnconfirmedRotation("The new copy is still in the rotation.") from error
+            await asyncio.to_thread(_discard_copy, target, created, data)
+            raise
 
     async def _download(self, latest, asset, current: bytes, canonical_name: str,
                         releases, missions, filesupdate) -> tuple[bytes, str]:
@@ -393,21 +453,52 @@ class Foothold(Extension):
             max_bytes=filesupdate.MAX_MISSION_BYTES)
         return data, inner_name
 
-    async def _select(self, old_filename: str, new_path: str, new_name: str, release: str) -> str:
+    async def _replace_slot(self, index: int, path: str) -> None:
+        live = getattr(self.server, "status", None) in (Status.RUNNING, Status.PAUSED, Status.STOPPED)
+        try:
+            result = await self.server.replaceMission(index + 1, path)
+        except Exception as error:
+            if not live:
+                raise
+            # A timed-out RPC may already have changed the live slot. getMissionList
+            # alone would just read the old cache in that case.
+            try:
+                reply = await self.server.send_to_dcs_sync({"command": "listMissions"})
+                result = [os.path.normpath(item) for item in reply["missionList"]]
+                self.server.settings.set_cached("missionList", result)
+                if "listStartIndex" in reply:
+                    self.server.settings.set_cached("listStartIndex", reply["listStartIndex"])
+            except Exception as read_error:
+                raise _UnconfirmedRotation(f"Could not confirm rotation after {error}") from read_error
+        if index >= len(result) or Path(result[index]) != Path(path):
+            raise ValueError("The server did not switch the selected rotation slot.")
+
+    async def _select(self, old_filename: str, new_path: str, new_name: str, release: str, *, update=None) -> str:
+        from plugins.foothold import missions
+
+        mission_list = list(await self.server.getMissionList())
+        key = missions._logical_key(old_filename)
+        slots = [i for i, item in enumerate(mission_list) if missions._logical_key(item) == key]
+        if not slots and update is None and new_path in mission_list:
+            return new_path
+        if len(slots) != 1:
+            raise ValueError("Could not identify a unique rotation slot for the selected mission.")
+        index = slots[0]
+        await self._replace_slot(index, new_path)
+        if update is not None:
+            try:
+                async with missions.config_write_lock(self.server.node, update.current.path):
+                    await asyncio.to_thread(_commit_config, update)
+            except Exception:
+                current = await self.server.getMissionList()
+                if index < len(current) and Path(current[index]) == Path(new_path):
+                    await self._replace_slot(index, mission_list[index])
+                raise
+
         old_name = _basename(old_filename)
         message = f"Foothold updated mission {old_name} -> {new_name} ({release})."
         self.log.info(f"  => {message}")
         await self._audit(message)
-        mission_list = await self.server.getMissionList()
-        old_norm = os.path.normpath(old_filename)
-        index = next((position for position, entry in enumerate(mission_list)
-                      if os.path.normpath(entry) == old_norm), None)
-        if index is not None:
-            try:
-                await self.server.replaceMission(index + 1, new_path)
-            except Exception as error:
-                return self._warn_once(("replace", release), old_filename,
-                                       f"Foothold: could not replace the mission list entry for {old_name}: {error}")
         return new_path
 
     async def _audit(self, message: str) -> None:

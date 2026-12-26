@@ -4,6 +4,7 @@ import datetime
 import re
 
 from .missionbatch import ROOT, _at, _check, _differences, _parse
+from . import missionwaypoints as waypoints
 
 BLOCKS = ("coalitions", "coalition", "triggers", "trig", "trigrules")
 
@@ -26,7 +27,7 @@ def check_player(doc, archive):
     _parse(archive.read("options"), b"options")
 
 
-def _layout(doc):
+def _layout(doc, zone_refs=None):
     stale_acls = set()
     groups, units, zones, sides = {}, {}, {}, {}
     countries, group_names, unit_names, zone_names = set(), set(), set(), set()
@@ -84,6 +85,8 @@ def _layout(doc):
                 stale_acls.add((ship, v))
             elif k in targets and not (k == "groupId" and task == "EPLRS"):
                 _check(type(v) is int and v in targets[k], "Missing task reference.")
+                if k == "zoneId" and zone_refs is not None:
+                    zone_refs.add(v)
 
     for _, _, kind, g in groups.values():
         links(g.get("route", {}))
@@ -153,7 +156,11 @@ def _auto_cap(before, after):
     return retained == 1
 
 
-def _group(kind, old, new, transferred):
+_F16_DEFAULTS = dict(F16V_Flag=0, F16V_RWR=2, F16V_WarHUD=2, F16V_CPD=1, F16V_ECM=1,
+                     F16V_Powerplant=1, F16V_ScabPlates=1, F16V_HelmetFront=1, F16V_CMDS=1, HelmetMountedDevice=1)
+
+
+def _group(kind, old, new, transferred, waypoint_fields):
     parked = (kind == "plane" and transferred and old.get("task") == "CAP" and len(old["units"]) == 1
               and old["units"][1].get("skill") == "Client" and old["route"]["points"][1].get("type") == "TakeOffParking")
     tasks = ("route", "points", 1, "task", "params", "tasks")
@@ -168,6 +175,12 @@ def _group(kind, old, new, transferred):
                 checked_tasks = True
             continue
         match kind, p:
+            case "vehicle", ("units", int()) if left is None and isinstance(right, dict):
+                # Full identity and content checks follow in compare().
+                valid = True
+            case "vehicle", ("route", "points", int(index), str(name)) if waypoints.property_change(name, left, right):
+                waypoint_fields.setdefault(index, []).append((name, left, right))
+                valid = True
             case "plane", (("units", 1, "alt") | ("route", "points", 1, "alt")):
                 valid = (parked and type(left) in (int, float) and left == 0 and type(right) in (int, float)
                          and type(new["units"][1]["alt"]) is type(new["route"]["points"][1]["alt"])
@@ -186,22 +199,32 @@ def _group(kind, old, new, transferred):
                 valid = type(left) is type(right) is int and _at(old, p[:9])["id"] == "ActivateGCI"
             case "plane" | "helicopter" | "vehicle", ("units", int(), "livery_id"):
                 valid = right is None or isinstance(right, str)
+            case "static", ("units", int(), "tasks"):
+                valid = left is None and right == {}
             case "plane" | "helicopter", ("units", int(), "callsign"):
                 valid = isinstance(right, dict) or type(right) is int
-            case "plane" | "helicopter", ("units", int(), "AddPropAircraft", prop):
+            case "plane" | "helicopter", ("units", int(i), "callsign", _):
+                original = old["units"][i]["callsign"]
+                updated = new["units"][i]["callsign"]
+                numeric = {int(k) if k in ("1", "2", "3") else k: v for k, v in original.items()}
+                valid = len(numeric) == len(original) and waypoints.same(numeric, updated)
+            case "plane" | "helicopter", ("units", int(i), "AddPropAircraft", prop):
                 valid = (prop == "PilotGender" and type(right) is int or
-                         prop in ("AllowJHMCS", "AirRefuelingProbeAdapter") and type(right) is bool)
+                         prop in ("AllowJHMCS", "AirRefuelingProbeAdapter") and type(right) is bool or
+                         left is None and old["units"][i]["type"] == "F-16C_50" and type(right) is int
+                         and right == _F16_DEFAULTS.get(prop))
         _check(valid, "Unsupported change to existing group.")
     return relocated
 
 
-def compare(a, b, change):
-    groups, zones, sides, stale, _, _ = _layout(a)
+def compare(a, b, change, *, script_changes=False):
+    groups, zones, sides, stale, old_units, _ = _layout(a)
     new, incoming, owners, unresolved, units, names = _layout(b)
     _check(stale == unresolved, "Changed unresolved carrier reference.")
     layout = change["layout"]
     moved = planes = vehicles = changed = 0
-    relocated = resized = False
+    relocated = False
+    waypoint_changes = []
     _check(a["triggers"].keys() == b["triggers"].keys() == {"zones"}, "Unknown trigger fields.")
     for side in a["coalition"].keys() | b["coalition"].keys():
         left, right = a["coalition"][side], b["coalition"][side]
@@ -215,8 +238,28 @@ def compare(a, b, change):
         other, owner, category, row = new[gid]
         _check((side, kind, g["name"]) == (other, category, row["name"]), "Group identity changed.")
         moved += owner != cid
-        relocated |= _group(kind, g, row, owner != cid)
-        _check(g["units"].keys() == row["units"].keys(), "Unit roster changed.")
+        fields = {}
+        relocated |= _group(kind, g, row, owner != cid, fields)
+        for index, values in fields.items():
+            point = g["route"]["points"][index]
+            if any(name in waypoints.FORMATION_FIELDS for name, _, _ in values):
+                for name in waypoints.FORMATION_FIELDS:
+                    if all(name != field for field, _, _ in values):
+                        values.append((name, point.get(name), point.get(name)))
+            waypoint_changes.append(waypoints.Waypoint(gid, (side, cid, g["name"]), index, waypoints.position(point),
+                                                       len(g["route"]["points"]) == 1, tuple(values),
+                                                       waypoints.roster(g), waypoints.position(row["route"]["points"][index])))
+        if g["units"].keys() != row["units"].keys():
+            from .missionroster import _plain_group
+            first, last = len(g["units"]), len(row["units"])
+            _check(kind == "vehicle" and last > first and g["units"].keys() < row["units"].keys()
+                   and row["units"].keys() - g["units"].keys() == set(range(first + 1, last + 1)),
+                   "Unit roster changed.")
+            for i in range(first + 1, last + 1):
+                extra = row["units"][i]
+                _check(extra["unitId"] not in old_units and extra.get("skill") not in ("Client", "Player")
+                       and _plain_group(extra), "Invalid ground unit addition.")
+            vehicles += 1
         for i, unit in g["units"].items():
             _check(all(row["units"][i].get(k) == unit.get(k) for k in ("unitId", "name", "skill")),
                    "Unit or slot identity changed.")
@@ -232,11 +275,13 @@ def compare(a, b, change):
                    "Unsupported group addition.")
             planes += 1
     for zid, z in zones.items():
-        _check(zid in incoming, "Removed zone.")
+        if zid not in incoming:
+            _check(all(other["name"] != z["name"] for other in incoming.values()), "Reassigned zone identity.")
+            changed += 1
+            continue
         diff = list(_differences(z, incoming[zid]))
         if diff:
             _check(z["type"] == 0 and all(p in (("x",), ("y",), ("radius",)) for p in diff), "Changed zone identity or shape.")
-            resized |= ("radius",) in diff
             changed += 1
     for zid in incoming.keys() - zones.keys():
         _check(incoming[zid]["type"] == 0, "Unsupported new polygon.")
@@ -252,7 +297,9 @@ def compare(a, b, change):
             row = after[key]
             _check(isinstance(row, dict) and row.get("enable") is False
                    and not any(_differences(row.get("id", key), key, ("id",))), "Unexpected new failure.")
-    _check(moved or relocated or resized or added_failures, "Expected a verified layout change.")
+    formations = waypoints.formation_changes(a, b, new, waypoint_changes)
+    _check(script_changes or moved or relocated or planes or vehicles or changed or added_failures or waypoint_changes
+           or any(not waypoints.same(before, after) for _, before, after in formations), "Expected a verified layout change.")
     _check((moved, planes, vehicles, changed) == (layout["moved"], change["planes"], change["vehicles"], change["zones"]),
            "Publisher layout counts disagree.")
     keys = layout["keys"]
@@ -261,6 +308,7 @@ def compare(a, b, change):
             left, right = _at(a[field], path), _at(b[field], path)
             _check(isinstance(left, str) and right == re.sub(r"\bResKey_Action_[0-9]+\b",
                    lambda m: keys.get(m[0], m[0]), left), "Unrelated trigger change.")
-    ignored = {*BLOCKS, "failures", "weather", "date", "forcedOptions", "start_time", "map", "currentKey", "maxDictId"}
+    ignored = {*BLOCKS, waypoints.ROOT_FIELD, "failures", "weather", "date", "forcedOptions", "start_time", "map", "currentKey", "maxDictId"}
     for k in (a.keys() | b.keys()) - ignored:
         _check(not any(_differences(a.get(k), b.get(k), (k,))), "Unsupported author change.")
+    return waypoint_changes, formations
