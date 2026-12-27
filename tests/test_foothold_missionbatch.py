@@ -166,6 +166,49 @@ class CopyTests(unittest.TestCase):
         raw = json.dumps(dict(schema=1, release=self.release.tag, transitions=rows)).encode()
         return batch.catalog(raw, self.release)
 
+    def test_mizedit_literal_fields_indices_and_spans(self):
+        import luadata
+
+        data = {"requiredModules": [], "end": False, "date": {"Day": 17},
+                "slots": ["Pilot", {"name": "A-10C"}], "livery_id": "Local"}
+        raw = ("mission = " + luadata.serialize(data, indent="\t")).encode()
+        parsed = batch._parse(raw)
+        self.assertEqual(parsed, {"requiredModules": {}, "end": False, "date": {"Day": 17},
+                                  "slots": {1: "Pilot", 2: {"name": "A-10C"}}, "livery_id": "Local"})
+        left, right, start, end = parsed.fields["livery_id"]
+        self.assertEqual(raw[left:right], b'livery_id = "Local",')
+        self.assertEqual(raw[start:end], b'"Local"')
+        self.assertEqual(batch._parse(b'mission={1, [5]=3, a=4, 2}'), {1: 1, 5: 3, "a": 4, 2: 2})
+        for invalid in (b'a=1,["a"]=2', b'[1]=2,3', b'1,[1]=3', b'end=1', b'a=f()', b'a=x', b'1 2'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                batch._parse(b"mission={" + invalid + b"}")
+
+    def test_mizedit_warehouse_order_preserves_airports(self):
+        import luadata
+        from plugins.foothold import missionlayout
+
+        for order in (("airports", "warehouses"), ("warehouses", "airports")):
+            data = {key: {21: {"fuel": 1}, 31: {"fuel": 2}} for key in order}
+            raw = ("warehouses = " + luadata.serialize(data, indent="\t")).encode()
+            with patch.object(missionlayout, "_parse", wraps=batch._parse) as parse:
+                cleaned = missionlayout.remove_retired_units(raw, {21})
+                self.assertEqual(parse.call_count, 1)
+                self.assertEqual(parse.call_args.args[1], b"units")
+            del data["warehouses"][21]
+            self.assertEqual(batch._parse(cleaned, b"warehouses"), data)
+
+    def test_mizedit_retired_warehouse_keeps_implicit_unit_ids(self):
+        import luadata
+        from plugins.foothold import missionlayout
+
+        for retired in ({1}, {2}, {1, 3}, {1, 2, 3}, {6}):
+            with self.subTest(retired=retired):
+                stock = {k: {"fuel": 10 * k} for k in (1, 2, 3, 4, 6)}
+                raw = ("warehouses = " + luadata.serialize({"warehouses": stock, "airports": stock}, indent="\t")).encode()
+                cleaned = missionlayout.remove_retired_units(raw, retired)
+                self.assertEqual(batch._parse(cleaned, b"warehouses"), {
+                    "airports": stock, "warehouses": {k: v for k, v in stock.items() if k not in retired}})
+
     def test_release_identity_and_duplicate_rows(self):
         for rows in ([self.row] * 2, [dict(self.row, source=dict(self.row["source"], name="../file.zip"))],
                      [dict(self.row, target=dict(self.row["target"], size=1))]):
@@ -180,6 +223,23 @@ class CopyTests(unittest.TestCase):
                 batch.prepare(self.rule, left, right)
         with self.assertRaises(ValueError):
             batch.prepare(replace(self.rule, change=dict(self.rule.change, planes=2)), self.source, self.target)
+
+    def test_classic_copy_keeps_local_failures_and_applies_release_changes(self):
+        def with_settings(data, **settings):
+            doc = batch._parse(data["mission"])
+            return dict(data, mission="mission=" + table(dict(doc, **settings)))
+
+        source, left = package("v1.0", with_settings(self.old, failures={"Stock": dict(enable=False)}))
+        target, right = package("v1.1", with_settings(entries("v1.1", True), failures={}))
+        rule = replace(self.rule, old_hash=left["miz"], new_hash=right["miz"],
+                       source=replace(self.rule.source, size=len(source), digest=left["sha256"]),
+                       target=replace(self.rule.target, size=len(target), digest=right["sha256"]))
+        plan = batch.prepare(rule, source, target)
+        settings = dict(failures={"Local": dict(enable=True, prob=35)}, futureEditorSetting={"local": True})
+        local = archive(with_settings(self.old, **settings))
+        self.assertIsNone(batch.build_copy(plan, local, review=True))
+        with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local))) as result:
+            self.assertEqual(batch._parse(result.read("mission")), dict(batch._parse(mission(True)), **settings))
 
     def test_compatible_copy_and_exact_rename(self):
         plan = batch.prepare(self.rule, self.source, self.target)
@@ -297,6 +357,19 @@ class CopyTests(unittest.TestCase):
                     self.assertEqual(doc["trigrules"][1]["actions"][2]["file"], "ResKey_Action_92")
                     self.assertIn("ResKey_Action_92", doc["trig"]["actions"][1])
                     self.assertNotIn(batch.ROOT+"Old.lua", z.namelist())
+            if insert:
+                # A preset can leave a bare counter and another field of the same name elsewhere.
+                preset = player["mission"].replace('["maxDictId"]=91', 'maxDictId=91, localData={["maxDictId"]=12}')
+                data = archive(dict(player, mission=preset))
+                batch._review_or_build(plan, data, review=True, manual=batch.ManualChanges())
+                with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, data))) as saved:
+                    doc = batch._parse(saved.read("mission"))
+                    self.assertEqual(doc["maxDictId"], 92)
+                    self.assertEqual(doc["localData"]["maxDictId"], 12)
+                for counter in ("-1", "true", "1.5"):
+                    invalid = archive(dict(player, mission=preset.replace("maxDictId=91", f"maxDictId={counter}")))
+                    with self.assertRaisesRegex(ValueError, "Invalid resource counter"):
+                        batch.build_copy(plan, invalid)
             for bad in (dict(player, mission=player["mission"].replace("ResKey_Action_90", "ResKey_Action_1", 1)),
                         {**player, batch.RESOURCE: player[batch.RESOURCE].replace("My.lua", "Old.lua")},
                         {**player, batch.RESOURCE: player[batch.RESOURCE].replace("ResKey_Action_90", "ResKey_Action_99")}):
@@ -712,7 +785,7 @@ class CopyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             update(second, archive(data("v1.1", saved)))
 
-    def test_circular_zone_sizes_and_new_disabled_failures(self):
+    def test_circular_zone_sizes_ignore_failure_settings(self):
         from plugins.foothold import missionlayout
 
         def mission_with(zone, faults):
@@ -732,11 +805,11 @@ class CopyTests(unittest.TestCase):
                      dict(name="Other"), dict(zoneId=13), dict(color="blue")):
             with self.subTest(prop=prop), self.assertRaises(ValueError):
                 missionlayout.compare(old, mission_with(dict(larger, **prop), disabled), change)
-        for bad in ({}, {"Original": dict(enable=False, prob=10)}, dict(faults, Extra=dict(enable=True)),
+        for settings in ({}, {"Original": dict(enable=False, prob=10)}, dict(faults, Extra=dict(enable=True)),
                     dict(faults, Extra=dict(enable=0)), dict(faults, Extra=dict(enable=False, id="Original")),
                     dict(faults, Extra={})):
-            with self.subTest(failures=bad), self.assertRaises(ValueError):
-                missionlayout.compare(old, mission_with(larger, bad), change)
+            with self.subTest(failures=settings):
+                missionlayout.compare(old, mission_with(larger, settings), change)
         with self.assertRaises(ValueError):
             missionlayout.compare(old, mission_with(larger, disabled), dict(change, zones=2))
 
@@ -1294,3 +1367,15 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         del data[backup]
         await batch.review(server, item, plans)
         self.assertEqual(item.source_path, path)
+
+        # The active mission may have been re-saved by MizEdit without a matching .orig.
+        import luadata
+        compact = "mission = " + luadata.serialize(batch._parse(fixture.old["mission"]), indent="\t")
+        data[path] = archive(dict(fixture.old, mission=compact))
+        del data[dest]
+        await batch.review(server, item, plans)
+        self.assertFalse(item.manual.custom)
+        with patch.object(missions, "_write_bytes", write):
+            await batch.install(server, item, plans)
+        with zipfile.ZipFile(io.BytesIO(data[dest])) as updated:
+            self.assertEqual(batch._parse(updated.read("mission")), batch._parse(mission(True)))

@@ -99,7 +99,7 @@
         <div><span class="cfg-ctx-k">{{ _("Config source") }}</span>{{ plan.name }} · <span class="mono">{{ plan.entry }}</span></div>
         <div><span class="cfg-ctx-k">{{ _("Destination Config") }}</span><b class="mono">{{ config_path }}</b>
           <span class="cfg-sub">{{ _("Missions of this type share this Config on this server. Only use missions you trust. The embedded Config includes Lua code.") }}</span>
-          {% if plan.current.present and not unchanged %}<span class="cfg-sub">{{ _("Compatible settings are kept. The current Config will be backed up to .bak.") }}</span>{% endif %}
+          {% if plan.current.present and not unchanged %}<span class="cfg-sub">{{ _("Carry compatible settings forward into the mission's Config. New settings use mission defaults.") }}</span>{% endif %}
         </div>
         {% if changes %}
         {% include "foothold/_config_changes.html" %}

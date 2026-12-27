@@ -425,6 +425,10 @@ def _layout_doc(data, new=False, *, change=None):
     sam["units"][1].update(type="Radar", x=2, y=2)
     doc.update(theatre="Syria", coalitions={"red": {1: 81}},
                coalition={"red": {"country": {1: dict(id=81, vehicle=dict(group={1: sam}))}}})
+    if change == "mizedit":
+        doc.update(requiredModules={}, failures={})
+    if change in ("failure defaults", "failure changes"):
+        doc["failures"] = {"Stock": dict(enable=change == "failure changes" and new, prob=100)}
     if change == "formation" and new:
         point.update(action="Custom", formation_template="Spread")
         doc["customFormations"] = {1: dict(name="Spread", positions={1: dict(x=4, y=5, heading=0)})}
@@ -500,6 +504,63 @@ async def test_auto_layout_legacy_version_exception(tmp_path, network, audit_bot
     else:
         assert updated == path and not server.replaced and not (tmp_path / "Saves").exists()
         assert set(network.downloads) <= {missionbatch.LAYOUT_MANIFEST}
+
+
+@pytest.mark.asyncio
+async def test_auto_layout_accepts_mizedit_save_without_original(tmp_path, network, audit_bot, monkeypatch):
+    from core import mizfile
+    from core.services.registry import ServiceRegistry
+
+    local, _ = _layout_release(network, "mizedit")
+    primary = tmp_path / "Syria 6.7.5.miz"
+    server = FakeServer(str(tmp_path), FakeNode({str(primary): archive(local)}), [str(primary)])
+    with monkeypatch.context() as context:
+        context.setattr(ServiceRegistry, "get", lambda *_: server)
+        context.setattr(mizfile, "THEATRES", {"Syria": (0, 0)})
+        miz = mizfile.MizFile(str(primary))
+        miz.apply_preset([{"requiredModules": []}, {"failures": []}])
+        miz.save()
+    original = primary.read_bytes()
+    with zipfile.ZipFile(primary) as saved:
+        assert b"requiredModules = {}" in saved.read("mission")
+        stock = saved.read("warehouses")
+    updated = tmp_path / "Syria 6.7.7.miz"
+    assert await _extension(server).get_mission_file(str(primary)) == str(updated)
+    assert server.mission_list == [str(updated)] and primary.read_bytes() == original
+    with zipfile.ZipFile(updated) as result:
+        assert result.read("warehouses") == stock
+        assert missionbatch._parse(result.read("mission"))["triggers"]["zones"][1]["radius"] == 15
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("setting", ["missing", "enabled", "extra setting", "release change"])
+async def test_files_only_keeps_unmanaged_settings_without_review(tmp_path, network, audit_bot, setting):
+    old, doc = _layout_release(network, "failure changes" if setting == "release change" else "failure defaults")
+    if setting == "missing":
+        del doc["failures"]
+    elif setting == "enabled":
+        doc["failures"]["Local"] = dict(enable=True, prob=35)
+    elif setting == "extra setting":
+        doc["futureEditorSetting"] = {"local": True}
+    old["mission"] = "mission=" + table(doc)
+    original = archive(old)
+    manifest = network.files[missionbatch.LAYOUT_MANIFEST]
+    rule, = missionbatch.catalog(manifest, network.release).values()
+    plan = missionbatch.prepare(rule, network.files[rule.source.name], network.files[rule.target.name], manual=True)
+    review = missionbatch.ManualChanges()
+    missionbatch._review_or_build(plan, original, review=True, manual=review)
+    assert review == missionbatch.ManualChanges()
+
+    primary = tmp_path / "Syria 6.7.5.miz"
+    server = FakeServer(str(tmp_path), FakeNode({str(primary): original}), [str(primary)])
+    updated = tmp_path / "Syria 6.7.7.miz"
+    assert await _extension(server).get_mission_file(str(primary)) == str(updated)
+    assert primary.read_bytes() == original
+    with zipfile.ZipFile(updated) as result:
+        saved = missionbatch._parse(result.read("mission"))
+        for key in ("failures", "futureEditorSetting"):
+            assert saved.get(key) == doc.get(key)
+        assert saved["triggers"]["zones"][1]["radius"] == 15
 
 
 @pytest.mark.asyncio

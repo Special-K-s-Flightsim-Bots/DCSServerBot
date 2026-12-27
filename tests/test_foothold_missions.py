@@ -274,7 +274,7 @@ async def test_missing_vs_present_saves_and_read_target(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_write_target_creates_backup_and_leaves_miz_unchanged(tmp_path):
+async def test_write_target_only_updates_config_and_leaves_miz_unchanged(tmp_path):
     missions_dir = (tmp_path / "Missions").as_posix()
     miz_path = f"{missions_dir}/Afghanistan.miz"
     miz_bytes = _make_miz(tmp_path, "Afghanistan.miz", {
@@ -295,11 +295,11 @@ async def test_write_target_creates_backup_and_leaves_miz_unchanged(tmp_path):
     assert result.ok is True
     assert result.status == "ok"
     assert result.path == saves_path
-    assert result.backup == saves_path + ".bak"
+    assert result.backup is None and not result.created
     assert node.files[saves_path] == new_text.encode("utf-8")
-    assert node.files[saves_path + ".bak"] == old_text.encode("utf-8")
+    assert saves_path + ".bak" not in node.files
     assert node.files[miz_path] == miz_bytes
-    assert set(node.writes) == {saves_path + ".bak", saves_path}
+    assert node.writes == [saves_path]
 
 
 @pytest.mark.asyncio

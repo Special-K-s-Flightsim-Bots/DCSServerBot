@@ -252,7 +252,7 @@ UPDATES_ERA_DEFAULT = i18n._("From the embedded Config")
 UPDATES_ERA_WW2 = i18n._("Normandy uses the WW2 Config")
 UPDATES_NO_ERA = i18n._("No era set")
 UPDATES_CONFIG = i18n._("Update Config after download")
-UPDATES_CONFIG_KEEP = i18n._("Keep compatible values and back up the existing Config to .bak before updating it.")
+UPDATES_CONFIG_KEEP = i18n._("Carry compatible settings forward into the mission's Config. New settings use mission defaults.")
 UPDATES_CONFIG_CREATE = i18n._("Create the missing Config from this mission’s defaults.")
 UPDATES_CONFIG_NOTE = i18n._("Leave unchecked to skip writing the Config. Missions of this type share the same Config on this instance.")
 UPDATES_CONFIRM = i18n._("Review the installation again. The package, destination or Config may have changed.")
@@ -2897,10 +2897,7 @@ async def _installation_notice(request, result, config, rotation, *, upload=Fals
     if upload and ok:
         if config is None:
             message += " " + i18n.translate(request, "No Config changes.")
-        elif config.backup:
-            message += " " + _say_translate(request, "Previous Config backed up to {path}.",
-                                            path=_display_path(config.backup))
-        else:
+        elif config.created:
             message = _say_translate(request, "Installed {name} and created {config}.",
                                      name=installed, config=_display_path(config.path))
     if rotation:

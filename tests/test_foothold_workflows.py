@@ -42,7 +42,7 @@ async def _mission(tmp_path: Path, node: FakeNode, name: str = "Afghanistan.miz"
     return server, found[0]
 
 
-# ── write_target: create-only, revision and backup failure ──────────────────
+# ── write_target: create-only, revision and no backup ──────────────────
 
 @pytest.mark.asyncio
 async def test_write_target_create_only_creates_missing_saves_without_backup(tmp_path):
@@ -83,19 +83,20 @@ async def test_write_target_refuses_stale_revision_and_keeps_target(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_write_target_backup_failure_leaves_target_untouched(tmp_path):
+async def test_write_target_does_not_need_backup_access(tmp_path):
     node = DenyBackupNode()
     server, info = await _mission(tmp_path, node)
     saves_path = f"{(tmp_path / 'Missions').as_posix()}/Saves/Foothold Config.lua"
     old = b"-- Foothold release: v6.7.2\nPvP = false\n"
     node.files[saves_path] = old
 
+    node.files[saves_path + ".bak"] = b"older backup"
     result = await missions.write_target(server, info, "PvP = true\n")
 
-    assert result.ok is False and result.status == "backup_failed"
-    assert result.error
-    assert node.files[saves_path] == old
-    assert saves_path not in node.writes
+    assert result.ok and result.backup is None
+    assert node.files[saves_path] == b"PvP = true\n"
+    assert node.files[saves_path + ".bak"] == b"older backup"
+    assert node.writes == [saves_path]
 
 
 # ── presets ─────────────────────────────────────────────────────────────────
@@ -178,7 +179,7 @@ async def test_restore_selection_changes_only_chosen_differing_values(tmp_path):
     assert restored.setting("PvP").value is False
     assert restored.setting("StartNormal").value is True
 
-    # restore through write_target: backup-first, revision-checked
+    # restore through write_target with a revision check
     node = FakeNode()
     server, info = await _mission(tmp_path, node)
     saves_path = f"{(tmp_path / 'Missions').as_posix()}/Saves/Foothold Config.lua"
@@ -187,7 +188,7 @@ async def test_restore_selection_changes_only_chosen_differing_values(tmp_path):
     target = await missions.read_target(server, info)
     result = await missions.write_target(server, info, text, expected_revision=target.revision)
     assert result.ok is True
-    assert node.files[saves_path + ".bak"] == old
+    assert saves_path + ".bak" not in node.files
     assert configdoc.parse(node.files[saves_path].decode("utf-8")).setting("Era").value == "Vietnam"
 
 

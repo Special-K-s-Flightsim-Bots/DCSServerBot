@@ -7,6 +7,12 @@ from .missionbatch import ROOT, _at, _check, _differences, _parse
 from . import missionwaypoints as waypoints
 
 BLOCKS = ("coalitions", "coalition", "triggers", "trig", "trigrules")
+_MANAGED_FIELDS = frozenset((*BLOCKS, "theatre", "version", waypoints.ROOT_FIELD))
+
+
+def managed_layout(doc):
+    # Compare mission identity and the blocks we can replace. Other editor settings stay in the local MIZ.
+    return {k: v for k, v in doc.items() if k in _MANAGED_FIELDS}
 
 
 def check_player(doc, archive):
@@ -133,6 +139,10 @@ def _can_retire(g, side, kind, groups, new, units, names):
 def remove_retired_units(raw, retired):
     """Remove only unit attachments. The same number in the airport table is unrelated."""
     header, footer = b'\n\t["warehouses"] =', b'\n\t}, -- end of ["warehouses"]'
+    if header not in raw and raw.startswith(b"warehouses = {\n"):
+        # Compact preset saves omit bracketed field names and closing comments.
+        header = b'\n\twarehouses ='
+        footer = b'\n\t},\n\tairports =' if raw.find(b'\n\tairports =') > raw.find(header) else b'\n\t},\n}'
     start, end = raw.find(header), raw.find(footer)
     if 0 <= start < end and start == raw.rfind(header) and end == raw.rfind(footer):
         # Standard DCS saves have tens of MB of airport stock before this table.
@@ -148,11 +158,17 @@ def remove_retired_units(raw, retired):
     units = _parse(prefix + raw[start:end], b"units", root_spans=True)
     offset = start - len(prefix)
     parts, cursor = [], 0
+    removed_implicit = False
     for key in units:
+        left, right, value, _ = units.fields[key]
         if key in retired:
-            left, right, _, _ = units.fields[key]
             parts.append(raw[cursor:offset + left])
             cursor = offset + right
+            removed_implicit |= left == value
+        elif removed_implicit and left == value:
+            # Lua would renumber later list entries. Warehouse keys are fixed unit IDs.
+            parts.extend((raw[cursor:offset + left], b"[%d] = " % key))
+            cursor = offset + left
     if parts:
         parts.append(raw[cursor:])
         return b"".join(parts)
@@ -331,20 +347,10 @@ def compare(a, b, change, *, script_changes=False, retired_units=None):
     for zid in incoming.keys() - zones.keys():
         _check(incoming[zid]["type"] == 0, "Unsupported new polygon.")
         changed += 1
-    # DCS may add disabled failures on save. Keep the original table in the copy.
-    before, after = a.get("failures"), b.get("failures")
-    added_failures = any(_differences(before, after, ("failures",)))
-    if added_failures:
-        _check(isinstance(before, dict) and isinstance(after, dict), "Invalid failure table.")
-        _check(all(k in after and not any(_differences(v, after[k], (k,))) for k, v in before.items()),
-               "Changed or removed failure.")
-        for key in after.keys() - before.keys():
-            row = after[key]
-            _check(isinstance(row, dict) and row.get("enable") is False
-                   and not any(_differences(row.get("id", key), key, ("id",))), "Unexpected new failure.")
     formations = waypoints.formation_changes(a, b, new, waypoint_changes)
-    _check(script_changes or moved or relocated or planes or vehicles or changed or added_failures or waypoint_changes
-           or any(not waypoints.same(before, after) for _, before, after in formations), "Expected a verified layout change.")
+    _check(script_changes or moved or relocated or planes or vehicles or changed or waypoint_changes
+           or any(not waypoints.same(before, after) for _, before, after in formations)
+           or not any(_differences(managed_layout(a), managed_layout(b))), "Expected a verified layout change.")
     _check((moved, planes, vehicles, changed) == (layout["moved"], change["planes"], change["vehicles"], change["zones"]),
            "Publisher layout counts disagree.")
     keys = layout["keys"]

@@ -134,7 +134,6 @@ class WriteResult:
     """Outcome of :func:`write_target`.
 
     ``status`` is one of ``"ok"``, ``"invalid"`` (syntax refused before any write),
-    ``"backup_failed"`` (existing Saves backup could not be written; target untouched) or
     ``"write_failed"`` (the node refused the Saves write).
     """
 
@@ -143,6 +142,7 @@ class WriteResult:
     status: str
     backup: str | None = None
     error: str | None = None
+    created: bool = False
 
 
 @dataclass(frozen=True)
@@ -890,7 +890,7 @@ async def mark_reviewed(server, target: TargetText, *, fields: set[str] | None =
 
 
 async def write_updated_config(server, target, current: TargetText, text: str, *, previous=None,
-                               values_only=False, make_backup=True, remember=False) -> WriteResult:
+                               values_only=False, make_backup=False, remember=False) -> WriteResult:
     """Only a successful replacement can introduce new settings or list entries."""
     added = {}
     if current.present and not values_only:
@@ -899,7 +899,7 @@ async def write_updated_config(server, target, current: TargetText, text: str, *
     if remember and current.present:
         pending = pending_update(current, text, added, await config_additions(server, current))
     result = await write_target(server, target, text, create_only=not current.present,
-                                expected_revision=current.revision, make_backup=make_backup, pending=pending)
+                                expected_revision=current.revision, pending=pending)
     if result.ok and added and not remember:
         if len(_CONFIG_ADDITIONS) >= CACHE_MAX:
             _CONFIG_ADDITIONS.pop(next(iter(_CONFIG_ADDITIONS)))
@@ -970,8 +970,8 @@ async def install_files_copy(server, mission: MissionInfo, tag: str, data: bytes
 
 
 async def write_target(server, mission, text: str, *, create_only: bool = False,
-                       expected_revision: str | None = None, make_backup: bool = True, pending: str = "") -> WriteResult:
-    """Validate text, then create or update the selected instance's Saves Config."""
+                       expected_revision: str | None = None, make_backup: bool = False, pending: str = "") -> WriteResult:
+    """Validate and write the Saves Config. Legacy make_backup arguments no longer create sidecars."""
     node = server.node
     if not isinstance(text, str):
         return WriteResult(ok=False, path="", status="invalid", error="text must be a string")
@@ -981,7 +981,7 @@ async def write_target(server, mission, text: str, *, create_only: bool = False,
         return WriteResult(ok=False, path=path, status="invalid",
                            error=syntax.error or "Lua syntax error")
     data = text.encode("utf-8")
-    # Missions sharing a Saves Config also share its revision check and backup.
+    # Missions sharing a Saves Config also share its revision check.
     key = (node.name, _posix(path).casefold())
     async with config_write_lock(node, path):
         if create_only:
@@ -996,32 +996,23 @@ async def write_target(server, mission, text: str, *, create_only: bool = False,
             clear_listing = getattr(node.list_directory, "cache_clear", None)
             if clear_listing:
                 clear_listing()
-            return WriteResult(ok=True, path=path, status="ok")
+            return WriteResult(ok=True, path=path, status="ok", created=True)
 
-        existing: bytes | None = None
-        try:
-            raw = await node.read_file(path)
-            existing = bytes(raw) if isinstance(raw, (bytes, bytearray)) else None
-        except FileNotFoundError:
-            existing = None
         if expected_revision is not None:
-            revision = sha256(existing).hexdigest() if existing is not None else None
+            try:
+                raw = await node.read_file(path)
+            except FileNotFoundError:
+                raw = None
+            revision = sha256(raw).hexdigest() if isinstance(raw, (bytes, bytearray)) else None
             if revision != expected_revision:
                 return WriteResult(ok=False, path=path, status="stale")
-        backup: str | None = None
-        if existing is not None and make_backup:
-            backup = path + ".bak"
-            backup_status = await _write_bytes(node, backup, existing, overwrite=True)
-            if not _upload_ok(backup_status):
-                return WriteResult(ok=False, path=path, status="backup_failed",
-                                   error=f"Could not write the backup: {_status_label(backup_status)}")
         if pending:
             status = await _write_bytes(node, path + ".new.json", pending.encode("utf-8"), overwrite=True, suffix=".json")
             if not _upload_ok(status):
                 return WriteResult(False, path, "write_failed", error="Could not save new Config items.")
         status = await _write_bytes(node, path, data, overwrite=True)
         if not _upload_ok(status):
-            return WriteResult(ok=False, path=path, status="write_failed", backup=backup,
+            return WriteResult(ok=False, path=path, status="write_failed",
                                error=f"Node refused the write: {_status_label(status)}")
         _CONFIG_ADDITIONS.pop(key, None)
-        return WriteResult(ok=True, path=path, status="ok", backup=backup)
+        return WriteResult(ok=True, path=path, status="ok")

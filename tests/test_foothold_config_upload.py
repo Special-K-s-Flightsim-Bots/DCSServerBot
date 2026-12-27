@@ -306,7 +306,7 @@ class _Plugin:
 
 
 class _FailingNode(FakeNode):
-    """Refuse the Config target write while backup/read still work."""
+    """Refuse the Config target write while reads still work."""
 
     async def write_file(self, target, source, overwrite=False):
         normalized = target.replace("\\", "/")
@@ -1202,7 +1202,7 @@ def test_edited_scalar_and_table_cell_are_applied_not_overridden(monkeypatch, tm
     assert parsed.setting("PvP").value is False                    # uploaded scalar value
     assert parsed.setting("Templates").table.row("Always").value is False   # uploaded cell
     assert parsed.setting("CustomScalar").value == "default"       # uploaded setting
-    assert node.files[target + ".bak"] == NORMAL.encode()
+    assert target + ".bak" not in node.files
     assert message.deleted is True
 
 
@@ -1233,7 +1233,7 @@ def test_uploaded_values_override_old_saves_and_keep_new_markers(monkeypatch, tm
     assert pending.get("NewSetting") == []
     assert pending.get("Templates") == ["Fresh"]
 
-    assert node.files[target + ".bak"] == old                   # backup created
+    assert target + ".bak" not in node.files
     assert message.deleted is True
     assert "NEW" in preview.content and "Alpha" in preview.content
     assert bot.audits and "Foothold Config" in bot.audits[0]["message"]
