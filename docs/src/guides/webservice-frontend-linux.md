@@ -207,6 +207,8 @@ This step uses **nginx** for the proxy and **certbot** for a free, auto-renewing
 
 > [!NOTE]
 > **Can't forward ports** (some ISPs, mobile/Starlink connections, CGNAT)? Then a direct reverse proxy won't be reachable from outside.
+> To check for CGNAT, compare the WAN address on your router's status page with the output of `curl -4 ifconfig.me`.
+> A WAN address between `100.64.0.0` and `100.127.255.255` means your ISP uses CGNAT ([browser check](https://whatismyiper.com/cgnat-check)).
 > Your options are a VPN between you and the bot machine, or a tunnel service. Both are outside the scope of this guide.
 
 ### 3.2 Install nginx and certbot
