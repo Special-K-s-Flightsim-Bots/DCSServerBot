@@ -306,7 +306,7 @@ class _Plugin:
 
 
 class _FailingNode(FakeNode):
-    """Refuse the Config target write while backup/read still work."""
+    """Refuse the Config target write while reads still work."""
 
     async def write_file(self, target, source, overwrite=False):
         normalized = target.replace("\\", "/")
@@ -1202,7 +1202,7 @@ def test_edited_scalar_and_table_cell_are_applied_not_overridden(monkeypatch, tm
     assert parsed.setting("PvP").value is False                    # uploaded scalar value
     assert parsed.setting("Templates").table.row("Always").value is False   # uploaded cell
     assert parsed.setting("CustomScalar").value == "default"       # uploaded setting
-    assert node.files[target + ".bak"] == NORMAL.encode()
+    assert target + ".bak" not in node.files
     assert message.deleted is True
 
 
@@ -1233,7 +1233,7 @@ def test_uploaded_values_override_old_saves_and_keep_new_markers(monkeypatch, tm
     assert pending.get("NewSetting") == []
     assert pending.get("Templates") == ["Fresh"]
 
-    assert node.files[target + ".bak"] == old                   # backup created
+    assert target + ".bak" not in node.files
     assert message.deleted is True
     assert "NEW" in preview.content and "Alpha" in preview.content
     assert bot.audits and "Foothold Config" in bot.audits[0]["message"]
@@ -1679,7 +1679,14 @@ def test_on_message_is_registered_as_a_cog_listener():
     assert [listener[1] for listener in cog.__cog_listeners__] == ["on_message"]
 
 
-def test_setup_adds_both_cogs(monkeypatch):
+@pytest.fixture
+def badge_session(monkeypatch):
+    monkeypatch.setattr(missions, "_CONFIG_ADDITIONS", {})
+    monkeypatch.setattr(missions, "_badge_instances", set())
+    monkeypatch.setattr(missions, "_badge_session_start", 0.0)
+
+
+def test_setup_adds_both_cogs(monkeypatch, badge_session):
     added = []
 
     class _FakeFoothold:
@@ -1691,11 +1698,79 @@ def test_setup_adds_both_cogs(monkeypatch):
         added.append(cog)
 
     monkeypatch.setattr(foothold_commands, "Foothold", _FakeFoothold)
-    bot = types.SimpleNamespace(add_cog=fake_add_cog)
+    bot = types.SimpleNamespace(add_cog=fake_add_cog, servers={})
     asyncio.run(foothold_commands.setup(bot))
     assert len(added) == 2
     assert isinstance(added[0], _FakeFoothold)
     assert isinstance(added[1], foothold_commands.FootholdConfigUpload)
+
+
+@pytest.mark.asyncio
+async def test_plugin_setup_clears_only_foothold_badges(tmp_path, monkeypatch, badge_session):
+    node = FakeNode()
+    servers = [_server(tmp_path / name, node, display=name) for name in ("Alpha", "Bravo")]
+    bot = _Bot(servers)
+    monkeypatch.setattr(foothold_commands, "Foothold", lambda *_: _Plugin())
+
+    async def add_cog(cog):
+        pass
+
+    bot.add_cog = add_cog
+    for server in servers:
+        for name in ("Foothold Config.lua", "Foothold Config WW2.lua", "Foothold Config.gui.json",
+                     "Foothold Config.lua.bak", "Foothold_Ranks.lua.staged", "Other.lua.new.json",
+                     ".fhc/fhr_session.json", ".fhc/fhr_session_history.json"):
+            node.files[_saves_path(server, name)] = b"keep"
+    original = node.files.copy()
+    for _ in range(2):  # Initial startup and a plugin reload in the same process.
+        for server in servers:
+            for name in ("Foothold Config.lua", "Foothold Config WW2.lua"):
+                path = _saves_path(server, name)
+                node.files[path + ".new.json"] = b"old badges"
+                missions._CONFIG_ADDITIONS[node.name, missions._posix(path).casefold()] = ("old", {"Era": []})
+        await foothold_commands.setup(bot)
+        assert node.files == original
+        assert not missions._CONFIG_ADDITIONS
+
+
+@pytest.mark.asyncio
+async def test_late_instance_keeps_new_badges(tmp_path, badge_session):
+    await missions.start_badge_session(())
+    server = _server(tmp_path)
+    server.is_remote = True
+    server.instance.home = tmp_path.as_posix()
+    normal = _saves_path(server) + ".new.json"
+    ww2 = _saves_path(server, "Foothold Config WW2.lua") + ".new.json"
+    server.node.files.update({normal: b"old", ww2: b"new"})
+
+    async def list_files(path, *, pattern):
+        name = path + "/" + pattern
+        return [(name, 3, missions._badge_session_start + (1 if name == ww2 else -1))]
+
+    server.node.list_files = list_files
+    await missions.read_saves(server, missions.ConfigTarget("Normal"))
+    assert server.node.files == {ww2: b"new"}
+    server.node.files[normal] = b"review later"
+    await missions.read_saves(server, missions.ConfigTarget("WW2"))
+    assert server.node.files == {normal: b"review later", ww2: b"new"}
+
+
+@pytest.mark.asyncio
+async def test_badge_cleanup_continues_after_a_locked_file(tmp_path, badge_session, caplog):
+    server = _server(tmp_path)
+    locked = _saves_path(server) + ".new.json"
+    ww2 = _saves_path(server, "Foothold Config WW2.lua") + ".new.json"
+    server.node.files.update({locked: b"locked", ww2: b"old"})
+
+    async def remove(path):
+        if path == locked:
+            raise PermissionError("locked")
+        server.node.files.pop(path)
+
+    server.node.remove_file = remove
+    await missions.start_badge_session([server])
+    assert server.node.files == {locked: b"locked"}
+    assert "could not clear NEW markers" in caplog.text
 
 
 # --------------------------------------------------------------- detection helper

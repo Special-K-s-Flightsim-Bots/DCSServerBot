@@ -150,7 +150,7 @@ def splice(data, edits):
 
 
 def insert_scripts(raw, plan, slots, added, parse):
-    doc = parse(raw)
+    doc = parse(raw, root_spans=True)
     rules, trig = doc["trigrules"], doc["trig"]
     keys = plan.rule.change["layout"]["keys"]
     local = {keys.get(k, k): v for k, v in slots.items()}
@@ -192,8 +192,7 @@ def insert_scripts(raw, plan, slots, added, parse):
         edits.append((actions.start, actions.end, body))
         rules[i]["actions"] = parse(b"mission=" + body)
     highest = max(int(k.rsplit("_", 1)[1]) for k in added.values())
-    counter, = re.finditer(rb'\["maxDictId"\]\s*=\s*(\d+)', raw)
-    edits.append((*counter.span(1), str(highest).encode()))
+    edits.append((*doc.fields["maxDictId"][2:], str(highest).encode()))
     doc["maxDictId"] = highest
     result = splice(raw, edits)
     _check(parse(result) == doc)

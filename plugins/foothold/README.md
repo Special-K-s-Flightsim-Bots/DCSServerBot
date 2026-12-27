@@ -81,10 +81,9 @@ edit takes precedence over an Era default. The two-pane weapons lists use
 
 **Validate** checks the draft in place and leaves unsaved edits open.
 **Save** validates the Lua 5.1 syntax and checks the revision of the file that the
-editor opened. Updating an existing Config writes the previous file to a sibling
-`.bak` first. The update stops if the backup fails. When two requests in the same
-bot process target one Config, the second checks its revision again after the first
-finishes. **Restore defaults**, **Apply preset**, and **Update Config** use
+editor opened. Updating a Config replaces it without creating a backup.
+When two requests in the same bot process target one Config, the second checks
+its revision again after the first finishes. **Restore defaults**, **Apply preset**, and **Update Config** use
 the same Config writer.
 
 - **Restore defaults** lets you choose settings and supported scalar table rows
@@ -118,8 +117,10 @@ If the result still fails the syntax check, the Config stays unchanged.
 
 After an upgrade, **NEW** highlights additions to an existing Config in the
 editor. **View first addition** opens the relevant section. The web manager
-and verified automatic updates keep the identifiers in a
-small .new.json file beside each Config. These markers survive restarts.
+and verified automatic updates keep the identifiers in a small `.new.json`
+file beside each Config. Starting the bot or reloading Foothold clears
+these markers. For remote instances that connect later, the first Config
+read clears markers from before startup and keeps newer ones.
 With write access, leaving a category or closing the editor clears **NEW**
 for the category you viewed, including its tabs and rows. Other categories,
 instances and Config types keep their markers. **Mark additions as reviewed**
@@ -233,6 +234,11 @@ transition in the review. The mission's embedded stamps identify a candidate.
 The bot checks the protected mission data, script contents and resource keys
 against the original before allowing a copy.
 
+Both the web Manager and auto-updater prefer the matching `.dcssb/*.miz.orig`.
+If it is missing, they read the active MIZ, including tables saved by MizEdit.
+A different way of writing the same Lua data does not require approval.
+Presets that change protected settings can still require manual review.
+
 * The copy stays in the same folder. A single version in the filename is updated
   and a custom name without that version gets a version suffix. Existing files
   and bot backups block the destination.
@@ -316,8 +322,8 @@ are reached. The embed footer states that nothing is written until Apply is pres
 user who uploaded the file can press **Apply** or **Cancel** on that preview; the confirmation
 expires after 120 seconds. Apply re-reads the Saves Config before writing, so if the Config
 changed while you were reviewing it nothing is overwritten and you are asked to upload the file
-again. The previous file is backed up beside it. If the uploaded Config is identical to the
-existing one, the Config is not rewritten and no preview is shown. The public upload and button
+again. If the uploaded Config is identical to the existing one, the Config is
+not rewritten and no preview is shown. The public upload and button
 prompt are removed immediately after the ephemeral confirmation is posted; the ephemeral message
 is edited in place to the result of Apply, Cancel or the timeout, and nothing is posted publicly
 or sent by direct message. No mission is loaded: the next mission start uses the updated Config,

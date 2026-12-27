@@ -54,8 +54,7 @@
 <div class="fh-update">
 <div class="page-head">
   <h1>{% if results %}{{ _("Config update results") }}{% elif review and review.multi %}{{ _("Review destination instances") }}{% elif review %}{{ _("Review Config changes") }}{% else %}{{ _(page_title) }}{% endif %}</h1>
-  {% if review %}<div class="sub">{{ _("Nothing has been written. Each existing Config will be backed up before it changes.") }}</div>
-  {% elif not results %}<div class="sub">{{ _(lead) }}</div>{% endif %}
+  {% if not review and not results %}<div class="sub">{{ _(lead) }}</div>{% endif %}
 </div>
 {% include "_notice.html" %}
 {% if results %}

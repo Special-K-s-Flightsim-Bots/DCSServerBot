@@ -116,7 +116,8 @@ async def release_catalog(release: releases.Release) -> dict[tuple[str, str], Tr
 
 # Literal-only DCS tables. Retain byte spans so user-authored sections, comments
 # and number formatting survive. No script, path or expression is executed.
-_TOKEN = re.compile(rb'\}|\[(?:"([^"\\\x00-\x1f]*)"|(-?\d{1,15}))\]\s*=\s*'
+_KEYWORDS = frozenset(b"and break do else elseif end false for function if in local nil not or repeat return then true until while".split())
+_TOKEN = re.compile(rb'\}|(?:(?:\[(?:"([^"\\\x00-\x1f]*)"|(-?\d{1,15}))\]|([A-Za-z_][A-Za-z_0-9]*))\s*=\s*)?'
                     rb'(\{|"[^"\\]*+(?:\\.[^"\\]*+)*+"|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|true|false)', re.S)
 _SPACE = re.compile(rb'(?:\s+|--(?!\[=*\[)[^\r\n]*)*+')
 
@@ -135,17 +136,27 @@ def _parse(raw, root=b"mission", *, root_spans=False):
         _check(depth <= 72, "Mission nesting is too deep.")
         result = _Table()
         result.start = i - 1
+        next_index = 1  # Only implicit Lua list fields advance this index.
         while True:
             i = _SPACE.match(raw, i).end()
             entry = _TOKEN.match(raw, i)
             remaining -= 1
             _check(entry and remaining >= 0, "Unsupported mission syntax.")
             i = entry.end()
-            value = entry[3]
+            value = entry[4]
             if value is None:
                 result.end = i
                 return result, i
-            k = entry[1].decode() if entry[1] is not None else int(entry[2])
+            if entry[1] is not None:
+                k = entry[1].decode()
+            elif entry[2] is not None:
+                k = int(entry[2])
+            elif entry[3] is not None:
+                _check(entry[3] not in _KEYWORDS, "Invalid mission field name.")
+                k = entry[3].decode()
+            else:
+                k = next_index
+                next_index += 1
             _check(k not in result, "Duplicate mission key.")
             if value == b'{':
                 value, i = table(i, depth + 1, k == "AddPropAircraft")
@@ -168,7 +179,7 @@ def _parse(raw, root=b"mission", *, root_spans=False):
                 # The field span includes its separator. The value span is the literal alone.
                 if not hasattr(result, "fields"):
                     result.fields = {}
-                result.fields[k] = (entry.start(), i, entry.start(3), end_value)
+                result.fields[k] = (entry.start(), i, entry.start(4), end_value)
 
     result, end = table(start.end(), 0, root_spans)
     end = _SPACE.match(raw, end).end()
@@ -206,15 +217,12 @@ def _differences(a, b, path=()):
         yield path
 
 
-_PLAYER = {"start_time", "date", "weather", "forcedOptions", "currentKey", "maxDictId", "map",
-           "pictureFileNameN", "pictureFileNameServer", "pictureFileNameR", "pictureFileNameB",
-           "descriptionBlueTask", "descriptionRedTask", "descriptionNeutralsTask", "descriptionText", "sortie"}
-
-
 def _protected(doc, statics):
+    from . import missionlayout
+
     # Existing static objects must still match. Extra player statics are
     # retained and participate in collision checks for incoming aircraft.
-    result = {k: v for k, v in doc.items() if k not in _PLAYER}
+    result = missionlayout.managed_layout(doc)
     if statics is None:
         return _fingerprint(result)
     result["coalition"] = {}
@@ -448,7 +456,7 @@ def _identities(doc, incoming):
 def _operations(a, b, change):
     planes, vehicles, zones = set(), set(), set()
     for p in _differences(a, b):
-        if p[0] in ("weather", "date", "start_time", "forcedOptions", "maxDictId", "currentKey") or (
+        if p[0] in ("failures", "weather", "date", "start_time", "forcedOptions", "maxDictId", "currentKey") or (
                 len(p) == 2 and p[0] == "map" and p[1] in ("centerX", "centerY", "zoom")):
             continue
         if p[:3] == ("coalition", "red", "country") and p[5:6] == ("group",):
@@ -497,7 +505,7 @@ def _image(name):
 
 
 def _proof(archive, entries, old, *, replacing=frozenset(), owned=None):
-    # Local warehouses stay outside the release proof and the replacement set, even for layout updates.
+    # Local stock stays outside the release proof. Only removed unit attachments can change.
     hashes = {}
     for n, entry in entries.items():
         if n == RESOURCE or n in replacing or (owned is not None and n == "mission" and not old):
@@ -538,6 +546,7 @@ class Plan:
     waypoint_only: bool = False
     legacy_alias: bool = False
     removed_zones: tuple = ()
+    retired_units: frozenset[int] = frozenset()
     managed_scripts: frozenset[str] = frozenset()
     renames: dict = field(default_factory=dict)
     new_scripts: dict = field(default_factory=dict)
@@ -643,6 +652,7 @@ def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False) -> 
             _check(not re.search(rb"\bResKey_Action_62\b", original), "Changed or ambiguous script binding.")
         waypoint_merge, waypoint_only = None, False
         removed_zones = ()
+        retired_units = set()
         if layout:
             from . import missionlayout
             from .missionwaypoints import Formation, WaypointMerge
@@ -650,7 +660,8 @@ def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False) -> 
             if script_changes:
                 required = {keys.get(k, k) for k in keys.keys() | renames.keys()}
                 new_rules = missionlinks.release_actions(a, b, raw, added, required)
-            waypoints, formations = missionlayout.compare(a, b, change, script_changes=script_changes)
+            waypoints, formations = missionlayout.compare(a, b, change, script_changes=script_changes,
+                                                          retired_units=retired_units)
             incoming_ids = {z["zoneId"] for z in b["triggers"]["zones"].values()}
             removed_zones = tuple((z["zoneId"], z["name"]) for z in a["triggers"]["zones"].values()
                                   if z["zoneId"] not in incoming_ids)
@@ -663,9 +674,6 @@ def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False) -> 
                 waypoint_only = not keys and not added and all(w.position == w.target_position for w in waypoints) and (
                     _protected(waypoint_merge.without_formations(a), None) ==
                     _protected(waypoint_merge.normalized(_parse(raw)), None))
-            # Verify the finished copy against the original failure settings.
-            if "failures" in a:
-                b["failures"] = a["failures"]
             # compare() already verified trig and trigrules differ only by approved keys.
             if manual and keys:
                 # The finished manual copy keeps the player's action numbers.
@@ -693,7 +701,8 @@ def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False) -> 
                     last_rule=max(a.get("trigrules", {}), default=0), aircraft_slots=_aircraft_slots(a, b),
                     source_mission=roster, static_aircraft=static_count,
                     waypoint_merge=waypoint_merge, waypoint_only=waypoint_only, legacy_alias=alias,
-                    removed_zones=removed_zones, managed_scripts=frozenset(managed_scripts),
+                    removed_zones=removed_zones, retired_units=frozenset(retired_units),
+                    managed_scripts=frozenset(managed_scripts),
                     renames=renames, new_scripts=added, new_rules=new_rules)
 
 
@@ -807,8 +816,8 @@ def _trigger_edits(raw, doc, plan, edits):
             edits.append((part.start, part.end, body))
         highest = max(int(v.rsplit("_", 1)[1]) for v in keys.values())
         if doc["maxDictId"] < highest:
-            match, = re.finditer(rb'\["maxDictId"\]\s*=\s*(\d+)', raw)
-            edits.append((match.start(1), match.end(1), str(highest).encode()))
+            _check(type(doc["maxDictId"]) is int and doc["maxDictId"] >= 0, "Invalid resource counter.")
+            edits.append((*doc.fields["maxDictId"][2:], str(highest).encode()))
         return highest
     return 0
 
@@ -901,6 +910,7 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool, manual: ManualCha
     previous = change["scripts"].get(key, "")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         entries = _members(archive)
+        retired_units = plan.retired_units
         replacing = plan.managed_scripts if manual is not None else frozenset()
         hashes = _proof(archive, entries, previous, replacing=replacing,
                         owned=plan.hashes if manual is not None else None)
@@ -972,7 +982,7 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool, manual: ManualCha
             renamed.filename = renamed.orig_filename = ROOT + MOOSE
             entries[renamed.filename] = renamed
         raw = archive.read("mission")
-        doc = _parse(raw)
+        doc = _parse(raw, root_spans=bool(keys))
         if manual is not None and extra:
             extra.intersection_update(action.get("file") for row in doc.get("trigrules", {}).values()
                                       for action in row["actions"].values() if action.get("predicate") == "a_do_script_file")
@@ -996,6 +1006,7 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool, manual: ManualCha
                 renamed.filename = renamed.orig_filename = ROOT + name
                 entries[renamed.filename] = renamed
             if plan.new_scripts:
+                _check(type(doc["maxDictId"]) is int and doc["maxDictId"] >= 0, "Invalid resource counter.")
                 highest = max([doc["maxDictId"], *(int(match[1]) for k in refs
                                if (match := re.search(r"_([0-9]+)(?:__reference)?$", k)))])
                 for target, name in plan.new_scripts.items():
@@ -1076,8 +1087,10 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool, manual: ManualCha
             if manual is None or not plan.source_mission:
                 raise
             from .missioncustom import merge
+            retired_units = set()
             replacements["mission"], summary = merge(plan, archive, raw, extra, delayed, unstamped, keep_zones,
-                                                       manual.summary_lines if review else None, slots=slots)
+                                                       manual.summary_lines if review else None, slots=slots,
+                                                       retired_units=retired_units)
             settings, count, ai, counts = (), 0, 0, (0, 0)
         if manual is not None:
             if review:
@@ -1094,6 +1107,11 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool, manual: ManualCha
             replacements["mission"] = waypoint_merge.apply(_parse(mission), mission)
         if added:
             replacements["mission"] = missionlinks.insert_scripts(replacements.get("mission", raw), plan, slots, added, _parse)
+        if retired_units and "warehouses" in entries:
+            from .missionlayout import remove_retired_units
+            cleaned = remove_retired_units(archive.read("warehouses"), retired_units)
+            if cleaned is not None:
+                replacements["warehouses"] = cleaned
         if review:
             return (manual.scripts if manual is not None else tuple(sorted(refs[k] for k in extra)),
                     config_changes, settings, count, ai)
@@ -1364,7 +1382,7 @@ async def apply_config(server, target, update):
         latest = await missions.read_saves(server, target)
         same = latest.revision == current.revision
         return missions.WriteResult(same, current.path, "unchanged" if same else "stale")
-    return await missions.write_updated_config(server, target, current, update.text, make_backup=False, remember=True)
+    return await missions.write_updated_config(server, target, current, update.text, remember=True)
 
 
 @dataclass

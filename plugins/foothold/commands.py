@@ -6,6 +6,7 @@ from discord.ext import commands
 from core import ServerUploadHandler
 from services.bot import DCSServerBot
 
+from . import missions
 from .listener import FootholdEventListener
 from .report import Foothold
 from .upload import (CONFIG_UPLOAD_PATTERN, FootholdConfigUploadHandler, _delete_message,
@@ -109,4 +110,5 @@ class FootholdConfigUpload(commands.Cog):
 async def setup(bot: DCSServerBot):
     plugin = Foothold(bot, FootholdEventListener)
     await bot.add_cog(plugin)
+    await missions.start_badge_session(tuple(bot.servers.values()))
     await bot.add_cog(FootholdConfigUpload(bot, plugin))

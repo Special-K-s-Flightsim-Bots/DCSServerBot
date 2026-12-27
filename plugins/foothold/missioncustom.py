@@ -131,7 +131,8 @@ def _ground_units(prior, current, incoming, raw, block):
                       for uid, u in rows.items())
 
 
-def merge(plan, archive, raw, extra, delayed, unstamped, keep_zones=(), summary_lines=None, *, slots=None):
+def merge(plan, archive, raw, extra, delayed, unstamped, keep_zones=(), summary_lines=None, *, slots=None,
+          retired_units=None):
     # Reparse pristine bytes. The earlier comparison may have normalized aircraft or removed slots.
     doc = _parse(raw)
     source = _parse(zlib.decompress(plan.source_mission))
@@ -345,8 +346,12 @@ def merge(plan, archive, raw, extra, delayed, unstamped, keep_zones=(), summary_
     clean = missionlinks.normalized(_base_doc(saved, plan.last_rule, extra, timers), slots)
     for field in ("trig", "trigrules"):
         _check(_same(source[field], clean[field]), "Original trigger changed.")
-    _check(timers == delayed and _same(saved, doc) and missionlayout._layout(saved)[3] <= layout[3],
+    merged_layout = missionlayout._layout(saved)
+    _check(timers == delayed and _same(saved, doc) and merged_layout[3] <= layout[3],
            "Custom copy did not match the reviewed changes.")
+    if retired_units is not None:
+        # Account for retained custom groups and IDs reassigned by an earlier update.
+        retired_units.update(layout[4].keys() - merged_layout[4].keys())
     lines = [dict(msgid="New groups · {added} · Other release edits · {changed} · Reassigned IDs · {remapped}",
                   params=dict(added=added, changed=changed, remapped=remapped))]
     if unstamped:

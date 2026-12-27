@@ -7,6 +7,12 @@ from .missionbatch import ROOT, _at, _check, _differences, _parse
 from . import missionwaypoints as waypoints
 
 BLOCKS = ("coalitions", "coalition", "triggers", "trig", "trigrules")
+_MANAGED_FIELDS = frozenset((*BLOCKS, "theatre", "version", waypoints.ROOT_FIELD))
+
+
+def managed_layout(doc):
+    # Compare mission identity and the blocks we can replace. Other editor settings stay in the local MIZ.
+    return {k: v for k, v in doc.items() if k in _MANAGED_FIELDS}
 
 
 def check_player(doc, archive):
@@ -105,24 +111,68 @@ def _layout(doc, zone_refs=None):
     return groups, zones, sides, stale_acls, units, unit_names
 
 
-def _retired_template(g, side, groups, new, units, names):
-    # Only a hidden, idle SAM template with a surviving, more specific sibling.
+def _can_retire(g, side, kind, groups, new, units, names):
+    from .missionroster import _plain_group
+    # A release removal cannot recycle identities or remove an aircraft slot.
     name = g["name"]
-    if (side not in ("red", "blue") or name.lower() != side + " sam" or g.get("lateActivation") is not True
-            or g.get("hidden") is not True or g["tasks"] or len(g["route"]["points"]) != 1):
-        return False
-    point = g["route"]["points"][1]
-    if type(point["speed"]) not in (int, float) or point["speed"] != 0 or point["task"]["params"]["tasks"]:
+    if kind in ("plane", "helicopter") or not _plain_group(g):
         return False
     if any(u["unitId"] in units or u["name"] in names or u.get("skill") in ("Client", "Player")
            for u in g["units"].values()):
         return False
     if any(row["name"] == name for _, _, _, row in new.values()):
         return False
+    if kind != "vehicle" or name.lower() != side + " sam":
+        return True
+    if (side not in ("red", "blue") or g.get("lateActivation") is not True
+            or g.get("hidden") is not True or g["tasks"] or len(g["route"]["points"]) != 1):
+        return False
+    point = g["route"]["points"][1]
+    if type(point["speed"]) not in (int, float) or point["speed"] != 0 or point["task"]["params"]["tasks"]:
+        return False
     return any(s == side and kind == "vehicle" and gid in groups and row.get("lateActivation") is True
                and row["name"].lower().startswith(name.lower() + " ")
                and row["units"][1]["type"] == g["units"][1]["type"]
                for gid, (s, _, kind, row) in new.items())
+
+
+def remove_retired_units(raw, retired):
+    """Remove only unit attachments. The same number in the airport table is unrelated."""
+    header, footer = b'\n\t["warehouses"] =', b'\n\t}, -- end of ["warehouses"]'
+    if header not in raw and raw.startswith(b"warehouses = {\n"):
+        # Compact preset saves omit bracketed field names and closing comments.
+        header = b'\n\twarehouses ='
+        footer = b'\n\t},\n\tairports =' if raw.find(b'\n\tairports =') > raw.find(header) else b'\n\t},\n}'
+    start, end = raw.find(header), raw.find(footer)
+    if 0 <= start < end and start == raw.rfind(header) and end == raw.rfind(footer):
+        # Standard DCS saves have tens of MB of airport stock before this table.
+        start += len(header)
+        end += 3
+    else:
+        root = _parse(raw, b"warehouses")
+        if "warehouses" not in root:
+            return None
+        _check(isinstance(root["warehouses"], dict), "Invalid unit warehouses.")
+        start, end = root["warehouses"].start, root["warehouses"].end
+    prefix = b"units="
+    units = _parse(prefix + raw[start:end], b"units", root_spans=True)
+    offset = start - len(prefix)
+    parts, cursor = [], 0
+    removed_implicit = False
+    for key in units:
+        left, right, value, _ = units.fields[key]
+        if key in retired:
+            parts.append(raw[cursor:offset + left])
+            cursor = offset + right
+            removed_implicit |= left == value
+        elif removed_implicit and left == value:
+            # Lua would renumber later list entries. Warehouse keys are fixed unit IDs.
+            parts.extend((raw[cursor:offset + left], b"[%d] = " % key))
+            cursor = offset + left
+    if parts:
+        parts.append(raw[cursor:])
+        return b"".join(parts)
+    return None
 
 
 def _auto_cap(before, after):
@@ -187,9 +237,17 @@ def _group(kind, old, new, transferred, waypoint_fields):
                          and new["units"][1]["alt"] == new["route"]["points"][1]["alt"])
             case "plane", ("units", 1, "hardpoint_racks"):
                 valid = parked and left is True and right is None
-            case "vehicle", (("x" | "y",) | ("units", int(), "x" | "y" | "heading")
-                             | ("route", "points", int(), "x" | "y" | "alt")):
+            case "vehicle" | "ship" | "static", (("x" | "y",) | ("units", int(), "x" | "y" | "heading")
+                                                | ("route", "points", int(), "x" | "y" | "alt")):
                 relocated = valid = type(left) in (int, float) and type(right) in (int, float)
+            case "ship" | "static", ("route", "points", int(), str(name)):
+                relocated = valid = name not in ("command", "script") and waypoints.property_change(name, left, right)
+            case "vehicle" | "ship" | "static", ("route", "points", int()) if left is None or right is None:
+                from .missionroster import _plain_group
+                point = right if left is None else left
+                relocated = valid = (isinstance(point, dict) and _plain_group(point)
+                                     and ("task" not in point or point["task"]["id"] == "ComboTask"
+                                          and not point["task"]["params"]["tasks"]))
             case "vehicle", ("units", int(), "type"):
                 valid = (left, right) in (("CHAP_MATV", "CHAP_Atlet"), ("55G6 EWR", "1L13 EWR"))
             case "vehicle", ("units", int(), "AddPropVehicle"):
@@ -217,7 +275,7 @@ def _group(kind, old, new, transferred, waypoint_fields):
     return relocated
 
 
-def compare(a, b, change, *, script_changes=False):
+def compare(a, b, change, *, script_changes=False, retired_units=None):
     groups, zones, sides, stale, old_units, _ = _layout(a)
     new, incoming, owners, unresolved, units, names = _layout(b)
     _check(stale == unresolved, "Changed unresolved carrier reference.")
@@ -233,7 +291,10 @@ def compare(a, b, change, *, script_changes=False):
     _check(all(owners.get(cid, side) == side for cid, side in sides.items()), "Country changed sides.")
     for gid, (side, cid, kind, g) in groups.items():
         if gid not in new:
-            _check(kind == "vehicle" and _retired_template(g, side, groups, new, units, names), "Removed group.")
+            _check(_can_retire(g, side, kind, groups, new, units, names), "Conflicting group removal.")
+            if retired_units is not None:
+                retired_units.update(u["unitId"] for u in g["units"].values())
+            relocated = True
             continue
         other, owner, category, row = new[gid]
         _check((side, kind, g["name"]) == (other, category, row["name"]), "Group identity changed.")
@@ -286,20 +347,10 @@ def compare(a, b, change, *, script_changes=False):
     for zid in incoming.keys() - zones.keys():
         _check(incoming[zid]["type"] == 0, "Unsupported new polygon.")
         changed += 1
-    # DCS may add disabled failures on save. Keep the original table in the copy.
-    before, after = a.get("failures"), b.get("failures")
-    added_failures = any(_differences(before, after, ("failures",)))
-    if added_failures:
-        _check(isinstance(before, dict) and isinstance(after, dict), "Invalid failure table.")
-        _check(all(k in after and not any(_differences(v, after[k], (k,))) for k, v in before.items()),
-               "Changed or removed failure.")
-        for key in after.keys() - before.keys():
-            row = after[key]
-            _check(isinstance(row, dict) and row.get("enable") is False
-                   and not any(_differences(row.get("id", key), key, ("id",))), "Unexpected new failure.")
     formations = waypoints.formation_changes(a, b, new, waypoint_changes)
-    _check(script_changes or moved or relocated or planes or vehicles or changed or added_failures or waypoint_changes
-           or any(not waypoints.same(before, after) for _, before, after in formations), "Expected a verified layout change.")
+    _check(script_changes or moved or relocated or planes or vehicles or changed or waypoint_changes
+           or any(not waypoints.same(before, after) for _, before, after in formations)
+           or not any(_differences(managed_layout(a), managed_layout(b))), "Expected a verified layout change.")
     _check((moved, planes, vehicles, changed) == (layout["moved"], change["planes"], change["vehicles"], change["zones"]),
            "Publisher layout counts disagree.")
     keys = layout["keys"]

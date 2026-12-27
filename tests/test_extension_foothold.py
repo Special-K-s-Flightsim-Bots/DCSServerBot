@@ -425,11 +425,28 @@ def _layout_doc(data, new=False, *, change=None):
     sam["units"][1].update(type="Radar", x=2, y=2)
     doc.update(theatre="Syria", coalitions={"red": {1: 81}},
                coalition={"red": {"country": {1: dict(id=81, vehicle=dict(group={1: sam}))}}})
+    if change == "mizedit":
+        doc.update(requiredModules={}, failures={})
+    if change in ("failure defaults", "failure changes"):
+        doc["failures"] = {"Stock": dict(enable=change == "failure changes" and new, prob=100)}
     if change == "formation" and new:
         point.update(action="Custom", formation_template="Spread")
         doc["customFormations"] = {1: dict(name="Spread", positions={1: dict(x=4, y=5, heading=0)})}
     if change == "zone" and not new:
         doc["triggers"]["zones"][2] = dict(zoneId=2, name="Removed", type=0, x=25, y=26, radius=18)
+    if change == "fleet":
+        ships = {}
+        for i, name in enumerate(("Carrier", "Escort"), 1):
+            if new and name == "Escort":
+                continue
+            ship = group(name, 39 + i)
+            ship["units"][1]["unitId"] = 140 + i
+            ship.update(x=2, y=2, route=dict(points={1: dict(x=2, y=20 if new else 2)}))
+            ship["units"][1].update(type="Ship", x=2, y=2)
+            ships[i] = ship
+        doc["coalition"]["red"]["country"][1]["ship"] = {"group": ships}
+        data["warehouses"] = "warehouses=" + table(dict(airports={}, warehouses={
+            140 + i: dict(coalition="RED", fuel=100) for i in ships}))
     return doc
 
 
@@ -490,6 +507,63 @@ async def test_auto_layout_legacy_version_exception(tmp_path, network, audit_bot
 
 
 @pytest.mark.asyncio
+async def test_auto_layout_accepts_mizedit_save_without_original(tmp_path, network, audit_bot, monkeypatch):
+    from core import mizfile
+    from core.services.registry import ServiceRegistry
+
+    local, _ = _layout_release(network, "mizedit")
+    primary = tmp_path / "Syria 6.7.5.miz"
+    server = FakeServer(str(tmp_path), FakeNode({str(primary): archive(local)}), [str(primary)])
+    with monkeypatch.context() as context:
+        context.setattr(ServiceRegistry, "get", lambda *_: server)
+        context.setattr(mizfile, "THEATRES", {"Syria": (0, 0)})
+        miz = mizfile.MizFile(str(primary))
+        miz.apply_preset([{"requiredModules": []}, {"failures": []}])
+        miz.save()
+    original = primary.read_bytes()
+    with zipfile.ZipFile(primary) as saved:
+        assert b"requiredModules = {}" in saved.read("mission")
+        stock = saved.read("warehouses")
+    updated = tmp_path / "Syria 6.7.7.miz"
+    assert await _extension(server).get_mission_file(str(primary)) == str(updated)
+    assert server.mission_list == [str(updated)] and primary.read_bytes() == original
+    with zipfile.ZipFile(updated) as result:
+        assert result.read("warehouses") == stock
+        assert missionbatch._parse(result.read("mission"))["triggers"]["zones"][1]["radius"] == 15
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("setting", ["missing", "enabled", "extra setting", "release change"])
+async def test_files_only_keeps_unmanaged_settings_without_review(tmp_path, network, audit_bot, setting):
+    old, doc = _layout_release(network, "failure changes" if setting == "release change" else "failure defaults")
+    if setting == "missing":
+        del doc["failures"]
+    elif setting == "enabled":
+        doc["failures"]["Local"] = dict(enable=True, prob=35)
+    elif setting == "extra setting":
+        doc["futureEditorSetting"] = {"local": True}
+    old["mission"] = "mission=" + table(doc)
+    original = archive(old)
+    manifest = network.files[missionbatch.LAYOUT_MANIFEST]
+    rule, = missionbatch.catalog(manifest, network.release).values()
+    plan = missionbatch.prepare(rule, network.files[rule.source.name], network.files[rule.target.name], manual=True)
+    review = missionbatch.ManualChanges()
+    missionbatch._review_or_build(plan, original, review=True, manual=review)
+    assert review == missionbatch.ManualChanges()
+
+    primary = tmp_path / "Syria 6.7.5.miz"
+    server = FakeServer(str(tmp_path), FakeNode({str(primary): original}), [str(primary)])
+    updated = tmp_path / "Syria 6.7.7.miz"
+    assert await _extension(server).get_mission_file(str(primary)) == str(updated)
+    assert primary.read_bytes() == original
+    with zipfile.ZipFile(updated) as result:
+        saved = missionbatch._parse(result.read("mission"))
+        for key in ("failures", "futureEditorSetting"):
+            assert saved.get(key) == doc.get(key)
+        assert saved["triggers"]["zones"][1]["radius"] == 15
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("change", ["stock", "zone", "formation", "managed script"])
 async def test_auto_layout_update_keeps_original_warehouse(tmp_path, network, audit_bot, change):
     old, _ = _layout_release(network, change)
@@ -513,6 +587,34 @@ async def test_auto_layout_update_keeps_original_warehouse(tmp_path, network, au
         if change == "formation":
             sam = doc["coalition"]["red"]["country"][1]["vehicle"]["group"][1]
             assert sam["route"]["points"][1]["formation_template"] == doc["customFormations"][1]["name"] == "Spread"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("modified", [False, True])
+async def test_auto_fleet_update_retires_only_unmodified_ships(tmp_path, network, audit_bot, modified):
+    local, doc = _layout_release(network, "fleet")
+    if modified:
+        doc["coalition"]["red"]["country"][1]["ship"]["group"][2]["units"][1]["heading"] = 1
+        local["mission"] = "mission=" + table(doc)
+    local["warehouses"] = "warehouses=" + table(dict(airports={142: dict(fuel=10)},
+                                                    warehouses={141: dict(fuel=27), 142: dict(fuel=8)}))
+    path = str(tmp_path / "Syria 6.7.5.miz")
+    original = archive(local)
+    server = FakeServer(str(tmp_path), FakeNode({path: original}), [path])
+    updated = await _extension(server).get_mission_file(path)
+    assert Path(path).read_bytes() == original
+    if modified:
+        assert updated == path and server.mission_list == [path] and not server.replaced
+        assert not (tmp_path / "Syria 6.7.7.miz").exists()
+        assert "Review the mission" in audit_bot.entries[0][0]
+        return
+    assert updated != path and server.mission_list == [updated]
+    with zipfile.ZipFile(updated) as result:
+        mission = missionbatch._parse(result.read("mission"))
+        ships = mission["coalition"]["red"]["country"][1]["ship"]["group"]
+        assert list(ships) == [1] and ships[1]["route"]["points"][1]["y"] == 20
+        assert missionbatch._parse(result.read("warehouses"), b"warehouses") == {
+            "airports": {142: {"fuel": 10}}, "warehouses": {141: {"fuel": 27}}}
 
 
 @pytest.mark.asyncio

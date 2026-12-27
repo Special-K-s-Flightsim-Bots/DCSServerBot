@@ -205,7 +205,6 @@ class Seam:
         self.installs: list[tuple] = []
         self.install_calls: list[tuple] = []
         self.recorded_uploads: list[tuple] = []
-        self.config_backup: str | None = None
 
     async def list_foothold_missions(self, server):
         if server.name in self.fail_servers:
@@ -237,7 +236,7 @@ class Seam:
                 hashlib.sha256(text.encode("utf-8")).hexdigest())
 
     async def write_target(self, server, mission, text, *, create_only=False,
-                           expected_revision=None, make_backup=True, pending=""):
+                           expected_revision=None, make_backup=False, pending=""):
         name = getattr(mission, "name", None) or "Config"
         self.writes.append((server.name, name, text))
         path = self._saves_path(server)
@@ -299,7 +298,7 @@ class Seam:
             text = missions.proposed_config(plan)
             self.writes.append((server.name, "Foothold Config.lua", text))
             config = WriteResult(ok=True, path=plan.current.path, status="ok",
-                                 backup=self.config_backup)
+                                 created=not plan.current.present)
         return WriteResult(ok=True, path=path, status="ok"), config
 
     def record_upload(self, server, path, info):
@@ -2187,11 +2186,11 @@ async def test_installation_notice_paths_are_relative(monkeypatch):
     monkeypatch.setattr(foothold_page.i18n, "translate", lambda request, message: message)
     result = WriteResult(ok=True, path="/srv/node/Missions/Good.miz", status="ok")
     config = WriteResult(ok=True, path="/srv/node/Missions/Saves/Foothold Config.lua",
-                         status="ok", backup="/srv/node/Missions/Saves/Foothold Config.lua.bak")
+                         status="ok")
     await foothold_page._installation_notice(None, result, config, None, upload=True)
     assert "/srv/node" not in recorded[0]
     assert "Missions/Saves/Foothold Config.lua" in recorded[0]
-    assert "Missions/Saves/Foothold Config.lua.bak" in recorded[0]
+    assert ".bak" not in recorded[0] and "updated" in recorded[0]
 
 
 _RESTORE_GUARD_HEAD = (
