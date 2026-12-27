@@ -117,8 +117,10 @@ If the result still fails the syntax check, the Config stays unchanged.
 
 After an upgrade, **NEW** highlights additions to an existing Config in the
 editor. **View first addition** opens the relevant section. The web manager
-and verified automatic updates keep the identifiers in a
-small .new.json file beside each Config. These markers survive restarts.
+and verified automatic updates keep the identifiers in a small `.new.json`
+file beside each Config. Starting the bot or reloading Foothold clears
+these markers. For remote instances that connect later, the first Config
+read clears markers from before startup and keeps newer ones.
 With write access, leaving a category or closing the editor clears **NEW**
 for the category you viewed, including its tabs and rows. Other categories,
 instances and Config types keep their markers. **Mark additions as reviewed**

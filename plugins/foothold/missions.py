@@ -91,6 +91,8 @@ _CONFIG_WRITE_LOCKS: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakVa
 _CACHE: dict[tuple, tuple[float, object]] = {}
 # One set of identifiers per Saves file, tied to the exact bytes that were written.
 _CONFIG_ADDITIONS: dict[tuple, tuple[str, dict]] = {}
+_badge_session_start = 0.0
+_badge_instances: set[tuple[str, str]] = set()
 
 
 @dataclass(frozen=True)
@@ -493,6 +495,9 @@ async def _read_text_file(node, path: str) -> TargetText:
 
 async def read_saves(server, mission) -> TargetText:
     """Read only the instance's actual Saves Config and report if it is absent."""
+    if _badge_session_start and getattr(server, "is_remote", False):
+        # Agents can register after the bot has finished loading plugins.
+        await _reset_badges(server, late=True)
     return await _read_text_file(server.node, await saves_path(server, mission))
 
 
@@ -865,6 +870,38 @@ async def config_write_lock(node, path: str):
             async with conn.transaction():
                 await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (resource,))
                 yield
+
+
+async def start_badge_session(servers) -> None:
+    """Forget previous NEW markers on plugin initialization, including a reload."""
+    global _badge_session_start
+    _badge_session_start = time.time()
+    _CONFIG_ADDITIONS.clear()
+    _badge_instances.clear()
+    for server in servers:
+        await _reset_badges(server)
+
+
+async def _reset_badges(server, *, late=False) -> None:
+    node, directory = server.node, _instance_saves_dir(server)
+    instance = (node.name, _posix(directory).casefold())
+    if instance in _badge_instances:
+        return
+    for name in CONFIG_FILES.values():
+        path = _join(directory, name)
+        try:
+            async with config_write_lock(node, path):
+                if late:
+                    # Preserve additions written by an agent since this bot started.
+                    files = await node.list_files(directory, pattern=name + ".new.json")
+                    if not files or files[0][2] >= _badge_session_start:
+                        continue
+                await node.remove_file(glob.escape(path + ".new.json"))
+        except FileNotFoundError:
+            pass
+        except Exception as error:
+            node.log.warning("Foothold: could not clear NEW markers for %s: %s", path, error)
+    _badge_instances.add(instance)
 
 
 async def mark_reviewed(server, target: TargetText, *, fields: set[str] | None = None) -> bool:
