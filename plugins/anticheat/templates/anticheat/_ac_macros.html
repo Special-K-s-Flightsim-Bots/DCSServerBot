@@ -1,0 +1,63 @@
+{#-
+  Anti-cheat notation macros: severity, status, screenshot count and detector chips.
+
+  Every meaning carries a glyph and a word beside its colour (Okabe-Ito hues ride the border, the
+  wash and the glyph only), so a reader who cannot tell the hues apart still reads the finding.
+-#}
+{% import "_icons.html" as icons %}
+
+{% macro sev(kind) -%}
+<span class="ac-sev {{ 'crit' if kind == 'crit' else 'stat' }}"><span class="gl" aria-hidden="true">{{ '▲' if kind == 'crit' else '◆' }}</span>{{ _("Critical") if kind == 'crit' else _("Statistical") }}</span>
+{%- endmacro %}
+
+{% set STATUS = {
+  'open': ('○', _("Open")),
+  'watch': ('◐', _("Watch")),
+  'confirmed': ('✔', _("Confirmed")),
+  'dismissed': ('✕', _("Dismissed")),
+} %}
+
+{% macro st(kind) -%}
+{% set row = STATUS.get(kind, STATUS['open']) %}
+<span class="ac-st {{ kind }}"><span class="gl" aria-hidden="true">{{ row[0] }}</span>{{ row[1] }}</span>
+{%- endmacro %}
+
+{% macro shots(count) -%}
+{% if count %}<span class="ac-shotn">{{ icons.act('camera') }}<span>{{ count }} {{ _("screenshot") if count == 1 else _("screenshots") }}</span></span>{% else %}<span class="ac-shotn none">{{ icons.act('camera') }}<span>{{ _("none stored") }}</span></span>{% endif %}
+{%- endmacro %}
+
+{% macro detector(name) -%}
+<code>{{ name }}</code>
+{%- endmacro %}
+
+{% macro incident(inc, detailed=false) -%}
+<div class="ac-inc">
+  <div class="inc-hd">
+    <span class="det">{{ inc.detector }}</span>
+    {{ sev(inc.kind) }}
+    {% if detailed %}{{ st(inc.status_kind) }}{% endif %}
+    <span class="sub">{{ inc.head_line }}</span>
+    <div class="spacer"></div>
+    <span class="when">{{ inc.when }}</span>
+  </div>
+  <p>{{ inc.detail_line }}</p>
+  <div class="cands">
+    <div class="lbl">{{ _("Candidates · connected in no aircraft at that moment") }} <span class="tag">{{ _("not proof") }}</span></div>
+    {% if inc.candidates %}
+    <div class="ac-cand-row">
+      {% for cand in inc.candidates %}<span class="ac-cand"><span class="q" aria-hidden="true">?</span><b>{{ cand.name }}</b> <span class="mono">{{ cand.ucid_short }}</span></span>
+      {% endfor %}
+    </div>
+    {% if detailed %}<p class="ac-cand-note">{{ _("A lead to check against the session list, never an accusation. The evidence is the unattributed births, not these accounts.") }}</p>{% endif %}
+    {% else %}
+    <p class="sub" style="margin: 0">{{ _("No connected account was in no aircraft at that moment.") }}</p>
+    {% endif %}
+  </div>
+  {% if detailed %}
+  <details>
+    <summary>{{ _("Incident payload") }}</summary>
+    <pre>{{ inc.payload_json }}</pre>
+  </details>
+  {% endif %}
+</div>
+{%- endmacro %}

@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% import "anticheat/_ac_macros.html" as ac %}
+{% block title %}{{ player_name }} — {{ _("Anti-cheat review") }} — DCSServerBot{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ style_url }}">{% endblock %}
+{% block content %}
+
+<div class="page-head">
+  <h1>{% if player_href %}<a class="ac-plink" href="{{ player_href }}">{{ player_name }}</a> <a class="mono ac-plink uc" style="font-size: 12px" href="{{ player_href }}">{{ ucid }}</a>{% else %}{{ player_name }} <span class="mono uc">{{ ucid }}</span>{% endif %}</h1>
+  <div class="sub">{{ sub_line }}</div>
+</div>
+
+{% include "_notice.html" %}
+
+<div class="card" style="margin-top: 14px">
+  <div class="hd">
+    <h3>{{ finding_head }}</h3>
+    {{ ac.sev(flag_kind) }}
+    {{ ac.st(status_kind) }}
+    <div class="spacer"></div>
+    <span class="ac-score"><span class="ac-weight {{ flag_kind }}"><i style="width: {{ weight_pct }}%"></i></span><b>{{ score_line }}</b></span>
+  </div>
+  <div class="ac-meta">
+    <div><span class="k">{{ _("Player") }}</span><span class="v">{{ player_name }}</span></div>
+    <div><span class="k">{{ _("Server") }}</span><span class="v">{{ server }}</span></div>
+    <div><span class="k">{{ _("Mission") }}</span><span class="v">{{ mission }}</span></div>
+    <div><span class="k">{{ _("Connection") }}</span><span class="v">{{ connection }}</span></div>
+    <div><span class="k">{{ _("Samples") }}</span><span class="v">{{ samples }}</span></div>
+    <div><span class="k">{{ _("Opened") }}</span><span class="v">{{ opened }}</span></div>
+    <div><span class="k">{{ _("Evidence") }}</span><span class="v">{{ evidence_count }} {{ _("entry") if evidence_count == 1 else _("entries") }}</span></div>
+    <div><span class="k">{{ _("Screenshots") }}</span><span class="v">{{ shot_count }} {{ _("stored") }}</span></div>
+  </div>
+</div>
+
+<div class="ac-detail" style="margin-top: 14px">
+  <div>
+    <div class="card">
+      <div class="hd">
+        <h3>{{ _("Evidence") }}</h3>
+        <div class="spacer"></div>
+        <span class="tag">{{ evidence_count }} {{ _("entry") if evidence_count == 1 else _("entries") }}</span>
+      </div>
+      <div class="bd">
+        {% for ev in evidence %}
+        <div class="ac-ev {{ ev.kind }}">
+          <div class="ev-hd">
+            <span class="det">{{ ev.detector }}</span>
+            {{ ac.sev(ev.kind) }}
+            <span class="mt">{{ ev.time_line }}</span>
+            <span class="spacer"></span>
+            <span class="ref">{{ ev.ref_line }}</span>
+          </div>
+          <div class="ev-bd">
+            <p class="detail">{{ ev.detail }}</p>
+            <div class="ac-vs">
+              <div class="col measured">
+                <h5>{{ _("Measured") }}</h5>
+                <dl>
+                  {% for key, value in ev.measured %}<dt>{{ key }}</dt><dd>{{ value }}</dd>
+                  {% endfor %}
+                </dl>
+              </div>
+              <div class="col expected">
+                <h5>{{ _("Expected") }}</h5>
+                <dl>
+                  {% for key, value in ev.expected %}<dt>{{ key }}</dt><dd>{{ value }}</dd>
+                  {% endfor %}
+                </dl>
+                {% if ev.allowed_line %}<p class="note">{{ ev.allowed_line }}</p>{% endif %}
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="ac-setref">{{ _("Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on") }}
+        {% if server_config_href %}<a href="{{ server_config_href }}">{{ server }} → {{ _("Configuration") }} → {{ _("Anti-cheat") }}</a>{% else %}{{ server }} → {{ _("Configuration") }} → {{ _("Anti-cheat") }}{% endif %}.
+        {{ _("They are not edited here.") }}</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="hd">
+        <h3>{{ _("Takeoff screenshots") }}</h3>
+        <div class="spacer"></div>
+        <span class="tag ac-shots-tag">{{ icons.act('camera') }} {% if shot_count %}{{ shot_count }} {{ _("frame") if shot_count == 1 else _("frames") }}{% else %}{{ _("none stored") }}{% endif %}</span>
+      </div>
+      <div class="bd">
+        {% if shot %}
+        <figure class="ac-viewer">
+          <div class="frame"><img src="{{ shot.url }}" alt="{{ shot.alt }}"></div>
+          <figcaption>
+            <span>{{ shot.caption }}</span>
+            <span class="mono">{{ shot.path }}</span>
+          </figcaption>
+        </figure>
+        <div class="ac-thumbs" role="group" aria-label="{{ _("Evidence frames") }}">
+          {% for thumb in screenshots %}
+          <a class="ac-thumb{{ ' on' if thumb.on }}" href="{{ thumb.href }}"{% if thumb.on %} aria-current="true"{% endif %} title="{{ thumb.title }}"><img src="{{ thumb.url }}" alt="{{ thumb.alt }}" loading="lazy"></a>
+          {% endfor %}
+        </div>
+        <p class="sub" style="margin-top: 10px">{{ _("Frames are captured at takeoff, once per connection, and stored on the server's node. Select a thumbnail to open that frame in the viewer.") }}</p>
+        {% else %}
+        <div class="ac-noshot">
+          <span class="tag">{{ _("none stored") }}</span>
+          <p>{{ _("No takeoff screenshot is stored for this session.") }}</p>
+          <p>{{ _("Frames are captured at takeoff only when the server's screenshots switch is on, and an alert-only delivery stores no row.") }}</p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card" style="margin-top: 14px">
+      <div class="hd">
+        <h3>{{ _("Decision") }}</h3>
+        <div class="spacer"></div>
+        <span class="tag">{{ _("records only") }}</span>
+      </div>
+      <div class="bd">
+        <p class="ac-dec-copy">{{ _("Pick what this finding is and add a note. Nothing here bans, kicks or messages the player. Dismiss and Confirm store the decision on the finding; Watch also adds the player to the bot's watchlist.") }}</p>
+        {% if is_open %}
+        <form method="post" action="{{ decide_url }}">
+          <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+          <div class="ac-doptions">
+            <label class="ac-dopt dismiss">
+              <input type="radio" name="{{ decision_field }}" value="dismiss">
+              <span class="box"><span class="opt-h"><span class="gl" aria-hidden="true">✕</span>{{ _("Dismiss") }}</span>
+                <span class="opt-d">{{ _("Not a cheat. Close the finding with no further review.") }}</span></span>
+            </label>
+            <label class="ac-dopt watch">
+              <input type="radio" name="{{ decision_field }}" value="watch">
+              <span class="box"><span class="opt-h"><span class="gl" aria-hidden="true">◐</span>{{ _("Watch") }}</span>
+                <span class="opt-d">{{ _("Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects.") }}</span></span>
+            </label>
+            <label class="ac-dopt confirm">
+              <input type="radio" name="{{ decision_field }}" value="confirm">
+              <span class="box"><span class="opt-h"><span class="gl" aria-hidden="true">✔</span>{{ _("Confirm") }}</span>
+                <span class="opt-d">{{ _("A confirmed finding, recorded by a person.") }}</span></span>
+            </label>
+          </div>
+          <label class="ac-notefield" for="dec-note"><span>{{ _("Note (optional)") }}</span>
+            <textarea id="dec-note" name="{{ note_field }}" placeholder="{{ _("What you checked, and why this call.") }}"></textarea>
+          </label>
+          <div class="ac-dec-foot">
+            <p class="sub">{{ _("Recorded as your signed-in account.") }}</p>
+            <button class="btn primary" type="submit">{{ _("Review decision") }}</button>
+          </div>
+        </form>
+        {% else %}
+        <p class="ac-dec-copy">{{ decided.line }}</p>
+        {% if decided.reviewer %}<p class="sub">{{ _("Reviewer") }}: {{ decided.reviewer }}</p>{% endif %}
+        {% if decided.note %}<p class="sub">{{ _("Note") }}: {{ decided.note }}</p>{% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

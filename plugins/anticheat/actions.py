@@ -1,0 +1,469 @@
+"""The anticheat review actions: the data layer behind the console's review page.
+
+Five reads (``anticheat_queue``, ``anticheat_finding``, ``anticheat_incidents``,
+``anticheat_servers``, ``anticheat_screenshot``) return plain dict/list data under
+``ActionResult.data``, and one write (``anticheat_decide``) records a person's decision on a flag.
+
+``anticheat_decide`` sets the flag's status, decision, reviewer, closed time and review note.
+A ``watch`` decision also adds the player to the bot's watchlist through the mission plugin's
+``watch_player`` action. Nothing here bans, kicks or messages a player, and evidence and
+screenshot rows are never changed.
+"""
+from __future__ import annotations
+
+import logging
+import mimetypes
+from dataclasses import dataclass
+from typing import Any
+
+from core.action_results import NOT_FOUND, ActionResult
+from core.actions import action, audit_action, call_action
+from psycopg.rows import dict_row
+
+log = logging.getLogger(__name__)
+
+DECISIONS = ("dismiss", "watch", "confirm")
+SEVERITIES = ("critical", "statistical")
+STATUSES = ("open", "dismiss", "watch", "confirm")
+ORDERS = ("score", "newest", "server")
+DEFAULT_STATUS = "open"
+LIKE_ESCAPE = "!"
+WATCH_ACTION = "watch_player"
+
+DB_UNAVAILABLE = "The database is not available."
+DECIDED_MESSAGES = {
+    "dismiss": "Finding {} was dismissed.",
+    "watch": "Finding {} is on watch; the player was added to the watchlist.",
+    "confirm": "Finding {} was confirmed.",
+}
+
+_QUEUE_ORDER = {
+    "score": "f.score DESC, f.opened DESC, f.id DESC",
+    "newest": "f.opened DESC, f.id DESC",
+    "server": "s.server_name ASC, f.score DESC, f.opened DESC, f.id DESC",
+}
+
+
+@dataclass
+class AnticheatScreenshotResult(ActionResult):
+    """Result of a screenshot read: the image bytes and their content type.
+
+    ``content`` and ``content_type`` are fields rather than part of ``data`` so ``to_dict`` stays
+    JSON-serialisable. A missing row or an unreadable file answers ``success=False`` with
+    ``code=NOT_FOUND`` and empty bytes.
+    """
+    content: bytes = b""
+    content_type: str = ""
+    screenshot_id: int = 0
+    server_name: str = ""
+
+
+def _pool(ctx: Any) -> Any:
+    """The pool this caller's database work runs on, or ``None``."""
+    return getattr(ctx, "read_pool", None)
+
+
+def _text(value: Any) -> str:
+    """*value* as a string; ``None`` and unreadable values are ``''``."""
+    return value if isinstance(value, str) else ("" if value is None else str(value))
+
+
+def _like(value: str) -> str:
+    """*value* as a ``LIKE`` pattern with ``%`` and ``_`` literal."""
+    return (value.replace(LIKE_ESCAPE, LIKE_ESCAPE * 2)
+            .replace("%", LIKE_ESCAPE + "%")
+            .replace("_", LIKE_ESCAPE + "_"))
+
+
+def _ident(value: Any) -> int | None:
+    """*value* as a whole row id, or ``None`` when it is not one."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _flag_row(row: Any) -> dict:
+    """One queue row as plain data: detectors as a list, screenshots as an int."""
+    data = dict(row)
+    data["detectors"] = [str(name) for name in (data.get("detectors") or ())]
+    data["screenshots"] = int(data.get("screenshots") or 0)
+    return data
+
+
+@action(kind="read")
+async def anticheat_queue(ctx: Any, server: str = "", severity: str = "", status: str = "open",
+                          q: str = "", order: str = "score") -> ActionResult:
+    """Flagged sessions for the review queue, one row per flag, grouped per player by the page.
+
+    Filters: ``server`` (exact server name), ``severity`` (critical/statistical), ``status``
+    (open/dismiss/watch/confirm, empty or ``any`` for every status, default ``open``) and ``q``
+    (case-insensitive substring of the player's display name or the UCID). ``order`` is ``score``
+    (default, highest first), ``newest`` or ``server``.
+
+    Each row carries the flag id, ucid, player_name, server_name, mission_name, severity, score,
+    status, opened, the distinct evidence detector names of the session (``detectors``) and the
+    number of stored screenshots of the session (``screenshots``).
+    """
+    server_name = _text(server).strip()
+    sev = _text(severity).strip().lower()
+    state_filter = _text(status).strip().lower()
+    search = _text(q).strip()
+    order_by = _text(order).strip().lower() or "score"
+    if sev and sev not in SEVERITIES:
+        return ActionResult(success=False, message=f"Unknown severity '{sev}'.")
+    if state_filter in ("", "any"):
+        state_filter = ""
+    elif state_filter not in STATUSES:
+        return ActionResult(success=False, message=f"Unknown status '{state_filter}'.")
+    if order_by not in ORDERS:
+        return ActionResult(success=False, message=f"Unknown order '{order_by}'.")
+    pool = _pool(ctx)
+    if pool is None:
+        return ActionResult(success=False, message=DB_UNAVAILABLE)
+    where: list[str] = []
+    params: list[Any] = []
+    if server_name:
+        where.append("s.server_name = %s")
+        params.append(server_name)
+    if sev:
+        where.append("f.severity = %s")
+        params.append(sev)
+    if state_filter:
+        where.append("f.status = %s")
+        params.append(state_filter)
+    if search:
+        pattern = f"%{_like(search)}%"
+        where.append(f"(p.name ILIKE %s ESCAPE '{LIKE_ESCAPE}'"
+                     f" OR f.ucid ILIKE %s ESCAPE '{LIKE_ESCAPE}')")
+        params.extend([pattern, pattern])
+    clause = ("WHERE " + " AND ".join(where)) if where else ""
+    statement = f"""
+        SELECT f.id, f.ucid, p.name AS player_name, s.server_name, s.mission_name,
+               f.severity, f.score, f.status, f.opened,
+               COALESCE((SELECT ARRAY_AGG(DISTINCT e.detector ORDER BY e.detector)
+                           FROM ac_evidence e WHERE e.session_id = f.session_id),
+                        ARRAY[]::text[]) AS detectors,
+               (SELECT COUNT(*) FROM ac_screenshots sc
+                 WHERE sc.session_id = f.session_id) AS screenshots
+          FROM ac_flags f
+          JOIN ac_sessions s ON s.id = f.session_id
+          LEFT JOIN players p ON p.ucid = f.ucid
+          {clause}
+         ORDER BY {_QUEUE_ORDER[order_by]}
+    """
+    try:
+        async with pool.connection() as conn:
+            async with conn.cursor(row_factory=dict_row) as cur:
+                await cur.execute(statement, tuple(params))
+                rows = await cur.fetchall()
+    except Exception:
+        log.exception("anticheat_queue failed")
+        return ActionResult(success=False, message=DB_UNAVAILABLE)
+    return ActionResult(success=True, message="", data={
+        "flags": [_flag_row(row) for row in rows or ()],
+        "server": server_name or None,
+        "severity": sev or None,
+        "status": state_filter or None,
+        "query": search or None,
+        "order": order_by,
+    })
+
+
+@action(kind="read")
+async def anticheat_finding(ctx: Any, flag_id: int) -> ActionResult:
+    """One flag with its session, its player, the session's evidence (newest first) and screenshots.
+
+    ``data`` holds ``flag``, ``session`` and ``player`` (the players row, or ``None`` when the
+    player is not in the roster), ``evidence`` (id, detector, severity, mission_time, created,
+    measured, expected, detail, evidence_ref, newest first) and ``screenshots`` (id, path,
+    mission_time, created, oldest first).
+    """
+    key = _ident(flag_id)
+    if key is None:
+        return ActionResult(success=False, message="A finding id is required.", code=NOT_FOUND)
+    pool = _pool(ctx)
+    if pool is None:
+        return ActionResult(success=False, message=DB_UNAVAILABLE)
+    try:
+        async with pool.connection() as conn:
+            async with conn.cursor(row_factory=dict_row) as cur:
+                await cur.execute("""
+                    SELECT id, ucid, session_id, severity, score, status, opened, closed,
+                           reviewer, decision, note, review_note
+                      FROM ac_flags WHERE id = %s
+                """, (key,))
+                flag = await cur.fetchone()
+                if flag is None:
+                    return ActionResult(success=False, message=f"No finding with id {key}.",
+                                        code=NOT_FOUND)
+                session_id = flag["session_id"]
+                await cur.execute("""
+                    SELECT id, ucid, server_name, mission_name, started, ended, samples,
+                           agent_state, agent_version
+                      FROM ac_sessions WHERE id = %s
+                """, (session_id,))
+                session = await cur.fetchone()
+                await cur.execute("SELECT ucid, name FROM players WHERE ucid = %s",
+                                  (flag["ucid"],))
+                player = await cur.fetchone()
+                await cur.execute("""
+                    SELECT id, detector, severity, mission_time, created, measured, expected,
+                           detail, evidence_ref
+                      FROM ac_evidence WHERE session_id = %s
+                     ORDER BY created DESC, id DESC
+                """, (session_id,))
+                evidence = await cur.fetchall()
+                await cur.execute("""
+                    SELECT id, path, mission_time, created
+                      FROM ac_screenshots WHERE session_id = %s
+                     ORDER BY mission_time ASC NULLS LAST, id ASC
+                """, (session_id,))
+                screenshots = await cur.fetchall()
+    except Exception:
+        log.exception("anticheat_finding failed")
+        return ActionResult(success=False, message=DB_UNAVAILABLE)
+    return ActionResult(success=True, message="", data={
+        "flag": dict(flag),
+        "session": dict(session) if session is not None else None,
+        "player": dict(player) if player is not None else None,
+        "evidence": [dict(row) for row in evidence or ()],
+        "screenshots": [dict(row) for row in screenshots or ()],
+    })
+
+
+@action(kind="read")
+async def anticheat_incidents(ctx: Any, server: str = "") -> ActionResult:
+    """Server-scoped incidents, newest first, optionally filtered by server.
+
+    Each row carries id, server_name, mission_name, detector, severity, mission_time, created,
+    status, detail, the stored ``payload`` and its ``candidates`` list (empty when none).
+    """
+    server_name = _text(server).strip()
+    pool = _pool(ctx)
+    if pool is None:
+        return ActionResult(success=False, message=DB_UNAVAILABLE)
+    clause = "WHERE server_name = %s" if server_name else ""
+    params = (server_name,) if server_name else ()
+    statement = f"""
+        SELECT id, server_name, mission_name, detector, severity, mission_time, created,
+               status, detail, payload
+          FROM ac_incidents {clause}
+         ORDER BY created DESC, id DESC
+    """
+    try:
+        async with pool.connection() as conn:
+            async with conn.cursor(row_factory=dict_row) as cur:
+                await cur.execute(statement, params)
+                rows = await cur.fetchall()
+    except Exception:
+        log.exception("anticheat_incidents failed")
+        return ActionResult(success=False, message=DB_UNAVAILABLE)
+    incidents: list[dict] = []
+    for row in rows or ():
+        data = dict(row)
+        payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+        data["payload"] = payload
+        candidates = payload.get("candidates")
+        data["candidates"] = [dict(item) for item in candidates if isinstance(item, dict)] \
+            if isinstance(candidates, list) else []
+        incidents.append(data)
+    return ActionResult(success=True, message="", data={"incidents": incidents,
+                                                         "server": server_name or None})
+
+
+@action(kind="read")
+async def anticheat_servers(ctx: Any) -> ActionResult:
+    """The server names that hold anticheat sessions or incidents, sorted."""
+    pool = _pool(ctx)
+    if pool is None:
+        return ActionResult(success=False, message=DB_UNAVAILABLE)
+    try:
+        async with pool.connection() as conn:
+            async with conn.cursor(row_factory=dict_row) as cur:
+                await cur.execute("""
+                    SELECT server_name FROM ac_sessions
+                    UNION
+                    SELECT server_name FROM ac_incidents
+                    ORDER BY server_name
+                """)
+                rows = await cur.fetchall()
+    except Exception:
+        log.exception("anticheat_servers failed")
+        return ActionResult(success=False, message=DB_UNAVAILABLE)
+    servers = [str(row["server_name"]) for row in rows or () if row.get("server_name")]
+    return ActionResult(success=True, message="", data={"servers": servers})
+
+
+@action(kind="read")
+async def anticheat_screenshot(ctx: Any, screenshot_id: int) -> AnticheatScreenshotResult:
+    """The image bytes of one stored takeoff screenshot.
+
+    The file path is read from the ``ac_screenshots`` row and is the only path the node is asked
+    for; the server is resolved from the row's session. A missing row, an unknown server or an
+    unreadable file answers ``success=False`` with ``code=NOT_FOUND`` and empty ``content``.
+    """
+    key = _ident(screenshot_id)
+    if key is None:
+        return AnticheatScreenshotResult(success=False, message="A screenshot id is required.",
+                                         code=NOT_FOUND)
+    pool = _pool(ctx)
+    if pool is None:
+        return AnticheatScreenshotResult(success=False, message=DB_UNAVAILABLE,
+                                         screenshot_id=key)
+    try:
+        async with pool.connection() as conn:
+            async with conn.cursor(row_factory=dict_row) as cur:
+                await cur.execute("""
+                    SELECT sc.id, sc.path, sc.session_id, s.server_name
+                      FROM ac_screenshots sc
+                      JOIN ac_sessions s ON s.id = sc.session_id
+                     WHERE sc.id = %s
+                """, (key,))
+                row = await cur.fetchone()
+    except Exception:
+        log.exception("anticheat_screenshot failed")
+        return AnticheatScreenshotResult(success=False, message=DB_UNAVAILABLE,
+                                         screenshot_id=key)
+    if row is None:
+        return AnticheatScreenshotResult(success=False, message=f"No screenshot with id {key}.",
+                                         code=NOT_FOUND, screenshot_id=key)
+    path = _text(row.get("path")).strip()
+    server_name = _text(row.get("server_name"))
+    if not path:
+        return AnticheatScreenshotResult(success=False,
+                                         message=f"Screenshot {key} stores no path.",
+                                         code=NOT_FOUND, screenshot_id=key,
+                                         server_name=server_name)
+    server = ctx.resolve_server(server_name)
+    if server is None or getattr(server, "node", None) is None:
+        return AnticheatScreenshotResult(success=False,
+                                         message=f"Server '{server_name}' not found.",
+                                         code=NOT_FOUND, screenshot_id=key,
+                                         server_name=server_name)
+    try:
+        content = await server.node.read_file(path)
+    except Exception:
+        log.exception("anticheat_screenshot: reading the file from %s failed", server_name)
+        content = None
+    if not isinstance(content, bytes) or not content:
+        return AnticheatScreenshotResult(
+            success=False,
+            message=f"The screenshot file of id {key} is not available on {server_name}.",
+            code=NOT_FOUND, screenshot_id=key, server_name=server_name)
+    guessed = mimetypes.guess_type(path)[0] or ""
+    content_type = guessed if guessed.startswith("image/") else "application/octet-stream"
+    return AnticheatScreenshotResult(
+        success=True, message="", content=content, content_type=content_type,
+        screenshot_id=key, server_name=server_name,
+        data={"screenshot_id": key, "server_name": server_name, "path": path})
+
+
+@action
+async def anticheat_decide(ctx: Any, flag_id: int, decision: str, note: str = "",
+                           actor: str = "") -> ActionResult:
+    """Record the reviewer's decision on one open flag.
+
+    ``decision`` is ``dismiss``, ``watch`` or ``confirm``. The flag is updated to
+    ``status = decision``, ``decision = decision``, ``reviewer``, ``closed = utc now`` and
+    ``review_note = note``. A ``watch`` decision also adds the player to the watchlist through the
+    mission plugin's ``watch_player`` action, with the note (or the finding's own detail when no
+    note was given) as the reason; a player already on the watchlist is left as it is.
+
+    Refused without writing: an unknown decision, a missing flag, a flag that is not open, and a
+    ``watch`` that has neither a note nor a finding detail for the watchlist reason. ``actor`` is
+    the reviewer name; when empty it is read from the context's audit identity.
+    """
+    key = _ident(flag_id)
+    wanted = _text(decision).strip().lower()
+    if wanted not in DECISIONS:
+        message = f"Unknown decision '{_text(decision).strip()}'. Use dismiss, watch or confirm."
+        return await audit_action(ctx, ActionResult(success=False, message=message),
+                                  message=f"refused ({message})")
+    if key is None:
+        message = "A finding id is required."
+        return await audit_action(ctx, ActionResult(success=False, message=message),
+                                  message=f"refused ({message})")
+    pool = _pool(ctx)
+    if pool is None:
+        return await audit_action(ctx, ActionResult(success=False, message=DB_UNAVAILABLE),
+                                  message=DB_UNAVAILABLE)
+    review_note = _text(note).strip()
+    reviewer = (_text(actor).strip()
+                or _text(getattr(ctx, "_audit_user", "")).strip()
+                or _text(getattr(ctx, "audit_actor", "")).strip())
+    try:
+        async with pool.connection() as conn:
+            async with conn.cursor(row_factory=dict_row) as cur:
+                await cur.execute("SELECT id, ucid, status, note FROM ac_flags WHERE id = %s",
+                                  (key,))
+                flag = await cur.fetchone()
+    except Exception as ex:
+        log.exception("anticheat_decide failed")
+        return await audit_action(ctx, ActionResult(success=False, message=DB_UNAVAILABLE),
+                                  message=f"failed ({ex})")
+    if flag is None:
+        message = f"No finding with id {key}."
+        return await audit_action(ctx, ActionResult(success=False, message=message,
+                                                    code=NOT_FOUND),
+                                  message=f"refused ({message})")
+    if _text(flag.get("status")) != "open":
+        message = f"Finding {key} is already {_text(flag.get('status'))}."
+        return await audit_action(ctx, ActionResult(success=False, message=message),
+                                  message=f"refused ({message})")
+    ucid = _text(flag.get("ucid"))
+    watch_reason = ""
+    if wanted == "watch":
+        watch_reason = review_note or _text(flag.get("note")).strip()
+        if not watch_reason:
+            message = "Watch needs a reason: the finding or a note."
+            return await audit_action(ctx, ActionResult(success=False, message=message),
+                                      message=f"refused ({message})")
+    watchlist_added = False
+    if wanted == "watch":
+        try:
+            async with pool.connection() as conn:
+                async with conn.cursor(row_factory=dict_row) as cur:
+                    await cur.execute(
+                        "SELECT 1 AS present FROM watchlist WHERE player_ucid = %s", (ucid,))
+                    present = await cur.fetchone() is not None
+        except Exception as ex:
+            log.exception("anticheat_decide failed")
+            return await audit_action(ctx, ActionResult(success=False, message=DB_UNAVAILABLE),
+                                      message=f"failed ({ex})")
+        if not present:
+            from plugins.mission.actions import MAX_WATCH_REASON_LENGTH
+            added = await call_action(
+                WATCH_ACTION, ctx, ucid=ucid,
+                reason=watch_reason[:MAX_WATCH_REASON_LENGTH].rstrip(),
+                sender=reviewer)
+            if not added.success:
+                message = added.message or "The player could not be added to the watchlist."
+                return await audit_action(ctx, ActionResult(success=False, message=message),
+                                          message=f"refused ({message})")
+            watchlist_added = True
+    try:
+        async with pool.connection() as conn:
+            async with conn.cursor(row_factory=dict_row) as cur:
+                await cur.execute("""
+                    UPDATE ac_flags
+                       SET status = %s, decision = %s, reviewer = %s,
+                           closed = (now() AT TIME ZONE 'utc'), review_note = %s
+                     WHERE id = %s AND status = 'open'
+                    RETURNING id
+                """, (wanted, wanted, reviewer, review_note or None, key))
+                updated = await cur.fetchone()
+    except Exception as ex:
+        log.exception("anticheat_decide failed")
+        return await audit_action(ctx, ActionResult(success=False, message=DB_UNAVAILABLE),
+                                  message=f"failed ({ex})")
+    if updated is None:
+        message = f"Finding {key} is already decided."
+        return await audit_action(ctx, ActionResult(success=False, message=message),
+                                  message=f"refused ({message})")
+    return await audit_action(
+        ctx,
+        ActionResult(success=True, message=DECIDED_MESSAGES[wanted].format(key),
+                      data={"flag_id": key, "decision": wanted, "status": wanted,
+                            "reviewer": reviewer, "watchlist_added": watchlist_added}),
+        message=f"{wanted} finding #{key} ({ucid}) review_note={review_note or '-'}")

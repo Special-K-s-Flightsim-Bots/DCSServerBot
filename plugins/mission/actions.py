@@ -1316,11 +1316,6 @@ async def message_player(ctx: Any, server_name: str, ucid: str, message: str, mo
 SCREENSHOT_TIMEOUT = 10
 SCREENSHOT_TIMEOUT_SLOW = 30
 
-#: How often the wait above looks for the new file, in seconds. One constant, because the cadence is
-#: part of the behaviour (a capture appears within a second or two, and polling faster than DCS writes
-#: only burns calls on the node).
-SCREENSHOT_POLL_SECONDS = 1
-
 #: The settings path that decides whether a server may be asked for a screenshot at all
 #: (``servers.yaml``: ``advanced.server_can_screenshot``). The server-side capture is a DCS feature
 #: of its own, so a server without it cannot answer — a refusal, not a failure.
@@ -1369,32 +1364,15 @@ async def screenshot_player(ctx: Any, server_name: str, ucid: str) -> PlayerScre
 
     name = _player_label(player, ucid)
     try:
-        before = await player.getScreenshots()
-        await player.makeScreenshot()
         wait = (SCREENSHOT_TIMEOUT_SLOW if server.node.locals.get('slow_system', False)
                 else SCREENSHOT_TIMEOUT)
-        after: list[str] = []
-        fresh: list[str] = []
-        for _ in range(wait):
-            await asyncio.sleep(SCREENSHOT_POLL_SECONDS)
-            after = await player.getScreenshots()
-            # WHICH file is new comes from the LIST DIFFERENCE, never from a position: DCS decides
-            # the order of ``screens``, and a capture a previous (timed-out) request wrote late is
-            # still in it. Taking the last entry by position named that stale file, whose image the
-            # server then refused to serve ("taken, but could not be read back").
-            fresh = [screen for screen in after if screen not in before]
-            if fresh:
-                break
-        if not fresh:
+        key = await player.take_screenshot(timeout=wait)
+        if key is None:
             result = PlayerScreenshotResult(
                 success=False,
                 message=f"Timeout while waiting for the screenshot of {name} on server '{label}'.",
                 player_name=name, ucid=ucid)
         else:
-            key = fresh[-1]
-            # DCS 2.9.11+ answers with the file's name only; older servers answer with a path.
-            if 'screenshots' not in key:
-                key = '/screenshots/' + key
             result = PlayerScreenshotResult(
                 success=True, message=f"Screenshot of {name} on server '{label}' taken.",
                 player_name=name, ucid=ucid, screenshot=key)

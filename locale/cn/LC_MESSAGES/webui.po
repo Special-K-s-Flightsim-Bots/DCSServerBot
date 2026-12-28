@@ -14122,9 +14122,6 @@ msgstr "已安装 {name}。配置更新失败。{error}"
 msgid "Item"
 msgstr "项目"
 
-msgid "Keep compatible values and back up the existing Config to .bak before updating it."
-msgstr "保留兼容值，并在更新前将现有配置备份为 .bak。"
-
 msgid "Keep current rows"
 msgstr "保留当前行"
 
@@ -14494,9 +14491,6 @@ msgstr "云与时间"
 msgid "Comes from · METAR"
 msgstr "来向 · METAR"
 
-msgid "Compatible settings are kept. The current Config will be backed up to .bak."
-msgstr "兼容设置会被保留。当前配置将备份为 .bak。"
-
 msgid "Config comparison"
 msgstr "配置对比"
 
@@ -14799,9 +14793,6 @@ msgstr "未选择任何武器"
 
 msgid "None"
 msgstr "无"
-
-msgid "Nothing has been written. Each existing Config will be backed up before it changes."
-msgstr "尚未写入任何内容。每个现有配置在更改前都会备份。"
 
 msgid "On this computer"
 msgstr "此电脑上"
@@ -15446,3 +15437,304 @@ msgstr "删除区域需要手动更新任务。"
 #: plugins/foothold/templates/batch.html
 msgid "The new copy replaces all bundled Foothold gameplay scripts, including any you edited."
 msgstr "新副本会替换 Foothold 自带的所有游戏脚本，包括您编辑过的脚本。"
+
+msgid "%(detail)s Mission time %(clock)s (%(seconds)s s), recorded during %(mission)s."
+msgstr "%(detail)s 任务时间 %(clock)s（%(seconds)s 秒），记录于 %(mission)s。"
+
+msgid "%(detail)s Mission time %(clock)s (%(seconds)s s)."
+msgstr "%(detail)s 任务时间 %(clock)s（%(seconds)s 秒）。"
+
+msgid "%(findings)s open findings across %(players)s players and %(servers)s servers, %(order)s."
+msgstr "%(players)s 名玩家、%(servers)s 台服务器上共有 %(findings)s 条未决发现，%(order)s。"
+
+msgid "%(findings)s open findings."
+msgstr "%(findings)s 条未决发现。"
+
+msgid "%(start)s → %(end)s UTC"
+msgstr "%(start)s → %(end)s UTC"
+
+msgid "A confirmed finding, recorded by a person."
+msgstr "由人工记录的已确认发现。"
+
+msgid "A lead to check against the session list, never an accusation. The evidence is the unattributed births, not these accounts."
+msgstr "仅是与会话列表核对的线索，绝非指控。证据是那些无来源的生成事件，而不是这些账号。"
+
+msgid "A resolved finding keeps its reviewer, decision and note."
+msgstr "已解决的发现会保留复核人、决定和备注。"
+
+msgid "All incidents →"
+msgstr "全部事件 →"
+
+msgid "Allowed: %(value)s."
+msgstr "允许：%(value)s。"
+
+msgid "An incident records objects that appeared in the mission outside its own script. Each one lists the accounts connected in no aircraft at that moment as candidates only."
+msgstr "事件记录在任务自身脚本之外出现的对象。每个事件只会列出当时未在飞机中的已连接账号，仅作为候选。"
+
+msgid "Anti-cheat review"
+msgstr "反作弊审查"
+
+msgid "Any server"
+msgstr "任意服务器"
+
+msgid "Any severity"
+msgstr "任意严重程度"
+
+msgid "Any status"
+msgstr "任意状态"
+
+msgid "Behavioural findings recorded by the anti-cheat plugin. A finding is evidence, never a verdict — every decision is a person's."
+msgstr "反作弊插件记录的行为发现。发现只是证据，而非裁决——每个决定都由人来做出。"
+
+msgid "Candidates · connected in no aircraft at that moment"
+msgstr "候选 · 当时未在飞机中的已连接账号"
+
+msgid "Confirm"
+msgstr "确认"
+
+msgid "Confirmed"
+msgstr "已确认"
+
+msgid "Critical"
+msgstr "严重"
+
+msgid "Detectors"
+msgstr "检测器"
+
+msgid "Dismiss"
+msgstr "驳回"
+
+msgid "Dismissed"
+msgstr "已驳回"
+
+msgid "Evidence"
+msgstr "证据"
+
+msgid "Evidence frames"
+msgstr "证据画面"
+
+msgid "Expected"
+msgstr "预期"
+
+msgid "Finding %(flag)s · session %(session)s · one connection on %(server)s. Evidence is listed newest first."
+msgstr "发现 %(flag)s · 会话 %(session)s · 在 %(server)s 上的一个连接。证据按最新优先列出。"
+
+msgid "Finding %(id)s"
+msgstr "发现 %(id)s"
+
+msgid "Finding not found."
+msgstr "未找到该发现。"
+
+msgid "Frame %(index)s"
+msgstr "画面 %(index)s"
+
+msgid "Frame %(index)s of %(count)s"
+msgstr "第 %(index)s 帧，共 %(count)s 帧"
+
+msgid "Frame %(index)s of %(count)s · mission time %(seconds)s s"
+msgstr "第 %(index)s 帧，共 %(count)s 帧 · 任务时间 %(seconds)s 秒"
+
+msgid "Frame %(index)s — mission time %(seconds)s s"
+msgstr "画面 %(index)s — 任务时间 %(seconds)s 秒"
+
+msgid "Frame %(index)s, mission time %(seconds)s s"
+msgstr "画面 %(index)s，任务时间 %(seconds)s 秒"
+
+msgid "Frames are captured at takeoff only when the server's screenshots switch is on, and an alert-only delivery stores no row."
+msgstr "只有在服务器的截图开关开启时才会在起飞时抓取画面，而仅告警投递不会存储任何记录。"
+
+msgid "Frames are captured at takeoff, once per connection, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "画面在起飞时每个连接抓取一次，并存储在服务器的节点上。选择一个缩略图即可在查看器中打开该画面。"
+
+msgid "Highest score first"
+msgstr "最高分优先"
+
+msgid "Incident payload"
+msgstr "事件负载"
+
+msgid "Incidents that name no player. An incident records that objects appeared in the mission outside its own script; it does not attribute them to anyone."
+msgstr "不指名任何玩家的事件。事件记录任务自身脚本之外出现的对象；它不将这些对象归因于任何人。"
+
+msgid "Measured"
+msgstr "实测"
+
+msgid "Newest first"
+msgstr "最新优先"
+
+msgid "No connected account was in no aircraft at that moment."
+msgstr "当时没有任何已连接账号处于未在飞机中的状态。"
+
+msgid "No incidents"
+msgstr "没有事件"
+
+msgid "No objects appeared in a mission outside its own script."
+msgstr "任务自身脚本之外没有出现任何对象。"
+
+msgid "No open findings"
+msgstr "没有未决发现"
+
+msgid "No takeoff screenshot is stored for this session."
+msgstr "本次会话没有存储起飞画面。"
+
+msgid "Not a cheat. Close the finding with no further review."
+msgstr "并非作弊。直接关闭该发现，无需进一步复核。"
+
+msgid "Not found."
+msgstr "未找到。"
+
+msgid "Note"
+msgstr "备注"
+
+msgid "Note (optional)"
+msgstr "备注（可选）"
+
+msgid "Nothing is waiting for review across the servers you can see."
+msgstr "在你可见的服务器上，没有等待审查的内容。"
+
+msgid "Nothing on this page bans or kicks a player. Dismiss and Confirm record your review only; Watch also adds the player to the watchlist."
+msgstr "本页上的任何操作都不会封禁或踢出玩家。驳回和确认只记录你的审查决定；监视还会将玩家加入监视列表。"
+
+msgid "Open incidents"
+msgstr "未决事件"
+
+msgid "Opened"
+msgstr "开启时间"
+
+msgid "Pick what this finding is and add a note. Nothing here bans, kicks or messages the player. Dismiss and Confirm store the decision on the finding; Watch also adds the player to the bot's watchlist."
+msgstr "选择该发现的类别并添加备注。此处不会封禁、踢出或私信玩家。驳回和确认会把决定保存到该发现上；监视还会将玩家加入机器人的监视列表。"
+
+msgid "Player or UCID"
+msgstr "玩家或 UCID"
+
+msgid "Recorded as your signed-in account."
+msgstr "以你当前登录的账号记录。"
+
+msgid "Review decision"
+msgstr "复核决定"
+
+msgid "Review queue"
+msgstr "审查队列"
+
+msgid "Review →"
+msgstr "审查 →"
+
+msgid "Reviewer"
+msgstr "复核人"
+
+msgid "Samples"
+msgstr "采样数"
+
+msgid "Score"
+msgstr "评分"
+
+msgid "Screenshot not found."
+msgstr "未找到该截图。"
+
+msgid "Screenshots"
+msgstr "截图"
+
+msgid "Server incidents"
+msgstr "服务器事件"
+
+msgid "Server incidents — not attributed to a player"
+msgstr "服务器事件 — 未归因于玩家"
+
+msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
+msgstr "该发现的服务器设置 — 运行哪些检测器、其阈值以及是否发送告警 — 位于"
+
+msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
+msgstr "将发现置为监视，并以该发现为原因将玩家加入机器人的监视列表。被监视玩家连接时管理员会收到告警。"
+
+msgid "Severity"
+msgstr "严重程度"
+
+msgid "Show resolved findings"
+msgstr "显示已解决的发现"
+
+msgid "Statistical"
+msgstr "统计性"
+
+msgid "T+%(clock)s · mission time %(seconds)s s"
+msgstr "T+%(clock)s · 任务时间 %(seconds)s 秒"
+
+msgid "Takeoff screenshots"
+msgstr "起飞画面"
+
+msgid "The decision could not be recorded."
+msgstr "无法记录该决定。"
+
+msgid "The findings could not be read."
+msgstr "无法读取发现列表。"
+
+msgid "They are not edited here."
+msgstr "此处不进行编辑。"
+
+msgid "This finding is already %(status)s."
+msgstr "该发现已是 %(status)s。"
+
+msgid "What you checked, and why this call."
+msgstr "你检查了什么，以及为何这样判断。"
+
+msgid "by server"
+msgstr "按服务器"
+
+msgid "entries"
+msgstr "条记录"
+
+msgid "entry"
+msgstr "条记录"
+
+msgid "frame"
+msgstr "帧"
+
+msgid "frames"
+msgstr "帧"
+
+msgid "highest score first"
+msgstr "最高分优先"
+
+msgid "mission time %(clock)s"
+msgstr "任务时间 %(clock)s"
+
+msgid "name or ucid"
+msgstr "名称或 ucid"
+
+msgid "none stored"
+msgstr "未存储"
+
+msgid "not proof"
+msgstr "并非证据"
+
+msgid "open session"
+msgstr "未决会话"
+
+msgid "open sessions"
+msgstr "未决会话"
+
+msgid "record a review decision on a finding: dismiss, watch or confirm"
+msgstr "记录对发现的复核决定：驳回、监视或确认"
+
+msgid "records only"
+msgstr "仅记录"
+
+msgid "ref %(ref)s"
+msgstr "引用 %(ref)s"
+
+msgid "score %(score)s"
+msgstr "评分 %(score)s"
+
+msgid "screenshots"
+msgstr "张截图"
+
+msgid "stored"
+msgstr "已存储"
+
+msgid "the anti-cheat review queue, one finding with its evidence, and the server incidents"
+msgstr "反作弊审查队列、带证据的单个发现以及服务器事件"
+
+msgid "top score %(score)s"
+msgstr "最高分 %(score)s"
+
+#: plugins/anticheat/templates/anticheat/queue.html:67
+msgid "session"
+msgstr "会话"

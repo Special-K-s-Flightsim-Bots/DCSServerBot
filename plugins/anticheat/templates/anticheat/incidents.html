@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% import "anticheat/_ac_macros.html" as ac %}
+{% block title %}{{ _("Server incidents") }} — {{ _("Anti-cheat review") }} — DCSServerBot{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ style_url }}">{% endblock %}
+{% block content %}
+
+<div class="page-head">
+  <h1>{{ _("Server incidents") }}</h1>
+  <div class="sub">{{ _("Incidents that name no player. An incident records that objects appeared in the mission outside its own script; it does not attribute them to anyone.") }}</div>
+</div>
+
+{% include "_notice.html" %}
+
+{% if incidents %}
+<div class="card" style="margin-top: 14px">
+  <div class="hd">
+    <h3>{{ _("Open incidents") }}</h3>
+    <div class="spacer"></div>
+    <span class="tag">{{ open_incident_count }} {{ _("open") }}</span>
+  </div>
+  <div class="ac-inc-list">
+    {% for inc in incidents %}{{ ac.incident(inc, detailed=true) }}{% endfor %}
+  </div>
+</div>
+{% else %}
+<div class="card" style="margin-top: 14px">
+  <div class="ac-empty">
+    <div class="glyph" aria-hidden="true">✓</div>
+    <h3>{{ _("No incidents") }}</h3>
+    <p>{{ _("No objects appeared in a mission outside its own script.") }}</p>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

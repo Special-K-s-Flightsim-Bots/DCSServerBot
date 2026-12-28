@@ -3330,10 +3330,6 @@ msgstr "Wolken & Zeit"
 msgid "Comes from · METAR"
 msgstr "Kommt aus · METAR"
 
-#: plugins/foothold/templates/upload.html:94
-msgid "Compatible settings are kept. The current Config will be backed up to .bak."
-msgstr "Kompatible Einstellungen werden beibehalten. Die aktuelle Konfiguration wird nach .bak gesichert."
-
 #: plugins/foothold/templates/import.html:141
 msgid "Config comparison"
 msgstr "Konfigurationsvergleich"
@@ -3737,10 +3733,6 @@ msgstr "Keine Waffen ausgewählt"
 #: plugins/foothold/templates/_review_dialog.html:80
 msgid "None"
 msgstr "Keine"
-
-#: plugins/foothold/templates/import.html:51
-msgid "Nothing has been written. Each existing Config will be backed up before it changes."
-msgstr "Es wurde noch nichts geschrieben. Jede vorhandene Konfiguration wird vor der Änderung gesichert."
 
 #: plugins/foothold/templates/import.html:58
 msgid "On this computer"
@@ -17060,9 +17052,6 @@ msgstr "{name} installiert. Konfigurationsaktualisierung fehlgeschlagen. {error}
 msgid "Item"
 msgstr "Eintrag"
 
-msgid "Keep compatible values and back up the existing Config to .bak before updating it."
-msgstr "Kompatible Werte behalten und die bestehende Konfiguration vor dem Aktualisieren als .bak sichern."
-
 msgid "Keep current rows"
 msgstr "Aktuelle Zeilen behalten"
 
@@ -17580,3 +17569,304 @@ msgstr "Zonen können nur bei manueller Missionsaktualisierung entfernt werden."
 #: plugins/foothold/templates/batch.html
 msgid "The new copy replaces all bundled Foothold gameplay scripts, including any you edited."
 msgstr "Die neue Kopie ersetzt alle mitgelieferten Foothold-Spielskripte, auch die von dir bearbeiteten."
+
+msgid "%(detail)s Mission time %(clock)s (%(seconds)s s), recorded during %(mission)s."
+msgstr "%(detail)s Missionszeit %(clock)s (%(seconds)s s), aufgezeichnet während %(mission)s."
+
+msgid "%(detail)s Mission time %(clock)s (%(seconds)s s)."
+msgstr "%(detail)s Missionszeit %(clock)s (%(seconds)s s)."
+
+msgid "%(findings)s open findings across %(players)s players and %(servers)s servers, %(order)s."
+msgstr "%(findings)s offene Funde bei %(players)s Spielern und %(servers)s Servern, %(order)s."
+
+msgid "%(findings)s open findings."
+msgstr "%(findings)s offene Funde."
+
+msgid "%(start)s → %(end)s UTC"
+msgstr "%(start)s → %(end)s UTC"
+
+msgid "A confirmed finding, recorded by a person."
+msgstr "Ein bestätigter Fund, von einer Person festgehalten."
+
+msgid "A lead to check against the session list, never an accusation. The evidence is the unattributed births, not these accounts."
+msgstr "Ein Hinweis zum Abgleich mit der Sitzungsliste, nie eine Anschuldigung. Die Evidenz sind die nicht zugeordneten Geburten, nicht diese Konten."
+
+msgid "A resolved finding keeps its reviewer, decision and note."
+msgstr "Ein abgeschlossener Fund behält seinen Prüfer, seine Entscheidung und seine Notiz."
+
+msgid "All incidents →"
+msgstr "Alle Vorfälle →"
+
+msgid "Allowed: %(value)s."
+msgstr "Erlaubt: %(value)s."
+
+msgid "An incident records objects that appeared in the mission outside its own script. Each one lists the accounts connected in no aircraft at that moment as candidates only."
+msgstr "Ein Vorfall hält Objekte fest, die außerhalb des eigenen Skripts in der Mission erschienen sind. Jeder listet die in diesem Moment in keinem Flugzeug verbundenen Konten lediglich als Anwärter."
+
+msgid "Anti-cheat review"
+msgstr "Anti-Cheat-Überprüfung"
+
+msgid "Any server"
+msgstr "Beliebiger Server"
+
+msgid "Any severity"
+msgstr "Beliebige Schwere"
+
+msgid "Any status"
+msgstr "Beliebiger Status"
+
+msgid "Behavioural findings recorded by the anti-cheat plugin. A finding is evidence, never a verdict — every decision is a person's."
+msgstr "Verhaltensbasierte Funde des Anti-Cheat-Plugins. Ein Fund ist ein Beleg, nie ein Urteil — jede Entscheidung trifft ein Mensch."
+
+msgid "Candidates · connected in no aircraft at that moment"
+msgstr "Anwärter · in diesem Moment in keinem Flugzeug verbunden"
+
+msgid "Confirm"
+msgstr "Bestätigen"
+
+msgid "Confirmed"
+msgstr "Bestätigt"
+
+msgid "Critical"
+msgstr "Kritisch"
+
+msgid "Detectors"
+msgstr "Detektoren"
+
+msgid "Dismiss"
+msgstr "Verwerfen"
+
+msgid "Dismissed"
+msgstr "Verworfen"
+
+msgid "Evidence"
+msgstr "Evidenz"
+
+msgid "Evidence frames"
+msgstr "Evidenzbilder"
+
+msgid "Expected"
+msgstr "Erwartet"
+
+msgid "Finding %(flag)s · session %(session)s · one connection on %(server)s. Evidence is listed newest first."
+msgstr "Fund %(flag)s · Sitzung %(session)s · eine Verbindung auf %(server)s. Die Evidenz ist neueste zuerst aufgeführt."
+
+msgid "Finding %(id)s"
+msgstr "Fund %(id)s"
+
+msgid "Finding not found."
+msgstr "Fund nicht gefunden."
+
+msgid "Frame %(index)s"
+msgstr "Bild %(index)s"
+
+msgid "Frame %(index)s of %(count)s"
+msgstr "Bild %(index)s von %(count)s"
+
+msgid "Frame %(index)s of %(count)s · mission time %(seconds)s s"
+msgstr "Bild %(index)s von %(count)s · Missionszeit %(seconds)s s"
+
+msgid "Frame %(index)s — mission time %(seconds)s s"
+msgstr "Bild %(index)s — Missionszeit %(seconds)s s"
+
+msgid "Frame %(index)s, mission time %(seconds)s s"
+msgstr "Bild %(index)s, Missionszeit %(seconds)s s"
+
+msgid "Frames are captured at takeoff only when the server's screenshots switch is on, and an alert-only delivery stores no row."
+msgstr "Bilder werden beim Start nur aufgenommen, wenn der Screenshot-Schalter des Servers aktiv ist, und eine reine Alarmzustellung speichert keine Zeile."
+
+msgid "Frames are captured at takeoff, once per connection, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Bilder werden beim Start einmal pro Verbindung aufgenommen und auf dem Node des Servers gespeichert. Wähle ein Vorschaubild, um diesen Rahmen in der Ansicht zu öffnen."
+
+msgid "Highest score first"
+msgstr "Höchste Punktzahl zuerst"
+
+msgid "Incident payload"
+msgstr "Vorfallsdaten"
+
+msgid "Incidents that name no player. An incident records that objects appeared in the mission outside its own script; it does not attribute them to anyone."
+msgstr "Vorfälle, die keinen Spieler nennen. Ein Vorfall hält fest, dass Objekte außerhalb des eigenen Skripts in der Mission erschienen; er ordnet sie niemandem zu."
+
+msgid "Measured"
+msgstr "Gemessen"
+
+msgid "Newest first"
+msgstr "Neueste zuerst"
+
+msgid "No connected account was in no aircraft at that moment."
+msgstr "Kein verbundenes Konto war in diesem Moment in keinem Flugzeug."
+
+msgid "No incidents"
+msgstr "Keine Vorfälle"
+
+msgid "No objects appeared in a mission outside its own script."
+msgstr "In keiner Mission sind Objekte außerhalb ihres eigenen Skripts erschienen."
+
+msgid "No open findings"
+msgstr "Keine offenen Funde"
+
+msgid "No takeoff screenshot is stored for this session."
+msgstr "Für diese Sitzung ist kein Start-Screenshot gespeichert."
+
+msgid "Not a cheat. Close the finding with no further review."
+msgstr "Kein Betrug. Schließe den Fund ohne weitere Prüfung ab."
+
+msgid "Not found."
+msgstr "Nicht gefunden."
+
+msgid "Note"
+msgstr "Notiz"
+
+msgid "Note (optional)"
+msgstr "Notiz (optional)"
+
+msgid "Nothing is waiting for review across the servers you can see."
+msgstr "Auf den Servern, die du sehen kannst, wartet nichts auf Überprüfung."
+
+msgid "Nothing on this page bans or kicks a player. Dismiss and Confirm record your review only; Watch also adds the player to the watchlist."
+msgstr "Nichts auf dieser Seite bannt oder wirft einen Spieler. Verwerfen und Bestätigen halten nur deine Überprüfung fest; Beobachten setzt den Spieler zusätzlich auf die Beobachtungsliste."
+
+msgid "Open incidents"
+msgstr "Offene Vorfälle"
+
+msgid "Opened"
+msgstr "Eröffnet"
+
+msgid "Pick what this finding is and add a note. Nothing here bans, kicks or messages the player. Dismiss and Confirm store the decision on the finding; Watch also adds the player to the bot's watchlist."
+msgstr "Wähle, was dieser Fund ist, und füge eine Notiz hinzu. Nichts hier bannt, wirft oder benachrichtigt den Spieler. Verwerfen und Bestätigen speichern die Entscheidung am Fund; Beobachten setzt den Spieler zusätzlich auf die Beobachtungsliste des Bots."
+
+msgid "Player or UCID"
+msgstr "Spieler oder UCID"
+
+msgid "Recorded as your signed-in account."
+msgstr "Festgehalten als dein angemeldetes Konto."
+
+msgid "Review decision"
+msgstr "Entscheidung prüfen"
+
+msgid "Review queue"
+msgstr "Überprüfungswarteschlange"
+
+msgid "Review →"
+msgstr "Überprüfen →"
+
+msgid "Reviewer"
+msgstr "Prüfer"
+
+msgid "Samples"
+msgstr "Proben"
+
+msgid "Score"
+msgstr "Punktzahl"
+
+msgid "Screenshot not found."
+msgstr "Screenshot nicht gefunden."
+
+msgid "Screenshots"
+msgstr "Screenshots"
+
+msgid "Server incidents"
+msgstr "Servervorfälle"
+
+msgid "Server incidents — not attributed to a player"
+msgstr "Servervorfälle — keinem Spieler zugeordnet"
+
+msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
+msgstr "Die Servereinstellungen für diesen Fund — welche Detektoren laufen, ihre Schwellenwerte und ob Alarme gesendet werden — liegen unter"
+
+msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
+msgstr "Setzt den Fund auf Beobachten und fügt den Spieler mit diesem Fund als Grund der Beobachtungsliste des Bots hinzu. Admins werden benachrichtigt, wenn ein beobachteter Spieler verbindet."
+
+msgid "Severity"
+msgstr "Schwere"
+
+msgid "Show resolved findings"
+msgstr "Erledigte Funde anzeigen"
+
+msgid "Statistical"
+msgstr "Statistisch"
+
+msgid "T+%(clock)s · mission time %(seconds)s s"
+msgstr "T+%(clock)s · Missionszeit %(seconds)s s"
+
+msgid "Takeoff screenshots"
+msgstr "Start-Screenshots"
+
+msgid "The decision could not be recorded."
+msgstr "Die Entscheidung konnte nicht gespeichert werden."
+
+msgid "The findings could not be read."
+msgstr "Die Funde konnten nicht gelesen werden."
+
+msgid "They are not edited here."
+msgstr "Sie werden hier nicht bearbeitet."
+
+msgid "This finding is already %(status)s."
+msgstr "Dieser Fund ist bereits %(status)s."
+
+msgid "What you checked, and why this call."
+msgstr "Was du geprüft hast und warum du so entscheidest."
+
+msgid "by server"
+msgstr "nach Server"
+
+msgid "entries"
+msgstr "Einträge"
+
+msgid "entry"
+msgstr "Eintrag"
+
+msgid "frame"
+msgstr "Bild"
+
+msgid "frames"
+msgstr "Bilder"
+
+msgid "highest score first"
+msgstr "höchste Punktzahl zuerst"
+
+msgid "mission time %(clock)s"
+msgstr "Missionszeit %(clock)s"
+
+msgid "name or ucid"
+msgstr "Name oder UCID"
+
+msgid "none stored"
+msgstr "keine gespeichert"
+
+msgid "not proof"
+msgstr "kein Beweis"
+
+msgid "open session"
+msgstr "offene Sitzung"
+
+msgid "open sessions"
+msgstr "offene Sitzungen"
+
+msgid "record a review decision on a finding: dismiss, watch or confirm"
+msgstr "eine Überprüfungsentscheidung zu einem Fund festhalten: verwerfen, beobachten oder bestätigen"
+
+msgid "records only"
+msgstr "nur Aufzeichnung"
+
+msgid "ref %(ref)s"
+msgstr "Referenz %(ref)s"
+
+msgid "score %(score)s"
+msgstr "Punktzahl %(score)s"
+
+msgid "screenshots"
+msgstr "Screenshots"
+
+msgid "stored"
+msgstr "gespeichert"
+
+msgid "the anti-cheat review queue, one finding with its evidence, and the server incidents"
+msgstr "die Anti-Cheat-Überprüfungswarteschlange, ein Fund mit seiner Evidenz sowie die Servervorfälle"
+
+msgid "top score %(score)s"
+msgstr "Höchstpunktzahl %(score)s"
+
+#: plugins/anticheat/templates/anticheat/queue.html:67
+msgid "session"
+msgstr "Sitzung"

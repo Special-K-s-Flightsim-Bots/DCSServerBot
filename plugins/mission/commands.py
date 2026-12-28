@@ -1800,28 +1800,14 @@ class Mission(Plugin[MissionEventListener]):
         await interaction.response.defer(ephemeral=ephemeral)
         msg = await interaction.followup.send(_("Requesting screenshot ..."), ephemeral=ephemeral)
         try:
-            old_screens = await player.getScreenshots()
-            await player.makeScreenshot()
             timeout = 30 if server.node.locals.get('slow_system', False) else 10
-            fresh: list[str] = []
-            for i in range(1, timeout):
-                await asyncio.sleep(1)
-                new_screens = await player.getScreenshots()
-                # the NEW file is the list difference, never a position: DCS owns the order of
-                # ``screens`` and a late capture from an earlier request is still listed
-                fresh = [screen for screen in new_screens if screen not in old_screens]
-                if fresh:
-                    break
-            else:
+            key = await player.take_screenshot(timeout=timeout)
+            if key is None:
                 await msg.edit(content=_("Timeout while waiting for screenshot!"))
                 return
         except (TimeoutError, asyncio.TimeoutError):
             await msg.edit(content=_("Timeout while waiting for screenshot!"))
             return
-        key = fresh[-1]
-        # DCS 2.9.11+
-        if 'screenshots' not in key:
-            key = '/screenshots/' + key
         try:
             image_url = f"http://127.0.0.1:{server.instance.webgui_port}{key}"
             image_data = await server.node.read_file(image_url)

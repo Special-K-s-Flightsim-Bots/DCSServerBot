@@ -1,0 +1,164 @@
+"""Evidence writes and the documented spawn defaults.
+
+``ac_evidence.measured`` and ``ac_evidence.expected`` are JSONB, and psycopg has no dumper for a
+plain ``dict``: the row is only writable when the value is wrapped in ``Jsonb``. These pins hold
+both halves of that claim, plus the schema examples in step with the code defaults.
+"""
+from __future__ import annotations
+
+import re
+
+from pathlib import Path
+
+import psycopg
+import pytest
+import yaml
+
+from psycopg import postgres
+from psycopg.types.json import Jsonb, JsonbDumper
+
+from plugins.anticheat import writes
+from plugins.anticheat.detectors import SPAWN_DEFAULTS
+from plugins.anticheat.detectors import Finding
+
+ROOT = Path(__file__).resolve().parent.parent
+TABLES = ROOT / "plugins" / "anticheat" / "db" / "tables.sql"
+SCHEMA = ROOT / "plugins" / "anticheat" / "schemas" / "anticheat_schema.yaml"
+
+
+class Store:
+    """Stands in for ``apool``: records every statement and the parameters it was handed."""
+
+    def __init__(self):
+        self.calls: list[tuple[str, tuple]] = []
+
+    def connection(self):
+        store = self
+
+        class Cursor:
+            async def execute(self, sql, params=None):
+                store.calls.append((" ".join(sql.split()), params))
+
+            async def fetchone(self):
+                return (1,)
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+        class Conn:
+            def cursor(self):
+                return Cursor()
+
+            async def execute(self, sql, params=None):
+                store.calls.append((" ".join(sql.split()), params))
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+        return Conn()
+
+
+def _adapters() -> psycopg.adapt.AdaptersMap:
+    return psycopg.adapt.AdaptersMap(postgres.adapters)
+
+
+def _refuses(value) -> None:
+    """Resolve the dumper psycopg would need for this value as a TEXT parameter."""
+    _adapters().get_dumper(type(value), 't')
+
+
+# ---------------------------------------------------------------- the binding
+
+def test_psycopg_refuses_a_raw_dict_and_accepts_jsonb():
+    """The failure this pin guards against, before any code of ours is involved."""
+    with pytest.raises(psycopg.ProgrammingError) as error:
+        _adapters().get_dumper(dict, 't')
+    assert "cannot adapt type 'dict'" in str(error.value)
+    assert _adapters().get_dumper(Jsonb, 't') is JsonbDumper
+
+
+@pytest.mark.asyncio
+async def test_record_evidence_binds_jsonb_parameters():
+    store = Store()
+    finding = Finding(
+        detector="fuel",
+        severity="critical",
+        detail="fuel rose by 0.2000 of capacity in the air with no tanker contact",
+        measured={"fuel": 1.0, "baseline": 0.8, "rise": 0.2, "type": "FA-18C_hornet"},
+        expected={"max_rise": 0.001, "allowed": "ground refuelling"},
+    )
+    await writes.record_evidence(store, 7, finding, 513.5)
+
+    sql, params = store.calls[0]
+    assert sql.startswith("INSERT INTO ac_evidence")
+    session_id, detector, severity, mission_time, measured, expected, detail, evidence_ref = params
+    assert (session_id, detector, severity, mission_time) == (7, "fuel", "critical", 513.5)
+    assert isinstance(measured, Jsonb), f"a raw dict never reaches the column: {type(measured)}"
+    assert isinstance(expected, Jsonb), f"a raw dict never reaches the column: {type(expected)}"
+    assert measured.obj == finding.measured
+    assert expected.obj == finding.expected
+    assert (detail, evidence_ref) == (finding.detail, None)
+
+    # every parameter of this insert is adaptable: the statement can actually run
+    for value in params:
+        _refuses(value)
+
+
+@pytest.mark.asyncio
+async def test_the_unwrapped_insert_fails_the_same_way_it_used_to():
+    """The old parameter tuple is still refused, so the pin cannot go green by accident."""
+    finding = Finding(detector="fuel", severity="critical", detail="x", measured={"rise": 0.2},
+                      expected={"max_rise": 0.001})
+    old = (7, finding.detector, finding.severity, 513.5, finding.measured, finding.expected,
+           finding.detail, None)
+    refused = []
+    for value in old:
+        try:
+            _refuses(value)
+        except psycopg.ProgrammingError:
+            refused.append(type(value).__name__)
+    assert refused == ["dict", "dict"], refused
+
+
+@pytest.mark.asyncio
+async def test_record_incident_binds_a_jsonb_payload():
+    store = Store()
+    finding = Finding(detector="injected_spawn", severity="critical", detail="x")
+    await writes.record_incident(store, "Server 1", finding, 513.5, {"candidates": []})
+    _sql, params = store.calls[0]
+    assert isinstance(params[4], Jsonb), params[4]
+    assert params[4].obj == {"candidates": []}
+
+
+def _table_columns(name: str) -> str:
+    ddl = TABLES.read_text(encoding="utf-8")
+    block = re.search(rf"CREATE TABLE IF NOT EXISTS {name} \((.*?)\n\);", ddl, re.S)
+    assert block, f"tables.sql declares no {name} table"
+    return block.group(1)
+
+
+def test_every_jsonb_column_of_the_evidence_path_is_declared_jsonb():
+    """A TEXT column would let the raw-dict path back in without any pin going red."""
+    evidence = _table_columns("ac_evidence")
+    assert re.search(r"\bmeasured JSONB\b", evidence)
+    assert re.search(r"\bexpected JSONB\b", evidence)
+    assert re.search(r"\bpayload JSONB\b", _table_columns("ac_incidents"))
+
+
+# ---------------------------------------------------------------- the defaults
+
+def test_the_schema_examples_match_the_spawn_defaults():
+    document = yaml.safe_load(SCHEMA.read_text(encoding="utf-8"))
+    documented = document["schema;element_schema"]["mapping"]["detectors"]["mapping"]
+    examples = {key: documented[key]["example"] for key in documented if key.startswith("spawn_")}
+    assert set(examples) == set(SPAWN_DEFAULTS), (
+        "the schema and SPAWN_DEFAULTS list different keys")
+    for key, default in SPAWN_DEFAULTS.items():
+        assert float(examples[key]) == float(default), (
+            f"{key}: schema example {examples[key]!r} != SPAWN_DEFAULTS {default!r}")

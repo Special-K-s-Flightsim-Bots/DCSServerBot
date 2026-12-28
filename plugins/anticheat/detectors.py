@@ -1,0 +1,487 @@
+"""Framework-free detection logic.
+
+Every rule here consumes plain numbers from the mission environment and returns findings.
+Nothing in this module knows about Discord, the database or DCS: it is importable and testable
+on its own, which is what the detector pins run against.
+"""
+from __future__ import annotations
+
+import math
+
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Iterable
+
+G = 9.81
+
+# Tunables that are not part of the per-detector configuration blocks.
+SCAN_DEFAULTS = {
+    "history_s": 90.0,
+    "flatline_speed": 60.0,
+    "flatline_epsilon": 1e-6,
+    "g_min_speed": 60.0,
+    "displacement_min_dt": 0.05,
+    "displacement_slack_m": 25.0,
+}
+
+# Per-detector blocks. Every key is optional in the plugin config; a missing key keeps the
+# default here. ``enabled`` defaults to true and ``alert`` to true except for the statistical
+# fuel_flatline detector.
+DETECTOR_DEFAULTS: dict[str, dict] = {
+    "fuel": {
+        "enabled": True,
+        "alert": True,
+        "gauge_floor": 0.001,
+        "give_up_s": 8.0,
+    },
+    "fuel_flatline": {
+        "enabled": True,
+        "alert": False,
+        "window_s": 60.0,
+    },
+    "envelope": {
+        "enabled": True,
+        "alert": True,
+        "g_limit_default": 9.0,
+        "g_margin": 1.25,
+        "window_s": 3.0,
+    },
+    "displacement": {
+        "enabled": True,
+        "alert": True,
+        "margin": 1.4,
+    },
+    "gun_range": {
+        "enabled": True,
+        "alert": True,
+        "max_range_m": 10000.0,
+    },
+    "hit_without_shot": {
+        "enabled": True,
+        "alert": True,
+        "window_s": 30.0,
+    },
+    "injected_spawn": {
+        "enabled": True,
+        "alert": True,
+        "window_s": 10.0,
+        "min_events": 5,
+        "cooldown_s": 120.0,
+    },
+}
+
+
+def detector_settings(detectors: dict | None, name: str) -> dict:
+    """Return the merged settings of one detector block: built-in default plus config."""
+    defaults = DETECTOR_DEFAULTS.get(name)
+    configured = (detectors or {}).get(name) or {}
+    if defaults is None:
+        return dict(configured)
+    return {**defaults, **configured}
+
+
+@dataclass(slots=True)
+class Frame:
+    """One sampled player aircraft.
+
+    ``t`` is mission time in seconds. ``pos`` and ``vel`` are DCS world vectors (x north,
+    y up, z east), metres and metres per second.
+    """
+    t: float
+    name: str
+    type: str
+    fuel: float          # 0..1 of internal fuel
+    life: float          # 0..1
+    pos: tuple[float, float, float]
+    vel: tuple[float, float, float]
+    uid: int = 0             # unit id: changes on respawn, slot change or air-start
+    in_air: bool = True      # False while parked, taxiing or on the runway
+    on_tanker: bool = False  # within 100 m of a unit carrying the Tankers attribute
+
+    @property
+    def speed(self) -> float:
+        return math.sqrt(self.vel[0] ** 2 + self.vel[1] ** 2 + self.vel[2] ** 2)
+
+
+@dataclass(slots=True)
+class Finding:
+    detector: str
+    severity: str           # critical | statistical
+    detail: str
+    measured: dict = field(default_factory=dict)
+    expected: dict = field(default_factory=dict)
+
+
+def _angle_between(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    na = math.sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2)
+    nb = math.sqrt(b[0] ** 2 + b[1] ** 2 + b[2] ** 2)
+    if na < 1e-6 or nb < 1e-6:
+        return 0.0
+    dot = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (na * nb)
+    return math.acos(max(-1.0, min(1.0, dot)))
+
+
+def load_factor(frame: Frame, previous: Frame) -> float | None:
+    """Load factor implied by the turn between two frames, in g.
+
+    Returns ``None`` when the sample pair cannot carry the measurement: no time passed, the
+    mission clock went backwards, or the aircraft was too slow for a turn rate to mean anything.
+    """
+    dt = frame.t - previous.t
+    if dt <= 0:
+        return None
+    speed = (frame.speed + previous.speed) / 2
+    if speed < SCAN_DEFAULTS["g_min_speed"]:
+        return None
+    omega = _angle_between(previous.vel, frame.vel) / dt
+    return speed * omega / G
+
+
+class PlayerTrack:
+    """Rolling history for one player in one mission."""
+
+    def __init__(self, detectors: dict | None = None):
+        self.blocks = {name: detector_settings(detectors, name) for name in DETECTOR_DEFAULTS}
+        self.frames: deque[Frame] = deque(maxlen=2000)
+        self._fuel_uid: int | None = None
+        self._fuel_min: float | None = None
+        self._fuel_rise_since: float | None = None
+
+    def reset(self) -> None:
+        self.frames.clear()
+        self._fuel_reset()
+
+    def _fuel_reset(self) -> None:
+        """Forget the fuel baseline: only a legal fuel rise or a new aircraft does this."""
+        self._fuel_uid = None
+        self._fuel_min = None
+        self._fuel_rise_since = None
+
+    def _trim(self) -> None:
+        if not self.frames:
+            return
+        horizon = self.frames[-1].t - SCAN_DEFAULTS["history_s"]
+        while self.frames and self.frames[0].t < horizon:
+            self.frames.popleft()
+
+    def feed(self, frame: Frame) -> list[Finding]:
+        if self.frames and frame.t < self.frames[-1].t:
+            # mission clock went backwards: a new mission, a reload or a slot change
+            self.reset()
+        findings: list[Finding] = []
+        findings.extend(self._check_fuel(frame))
+        findings.extend(self._check_displacement(frame))
+        self.frames.append(frame)
+        findings.extend(self._check_envelope(frame))
+        self._trim()
+        return findings
+
+    # -- D-01 -------------------------------------------------------------------------------
+    def _check_fuel(self, frame: Frame) -> list[Finding]:
+        """Fuel may never rise in the air unless a tanker or a new aircraft explains it.
+
+        The baseline is the lowest fuel seen since the last re-baseline, so a slow gain is
+        caught as surely as a step. A rise that falls back within ``fuel_give_up_s`` is a
+        gauge or script glitch and is dropped, the same way missionstats rejects a one-off
+        spawn jump. Grounded samples and tanker contact re-baseline instead of comparing:
+        both are legal places for fuel to increase.
+        """
+        block = self.blocks["fuel"]
+        if not block["enabled"]:
+            return []
+        if not frame.in_air or frame.on_tanker:
+            self._fuel_reset()
+            return []
+        baseline = self._fuel_min
+        if baseline is None or self._fuel_uid != frame.uid:
+            self._fuel_uid, self._fuel_min, self._fuel_rise_since = frame.uid, frame.fuel, None
+            return []
+        if frame.fuel < baseline:
+            self._fuel_min, self._fuel_rise_since = frame.fuel, None
+            return []
+        rise = frame.fuel - baseline
+        if rise <= block["gauge_floor"]:
+            self._fuel_rise_since = None
+            return []
+        if self._fuel_rise_since is None:
+            self._fuel_rise_since = frame.t
+            return []
+        if frame.t - self._fuel_rise_since < block["give_up_s"]:
+            return []
+        finding = Finding(
+            detector="fuel",
+            severity="critical",
+            detail=f"fuel rose by {rise:.4f} of capacity in the air with no tanker contact",
+            measured={"fuel": round(frame.fuel, 4), "baseline": round(baseline, 4),
+                      "rise": round(rise, 4), "type": frame.type},
+            expected={"max_rise": block["gauge_floor"],
+                      "allowed": "ground refuelling, tanker contact or a new aircraft"},
+        )
+        self._fuel_min, self._fuel_rise_since = frame.fuel, None
+        return [finding]
+
+    # -- D-03 -------------------------------------------------------------------------------
+    def _check_displacement(self, frame: Frame) -> list[Finding]:
+        block = self.blocks["displacement"]
+        if not block["enabled"]:
+            return []
+        previous = self.frames[-1] if self.frames else None
+        if previous is None:
+            return []
+        dt = frame.t - previous.t
+        if dt < SCAN_DEFAULTS["displacement_min_dt"]:
+            return []
+        moved = math.dist(frame.pos, previous.pos)
+        plausible = ((frame.speed + previous.speed) / 2) * dt + SCAN_DEFAULTS["displacement_slack_m"]
+        if moved <= plausible * block["margin"]:
+            return []
+        return [Finding(
+            detector="displacement",
+            severity="critical",
+            detail=f"moved {moved:.0f} m in {dt:.2f} s at {frame.speed:.0f} m/s",
+            measured={"moved_m": round(moved, 1), "dt_s": round(dt, 3),
+                      "speed_ms": round(frame.speed, 1)},
+            expected={"plausible_m": round(plausible, 1),
+                      "margin": block["margin"]},
+        )]
+
+    # -- D-02 -------------------------------------------------------------------------------
+    def _check_envelope(self, frame: Frame) -> list[Finding]:
+        block = self.blocks["envelope"]
+        if not block["enabled"]:
+            return []
+        # self.frames already holds ``frame``: the caller appends before calling this.
+        window = block["window_s"]
+        recent = [f for f in self.frames if f.t >= frame.t - window]
+        factors: list[float] = []
+        for earlier, later in zip(recent, recent[1:]):
+            value = load_factor(later, earlier)
+            if value is not None:
+                factors.append(value)
+        if len(factors) < 3:
+            return []
+        limit = block["g_limit_default"] * block["g_margin"]
+        over = [value for value in factors if value > limit]
+        if len(over) < 3:
+            return []
+        peak = max(over)
+        return [Finding(
+            detector="envelope",
+            severity="critical",
+            detail=f"peak {peak:.1f} g implied by turn rate, {len(over)} samples over "
+                   f"{block['g_limit_default'] * block['g_margin']:.1f} g in {window:.0f} s",
+            measured={"load_factor_g": round(peak, 2), "samples_over_limit": len(over),
+                      "samples": len(factors), "speed_ms": round(frame.speed, 1), "type": frame.type},
+            expected={"limit_g": round(limit, 2),
+                      "assumed_airframe_limit_g": block["g_limit_default"]},
+        )]
+
+
+class DetectorSet:
+    """One instance of the detector state for one server, cleared per mission."""
+
+    def __init__(self, detectors: dict | None = None):
+        self.config = detectors or {}
+        self.tracks: dict[str, PlayerTrack] = {}
+
+    def settings(self, name: str) -> dict:
+        return detector_settings(self.config, name)
+
+    def enabled(self, name: str) -> bool:
+        return bool(self.settings(name)["enabled"])
+
+    def alert(self, name: str) -> bool:
+        return bool(self.settings(name).get("alert", True))
+
+    def reset(self) -> None:
+        self.tracks.clear()
+
+    def feed(self, frames: Iterable[Frame]) -> list[tuple[str, Finding]]:
+        findings: list[tuple[str, Finding]] = []
+        for frame in frames:
+            track = self.tracks.get(frame.name)
+            if track is None:
+                track = self.tracks[frame.name] = PlayerTrack(self.config)
+            for finding in track.feed(frame):
+                findings.append((frame.name, finding))
+        return findings
+
+    # -- D-01 (flatline half) ---------------------------------------------------------------
+    def flatlines(self) -> list[tuple[str, Finding]]:
+        """Fuel that never moves while the aircraft is flying, reported by the caller on a tick."""
+        block = self.settings("fuel_flatline")
+        if not block["enabled"]:
+            return []
+        result: list[tuple[str, Finding]] = []
+        window = block["window_s"]
+        for name, track in self.tracks.items():
+            frames = [f for f in track.frames if f.t >= track.frames[-1].t - window] if track.frames else []
+            if len(frames) < 5:
+                continue
+            if min(f.speed for f in frames) < SCAN_DEFAULTS["flatline_speed"]:
+                continue
+            fuels = [f.fuel for f in frames]
+            if max(fuels) - min(fuels) > SCAN_DEFAULTS["flatline_epsilon"]:
+                continue
+            result.append((name, Finding(
+                detector="fuel_flatline",
+                severity="statistical",
+                detail=f"fuel constant at {fuels[0]:.4f} over {window:.0f} s while flying",
+                measured={"fuel": round(fuels[0], 4), "samples": len(frames),
+                          "type": frames[-1].type},
+                expected={"max_delta": SCAN_DEFAULTS["flatline_epsilon"]},
+            )))
+        return result
+
+
+class ShotLedger:
+    """Correlates a launch with the impact that follows it.
+
+    Guns are deliberately outside the correlation rule: a burst does not raise one shot event
+    per round, so an unmatched gun hit is normal. Gun reach is checked on its own by range.
+    """
+
+    def __init__(self, detectors: dict | None = None):
+        self.config = detectors or {}
+        self.shots: dict[str, deque[tuple[float, str]]] = {}
+
+    def settings(self, name: str) -> dict:
+        return detector_settings(self.config, name)
+
+    def enabled(self, name: str) -> bool:
+        return bool(self.settings(name)["enabled"])
+
+    def alert(self, name: str) -> bool:
+        return bool(self.settings(name).get("alert", True))
+
+    def reset(self) -> None:
+        self.shots.clear()
+
+    def record_shot(self, t: float, shooter: str, weapon: str) -> None:
+        self.shots.setdefault(shooter, deque()).append((t, weapon))
+        horizon = t - self.settings("hit_without_shot")["window_s"]
+        while self.shots[shooter] and self.shots[shooter][0][0] < horizon:
+            self.shots[shooter].popleft()
+
+    @staticmethod
+    def _matches(hit_weapon: str, shot_weapon: str) -> bool:
+        a = (hit_weapon or "").strip().lower()
+        b = (shot_weapon or "").strip().lower()
+        if not a or not b:
+            return True
+        return a == b or a.startswith(b) or b.startswith(a)
+
+    def check_hit(self, t: float, shooter: str, weapon: str, distance: float,
+                  target: str | None = None) -> list[Finding]:
+        findings: list[Finding] = []
+        weapon = weapon or ""
+        if weapon.strip().lower() == "gun":
+            block = self.settings("gun_range")
+            if block["enabled"] and distance and distance > block["max_range_m"]:
+                findings.append(Finding(
+                    detector="gun_range",
+                    severity="critical",
+                    detail=f"gun hit at {distance:.0f} m, beyond {block['max_range_m']:.0f} m",
+                    measured={"distance_m": round(distance, 1), "weapon": weapon, "target": target},
+                    expected={"max_range_m": block["max_range_m"]},
+                ))
+            return findings
+
+        block = self.settings("hit_without_shot")
+        if not block["enabled"]:
+            return findings
+        window = block["window_s"]
+        shots = [entry for entry in self.shots.get(shooter, ()) if t - entry[0] <= window]
+        if any(self._matches(weapon, shot_weapon) for _, shot_weapon in shots):
+            return findings
+        findings.append(Finding(
+            detector="hit_without_shot",
+            severity="critical",
+            detail=f"hit with {weapon or 'unknown weapon'} and no matching launch in "
+                   f"{window:.0f} s",
+            measured={"weapon": weapon, "distance_m": round(distance or 0, 1), "target": target,
+                      "shots_in_window": [w for _, w in shots]},
+            expected={"launch_event": "S_EVENT_SHOT for the same weapon before the hit"},
+        ))
+        return findings
+
+
+class SpawnWatch:
+    """Counts births of objects that arrived with no initiator at all.
+
+    A unit the mission itself creates is always born with an initiator the script can name, so a
+    birth payload without that key is an object injected from outside the mission. One such event
+    is noise; a burst of them is an incident. The cooldown turns a burst into one finding instead
+    of one finding per unit.
+    """
+
+    def __init__(self, detectors: dict | None = None):
+        self.block = detector_settings(detectors, "injected_spawn")
+        self.events: deque[float] = deque()
+        self._last_finding: float | None = None
+        self._pending: float | None = None
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.block["enabled"])
+
+    @property
+    def alert(self) -> bool:
+        return bool(self.block["alert"])
+
+    def reset(self) -> None:
+        self.events.clear()
+        self._last_finding = None
+        self._pending = None
+
+    @property
+    def pending(self) -> bool:
+        """True while a raised finding waits for its alert to land."""
+        return self._pending is not None
+
+    def confirm(self) -> None:
+        """Commit a raised finding: its burst is spent and the cooldown starts at its last birth."""
+        if self.events:
+            self._last_finding = self.events[-1]
+        self.events.clear()
+        self._pending = None
+
+    def rearm(self) -> None:
+        """Withdraw a finding whose alert never landed.
+
+        The burst stays in ``events`` and no cooldown is started, so the next un-attributed
+        birth re-raises the same burst instead of being suppressed for the whole cooldown.
+        """
+        self._pending = None
+
+    def feed(self, t: float) -> Finding | None:
+        """One un-attributed birth at mission time *t*; a finding when the threshold is reached."""
+        if not self.enabled:
+            return None
+        if self.events and t < self.events[-1]:
+            # the mission clock went backwards: a new mission, a reload
+            self.reset()
+        window = float(self.block["window_s"])
+        threshold = int(self.block["min_events"])
+        cooldown = float(self.block["cooldown_s"])
+        self.events.append(t)
+        horizon = t - window
+        while self.events and self.events[0] < horizon:
+            self.events.popleft()
+        if self._pending is not None:
+            # this burst already has a finding; the caller has to confirm or re-arm it first
+            return None
+        if len(self.events) < threshold:
+            return None
+        if self._last_finding is not None and t - self._last_finding < cooldown:
+            return None
+        count = len(self.events)
+        self._pending = t
+        return Finding(
+            detector="injected_spawn",
+            severity="critical",
+            detail=f"{count} objects were born in {window:.0f} s with no initiator, so the mission "
+                   f"did not create them",
+            measured={"events": count, "window_s": window},
+            expected={"min_events": threshold},
+        )

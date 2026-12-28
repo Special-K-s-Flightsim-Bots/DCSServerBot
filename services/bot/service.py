@@ -212,8 +212,10 @@ class BotService(Service):
             fields: list[tuple[str, str]] | None = None,
             filename: str | None = None,
             mention: bool = True,
-            warn: bool = True
-    ) -> None:
+            warn: bool = True,
+            attachment: discord.File | None = None
+    ) -> bool:
+        """Send an alert to the admin/audit channel; True only when it was actually sent."""
         try:
             mentions = self.bot.mention_admin(server) if mention else ""
             if warn:
@@ -226,7 +228,7 @@ class BotService(Service):
             admin_channel = self.bot.get_admin_channel(server)
             audit_channel = self.bot.get_channel(self.bot.locals.get('channels', {}).get('audit', -1))
             channel = admin_channel or audit_channel
-            attachment: discord.File | None = None
+            file_attachment: discord.File | None = attachment
             if channel:
                 if server and filename:
                     file = await server.node.read_file(filename)
@@ -241,13 +243,16 @@ class BotService(Service):
                             zip_file.writestr(os.path.basename(filename), file)
                         file = zip_buffer.getvalue()
                         filename += '.zip'
-                        attachment = discord.File(fp=BytesIO(file), filename=os.path.basename(filename))
+                        file_attachment = discord.File(fp=BytesIO(file), filename=os.path.basename(filename))
 
-                await channel.send(content=mentions, embed=embed, file=attachment)
+                await channel.send(content=mentions, embed=embed, file=file_attachment)
+                return True
             else:
                 self.log.critical(f"{title}: {message}")
+                return False
         except Exception:
             self.log.warning("Audit message discarded due to master takeover: " + message)
+            return False
 
     async def _install_fonts(self):
         font_dir = Path('fonts')

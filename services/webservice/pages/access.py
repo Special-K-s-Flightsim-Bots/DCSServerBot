@@ -161,6 +161,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "mods.view", "mods.manage",
         "squadrons.view", "squadrons.write",
         "tickets.view", "tickets.close",
+        "anticheat.view", "anticheat.decide",
     )),
     (i18n._("Setup"), (
         "settings.view", "settings.write", "settings.file.view", "settings.file.write",
@@ -256,6 +257,8 @@ DESCRIPTIONS: dict[str, str] = {
     "squadrons.write": i18n._("create a squadron and set its CO, its XO and its lock"),
     "tickets.view": i18n._("the ticket inbox and one ticket, for the queues you hold"),
     "tickets.close": i18n._("close a ticket and freeze its transcript"),
+    "anticheat.view": i18n._("the anti-cheat review queue, one finding with its evidence, and the server incidents"),
+    "anticheat.decide": i18n._("record a review decision on a finding: dismiss, watch or confirm"),
     "foothold.view": i18n._("the Foothold mission picker and its Config editor, for the servers you hold"),
     "foothold.write": i18n._("save a Foothold mission's Saves config and create it from its Config"),
     CAPABILITY_VIEW: i18n._("this page"),

@@ -1,0 +1,658 @@
+"""Pins for anticheat connection sessions and takeoff screenshot capture and delivery.
+
+No database is reached: every ``writes`` helper is monkeypatched and ``BotService.alert`` is a
+recording stub. The shared ``Player.take_screenshot`` helper is driven directly against a duck-typed
+player double.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import types
+
+import discord
+import pytest
+
+from core import UploadStatus
+from core.data.player import Player
+from core.services.registry import ServiceRegistry
+from plugins.anticheat import listener as listener_mod
+from plugins.anticheat import writes
+from plugins.anticheat.listener import AnticheatEventListener
+from services.bot import BotService
+
+UCID = "ucid-1"
+PLAYER = "Pilot"
+PNG = b"\x89PNG\r\n\x1a\nframe"
+KEY = "/screenshots/Screen_new.png"
+
+
+class FakePlayer:
+    def __init__(self, name: str = PLAYER, ucid: str = UCID, player_id: int = 2):
+        self.name = name
+        self.display_name = name
+        self.ucid = ucid
+        self.id = player_id
+        self.active = True
+        self.shot: str | None = KEY
+        self.take_calls: list[int] = []
+        self.deleted: list[str] = []
+
+    async def take_screenshot(self, timeout: int = 10) -> str | None:
+        self.take_calls.append(timeout)
+        return self.shot
+
+    async def deleteScreenshot(self, key: str) -> None:
+        self.deleted.append(key)
+
+
+class FakeServer:
+    def __init__(self, player: FakePlayer | None = None, *, can_screenshot: bool | dict = True,
+                 settings: dict | None = None):
+        self.name = "Gotland"
+        self.player = player or FakePlayer()
+        self.current_mission = None
+        if settings is not None:
+            self.settings = settings
+        elif can_screenshot == "missing":
+            self.settings = {}
+        else:
+            self.settings = {"advanced": {"server_can_screenshot": bool(can_screenshot)}}
+        self.instance = types.SimpleNamespace(home="/srv/inst", webgui_port=8088)
+        self.node = types.SimpleNamespace(
+            write_file=self._write_file, read_file=self._read_file)
+        self.write_calls: list[tuple[str, str, bool]] = []
+        self.written_bytes: list[bytes] = []
+        self.read_calls: list[str] = []
+        self.write_status = UploadStatus.OK
+        self.read_error: Exception | None = None
+
+    async def _write_file(self, target: str, source: str, overwrite: bool = False):
+        with open(source, 'rb') as file:
+            self.written_bytes.append(file.read())
+        self.write_calls.append((target, source, overwrite))
+        return self.write_status
+
+    async def _read_file(self, url: str) -> bytes:
+        self.read_calls.append(url)
+        if self.read_error is not None:
+            raise self.read_error
+        return PNG
+
+    def get_player(self, **kwargs):
+        player = self.player
+        if 'name' in kwargs and player.name != kwargs['name']:
+            return None
+        if 'id' in kwargs and player.id != kwargs['id']:
+            return None
+        if 'ucid' in kwargs and player.ucid != kwargs['ucid']:
+            return None
+        if kwargs.get('active') is not None and player.active != kwargs['active']:
+            return None
+        return player
+
+    def get_active_players(self):
+        return [self.player]
+
+
+@pytest.fixture(autouse=True)
+def _no_poll_delay(monkeypatch):
+    monkeypatch.setattr("core.data.player.SCREENSHOT_POLL_SECONDS", 0)
+
+
+@pytest.fixture
+def wiring(monkeypatch):
+    calls = {
+        "open": [], "ensure": [], "close": [], "screenshots": [], "alerts": [],
+        "next_id": 0,
+    }
+
+    def new_id() -> int:
+        calls["next_id"] += 1
+        return calls["next_id"]
+
+    async def open_session(apool, server_name, ucid, mission_name):
+        calls["open"].append((server_name, ucid, mission_name))
+        return new_id()
+
+    async def ensure_session(apool, server_name, ucid, mission_name):
+        calls["ensure"].append((server_name, ucid, mission_name))
+        return new_id()
+
+    async def close_session(apool, session_id):
+        calls["close"].append(session_id)
+
+    async def close_sessions(apool, server_name):
+        calls.setdefault("close_all", []).append(server_name)
+
+    async def insert_screenshot(apool, session_id, ucid, path, mission_time):
+        calls["screenshots"].append((session_id, ucid, path, mission_time))
+        return len(calls["screenshots"])
+
+    async def alert(**kwargs):
+        calls["alerts"].append(kwargs)
+        if calls.get("alert_exc") is not None:
+            raise calls["alert_exc"]
+        return calls.get("alert_result", True)
+
+    monkeypatch.setattr(writes, "open_session", open_session)
+    monkeypatch.setattr(writes, "ensure_session", ensure_session)
+    monkeypatch.setattr(writes, "close_session", close_session)
+    monkeypatch.setattr(writes, "close_sessions", close_sessions)
+    monkeypatch.setattr(writes, "insert_screenshot", insert_screenshot)
+    monkeypatch.setattr(ServiceRegistry, "get", lambda *_: types.SimpleNamespace(alert=alert))
+    return calls
+
+
+def _make_listener(config: dict) -> AnticheatEventListener:
+    listener = object.__new__(AnticheatEventListener)
+    listener.states = {}
+    listener.log = logging.getLogger("tests.anticheat_screenshots")
+    listener.apool = None
+    listener.plugin = types.SimpleNamespace(
+        get_config=lambda server=None, **kwargs: config)
+    return listener
+
+
+def _callback(listener, event_name: str):
+    return type(listener).__events__[event_name].callback
+
+
+async def _connect(listener, server, name: str = PLAYER, ucid: str = UCID) -> None:
+    await _callback(listener, "onPlayerConnect")(listener, server, {
+        "id": server.player.id, "name": name, "ucid": ucid, "active": True, "side": 0,
+    })
+
+
+async def _disconnect(listener, server) -> None:
+    await _callback(listener, "onPlayerDisconnect")(listener, server, {
+        "id": server.player.id, "err_code": 0,
+    })
+
+
+async def _drain(listener, server) -> None:
+    state = listener._state(server)
+    tasks = list(state.capture_tasks.values())
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
+    await asyncio.sleep(0)
+
+
+async def _takeoff(listener, server, name: str = PLAYER, mission_time: float = 100.0) -> None:
+    await _callback(listener, "onMissionEvent")(listener, server, {
+        "eventName": "S_EVENT_TAKEOFF",
+        "initiator": {"name": name},
+        "time": mission_time,
+    })
+    await _drain(listener, server)
+
+
+def _config(deliver: str = "evidence", on_takeoff: bool = True) -> dict:
+    return {"screenshots": {"on_takeoff": on_takeoff, "deliver": deliver}}
+
+
+# ------------------------------------------------------ connection-scoped session lifecycle
+
+@pytest.mark.asyncio
+async def test_connect_opens_a_new_session_and_disconnect_closes_it(wiring):
+    listener = _make_listener({})
+    server = FakeServer()
+    await _connect(listener, server)
+    assert wiring["open"] == [(server.name, UCID, None)]
+    assert listener._state(server).sessions[UCID] == 1
+
+    await _disconnect(listener, server)
+    assert wiring["close"] == [1]
+    assert UCID not in listener._state(server).sessions
+
+
+@pytest.mark.asyncio
+async def test_connect_never_reuses_an_open_session(wiring):
+    listener = _make_listener({})
+    server = FakeServer()
+    state = listener._state(server)
+    state.sessions[UCID] = 99
+    await _connect(listener, server)
+    assert state.sessions[UCID] == 1
+    assert wiring["open"] == [(server.name, UCID, None)]
+
+    await _disconnect(listener, server)
+    await _connect(listener, server)
+    assert state.sessions[UCID] == 2
+    assert len(wiring["open"]) == 2
+    assert wiring["close"] == [1]
+
+
+# ----------------------------------------------------------- takeoff capture once per session
+
+@pytest.mark.asyncio
+async def test_two_takeoffs_in_one_connection_capture_once_and_reconnect_captures_again(wiring):
+    listener = _make_listener(_config())
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10]
+    assert len(wiring["screenshots"]) == 1
+    assert server.player.deleted == [KEY]
+
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10], "a second takeoff in the same connection must not capture"
+
+    await _disconnect(listener, server)
+    await _connect(listener, server)
+    await _takeoff(listener, server, mission_time=200.0)
+    assert server.player.take_calls == [10, 10], "a new connection session captures again"
+    assert len(wiring["screenshots"]) == 2
+    assert wiring["screenshots"][-1][0] == 2
+
+
+# --------------------------------------------------------------- config and server gates
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("config", [
+    {"screenshots": {"on_takeoff": False, "deliver": "evidence"}},
+    {"screenshots": {"on_takeoff": True, "deliver": "off"}},
+])
+async def test_disabled_config_captures_nothing(wiring, config):
+    listener = _make_listener(config)
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+    assert server.write_calls == []
+    assert server.read_calls == []
+    assert wiring["alerts"] == []
+    assert server.player.deleted == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("settings", [
+    {},
+    {"advanced": {}},
+    {"advanced": {"server_can_screenshot": False}},
+])
+async def test_server_without_screenshot_feature_skips_silently(wiring, settings):
+    listener = _make_listener(_config())
+    server = FakeServer(settings=settings)
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+    assert wiring["alerts"] == []
+    assert server.player.deleted == []
+
+
+# ----------------------------------------------------------------------- delivery modes
+
+@pytest.mark.asyncio
+async def test_deliver_evidence_stores_inserts_and_deletes(wiring):
+    listener = _make_listener(_config("evidence"))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert len(server.write_calls) == 1
+    target, source, overwrite = server.write_calls[0]
+    assert target == os.path.join("/srv/inst", "Screenshots", "anticheat", "ac-1-100.0.png")
+    assert server.read_calls == [f"http://127.0.0.1:8088{KEY}"]
+    assert source != f"http://127.0.0.1:8088{KEY}"
+    assert server.written_bytes == [PNG]
+    assert not os.path.exists(source), "the local staging file must be removed after the write"
+    assert overwrite is True
+    assert wiring["screenshots"] == [
+        (1, UCID, os.path.join("/srv/inst", "Screenshots", "anticheat", "ac-1-100.0.png"), 100.0),
+    ]
+    assert server.player.deleted == [KEY]
+    assert wiring["alerts"] == []
+
+
+@pytest.mark.asyncio
+async def test_deliver_alert_sends_the_image_and_deletes_without_storing(wiring):
+    listener = _make_listener(_config("alert"))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert server.write_calls == []
+    assert server.read_calls == [f"http://127.0.0.1:8088{KEY}"]
+    assert wiring["screenshots"] == []
+    assert len(wiring["alerts"]) == 1
+    assert server.player.deleted == [KEY]
+    alert = wiring["alerts"][0]
+    assert isinstance(alert["attachment"], discord.File)
+    assert alert["server"] is server
+    message = alert["message"]
+    assert PLAYER in message and UCID in message and server.name in message
+    assert "nothing was sanctioned" in message
+
+
+@pytest.mark.asyncio
+async def test_deliver_both_stores_inserts_alerts_and_deletes(wiring):
+    listener = _make_listener(_config("both"))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert len(server.write_calls) == 1
+    assert server.written_bytes == [PNG]
+    assert server.read_calls == [f"http://127.0.0.1:8088{KEY}"]
+    assert len(wiring["screenshots"]) == 1
+    assert len(wiring["alerts"]) == 1
+    assert server.player.deleted == [KEY]
+
+
+@pytest.mark.asyncio
+async def test_failed_store_keeps_the_screenshot(wiring):
+    listener = _make_listener(_config("evidence"))
+    server = FakeServer()
+    server.write_status = UploadStatus.WRITE_ERROR
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert wiring["screenshots"] == []
+    assert server.player.deleted == [], "a failed store must keep the DCS-side screenshot"
+
+
+# ------------------------------------------------------------------------- timeout retry
+
+@pytest.mark.asyncio
+async def test_timeout_logs_a_warning_and_does_not_mark_the_session(wiring, caplog):
+    listener = _make_listener(_config("evidence"))
+    server = FakeServer()
+    server.player.shot = None
+    await _connect(listener, server)
+
+    with caplog.at_level(logging.WARNING, logger="tests.anticheat_screenshots"):
+        await _takeoff(listener, server)
+    assert server.player.take_calls == [10]
+    assert wiring["screenshots"] == []
+    assert server.player.deleted == []
+    assert UCID not in listener._state(server).captured
+    assert any("timed out" in record.getMessage() for record in caplog.records)
+
+    server.player.shot = KEY
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10, 10], "a later takeoff in the same session retries"
+    assert len(wiring["screenshots"]) == 1
+
+
+# ------------------------------------------------------------------ failed delivery retries
+
+@pytest.mark.asyncio
+async def test_failed_read_does_not_mark_the_session_and_retries(wiring):
+    listener = _make_listener(_config("evidence"))
+    server = FakeServer()
+    server.read_error = RuntimeError("webgui down")
+    await _connect(listener, server)
+
+    await _takeoff(listener, server)
+    assert server.write_calls == []
+    assert wiring["screenshots"] == []
+    assert server.player.deleted == []
+    assert UCID not in listener._state(server).captured
+
+    server.read_error = None
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10, 10], "a failed read must let the next takeoff retry"
+    assert len(wiring["screenshots"]) == 1
+    assert server.player.deleted == [KEY]
+    assert UCID in listener._state(server).captured
+
+
+@pytest.mark.asyncio
+async def test_failed_store_does_not_mark_the_session_and_retries(wiring):
+    listener = _make_listener(_config("evidence"))
+    server = FakeServer()
+    server.write_status = UploadStatus.WRITE_ERROR
+    await _connect(listener, server)
+
+    await _takeoff(listener, server)
+    assert server.player.deleted == []
+    assert UCID not in listener._state(server).captured
+
+    server.write_status = UploadStatus.OK
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10, 10], "a failed store must let the next takeoff retry"
+    assert len(wiring["screenshots"]) == 1
+    assert server.player.deleted == [KEY]
+    assert UCID in listener._state(server).captured
+
+
+@pytest.mark.asyncio
+async def test_failed_alert_leaves_the_screenshot_and_does_not_mark(wiring):
+    listener = _make_listener(_config("alert"))
+    server = FakeServer()
+    await _connect(listener, server)
+    wiring["alert_result"] = False
+
+    await _takeoff(listener, server)
+    assert len(wiring["alerts"]) == 1
+    assert server.player.deleted == [], "an undelivered alert must keep the screenshot"
+    assert UCID not in listener._state(server).captured
+
+    wiring["alert_result"] = True
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10, 10], "a failed alert must let the next takeoff retry"
+    assert len(wiring["alerts"]) == 2
+    assert server.player.deleted == [KEY]
+    assert UCID in listener._state(server).captured
+
+
+@pytest.mark.asyncio
+async def test_alert_exception_leaves_the_screenshot_and_does_not_mark(wiring):
+    listener = _make_listener(_config("alert"))
+    server = FakeServer()
+    await _connect(listener, server)
+    wiring["alert_exc"] = RuntimeError("discord down")
+
+    await _takeoff(listener, server)
+    assert len(wiring["alerts"]) == 1
+    assert server.player.deleted == []
+    assert UCID not in listener._state(server).captured
+
+    wiring["alert_exc"] = None
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10, 10]
+    assert server.player.deleted == [KEY]
+    assert UCID in listener._state(server).captured
+
+
+@pytest.mark.asyncio
+async def test_both_mode_alert_failure_keeps_the_screenshot_despite_a_successful_store(wiring):
+    listener = _make_listener(_config("both"))
+    server = FakeServer()
+    await _connect(listener, server)
+    wiring["alert_result"] = False
+
+    await _takeoff(listener, server)
+    assert len(wiring["screenshots"]) == 1
+    assert server.player.deleted == [], "a failed alert keeps the server-side screenshot"
+    assert UCID not in listener._state(server).captured
+
+    wiring["alert_result"] = True
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10, 10]
+    assert len(wiring["screenshots"]) == 2
+    assert len(wiring["alerts"]) == 2
+    assert server.player.deleted == [KEY]
+
+
+@pytest.mark.asyncio
+async def test_both_mode_store_failure_keeps_the_screenshot_despite_a_successful_alert(wiring):
+    listener = _make_listener(_config("both"))
+    server = FakeServer()
+    server.write_status = UploadStatus.WRITE_ERROR
+    await _connect(listener, server)
+
+    await _takeoff(listener, server)
+    assert len(wiring["alerts"]) == 1
+    assert server.player.deleted == [], "a failed store keeps the server-side screenshot"
+    assert UCID not in listener._state(server).captured
+
+    server.write_status = UploadStatus.OK
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10, 10]
+    assert len(wiring["screenshots"]) == 1
+    assert len(wiring["alerts"]) == 2
+    assert server.player.deleted == [KEY]
+
+
+@pytest.mark.asyncio
+async def test_successful_alert_delivery_marks_the_session_captured(wiring):
+    listener = _make_listener(_config("alert"))
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _takeoff(listener, server)
+    assert UCID in listener._state(server).captured
+    assert server.player.deleted == [KEY]
+
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10], "a delivered capture marks the session"
+    assert server.player.deleted == [KEY]
+
+
+# ------------------------------------------------------------- shared Player.take_screenshot
+
+class HelperPlayer:
+    def __init__(self, before: list[str], after: list[str]):
+        self.before = before
+        self.after = after
+        self.polls = 0
+        self.made = 0
+
+    async def getScreenshots(self) -> list[str]:
+        self.polls += 1
+        return list(self.before if self.polls == 1 else self.after)
+
+    async def makeScreenshot(self) -> None:
+        self.made += 1
+
+
+@pytest.mark.asyncio
+async def test_take_screenshot_picks_the_new_key_by_list_difference():
+    stale = "Screen_old.png"
+    fresh = "Screen_new.png"
+    player = HelperPlayer([stale], [fresh, stale])
+    assert await Player.take_screenshot(player, timeout=3) == "/screenshots/" + fresh
+    assert player.made == 1
+
+
+@pytest.mark.asyncio
+async def test_take_screenshot_normalises_the_prefix_once():
+    player = HelperPlayer([], ["/screenshots/Screen_old.png"])
+    assert await Player.take_screenshot(player, timeout=3) == "/screenshots/Screen_old.png"
+    assert "screenshots/screenshots" not in await Player.take_screenshot(
+        HelperPlayer([], ["/screenshots/Screen_old.png"]), timeout=3)
+
+
+@pytest.mark.asyncio
+async def test_take_screenshot_times_out_to_none():
+    player = HelperPlayer([], [])
+    assert await Player.take_screenshot(player, timeout=3) is None
+    assert player.made == 1
+    assert player.polls == 4, "one look before the request plus one per waited second"
+
+
+# ------------------------------------------------------------ additive alert attachment kwarg
+
+@pytest.mark.asyncio
+async def test_bot_service_alert_attaches_an_optional_file():
+    sent: list[dict] = []
+
+    class Channel:
+        async def send(self, **kwargs):
+            sent.append(kwargs)
+
+    service = object.__new__(BotService)
+    service.log = logging.getLogger("tests.anticheat_screenshots")
+    service.bot = types.SimpleNamespace(
+        mention_admin=lambda server=None: "@admin",
+        get_admin_channel=lambda server=None: Channel(),
+        get_channel=lambda *_: None,
+        locals={},
+    )
+    attachment = discord.File(fp=__import__("io").BytesIO(b"png"), filename="takeoff.png")
+
+    await service.alert(title="t", message="m", attachment=attachment)
+    assert sent[-1]["file"] is attachment
+
+    await service.alert(title="t", message="m")
+    assert sent[-1]["file"] is None
+
+
+class _AlertChannel:
+    def __init__(self, error: Exception | None = None):
+        self.sent: list[dict] = []
+        self.error = error
+
+    async def send(self, **kwargs):
+        if self.error is not None:
+            raise self.error
+        self.sent.append(kwargs)
+
+
+def _alert_service(channel=None) -> BotService:
+    service = object.__new__(BotService)
+    service.log = logging.getLogger("tests.anticheat_screenshots")
+    service.bot = types.SimpleNamespace(
+        mention_admin=lambda server=None: "@admin",
+        get_admin_channel=lambda server=None: channel,
+        get_channel=lambda *_: None,
+        locals={},
+    )
+    return service
+
+
+@pytest.mark.asyncio
+async def test_bot_service_alert_returns_false_without_a_channel(caplog):
+    service = _alert_service(channel=None)
+    with caplog.at_level(logging.CRITICAL, logger="tests.anticheat_screenshots"):
+        assert await service.alert(title="t", message="m") is False
+    assert any("t: m" in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_bot_service_alert_returns_true_when_sent_to_a_channel():
+    channel = _AlertChannel()
+    service = _alert_service(channel=channel)
+    assert await service.alert(title="t", message="m") is True
+    assert len(channel.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_bot_service_alert_returns_false_when_the_send_raises():
+    channel = _AlertChannel(error=RuntimeError("discord down"))
+    service = _alert_service(channel=channel)
+    assert await service.alert(title="t", message="m") is False
+    assert channel.sent == []
+
+
+@pytest.mark.asyncio
+async def test_no_channel_alert_keeps_the_takeoff_screenshot(wiring, monkeypatch):
+    service = _alert_service(channel=None)
+    monkeypatch.setattr(ServiceRegistry, "get", lambda *_: service)
+    listener = _make_listener(_config("alert"))
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _takeoff(listener, server)
+    assert server.player.deleted == [], "a no-channel alert must keep the server-side screenshot"
+    assert UCID not in listener._state(server).captured
+
+
+# ---------------------------------------------------------------- schema carries the block
+
+def test_the_schema_declares_the_screenshots_block():
+    from pathlib import Path
+    from ruamel.yaml import YAML
+
+    schema_path = Path(__file__).resolve().parent.parent / "plugins/anticheat/schemas/anticheat_schema.yaml"
+    schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
+    element = schema["schema;element_schema"]["mapping"]
+    block = element["screenshots"]["mapping"]
+    assert set(block) == {"on_takeoff", "deliver"}
+    assert block["deliver"]["enum"] == ["off", "evidence", "alert", "both"]

@@ -32,6 +32,41 @@ async def ensure_session(apool: Any, server_name: str, ucid: str, mission_name: 
             return row[0] if row else None
 
 
+async def open_session(apool: Any, server_name: str, ucid: str, mission_name: str | None) -> int | None:
+    """Always open a fresh session row: one connection is one session."""
+    async with apool.connection() as conn:
+        async with conn.cursor() as cursor:
+            await cursor.execute("""
+                INSERT INTO ac_sessions (ucid, server_name, mission_name)
+                VALUES (%s, %s, %s)
+                RETURNING id
+            """, (ucid, server_name, mission_name))
+            row = await cursor.fetchone()
+            return row[0] if row else None
+
+
+async def close_session(apool: Any, session_id: int) -> None:
+    async with apool.connection() as conn:
+        await conn.execute("""
+            UPDATE ac_sessions
+               SET ended = (now() AT TIME ZONE 'utc')
+             WHERE id = %s AND ended IS NULL
+        """, (session_id,))
+
+
+async def insert_screenshot(apool: Any, session_id: int, ucid: str, path: str,
+                            mission_time: float | None) -> int | None:
+    async with apool.connection() as conn:
+        async with conn.cursor() as cursor:
+            await cursor.execute("""
+                INSERT INTO ac_screenshots (session_id, ucid, path, mission_time)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id
+            """, (session_id, ucid, path, mission_time))
+            row = await cursor.fetchone()
+            return row[0] if row else None
+
+
 async def record_evidence(apool: Any, session_id: int, finding: Any, mission_time: float | None,
                           evidence_ref: str | None = None) -> int | None:
     async with apool.connection() as conn:

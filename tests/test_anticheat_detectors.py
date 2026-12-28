@@ -1,0 +1,219 @@
+"""Pins for the anticheat detector logic.
+
+The module under test is framework-free on purpose: these tests import detectors.py directly
+and never build a bot, a server or a database.
+"""
+from __future__ import annotations
+
+import importlib.util
+import math
+import sys
+
+from pathlib import Path
+
+import pytest
+
+MODULE_PATH = Path(__file__).resolve().parents[1] / "plugins" / "anticheat" / "detectors.py"
+
+
+def load_detectors():
+    spec = importlib.util.spec_from_file_location("anticheat_detectors", MODULE_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    # dataclasses resolves the defining module through sys.modules, so register before exec
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+detectors = load_detectors()
+Frame = detectors.Frame
+DetectorSet = detectors.DetectorSet
+ShotLedger = detectors.ShotLedger
+
+
+def frame(t: float, fuel: float = 0.5, pos=(0.0, 5000.0, 0.0), vel=(250.0, 0.0, 0.0),
+          name: str = "Pilot1", utype: str = "FA-18C_hornet", uid: int = 1,
+          in_air: bool = True, on_tanker: bool = False) -> Frame:
+    return Frame(t=t, name=name, type=utype, fuel=fuel, life=1.0, pos=pos, vel=vel,
+                 uid=uid, in_air=in_air, on_tanker=on_tanker)
+
+
+def fuel_run(start: float, count: int, fuel_at, dt: float = 0.2, **kwargs) -> list[Frame]:
+    """Airborne frames whose fuel follows ``fuel_at`` (called with seconds since ``start``)."""
+    frames = []
+    for i in range(count):
+        t = start + i * dt
+        frames.append(frame(t=t, fuel=fuel_at(t), pos=(250.0 * t, 5000.0, 0.0), **kwargs))
+    return frames
+
+
+def straight_run(count: int = 6, dt: float = 0.2, fuel_step: float = -0.001):
+    """A plausible straight and level run: position matches velocity, fuel burns down."""
+    frames = []
+    for i in range(count):
+        t = i * dt
+        frames.append(frame(t=t, fuel=0.5 + i * fuel_step, pos=(250.0 * t, 5000.0, 0.0)))
+    return frames
+
+
+def turn_run(degrees_per_step: float, count: int = 8, dt: float = 0.2, speed: float = 250.0):
+    """Frames flying a circle, so the turn rate implies a known load factor."""
+    frames = []
+    heading = 0.0
+    x = y = 0.0
+    for i in range(count):
+        vel = (speed * math.cos(heading), 0.0, speed * math.sin(heading))
+        frames.append(frame(t=i * dt, pos=(x, 5000.0, y), vel=vel))
+        heading += math.radians(degrees_per_step)
+        x += vel[0] * dt
+        y += vel[2] * dt
+    return frames
+
+
+# -- D-01 fuel ------------------------------------------------------------------------------
+def fuel_finding(frames):
+    return [f for _, f in DetectorSet().feed(frames)]
+
+
+def test_fuel_rise_is_a_critical_finding():
+    # 0.55 held for more than the 8 s give-up: the step is evidence, not a glitch
+    findings = fuel_finding(fuel_run(0.0, 60, lambda t: 0.50 if t < 0.4 else 0.55))
+    assert [f.detector for f in findings] == ["fuel"]
+    assert findings[0].severity == "critical"
+    assert findings[0].measured["rise"] == 0.05
+
+
+def test_fuel_rise_inside_the_give_up_window_is_not_yet_evidence():
+    assert fuel_finding(fuel_run(0.0, 20, lambda t: 0.50 if t < 0.4 else 0.55)) == []
+
+
+def test_normal_fuel_burn_is_silent():
+    assert DetectorSet().feed(straight_run(count=10)) == []
+
+
+def test_fuel_finding_respects_the_cooldown():
+    detections = DetectorSet({"cooldown_s": 30.0})
+    first = detections.feed(fuel_run(0.0, 60, lambda t: 0.50 if t < 0.4 else 0.55))
+    second = detections.feed(fuel_run(12.2, 60, lambda t: 0.60))
+    assert len(first) == 1
+    assert second == []
+
+
+def test_ground_refuel_is_never_a_finding():
+    """Fuel added on the ground, then a take-off, is legal and must not be compared across."""
+    frames = [frame(t=0.0, fuel=0.20, pos=(0.0, 5000.0, 0.0)),
+              frame(t=0.2, fuel=0.199, pos=(50.0, 5000.0, 0.0))]
+    frames += [frame(t=0.4 + i * 0.2, fuel=0.30 + 0.07 * i, pos=(250.0 * (0.4 + i * 0.2), 5000.0, 0.0),
+                    in_air=False) for i in range(11)]
+    frames += fuel_run(2.6, 60, lambda t: 1.0 - 0.0005 * t)
+    assert DetectorSet().feed(frames) == []
+
+
+def test_aar_on_a_tanker_is_never_a_finding():
+    frames = fuel_run(0.0, 60, lambda t: 0.40 + min(t / 60.0, 1.0) * 0.40, on_tanker=True)
+    assert DetectorSet().feed(frames) == []
+
+
+def test_respawn_with_full_tanks_is_never_a_finding():
+    frames = fuel_run(0.0, 5, lambda t: 0.30, uid=1)
+    frames += fuel_run(1.0, 40, lambda t: 1.0 - 0.0005 * t, uid=2)
+    assert DetectorSet().feed(frames) == []
+
+
+def test_one_off_gauge_glitch_is_dropped():
+    frames = fuel_run(0.0, 3, lambda t: 0.50)
+    frames += fuel_run(0.6, 25, lambda t: 0.504)      # 4.8 s, inside the 8 s give-up
+    frames += fuel_run(5.6, 40, lambda t: 0.50)
+    assert DetectorSet().feed(frames) == []
+
+
+def test_slow_drip_below_the_per_sample_gate_is_still_caught():
+    # 0.02 %/s: no single sample clears the gauge floor, but the baseline comparison does
+    frames = fuel_run(0.0, 200, lambda t: 0.60 + 0.0002 * t)
+    findings = fuel_finding(frames)
+    assert [f.detector for f in findings] == ["fuel"]
+    assert findings[0].measured["rise"] > 0.001
+
+
+def test_fuel_flatline_is_statistical_only():
+    detections = DetectorSet({"flatline_window_s": 2.0, "cooldown_s": 0.0})
+    detections.feed(straight_run(count=20, fuel_step=0.0))
+    findings = detections.flatlines()
+    assert findings
+    assert all(f.severity == "statistical" for _, f in findings)
+
+
+# -- D-03 displacement ----------------------------------------------------------------------
+def test_teleport_is_a_critical_finding():
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0)])
+    findings = detections.feed([frame(t=0.2, pos=(9000.0, 5000.0, 0.0))])
+    assert [f.detector for _, f in findings] == ["displacement"]
+    assert findings[0][1].severity == "critical"
+
+
+def test_plausible_motion_is_silent():
+    assert DetectorSet().feed(straight_run(count=12)) == []
+
+
+# -- D-02 envelope --------------------------------------------------------------------------
+def test_sustained_over_g_turn_is_a_critical_finding():
+    detections = DetectorSet({"g_window_s": 6.0, "cooldown_s": 0.0})
+    findings = detections.feed(turn_run(degrees_per_step=6.0))
+    assert {f.detector for _, f in findings} == {"envelope"}
+    assert findings[0][1].severity == "critical"
+    assert findings[0][1].measured["load_factor_g"] > 9.0 * 1.25
+
+
+def test_gentle_turn_is_silent():
+    detections = DetectorSet({"g_window_s": 6.0})
+    findings = [f for _, f in detections.feed(turn_run(degrees_per_step=2.0))]
+    assert findings == []
+
+
+def test_mission_clock_reset_clears_the_track():
+    detections = DetectorSet()
+    detections.feed([frame(t=100.0)])
+    detections.feed([frame(t=100.2, pos=(50.0, 5000.0, 0.0))])
+    findings = detections.feed([frame(t=1.0)])
+    assert findings == []
+    assert len(detections.tracks["Pilot1"].frames) == 1
+
+
+# -- D-05 / D-06 weapons --------------------------------------------------------------------
+def test_gun_hit_beyond_range_is_critical():
+    ledger = ShotLedger()
+    findings = ledger.check_hit(t=10.0, shooter="Pilot1", weapon="Gun", distance=15000.0)
+    assert [f.detector for f in findings] == ["gun_range"]
+
+
+def test_gun_hit_in_range_is_silent():
+    ledger = ShotLedger()
+    assert ledger.check_hit(t=10.0, shooter="Pilot1", weapon="Gun", distance=3000.0) == []
+
+
+def test_missile_hit_with_launch_is_silent():
+    ledger = ShotLedger()
+    ledger.record_shot(t=10.0, shooter="Pilot1", weapon="AIM-120C")
+    assert ledger.check_hit(t=25.0, shooter="Pilot1", weapon="AIM-120C", distance=20000.0) == []
+
+
+def test_missile_hit_without_launch_is_critical():
+    ledger = ShotLedger()
+    findings = ledger.check_hit(t=25.0, shooter="Pilot1", weapon="AIM-120C", distance=20000.0)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
+    assert findings[0].severity == "critical"
+
+
+def test_launch_outside_the_window_does_not_cover_the_hit():
+    ledger = ShotLedger({"window_s": 30.0})
+    ledger.record_shot(t=10.0, shooter="Pilot1", weapon="AIM-120C")
+    findings = ledger.check_hit(t=90.0, shooter="Pilot1", weapon="AIM-120C", distance=20000.0)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
+
+
+def test_missile_name_variants_still_match():
+    ledger = ShotLedger()
+    ledger.record_shot(t=10.0, shooter="Pilot1", weapon="AIM-120C-7")
+    assert ledger.check_hit(t=20.0, shooter="Pilot1", weapon="AIM-120C", distance=1000.0) == []

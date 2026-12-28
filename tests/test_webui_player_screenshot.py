@@ -21,6 +21,7 @@ import pytest
 
 from conftest import permissions  # noqa: F401 - re-exported for the harness import below
 from core import Status
+from core.data.player import Player
 from services.webservice.pages import actions as actions_page
 from services.webservice.pages import dashboard as dashboard_page
 from services.webservice.pages import players as players_page
@@ -55,7 +56,7 @@ def _isolated_registry(clean_registry):  # noqa: F811 - the harness fixture, mad
 @pytest.fixture(autouse=True)
 def _no_poll_delay(monkeypatch):
     """The capture wait sleeps between looks; a test does not wait a second per look."""
-    monkeypatch.setattr(_mission(), "SCREENSHOT_POLL_SECONDS", 0)
+    monkeypatch.setattr("core.data.player.SCREENSHOT_POLL_SECONDS", 0)
 
 
 @pytest.fixture(autouse=True)
@@ -90,6 +91,9 @@ class ShotPlayer:
 
     async def deleteScreenshot(self, key):
         self.calls.append("delete")
+
+    async def take_screenshot(self, timeout: int = 10):
+        return await Player.take_screenshot(self, timeout=timeout)
 
 
 def shot_server(name="SRS-1", *, can_screenshot=True, slow=False, image=PNG, capture=True,

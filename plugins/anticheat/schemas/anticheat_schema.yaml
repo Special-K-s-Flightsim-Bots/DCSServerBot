@@ -1,0 +1,276 @@
+schema;instance_schema:
+  type: map
+  func: is_node
+  nullable: false
+  desc: Applies to one instance only.
+  mapping:
+    regex;(.+):
+      include: 'element_schema'
+
+schema;element_schema:
+  type: map
+  func: is_element
+  nullable: false
+  desc: Applies to every instance.
+  mapping:
+    enabled:
+      type: bool
+      nullable: false
+      desc: Collect behavioural evidence on this server. No finding ever sanctions a player.
+      example: "true"
+    profile:
+      type: str
+      nullable: false
+      range: {min: 1}
+      desc: "standard collects evidence; tournament additionally expects a client agent (reserved)."
+      example: "standard"
+    samples_per_second:
+      type: int
+      nullable: false
+      range: {min: 1, max: 20}
+      desc: Sampling rate for player aircraft. Five is the calibrated default; two is the low-cost fallback.
+      example: "5"
+    flush_seconds:
+      type: int
+      nullable: false
+      range: {min: 1, max: 10}
+      desc: How many seconds of samples are shipped to the bot in one message.
+      example: "2"
+    alerts:
+      type: map
+      nullable: false
+      allowempty: true
+      desc: Admin alert delivery for critical findings. Evidence and review flags are written either way.
+      mapping:
+        enabled:
+          type: bool
+          nullable: false
+          desc: Send admin alerts for critical findings; false keeps recording evidence and flags without alerting.
+          example: "true"
+        cooldown_s:
+          type: float
+          nullable: false
+          range: {min: 1, max: 3600}
+          desc: Minimum seconds between two alerts for the same player and detector.
+          example: "300"
+    screenshots:
+      type: map
+      nullable: false
+      allowempty: true
+      desc: Takeoff screenshots of players, captured once per connection session.
+      mapping:
+        on_takeoff:
+          type: bool
+          nullable: false
+          desc: Capture a screenshot when a player takes off; false disables the capture.
+          example: "true"
+        deliver:
+          type: str
+          nullable: false
+          enum: ['off', 'evidence', 'alert', 'both']
+          desc: "Where a captured takeoff screenshot goes: off disables the capture; evidence saves it on the server node with an ac_screenshots row; alert sends it to the admins; both stores and sends it."
+          example: "evidence"
+    detectors:
+      type: map
+      nullable: false
+      allowempty: true
+      desc: Per-detector blocks. Omit a key to keep the built-in default.
+      mapping:
+        fuel:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Fuel rising in the air without a legal cause.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            gauge_floor:
+              type: float
+              nullable: false
+              range: {min: 0.0001, max: 0.05}
+              desc: Rise above the fuel gauge's own resolution, as a fraction of capacity, that counts as a finding.
+              example: "0.001"
+            give_up_s:
+              type: float
+              nullable: false
+              range: {min: 0, max: 60}
+              desc: Seconds a rise has to persist before it is evidence; a shorter one is treated as a gauge or script glitch.
+              example: "8.0"
+        fuel_flatline:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Fuel that never moves while the aircraft is flying.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a finding of this detector; it is statistical, so it never alerts.
+              example: "false"
+            window_s:
+              type: int
+              nullable: false
+              range: {min: 10, max: 600}
+              desc: Seconds of constant fuel while flying that counts as a statistical finding.
+              example: "60"
+        envelope:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Turn rate implying a load factor above the assumed airframe limit.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            g_limit_default:
+              type: float
+              nullable: false
+              range: {min: 5, max: 20}
+              desc: Assumed airframe limit in g when no type table entry exists.
+              example: "9.0"
+            g_margin:
+              type: float
+              nullable: false
+              range: {min: 1, max: 3}
+              desc: Multiplier applied to the airframe limit before a turn rate counts as a finding.
+              example: "1.25"
+            window_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 30}
+              desc: Window over which an over-limit load factor has to hold to count as sustained.
+              example: "3.0"
+        displacement:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Position jumps larger than the sample interval can plausibly cover.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            margin:
+              type: float
+              nullable: false
+              range: {min: 1, max: 5}
+              desc: Multiplier on the displacement a sample interval can plausibly cover.
+              example: "1.4"
+        gun_range:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Gun hits beyond the configured maximum range.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            max_range_m:
+              type: float
+              nullable: false
+              range: {min: 500, max: 50000}
+              desc: Distance beyond which a gun hit is reported as a finding.
+              example: "10000"
+        hit_without_shot:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Missile, rocket or bomb hits with no matching launch in the window.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            window_s:
+              type: float
+              nullable: false
+              range: {min: 5, max: 300}
+              desc: Seconds a launch stays correlated with the impact that follows it.
+              example: "30"
+        injected_spawn:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Un-attributed births, i.e. objects created outside the mission.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no incident row or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            window_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 120}
+              desc: Seconds within which un-attributed births have to land to count as one incident.
+              example: "10.0"
+            min_events:
+              type: int
+              nullable: false
+              range: {min: 2, max: 200}
+              desc: Un-attributed births inside the window that raise a critical incident.
+              example: "5"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 10, max: 3600}
+              desc: Seconds after an incident before another one can be raised on the same server.
+              example: "120"
+
+type: map
+func: check_main_structure
+nullable: false
+mapping:
+  DEFAULT:
+    include: 'element_schema'
+  commands:
+    include: 'commands_schema'
+  regex;(.+):
+    type: any
+    func: any_of
+    nullable: false
+    enum: ['element_schema', 'instance_schema']

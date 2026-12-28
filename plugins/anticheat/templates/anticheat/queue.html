@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% import "anticheat/_ac_macros.html" as ac %}
+{% block title %}{{ _("Anti-cheat review") }} — DCSServerBot{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ style_url }}">{% endblock %}
+{% block content %}
+
+<div class="page-head">
+  <h1>{{ _("Anti-cheat review") }}</h1>
+  <div class="sub">{{ _("Behavioural findings recorded by the anti-cheat plugin. A finding is evidence, never a verdict — every decision is a person's.") }}</div>
+</div>
+
+<div class="banner advisory ac-banner" style="margin: 14px 0 0">
+  <span class="banner-item">{{ icons.act('warn') }} {{ _("Nothing on this page bans or kicks a player. Dismiss and Confirm record your review only; Watch also adds the player to the watchlist.") }}</span>
+</div>
+
+{% include "_notice.html" %}
+
+<div class="card" style="margin-top: 14px">
+  <form class="ac-filters" method="get" action="{{ page_path }}">
+    <label for="f-server">{{ _("Server") }}
+      <select class="field" id="f-server" name="{{ server_param }}">
+        <option value=""{% if not filters.server %} selected{% endif %}>{{ _("Any server") }}</option>
+        {% for name in server_options %}<option value="{{ name }}"{% if name == filters.server %} selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label for="f-sev">{{ _("Severity") }}
+      <select class="field" id="f-sev" name="{{ severity_param }}">
+        <option value=""{% if not filters.severity %} selected{% endif %}>{{ _("Any severity") }}</option>
+        <option value="critical"{% if filters.severity == 'critical' %} selected{% endif %}>{{ _("Critical") }}</option>
+        <option value="statistical"{% if filters.severity == 'statistical' %} selected{% endif %}>{{ _("Statistical") }}</option>
+      </select>
+    </label>
+    <label for="f-status">{{ _("Status") }}
+      <select class="field" id="f-status" name="{{ status_param }}">
+        <option value="open"{% if filters.status == 'open' %} selected{% endif %}>{{ _("Open") }}</option>
+        <option value="watch"{% if filters.status == 'watch' %} selected{% endif %}>{{ _("Watch") }}</option>
+        <option value="confirm"{% if filters.status == 'confirm' %} selected{% endif %}>{{ _("Confirmed") }}</option>
+        <option value="dismiss"{% if filters.status == 'dismiss' %} selected{% endif %}>{{ _("Dismissed") }}</option>
+        <option value="any"{% if filters.status == 'any' %} selected{% endif %}>{{ _("Any status") }}</option>
+      </select>
+    </label>
+    <label for="f-player" class="grow">{{ _("Player or UCID") }}
+      <input class="field" id="f-player" type="search" name="{{ query_param }}" autocomplete="off" placeholder="{{ _("name or ucid") }}" value="{{ filters.q }}">
+    </label>
+    <label for="f-order">{{ _("Order") }}
+      <select class="field" id="f-order" name="{{ order_param }}">
+        <option value="score"{% if filters.order == 'score' %} selected{% endif %}>{{ _("Highest score first") }}</option>
+        <option value="newest"{% if filters.order == 'newest' %} selected{% endif %}>{{ _("Newest first") }}</option>
+        <option value="server"{% if filters.order == 'server' %} selected{% endif %}>{{ _("Server") }}</option>
+      </select>
+    </label>
+    <button class="btn" type="submit">{{ _("Apply") }}</button>
+    <a href="{{ page_path }}">{{ _("Clear") }}</a>
+  </form>
+</div>
+<p class="sub ac-filter-foot" style="padding-bottom: 0">{{ summary }}</p>
+
+{% if groups %}
+<div style="margin-top: 14px">
+  {% for group in groups %}
+  <div class="card ac-group">
+    <div class="hd">
+      <span class="ac-av" aria-hidden="true">{{ group.initials }}</span>
+      <div>{% if group.player_href %}<a class="who-name ac-plink" href="{{ group.player_href }}">{{ group.name }}</a> <a class="uc ac-plink" href="{{ group.player_href }}">{{ group.ucid }}</a>{% else %}<span class="who-name">{{ group.name }}</span> <span class="uc">{{ group.ucid }}</span>{% endif %}</div>
+      <div class="spacer"></div>
+      <span class="tag">{{ group.count }} {% if filters.status == 'open' %}{{ _("open session") if group.count == 1 else _("open sessions") }}{% else %}{{ _("session") if group.count == 1 else _("sessions") }}{% endif %}</span>
+      <span class="tag">{{ group.top_label }}</span>
+    </div>
+    <div class="tbl">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" class="score">{{ _("Score") }}</th>
+            <th scope="col">{{ _("Severity") }}</th>
+            <th scope="col">{{ _("Server") }}</th>
+            <th scope="col">{{ _("Mission") }}</th>
+            <th scope="col">{{ _("Detectors") }}</th>
+            <th scope="col" class="when">{{ _("Opened") }}</th>
+            <th scope="col">{{ _("Screenshots") }}</th>
+            <th scope="col" class="acts"><span class="ac-sr">{{ _("Review") }}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in group.rows %}
+          <tr>
+            <td class="score" data-l="{{ _("Score") }}"><span class="ac-score"><span class="ac-weight {{ row.kind }}"><i style="width: {{ row.weight_pct }}%"></i></span><b>{{ row.score_text }}</b></span></td>
+            <td data-l="{{ _("Severity") }}">{{ ac.sev(row.kind) }}</td>
+            <td data-l="{{ _("Server") }}">{{ row.server }}</td>
+            <td data-l="{{ _("Mission") }}">{{ row.mission }}</td>
+            <td data-l="{{ _("Detectors") }}"><span class="ac-det">{% for name in row.detectors %}{{ ac.detector(name) }} {% endfor %}</span></td>
+            <td class="when" data-l="{{ _("Opened") }}">{{ row.opened }}</td>
+            <td data-l="{{ _("Screenshots") }}">{{ ac.shots(row.screenshots) }}</td>
+            <td class="acts" data-l="{{ _("Review") }}"><a class="ac-open-link" href="{{ row.href }}">{{ _("Review →") }}</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card" style="margin-top: 14px">
+  <div class="ac-empty">
+    <div class="glyph" aria-hidden="true">✓</div>
+    <h3>{{ _("No open findings") }}</h3>
+    <p>{{ _("Nothing is waiting for review across the servers you can see.") }}</p>
+    <a class="btn" href="{{ resolved_path }}">{{ _("Show resolved findings") }}</a>
+    <p class="sub" style="margin-top: 10px">{{ _("A resolved finding keeps its reviewer, decision and note.") }}</p>
+  </div>
+</div>
+{% endif %}
+
+{% if incidents %}
+<div class="card" style="margin-top: 14px">
+  <div class="hd">
+    <h3>{{ _("Server incidents — not attributed to a player") }}</h3>
+    <div class="spacer"></div>
+    <span class="tag">{{ open_incident_count }} {{ _("open") }}</span>
+    <a class="ac-open-link" href="{{ incidents_path }}">{{ _("All incidents →") }}</a>
+  </div>
+  <div class="bd">
+    <p class="sub" style="margin: 0">{{ _("An incident records objects that appeared in the mission outside its own script. Each one lists the accounts connected in no aircraft at that moment as candidates only.") }}</p>
+  </div>
+  <div class="ac-inc-list">
+    {% for inc in incidents %}{{ ac.incident(inc, detailed=false) }}{% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

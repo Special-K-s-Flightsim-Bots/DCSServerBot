@@ -15830,9 +15830,6 @@ msgstr "{name} установлен. Не удалось обновить кон
 msgid "Item"
 msgstr "Элемент"
 
-msgid "Keep compatible values and back up the existing Config to .bak before updating it."
-msgstr "Сохраните совместимые значения и перед обновлением сделайте резервную копию существующей конфигурации в .bak."
-
 msgid "Keep current rows"
 msgstr "Оставить текущие строки"
 
@@ -16202,9 +16199,6 @@ msgstr "Облака и время"
 msgid "Comes from · METAR"
 msgstr "Откуда дует · METAR"
 
-msgid "Compatible settings are kept. The current Config will be backed up to .bak."
-msgstr "Совместимые параметры сохраняются. Текущая конфигурация будет сохранена в .bak."
-
 msgid "Config comparison"
 msgstr "Сравнение конфигураций"
 
@@ -16507,9 +16501,6 @@ msgstr "Вооружение не выбрано"
 
 msgid "None"
 msgstr "Нет"
-
-msgid "Nothing has been written. Each existing Config will be backed up before it changes."
-msgstr "Ничего не записано. Каждая существующая конфигурация будет сохранена в резервную копию перед изменением."
 
 msgid "On this computer"
 msgstr "На этом компьютере"
@@ -17154,3 +17145,304 @@ msgstr "Для удаления зон требуется ручное обно�
 #: plugins/foothold/templates/batch.html
 msgid "The new copy replaces all bundled Foothold gameplay scripts, including any you edited."
 msgstr "В новой копии будут заменены все игровые скрипты из комплекта Foothold, включая изменённые вами."
+
+msgid "%(detail)s Mission time %(clock)s (%(seconds)s s), recorded during %(mission)s."
+msgstr "%(detail)s Время миссии %(clock)s (%(seconds)s с), записано во время %(mission)s."
+
+msgid "%(detail)s Mission time %(clock)s (%(seconds)s s)."
+msgstr "%(detail)s Время миссии %(clock)s (%(seconds)s с)."
+
+msgid "%(findings)s open findings across %(players)s players and %(servers)s servers, %(order)s."
+msgstr "Открытых находок: %(findings)s у %(players)s игроков и %(servers)s серверов, %(order)s."
+
+msgid "%(findings)s open findings."
+msgstr "Открытых находок: %(findings)s."
+
+msgid "%(start)s → %(end)s UTC"
+msgstr "%(start)s → %(end)s UTC"
+
+msgid "A confirmed finding, recorded by a person."
+msgstr "Подтверждённая находка, записанная человеком."
+
+msgid "A lead to check against the session list, never an accusation. The evidence is the unattributed births, not these accounts."
+msgstr "Зацепка для сверки со списком сессий, а не обвинение. Доказательство — неатрибутированные появления, а не эти учётные записи."
+
+msgid "A resolved finding keeps its reviewer, decision and note."
+msgstr "Закрытая находка сохраняет проверяющего, решение и заметку."
+
+msgid "All incidents →"
+msgstr "Все инциденты →"
+
+msgid "Allowed: %(value)s."
+msgstr "Допустимо: %(value)s."
+
+msgid "An incident records objects that appeared in the mission outside its own script. Each one lists the accounts connected in no aircraft at that moment as candidates only."
+msgstr "Инцидент фиксирует объекты, появившиеся в миссии вне её собственного скрипта. Каждый перечисляет подключённые аккаунты без самолёта в этот момент только как кандидатов."
+
+msgid "Anti-cheat review"
+msgstr "Проверка античита"
+
+msgid "Any server"
+msgstr "Любой сервер"
+
+msgid "Any severity"
+msgstr "Любая важность"
+
+msgid "Any status"
+msgstr "Любой статус"
+
+msgid "Behavioural findings recorded by the anti-cheat plugin. A finding is evidence, never a verdict — every decision is a person's."
+msgstr "Поведенческие находки, записанные плагином античита. Находка — это свидетельство, а не приговор; каждое решение принимает человек."
+
+msgid "Candidates · connected in no aircraft at that moment"
+msgstr "Кандидаты · подключены без самолёта в этот момент"
+
+msgid "Confirm"
+msgstr "Подтвердить"
+
+msgid "Confirmed"
+msgstr "Подтверждено"
+
+msgid "Critical"
+msgstr "Критично"
+
+msgid "Detectors"
+msgstr "Детекторы"
+
+msgid "Dismiss"
+msgstr "Отклонить"
+
+msgid "Dismissed"
+msgstr "Отклонено"
+
+msgid "Evidence"
+msgstr "Доказательства"
+
+msgid "Evidence frames"
+msgstr "Кадры доказательств"
+
+msgid "Expected"
+msgstr "Ожидаемое"
+
+msgid "Finding %(flag)s · session %(session)s · one connection on %(server)s. Evidence is listed newest first."
+msgstr "Находка %(flag)s · сессия %(session)s · одно подключение на %(server)s. Доказательства перечислены сначала новые."
+
+msgid "Finding %(id)s"
+msgstr "Находка %(id)s"
+
+msgid "Finding not found."
+msgstr "Находка не найдена."
+
+msgid "Frame %(index)s"
+msgstr "Кадр %(index)s"
+
+msgid "Frame %(index)s of %(count)s"
+msgstr "Кадр %(index)s из %(count)s"
+
+msgid "Frame %(index)s of %(count)s · mission time %(seconds)s s"
+msgstr "Кадр %(index)s из %(count)s · время миссии %(seconds)s с"
+
+msgid "Frame %(index)s — mission time %(seconds)s s"
+msgstr "Кадр %(index)s — время миссии %(seconds)s с"
+
+msgid "Frame %(index)s, mission time %(seconds)s s"
+msgstr "Кадр %(index)s, время миссии %(seconds)s с"
+
+msgid "Frames are captured at takeoff only when the server's screenshots switch is on, and an alert-only delivery stores no row."
+msgstr "Кадры снимаются при взлёте только при включённом переключателе скриншотов сервера, а доставка только оповещения не сохраняет строку."
+
+msgid "Frames are captured at takeoff, once per connection, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Кадры снимаются при взлёте, один раз на соединение, и хранятся на узле сервера. Выберите миниатюру, чтобы открыть кадр в просмотрщике."
+
+msgid "Highest score first"
+msgstr "Сначала с наибольшим счётом"
+
+msgid "Incident payload"
+msgstr "Данные инцидента"
+
+msgid "Incidents that name no player. An incident records that objects appeared in the mission outside its own script; it does not attribute them to anyone."
+msgstr "Инциденты, не называющие игрока. Инцидент фиксирует, что в миссии появились объекты вне её собственного скрипта; он никому их не приписывает."
+
+msgid "Measured"
+msgstr "Измерено"
+
+msgid "Newest first"
+msgstr "Сначала новые"
+
+msgid "No connected account was in no aircraft at that moment."
+msgstr "Ни один подключённый аккаунт не был без самолёта в этот момент."
+
+msgid "No incidents"
+msgstr "Нет инцидентов"
+
+msgid "No objects appeared in a mission outside its own script."
+msgstr "Ни один объект не появился в миссии вне её собственного скрипта."
+
+msgid "No open findings"
+msgstr "Нет открытых находок"
+
+msgid "No takeoff screenshot is stored for this session."
+msgstr "Для этой сессии не сохранено ни одного скриншота взлёта."
+
+msgid "Not a cheat. Close the finding with no further review."
+msgstr "Не читерство. Закройте находку без дальнейшей проверки."
+
+msgid "Not found."
+msgstr "Не найдено."
+
+msgid "Note"
+msgstr "Заметка"
+
+msgid "Note (optional)"
+msgstr "Заметка (необязательно)"
+
+msgid "Nothing is waiting for review across the servers you can see."
+msgstr "На серверах, которые вам видны, ничего не ждёт проверки."
+
+msgid "Nothing on this page bans or kicks a player. Dismiss and Confirm record your review only; Watch also adds the player to the watchlist."
+msgstr "Ничто на этой странице не банит и не кикает игрока. «Отклонить» и «Подтвердить» фиксируют только вашу проверку; «Наблюдать» также добавляет игрока в список наблюдения."
+
+msgid "Open incidents"
+msgstr "Открытые инциденты"
+
+msgid "Opened"
+msgstr "Открыто"
+
+msgid "Pick what this finding is and add a note. Nothing here bans, kicks or messages the player. Dismiss and Confirm store the decision on the finding; Watch also adds the player to the bot's watchlist."
+msgstr "Выберите, чем является эта находка, и добавьте заметку. Ничто здесь не банит, не кикает и не пишет игроку. «Отклонить» и «Подтвердить» сохраняют решение по находке; «Наблюдать» также добавляет игрока в список наблюдения бота."
+
+msgid "Player or UCID"
+msgstr "Игрок или UCID"
+
+msgid "Recorded as your signed-in account."
+msgstr "Записывается от имени вашей учётной записи."
+
+msgid "Review decision"
+msgstr "Проверить решение"
+
+msgid "Review queue"
+msgstr "Очередь проверки"
+
+msgid "Review →"
+msgstr "Проверить →"
+
+msgid "Reviewer"
+msgstr "Проверяющий"
+
+msgid "Samples"
+msgstr "Выборки"
+
+msgid "Score"
+msgstr "Счёт"
+
+msgid "Screenshot not found."
+msgstr "Скриншот не найден."
+
+msgid "Screenshots"
+msgstr "Скриншоты"
+
+msgid "Server incidents"
+msgstr "Инциденты сервера"
+
+msgid "Server incidents — not attributed to a player"
+msgstr "Инциденты сервера — без привязки к игроку"
+
+msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
+msgstr "Настройки сервера для этой находки — какие детекторы работают, их пороги и отправка оповещений — находятся на странице"
+
+msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
+msgstr "Ставит находку на «Наблюдать» и добавляет игрока в список наблюдения бота с этой находкой как причиной. Администраторы получают оповещение при подключении наблюдаемого игрока."
+
+msgid "Severity"
+msgstr "Важность"
+
+msgid "Show resolved findings"
+msgstr "Показать закрытые находки"
+
+msgid "Statistical"
+msgstr "Статистическая"
+
+msgid "T+%(clock)s · mission time %(seconds)s s"
+msgstr "T+%(clock)s · время миссии %(seconds)s с"
+
+msgid "Takeoff screenshots"
+msgstr "Скриншоты взлёта"
+
+msgid "The decision could not be recorded."
+msgstr "Не удалось записать решение."
+
+msgid "The findings could not be read."
+msgstr "Не удалось прочитать находки."
+
+msgid "They are not edited here."
+msgstr "Здесь они не редактируются."
+
+msgid "This finding is already %(status)s."
+msgstr "Эта находка уже %(status)s."
+
+msgid "What you checked, and why this call."
+msgstr "Что вы проверили и почему приняли такое решение."
+
+msgid "by server"
+msgstr "по серверу"
+
+msgid "entries"
+msgstr "записей"
+
+msgid "entry"
+msgstr "запись"
+
+msgid "frame"
+msgstr "кадр"
+
+msgid "frames"
+msgstr "кадров"
+
+msgid "highest score first"
+msgstr "сначала с наибольшим счётом"
+
+msgid "mission time %(clock)s"
+msgstr "время миссии %(clock)s"
+
+msgid "name or ucid"
+msgstr "имя или ucid"
+
+msgid "none stored"
+msgstr "нет сохранённых"
+
+msgid "not proof"
+msgstr "не доказательство"
+
+msgid "open session"
+msgstr "открытая сессия"
+
+msgid "open sessions"
+msgstr "открытых сессий"
+
+msgid "record a review decision on a finding: dismiss, watch or confirm"
+msgstr "записать решение проверки по находке: отклонить, наблюдать или подтвердить"
+
+msgid "records only"
+msgstr "только запись"
+
+msgid "ref %(ref)s"
+msgstr "ссылка %(ref)s"
+
+msgid "score %(score)s"
+msgstr "счёт %(score)s"
+
+msgid "screenshots"
+msgstr "скриншотов"
+
+msgid "stored"
+msgstr "сохранено"
+
+msgid "the anti-cheat review queue, one finding with its evidence, and the server incidents"
+msgstr "очередь проверки античита, находку с её доказательствами и инциденты сервера"
+
+msgid "top score %(score)s"
+msgstr "наибольший счёт %(score)s"
+
+#: plugins/anticheat/templates/anticheat/queue.html:67
+msgid "session"
+msgstr "сессия"

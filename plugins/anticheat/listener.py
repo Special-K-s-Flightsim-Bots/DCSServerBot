@@ -1,0 +1,567 @@
+from __future__ import annotations
+
+import asyncio
+import os
+import tempfile
+import time
+
+from dataclasses import dataclass, field
+from io import BytesIO
+from typing import TYPE_CHECKING, cast
+
+import discord
+
+from core import EventListener, Server, Status, UploadStatus, event
+from core.services.registry import ServiceRegistry
+from services.bot import BotService
+
+from . import writes
+from .detectors import DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, detector_settings
+
+if TYPE_CHECKING:
+    from .commands import Anticheat
+
+DEFAULT_ALERT_COOLDOWN_S = 300.0
+TAKEOFF_SCREENSHOT_TIMEOUT = 10
+SCREENSHOT_DELIVERY_MODES = ('evidence', 'alert', 'both')
+MIN_SAMPLE_FOR_FRAME = 10
+CANDIDATE_TEXT_LIMIT = 1400
+
+
+@dataclass
+class SpawnAlert:
+    """A burst finding whose alert has not reached the admins yet."""
+    finding: Finding
+    mission_time: float
+    candidates: list[tuple[str, str, str]]
+
+
+@dataclass
+class ServerState:
+    detectors: DetectorSet
+    ledger: ShotLedger
+    spawn: SpawnWatch
+    mission: str | None = None
+    sessions: dict[str, int] = field(default_factory=dict)     # ucid -> session id
+    samples: dict[str, int] = field(default_factory=dict)     # ucid -> frames seen
+    ucids: dict[str, str] = field(default_factory=dict)       # player name -> ucid
+    alerted: dict[tuple[str, str], float] = field(default_factory=dict)
+    spawn_alert: SpawnAlert | None = None
+    captured: set[str] = field(default_factory=set)           # ucids captured this session
+    capture_tasks: dict[str, asyncio.Task] = field(default_factory=dict)  # ucid -> pending task
+    no_screenshot_logged: bool = False
+
+    def cancel_captures(self) -> None:
+        for task in list(self.capture_tasks.values()):
+            if not task.done():
+                task.cancel()
+        self.capture_tasks.clear()
+
+
+class AnticheatEventListener(EventListener["Anticheat"]):
+
+    def __init__(self, plugin: "Anticheat"):
+        super().__init__(plugin)
+        self.states: dict[str, ServerState] = {}
+
+    # -- state -----------------------------------------------------------------------------
+    def _state(self, server: Server) -> ServerState:
+        state = self.states.get(server.name)
+        if state is None:
+            detectors = self.get_config(server).get('detectors') or {}
+            state = self.states[server.name] = ServerState(
+                detectors=DetectorSet(detectors),
+                ledger=ShotLedger(detectors),
+                spawn=SpawnWatch(detectors),
+            )
+        return state
+
+    def _enabled(self, server: Server) -> bool:
+        return bool(self.get_config(server).get('enabled', True))
+
+    def _alerts(self, server: Server) -> tuple[bool, float]:
+        alerts = self.get_config(server).get('alerts') or {}
+        return (bool(alerts.get('enabled', True)),
+                float(alerts.get('cooldown_s', DEFAULT_ALERT_COOLDOWN_S)))
+
+    def _detector_alert(self, server: Server, detector: str) -> bool:
+        detectors = self.get_config(server).get('detectors') or {}
+        return bool(detector_settings(detectors, detector).get('alert', True))
+
+    def _screenshots(self, server: Server) -> tuple[bool, str]:
+        block = self.get_config(server).get('screenshots') or {}
+        return bool(block.get('on_takeoff', True)), str(block.get('deliver', 'evidence'))
+
+    @staticmethod
+    def _screenshot_url(server: Server, key: str) -> str:
+        return f"http://127.0.0.1:{server.instance.webgui_port}{key}"
+
+    def _ucid(self, server: Server, name: str) -> str | None:
+        state = self._state(server)
+        if name in state.ucids:
+            return state.ucids[name]
+        player = server.get_player(name=name)
+        if not player:
+            return None
+        state.ucids[name] = player.ucid
+        return player.ucid
+
+    # -- takeoff screenshots ---------------------------------------------------------------
+    async def _on_takeoff(self, server: Server, data: dict) -> None:
+        state = self._state(server)
+        on_takeoff, deliver = self._screenshots(server)
+        if not on_takeoff or deliver not in SCREENSHOT_DELIVERY_MODES:
+            return
+        if not (server.settings.get('advanced') or {}).get('server_can_screenshot'):
+            if not state.no_screenshot_logged:
+                state.no_screenshot_logged = True
+                self.log.debug("takeoff screenshots skipped on %s: server_can_screenshot is off",
+                               server.name)
+            return
+        name = (data.get('initiator') or {}).get('name')
+        if not name:
+            return
+        player = server.get_player(name=name)
+        if not player:
+            return
+        ucid = player.ucid
+        state.ucids[name] = ucid
+        if ucid in state.captured or ucid in state.capture_tasks:
+            return
+        session_id = await self._session(server, ucid)
+        if session_id is None:
+            return
+        task = asyncio.create_task(self._capture_takeoff(
+            server, player, ucid, session_id, self._event_time(data), deliver))
+        state.capture_tasks[ucid] = task
+
+        def _done(finished: asyncio.Task, key: str = ucid, current: ServerState = state) -> None:
+            if current.capture_tasks.get(key) is finished:
+                current.capture_tasks.pop(key, None)
+
+        task.add_done_callback(_done)
+
+    async def _capture_takeoff(self, server: Server, player, ucid: str, session_id: int,
+                               mission_time: float | None, deliver: str) -> None:
+        """Capture one takeoff screenshot and deliver it; never raise out of the task."""
+        state = self._state(server)
+        try:
+            key = await player.take_screenshot(timeout=TAKEOFF_SCREENSHOT_TIMEOUT)
+            if not key:
+                self.log.warning(
+                    "Anticheat: takeoff screenshot of %s (%s) on %s timed out",
+                    player.name, ucid, server.name)
+                return
+            if state.sessions.get(ucid) != session_id:
+                return
+            image_data = await self._read_screenshot(server, player, ucid, key)
+            if image_data is None:
+                return
+            stored = True
+            if deliver in ('evidence', 'both'):
+                stored = await self._store_screenshot(server, player, ucid, session_id,
+                                                      mission_time, image_data)
+            alerted = True
+            if deliver in ('alert', 'both'):
+                alerted = await self._alert_screenshot(server, player, ucid, session_id, key,
+                                                       image_data)
+            if not (stored and alerted):
+                self.log.warning(
+                    "Anticheat: takeoff screenshot of %s (%s) on %s was not delivered "
+                    "(stored=%s, alerted=%s); keeping the server-side screenshot",
+                    player.name, ucid, server.name, stored, alerted)
+                return
+            if state.sessions.get(ucid) == session_id:
+                state.captured.add(ucid)
+            try:
+                await player.deleteScreenshot(key)
+            except Exception as ex:  # noqa: BLE001 - a kept server file must not fail the task
+                self.log.warning("Anticheat: could not delete takeoff screenshot %s: %s", key, ex)
+        except asyncio.CancelledError:
+            raise
+        except Exception as ex:  # noqa: BLE001 - the background task must never leak its error
+            self.log.exception(ex)
+
+    async def _read_screenshot(self, server: Server, player, ucid: str,
+                               key: str) -> bytes | None:
+        """Fetch the image through the server's own web GUI, on the server's node."""
+        image_url = self._screenshot_url(server, key)
+        try:
+            data = await server.node.read_file(image_url)
+        except Exception as ex:  # noqa: BLE001 - an unreadable capture keeps the server-side file
+            self.log.exception(ex)
+            data = None
+        if not data:
+            self.log.warning(
+                "Anticheat: takeoff screenshot of %s (%s) on %s could not be read",
+                player.name, ucid, server.name)
+            return None
+        return bytes(data)
+
+    async def _store_screenshot(self, server: Server, player, ucid: str, session_id: int,
+                                mission_time: float | None, image_data: bytes) -> bool:
+        stamp = f"{mission_time if mission_time is not None else 0:.1f}"
+        target = os.path.join(server.instance.home, 'Screenshots', 'anticheat',
+                              f"ac-{session_id}-{stamp}.png")
+        tmp_path: str | None = None
+        try:
+            fd, tmp_path = tempfile.mkstemp(suffix='.png')
+            os.close(fd)
+            with open(tmp_path, 'wb') as out:
+                out.write(image_data)
+            status = await server.node.write_file(target, tmp_path, overwrite=True)
+        except Exception:  # noqa: BLE001 - a failed store keeps the server-side file
+            self.log.exception("Anticheat: takeoff screenshot of %s (%s) on %s was not stored",
+                               player.name, ucid, server.name)
+            status = None
+        finally:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+        if status != UploadStatus.OK:
+            self.log.warning(
+                "Anticheat: takeoff screenshot of %s (%s) on %s was not stored (%s)",
+                player.name, ucid, server.name, status)
+            return False
+        try:
+            await writes.insert_screenshot(self.apool, session_id, ucid, target, mission_time)
+        except Exception:  # noqa: BLE001 - a failed row keeps the server-side file
+            self.log.exception(
+                "Anticheat: takeoff screenshot row for %s (%s) on %s was not written",
+                player.name, ucid, server.name)
+            return False
+        return True
+
+    async def _alert_screenshot(self, server: Server, player, ucid: str, session_id: int,
+                                key: str, image_data: bytes) -> bool:
+        bot = cast(BotService, ServiceRegistry.get(BotService))
+        try:
+            delivered = await bot.alert(
+                title="Anti-cheat: takeoff screenshot",
+                message=(f"Player **{player.name}** ({ucid}) on {server.name} took off.\n"
+                         f"Logged for review — nothing was sanctioned."),
+                server=server,
+                attachment=discord.File(BytesIO(image_data), filename=os.path.basename(key)),
+            )
+        except Exception:  # noqa: BLE001 - the capture stays until it is delivered
+            self.log.exception("Anticheat: takeoff screenshot alert for %s (%s) failed",
+                               player.name, ucid)
+            return False
+        return bool(delivered)
+
+    async def _session(self, server: Server, ucid: str) -> int | None:
+        state = self._state(server)
+        session_id = state.sessions.get(ucid)
+        if session_id is not None:
+            return session_id
+        session_id = await writes.ensure_session(self.apool, server.name, ucid, state.mission)
+        if session_id is not None:
+            state.sessions[ucid] = session_id
+        return session_id
+
+    # -- reporting -------------------------------------------------------------------------
+    async def _report(self, server: Server, name: str, finding: Finding,
+                      mission_time: float | None) -> None:
+        ucid = self._ucid(server, name)
+        if not ucid:
+            return
+        session_id = await self._session(server, ucid)
+        if session_id is None:
+            return
+        await writes.record_evidence(self.apool, session_id, finding, mission_time)
+        severity = 'critical' if finding.severity == 'critical' else 'statistical'
+        score = 1.0 if severity == 'critical' else 0.25
+        await writes.open_flag(self.apool, ucid, session_id, severity, score, finding.detail)
+        if severity == 'critical':
+            await self._alert(server, ucid, name, finding)
+
+    async def _alert(self, server: Server, ucid: str, name: str, finding: Finding) -> None:
+        alerts_enabled, cooldown_s = self._alerts(server)
+        if not alerts_enabled or not self._detector_alert(server, finding.detector):
+            return
+        state = self._state(server)
+        key = (ucid, finding.detector)
+        now = time.monotonic()
+        last = state.alerted.get(key)
+        if last is not None and now - last < cooldown_s:
+            return
+        bot = cast(BotService, ServiceRegistry.get(BotService))
+        try:
+            sent = await bot.alert(
+                title="Anti-cheat: suspicious activity",
+                message=f"Player **{name}** ({ucid}) on {server.name}\n"
+                        f"`{finding.detector}`: {finding.detail}\n"
+                        f"Logged for review — nothing was sanctioned.",
+                server=server
+            )
+        except Exception:  # noqa: BLE001 - the cooldown stays unset so the next finding retries
+            self.log.exception("Anticheat: alert for %s (%s) %s failed",
+                               name, ucid, finding.detector)
+            return
+        if not sent:
+            self.log.warning("Anticheat: alert for %s (%s) %s was not delivered",
+                             name, ucid, finding.detector)
+            return
+        state.alerted[key] = now
+
+    # -- incidents -------------------------------------------------------------------------
+    @staticmethod
+    def _event_time(data: dict) -> float | None:
+        """Mission time of an event, or ``None`` when the payload carries no usable one."""
+        raw = data.get('time')
+        try:
+            value = float(raw) if raw is not None else 0.0
+        except (TypeError, ValueError):
+            return None
+        return value if value > 0 else None
+
+    @staticmethod
+    def _spectators(server: Server) -> list[tuple[str, str, str]]:
+        """Every connected account in no aircraft, as ``(name, ucid, ipaddr)``.
+
+        A spectator leaves no slot-log footprint, so this list is the only handle the logs give.
+        It is a list of CANDIDATES: the evidence is that units appeared, never that these
+        accounts put them there. The address stays in the incident payload, never in an alert.
+        """
+        return [(player.name, player.ucid, player.ipaddr or '')
+                for player in server.get_active_players() if player.slot == -1]
+
+    @staticmethod
+    def _candidate_text(candidates: list[tuple[str, str, str]]) -> str:
+        if not candidates:
+            return "no connected account was in no aircraft at that moment"
+        listed: list[str] = []
+        for index, (name, ucid, _ipaddr) in enumerate(candidates):
+            listed.append(f"{name} ({ucid})")
+            if len(", ".join(listed)) > CANDIDATE_TEXT_LIMIT:
+                remaining = len(candidates) - index
+                listed[-1] = f"and {remaining} more (list truncated)"
+                break
+        return ", ".join(listed)
+
+    async def _deliver_spawn_alert(self, server: Server, state: ServerState) -> None:
+        """Send the pending spawn alert; a failed send keeps the burst armed for the next birth."""
+        alert = state.spawn_alert
+        if alert is None:
+            return
+        alerts_enabled, _cooldown_s = self._alerts(server)
+        if not alerts_enabled or not self._detector_alert(server, alert.finding.detector):
+            # the incident row is already recorded; consume the burst without pinging admins
+            state.spawn.confirm()
+            state.spawn_alert = None
+            return
+        measured = alert.finding.measured
+        bot = cast(BotService, ServiceRegistry.get(BotService))
+        try:
+            await bot.alert(
+                title="Anti-cheat: units injected into the mission",
+                message=(f"{measured['events']} objects were born on {server.name} within "
+                         f"{measured['window_s']:.0f} s of each other with no initiator — "
+                         f"they were created outside the mission.\n"
+                         f"Mission time: {alert.mission_time:.1f}s\n"
+                         f"Connected accounts in no aircraft (candidates only, not proof): "
+                         f"{self._candidate_text(alert.candidates)}\n"
+                         f"Logged for review — nothing was sanctioned and no player is accused."),
+                server=server
+            )
+        except Exception as ex:  # noqa: BLE001 - an undelivered alert is retried, never dropped
+            self.log.exception(ex)
+            state.spawn.rearm()
+            return
+        state.spawn.confirm()
+        state.spawn_alert = None
+
+    async def _on_unattributed_birth(self, server: Server, data: dict) -> None:
+        """One birth with no initiator: count it and, on a burst, record and report an incident."""
+        state = self._state(server)
+        if not state.spawn.enabled:
+            return
+        if state.spawn_alert is not None:
+            # the previous burst never reached the admins: retry it before counting more
+            await self._deliver_spawn_alert(server, state)
+            return
+        mission_time = self._event_time(data)
+        if mission_time is None:
+            self.log.debug("birth with no mission time on %s: not counted", server.name)
+            return
+        finding = state.spawn.feed(mission_time)
+        if finding is None:
+            return
+        candidates = self._spectators(server)
+        payload = {
+            "mission_time": mission_time,
+            "event": data,
+            "candidates": [{"name": name, "ucid": ucid, "ipaddr": ipaddr}
+                           for name, ucid, ipaddr in candidates],
+        }
+        try:
+            await writes.record_incident(self.apool, server.name, finding, mission_time, payload)
+        except Exception as ex:  # noqa: BLE001 - an unavailable store must not swallow the alert
+            self.log.exception(ex)
+        state.spawn_alert = SpawnAlert(finding, mission_time, candidates)
+        await self._deliver_spawn_alert(server, state)
+
+    # -- events ----------------------------------------------------------------------------
+    @event(name="onPlayerConnect")
+    async def onPlayerConnect(self, server: Server, data: dict) -> None:
+        if not self._enabled(server):
+            return
+        ucid = data.get('ucid')
+        if not ucid:
+            return
+        state = self._state(server)
+        state.sessions.pop(ucid, None)
+        state.captured.discard(ucid)
+        task = state.capture_tasks.pop(ucid, None)
+        if task and not task.done():
+            task.cancel()
+        name = data.get('name')
+        if name:
+            state.ucids[name] = ucid
+        session_id = await writes.open_session(self.apool, server.name, ucid, state.mission)
+        if session_id is not None:
+            state.sessions[ucid] = session_id
+
+    @event(name="onPlayerDisconnect")
+    async def onPlayerDisconnect(self, server: Server, data: dict) -> None:
+        if not self._enabled(server):
+            return
+        ucid = data.get('ucid')
+        if not ucid:
+            player = server.get_player(id=data.get('id'), active=True)
+            if not player:
+                player = server.get_player(id=data.get('id'))
+            ucid = player.ucid if player else None
+        if not ucid:
+            return
+        state = self._state(server)
+        session_id = state.sessions.pop(ucid, None)
+        state.captured.discard(ucid)
+        task = state.capture_tasks.pop(ucid, None)
+        if task and not task.done():
+            task.cancel()
+        if session_id is not None:
+            await writes.close_session(self.apool, session_id)
+
+    @event(name="registerDCSServer")
+    async def registerDCSServer(self, server: Server, data: dict) -> None:
+        if not self._enabled(server):
+            return
+        if server.status == Status.RUNNING:
+            await self._start_sampling(server)
+
+    @event(name="onMissionLoadEnd")
+    async def onMissionLoadEnd(self, server: Server, data: dict) -> None:
+        state = self._state(server)
+        state.cancel_captures()
+        state.detectors.reset()
+        state.ledger.reset()
+        state.spawn.reset()
+        state.spawn_alert = None
+        state.sessions.clear()
+        state.samples.clear()
+        state.ucids.clear()
+        state.alerted.clear()
+        state.captured.clear()
+        mission = getattr(server, 'current_mission', None)
+        state.mission = getattr(mission, 'name', None)
+        if self._enabled(server):
+            await self._start_sampling(server)
+
+    async def _start_sampling(self, server: Server) -> None:
+        config = self.get_config(server)
+        await server.send_to_dcs({
+            'command': 'startSampling',
+            'hz': int(config.get('samples_per_second', 5)),
+            'flush_s': int(config.get('flush_seconds', 2)),
+        })
+
+    @event(name="onSimulationStop")
+    async def onSimulationStop(self, server: Server, data: dict) -> None:
+        state = self._state(server)
+        for ucid, samples in state.samples.items():
+            session_id = state.sessions.get(ucid)
+            if session_id is not None:
+                await writes.update_samples(self.apool, session_id, samples)
+        await writes.close_sessions(self.apool, server.name)
+        state.cancel_captures()
+        state.detectors.reset()
+        state.ledger.reset()
+        state.spawn.reset()
+        state.spawn_alert = None
+        state.sessions.clear()
+        state.samples.clear()
+        state.ucids.clear()
+        state.captured.clear()
+
+    @event(name="acSamples")
+    async def acSamples(self, server: Server, data: dict) -> None:
+        if not self._enabled(server):
+            return
+        state = self._state(server)
+        mission_time = float(data.get('t') or 0.0) or None
+        frames = self._parse(data)
+        for frame in frames:
+            state.samples[frame.name] = state.samples.get(frame.name, 0) + 1
+        for name, finding in state.detectors.feed(frames):
+            await self._report(server, name, finding, mission_time)
+        if len(frames) >= MIN_SAMPLE_FOR_FRAME:
+            for name, finding in state.detectors.flatlines():
+                await self._report(server, name, finding, mission_time)
+
+    @staticmethod
+    def _parse(data: dict) -> list[Frame]:
+        t = float(data.get('t') or 0.0)
+        frames: list[Frame] = []
+        for row in data.get('rows') or []:
+            # 13 fields since the fuel rule needs unit id, in_air and tanker proximity;
+            # 10 is accepted so a mission still running the previous sampler keeps working.
+            if not isinstance(row, (list, tuple)) or len(row) not in (10, 13):
+                continue
+            try:
+                frames.append(Frame(
+                    t=t,
+                    name=str(row[0]),
+                    type=str(row[1]),
+                    fuel=float(row[2]),
+                    life=float(row[3]),
+                    pos=(float(row[4]), float(row[5]), float(row[6])),
+                    vel=(float(row[7]), float(row[8]), float(row[9])),
+                    uid=int(row[10]) if len(row) == 13 else 0,
+                    in_air=bool(int(row[11])) if len(row) == 13 else True,
+                    on_tanker=bool(int(row[12])) if len(row) == 13 else False,
+                ))
+            except (TypeError, ValueError):
+                continue
+        return frames
+
+    @event(name="onMissionEvent")
+    async def onMissionEvent(self, server: Server, data: dict) -> None:
+        if not self._enabled(server):
+            return
+        event_name = data.get('eventName')
+        if event_name == 'S_EVENT_TAKEOFF':
+            await self._on_takeoff(server, data)
+            return
+        if event_name == 'S_EVENT_BIRTH' and not (data.get('initiator') or {}).get('name'):
+            # an object created outside the mission: DCS raises the birth without an initiator
+            await self._on_unattributed_birth(server, data)
+            return
+        if event_name not in ('S_EVENT_SHOT', 'S_EVENT_HIT'):
+            return
+        initiator = (data.get('initiator') or {}).get('name')
+        if not initiator:
+            return
+        state = self._state(server)
+        weapon = (data.get('weapon') or {}).get('name') or ''
+        now = time.monotonic()
+        if event_name == 'S_EVENT_SHOT':
+            state.ledger.record_shot(now, initiator, weapon)
+            return
+        findings = state.ledger.check_hit(
+            now, initiator, weapon, float(data.get('distance') or 0.0),
+            (data.get('target') or {}).get('name'))
+        for finding in findings:
+            await self._report(server, initiator, finding, None)

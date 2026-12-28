@@ -1,0 +1,211 @@
+# Anticheat plugin
+
+Behavioural cheat detection for DCS servers. It samples every player aircraft from the mission
+environment, evaluates the samples against physics and event-correlation rules, and stores what
+it finds as evidence for a human to review.
+
+**It never sanctions anybody.** There is no automatic ban, kick or score change in this plugin:
+a finding is a row, an alert and a review flag. The decision is a person's.
+
+## What it detects
+
+| Detector | Severity | Rule |
+|---|---|---|
+| `fuel` | critical | fuel rises in the air by more than the gauge's resolution with no tanker contact, ground refuel or new aircraft to explain it |
+| `fuel_flatline` | statistical | fuel does not move at all while the aircraft is flying |
+| `envelope` | critical | a turn rate implying a load factor above the assumed airframe limit, sustained |
+| `displacement` | critical | a position jump larger than the sample interval can plausibly cover |
+| `gun_range` | critical | a gun hit beyond the configured maximum range |
+| `hit_without_shot` | critical | a missile, rocket or bomb hit with no launch of that weapon in the window |
+| `injected_spawn` | critical | `S_EVENT_BIRTH` events with no initiator at all: objects created outside the mission |
+
+Guns are excluded from the hit-without-shot rule on purpose: a burst does not raise one shot
+event per round, so an unmatched gun hit is normal. Gun reach is covered by its own rule.
+
+### Injected spawns
+
+DCS raises `S_EVENT_BIRTH` for every unit that appears, and a unit the mission created always
+arrives with an `initiator` the script can name. A birth payload with **no `initiator` key at all**
+is therefore an object injected from outside the mission — the aircraft does not exist in the
+mission file, has no group and no pilot. A burst of them (`detectors.injected_spawn.min_events`
+inside `detectors.injected_spawn.window_s`) is recorded as one `ac_incidents` row and raised to
+the admins as one alert; `detectors.injected_spawn.cooldown_s` keeps a 240-unit burst from
+becoming 240 alerts.
+
+**The incident names no player, and no flag is opened.** The evidence is that units appeared, not
+who made them appear. The alert carries the accounts that were connected and in no aircraft
+(`slot == -1`) at that instant: a spectator leaves no slot-log footprint, so this is the only
+handle the logs give. Treat that list as a starting point for a human, never as proof.
+
+## Install
+
+1. Copy `plugins/anticheat/` into the bot's `plugins/` directory.
+2. Add `anticheat` to `opt_plugins` in `config/main.yaml`.
+3. Create `config/plugins/anticheat.yaml` (generated from `schemas/anticheat_schema.yaml` by the
+   config tool, or written by hand — see the sample below).
+4. Restart the bot. The database tables are created on first load; no manual SQL is needed.
+
+The mission side needs `mission` in the DCS setting `allow_dostring_in` (the same prerequisite
+the MissionStats plugin already relies on). `lua/commands.lua` and `lua/callbacks.lua` are
+installed into the DCS installation automatically on plugin load.
+
+## Configuration
+
+The file is `config/plugins/anticheat.yaml` and it carries no plugin name inside — the file
+name is the plugin. `DEFAULT` applies to every instance, and an instance section merges over it.
+Every key is optional: a missing key keeps the built-in default shown in this sample.
+
+```yaml
+DEFAULT:
+  enabled: true
+  profile: standard
+  samples_per_second: 5
+  flush_seconds: 2
+  alerts:
+    enabled: true
+    cooldown_s: 300
+  screenshots:
+    on_takeoff: true
+    deliver: evidence
+  detectors:
+    fuel:
+      enabled: true
+      alert: true
+      gauge_floor: 0.001
+      give_up_s: 8.0
+    fuel_flatline:
+      enabled: true
+      alert: false
+      window_s: 60.0
+    envelope:
+      enabled: true
+      alert: true
+      g_limit_default: 9.0
+      g_margin: 1.25
+      window_s: 3.0
+    displacement:
+      enabled: true
+      alert: true
+      margin: 1.4
+    gun_range:
+      enabled: true
+      alert: true
+      max_range_m: 10000
+    hit_without_shot:
+      enabled: true
+      alert: true
+      window_s: 30.0
+    injected_spawn:
+      enabled: true
+      alert: true
+      window_s: 10.0
+      min_events: 5
+      cooldown_s: 120.0
+
+# optional, one section per instance; merged over DEFAULT
+Gotland:
+  samples_per_second: 10
+  detectors:
+    envelope:
+      g_limit_default: 7.5
+```
+
+The plugin reads it with `self.get_config(server)`, which already returns the merged result for
+that server's instance, so nothing in the code has to know about the layering. `terrains:` and
+`missions:` blocks work the same way they do in the other plugins.
+
+Each of the seven detector blocks has an `enabled` switch; every block except `fuel_flatline`
+also has `alert`, which defaults to `true` there. The other keys are the tunables of that rule.
+The full key list with ranges and descriptions is in the configuration reference at the bottom
+of this page, generated from the schema.
+
+### Alerts
+
+- `alerts.enabled` is the master switch for admin alerts. Setting it to `false` stops the pings;
+  evidence rows and review flags are still recorded.
+- `detectors.<name>.alert: false` silences one detector without disabling it: the finding is
+  still detected and stored.
+- `detectors.<name>.enabled: false` disables detection for that detector: no evidence row, flag
+  or alert.
+- `alerts.cooldown_s` is the minimum number of seconds between two alerts for the same player
+  and the same detector. It suppresses only the alert, not the evidence or the flag.
+
+Only critical findings raise an alert. `fuel_flatline` is statistical and never alerts, whatever
+its `alert` key is set to. A burst of injected spawns is suppressed by
+`detectors.injected_spawn.cooldown_s`, which counts from the last birth of the previous burst and
+is separate from `alerts.cooldown_s`.
+
+### Takeoff screenshots
+
+With `screenshots.on_takeoff: true` and `screenshots.deliver` other than `off`, the plugin
+captures a screenshot of a player's aircraft on their first takeoff after connecting. It is
+captured once per connection session: a disconnect and reconnect resets it, so the next takeoff
+is captured again.
+
+The capture needs `advanced.server_can_screenshot: true` in that server's block of `servers.yaml`.
+Without it the capture is skipped and one debug line is logged per server.
+
+`screenshots.deliver` selects where the image goes:
+
+| Value | Behaviour |
+|:------|:----------|
+| `off` | No capture. |
+| `evidence` | Store the image on the server's node and write an `ac_screenshots` row. |
+| `alert` | Send the image to the admins as an attachment of an alert. |
+| `both` | Store the image as evidence and send the alert. |
+
+The evidence file is written to `Screenshots/anticheat/ac-<session_id>-<mission_time>.png`
+under the server's home directory on its node, and one `ac_screenshots` row records the path,
+session, player and mission time. Screenshot delivery is independent of `alerts.enabled`:
+`alert` and `both` still send the image when detector alerts are switched off.
+
+The capture has a 10-second timeout. A failed capture, read or store is logged and leaves no row;
+a server-side capture that could not be delivered is kept rather than deleted.
+
+## Review
+
+`/anticheat flags <server>` lists the open findings of one server — DCS Admin only. Findings are
+grouped per player and session, and the score rises with every additional hit, so the queue is
+ordered by weight rather than by time.
+
+## Review in the console
+
+The plugin contributes its own admin-console page at `/anticheat` — its review queue, grouped per
+player, with the server incidents card below it. The sidebar entry is **Control > Anti-cheat**
+(glyph `shield`). One finding at `/anticheat/finding/<id>` shows its evidence newest first, the
+takeoff screenshot viewer and the decision form (Dismiss / Watch / Confirm plus an optional note);
+`/anticheat/incidents` lists the server incidents. Nothing there bans, kicks or messages a player.
+
+Two capabilities gate the page: `anticheat.view` for the queue, a finding, the incidents, the
+screenshots and the page stylesheet, and `anticheat.decide` for recording a decision. Both are
+granted to `Admin` and `DCS Admin` and can be adjusted on the console's Access page.
+
+## Data
+
+Five tables, all prefixed `ac_`:
+
+- `ac_sessions` — one row per player per connection session (`samples`, `mission_name`, `started`,
+  `ended`). A row opens when the player connects and closes on disconnect; at mission end the
+  server's open sessions are closed.
+- `ac_evidence` — one immutable row per finding: detector, severity, mission time, measured,
+  expected, human-readable detail.
+- `ac_flags` — the review queue: one open row per player per session, with a score and a status.
+- `ac_incidents` — the incidents that belong to no player (see `injected_spawn`): server, detector,
+  severity, mission time, the raw event payload, and the candidate list. It has no ucid on purpose —
+  both other stores require one.
+- `ac_screenshots` — one row per stored takeoff screenshot: session, ucid, the file `path` on the
+  server's node, and mission time.
+
+Raw samples are not stored per row. 40 players at 5 Hz for a three-hour mission would be 2.2
+million rows; the offline sweep against the server's track file is the place to re-analyse at
+full rate.
+
+## Limits
+
+- A client is authoritative for its own aircraft. Everything here evaluates what a client
+  asserts, which is exactly why findings are evidence rather than verdicts.
+- The airframe limit is a single configurable number, not a per-type table yet: an F-16 flown
+  against a 9 g assumption is fine, a light aerobatic aircraft flown against it is not flagged.
+- Sensor-picture detection (seeing what the aircraft could not see) is not implemented. It needs
+  a probe of what the server can read about a client's sensor sources first.
+- The client agent is a separate phase and is not part of this plugin yet.

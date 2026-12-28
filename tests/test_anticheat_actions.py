@@ -1,0 +1,866 @@
+"""Pins for the anticheat review actions, the v0.4 schema columns and their registry entries.
+
+No PostgreSQL is reached: the actions run against an in-memory double of the driver's shape that
+parses every statement through psycopg's own placeholder reader and applies the semantics the
+statements state (filters, LIKE escape, ordering, the conditional flag UPDATE and the watchlist
+INSERT). The ``watch`` decision drives the real ``plugins.mission.actions.watch_player`` action
+through ``call_action`` against the same double.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from psycopg._queries import PostgresQuery
+from psycopg.adapt import Transformer
+
+from core import actions as seam
+from core.action_results import NOT_FOUND
+from core.actions import ACTION_KIND_READ, ACTION_KIND_WRITE, ActionContext, kind_of
+from plugins.anticheat.actions import (
+    anticheat_decide, anticheat_finding, anticheat_incidents, anticheat_queue,
+    anticheat_screenshot, anticheat_servers,
+)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+NOW = datetime(2026, 12, 27, 20, 0, 0)
+PNG = b"\x89PNG\r\n\x1a\nframe"
+SCREENSHOT_PATH = "/srv/inst/Screenshots/anticheat/ac-1-42.0.png"
+
+READ_ACTIONS = ("anticheat_queue", "anticheat_finding", "anticheat_incidents",
+                "anticheat_servers", "anticheat_screenshot")
+WRITE_ACTIONS = ("anticheat_decide",)
+
+
+# ------------------------------------------------------------------ driver-shape double
+
+def _driver_query(statement: str, params=None) -> PostgresQuery:
+    """Parse *statement* with psycopg's placeholder reader, as a real execute does first."""
+    query = PostgresQuery(Transformer())
+    query.convert(statement, tuple(params) if params is not None else None)
+    return query
+
+
+def _like(statement: str, pattern: str, value: str) -> bool:
+    """``ILIKE`` with the statement's own ESCAPE character (``%`` and ``_`` stay wildcards)."""
+    found = re.search(r"ESCAPE\s+'([^'])'", statement, re.IGNORECASE)
+    escape = found.group(1) if found else "\\"
+    body: list[str] = []
+    index = 0
+    while index < len(pattern):
+        char = pattern[index]
+        if char == escape and index + 1 < len(pattern):
+            body.append(re.escape(pattern[index + 1]))
+            index += 2
+            continue
+        if char == "%":
+            body.append(".*")
+        elif char == "_":
+            body.append(".")
+        else:
+            body.append(re.escape(char))
+        index += 1
+    return bool(re.match("^" + "".join(body) + "$", str(value or ""),
+                         re.IGNORECASE | re.DOTALL))
+
+
+class _Store:
+    def __init__(self):
+        self.sessions: dict[int, dict] = {}
+        self.evidence: list[dict] = []
+        self.flags: dict[int, dict] = {}
+        self.incidents: dict[int, dict] = {}
+        self.screenshots: dict[int, dict] = {}
+        self.players: dict[str, dict] = {}
+        self.watchlist: dict[str, dict] = {}
+        self.statements: list[str] = []
+        self.calls: list[tuple[str, tuple]] = []
+        self.now = NOW
+        self._evidence_id = 0
+
+    def add_player(self, ucid: str, name: str) -> None:
+        self.players[ucid] = {"ucid": ucid, "name": name}
+
+    def add_session(self, session_id: int, ucid: str, server_name: str,
+                    mission_name: str | None = "Foothold v3.2", **kwargs) -> None:
+        self.sessions[session_id] = {
+            "id": session_id, "ucid": ucid, "server_name": server_name,
+            "mission_name": mission_name, "started": NOW, "ended": None, "samples": 0,
+            "agent_state": None, "agent_version": None, **kwargs,
+        }
+
+    def add_flag(self, flag_id: int, ucid: str, session_id: int, *, severity: str = "critical",
+                 score: float = 1.0, status: str = "open", opened: datetime = NOW,
+                 note: str = "finding detail", **kwargs) -> None:
+        self.flags[flag_id] = {
+            "id": flag_id, "ucid": ucid, "session_id": session_id, "severity": severity,
+            "score": score, "status": status, "opened": opened, "closed": None,
+            "reviewer": None, "decision": None, "note": note, "review_note": None, **kwargs,
+        }
+
+    def add_evidence(self, session_id: int, detector: str, *, severity: str = "critical",
+                     mission_time: float = 100.0, created: datetime | None = None,
+                     detail: str = "", measured: dict | None = None,
+                     expected: dict | None = None, evidence_ref: str | None = None) -> None:
+        self._evidence_id += 1
+        self.evidence.append({
+            "id": self._evidence_id, "session_id": session_id, "detector": detector,
+            "severity": severity, "mission_time": mission_time,
+            "created": created or NOW, "measured": measured or {},
+            "expected": expected or {}, "detail": detail, "evidence_ref": evidence_ref,
+        })
+
+    def add_screenshot(self, screenshot_id: int, session_id: int, ucid: str,
+                       path: str | None = SCREENSHOT_PATH,
+                       mission_time: float | None = 42.0) -> None:
+        self.screenshots[screenshot_id] = {
+            "id": screenshot_id, "session_id": session_id, "ucid": ucid, "path": path,
+            "mission_time": mission_time, "created": NOW,
+        }
+
+    def add_incident(self, incident_id: int, server_name: str, *, mission_name: str | None = None,
+                     detector: str = "injected_spawn", severity: str = "critical",
+                     mission_time: float | None = 1832.4, created: datetime | None = None,
+                     payload: dict | None = None, detail: str = "", status: str = "open") -> None:
+        self.incidents[incident_id] = {
+            "id": incident_id, "server_name": server_name, "mission_name": mission_name,
+            "detector": detector, "severity": severity, "mission_time": mission_time,
+            "created": created or NOW, "payload": payload or {}, "detail": detail,
+            "status": status,
+        }
+
+    # -- reads
+
+    def queue_rows(self, statement: str, params: tuple) -> list[dict]:
+        index = 0
+        server = severity = status = None
+        patterns = None
+        if "s.server_name = %s" in statement:
+            server = params[index]
+            index += 1
+        if "f.severity = %s" in statement:
+            severity = params[index]
+            index += 1
+        if "f.status = %s" in statement:
+            status = params[index]
+            index += 1
+        if "p.name ILIKE %s" in statement:
+            patterns = (params[index], params[index + 1])
+            index += 2
+        assert index == len(params), f"unconsumed parameters for the queue: {statement}"
+        rows: list[dict] = []
+        for flag in self.flags.values():
+            session = self.sessions[flag["session_id"]]
+            player = self.players.get(flag["ucid"])
+            if server is not None and session["server_name"] != server:
+                continue
+            if severity is not None and flag["severity"] != severity:
+                continue
+            if status is not None and flag["status"] != status:
+                continue
+            if patterns is not None:
+                name_match = player is not None and _like(statement, patterns[0],
+                                                          player["name"] or "")
+                ucid_match = _like(statement, patterns[1], flag["ucid"])
+                if not (name_match or ucid_match):
+                    continue
+            detectors = sorted({row["detector"] for row in self.evidence
+                                if row["session_id"] == flag["session_id"]})
+            screenshots = sum(1 for shot in self.screenshots.values()
+                              if shot["session_id"] == flag["session_id"])
+            rows.append({
+                "id": flag["id"], "ucid": flag["ucid"],
+                "player_name": player["name"] if player else None,
+                "server_name": session["server_name"], "mission_name": session["mission_name"],
+                "severity": flag["severity"], "score": flag["score"], "status": flag["status"],
+                "opened": flag["opened"], "detectors": detectors, "screenshots": screenshots,
+            })
+        if "ORDER BY s.server_name ASC, f.score DESC, f.opened DESC, f.id DESC" in statement:
+            rows.sort(key=lambda row: (row["server_name"], -row["score"],
+                                       -row["opened"].timestamp(), -row["id"]))
+        elif "ORDER BY f.opened DESC, f.id DESC" in statement:
+            rows.sort(key=lambda row: (row["opened"], row["id"]), reverse=True)
+        elif "ORDER BY f.score DESC, f.opened DESC, f.id DESC" in statement:
+            rows.sort(key=lambda row: (-row["score"], -row["opened"].timestamp(), -row["id"]))
+        else:
+            raise AssertionError(f"unmodelled queue order: {statement}")
+        return rows
+
+    def read(self, statement: str, params: tuple) -> list[dict]:
+        if statement.startswith("SELECT f.id, f.ucid, p.name AS player_name"):
+            return self.queue_rows(statement, params)
+        if statement.startswith("SELECT id, ucid, status, note FROM ac_flags WHERE id = %s"):
+            flag = self.flags.get(int(params[0]))
+            if flag is None:
+                return []
+            return [{"id": flag["id"], "ucid": flag["ucid"], "status": flag["status"],
+                     "note": flag["note"]}]
+        if statement.startswith("SELECT id, ucid, session_id, severity, score, status, opened"):
+            flag = self.flags.get(int(params[0]))
+            return [dict(flag)] if flag else []
+        if statement.startswith("SELECT id, ucid, server_name, mission_name, started, ended"):
+            session = self.sessions.get(int(params[0]))
+            return [dict(session)] if session else []
+        if statement.startswith("SELECT ucid, name FROM players WHERE ucid = %s"):
+            player = self.players.get(params[0])
+            return [dict(player)] if player else []
+        if statement.startswith("SELECT id, detector, severity, mission_time, created, measured"):
+            assert "ORDER BY created DESC, id DESC" in statement
+            rows = [dict(row) for row in self.evidence if row["session_id"] == int(params[0])]
+            rows.sort(key=lambda row: (row["created"], row["id"]), reverse=True)
+            return rows
+        if statement.startswith("SELECT id, path, mission_time, created FROM ac_screenshots"):
+            assert "ORDER BY mission_time ASC NULLS LAST, id ASC" in statement
+            rows = [dict(row) for row in self.screenshots.values()
+                    if row["session_id"] == int(params[0])]
+            rows.sort(key=lambda row: (row["mission_time"] is None,
+                                       row["mission_time"] if row["mission_time"] is not None
+                                       else 0, row["id"]))
+            return rows
+        if statement.startswith("SELECT id, server_name, mission_name, detector, severity"):
+            rows = [dict(row) for row in self.incidents.values()]
+            if "WHERE server_name = %s" in statement:
+                rows = [row for row in rows if row["server_name"] == params[0]]
+            rows.sort(key=lambda row: (row["created"], row["id"]), reverse=True)
+            return rows
+        if statement.startswith("SELECT server_name FROM ac_sessions UNION"):
+            names = ({session["server_name"] for session in self.sessions.values()}
+                     | {incident["server_name"] for incident in self.incidents.values()})
+            return [{"server_name": name} for name in sorted(names)]
+        if statement.startswith("SELECT sc.id, sc.path, sc.session_id, s.server_name"):
+            shot = self.screenshots.get(int(params[0]))
+            if shot is None:
+                return []
+            session = self.sessions[shot["session_id"]]
+            return [{"id": shot["id"], "path": shot["path"], "session_id": shot["session_id"],
+                     "server_name": session["server_name"]}]
+        if statement.startswith("SELECT 1 AS present FROM watchlist WHERE player_ucid = %s"):
+            return [{"present": 1}] if params[0] in self.watchlist else []
+        raise AssertionError(f"unmodelled read: {statement}")
+
+    # -- writes
+
+    def write(self, statement: str, params: tuple, cursor: "_Cursor") -> None:
+        if statement.startswith("INSERT INTO watchlist"):
+            assert statement.endswith("ON CONFLICT (player_ucid) DO NOTHING")
+            ucid, reason, created_by = params
+            if ucid in self.watchlist:
+                cursor.rowcount = 0
+                return
+            self.watchlist[ucid] = {"player_ucid": ucid, "reason": reason,
+                                    "created_by": created_by, "created_at": self.now}
+            cursor.rowcount = 1
+            return
+        if statement.startswith("UPDATE ac_flags SET status"):
+            assert statement.endswith("WHERE id = %s AND status = 'open' RETURNING id")
+            status, decision, reviewer, review_note, flag_id = params
+            flag = self.flags.get(int(flag_id))
+            if flag is None or flag["status"] != "open":
+                cursor._one = None
+                cursor.rowcount = 0
+                return
+            flag.update({"status": status, "decision": decision, "reviewer": reviewer,
+                         "closed": self.now, "review_note": review_note})
+            cursor._one = {"id": flag["id"]}
+            cursor.rowcount = 1
+            return
+        raise AssertionError(f"unmodelled write: {statement}")
+
+
+class _Cursor:
+    def __init__(self, store: _Store):
+        self.store = store
+        self._rows: list = []
+        self._one = None
+        self._is_select = False
+        self.rowcount = 0
+
+    async def execute(self, sql, params=None):
+        statement = " ".join(str(sql).split())
+        self.store.statements.append(statement)
+        params = tuple(params or ())
+        self.store.calls.append((statement, params))
+        _driver_query(statement, params)
+        self._rows = []
+        self._one = None
+        self.rowcount = 0
+        self._is_select = statement.upper().startswith("SELECT")
+        if self._is_select:
+            self._rows = self.store.read(statement, params)
+            self._one = self._rows[0] if self._rows else None
+        else:
+            self.store.write(statement, params, self)
+        return self
+
+    async def fetchone(self):
+        return self._one
+
+    async def fetchall(self):
+        assert self._is_select, "the last operation didn't produce records"
+        return list(self._rows)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _Connection:
+    def __init__(self, store: _Store):
+        self.store = store
+
+    def cursor(self, row_factory=None):
+        return _Cursor(self.store)
+
+    async def execute(self, sql, params=None):
+        return await _Cursor(self.store).execute(sql, params)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _Pool:
+    def __init__(self, store: _Store):
+        self.store = store
+
+    def connection(self):
+        return _Connection(self.store)
+
+
+class _Node:
+    apool = None
+
+
+class _Bus:
+    def __init__(self, servers: dict | None = None):
+        self.servers = dict(servers or {})
+
+
+class _AuditBot:
+    def __init__(self):
+        self.entries: list[tuple] = []
+
+    async def audit(self, event, server=None, actor=None):
+        self.entries.append((event, server, actor))
+
+
+class _FakeNode:
+    def __init__(self, content=PNG, error: Exception | None = None):
+        self.content = content
+        self.error = error
+        self.calls: list[str] = []
+
+    async def read_file(self, path: str):
+        self.calls.append(path)
+        if self.error is not None:
+            raise self.error
+        return self.content
+
+
+class _FakeServer:
+    def __init__(self, name: str = "Gotland", node: _FakeNode | None = None):
+        self.name = name
+        self.node = node if node is not None else _FakeNode()
+
+
+@pytest.fixture
+def store() -> _Store:
+    return _Store()
+
+
+@pytest.fixture
+def pool(store) -> _Pool:
+    return _Pool(store)
+
+
+@pytest.fixture(autouse=True)
+def bot(monkeypatch) -> _AuditBot:
+    stub = _AuditBot()
+    monkeypatch.setattr("core.actions._resolve_bot", lambda ctx: stub)
+    return stub
+
+
+@pytest.fixture(autouse=True)
+def _watch_action_registered():
+    """Make the mission plugin's ``watch_player`` action resolvable by qualname."""
+    if "watch_player" not in seam.action_registry():
+        sys.modules.pop("plugins.mission.actions", None)
+        seam.discover_actions(["mission"])
+    yield
+
+
+def make_ctx(pool, *, servers: dict | None = None, display: str = "Special K") -> ActionContext:
+    ctx = ActionContext(node=_Node(), bus=_Bus(servers))
+    ctx._transport = "web"
+    ctx._audit_backend = "local"
+    ctx._audit_subject = "specialk"
+    ctx._audit_user = display
+    ctx._db_pool = pool
+    return ctx
+
+
+def _seed_one_finding(store: _Store) -> None:
+    store.add_player("ucid-1", "Falcon-7")
+    store.add_session(1, "ucid-1", "5th Guards | Caucasus", "Foothold v3.2")
+    store.add_flag(10, "ucid-1", 1, note="Peak 11.4 g implied by turn rate.")
+
+
+# ------------------------------------------------------------------ schema and version
+
+def _table_block(tables: str, name: str) -> str:
+    start = tables.index(f"CREATE TABLE IF NOT EXISTS {name}")
+    end = tables.find("CREATE ", start + 1)
+    return tables[start:end if end != -1 else len(tables)]
+
+
+def test_schema_and_version_carry_the_review_columns():
+    tables = (REPO_ROOT / "plugins/anticheat/db/tables.sql").read_text(encoding="utf-8")
+    update = (REPO_ROOT / "plugins/anticheat/db/update_v0.3.sql").read_text(encoding="utf-8")
+    assert "review_note TEXT" in _table_block(tables, "ac_flags")
+    assert "mission_name TEXT" in _table_block(tables, "ac_incidents")
+    assert "ALTER TABLE ac_flags ADD COLUMN IF NOT EXISTS review_note TEXT;" in update
+    assert "ALTER TABLE ac_incidents ADD COLUMN IF NOT EXISTS mission_name TEXT;" in update
+    from plugins.anticheat.version import __version__
+    assert __version__ == "0.4"
+
+
+# ------------------------------------------------------------------ registry
+
+def test_the_anticheat_actions_are_discoverable_with_their_kinds():
+    saved = dict(seam.action_registry())
+    saved_kinds = dict(seam._ACTION_KINDS)
+    seam._ACTIONS.clear()
+    seam._ACTION_KINDS.clear()
+    sys.modules.pop("plugins.anticheat.actions", None)
+    try:
+        registry = seam.discover_actions(["anticheat"])
+        for name in READ_ACTIONS:
+            assert name in registry, f"{name} was not registered"
+            assert kind_of(name) == ACTION_KIND_READ
+        for name in WRITE_ACTIONS:
+            assert name in registry, f"{name} was not registered"
+            assert kind_of(name) == ACTION_KIND_WRITE
+    finally:
+        seam._ACTIONS.clear()
+        seam._ACTION_KINDS.clear()
+        seam._ACTIONS.update(saved)
+        seam._ACTION_KINDS.update(saved_kinds)
+        sys.modules.pop("plugins.anticheat.actions", None)
+
+
+# ------------------------------------------------------------------ anticheat_decide
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("decision", ["dismiss", "watch", "confirm"])
+async def test_decide_updates_the_flag_for_each_decision(store, pool, bot, decision):
+    _seed_one_finding(store)
+    ctx = make_ctx(pool)
+    result = await anticheat_decide(ctx, 10, decision, note="checked the recording")
+    assert result.success
+    flag = store.flags[10]
+    assert flag["status"] == decision
+    assert flag["decision"] == decision
+    assert flag["reviewer"] == "Special K"
+    assert flag["closed"] == store.now
+    assert flag["review_note"] == "checked the recording"
+    assert flag["note"] == "Peak 11.4 g implied by turn rate."
+    assert any("anticheat" in entry[0].lower() or "finding" in entry[0].lower()
+               for entry in bot.entries)
+
+
+@pytest.mark.asyncio
+async def test_watch_adds_the_player_to_the_watchlist_with_the_note_as_reason(store, pool):
+    _seed_one_finding(store)
+    ctx = make_ctx(pool)
+    result = await anticheat_decide(ctx, 10, "watch", note="watchlist reason")
+    assert result.success
+    assert result.data["watchlist_added"] is True
+    row = store.watchlist["ucid-1"]
+    assert row["reason"] == "watchlist reason"
+    assert row["created_by"] == "Special K"
+    assert any(statement.startswith("INSERT INTO watchlist") for statement in store.statements)
+
+
+@pytest.mark.asyncio
+async def test_watch_uses_the_finding_as_reason_when_no_note_is_given(store, pool):
+    _seed_one_finding(store)
+    ctx = make_ctx(pool)
+    result = await anticheat_decide(ctx, 10, "watch")
+    assert result.success
+    assert store.watchlist["ucid-1"]["reason"] == "Peak 11.4 g implied by turn rate."
+    assert store.flags[10]["review_note"] is None
+
+
+@pytest.mark.asyncio
+async def test_watch_leaves_an_existing_watchlist_row_untouched(store, pool):
+    _seed_one_finding(store)
+    store.watchlist["ucid-1"] = {"player_ucid": "ucid-1", "reason": "earlier reason",
+                                 "created_by": "someone", "created_at": NOW}
+    ctx = make_ctx(pool)
+    result = await anticheat_decide(ctx, 10, "watch", note="new reason")
+    assert result.success
+    assert result.data["watchlist_added"] is False
+    assert store.watchlist["ucid-1"]["reason"] == "earlier reason"
+    assert not any(statement.startswith("INSERT INTO watchlist")
+                   for statement in store.statements)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("decision", ["dismiss", "confirm"])
+async def test_dismiss_and_confirm_write_nothing_to_the_watchlist(store, pool, decision):
+    _seed_one_finding(store)
+    store.add_evidence(1, "fuel")
+    store.add_screenshot(1, 1, "ucid-1")
+    ctx = make_ctx(pool)
+    result = await anticheat_decide(ctx, 10, decision, note="no action")
+    assert result.success
+    assert store.watchlist == {}
+    assert not any("watchlist" in statement for statement in store.statements)
+    assert len(store.evidence) == 1
+    assert len(store.screenshots) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_non_open_flag_is_refused_without_writing(store, pool):
+    _seed_one_finding(store)
+    store.flags[10]["status"] = "dismiss"
+    before = dict(store.flags[10])
+    ctx = make_ctx(pool)
+    result = await anticheat_decide(ctx, 10, "confirm", note="late review")
+    assert result.success is False
+    assert store.flags[10] == before
+    assert store.watchlist == {}
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_decision_is_refused_without_writing(store, pool):
+    _seed_one_finding(store)
+    before = dict(store.flags[10])
+    ctx = make_ctx(pool)
+    result = await anticheat_decide(ctx, 10, "ban", note="not a decision")
+    assert result.success is False
+    assert store.flags[10] == before
+    assert store.watchlist == {}
+
+
+@pytest.mark.asyncio
+async def test_a_missing_flag_is_refused_with_not_found(store, pool):
+    ctx = make_ctx(pool)
+    result = await anticheat_decide(ctx, 999, "dismiss")
+    assert result.success is False
+    assert result.code == NOT_FOUND
+    assert store.watchlist == {}
+
+
+@pytest.mark.asyncio
+async def test_watch_without_any_reason_is_refused(store, pool):
+    _seed_one_finding(store)
+    store.flags[10]["note"] = ""
+    ctx = make_ctx(pool)
+    result = await anticheat_decide(ctx, 10, "watch")
+    assert result.success is False
+    assert store.flags[10]["status"] == "open"
+    assert store.watchlist == {}
+
+
+@pytest.mark.asyncio
+async def test_an_explicit_actor_is_recorded_as_reviewer_and_watch_creator(store, pool):
+    _seed_one_finding(store)
+    ctx = make_ctx(pool)
+    result = await anticheat_decide(ctx, 10, "watch", note="seen", actor="Reviewer One")
+    assert result.success
+    assert store.flags[10]["reviewer"] == "Reviewer One"
+    assert store.watchlist["ucid-1"]["created_by"] == "Reviewer One"
+
+
+# ------------------------------------------------------------------ queue
+
+def _seed_queue(store: _Store) -> None:
+    store.add_player("ucid-a", "Falcon-7")
+    store.add_player("ucid-b", "Hawkeye")
+    store.add_session(1, "ucid-a", "5th Guards | Caucasus", "Foothold v3.2")
+    store.add_session(2, "ucid-a", "91st | Syria", "Red Flag 1-1")
+    store.add_session(3, "ucid-b", "91st | Syria", "Red Flag 1-1")
+    store.add_flag(11, "ucid-a", 1, severity="critical", score=3.0, opened=datetime(2026, 12, 27, 19, 42))
+    store.add_flag(12, "ucid-a", 2, severity="statistical", score=1.5, opened=datetime(2026, 12, 26, 21, 8))
+    store.add_flag(13, "ucid-b", 3, severity="critical", score=5.0, status="dismiss",
+                   opened=datetime(2026, 12, 27, 17, 22))
+    store.add_evidence(1, "fuel")
+    store.add_evidence(1, "envelope")
+    store.add_evidence(1, "fuel")
+    store.add_evidence(2, "gun_range")
+    for shot_id in (1, 2, 3):
+        store.add_screenshot(shot_id, 1, "ucid-a", mission_time=float(shot_id))
+
+
+@pytest.mark.asyncio
+async def test_queue_defaults_to_open_flags_highest_score_first_with_screen_fields(store, pool):
+    _seed_queue(store)
+    ctx = make_ctx(pool)
+    result = await anticheat_queue(ctx)
+    assert result.success
+    rows = result.data["flags"]
+    assert [row["id"] for row in rows] == [11, 12]
+    first = rows[0]
+    assert first["ucid"] == "ucid-a"
+    assert first["player_name"] == "Falcon-7"
+    assert first["server_name"] == "5th Guards | Caucasus"
+    assert first["mission_name"] == "Foothold v3.2"
+    assert first["severity"] == "critical"
+    assert first["score"] == 3.0
+    assert first["status"] == "open"
+    assert first["opened"] == datetime(2026, 12, 27, 19, 42)
+    assert first["detectors"] == ["envelope", "fuel"]
+    assert first["screenshots"] == 3
+    second = rows[1]
+    assert second["detectors"] == ["gun_range"]
+    assert second["screenshots"] == 0
+
+
+@pytest.mark.asyncio
+async def test_queue_filters_by_server_severity_status_and_player_text(store, pool):
+    _seed_queue(store)
+    ctx = make_ctx(pool)
+
+    by_server = await anticheat_queue(ctx, server="91st | Syria", status="")
+    assert [row["id"] for row in by_server.data["flags"]] == [13, 12]
+
+    by_severity = await anticheat_queue(ctx, severity="statistical")
+    assert [row["id"] for row in by_severity.data["flags"]] == [12]
+
+    by_status = await anticheat_queue(ctx, status="dismiss")
+    assert [row["id"] for row in by_status.data["flags"]] == [13]
+
+    any_status = await anticheat_queue(ctx, status="any")
+    assert [row["id"] for row in any_status.data["flags"]] == [13, 11, 12]
+
+    by_name = await anticheat_queue(ctx, q="hawk", status="")
+    assert [row["id"] for row in by_name.data["flags"]] == [13]
+
+    by_ucid = await anticheat_queue(ctx, q="Ucid-A", status="")
+    assert [row["id"] for row in by_ucid.data["flags"]] == [11, 12]
+
+
+@pytest.mark.asyncio
+async def test_queue_treats_like_wildcards_as_literal_text(store, pool):
+    _seed_queue(store)
+    ctx = make_ctx(pool)
+    result = await anticheat_queue(ctx, q="%", status="")
+    assert result.data["flags"] == []
+    result = await anticheat_queue(ctx, q="_", status="")
+    assert result.data["flags"] == []
+
+
+@pytest.mark.asyncio
+async def test_queue_order_newest_and_server(store, pool):
+    _seed_queue(store)
+    ctx = make_ctx(pool)
+    newest = await anticheat_queue(ctx, status="any", order="newest")
+    assert [row["id"] for row in newest.data["flags"]] == [11, 13, 12]
+    by_server = await anticheat_queue(ctx, status="any", order="server")
+    assert [row["id"] for row in by_server.data["flags"]] == [11, 13, 12]
+
+
+@pytest.mark.asyncio
+async def test_queue_refuses_unknown_filter_values(store, pool):
+    _seed_queue(store)
+    ctx = make_ctx(pool)
+    assert (await anticheat_queue(ctx, severity="weird")).success is False
+    assert (await anticheat_queue(ctx, status="weird")).success is False
+    assert (await anticheat_queue(ctx, order="weird")).success is False
+
+
+# ------------------------------------------------------------------ finding detail
+
+@pytest.mark.asyncio
+async def test_finding_returns_flag_session_player_evidence_and_screenshots(store, pool):
+    _seed_one_finding(store)
+    store.add_session(9, "ucid-other", "Other", "Other mission")
+    store.add_evidence(1, "fuel", severity="critical", mission_time=742.0,
+                       created=datetime(2026, 12, 27, 19, 40), detail="fuel rose",
+                       measured={"rise": 0.16}, expected={"max_rise": 0.02},
+                       evidence_ref="ref-1")
+    store.add_evidence(1, "envelope", severity="critical", mission_time=755.5,
+                       created=datetime(2026, 12, 27, 19, 41), detail="peak g",
+                       measured={"load_factor_g": 11.4}, expected={"limit_g": 9.0},
+                       evidence_ref="ref-2")
+    store.add_evidence(9, "gun_range", detail="other session")
+    store.add_screenshot(2, 1, "ucid-1", mission_time=53.0)
+    store.add_screenshot(1, 1, "ucid-1", mission_time=42.0)
+    store.add_screenshot(3, 1, "ucid-1", path=None, mission_time=None)
+
+    ctx = make_ctx(pool)
+    result = await anticheat_finding(ctx, 10)
+    assert result.success
+    data = result.data
+
+    flag = data["flag"]
+    assert flag["id"] == 10 and flag["status"] == "open"
+    assert "review_note" in flag
+    assert flag["note"] == "Peak 11.4 g implied by turn rate."
+
+    assert data["session"]["id"] == 1
+    assert data["session"]["server_name"] == "5th Guards | Caucasus"
+    assert data["session"]["mission_name"] == "Foothold v3.2"
+    assert data["player"] == {"ucid": "ucid-1", "name": "Falcon-7"}
+
+    evidence = data["evidence"]
+    assert [row["detector"] for row in evidence] == ["envelope", "fuel"]
+    for key in ("detector", "severity", "mission_time", "measured", "expected", "detail",
+                "evidence_ref"):
+        assert key in evidence[0]
+
+    screenshots = data["screenshots"]
+    assert [row["id"] for row in screenshots] == [1, 2, 3]
+    for key in ("id", "path", "mission_time", "created"):
+        assert key in screenshots[0]
+
+
+@pytest.mark.asyncio
+async def test_finding_missing_flag_is_not_found(store, pool):
+    ctx = make_ctx(pool)
+    result = await anticheat_finding(ctx, 999)
+    assert result.success is False
+    assert result.code == NOT_FOUND
+
+
+# ------------------------------------------------------------------ incidents
+
+@pytest.mark.asyncio
+async def test_incidents_are_newest_first_with_candidates_and_server_filter(store, pool):
+    store.add_incident(2, "91st | Syria", mission_name="Red Flag 1-1",
+                       created=datetime(2026, 12, 26, 22, 40), detail="second",
+                       payload={"mission_time": 412.0, "candidates": []})
+    store.add_incident(1, "5th Guards | Caucasus", mission_name="Foothold v3.2",
+                       created=datetime(2026, 12, 27, 20, 5), detail="first",
+                       payload={"mission_time": 1832.4,
+                                "candidates": [{"name": "Viper", "ucid": "u-2"}]})
+    ctx = make_ctx(pool)
+
+    result = await anticheat_incidents(ctx)
+    assert result.success
+    rows = result.data["incidents"]
+    assert [row["id"] for row in rows] == [1, 2]
+    first = rows[0]
+    for key in ("id", "server_name", "mission_name", "detector", "severity", "mission_time",
+                "created", "status", "detail", "payload"):
+        assert key in first
+    assert first["mission_name"] == "Foothold v3.2"
+    assert first["candidates"] == [{"name": "Viper", "ucid": "u-2"}]
+    assert rows[1]["candidates"] == []
+    assert rows[1]["payload"]["mission_time"] == 412.0
+
+    filtered = await anticheat_incidents(ctx, server="91st | Syria")
+    assert [row["id"] for row in filtered.data["incidents"]] == [2]
+
+
+# ------------------------------------------------------------------ servers
+
+@pytest.mark.asyncio
+async def test_servers_lists_session_and_incident_servers_once(store, pool):
+    store.add_session(1, "ucid-a", "5th Guards | Caucasus")
+    store.add_session(2, "ucid-b", "5th Guards | Caucasus")
+    store.add_session(3, "ucid-c", "91st | Syria")
+    store.add_incident(1, "Gotland")
+    ctx = make_ctx(pool)
+    result = await anticheat_servers(ctx)
+    assert result.success
+    assert result.data["servers"] == ["5th Guards | Caucasus", "91st | Syria", "Gotland"]
+
+
+# ------------------------------------------------------------------ screenshot read
+
+@pytest.mark.asyncio
+async def test_screenshot_reads_the_row_path_from_its_server_node(store, pool):
+    store.add_player("ucid-1", "Falcon-7")
+    store.add_session(1, "ucid-1", "Gotland")
+    store.add_screenshot(1, 1, "ucid-1")
+    node = _FakeNode(PNG)
+    ctx = make_ctx(pool, servers={"Gotland": _FakeServer("Gotland", node)})
+
+    result = await anticheat_screenshot(ctx, 1)
+    assert result.success
+    assert result.content == PNG
+    assert result.content_type == "image/png"
+    assert node.calls == [SCREENSHOT_PATH]
+    select = [(sql, params) for sql, params in store.calls
+              if sql.startswith("SELECT sc.id, sc.path")]
+    assert len(select) == 1 and select[0][1] == (1,)
+
+
+@pytest.mark.asyncio
+async def test_screenshot_non_image_suffix_is_served_as_octet_stream(store, pool):
+    store.add_session(1, "ucid-1", "Gotland")
+    store.add_screenshot(1, 1, "ucid-1", path="/srv/inst/Screenshots/anticheat/page.html")
+    node = _FakeNode(b"<html>not an image</html>")
+    ctx = make_ctx(pool, servers={"Gotland": _FakeServer("Gotland", node)})
+
+    result = await anticheat_screenshot(ctx, 1)
+    assert result.success
+    assert result.content_type == "application/octet-stream"
+
+
+@pytest.mark.asyncio
+async def test_screenshot_missing_row_is_not_found_and_reads_no_file(store, pool):
+    node = _FakeNode(PNG)
+    ctx = make_ctx(pool, servers={"Gotland": _FakeServer("Gotland", node)})
+    result = await anticheat_screenshot(ctx, 999)
+    assert result.success is False
+    assert result.code == NOT_FOUND
+    assert result.content == b""
+    assert node.calls == []
+
+
+@pytest.mark.asyncio
+async def test_screenshot_missing_file_is_not_found(store, pool):
+    store.add_session(1, "ucid-1", "Gotland")
+    store.add_screenshot(1, 1, "ucid-1")
+    node = _FakeNode(None)
+    ctx = make_ctx(pool, servers={"Gotland": _FakeServer("Gotland", node)})
+    result = await anticheat_screenshot(ctx, 1)
+    assert result.success is False
+    assert result.code == NOT_FOUND
+    assert result.content == b""
+    assert node.calls == [SCREENSHOT_PATH]
+
+
+@pytest.mark.asyncio
+async def test_screenshot_read_failure_is_not_found(store, pool):
+    store.add_session(1, "ucid-1", "Gotland")
+    store.add_screenshot(1, 1, "ucid-1")
+    node = _FakeNode(error=FileNotFoundError(SCREENSHOT_PATH))
+    ctx = make_ctx(pool, servers={"Gotland": _FakeServer("Gotland", node)})
+    result = await anticheat_screenshot(ctx, 1)
+    assert result.success is False
+    assert result.code == NOT_FOUND
+    assert result.content == b""
+
+
+@pytest.mark.asyncio
+async def test_screenshot_only_ever_reads_the_path_of_the_requested_row(store, pool):
+    store.add_session(1, "ucid-1", "Gotland")
+    store.add_screenshot(1, 1, "ucid-1", path="/srv/one.png")
+    store.add_screenshot(2, 1, "ucid-1", path="/srv/two.png")
+    node = _FakeNode(PNG)
+    ctx = make_ctx(pool, servers={"Gotland": _FakeServer("Gotland", node)})
+    result = await anticheat_screenshot(ctx, 2)
+    assert result.success
+    assert node.calls == ["/srv/two.png"]
+
+
+@pytest.mark.asyncio
+async def test_screenshot_unknown_server_is_not_found(store, pool):
+    store.add_session(1, "ucid-1", "Offline Server")
+    store.add_screenshot(1, 1, "ucid-1")
+    ctx = make_ctx(pool, servers={})
+    result = await anticheat_screenshot(ctx, 1)
+    assert result.success is False
+    assert result.code == NOT_FOUND
+    assert result.content == b""

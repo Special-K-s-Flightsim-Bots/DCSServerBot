@@ -18,6 +18,9 @@ if TYPE_CHECKING:
 
 __all__ = ["Player"]
 
+#: Seconds between two looks for the screenshot a server was asked to take.
+SCREENSHOT_POLL_SECONDS = 1
+
 
 @dataclass
 @DataObjectFactory.register()
@@ -359,6 +362,27 @@ class Player(DataObject):
         if not data:
             return []
         return data.get('screens', [])
+
+    async def take_screenshot(self, timeout: int = 10) -> str | None:
+        """Ask the server for a screenshot and return the key of the NEW file, or ``None``.
+
+        Freshness is the list difference between the screenshots before and after the request,
+        never a position: DCS owns the order of ``screens`` and a late capture from an earlier
+        request is still listed. The returned key carries the ``/screenshots/`` prefix that DCS
+        2.9.11+ omits.
+        """
+        before = await self.getScreenshots()
+        await self.makeScreenshot()
+        for _ in range(timeout):
+            await asyncio.sleep(SCREENSHOT_POLL_SECONDS)
+            after = await self.getScreenshots()
+            fresh = [screen for screen in after if screen not in before]
+            if fresh:
+                key = fresh[-1]
+                if 'screenshots' not in key:
+                    key = '/screenshots/' + key
+                return key
+        return None
 
     async def deleteScreenshot(self, key: str) -> None:
         await self.server.send_to_dcs({

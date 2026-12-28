@@ -374,9 +374,10 @@ def test_every_shipped_entry_draws_its_glyph(console):
     symbols = set(re.findall(r'<symbol id="i-([a-z_]+)"', rendered))
     # the fourteen entries' drawings, plus `menu` — the phone-width menu control's glyph, which is
     # chrome in the same sprite and is not a rail entry — plus `foothold`, the Foothold plugin page's
-    # entry, whose page is not registered in this console
-    assert len(symbols) == 16, (
-        f"the sprite is not the fourteen entry symbols plus `menu` and `foothold`: {symbols}")
+    # entry, and `shield`, the anti-cheat plugin page's entry, whose pages are not registered in this
+    # console
+    assert len(symbols) == 17, (
+        f"the sprite is not the fourteen entry symbols plus `menu`, `foothold` and `shield`: {symbols}")
     assert "menu" in symbols, "the phone-width menu control has no glyph in the sprite"
 
 
