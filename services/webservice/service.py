@@ -12,10 +12,11 @@ from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 from fastapi.openapi.utils import get_openapi
 from services.servicebus import ServiceBus
 from services.radar.service import RadarService
-from services.webservice import db_pool
+from services.webservice import db_pool, logs
 from services.webservice.auth.discord_oauth import secure_client_secret
+from services.webservice.logs import (
+    DIRECT, PROXIED, proxy_marker, reported_client, request_agent, request_target)
 from services.webservice.shell import create_app, frontend_enabled, install_shell
-from services.webservice.site_pages import printable
 from starlette.requests import Request
 from typing_extensions import override
 from uvicorn import Config
@@ -26,74 +27,6 @@ from core.utils.yaml_helper import new_yaml
 #: auto-created for the REST API plugin is written with.
 DEFAULT_LISTEN = '0.0.0.0'
 DEFAULT_PORT = 9876
-
-#: The headers, in precedence order, naming the client a request CLAIMS to come from. Both are
-#: caller-controlled: they only MARK the debug access line as describing a forwarded address and
-#: are never read by any policy — ``request.client.host`` stays the only address the busy-refusal
-#: line and ``api_auth`` use.
-CLAIMED_CLIENT_HEADERS: tuple[str, ...] = ("cf-connecting-ip", "x-forwarded-for")
-
-#: The debug access line's marker for the address it prints (see :func:`proxy_marker`).
-PROXIED, DIRECT = "[proxied]", "[direct]"
-
-
-def claimed_client(request: Request) -> str:
-    """The client the request NAMES: ``CF-Connecting-IP``, else the head of ``X-Forwarded-For``.
-
-    ``-`` when neither header carries a value. The answer is sanitised like every other printed
-    header, and it is a LABEL for the access line — never an address anything trusts.
-    """
-    for header in CLAIMED_CLIENT_HEADERS:
-        value = request.headers.get(header)
-        if not value:
-            continue
-        claimed = printable(value.split(",")[0])
-        if claimed:
-            return claimed
-    return "-"
-
-
-def reported_client(request: Request) -> str:
-    """The address the server reports for this request: ``request.client.host``.
-
-    That is the socket peer only when no proxy rewrote it. uvicorn's ``ProxyHeadersMiddleware``
-    (``proxy_headers`` is on by default) REPLACES ``scope["client"]`` with the forwarded address
-    when the connection arrives from a trusted proxy, so behind one this is the VISITOR, not the
-    hop, and no code here can tell the two apart — :func:`proxy_marker` says which it is.
-    """
-    client = getattr(request, "client", None)
-    if client is None:
-        return "-"
-    return printable(getattr(client, "host", "") or "") or "-"
-
-
-def proxy_marker(request: Request) -> str:
-    """``[proxied]`` when the printed address is a forwarded one, ``[direct]`` otherwise.
-
-    Proxied when the request carries a forwarding header, or — the shape a trusted proxy's rewrite
-    leaves behind — when the reported client equals the value the request claims.
-    """
-    claimed = claimed_client(request)
-    reported = reported_client(request)
-    if claimed != "-" or (reported != "-" and reported == claimed):
-        return PROXIED
-    return DIRECT
-
-
-def request_agent(request: Request) -> str:
-    """The User-Agent as one printable line; a double quote becomes ``'`` so it cannot end the field."""
-    return printable(request.headers.get("user-agent") or "-").replace('"', "'")
-
-
-def request_target(request: Request) -> str:
-    """The method's target: path plus ``?query``, as one sanitised field.
-
-    The path is DECODED percent-encoding, so ``%0A`` would arrive as a real newline: printing it
-    through :func:`printable` is what keeps one request on one log line.
-    """
-    path = request.scope.get("path") or request.url.path
-    query = request.url.query
-    return printable(f"{path}?{query}" if query else path)
 
 
 class SignalFreeServer(uvicorn.Server):
@@ -226,14 +159,19 @@ class WebService(Service):
         dropped the app, e.g. across a master/agent switch). The shell install is idempotent, the
         app object is not — anything registered in __init__ only would be gone after a takeover.
         """
+        cfg = self.get_config()
+        # the two log files, attached before a single request can be served; idempotent, so the
+        # app start() rebuilds after a takeover re-attaches them (stop() closed them)
+        logs.attach(access=cfg.get('access_log'), fail=cfg.get('fail_log'),
+                    main_config=getattr(self.node, 'config', None))
         app = create_app()
         # debug endpoints first: they are created through the app, so they carry the access gate,
         # and they keep their own local-networks-only dependency (which the gate recognises as a
         # route that guards itself)
-        if self.get_config().get('debug', False):
+        if cfg.get('debug', False):
             self.add_debug_routes(app)
-        if frontend_enabled(self.get_config()):
-            self.ui = install_shell(app, self.node, self.get_config())
+        if frontend_enabled(cfg):
+            self.ui = install_shell(app, self.node, cfg)
         else:
             # ``frontend: false`` — install NO shell at all: no page route, no ``/auth/*``, no
             # session middleware, no shell assets and no UI background work. The ``auth:`` block is
@@ -243,32 +181,45 @@ class WebService(Service):
             self.ui = None
             self.log.info(f"{self.name}: The admin frontend is disabled (frontend: false); the "
                           f"auth block was skipped and this service runs as a REST API only.")
+        # registered last so it is the outermost middleware: every request the service answers is
+        # logged, including one the access gate or the shell's session middleware refuses
+        if logs.enabled(cfg.get('access_log')):
+            self.add_access_log(app)
         return app
 
-    def add_debug_routes(self, app: FastAPI):
-        self.log.warning("WebService: Debug is enabled, you might expose your API functions!")
+    def add_access_log(self, app: FastAPI):
+        """Install the one-line-per-request middleware writing to ``logs/access.log``.
 
-        # ONE access line per request, on THIS service's logger. Not uvicorn's: the Config above sets
-        # ``log_config=None``, and uvicorn then empties ``uvicorn.access``' handlers and turns its
-        # propagation off, so a level on that logger prints nothing at all.
-        #
-        # The middleware is registered only under ``debug``, sits OUTSIDE the access gate (a refused
-        # request is exactly what the line has to show), reads no body and touches no file. Its
-        # logging can never raise into the response: a failure is reported at DEBUG and swallowed.
+        The middleware sits OUTSIDE the access gate (a refused request is exactly what the line has
+        to show), reads no body and touches no file itself. The line goes to the access log only —
+        never to the bot's main log or the console. Its logging can never raise into the response:
+        a failure is swallowed.
+        """
         @app.middleware("http")
         async def log_request(request: Request, call_next):
             started = time.perf_counter()
-            response = await call_next(request)
+
+            def write_line(status: int) -> None:
+                try:
+                    elapsed = round((time.perf_counter() - started) * 1000)
+                    logs.access_line(f'{reported_client(request)} {proxy_marker(request)} '
+                                     f'"{request.method} {request_target(request)}" -> '
+                                     f'{status} {elapsed}ms '
+                                     f'ua="{request_agent(request)}"')
+                except Exception:
+                    pass
+
             try:
-                elapsed = round((time.perf_counter() - started) * 1000)
-                self.log.info(f"WebService: {reported_client(request)} "
-                              f"{proxy_marker(request)} "
-                              f"\"{request.method} {request_target(request)}\" -> "
-                              f"{response.status_code} {elapsed}ms ua=\"{request_agent(request)}\"")
+                response = await call_next(request)
             except Exception:
-                self.log.debug(f"WebService: the debug access line could not be written for "
-                               f"{request.method} {request.scope.get('path', '')}", exc_info=True)
+                write_line(500)
+                raise
+            write_line(response.status_code)
             return response
+
+    def add_debug_routes(self, app: FastAPI):
+        """Add the API documentation endpoints. ``debug`` does no request logging."""
+        self.log.warning("WebService: Debug is enabled, you might expose your API functions!")
 
         def local_networks_only(request: Request):
             if not request.client:
@@ -596,6 +547,8 @@ class WebService(Service):
         # THE WEB POOL, after the listener is gone: no page can be served between the two, so a
         # connection is never handed to a request whose pool is being closed.
         await db_pool.close()
+        # the two log files: closing the handlers releases the file handles a restart would leak
+        logs.close()
         await super().stop()
 
     @override

@@ -68,7 +68,7 @@ GROUPINGS = {
         ("Reports", ["reports"]),
     ],
     "services/webservice/schemas/webservice_schema.yaml": [
-        ("Server", ["debug", "listen", "port", "frontend", "log_level"]),
+        ("Server", ["debug", "access_log", "fail_log", "listen", "port", "frontend", "log_level"]),
         ("Database", ["db_pool_min", "db_pool_max", "db_pool_timeout", "db_statement_timeout"]),
         ("Console pages", ["dashboard", "players"]),
         ("Session and access", ["session", "access"]),

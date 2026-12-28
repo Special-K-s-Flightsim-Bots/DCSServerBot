@@ -349,8 +349,9 @@ class AuthManager:
     def login(self, request: Request, username: str, password: str) -> Identity | None:
         """Try every password backend with the same credentials.
 
-        Each backend logs its own refusal reason (unknown user / bad password); the caller shows
-        the visitor one generic message.
+        A refused attempt is written to the fail log by the route with a generic reason
+        (``refusal``); no backend logs it and nothing is rendered, so the caller shows the
+        visitor one generic message.
         """
         candidates = self.password_backends
         if not candidates:

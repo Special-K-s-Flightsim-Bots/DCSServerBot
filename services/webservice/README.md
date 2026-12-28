@@ -42,7 +42,9 @@ request, so the same file behaves the same behind a reverse proxy as it does on 
 |------------------------------------|-----------------------------------|----------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------|
 | `listen`                           | `0.0.0.0`                         | Interface the HTTP server binds to.                                                                                              | `service.py:46`                                                     |
 | `port`                             | `9876`                            | TCP port. Must be 1024–65535 and unique per node.                                                                                | `schemas/webservice_schema.yaml:10`, `core/utils/validators.py:170` |
-| `debug`                            | `false`                           | Serves `/openapi.json`, `/docs` and `/redoc` for API testing (loopback and private networks only — see the warning below).       | `service.py:92`, `service.py:115-125`                               |
+| `debug`                            | `false`                           | Serves `/openapi.json`, `/docs` and `/redoc` for API testing (loopback and private networks only — see the warning below). Never logs a request. | `service.py:92`, `service.py:115-125`                               |
+| `access_log`                       | `enabled: true`                    | Block: `enabled` (`false` opens no file and installs no request middleware), `logrotate_size` / `logrotate_count` (absent inherits `main.yaml` `logging`). See *Log files* below. | `schemas/webservice_schema.yaml:27-52`, `logs.py:214-252`, `service.py:186` |
+| `fail_log`                         | `enabled: true`                    | Block: `enabled` (`false` opens no file), `logrotate_size` / `logrotate_count` (absent inherits `main.yaml` `logging`). See *Log files* below. | `schemas/webservice_schema.yaml:53-78`, `logs.py:214-252` |
 | `log_level`                        | `info`                            | Default level filter of the console's log panel: `info`, `warning` or `all`. The same choice is available per page as `?level=`. | `schemas/webservice_schema.yaml:22`                                 |
 | `frontend`                         | `false`                           | Install the web console. `false` = REST API only.                                                                                | `schemas/webservice_schema.yaml:17`, `shell.py:75`                  |
 | `dashboard.live`                   | `true`                            | Serve the live update stream (Server-Sent Events) on the dashboard.                                                              | `schemas/webservice_schema.yaml:33`                                 |
@@ -195,11 +197,47 @@ serve HTTPS there. Two consequences matter:
 
 ### A warning about `debug`
 
-`debug: true` turns on the API documentation endpoints (`/docs`, `/redoc`, `/openapi.json`) and
-uvicorn's access log. Those endpoints are reachable only from loopback and private networks
-(`service.py:115-125`), but they still lay out your API, and the access log prints the OAuth
-callback URL. Enable `debug` only while testing a locally reachable install — do not expose the port
-to the internet with it on.
+`debug: true` turns on the API documentation endpoints (`/docs`, `/redoc`, `/openapi.json`). Those
+endpoints are reachable only from loopback and private networks (`service.py:115-125`), but they
+still lay out your API. `debug` logs no request — request logging lives in `logs/access.log`, which
+redacts the OAuth callback's `code` and `state` (see *Log files* below). Enable `debug` only while
+testing a locally reachable install — do not expose the port to the internet with it on.
+
+### Log files
+
+The service writes its own two rotating files under `logs/`, relative to the bot's working
+directory (`services/webservice/logs.py`):
+
+| File              | Switch       | What it holds                                                                                   |
+|-------------------|--------------|-------------------------------------------------------------------------------------------------|
+| `logs/access.log` | `access_log` | One line per HTTP request (any method, any path): `{address} {marker} "{method} {target}" -> {status} {elapsed}ms ua="{user_agent}"`. |
+| `logs/faillog.log`| `fail_log`   | One line per refused sign-in or credential attempt: the client address, the credential kind, the username presented and the reason. |
+
+Both are **on by default** and are configured under `DEFAULT:` in `config/services/webservice.yaml`
+as blocks of the same key names as `main.yaml`'s `logging` block:
+
+```yaml
+access_log:
+  enabled: true            # default true; false opens no file and installs no request middleware
+  logrotate_size: 10485760 # optional: bytes before rotation; absent inherits main.yaml logging.logrotate_size
+  logrotate_count: 5       # optional: files kept; absent inherits main.yaml logging.logrotate_count
+fail_log:
+  enabled: true            # default true; false opens no file
+  # logrotate_size / logrotate_count as above
+```
+
+An absent block means enabled, and every key inside a block is optional. Each rotation key you leave
+out falls back to `main.yaml`'s `logging.logrotate_size` / `logging.logrotate_count` (10485760 / 5
+when `main.yaml` states none). The timestamp is UTC unless `main.yaml` sets `logging.utc: false`;
+there is no per-file `utc` key. Neither file is ever written to the bot's main log
+`logs/dcssb-<node>.log` or the console.
+
+Every sensitive query-parameter value in the access line — `code`, `state`, `token`, `access_token`,
+`id_token`, `refresh_token`, `key`, `api_key`, `apikey`, `secret`, `password`, `session`, `sig`,
+`signature` — is replaced with `***`, so the OAuth callback
+(`/auth/discord/callback?code=…&state=…`) never writes either value to disk. The fail log never
+contains a password, a password hash, an API key, a Bearer token, an authorization code, an OAuth
+state value or a PKCE verifier.
 
 ---
 

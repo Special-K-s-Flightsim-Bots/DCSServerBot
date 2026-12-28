@@ -374,19 +374,27 @@ async def test_an_api_key_only_is_403_on_every_node_row(admin_rows, caplog, meth
 
 @pytest.mark.asyncio
 async def test_a_malformed_bearer_is_401_and_is_the_one_refusal_that_is_logged(admin_rows, caplog):
-    """The verifier names a credential it could not verify — the only refusal that logs."""
+    """The verifier names a credential it could not verify — the only refusal that logs.
+
+    The name goes to the fail log only (``webservice_fail``); nothing reaches the main log.
+    """
     node = NodeDouble()
     app, _ = mounted(config=CONFIG, node=node, servers=[ServerDouble(node=node)])
 
-    with caplog.at_level(logging.WARNING, logger="services.webservice.api_auth"):
+    with caplog.at_level(logging.INFO, logger="webservice_fail"):
         caplog.clear()
         async with asgi_client(app) as client:
             response = await client.post(url(NODE_ROWS[0][1]),
                                          headers={"Authorization": "Bearer not-a-token"})
 
     assert response.status_code == 401
-    warnings = [record.getMessage() for record in caplog.records]
-    assert any("refused a malformed Bearer credential" in line for line in warnings), warnings
+    refusals = [record.getMessage() for record in caplog.records
+                if record.name == "webservice_fail"]
+    assert len(refusals) == 1, refusals
+    assert 'reason="invalid bearer token"' in refusals[0], refusals
+    assert "not-a-token" not in refusals[0], "the rejected credential reached the fail log"
+    assert not [record for record in caplog.records
+                if record.name == "services.webservice.api_auth"], "the fail line reached the main log"
     assert node.calls == []
 
 

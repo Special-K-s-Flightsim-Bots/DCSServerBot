@@ -1,6 +1,18 @@
 # config/services/webservice.yaml
 DEFAULT:
   debug: false      # Optional: enable /docs, /redoc and /openapi.json endpoints (see warning in README!)
+  # The webservice's own log files, relative to the bot's working directory. Both default to
+  # `enabled: true`; `debug` is docs-only and logs no request. Rotation size and count fall back
+  # to main.yaml's `logging.logrotate_size` / `logging.logrotate_count` (10485760 / 5 when
+  # main.yaml states none); `logging.utc` stays inherited.
+  access_log:          # Optional: one line per HTTP request in logs/access.log
+    enabled: true      # default: true — false installs no request middleware and opens no file
+    # logrotate_size: 10485760   # Optional: bytes before rotation (default: main.yaml logging)
+    # logrotate_count: 5         # Optional: rotated files kept (default: main.yaml logging)
+  fail_log:            # Optional: refused sign-in / credential attempts in logs/faillog.log
+    enabled: true      # default: true — false opens no file
+    # logrotate_size: 10485760   # Optional: bytes before rotation (default: main.yaml logging)
+    # logrotate_count: 5         # Optional: rotated files kept (default: main.yaml logging)
   listen: 0.0.0.0   # The listner address (default: 0.0.0.0)
   port: 9876        # The webservice port (default: 9876)
   # The web frontend's OWN database pool (services/webservice/db_pool.py). Every public site page

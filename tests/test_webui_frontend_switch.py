@@ -49,6 +49,12 @@ def _bot_argv(monkeypatch):
                         types.SimpleNamespace(node="master", config="config"))
 
 
+@pytest.fixture(autouse=True)
+def _run_in_tmp_path(tmp_path, monkeypatch):
+    """The service writes its own ``logs/`` under the working directory: never the repo's."""
+    monkeypatch.chdir(tmp_path)
+
+
 def service_config(config_dir: Path, body: str, *, frontend=None) -> None:
     """Write a real ``config/services/webservice.yaml`` the service will read through ``read_locals``.
 
@@ -176,7 +182,8 @@ async def test_frontend_off_installs_no_shell_at_all(tmp_path, caplog):
  # the shell is not installed: no registrar, no session middleware, no page/auth routes
     assert svc.ui is None
     assert getattr(svc.app.state, "webui_registrar", None) is None
-    assert middleware_names(svc.app) == [], "the session middleware belongs to the shell"
+    assert middleware_names(svc.app) == ["BaseHTTPMiddleware"], \
+        "the session middleware belongs to the shell; only the access-log middleware is installed"
     paths = route_paths(svc.app)
     assert "/" not in paths, "the dashboard route must not exist"
     assert not any(p.startswith("/auth/") for p in paths), "no /auth/* route may exist"
@@ -219,7 +226,8 @@ async def test_the_switch_defaults_to_no_frontend_when_the_key_is_absent(tmp_pat
     svc = boot(tmp_path)  # no `frontend:` key at all
     assert svc.ui is None
     assert getattr(svc.app.state, "webui_registrar", None) is None
-    assert middleware_names(svc.app) == [], "the session middleware belongs to the shell"
+    assert middleware_names(svc.app) == ["BaseHTTPMiddleware"], \
+        "the session middleware belongs to the shell; only the access-log middleware is installed"
     paths = route_paths(svc.app)
     assert "/" not in paths, "the dashboard route must not exist"
     assert not any(p.startswith("/auth/") for p in paths), "no /auth/* route may exist"

@@ -942,11 +942,13 @@ def test_the_malformed_bearer_line_names_scheme_path_and_peer_but_never_the_toke
 
     assert _run(verifier.authenticate(request)) is None
 
-    warnings = [record for record in _log_records(caplog) if record.levelno == logging.WARNING]
+    # the refusal line goes to the fail log only (services.webservice.logs.FAIL_LOGGER)
+    warnings = [record.getMessage() for record in caplog.records
+                if record.name == "webservice_fail"]
     assert len(warnings) == 1, \
-        f"expected one WARNING line, got {[(r.levelname, r.getMessage()) for r in _log_records(caplog)]}"
-    message = warnings[0].getMessage()
-    assert "Bearer" in message, f"the line names no auth scheme: {message!r}"
+        f"expected one fail-log line, got {[(r.name, r.levelname, r.getMessage()) for r in caplog.records]}"
+    message = warnings[0]
+    assert "bearer" in message.lower(), f"the line names no auth scheme: {message!r}"
     assert "/probe" in message, f"the line names no request path: {message!r}"
     assert PROBE_PEER[0] in message, f"the line names no client address: {message!r}"
     assert JUNK_TOKEN not in message, f"the line echoes the token: {message!r}"
@@ -1086,9 +1088,9 @@ def test_a_bearer_that_is_neither_the_key_nor_a_jwt_is_still_refused_and_warned(
 
     assert answer[0] == 401, answer
     warnings = [record.getMessage() for record in caplog.records
-                if record.name == AUTH_LOGGER and record.levelno == logging.WARNING]
-    assert len(warnings) == 1, f"expected one malformed-credential warning, got {warnings}"
-    assert "malformed" in warnings[0]
+                if record.name == "webservice_fail"]
+    assert len(warnings) == 1, f"expected one fail-log line, got {warnings}"
+    assert 'reason="invalid bearer token"' in warnings[0]
 
 
 def test_the_header_wins_over_a_bearer_carrying_a_different_string():
@@ -1143,11 +1145,11 @@ def test_the_bearer_parser_strips_the_credential_so_a_trailing_space_still_authe
     assert principal.level is Level.API_KEY, principal
 
 
-def test_a_valid_key_header_beside_a_junk_bearer_answers_api_key_with_one_warning(caplog):
-    """The JWT branch is tried first: one malformed-credential WARNING, and the key still answers.
+def test_a_valid_key_header_beside_a_junk_bearer_answers_api_key_without_a_warning(caplog):
+    """The JWT branch is tried first: the key still answers, and the accepted request logs nothing.
 
-    Accepted behaviour, not a defect: JWT → key header → bearer-as-key. The warning describes the
-    junk bearer, and the response is unaffected by it.
+    A fail-log line is written for a request that PRESENTED a credential and was NOT accepted;
+    this request was accepted by its key header, so nothing goes to the fail log.
     """
     caplog.set_level(logging.DEBUG, logger=VERIFIER_LOGGER)
     _, verifier, _ = build_verifier(plugin_config("jwt", True))
@@ -1161,9 +1163,9 @@ def test_a_valid_key_header_beside_a_junk_bearer_answers_api_key_with_one_warnin
     assert principal.level is Level.API_KEY, principal
     assert principal.scheme == "api_key", principal
 
-    lines = [(record.levelname, record.getMessage()) for record in _log_records(caplog)]
-    assert len(lines) == 1, f"expected exactly one log line, got {lines}"
-    assert lines[0][0] == "WARNING" and "malformed" in lines[0][1], lines
+    lines = [(record.name, record.levelname, record.getMessage()) for record in caplog.records
+             if record.name in (AUTH_LOGGER, VERIFIER_LOGGER, "webservice_fail")]
+    assert lines == [], f"an accepted request must not write a log line, got {lines}"
 
 
 def test_a_wrong_key_header_beside_a_valid_jwt_answers_as_jwt():

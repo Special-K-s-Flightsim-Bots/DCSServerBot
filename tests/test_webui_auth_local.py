@@ -15,9 +15,13 @@ import pytest
 from fastapi import APIRouter, Request
 
 from conftest import asgi_client, create_app, install_shell, permissions, simple_router
-from services.webservice import auth
+from services.webservice import auth, logs
 from services.webservice.auth import local as local_auth
 from services.webservice.auth import routes as auth_routes
+
+#: the two backend module loggers whose records must never name a rejected password attempt
+LOCAL_LOGGER = "services.webservice.auth.local"
+BREAKGLASS_LOGGER = "services.webservice.auth.breakglass"
 
 PASSWORD = "correct horse battery staple"
 SESSION_SECRET = "s" * 40
@@ -150,19 +154,52 @@ def test_hash_password_refuses_an_over_long_password_by_name():
         "the refusal must not echo the password"
 
 
-def test_the_backend_logs_why_an_over_long_password_is_refused(config_dir, caplog):
-    """The reason reaches the log in the module's own refusal style (one line, no password)."""
-    app, _ = _build(config_dir, _config([_user("specialk", ["Admin"])]))
+def _fail_lines(tmp_path) -> list[str]:
+    """The message field of every line in ``logs/faillog.log`` (``[]`` when absent)."""
+    path = tmp_path / logs.FAIL_PATH
+    if not path.is_file():
+        return []
+    return [line.split("\t", 1)[1]
+            for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.mark.asyncio
+async def test_the_backend_logs_why_an_over_long_password_is_refused(config_dir, monkeypatch,
+                                                                      caplog):
+    """The refusal reason reaches ``logs/faillog.log`` ONLY, naming the user and never the password.
+
+    The route writes the one fail line; the backend writes nothing to its own module logger
+    (the bot's main log), and the cap named by ``MAX_PASSWORD_LENGTH`` is the exact boundary.
+    """
+    at_cap = "y" * local_auth.MAX_PASSWORD_LENGTH
+    users = [_user("specialk", ["Admin"]), _user("atcap", ["Admin"], password=at_cap)]
+    app, _ = _build(config_dir, _config(users))
     over = "x" * (local_auth.MAX_PASSWORD_LENGTH + 1)
-    with caplog.at_level(logging.WARNING):
-        assert app.state.webui_auth.login(None, "specialk", over) is None
-    ours = [r for r in caplog.records
-            if r.name == "services.webservice.auth.local"
-            and "refusing a local login" in r.getMessage()]
-    assert len(ours) == 1, [r.getMessage() for r in ours]
-    line = ours[0].getMessage()
-    assert "specialk" in line and str(local_auth.MAX_PASSWORD_LENGTH) in line, line
+    monkeypatch.chdir(config_dir)
+    logs.attach(access=False, fail=True)
+    try:
+        caplog.clear()  # the install-time warnings are not login attempts
+        with caplog.at_level(logging.DEBUG):
+            async with asgi_client(app) as client:
+                token = await _csrf_token(client)
+                response = await client.post(
+                    auth_routes.LOGIN_PATH,
+                    data={"username": "specialk", "password": over, "_csrf_token": token})
+        lines = _fail_lines(config_dir)
+    finally:
+        logs.close()
+
+    assert response.status_code == 401, response.text
+    assert len(lines) == 1, lines
+    line = lines[0]
+    assert 'user="specialk"' in line and 'reason="bad credentials"' in line, line
     assert over not in line, "a refusal line must never carry the posted password"
+    assert over not in response.text, "the page must never echo the posted password"
+    local = [r.getMessage() for r in caplog.records if r.name == LOCAL_LOGGER]
+    assert local == [], local
+    # the limit named by MAX_PASSWORD_LENGTH is the boundary: at it the password is verified,
+    # one character over is refused above
+    assert app.state.webui_auth.login(None, "atcap", at_cap) is not None
 
 
 @pytest.mark.parametrize("encoded", ["", "plaintext", "md5$1$aa$bb", "pbkdf2_sha256$notanint$aa$bb",
@@ -247,23 +284,74 @@ def test_an_unknown_username_yields_nothing(config_dir):
 # ------------------------------------------------ acceptance 1: reasons are logged, not shown
 
 @pytest.mark.asyncio
-async def test_login_refusals_log_a_reason_the_page_never_echoes(config_dir, caplog):
+async def test_login_refusals_log_a_reason_the_page_never_echoes(config_dir, monkeypatch, caplog):
+    """A refused local login writes ONE fail line and NO backend main-log record.
+
+    Unknown user and wrong password both reach ``logs/faillog.log`` through the route; the
+    backend's own logger stays silent and the page never names the reason.
+    """
     app, _ = _build(config_dir, _config([_user("specialk", ["Admin"])]))
-    async with asgi_client(app) as client:
-        token = await _csrf_token(client)
-        unknown = await client.post(auth_routes.LOGIN_PATH,
-                                    data={"username": "nobody", "password": PASSWORD,
-                                          "_csrf_token": token})
-        wrong = await client.post(auth_routes.LOGIN_PATH,
-                                  data={"username": "specialk", "password": "wrong",
-                                        "_csrf_token": token})
+    wrong_password = "wrong-password-9c1f"
+    monkeypatch.chdir(config_dir)
+    logs.attach(access=False, fail=True)
+    try:
+        caplog.clear()  # the install-time warnings are not login attempts
+        with caplog.at_level(logging.DEBUG):
+            async with asgi_client(app) as client:
+                token = await _csrf_token(client)
+                unknown = await client.post(auth_routes.LOGIN_PATH,
+                                            data={"username": "nobody", "password": PASSWORD,
+                                                  "_csrf_token": token})
+                wrong = await client.post(auth_routes.LOGIN_PATH,
+                                          data={"username": "specialk", "password": wrong_password,
+                                                "_csrf_token": token})
+        lines = _fail_lines(config_dir)
+    finally:
+        logs.close()
+
     assert (unknown.status_code, wrong.status_code) == (401, 401)
-    messages = " ".join(record.getMessage() for record in caplog.records)
-    assert "unknown user" in messages
-    assert "bad password" in messages
+    assert len(lines) == 2, lines
+    assert 'user="nobody"' in lines[0] and 'reason="bad credentials"' in lines[0], lines[0]
+    assert 'user="specialk"' in lines[1] and 'reason="bad credentials"' in lines[1], lines[1]
+    assert PASSWORD not in lines[0] and wrong_password not in lines[1], \
+        "a refusal line must never carry the posted password"
     for text in (unknown.text, wrong.text):
         assert "unknown user" not in text and "bad password" not in text, \
             "the reason is a log line, never a page"
+    local = [r.getMessage() for r in caplog.records if r.name == LOCAL_LOGGER]
+    assert local == [], local
+
+
+@pytest.mark.asyncio
+async def test_a_breakglass_bad_password_writes_only_the_fail_line(config_dir, monkeypatch,
+                                                                   caplog):
+    """A wrong break-glass password writes the route's fail line and no backend main-log record."""
+    config = _config([_user("specialk", ["Admin"])],
+                     breakglass={"enabled": True, "username": "emergency",
+                                 "password_hash": _hash("letmein")})
+    app, _ = _build(config_dir, config)
+    monkeypatch.chdir(config_dir)
+    logs.attach(access=False, fail=True)
+    try:
+        caplog.clear()  # the startup ENABLED / iteration notices are not login attempts
+        with caplog.at_level(logging.DEBUG):
+            async with asgi_client(app) as client:
+                token = await _csrf_token(client)
+                response = await client.post(
+                    auth_routes.LOGIN_PATH,
+                    data={"username": "emergency", "password": "nope-7a2b", "_csrf_token": token})
+        lines = _fail_lines(config_dir)
+    finally:
+        logs.close()
+
+    assert response.status_code == 401, response.text
+    assert len(lines) == 1, lines
+    line = lines[0]
+    assert 'user="emergency"' in line and 'reason="bad credentials"' in line, line
+    assert "nope-7a2b" not in line, "a refusal line must never carry the posted password"
+    breakglass = [r.getMessage() for r in caplog.records if r.name == BREAKGLASS_LOGGER]
+    assert breakglass == [], breakglass
+    assert not [m for m in breakglass if "BREAK-GLASS credential was used" in m]
 
 
 @pytest.mark.asyncio

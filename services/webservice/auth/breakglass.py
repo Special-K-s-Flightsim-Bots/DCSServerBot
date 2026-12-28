@@ -78,7 +78,6 @@ class BreakglassAuthBackend(AuthBackend):
         if not username_matches:
             return None
         if not password_matches:
-            log.warning("auth: refusing a break-glass login - bad password")
             return None
         # the sign-in itself is logged by ``auth.routes``; this line is the notice that the
         # break-glass credential is in use and should be switched off again.

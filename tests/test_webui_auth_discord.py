@@ -569,7 +569,9 @@ async def test_a_failed_token_exchange_shows_one_generic_page(
     assert response.status_code == 400
     assert discord_oauth.GENERIC_MESSAGE in response.text
     assert "HTTP 401" not in response.text, "the reason is a log line, never the page"
-    messages = " ".join(record.getMessage() for record in caplog.records)
+    # the reason goes to the fail log only (``webservice_fail``); the page stays generic
+    messages = " ".join(record.getMessage() for record in caplog.records
+                        if record.name == "webservice_fail")
     assert "HTTP 401" in messages
 
 

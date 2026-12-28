@@ -106,8 +106,8 @@ SALT_BYTES = 16
 #: login form and every verification runs PBKDF2-HMAC-SHA256 at ``iterations`` (600k by default),
 #: so without a cap one request makes the process derive megabytes of key material. 1024 is far
 #: above any passphrase a human types and is applied BEFORE the KDF -- never as a TRUNCATION, which
-#: would silently verify a secret the person did not type. Refusals name the limit; see
-#: :meth:`LocalAuthBackend.verify_credentials` for the logged reason.
+#: would silently verify a secret the person did not type. A refusal names the limit only where it
+#: is thrown (the hash helper); a login refusal is written by the route's fail-log line.
 MAX_PASSWORD_LENGTH = 1024
 
 #: the role names every install has, whichever bot implementation runs: ``DCSServerBot`` always
@@ -294,23 +294,17 @@ class LocalAuthBackend(AuthBackend):
     def verify_credentials(self, request, username: str, password: str) -> Identity | None:
         # The length is refused FIRST, before the username lookup and before the decoy hash: the
         # password comes off the login form, and both branches below run PBKDF2 (600k iterations).
-        # The reason is logged in the same style as the other refusals -- named, never echoed to
-        # the page, and the password itself never appears in the line.
+        # No refusal line is logged here: the calling route writes the ONE fail-log line.
         if isinstance(password, str) and len(password) > MAX_PASSWORD_LENGTH:
-            log.warning("auth: refusing a local login for %r - the posted password is %d "
-                        "characters, longer than the accepted maximum of %d",
-                        username, len(password), MAX_PASSWORD_LENGTH)
             return None
         user = self._users.get(username)
         if user is None:
             verify_password(password, _decoy_hash())
-            log.warning("auth: refusing a local login - unknown user %r", username)
             return None
         if not verify_password(password, user.password_hash):
-            log.warning("auth: refusing a local login for %r - bad password", username)
             return None
         # the successful sign-in is recorded by the route that creates the session (``auth.routes``),
-        # once per login and for every password backend -- this method logs refusals only.
+        # once per login and for every password backend -- this method logs nothing.
         return self._identity(user)
 
     def _identity(self, user: LocalUser) -> Identity:

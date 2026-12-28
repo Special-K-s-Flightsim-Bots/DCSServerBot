@@ -17,8 +17,9 @@ THE LOGIN PAGE IS PUBLIC. It has to be — it is the door. It is declared ``PUBL
 registration (:func:`capabilities`), because with the app-level deny-by-default gate an undeclared
 route is refused, so a forgotten declaration would lock the login page out rather than open it.
 
-THE REFUSAL MESSAGE IS GENERIC. The reason (no session / unknown user / bad password) is logged by
-the backend and never rendered, so the page cannot be used to enumerate accounts.
+THE REFUSAL MESSAGE IS GENERIC. A refused password attempt is written to the fail log by the route
+with a generic reason; no backend logs it and nothing is rendered, so the page cannot be used to
+enumerate accounts.
 
 THE LOGIN STARTS A FRESH SESSION. ``request.session.clear()`` runs immediately before the identity
 reference is written — the same order the Discord callback uses. Without it the value the browser
@@ -41,6 +42,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .. import i18n, mount, permissions, session
 from ..api_auth import request_client
+from ..logs import refusal
 from . import discord_oauth
 
 __all__ = ["LOGIN_PATH", "LOGOUT_PATH", "LOGIN_ALIAS", "LOGOUT_ALIAS", "LOGIN_TEMPLATE",
@@ -292,20 +294,19 @@ def add_routes(router: APIRouter) -> APIRouter:
     @router.post(LOGIN_PATH, response_class=HTMLResponse, dependencies=[Depends(session.csrf_protect)])
     async def login_submit(request: Request):
         manager = _manager(request)
+        form = await request.form()
+        username = str(form.get("username") or "").strip()
+        password = str(form.get("password") or "")
+        next_url = _safe_next(form.get("next"), surface=form.get("surface"), app=request.app)
+
         # THE SERVER ENFORCES THE SAME DOORS THE PAGE RENDERS. A direct POST while no
         # username/password backend is enabled is REFUSED before any credential is looked at: the
         # page never offers a door the server would refuse, and the server never accepts one the
         # configuration turned off.
         if not login_doors(request).password:
-            log.warning("auth: refusing %s %s - no username/password backend is enabled "
-                        "(auth.local.enabled is not true and break-glass is off)",
-                        request.method, request.url.path)
+            refusal(request, "password", "no password backend enabled",
+                    user=username or "-")
             raise HTTPException(status_code=403, detail=PASSWORD_DOOR_DISABLED_MESSAGE)
-
-        form = await request.form()
-        username = str(form.get("username") or "").strip()
-        password = str(form.get("password") or "")
-        next_url = _safe_next(form.get("next"), surface=form.get("surface"), app=request.app)
 
         # THE THROTTLE ANSWERS BEFORE A CREDENTIAL IS LOOKED AT. The password check is expensive by
         # design (PBKDF2, 600 000 iterations), so an address that has spent its budget is refused
@@ -315,8 +316,7 @@ def add_routes(router: APIRouter) -> APIRouter:
         client = request_client(request)
         if throttle.is_locked(client):
             seconds = throttle.seconds_left(client)
-            log.warning("auth: refusing %s %s - this client is locked out for another %s second(s) "
-                        "after too many failed sign-ins", request.method, request.url.path, seconds)
+            refusal(request, "password", f"locked out for {seconds}s", user=username or "-")
             response = _render_login(request, next_url=next_url,
                                      error=THROTTLED_LOGIN_MESSAGE.format(seconds=seconds),
                                      status_code=429)
@@ -328,10 +328,10 @@ def add_routes(router: APIRouter) -> APIRouter:
         async with _password_check_limit():
             identity = await anyio.to_thread.run_sync(manager.login, request, username, password)
         if identity is None:
-            # the reason is already in the log, twice: the backend names it, and nothing here
-            # echoes it back
-            throttle.record_failure(client)
-            log.info("auth: login refused for %s %s", request.method, request.url.path)
+            # the reason goes to the fail log; nothing here echoes it back to the page
+            attempts_left = throttle.record_failure(client)
+            refusal(request, "password", "bad credentials", user=username or "-",
+                    attempts_left=attempts_left)
             return _render_login(request, next_url=next_url, error=FAILED_LOGIN_MESSAGE,
                                  status_code=401)
         throttle.reset(client)

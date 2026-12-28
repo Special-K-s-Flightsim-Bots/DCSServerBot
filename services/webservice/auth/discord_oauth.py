@@ -156,6 +156,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from . import (AuthBackend, Identity, clear_session_identity, safe_avatar_url,
                session_identity_ref, set_session_identity)
 from .. import i18n, permissions
+from ..logs import refusal
 from ..scope import Scope, member_scope_tokens
 
 __all__ = [
@@ -756,19 +757,18 @@ def finish_flow(request: Request, state) -> tuple[str, str] | None:
     code_verifier = request.session.pop(CODE_VERIFIER_SESSION_KEY, None)
     landing = request.session.pop(NEXT_SESSION_KEY, None)
     if not isinstance(expected, str) or not expected:
-        log.warning("auth: refusing a Discord callback - the session carries no OAuth state (a "
-                    "foreign or expired session, or a replayed callback)")
+        refusal(request, "discord",
+                "no OAuth state in the session (a foreign or expired session, or a replayed "
+                "callback)")
         return None
     if not isinstance(state, str) or not state:
-        log.warning("auth: refusing a Discord callback - the callback carried no state")
+        refusal(request, "discord", "the callback carried no state")
         return None
     if not hmac.compare_digest(state.encode("utf-8"), expected.encode("utf-8")):
-        log.warning("auth: refusing a Discord callback - the state does not match this session's "
-                    "(a foreign or replayed callback)")
+        refusal(request, "discord", "the state does not match this session's")
         return None
     if not isinstance(code_verifier, str) or not code_verifier:
-        log.warning("auth: refusing a Discord callback - the session carries no PKCE code "
-                    "verifier")
+        refusal(request, "discord", "no PKCE code verifier in the session")
         return None
     return (landing if isinstance(landing, str) and landing else SITE_ROOT), code_verifier
 
@@ -1421,8 +1421,7 @@ def add_routes(router: APIRouter) -> APIRouter:
     async def discord_start(request: Request, next: str = SITE_ROOT):
         backend = _backend(request)
         if backend is None:
-            log.info("auth: refusing %s %s - the Discord backend is not enabled",
-                     request.method, request.url.path)
+            refusal(request, "discord", "the Discord backend is not enabled")
             return error_page(request, DISABLED_MESSAGE, status_code=404)
         # the landing target is a query parameter, so it is attacker-controlled: validate it with
         # the SAME rule the login form uses, and carry the RESULT (not the parameter) in the session
@@ -1436,8 +1435,7 @@ def add_routes(router: APIRouter) -> APIRouter:
     async def discord_callback(request: Request):
         backend = _backend(request)
         if backend is None:
-            log.info("auth: refusing %s %s - the Discord backend is not enabled",
-                     request.method, request.url.path)
+            refusal(request, "discord", "the Discord backend is not enabled")
             return error_page(request, DISABLED_MESSAGE, status_code=404)
 
         params = request.query_params
@@ -1446,8 +1444,7 @@ def add_routes(router: APIRouter) -> APIRouter:
             # anybody can type must not be able to clear somebody else's session state
             if match_flow(request, params.get("state")):
                 discard_flow(request)
-            log.info("auth: the Discord authorization was cancelled (%s %s)", request.method,
-                     request.url.path)
+            refusal(request, "discord", "the authorization was cancelled on the consent screen")
             return error_page(request, CANCELLED_MESSAGE, status_code=400)
 
         flow = finish_flow(request, params.get("state"))
@@ -1459,7 +1456,7 @@ def add_routes(router: APIRouter) -> APIRouter:
             identity = await backend.complete_login(str(code or ""), backend.redirect_uri(),
                                                     code_verifier)
         except DiscordAuthError as ex:
-            log.warning("auth: refusing a Discord login - %s", ex)
+            refusal(request, "discord", str(ex))
             return error_page(request, GENERIC_MESSAGE, status_code=400)
         except Exception:
             # an unexpected failure is a log line with a traceback (no request data) and the same

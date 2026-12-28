@@ -16,8 +16,66 @@ mapping:
         name: 'Server'
         type: bool
         nullable: false
-        desc: Serve the API docs endpoints and log one line per request, naming the client the server reports — marked '[proxied]' when that came from a trusted proxy.
+        desc: Serve the API documentation endpoints (/openapi.json, /docs, /redoc); it logs no requests.
         example: "false"
+      # The webservice's own log files (services/webservice/logs.py). Both are on by default; a
+      # block with `enabled: false` opens no file and attaches no handler, and
+      # `access_log.enabled: false` also installs no request middleware. Rotation keys absent in
+      # the block inherit main.yaml's `logging` block (10485760 / 5 when main.yaml states none);
+      # `logging.utc` stays inherited and has no per-file key. Neither file ever reaches the bot's
+      # main log.
+      access_log:
+        name: 'Server'
+        type: map
+        nullable: false
+        desc: Request log file settings (logs/access.log); absent means enabled.
+        example: |
+          enabled: true
+          logrotate_size: 10485760
+          logrotate_count: 5
+        mapping:
+          enabled:
+            type: bool
+            nullable: false
+            default: true
+            desc: Write one line per HTTP request to logs/access.log; false installs no request middleware.
+            example: "true"
+          logrotate_size:
+            type: int
+            nullable: true
+            desc: Maximum size in bytes before rotation; absent inherits main.yaml logging.logrotate_size.
+            example: "10485760"
+          logrotate_count:
+            type: int
+            nullable: true
+            desc: Number of rotated files kept; absent inherits main.yaml logging.logrotate_count.
+            example: "5"
+      fail_log:
+        name: 'Server'
+        type: map
+        nullable: false
+        desc: Refused credential log file settings (logs/faillog.log); absent means enabled.
+        example: |
+          enabled: true
+          logrotate_size: 10485760
+          logrotate_count: 5
+        mapping:
+          enabled:
+            type: bool
+            nullable: false
+            default: true
+            desc: Write one line per refused credential attempt to logs/faillog.log.
+            example: "true"
+          logrotate_size:
+            type: int
+            nullable: true
+            desc: Maximum size in bytes before rotation; absent inherits main.yaml logging.logrotate_size.
+            example: "10485760"
+          logrotate_count:
+            type: int
+            nullable: true
+            desc: Number of rotated files kept; absent inherits main.yaml logging.logrotate_count.
+            example: "5"
       listen:
         name: 'Server'
         type: str

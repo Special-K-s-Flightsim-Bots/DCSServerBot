@@ -67,6 +67,8 @@ from fastapi import HTTPException, Security
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from starlette.requests import Request
 
+from .logs import refusal
+
 __all__ = ["Level", "Principal", "ApiAuthPolicy", "ApiVerifier",
            "NETWORKS", "DEFAULT_SECURITY", "DEFAULT_TRUSTED", "presents_api_key",
            "SECURITY_SCHEMES", "API_KEY_SCHEME_NAME", "BEARER_SCHEME_NAME",
@@ -412,15 +414,12 @@ class ApiVerifier:
         # a bearer string that IS the configured key presents that key: it never reaches the JWT
         # path, so it cannot be reported as a malformed token
         bearer_is_key = presents_api_key(self.policy.api_key, bearer)
+        jwt_attempted = bool(self.policy.jwt_key) and bearer is not None and not bearer_is_key
 
-        if self.policy.jwt_key and bearer is not None and not bearer_is_key:
+        if jwt_attempted:
             try:
                 payload = await self._verify_token(bearer)
-            except jwt.InvalidTokenError as ex:
-                # one line, no traceback, never the credential itself or a slice of it
-                self.log.warning(
-                    f"RestAPI: refused a malformed Bearer credential from "
-                    f"{_peer(request)} on {request.url.path} ({type(ex).__name__}).")
+            except jwt.InvalidTokenError:
                 payload = None
             if payload:
                 request.state.auth_scheme = "jwt"
@@ -438,6 +437,18 @@ class ApiVerifier:
             return Principal(level=Level.API_KEY, network=network, scheme="api_key",
                              subject="", label="api_key")
 
+        # A credential was PRESENTED and NOT accepted: one fail-log line naming the kind(s) that
+        # were rejected, never the credential itself. A request with no credential at all logs
+        # nothing — a web crawler must not fill the fail log.
+        rejected: list[str] = []
+        if provided_api_key is not None and not presents_api_key(self.policy.api_key,
+                                                                 provided_api_key):
+            rejected.append("api key")
+        if bearer is not None and not bearer_is_key:
+            rejected.append("bearer token" if jwt_attempted else "api key")
+        if rejected:
+            refusal(request, "api", "invalid " + " and ".join(rejected),
+                    method=request.method, path=request.url.path)
         return None
 
     async def _verify_token(self, token: str) -> dict[str, Any] | None:
@@ -568,7 +579,3 @@ def _config_key(path: str) -> str:
     """The ``endpoints.<key>`` key for a route path (the legacy spelling drops leading slashes)."""
     return path.lstrip("/")
 
-
-def _peer(request: Request) -> str:
-    """The client address of a request, or ``no peer`` when the transport reports none."""
-    return request.client.host if request.client else "no peer"
