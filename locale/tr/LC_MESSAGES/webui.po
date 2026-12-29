@@ -18008,3 +18008,20 @@ msgstr "en yüksek puan %(score)s"
 #: plugins/anticheat/templates/anticheat/queue.html:67
 msgid "session"
 msgstr "oturum"
+
+#: plugins/foothold/templates/batch.html
+msgid "Use warehouses from the new mission"
+msgstr "Yeni görevin depolarını kullan"
+
+#: plugins/foothold/templates/batch.html
+msgid "Replaces stock and dynamic spawn assignments in all selected copies."
+msgstr "Seçilen tüm kopyalardaki stokları ve dinamik doğma atamalarını değiştirir."
+
+#: plugins/foothold/webui.py
+msgid "Cannot use the new warehouses. Clear the warehouse option and try again."
+msgstr "Yeni depolar kullanılamıyor. Depo seçeneğinin işaretini kaldırıp tekrar deneyin."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "The new warehouses need aircraft {aircraft} in group {group}. Clear the warehouse option and try again."
+msgstr "Yeni depolar için {group} grubunda {aircraft} tipi bir hava aracı gerekiyor. Depo seçeneğinin işaretini kaldırıp tekrar deneyin."

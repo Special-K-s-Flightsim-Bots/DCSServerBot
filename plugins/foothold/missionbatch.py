@@ -551,6 +551,7 @@ class Plan:
     renames: dict = field(default_factory=dict)
     new_scripts: dict = field(default_factory=dict)
     new_rules: tuple = ()
+    warehouse_links: frozenset[tuple[int, str]] = frozenset()
 
     def output_scripts(self, archive):
         # References in discarded local scripts cannot affect the updated mission.
@@ -588,7 +589,7 @@ def _read_archive(data, asset, tag, digest, label, *, legacy=False):
     return zipfile.ZipFile(io.BytesIO(miz))
 
 
-def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False) -> Plan:
+def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False, use_release_warehouses=False) -> Plan:
     """Verify both Publisher inputs once for all matching instances in a review."""
     legacy = manual and _legacy_atlantic(rule.old, rule.map) and "layout" in rule.change
     with (_read_archive(source, rule.source, rule.old, rule.old_hash, rule.map, legacy=legacy) as old,
@@ -642,6 +643,16 @@ def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False) -> 
             expected[name] = target_hashes[name]
             blobs[name] = zlib.compress(new.read(name), 1)
         _check(expected == target_hashes, "Unexpected archive member change.")
+        links = frozenset()
+        if use_release_warehouses:
+            from .missionlayout import warehouse_links
+            try:
+                stock = new.read("warehouses")
+                links = warehouse_links(stock)
+            except (KeyError, ValueError, AttributeError, TypeError) as exc:
+                raise ValueError("Cannot use the new warehouses. Clear the warehouse option and try again.") from exc
+            blobs["warehouses"] = zlib.compress(stock, 1)
+            del stock
         raw = new.read("mission")
         original = old.read("mission")
         a, b = _parse(original), _parse(raw)
@@ -703,7 +714,7 @@ def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False) -> 
                     waypoint_merge=waypoint_merge, waypoint_only=waypoint_only, legacy_alias=alias,
                     removed_zones=removed_zones, retired_units=frozenset(retired_units),
                     managed_scripts=frozenset(managed_scripts),
-                    renames=renames, new_scripts=added, new_rules=new_rules)
+                    renames=renames, new_scripts=added, new_rules=new_rules, warehouse_links=links)
 
 
 def _player_bindings(refs, plan, entries, hashes, *, manual=False, slots=None):
@@ -1107,7 +1118,12 @@ def _review_or_build(plan: Plan, data: bytes, *, review: bool, manual: ManualCha
             replacements["mission"] = waypoint_merge.apply(_parse(mission), mission)
         if added:
             replacements["mission"] = missionlinks.insert_scripts(replacements.get("mission", raw), plan, slots, added, _parse)
-        if retired_units and "warehouses" in entries:
+        if "warehouses" in plan.blobs:
+            _check("warehouses" in entries, "Cannot use the new warehouses. Clear the warehouse option and try again.")
+            if plan.warehouse_links:
+                from .missionlayout import check_warehouse_links
+                check_warehouse_links(_parse(replacements.get("mission", raw)), plan.warehouse_links)
+        elif retired_units and "warehouses" in entries:
             from .missionlayout import remove_retired_units
             cleaned = remove_retired_units(archive.read("warehouses"), retired_units)
             if cleaned is not None:
@@ -1223,10 +1239,11 @@ async def _check_destination(server, dest, *, created=False):
            "Destination or its bot backup already exists.")
 
 
-async def download_plan(rule: Transition, *, manual=False) -> Plan:
+async def download_plan(rule: Transition, *, manual=False, use_release_warehouses=False) -> Plan:
     source = await releases.download(rule.source, max_bytes=files.MAX_MISSION_BYTES)
     target = await releases.download(rule.target, max_bytes=files.MAX_MISSION_BYTES)
-    return await asyncio.to_thread(prepare, rule, source, target, manual=manual)
+    return await asyncio.to_thread(prepare, rule, source, target, manual=manual,
+                                   use_release_warehouses=use_release_warehouses)
 
 
 def _cache_plan(plans, plan):
@@ -1238,15 +1255,15 @@ def _cache_plan(plans, plan):
     plans[plan.rule.source] = replace(plan, blobs=shared)
 
 
-async def review(server, item, plans):
+async def review(server, item, plans, *, use_release_warehouses=False):
     path, dest = await _location(server, item)
     await _check_destination(server, dest)
     rule = item.rule
     if rule.source not in plans:
-        plan = await download_plan(rule, manual=True)
+        plan = await download_plan(rule, manual=True, use_release_warehouses=use_release_warehouses)
         _cache_plan(plans, plan)
     plan = plans[rule.source]
-    _check(plan.rule == rule, "Ambiguous transition.")
+    _check(plan.rule == rule and ("warehouses" in plan.blobs) == use_release_warehouses, "Ambiguous transition.")
     source = await missions.update_source(server, path)
     data = await server.node.read_file(source)
     item.manual = ManualChanges()
@@ -1392,6 +1409,7 @@ class Batch:
     plans: dict = field(default_factory=dict)
     queue: list = field(default_factory=list)
     phase: str = "select"
+    use_release_warehouses: bool = field(default=False, init=False)
     count: int = 0
 
     @property
@@ -1420,6 +1438,7 @@ class Batch:
             group.rows = rows
             groups.append(group)
         self.groups = groups
+        self.use_release_warehouses = form.get("use_release_warehouses") == "1"
         self.start("checking")
 
     def start(self, phase, replacements=(), keep_aircraft=(), keep_roster=(), keep_scripts=(), allow_custom=()):

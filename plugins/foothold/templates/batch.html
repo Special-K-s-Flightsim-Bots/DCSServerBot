@@ -48,7 +48,14 @@
       <button type="button" class="btn" data-batch-select="all">{{ _("Select all candidates") }}</button>
       <button type="button" class="btn" data-batch-select="clear">{{ _("Clear") }}</button>
     </div>
+    <label><input type="checkbox" name="use_release_warehouses" value="1" autocomplete="off">
+      {{ _("Use warehouses from the new mission") }}
+      <span class="cfg-hint">{{ _("Replaces stock and dynamic spawn assignments in all selected copies.") }}</span>
+    </label>
     {% elif job.phase == 'confirm' %}
+    {% if job.use_release_warehouses %}
+    <p class="warn"><strong>{{ _("Use warehouses from the new mission") }}</strong> · {{ _("Replaces stock and dynamic spawn assignments in all selected copies.") }}</p>
+    {% endif %}
     <p class="warn">{{ _("The new copy replaces all bundled Foothold gameplay scripts, including any you edited.") }}</p>
     <p>{{ _("Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept.") }}</p>
     {% else %}<h2>{{ _("Update results") }}</h2>{% endif %}

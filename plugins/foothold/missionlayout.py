@@ -12,7 +12,11 @@ _MANAGED_FIELDS = frozenset((*BLOCKS, "theatre", "version", waypoints.ROOT_FIELD
 
 def managed_layout(doc):
     # Compare mission identity and the blocks we can replace. Other editor settings stay in the local MIZ.
-    return {k: v for k, v in doc.items() if k in _MANAGED_FIELDS}
+    result = {k: v for k, v in doc.items() if k in _MANAGED_FIELDS}
+    if waypoints.ROOT_FIELD in result:
+        # Waypoints reference names. An earlier update can append these in a different order.
+        result[waypoints.ROOT_FIELD] = {name: definition for name, (_, definition) in waypoints._definitions(doc).items()}
+    return result
 
 
 def check_player(doc, archive):
@@ -134,6 +138,54 @@ def _can_retire(g, side, kind, groups, new, units, names):
                and row["name"].lower().startswith(name.lower() + " ")
                and row["units"][1]["type"] == g["units"][1]["type"]
                for gid, (s, _, kind, row) in new.items())
+
+
+def warehouse_links(raw):
+    """Read dynamic template links once per selected release, without parsing all weapon stock."""
+    if not re.match(rb'(?:\xef\xbb\xbf)?\s*warehouses\s*=\s*\{', raw):
+        raise ValueError
+    header, end = b'\n\t\t\t["aircrafts"] = ', b'\n\t\t\t},'
+    links = set()
+
+    def collect(aircraft):
+        for category in aircraft.values():
+            for name, row in category.items():
+                group = row.get("linkDynTempl", 0)
+                if type(group) is not int or group < 0 or not isinstance(name, str):
+                    raise ValueError
+                if group:
+                    links.add((group, name))
+
+    offset = 0
+    while (pos := raw.find(b"linkDynTempl", offset)) >= 0:
+        start = raw.rfind(header, offset, pos)
+        stop = raw.find(end, pos)
+        if start < 0 or stop < 0 or raw.rfind(end, offset, pos) > start:
+            # Compact or reformatted releases use the normal literal reader.
+            root = _parse(raw, b"warehouses")
+            for section in ("airports", "warehouses"):
+                for location in root.get(section, {}).values():
+                    collect(location.get("aircrafts", {}))
+            break
+        offset = stop + len(end)
+        collect(_parse(b"aircrafts=" + raw[start + len(header):offset - 1], b"aircrafts"))
+    return frozenset(links)
+
+
+def check_warehouse_links(doc, links):
+    missing = set(links)
+    for side in doc["coalition"].values():
+        for country in side["country"].values():
+            for kind in ("plane", "helicopter"):
+                for group in country.get(kind, {}).get("group", {}).values():
+                    for unit in group["units"].values():
+                        missing.discard((group["groupId"], unit.get("type")))
+                    if not missing:
+                        return
+    group, aircraft = min(missing)
+    raise waypoints.WaypointReviewError(
+        "The new warehouses need aircraft {aircraft} in group {group}. Clear the warehouse option and try again.",
+        aircraft=aircraft, group=str(group))
 
 
 def remove_retired_units(raw, retired):
