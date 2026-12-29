@@ -16,7 +16,9 @@ from core.services.registry import ServiceRegistry
 from services.bot import BotService
 
 from . import writes
-from .detectors import DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, detector_settings
+from .detectors import (
+    DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, WeaponWatch, detector_settings,
+)
 
 if TYPE_CHECKING:
     from .commands import Anticheat
@@ -24,7 +26,6 @@ if TYPE_CHECKING:
 DEFAULT_ALERT_COOLDOWN_S = 300.0
 TAKEOFF_SCREENSHOT_TIMEOUT = 10
 SCREENSHOT_DELIVERY_MODES = ('evidence', 'alert', 'both')
-MIN_SAMPLE_FOR_FRAME = 10
 CANDIDATE_TEXT_LIMIT = 1400
 
 
@@ -41,10 +42,13 @@ class ServerState:
     detectors: DetectorSet
     ledger: ShotLedger
     spawn: SpawnWatch
+    weapons: WeaponWatch
     mission: str | None = None
     sessions: dict[str, int] = field(default_factory=dict)     # ucid -> session id
     samples: dict[str, int] = field(default_factory=dict)     # ucid -> frames seen
     ucids: dict[str, str] = field(default_factory=dict)       # player name -> ucid
+    ammo: dict[str, dict] = field(default_factory=dict)       # player name -> uid/in_air/counts
+    types: dict[str, str] = field(default_factory=dict)       # player name -> aircraft type
     alerted: dict[tuple[str, str], float] = field(default_factory=dict)
     spawn_alert: SpawnAlert | None = None
     captured: set[str] = field(default_factory=set)           # ucids captured this session
@@ -73,6 +77,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 detectors=DetectorSet(detectors),
                 ledger=ShotLedger(detectors),
                 spawn=SpawnWatch(detectors),
+                weapons=WeaponWatch(detectors),
             )
         return state
 
@@ -84,6 +89,16 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         return (bool(alerts.get('enabled', True)),
                 float(alerts.get('cooldown_s', DEFAULT_ALERT_COOLDOWN_S)))
 
+    def _alert_channel(self, server: Server) -> int | None:
+        """Configured alert channel id, or None when absent or not a positive channel id."""
+        raw = self.get_config(server).get('channel')
+        if raw is None:
+            return None
+        if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
+            self.log.debug("Anticheat: ignoring invalid alert channel %r on %s", raw, server.name)
+            return None
+        return raw
+
     def _detector_alert(self, server: Server, detector: str) -> bool:
         detectors = self.get_config(server).get('detectors') or {}
         return bool(detector_settings(detectors, detector).get('alert', True))
@@ -91,6 +106,10 @@ class AnticheatEventListener(EventListener["Anticheat"]):
     def _screenshots(self, server: Server) -> tuple[bool, str]:
         block = self.get_config(server).get('screenshots') or {}
         return bool(block.get('on_takeoff', True)), str(block.get('deliver', 'evidence'))
+
+    def _probe(self, server: Server) -> tuple[bool, bool]:
+        block = self.get_config(server).get('probe') or {}
+        return bool(block.get('ammo', False)), bool(block.get('shots', False))
 
     @staticmethod
     def _screenshot_url(server: Server, key: str) -> str:
@@ -209,6 +228,9 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             os.close(fd)
             with open(tmp_path, 'wb') as out:
                 out.write(image_data)
+            create_directory = getattr(server.node, 'create_directory', None)
+            if create_directory is not None:
+                await create_directory(os.path.dirname(target))
             status = await server.node.write_file(target, tmp_path, overwrite=True)
         except Exception:  # noqa: BLE001 - a failed store keeps the server-side file
             self.log.exception("Anticheat: takeoff screenshot of %s (%s) on %s was not stored",
@@ -240,10 +262,11 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         try:
             delivered = await bot.alert(
                 title="Anti-cheat: takeoff screenshot",
-                message=(f"Player **{player.name}** ({ucid}) on {server.name} took off.\n"
+                message=(f"Player {player.name} ({ucid}) on {server.name} took off.\n"
                          f"Logged for review — nothing was sanctioned."),
                 server=server,
                 attachment=discord.File(BytesIO(image_data), filename=os.path.basename(key)),
+                channel=self._alert_channel(server),
             )
         except Exception:  # noqa: BLE001 - the capture stays until it is delivered
             self.log.exception("Anticheat: takeoff screenshot alert for %s (%s) failed",
@@ -291,10 +314,11 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         try:
             sent = await bot.alert(
                 title="Anti-cheat: suspicious activity",
-                message=f"Player **{name}** ({ucid}) on {server.name}\n"
-                        f"`{finding.detector}`: {finding.detail}\n"
+                message=f"Player {name} ({ucid}) on {server.name}\n"
+                        f"{finding.detector}: {finding.detail}\n"
                         f"Logged for review — nothing was sanctioned.",
-                server=server
+                server=server,
+                channel=self._alert_channel(server),
             )
         except Exception:  # noqa: BLE001 - the cooldown stays unset so the next finding retries
             self.log.exception("Anticheat: alert for %s (%s) %s failed",
@@ -364,7 +388,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                          f"Connected accounts in no aircraft (candidates only, not proof): "
                          f"{self._candidate_text(alert.candidates)}\n"
                          f"Logged for review — nothing was sanctioned and no player is accused."),
-                server=server
+                server=server,
+                channel=self._alert_channel(server),
             )
         except Exception as ex:  # noqa: BLE001 - an undelivered alert is retried, never dropped
             self.log.exception(ex)
@@ -459,6 +484,9 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.detectors.reset()
         state.ledger.reset()
         state.spawn.reset()
+        state.weapons.reset()
+        state.ammo.clear()
+        state.types.clear()
         state.spawn_alert = None
         state.sessions.clear()
         state.samples.clear()
@@ -472,11 +500,18 @@ class AnticheatEventListener(EventListener["Anticheat"]):
 
     async def _start_sampling(self, server: Server) -> None:
         config = self.get_config(server)
-        await server.send_to_dcs({
+        message = {
             'command': 'startSampling',
             'hz': int(config.get('samples_per_second', 5)),
-            'flush_s': int(config.get('flush_seconds', 2)),
-        })
+            'flush_s': int(config.get('flush_seconds', 1)),
+            'ammo_sample_seconds': float(config.get('ammo_sample_seconds', 2.0)),
+        }
+        probe_ammo, probe_shots = self._probe(server)
+        if probe_ammo:
+            message['probe_ammo'] = True
+        if probe_shots:
+            message['probe_shots'] = True
+        await server.send_to_dcs(message)
 
     @event(name="onSimulationStop")
     async def onSimulationStop(self, server: Server, data: dict) -> None:
@@ -490,6 +525,9 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.detectors.reset()
         state.ledger.reset()
         state.spawn.reset()
+        state.weapons.reset()
+        state.ammo.clear()
+        state.types.clear()
         state.spawn_alert = None
         state.sessions.clear()
         state.samples.clear()
@@ -500,16 +538,68 @@ class AnticheatEventListener(EventListener["Anticheat"]):
     async def acSamples(self, server: Server, data: dict) -> None:
         if not self._enabled(server):
             return
+        probe_ammo, _probe_shots = self._probe(server)
+        if probe_ammo:
+            for row in data.get('rows') or []:
+                if isinstance(row, (list, tuple)) and len(row) >= 14 and row[13]:
+                    self.log.info("Anticheat probe ammo on %s: %s %s", server.name, row[0], row[13])
         state = self._state(server)
         mission_time = float(data.get('t') or 0.0) or None
         frames = self._parse(data)
         for frame in frames:
             state.samples[frame.name] = state.samples.get(frame.name, 0) + 1
+            state.types[frame.name] = frame.type
         for name, finding in state.detectors.feed(frames):
             await self._report(server, name, finding, mission_time)
-        if len(frames) >= MIN_SAMPLE_FOR_FRAME:
+        if frames:
             for name, finding in state.detectors.flatlines():
                 await self._report(server, name, finding, mission_time)
+        for name, uid, in_air, entries, aircraft_type in self._ammo_snapshots(state, data):
+            findings = state.weapons.ammo_snapshot(
+                time.monotonic(), name, uid, in_air, entries, aircraft_type)
+            for finding in findings:
+                await self._report(server, name, finding, mission_time)
+
+    @staticmethod
+    def _ammo_snapshots(state: ServerState, data: dict) -> list[tuple]:
+        """Merge an acSamples ammo block into the server's per-player state."""
+        snapshots: list[tuple] = []
+        for item in data.get('ammo') or []:
+            if not isinstance(item, dict):
+                continue
+            name = item.get('name')
+            if not name:
+                continue
+            try:
+                uid = int(item.get('uid') or 0)
+                in_air = bool(int(item.get('in_air') or 0))
+            except (TypeError, ValueError):
+                continue
+            stored = state.ammo.get(name)
+            if stored is None or stored['uid'] != uid:
+                stored = state.ammo[name] = {'uid': uid, 'in_air': in_air, 'counts': {}}
+            stored['in_air'] = in_air
+            entries = item.get('list')
+            if isinstance(entries, (list, tuple)):
+                for entry in entries:
+                    if not isinstance(entry, dict):
+                        continue
+                    type_name = entry.get('typeName')
+                    if not type_name:
+                        continue
+                    try:
+                        category = int(entry.get('category', -1))
+                        count = int(entry.get('count', 0))
+                    except (TypeError, ValueError):
+                        continue
+                    stored['counts'][type_name] = {'category': category, 'count': count}
+            full = [
+                {'typeName': type_name, 'category': payload['category'],
+                 'count': payload['count']}
+                for type_name, payload in stored['counts'].items()
+            ]
+            snapshots.append((name, uid, in_air, full, state.types.get(name, '')))
+        return snapshots
 
     @staticmethod
     def _parse(data: dict) -> list[Frame]:
@@ -517,8 +607,9 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         frames: list[Frame] = []
         for row in data.get('rows') or []:
             # 13 fields since the fuel rule needs unit id, in_air and tanker proximity;
-            # 10 is accepted so a mission still running the previous sampler keeps working.
-            if not isinstance(row, (list, tuple)) or len(row) not in (10, 13):
+            # 10 is accepted so a mission still running the previous sampler keeps working;
+            # 14 carries the optional diagnostic ammo probe in the trailing field.
+            if not isinstance(row, (list, tuple)) or len(row) not in (10, 13, 14):
                 continue
             try:
                 frames.append(Frame(
@@ -529,9 +620,9 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                     life=float(row[3]),
                     pos=(float(row[4]), float(row[5]), float(row[6])),
                     vel=(float(row[7]), float(row[8]), float(row[9])),
-                    uid=int(row[10]) if len(row) == 13 else 0,
-                    in_air=bool(int(row[11])) if len(row) == 13 else True,
-                    on_tanker=bool(int(row[12])) if len(row) == 13 else False,
+                    uid=int(row[10]) if len(row) >= 13 else 0,
+                    in_air=bool(int(row[11])) if len(row) >= 13 else True,
+                    on_tanker=bool(int(row[12])) if len(row) >= 13 else False,
                 ))
             except (TypeError, ValueError):
                 continue
@@ -542,6 +633,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if not self._enabled(server):
             return
         event_name = data.get('eventName')
+        if event_name == 'S_EVENT_SHOT' and self._probe(server)[1]:
+            self.log.info("Anticheat probe shot on %s: %r", server.name, data)
         if event_name == 'S_EVENT_TAKEOFF':
             await self._on_takeoff(server, data)
             return
@@ -551,6 +644,10 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             return
         if event_name not in ('S_EVENT_SHOT', 'S_EVENT_HIT'):
             return
+        target = data.get('target')
+        if event_name == 'S_EVENT_HIT':
+            if not isinstance(target, dict) or target.get('type') != 'UNIT':
+                return
         initiator = (data.get('initiator') or {}).get('name')
         if not initiator:
             return
@@ -559,9 +656,11 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         now = time.monotonic()
         if event_name == 'S_EVENT_SHOT':
             state.ledger.record_shot(now, initiator, weapon)
+            for finding in state.weapons.record_shot(now, initiator, weapon):
+                await self._report(server, initiator, finding, self._event_time(data))
             return
         findings = state.ledger.check_hit(
             now, initiator, weapon, float(data.get('distance') or 0.0),
-            (data.get('target') or {}).get('name'))
+            target.get('name') if isinstance(target, dict) else None)
         for finding in findings:
             await self._report(server, initiator, finding, None)

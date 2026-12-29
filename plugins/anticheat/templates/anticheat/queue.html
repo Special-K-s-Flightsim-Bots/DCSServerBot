@@ -17,7 +17,7 @@
 {% include "_notice.html" %}
 
 <div class="card" style="margin-top: 14px">
-  <form class="ac-filters" method="get" action="{{ page_path }}">
+  <form class="ac-filters" method="get" action="{{ page_path }}" data-autofilter>
     <label for="f-server">{{ _("Server") }}
       <select class="field" id="f-server" name="{{ server_param }}">
         <option value=""{% if not filters.server %} selected{% endif %}>{{ _("Any server") }}</option>
@@ -45,9 +45,7 @@
     </label>
     <label for="f-order">{{ _("Order") }}
       <select class="field" id="f-order" name="{{ order_param }}">
-        <option value="score"{% if filters.order == 'score' %} selected{% endif %}>{{ _("Highest score first") }}</option>
-        <option value="newest"{% if filters.order == 'newest' %} selected{% endif %}>{{ _("Newest first") }}</option>
-        <option value="server"{% if filters.order == 'server' %} selected{% endif %}>{{ _("Server") }}</option>
+        {% for opt in order_options %}<option value="{{ opt.value }}"{% if opt.active %} selected{% endif %}>{{ _(opt.label) }}</option>{% endfor %}
       </select>
     </label>
     <button class="btn" type="submit">{{ _("Apply") }}</button>
@@ -71,13 +69,7 @@
       <table>
         <thead>
           <tr>
-            <th scope="col" class="score">{{ _("Score") }}</th>
-            <th scope="col">{{ _("Severity") }}</th>
-            <th scope="col">{{ _("Server") }}</th>
-            <th scope="col">{{ _("Mission") }}</th>
-            <th scope="col">{{ _("Detectors") }}</th>
-            <th scope="col" class="when">{{ _("Opened") }}</th>
-            <th scope="col">{{ _("Screenshots") }}</th>
+            {% for col in queue_columns %}<th scope="col"{% if col.key == 'score' %} class="score"{% elif col.key == 'opened' %} class="when"{% endif %} aria-sort="{{ col.aria_sort }}"><a class="sort" href="{{ col.link }}" title="{% if col.active %}{% trans label=_(col.label), here=_(('descending' if filters.direction == 'desc' else 'ascending')), next=_(('descending' if col.direction == 'desc' else 'ascending')) %}Sorted by {{ label }}, {{ here }} — click to sort {{ next }}{% endtrans %}{% else %}{% trans label=_(col.label), next=_(('descending' if col.direction == 'desc' else 'ascending')) %}Sort by {{ label }}, {{ next }}{% endtrans %}{% endif %}">{{ _(col.label) }} <span class="ar" aria-hidden="true">{{ col.arrow }}</span></a></th>{% endfor %}
             <th scope="col" class="acts"><span class="ac-sr">{{ _("Review") }}</span></th>
           </tr>
         </thead>
@@ -130,3 +122,4 @@
 {% endif %}
 
 {% endblock %}
+{% block scripts %}<script src="/static/audit-filter.js" defer></script>{% endblock %}

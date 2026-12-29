@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 import re
+import types
 from datetime import datetime
 
 import pytest
@@ -21,7 +22,7 @@ from plugins.anticheat import webui as anticheat_page
 from services.webservice import i18n, permissions
 
 from test_webui_write_pause import (  # noqa: F401 - fixtures imported on purpose
-    Cluster, build, clean_registry, client, config_dir, sign_in, token_of,
+    Cluster, build, clean_registry, client, config_dir, server, sign_in, token_of,
 )
 
 FALCON = "8e9d1c2a-4b77-4f0e-9a11-6d2c9f0b1a24"
@@ -79,6 +80,14 @@ SCREENSHOTS = [
      "mission_time": 47.0, "created": datetime(2026, 12, 27, 19, 12)},
 ]
 
+CLIPS = [
+    {"id": 71, "path": "Tacview/evidence/ac-1042-17.acmi", "recording_id": 17,
+     "start_s": 754.5, "end_s": 2890.0, "created": datetime(2026, 12, 27, 19, 44),
+     "title": "ac-1042-17"},
+]
+
+CLIP_BYTES = b"FileType=text/acmi/tacview\nFileVersion=2.2\n#clip-bytes\n"
+
 FINDING = {
     "flag": {
         "id": 1042, "ucid": FALCON, "session_id": 9481, "severity": "critical", "score": 3.0,
@@ -95,6 +104,7 @@ FINDING = {
     "player": {"ucid": FALCON, "name": "Falcon-7"},
     "evidence": EVIDENCE,
     "screenshots": SCREENSHOTS,
+    "clips": [],
 }
 
 INCIDENTS = [
@@ -132,10 +142,11 @@ class _Stub:
         self.shot_content_type = "image/png"
         self.shot_failure = None
         self.shot_raises = False
+        self.extra_flags: list[dict] = []
 
     async def anticheat_queue(self, ctx, **kwargs):
         self.calls.append(("anticheat_queue", kwargs))
-        rows = list(FLAGS)
+        rows = list(FLAGS) + list(self.extra_flags)
         status = str(kwargs.get("status") or "open").lower()
         if status and status != "any":
             rows = [row for row in rows if row["status"] == status]
@@ -237,11 +248,43 @@ def clean_contributors():
     contributors.set_contributors({})
 
 
-def _app(config_dir, stub: _Stub):
+def _app(config_dir, stub: _Stub, cluster=None):
     contributors.set_contributors({anticheat_page.OWNER: anticheat_page.register_pages})
-    app = build(config_dir, Cluster([]))
+    app = build(config_dir, cluster if cluster is not None else Cluster([]))
     _install(stub)
     return app
+
+
+class _ClipNode:
+    """A node double: serves the files it was given in windows and records every window read."""
+
+    def __init__(self, files=None):
+        self.files = dict(files or {})
+        self.reads: list[str] = []
+        self.windows: list[tuple[str, int, int]] = []
+
+    async def read_file_window(self, path, *, length, offset=None, behind=None):
+        self.reads.append(path)
+        self.windows.append((path, length, offset))
+        if path not in self.files:
+            raise FileNotFoundError(path)
+        data = self.files[path]
+        start = int(offset or 0)
+        return data[start:start + length], len(data), 0
+
+
+def _clip_cluster(node, server_name="5th Guards | Caucasus"):
+    srv = server(server_name)
+    srv.node = node
+    return Cluster([srv])
+
+
+def _finding_with_clips(clips=None):
+    async def read(ctx, **kwargs):
+        if int(kwargs.get("flag_id") or 0) != FINDING["flag"]["id"]:
+            return _fail("No finding with id %s." % kwargs.get("flag_id"), NOT_FOUND)
+        return _ok({**FINDING, "clips": CLIPS if clips is None else clips})
+    return read
 
 
 async def _page(http, path=anticheat_page.QUEUE_PATH):
@@ -330,12 +373,13 @@ async def test_the_queue_renders_the_grouped_rows_and_the_player_links(config_di
     assert "3 screenshots" in body and "none stored" in body
     assert "3 open findings across 2 players and 2 servers, highest score first." in body
     # the filter band is a GET form and the incidents card sits below the queue
-    assert '<form class="ac-filters" method="get" action="/anticheat">' in body
+    assert '<form class="ac-filters" method="get" action="/anticheat" data-autofilter>' in body
     assert "Server incidents — not attributed to a player" in body
     assert 'href="/anticheat/incidents"' in body
     read = [kwargs for name, kwargs in stub.calls if name == "anticheat_queue"]
     assert len(read) == 1
-    assert read[0] == {"server": "", "severity": "", "status": "open", "q": "", "order": "score"}
+    assert read[0] == {"server": "", "severity": "", "status": "open", "q": "",
+                       "order": "score", "direction": "desc"}
 
 
 @pytest.mark.asyncio
@@ -350,7 +394,51 @@ async def test_the_queue_filters_are_passed_to_the_read(config_dir, clean_regist
     assert response.status_code == 200
     read = [kwargs for name, kwargs in stub.calls if name == "anticheat_queue"][-1]
     assert read == {"server": "91st | Syria", "severity": "critical", "status": "any",
-                    "q": "hawk", "order": "newest"}
+                    "q": "hawk", "order": "newest", "direction": "desc"}
+
+
+@pytest.mark.asyncio
+async def test_the_filter_band_loads_the_autofilter_script_and_keeps_the_apply_button(
+        config_dir, clean_registry):
+    app = _app(config_dir, _Stub())
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await _page(http)
+    body = html.unescape(response.text)
+    assert '<script src="/static/audit-filter.js" defer></script>' in body
+    form = re.search(r'<form class="ac-filters"[^>]*>.*?</form>', body, re.S)
+    assert form, "the filter form is missing"
+    form_html = form.group(0)
+    assert "data-autofilter" in form_html.split(">", 1)[0]
+    # the text search box is a select-less control: only selects apply on change, so the
+    # Apply button stays the no-script submit path and the Clear link stays a plain link
+    assert '<button class="btn" type="submit">Apply</button>' in form_html
+    assert '<a href="/anticheat">Clear</a>' in form_html
+    assert 'type="search"' in form_html
+
+
+@pytest.mark.asyncio
+async def test_a_status_filter_change_narrows_the_queue_to_the_confirmed_rows(
+        config_dir, clean_registry):
+    stub = _Stub()
+    stub.extra_flags = [{
+        "id": 1045, "ucid": HAWKEYE, "player_name": "Confirmed-9",
+        "server_name": "91st | Syria", "mission_name": "Red Flag 1-1",
+        "severity": "critical", "score": 2.0, "status": "confirm",
+        "opened": datetime(2026, 12, 27, 18, 5),
+        "detectors": ["displacement"], "screenshots": 0,
+    }]
+    app = _app(config_dir, stub)
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await http.get(anticheat_page.QUEUE_PATH + "?status=confirm")
+    assert response.status_code == 200, response.text[:600]
+    body = html.unescape(response.text)
+    assert "Confirmed-9" in body
+    assert "Falcon-7" not in body and "Hawkeye" not in body
+    read = [kwargs for name, kwargs in stub.calls if name == "anticheat_queue"][-1]
+    assert read["status"] == "confirm"
+    assert body.count('class="card ac-group"') == 1
 
 
 @pytest.mark.asyncio
@@ -372,6 +460,108 @@ async def test_the_empty_queue_renders_the_mock_s_empty_state(config_dir, clean_
     assert "Show resolved findings" in body
     assert "0 open findings." in body
     assert "Server incidents — not attributed to a player" in body
+
+
+@pytest.mark.asyncio
+async def test_the_queue_header_links_follow_the_console_sort_idiom(config_dir, clean_registry):
+    app = _app(config_dir, _Stub())
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await _page(http)
+    body = html.unescape(response.text)
+    headers = _sort_headers(body)
+    assert set(headers) == {"Score", "Severity", "Server", "Mission", "Detectors", "Opened",
+                            "Screenshots"}
+    score = headers["Score"]
+    assert score["aria_sort"] == "descending"
+    assert score["arrow"] == "▼"
+    assert score["title"] == "Sorted by Score, descending — click to sort ascending"
+    query = _query(score["href"])
+    assert query["order"] == ["score"] and query["direction"] == ["asc"]
+    assert query["status"] == ["open"]
+    assert score["href"].startswith("/anticheat?")
+    for label in ("Severity", "Server", "Mission", "Detectors", "Opened", "Screenshots"):
+        assert headers[label]["aria_sort"] == "none"
+        assert headers[label]["arrow"] == "↕"
+    # the default direction of each column is what a first click asks for
+    assert _query(headers["Severity"]["href"])["direction"] == ["asc"]
+    assert _query(headers["Opened"]["href"])["direction"] == ["desc"]
+    assert _query(headers["Screenshots"]["href"])["direction"] == ["desc"]
+
+
+@pytest.mark.asyncio
+async def test_the_queue_sort_links_preserve_the_filters_and_flip_the_active_column(
+        config_dir, clean_registry):
+    stub = _Stub()
+    app = _app(config_dir, stub)
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await http.get(
+            anticheat_page.QUEUE_PATH
+            + "?server=91st%20%7C%20Syria&severity=critical&status=any&q=falcon"
+              "&order=server&direction=asc")
+    assert response.status_code == 200
+    body = html.unescape(response.text)
+    assert "Falcon-7" in body
+    headers = _sort_headers(body)
+    active = headers["Server"]
+    assert active["aria_sort"] == "ascending"
+    assert active["arrow"] == "▲"
+    active_query = _query(active["href"])
+    assert active_query["order"] == ["server"] and active_query["direction"] == ["desc"]
+    for label, header in headers.items():
+        query = _query(header["href"])
+        assert query["server"] == ["91st | Syria"], label
+        assert query["severity"] == ["critical"], label
+        assert query["status"] == ["any"], label
+        assert query["q"] == ["falcon"], label
+    read = [kwargs for name, kwargs in stub.calls if name == "anticheat_queue"][-1]
+    assert read == {"server": "91st | Syria", "severity": "critical", "status": "any",
+                    "q": "falcon", "order": "server", "direction": "asc"}
+
+
+@pytest.mark.asyncio
+async def test_the_order_dropdown_reflects_the_active_column_and_sets_its_default_direction(
+        config_dir, clean_registry):
+    stub = _Stub()
+    app = _app(config_dir, stub)
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await http.get(
+            anticheat_page.QUEUE_PATH + "?order=server&direction=asc")
+        alias = await http.get(anticheat_page.QUEUE_PATH + "?order=newest")
+    body = html.unescape(response.text)
+    select = re.search(r'<select class="field" id="f-order"[^>]*>(.*?)</select>', body, re.S)
+    assert select, "the Order dropdown is missing"
+    options = re.findall(r'<option value="([^"]+)"( selected)?>', select.group(1))
+    selected = [value for value, flag in options if flag]
+    assert selected == ["server"]
+    assert [value for value, _flag in options] == [
+        "score", "player", "severity", "server", "mission", "opened", "screenshots", "detectors"]
+    # newest is the opened column's alias, so the dropdown marks Opened
+    alias_body = html.unescape(alias.text)
+    alias_select = re.search(r'<select class="field" id="f-order"[^>]*>(.*?)</select>',
+                             alias_body, re.S)
+    alias_options = re.findall(r'<option value="([^"]+)"( selected)?>', alias_select.group(1))
+    assert [value for value, flag in alias_options if flag] == ["opened"]
+
+
+def _sort_headers(body: str) -> dict[str, dict[str, str]]:
+    found: dict[str, dict[str, str]] = {}
+    for match in re.finditer(
+            r'<th scope="col"[^>]*aria-sort="([^"]+)"[^>]*>'
+            r'<a class="sort" href="([^"]+)" title="([^"]*)">'
+            r'([^<]+?) <span class="ar" aria-hidden="true">([^<]+)</span></a></th>', body):
+        aria_sort, href, title, label, arrow = match.groups()
+        found[label.strip()] = {"aria_sort": aria_sort, "href": href, "title": title,
+                                "arrow": arrow}
+    return found
+
+
+def _query(href: str) -> dict[str, list[str]]:
+    from urllib.parse import parse_qs, urlsplit
+
+    return parse_qs(urlsplit(href).query)
 
 
 # ---------------------------------------------------------------------- one finding
@@ -616,6 +806,177 @@ async def test_a_screenshot_read_failure_is_a_503_not_a_404(config_dir, clean_re
     assert raised.status_code == 503
     assert missing.status_code == 404
     assert "Screenshot not found." in missing.json()["detail"]
+
+
+# --------------------------------------------------------------- Tacview clips
+
+@pytest.mark.asyncio
+async def test_a_finding_with_a_clip_renders_the_tacview_card_and_its_download_link(
+        config_dir, clean_registry):
+    app = _app(config_dir, _Stub())
+    actions_module._ACTIONS["anticheat_finding"] = _finding_with_clips()
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
+    assert response.status_code == 200, response.text[:600]
+    body = html.unescape(response.text)
+    assert "<h3>Tacview</h3>" in body
+    assert "1 clip" in body
+    assert "ac-1042-17" in body
+    assert '<span class="k">Recording</span><span class="v">17</span>' in body
+    assert '<span class="k">Window</span><span class="v">12:34 → 48:10</span>' in body
+    assert '<span class="k">Created</span><span class="v">27 Dec 2026, 19:44 UTC</span>' in body
+    assert '<a class="btn" href="/anticheat/finding/1042/clip/71">Download</a>' in body
+
+
+@pytest.mark.asyncio
+async def test_a_finding_without_a_clip_renders_no_empty_tacview_card(config_dir, clean_registry):
+    app = _app(config_dir, _Stub())
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
+    body = html.unescape(response.text)
+    assert "Tacview" not in body
+    assert "/clip/" not in body
+    assert "No Tacview clip is stored" not in body
+
+
+@pytest.mark.asyncio
+async def test_a_confirmed_finding_without_a_clip_shows_one_quiet_line(
+        config_dir, clean_registry):
+    app = _app(config_dir, _Stub())
+
+    async def confirmed_without_clip(ctx, **kwargs):
+        return _ok({**FINDING, "flag": {**FINDING["flag"], "status": "confirm"}, "clips": []})
+
+    actions_module._ACTIONS["anticheat_finding"] = confirmed_without_clip
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
+    body = html.unescape(response.text)
+    assert "No Tacview clip is stored for this finding." in body
+    assert "<h3>Tacview</h3>" not in body
+    assert "/clip/" not in body
+
+
+@pytest.mark.asyncio
+async def test_the_clip_route_serves_the_row_s_bytes_with_the_attachment_disposition(
+        config_dir, clean_registry):
+    node = _ClipNode({"Tacview/evidence/ac-1042-17.acmi": CLIP_BYTES})
+    app = _app(config_dir, _Stub(), cluster=_clip_cluster(node))
+    actions_module._ACTIONS["anticheat_finding"] = _finding_with_clips()
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        served = await http.get(anticheat_page.CLIP_PATH.format(flag_id=1042, clip_id=71))
+    assert served.status_code == 200
+    assert served.content == CLIP_BYTES
+    assert served.headers["content-type"] == "application/octet-stream"
+    assert served.headers["content-disposition"] == 'attachment; filename="8e9d1c2a-17.acmi"'
+    assert served.headers.get("cache-control") == "no-store"
+    assert served.headers.get("x-content-type-options") == "nosniff"
+    assert node.reads == ["Tacview/evidence/ac-1042-17.acmi"]
+
+
+@pytest.mark.asyncio
+async def test_a_clip_larger_than_one_window_is_served_complete_and_in_order(
+        config_dir, clean_registry):
+    window = anticheat_page.CLIP_WINDOW_BYTES
+    payload = bytes(range(256)) * (window * 2 // 256) + b"tail-bytes"
+    assert window < len(payload) < window * 3
+    node = _ClipNode({"Tacview/evidence/ac-1042-17.acmi": payload})
+    app = _app(config_dir, _Stub(), cluster=_clip_cluster(node))
+    actions_module._ACTIONS["anticheat_finding"] = _finding_with_clips()
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        served = await http.get(anticheat_page.CLIP_PATH.format(flag_id=1042, clip_id=71))
+    assert served.status_code == 200
+    assert served.content == payload
+    assert len(node.windows) > 1
+    assert [offset for _path, _length, offset in node.windows] == [0, window, window * 2]
+    assert [length for _path, length, _offset in node.windows] == [window, window, window]
+
+
+@pytest.mark.asyncio
+async def test_a_clip_of_exactly_one_window_ends_on_the_empty_window(config_dir, clean_registry):
+    window = anticheat_page.CLIP_WINDOW_BYTES
+    payload = b"x" * window
+    node = _ClipNode({"Tacview/evidence/ac-1042-17.acmi": payload})
+    app = _app(config_dir, _Stub(), cluster=_clip_cluster(node))
+    actions_module._ACTIONS["anticheat_finding"] = _finding_with_clips()
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        served = await http.get(anticheat_page.CLIP_PATH.format(flag_id=1042, clip_id=71))
+    assert served.status_code == 200
+    assert served.content == payload
+    assert [offset for _path, _length, offset in node.windows] == [0, window]
+
+
+@pytest.mark.asyncio
+async def test_a_missing_clip_file_on_the_node_is_the_console_404(config_dir, clean_registry):
+    node = _ClipNode({})
+    app = _app(config_dir, _Stub(), cluster=_clip_cluster(node))
+    actions_module._ACTIONS["anticheat_finding"] = _finding_with_clips()
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        missing = await http.get(anticheat_page.CLIP_PATH.format(flag_id=1042, clip_id=71))
+    assert missing.status_code == 404
+    assert "Clip not found." in missing.json()["detail"]
+    assert node.windows == [("Tacview/evidence/ac-1042-17.acmi",
+                             anticheat_page.CLIP_WINDOW_BYTES, 0)]
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_clip_id_is_the_console_404_with_one_body(config_dir, clean_registry):
+    node = _ClipNode({"Tacview/evidence/ac-1042-17.acmi": CLIP_BYTES})
+    app = _app(config_dir, _Stub(), cluster=_clip_cluster(node))
+    actions_module._ACTIONS["anticheat_finding"] = _finding_with_clips()
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        unknown = await http.get(anticheat_page.CLIP_PATH.format(flag_id=1042, clip_id=999))
+        not_an_id = await http.get("/anticheat/finding/1042/clip/not-an-id")
+        missing_flag = await http.get(anticheat_page.CLIP_PATH.format(flag_id=999, clip_id=71))
+    assert unknown.status_code == 404
+    assert not_an_id.status_code == 404
+    assert missing_flag.status_code == 404
+    assert unknown.text == not_an_id.text == missing_flag.text
+    assert "Clip not found." in unknown.json()["detail"]
+    assert node.reads == []
+
+
+@pytest.mark.asyncio
+async def test_a_clip_read_failure_is_a_503_not_a_404(config_dir, clean_registry):
+    app = _app(config_dir, _Stub())
+
+    async def failing_finding(ctx, **kwargs):
+        return _fail("The database is not available.")
+
+    async def raising_finding(ctx, **kwargs):
+        raise RuntimeError("the database is not available")
+
+    actions_module._ACTIONS["anticheat_finding"] = failing_finding
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        failed = await http.get(anticheat_page.CLIP_PATH.format(flag_id=1042, clip_id=71))
+    actions_module._ACTIONS["anticheat_finding"] = raising_finding
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        raised = await http.get(anticheat_page.CLIP_PATH.format(flag_id=1042, clip_id=71))
+    assert failed.status_code == 503
+    assert "The database is not available." in failed.json()["detail"]
+    assert raised.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_the_clip_route_requires_the_view_capability(config_dir, clean_registry):
+    assert anticheat_page.capabilities()[anticheat_page.CLIP_PATH] == anticheat_page.CAPABILITY_VIEW
+    node = _ClipNode({"Tacview/evidence/ac-1042-17.acmi": CLIP_BYTES})
+    app = _app(config_dir, _Stub(), cluster=_clip_cluster(node))
+    actions_module._ACTIONS["anticheat_finding"] = _finding_with_clips()
+    stub_identity({"GameMaster"})
+    async with client(app) as http:
+        refused = await http.get(anticheat_page.CLIP_PATH.format(flag_id=1042, clip_id=71))
+    assert refused.status_code == 403
+    assert node.reads == []
 
 
 # --------------------------------------------------------------------- incidents view

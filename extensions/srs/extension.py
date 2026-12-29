@@ -20,6 +20,7 @@ from configparser import RawConfigParser
 from contextlib import suppress
 from core import (utils, Autoexec, get_translation, InstallException, Server, ServerMaintenanceManager, PortType, Port,
                   ProcessManager, InstallableExtension)
+from core.extension import version_from_tag
 from io import BytesIO
 from json import JSONDecodeError
 from packaging.version import parse
@@ -704,7 +705,7 @@ class SRS(InstallableExtension, FileSystemEventHandler):
                     data = await response.json()
                     if isinstance(data, list):
                         data = data[0]
-                    return data.get('tag_name', '').strip('v')
+                    return version_from_tag(data.get('tag_name', ''))
         return None
 
     async def do_update(self, version: str):

@@ -1,0 +1,204 @@
+"""Pins for the unlimited-weapons detector (ammo snapshots + S_EVENT_SHOT)."""
+from __future__ import annotations
+
+from plugins.anticheat.detectors import WeaponWatch
+
+AIM9X = {"typeName": "weapons.missiles.AIM_9X", "category": 4, "count": 2}
+AIM120 = {"typeName": "weapons.missiles.AIM_120C", "category": 4, "count": 4}
+SHELLS = {"typeName": "weapons.shells.M61_20_HE", "category": 0, "count": 2}
+
+
+def ground(watch: WeaponWatch, entries, *, t: float = 0.0, player: str = "Pilot",
+           uid: int = 11) -> list:
+    return watch.ammo_snapshot(t, player, uid, False, entries)
+
+
+def airborne(watch: WeaponWatch, entries, *, t: float = 0.0, player: str = "Pilot",
+             uid: int = 11, aircraft_type: str = "FA-18C_hornet") -> list:
+    return watch.ammo_snapshot(t, player, uid, True, entries, aircraft_type)
+
+
+def test_three_shots_beyond_two_carried_raise_one_finding():
+    watch = WeaponWatch({})
+    assert ground(watch, [AIM9X]) == []
+    assert watch.record_shot(1.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    assert watch.record_shot(2.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    findings = watch.record_shot(3.0, "Pilot", "weapons.missiles.AIM_9X")
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.detector == "unlimited_weapons"
+    assert finding.severity == "critical"
+    assert finding.detail == "fired 3 rounds of weapons.missiles.AIM_9X; loadout held 2"
+    assert finding.measured == {"weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2}
+    assert finding.expected == {"max_shots": 2}
+
+
+def test_two_shots_within_the_loadout_are_silent():
+    watch = WeaponWatch({})
+    ground(watch, [AIM9X])
+    assert watch.record_shot(1.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    assert watch.record_shot(2.0, "Pilot", "weapons.missiles.AIM_9X") == []
+
+
+def test_six_shots_inside_cooldown_still_raise_one_finding():
+    watch = WeaponWatch({})
+    ground(watch, [AIM9X])
+    fired = []
+    for index in range(6):
+        fired.extend(watch.record_shot(1.0 + index, "Pilot", "weapons.missiles.AIM_9X"))
+    assert len(fired) == 1
+    assert fired[0].measured["shots"] == 3
+
+
+def test_ground_rearm_clears_shot_counters_and_rebaselines():
+    watch = WeaponWatch({})
+    ground(watch, [AIM9X])
+    watch.record_shot(1.0, "Pilot", "weapons.missiles.AIM_9X")
+    watch.record_shot(2.0, "Pilot", "weapons.missiles.AIM_9X")
+    ground(watch, [AIM9X], t=40.0)
+    assert watch.record_shot(41.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    assert watch.record_shot(42.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    findings = watch.record_shot(43.0, "Pilot", "weapons.missiles.AIM_9X")
+    assert len(findings) == 1
+
+    ground(watch, [AIM120], t=80.0)
+    # the new baseline has no AIM-9X anymore: the first shot exceeds the absent loadout
+    findings = watch.record_shot(81.0, "Pilot", "weapons.missiles.AIM_9X")
+    assert len(findings) == 1
+    assert findings[0].measured == {"weapon": "weapons.missiles.AIM_9X", "shots": 1, "carried": 0}
+
+
+def test_in_air_count_rise_is_a_critical_finding():
+    watch = WeaponWatch({})
+    ground(watch, [AIM9X])
+    risen = dict(AIM9X, count=3)
+    findings = airborne(watch, [risen], t=10.0)
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.detector == "unlimited_weapons"
+    assert finding.severity == "critical"
+    assert finding.detail == "ammo count of weapons.missiles.AIM_9X rose from 2 to 3 in the air"
+    assert finding.measured == {
+        "weapon": "weapons.missiles.AIM_9X", "count": 3, "baseline": 2,
+        "type": "FA-18C_hornet",
+    }
+    assert finding.expected == {"max_count": 2}
+
+
+def test_in_air_count_never_rebaselines_after_the_first_snapshot():
+    watch = WeaponWatch({})
+    # the first in-air snapshot is the baseline and never moves again
+    assert airborne(watch, [AIM9X], t=1.0) == []
+    findings = airborne(watch, [dict(AIM9X, count=3)], t=10.0)
+    assert len(findings) == 1
+    findings = airborne(watch, [dict(AIM9X, count=3)], t=100.0)
+    assert len(findings) == 1
+
+
+def test_uid_change_resets_the_baseline_and_counters():
+    watch = WeaponWatch({})
+    ground(watch, [AIM9X], uid=11)
+    watch.record_shot(1.0, "Pilot", "weapons.missiles.AIM_9X")
+    watch.record_shot(2.0, "Pilot", "weapons.missiles.AIM_9X")
+    # uid 12 is another aircraft: its first snapshot is a fresh baseline, the two shots of
+    # the old aircraft do not count against it
+    assert airborne(watch, [AIM9X], t=3.0, uid=12) == []
+    assert watch.record_shot(4.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    assert watch.record_shot(5.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    findings = watch.record_shot(6.0, "Pilot", "weapons.missiles.AIM_9X")
+    assert len(findings) == 1
+
+
+def test_air_start_first_snapshot_baselines_and_three_shots_raise_one_finding():
+    watch = WeaponWatch({})
+    assert airborne(watch, [AIM9X], t=1.0) == []
+    assert watch.record_shot(2.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    assert watch.record_shot(3.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    findings = watch.record_shot(4.0, "Pilot", "weapons.missiles.AIM_9X")
+    assert len(findings) == 1
+    finding = findings[0]
+    assert finding.detector == "unlimited_weapons"
+    assert finding.severity == "critical"
+    assert finding.detail == "fired 3 rounds of weapons.missiles.AIM_9X; loadout held 2"
+    assert finding.measured == {"weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2}
+    assert finding.expected == {"max_shots": 2}
+
+
+def test_air_start_two_shots_within_the_loadout_are_silent():
+    watch = WeaponWatch({})
+    assert airborne(watch, [AIM9X], t=1.0) == []
+    assert watch.record_shot(2.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    assert watch.record_shot(3.0, "Pilot", "weapons.missiles.AIM_9X") == []
+
+
+def test_air_start_baseline_still_catches_an_in_air_count_rise():
+    watch = WeaponWatch({})
+    assert airborne(watch, [AIM9X], t=1.0) == []
+    findings = airborne(watch, [dict(AIM9X, count=3)], t=10.0)
+    assert len(findings) == 1
+    assert findings[0].detail == "ammo count of weapons.missiles.AIM_9X rose from 2 to 3 in the air"
+
+
+def test_ground_snapshot_after_an_air_start_rebaselines_and_clears_counters():
+    watch = WeaponWatch({})
+    assert airborne(watch, [AIM9X], t=1.0) == []
+    assert watch.record_shot(2.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    assert watch.record_shot(3.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    assert ground(watch, [AIM9X], t=40.0) == []
+    assert watch.record_shot(41.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    assert watch.record_shot(42.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    findings = watch.record_shot(43.0, "Pilot", "weapons.missiles.AIM_9X")
+    assert len(findings) == 1
+
+
+def test_weapon_name_variants_match_the_baseline():
+    watch = WeaponWatch({})
+    ground(watch, [AIM9X])
+    assert watch.record_shot(1.0, "Pilot", "AIM-9X") == []
+    assert watch.record_shot(2.0, "Pilot", "aim-9x") == []
+    findings = watch.record_shot(3.0, "Pilot", "AIM-9X")
+    assert len(findings) == 1
+    assert findings[0].measured["shots"] == 3
+    assert findings[0].measured["carried"] == 2
+
+
+def test_gun_shots_count_against_the_shell_bucket():
+    watch = WeaponWatch({})
+    ground(watch, [SHELLS, AIM9X])
+    assert watch.record_shot(1.0, "Pilot", "Gun") == []
+    assert watch.record_shot(2.0, "Pilot", "Gun") == []
+    findings = watch.record_shot(3.0, "Pilot", "Gun")
+    assert len(findings) == 1
+    assert findings[0].detail == "fired 3 rounds of Gun; loadout held 2"
+    assert findings[0].expected == {"max_shots": 2}
+
+
+def test_gun_shots_are_skipped_when_the_baseline_has_no_shells():
+    watch = WeaponWatch({})
+    ground(watch, [AIM9X])
+    for index in range(10):
+        assert watch.record_shot(1.0 + index, "Pilot", "Gun") == []
+
+
+def test_no_baseline_means_shot_events_are_silent():
+    watch = WeaponWatch({})
+    for index in range(5):
+        assert watch.record_shot(1.0 + index, "Pilot", "AIM-120C") == []
+
+
+def test_detector_cooldown_comes_from_its_block():
+    watch = WeaponWatch({"unlimited_weapons": {"cooldown_s": 10.0}})
+    ground(watch, [AIM9X])
+    assert len(watch.record_shot(1.0, "Pilot", "weapons.missiles.AIM_9X")) == 0
+    assert len(watch.record_shot(2.0, "Pilot", "weapons.missiles.AIM_9X")) == 0
+    assert len(watch.record_shot(3.0, "Pilot", "weapons.missiles.AIM_9X")) == 1
+    assert watch.record_shot(10.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    assert len(watch.record_shot(20.0, "Pilot", "weapons.missiles.AIM_9X")) == 1
+
+
+def test_disabled_detector_is_silent():
+    watch = WeaponWatch({"unlimited_weapons": {"enabled": False}})
+    ground(watch, [AIM9X])
+    assert airborne(watch, [dict(AIM9X, count=5)], t=1.0) == []
+    for index in range(5):
+        assert watch.record_shot(2.0 + index, "Pilot", "weapons.missiles.AIM_9X") == []

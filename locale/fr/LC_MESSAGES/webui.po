@@ -17,8 +17,20 @@ msgid_plural "%(count)s DGSA bans hidden"
 msgstr[0] "%(count)s bannissement DGSA masqué"
 msgstr[1] "%(count)s bannissements DGSA masqués"
 
+msgid "%(start)s → %(end)s"
+msgstr "%(start)s → %(end)s"
+
+msgid "Clip not found."
+msgstr "Clip introuvable."
+
 msgid "Dashboard"
 msgstr "Tableau de bord"
+
+msgid "No Tacview clip is stored for this finding."
+msgstr "Aucun clip Tacview n'est enregistré pour ce constat."
+
+msgid "Recording %(recording)s"
+msgstr "Enregistrement %(recording)s"
 
 msgid "Servers"
 msgstr "Serveurs"
@@ -97,6 +109,15 @@ msgstr "En ligne"
 
 msgid "Offline"
 msgstr "Hors ligne"
+
+msgid "Window"
+msgstr "Fenêtre"
+
+msgid "clip"
+msgstr "clip"
+
+msgid "clips"
+msgstr "clips"
 
 msgid "online"
 msgstr "en ligne"

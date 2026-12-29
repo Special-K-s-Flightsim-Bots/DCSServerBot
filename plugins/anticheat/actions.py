@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,12 +21,17 @@ from core.action_results import NOT_FOUND, ActionResult
 from core.actions import action, audit_action, call_action
 from psycopg.rows import dict_row
 
+from plugins.anticheat import clips
+
 log = logging.getLogger(__name__)
 
 DECISIONS = ("dismiss", "watch", "confirm")
 SEVERITIES = ("critical", "statistical")
 STATUSES = ("open", "dismiss", "watch", "confirm")
-ORDERS = ("score", "newest", "server")
+ORDERS = ("score", "player", "severity", "server", "mission", "opened", "screenshots",
+          "detectors")
+ORDER_ALIASES = {"newest": "opened"}
+DIRECTIONS = ("asc", "desc")
 DEFAULT_STATUS = "open"
 LIKE_ESCAPE = "!"
 WATCH_ACTION = "watch_player"
@@ -37,10 +43,25 @@ DECIDED_MESSAGES = {
     "confirm": "Finding {} was confirmed.",
 }
 
-_QUEUE_ORDER = {
-    "score": "f.score DESC, f.opened DESC, f.id DESC",
-    "newest": "f.opened DESC, f.id DESC",
-    "server": "s.server_name ASC, f.score DESC, f.opened DESC, f.id DESC",
+_QUEUE_ORDER_COLUMNS = {
+    "score": "f.score",
+    "player": "p.name",
+    "severity": "f.severity",
+    "server": "s.server_name",
+    "mission": "s.mission_name",
+    "opened": "f.opened",
+    "screenshots": "screenshots",
+    "detectors": "detectors",
+}
+_QUEUE_DEFAULT_DIRECTION = {
+    "score": "desc",
+    "player": "asc",
+    "severity": "asc",
+    "server": "asc",
+    "mission": "asc",
+    "opened": "desc",
+    "screenshots": "desc",
+    "detectors": "asc",
 }
 
 
@@ -91,15 +112,30 @@ def _flag_row(row: Any) -> dict:
     return data
 
 
+def _clip_title(clip: dict) -> str:
+    """A readable label for one stored clip: its file stem, else the recording it came from."""
+    base = os.path.basename(_text(clip.get("path")).replace("\\", "/"))
+    stem = base[:-5] if base.lower().endswith(".acmi") else os.path.splitext(base)[0]
+    if stem:
+        return stem
+    recording_id = clip.get("recording_id")
+    return f"recording {recording_id}" if recording_id is not None else "Tacview clip"
+
+
 @action(kind="read")
 async def anticheat_queue(ctx: Any, server: str = "", severity: str = "", status: str = "open",
-                          q: str = "", order: str = "score") -> ActionResult:
+                          q: str = "", order: str = "score",
+                          direction: str = "") -> ActionResult:
     """Flagged sessions for the review queue, one row per flag, grouped per player by the page.
 
     Filters: ``server`` (exact server name), ``severity`` (critical/statistical), ``status``
     (open/dismiss/watch/confirm, empty or ``any`` for every status, default ``open``) and ``q``
-    (case-insensitive substring of the player's display name or the UCID). ``order`` is ``score``
-    (default, highest first), ``newest`` or ``server``.
+    (case-insensitive substring of the player's display name or the UCID). ``order`` is one of
+    ``score`` (default), ``player``, ``severity``, ``server``, ``mission``, ``opened``,
+    ``screenshots`` or ``detectors``; ``newest`` stays an alias of ``opened``. ``direction`` is
+    ``asc`` or ``desc``; empty takes the column's default (``desc`` for score, opened and
+    screenshots, ``asc`` for the rest). Every ordering ends with the flag id as a stable
+    tiebreaker. Unknown values are refused.
 
     Each row carries the flag id, ucid, player_name, server_name, mission_name, severity, score,
     status, opened, the distinct evidence detector names of the session (``detectors``) and the
@@ -109,15 +145,24 @@ async def anticheat_queue(ctx: Any, server: str = "", severity: str = "", status
     sev = _text(severity).strip().lower()
     state_filter = _text(status).strip().lower()
     search = _text(q).strip()
-    order_by = _text(order).strip().lower() or "score"
+    raw_order = _text(order).strip().lower() or "score"
+    if raw_order in ORDER_ALIASES:
+        order_by = ORDER_ALIASES[raw_order]
+    elif raw_order in ORDERS:
+        order_by = raw_order
+    else:
+        return ActionResult(success=False, message=f"Unknown order '{raw_order}'.")
+    direction_by = _text(direction).strip().lower()
+    if direction_by and direction_by not in DIRECTIONS:
+        return ActionResult(success=False, message=f"Unknown direction '{direction_by}'.")
+    if not direction_by:
+        direction_by = _QUEUE_DEFAULT_DIRECTION[order_by]
     if sev and sev not in SEVERITIES:
         return ActionResult(success=False, message=f"Unknown severity '{sev}'.")
     if state_filter in ("", "any"):
         state_filter = ""
     elif state_filter not in STATUSES:
         return ActionResult(success=False, message=f"Unknown status '{state_filter}'.")
-    if order_by not in ORDERS:
-        return ActionResult(success=False, message=f"Unknown order '{order_by}'.")
     pool = _pool(ctx)
     if pool is None:
         return ActionResult(success=False, message=DB_UNAVAILABLE)
@@ -150,7 +195,8 @@ async def anticheat_queue(ctx: Any, server: str = "", severity: str = "", status
           JOIN ac_sessions s ON s.id = f.session_id
           LEFT JOIN players p ON p.ucid = f.ucid
           {clause}
-         ORDER BY {_QUEUE_ORDER[order_by]}
+         ORDER BY {_QUEUE_ORDER_COLUMNS[order_by]} {direction_by.upper()},
+                  f.id {direction_by.upper()}
     """
     try:
         async with pool.connection() as conn:
@@ -167,6 +213,7 @@ async def anticheat_queue(ctx: Any, server: str = "", severity: str = "", status
         "status": state_filter or None,
         "query": search or None,
         "order": order_by,
+        "direction": direction_by,
     })
 
 
@@ -176,8 +223,9 @@ async def anticheat_finding(ctx: Any, flag_id: int) -> ActionResult:
 
     ``data`` holds ``flag``, ``session`` and ``player`` (the players row, or ``None`` when the
     player is not in the roster), ``evidence`` (id, detector, severity, mission_time, created,
-    measured, expected, detail, evidence_ref, newest first) and ``screenshots`` (id, path,
-    mission_time, created, oldest first).
+    measured, expected, detail, evidence_ref, newest first), ``screenshots`` (id, path,
+    mission_time, created, oldest first) and ``clips`` (id, path, recording_id, start_s, end_s,
+    created, title, oldest first).
     """
     key = _ident(flag_id)
     if key is None:
@@ -220,15 +268,27 @@ async def anticheat_finding(ctx: Any, flag_id: int) -> ActionResult:
                      ORDER BY mission_time ASC NULLS LAST, id ASC
                 """, (session_id,))
                 screenshots = await cur.fetchall()
+                await cur.execute("""
+                    SELECT id, path, recording_id, start_s, end_s, created
+                      FROM ac_clips WHERE flag_id = %s
+                     ORDER BY id ASC
+                """, (key,))
+                clip_rows = await cur.fetchall()
     except Exception:
         log.exception("anticheat_finding failed")
         return ActionResult(success=False, message=DB_UNAVAILABLE)
+    clips_data: list[dict] = []
+    for row in clip_rows or ():
+        item = dict(row)
+        item["title"] = _clip_title(item)
+        clips_data.append(item)
     return ActionResult(success=True, message="", data={
         "flag": dict(flag),
         "session": dict(session) if session is not None else None,
         "player": dict(player) if player is not None else None,
         "evidence": [dict(row) for row in evidence or ()],
         "screenshots": [dict(row) for row in screenshots or ()],
+        "clips": clips_data,
     })
 
 
@@ -395,7 +455,7 @@ async def anticheat_decide(ctx: Any, flag_id: int, decision: str, note: str = ""
     try:
         async with pool.connection() as conn:
             async with conn.cursor(row_factory=dict_row) as cur:
-                await cur.execute("SELECT id, ucid, status, note FROM ac_flags WHERE id = %s",
+                await cur.execute("SELECT id, ucid, session_id, status, note FROM ac_flags WHERE id = %s",
                                   (key,))
                 flag = await cur.fetchone()
     except Exception as ex:
@@ -461,6 +521,11 @@ async def anticheat_decide(ctx: Any, flag_id: int, decision: str, note: str = ""
         message = f"Finding {key} is already decided."
         return await audit_action(ctx, ActionResult(success=False, message=message),
                                   message=f"refused ({message})")
+    if wanted == "confirm":
+        try:
+            clips.schedule(ctx, key, int(flag["session_id"]), ucid)
+        except Exception:
+            log.exception("anticheat_decide: scheduling the clip of finding %s failed", key)
     return await audit_action(
         ctx,
         ActionResult(success=True, message=DECIDED_MESSAGES[wanted].format(key),

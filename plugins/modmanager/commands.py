@@ -11,6 +11,7 @@ from discord.ui import View, Select, Button, Modal, TextInput, Label
 from functools import partial
 from services.bot import DCSServerBot
 from services.modmanager import ModManagerService, Folder
+from services.modmanager.service import _strip_tag_prefix
 from typing import cast
 
 _ = get_translation(__name__.split('.')[1])
@@ -208,7 +209,7 @@ class PackageView(View):
                 versions += self.installed[i][2] + '\n'
                 latest = await self.service.get_latest_version({"source": self.installed[i][0],
                                                                "name": self.installed[i][1]})
-                if latest and latest != self.installed[i][2].strip('v'):
+                if latest and _strip_tag_prefix(latest) != _strip_tag_prefix(self.installed[i][2]):
                     update += latest + '\n'
                 else:
                     update += '_ _\n'

@@ -18,7 +18,7 @@ from psycopg import postgres
 from psycopg.types.json import Jsonb, JsonbDumper
 
 from plugins.anticheat import writes
-from plugins.anticheat.detectors import SPAWN_DEFAULTS
+from plugins.anticheat.detectors import DETECTOR_DEFAULTS
 from plugins.anticheat.detectors import Finding
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -154,11 +154,17 @@ def test_every_jsonb_column_of_the_evidence_path_is_declared_jsonb():
 # ---------------------------------------------------------------- the defaults
 
 def test_the_schema_examples_match_the_spawn_defaults():
+    defaults = DETECTOR_DEFAULTS["injected_spawn"]
     document = yaml.safe_load(SCHEMA.read_text(encoding="utf-8"))
-    documented = document["schema;element_schema"]["mapping"]["detectors"]["mapping"]
-    examples = {key: documented[key]["example"] for key in documented if key.startswith("spawn_")}
-    assert set(examples) == set(SPAWN_DEFAULTS), (
-        "the schema and SPAWN_DEFAULTS list different keys")
-    for key, default in SPAWN_DEFAULTS.items():
-        assert float(examples[key]) == float(default), (
-            f"{key}: schema example {examples[key]!r} != SPAWN_DEFAULTS {default!r}")
+    block = document["schema;element_schema"]["mapping"]["detectors"]["mapping"] \
+        ["injected_spawn"]["mapping"]
+    assert set(block) == set(defaults), (
+        "the schema injected_spawn block and DETECTOR_DEFAULTS list different keys")
+    for key in ("enabled", "alert"):
+        assert key in block, f"the schema block lacks {key}"
+        assert block[key]["example"].strip().lower() == str(defaults[key]).lower(), (
+            f"{key}: schema example {block[key]['example']!r} != default {defaults[key]!r}")
+    for key in ("window_s", "min_events", "cooldown_s"):
+        assert key in block, f"the schema block lacks {key}"
+        assert float(block[key]["example"]) == float(defaults[key]), (
+            f"{key}: schema example {block[key]['example']!r} != default {defaults[key]!r}")

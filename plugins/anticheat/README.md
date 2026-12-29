@@ -18,6 +18,7 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 | `gun_range` | critical | a gun hit beyond the configured maximum range |
 | `hit_without_shot` | critical | a missile, rocket or bomb hit with no launch of that weapon in the window |
 | `injected_spawn` | critical | `S_EVENT_BIRTH` events with no initiator at all: objects created outside the mission |
+| `unlimited_weapons` | critical | an ammo count that rises in the air above the ground baseline, or more shot events of a weapon than the loadout carried |
 
 Guns are excluded from the hit-without-shot rule on purpose: a burst does not raise one shot
 event per round, so an unmatched gun hit is normal. Gun reach is covered by its own rule.
@@ -51,16 +52,15 @@ installed into the DCS installation automatically on plugin load.
 
 ## Configuration
 
-The file is `config/plugins/anticheat.yaml` and it carries no plugin name inside — the file
-name is the plugin. `DEFAULT` applies to every instance, and an instance section merges over it.
-Every key is optional: a missing key keeps the built-in default shown in this sample.
+Anticheat is configured in `config/plugins/anticheat.yaml`; the sample below shows it.
 
 ```yaml
 DEFAULT:
   enabled: true
-  profile: standard
   samples_per_second: 5
-  flush_seconds: 2
+  flush_seconds: 1
+  ammo_sample_seconds: 2.0
+  # channel: 1122334455667788
   alerts:
     enabled: true
     cooldown_s: 300
@@ -107,6 +107,10 @@ DEFAULT:
       window_s: 10.0
       min_events: 5
       cooldown_s: 120.0
+    unlimited_weapons:
+      enabled: true
+      alert: true
+      cooldown_s: 30.0
 
 # optional, one section per instance; merged over DEFAULT
 Gotland:
@@ -116,16 +120,18 @@ Gotland:
       g_limit_default: 7.5
 ```
 
-The plugin reads it with `self.get_config(server)`, which already returns the merged result for
-that server's instance, so nothing in the code has to know about the layering. `terrains:` and
-`missions:` blocks work the same way they do in the other plugins.
+`DEFAULT` applies to every instance, and an instance section merges over it. Every key is
+optional: a missing key keeps the built-in default shown in this sample.
 
-Each of the seven detector blocks has an `enabled` switch; every block except `fuel_flatline`
+Each of the eight detector blocks has an `enabled` switch; every block except `fuel_flatline`
 also has `alert`, which defaults to `true` there. The other keys are the tunables of that rule.
 The full key list with ranges and descriptions is in the configuration reference at the bottom
 of this page, generated from the schema.
 
 ### Alerts
+
+By default an alert goes to the server's admin channel, then the audit channel; set the
+top-level `channel` key to send every anti-cheat alert and takeoff screenshot to one channel.
 
 - `alerts.enabled` is the master switch for admin alerts. Setting it to `false` stops the pings;
   evidence rows and review flags are still recorded.
@@ -191,6 +197,13 @@ takeoff screenshot viewer and the decision form (Dismiss / Watch / Confirm plus 
 Two capabilities gate the page: `anticheat.view` for the queue, a finding, the incidents, the
 screenshots and the page stylesheet, and `anticheat.decide` for recording a decision. Both are
 granted to `Admin` and `DCS Admin` and can be adjusted on the console's Access page.
+
+Confirming a finding also stores the player's whole-flight Tacview clip when a Tacview recording
+of that session matches: the clip is trimmed from the recording that covers the session, written to
+`Tacview/evidence` under the server's home directory on its node, and listed on the finding page
+with its recording, time window and created time. Each clip row links to a download route that
+serves the stored `.acmi` file. Nothing is stored when Tacview is unavailable, when no recording
+matches the session, or when the decision was not Confirm.
 
 ## Data
 

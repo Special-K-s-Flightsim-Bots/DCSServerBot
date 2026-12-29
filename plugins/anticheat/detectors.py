@@ -13,6 +13,9 @@ from dataclasses import dataclass, field
 from typing import Iterable
 
 G = 9.81
+# A 'Gun' label farther than this multiple of max_range_m is the serializer's missing-weapon
+# fallback, not a gun impact.
+GUN_FALLBACK_SANITY_FACTOR = 4.0
 
 # Tunables that are not part of the per-detector configuration blocks.
 SCAN_DEFAULTS = {
@@ -73,6 +76,11 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
         "window_s": 10.0,
         "min_events": 5,
         "cooldown_s": 120.0,
+    },
+    "unlimited_weapons": {
+        "enabled": True,
+        "alert": True,
+        "cooldown_s": 30.0,
     },
 }
 
@@ -171,9 +179,14 @@ class PlayerTrack:
             self.frames.popleft()
 
     def feed(self, frame: Frame) -> list[Finding]:
-        if self.frames and frame.t < self.frames[-1].t:
-            # mission clock went backwards: a new mission, a reload or a slot change
-            self.reset()
+        if self.frames:
+            if frame.t < self.frames[-1].t:
+                # mission clock went backwards: a new mission, a reload or a slot change
+                self.reset()
+            elif frame.uid != self.frames[-1].uid:
+                # a new unit id is another aircraft (respawn, slot change, air-start)
+                self.frames.clear()
+                self._fuel_reset()
         findings: list[Finding] = []
         findings.extend(self._check_fuel(frame))
         findings.extend(self._check_displacement(frame))
@@ -410,7 +423,9 @@ class ShotLedger:
         weapon = weapon or ""
         if weapon.strip().lower() == "gun":
             block = self.settings("gun_range")
-            if block["enabled"] and distance and distance > block["max_range_m"]:
+            if (block["enabled"] and distance
+                    and block["max_range_m"] < distance
+                    <= block["max_range_m"] * GUN_FALLBACK_SANITY_FACTOR):
                 finding = Finding(
                     detector="gun_range",
                     severity="critical",
@@ -441,6 +456,168 @@ class ShotLedger:
         if self._cooled(shooter, finding, t):
             findings.append(finding)
         return findings
+
+
+class WeaponWatch:
+    """Unlimited-weapons detector: ammo snapshots and S_EVENT_SHOT per player.
+
+    The first snapshot of an aircraft is the loadout baseline, whether it is on the ground or
+    airborne. A ground snapshot re-baselines on every sample and clears the shot counters. In
+    the air the baseline never changes: a weapon count that rises above it is a finding, and
+    more shot events of a weapon than the baseline carried is a finding.
+    """
+
+    def __init__(self, detectors: dict | None = None):
+        self.config = detectors or {}
+        self.players: dict[str, _WeaponState] = {}
+        self._last_finding: dict[tuple[str, str], float] = {}
+
+    def settings(self, name: str) -> dict:
+        return detector_settings(self.config, name)
+
+    def enabled(self, name: str) -> bool:
+        return bool(self.settings(name)["enabled"])
+
+    def alert(self, name: str) -> bool:
+        return bool(self.settings(name).get("alert", True))
+
+    def reset(self) -> None:
+        self.players.clear()
+        self._last_finding.clear()
+
+    def _cooled(self, player: str, finding: Finding, t: float) -> bool:
+        """True when the finding is outside this player's cooldown for the detector."""
+        cooldown = float(self.settings(finding.detector).get("cooldown_s", 30.0))
+        key = (player, finding.detector)
+        last = self._last_finding.get(key)
+        if last is not None and last <= t and t - last < cooldown:
+            return False
+        self._last_finding[key] = t
+        return True
+
+    @staticmethod
+    def _baseline_for(state: "_WeaponState", weapon: str) -> tuple[str, int] | None:
+        """Baseline type name and carried count matching *weapon*, or None when absent."""
+        token = _weapon_token(weapon)
+        if not token:
+            return None
+        exact: tuple[str, int] | None = None
+        partial: tuple[str, int] | None = None
+        for type_name, count in state.baseline.items():
+            name_token = _weapon_token(type_name)
+            if name_token == token:
+                exact = (type_name, count)
+                break
+            if partial is None and _weapon_tokens_match(token, name_token):
+                partial = (type_name, count)
+        return exact or partial
+
+    def ammo_snapshot(self, t: float, player: str, uid: int, in_air: bool,
+                      entries: Iterable[dict], aircraft_type: str = "") -> list[Finding]:
+        """One full ammo snapshot for a player unit."""
+        if not self.enabled("unlimited_weapons"):
+            return []
+        state = self.players.get(player)
+        if state is None or (state.uid is not None and state.uid != uid):
+            state = self.players[player] = _WeaponState(uid=uid)
+        if state.uid is None:
+            state.uid = uid
+        if aircraft_type:
+            state.aircraft_type = aircraft_type
+        counts: dict[str, int] = {}
+        gun_shells = 0
+        for entry in entries:
+            type_name = entry.get("typeName")
+            if not type_name:
+                continue
+            try:
+                category = int(entry.get("category", -1))
+                count = int(entry.get("count", 0))
+            except (TypeError, ValueError):
+                continue
+            counts[type_name] = count
+            if category == 0:
+                gun_shells += count
+        if not in_air or not state.has_baseline:
+            state.baseline = counts
+            state.baseline_gun = gun_shells
+            state.has_baseline = True
+            state.shots.clear()
+            return []
+        findings: list[Finding] = []
+        for type_name, count in counts.items():
+            baseline = state.baseline.get(type_name, 0)
+            if count <= baseline:
+                continue
+            finding = Finding(
+                detector="unlimited_weapons",
+                severity="critical",
+                detail=f"ammo count of {type_name} rose from {baseline} to {count} in the air",
+                measured={"weapon": type_name, "count": count, "baseline": baseline,
+                          "type": state.aircraft_type},
+                expected={"max_count": baseline},
+            )
+            if self._cooled(player, finding, t):
+                findings.append(finding)
+        return findings
+
+    def record_shot(self, t: float, shooter: str, weapon: str) -> list[Finding]:
+        """One S_EVENT_SHOT for a player; a finding when shots exceed the carried loadout."""
+        if not self.enabled("unlimited_weapons"):
+            return []
+        state = self.players.get(shooter)
+        if state is None or not state.has_baseline:
+            return []
+        raw = (weapon or "").strip()
+        if raw.lower() in ("gun", ""):
+            carried = state.baseline_gun
+            if carried <= 0:
+                return []
+            key = "gun"
+            label = "Gun"
+        else:
+            matched = self._baseline_for(state, raw)
+            if matched is None:
+                key = _weapon_token(raw)
+                label = raw
+                carried = 0
+            else:
+                label, carried = matched
+                key = label
+        state.shots[key] = state.shots.get(key, 0) + 1
+        shots = state.shots[key]
+        if shots <= carried:
+            return []
+        finding = Finding(
+            detector="unlimited_weapons",
+            severity="critical",
+            detail=f"fired {shots} rounds of {label}; loadout held {carried}",
+            measured={"weapon": label, "shots": shots, "carried": carried},
+            expected={"max_shots": carried},
+        )
+        if self._cooled(shooter, finding, t):
+            return [finding]
+        return []
+
+
+@dataclass(slots=True)
+class _WeaponState:
+    uid: int | None = None
+    baseline: dict[str, int] = field(default_factory=dict)
+    baseline_gun: int = 0
+    has_baseline: bool = False
+    shots: dict[str, int] = field(default_factory=dict)
+    aircraft_type: str = ""
+
+
+def _weapon_token(value: str) -> str:
+    return (value or "").strip().lower().replace("-", "_")
+
+
+def _weapon_tokens_match(a: str, b: str) -> bool:
+    if not a or not b:
+        return False
+    return a == b or a.endswith(b) or b.endswith(a) or a.startswith(b) or b.startswith(a)
 
 
 class SpawnWatch:

@@ -10,6 +10,8 @@ import asyncio
 import logging
 import types
 
+from pathlib import Path
+
 import pytest
 
 from core.services.registry import ServiceRegistry
@@ -45,6 +47,9 @@ def test_detector_blocks_merge_over_defaults_and_expose_alert():
     assert defaults.settings("gun_range")["cooldown_s"] == 30.0
     assert defaults.settings("hit_without_shot")["cooldown_s"] == 30.0
     assert defaults.settings("injected_spawn")["cooldown_s"] == 120.0
+    assert defaults.settings("unlimited_weapons")["cooldown_s"] == 30.0
+    assert defaults.enabled("unlimited_weapons") is True
+    assert defaults.alert("unlimited_weapons") is True
 
 
 def _frame(t: float, pos=(0.0, 0.0, 0.0), vel=(0.0, 0.0, 100.0), fuel=0.5,
@@ -172,6 +177,15 @@ def _report(listener, server, detector, severity="critical", player="Pilot") -> 
     asyncio.run(listener._report(server, player, finding, 12.5))
 
 
+def _assert_plain_alert_text(message: str) -> None:
+    """The alert body is escaped by BotService.alert, so markdown markers would show raw."""
+    assert "**" not in message, "no bold marker in an escaped alert body"
+    assert "`" not in message, "no code-span marker in an escaped alert body"
+    assert "~~" not in message, "no strike marker in an escaped alert body"
+    assert "*" not in message
+    assert "~" not in message
+
+
 def test_default_config_alerts_on_a_critical_finding(wiring):
     listener = _make_listener({})
     _report(listener, _server(), "fuel")
@@ -179,6 +193,17 @@ def test_default_config_alerts_on_a_critical_finding(wiring):
     assert len(wiring["flags"]) == 1
     assert len(wiring["alerts"]) == 1
     assert "fuel" in wiring["alerts"][0]["message"]
+
+
+def test_suspicious_activity_alert_message_is_plain_text_and_complete(wiring):
+    listener = _make_listener({})
+    server = _server()
+    _report(listener, server, "unlimited_weapons", player="Pilot")
+    message = wiring["alerts"][0]["message"]
+    assert f"Player Pilot (ucid-1) on {server.name}" in message
+    assert "unlimited_weapons: unlimited_weapons detail" in message
+    assert "Logged for review — nothing was sanctioned." in message
+    _assert_plain_alert_text(message)
 
 
 def test_detector_alert_false_writes_evidence_and_flag_without_alert(wiring):
@@ -323,6 +348,18 @@ def test_injected_spawn_default_config_alerts(wiring):
     assert len(wiring["alerts"]) == 1
 
 
+def test_injected_spawn_alert_message_is_plain_text_and_complete(wiring):
+    listener = _make_listener({})
+    server = _server()
+    _birth(listener, server)
+    message = wiring["alerts"][0]["message"]
+    assert "5 objects" in message
+    assert f"on {server.name}" in message
+    assert "Mission time:" in message
+    assert "nothing was sanctioned" in message
+    _assert_plain_alert_text(message)
+
+
 def test_injected_spawn_alert_consumes_the_burst_when_gated_off(wiring):
     listener = _make_listener({"detectors": {"injected_spawn": {"alert": False}}})
     server = _server()
@@ -383,7 +420,7 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     detectors = element["detectors"]["mapping"]
     assert set(detectors) == {
         "fuel", "fuel_flatline", "envelope", "displacement",
-        "gun_range", "hit_without_shot", "injected_spawn",
+        "gun_range", "hit_without_shot", "injected_spawn", "unlimited_weapons",
     }
     assert set(detectors["fuel"]["mapping"]) == {"enabled", "alert", "cooldown_s", "gauge_floor", "give_up_s"}
     assert set(detectors["fuel_flatline"]["mapping"]) == {"enabled", "alert", "cooldown_s", "window_s"}
@@ -396,6 +433,7 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     assert set(detectors["injected_spawn"]["mapping"]) == {
         "enabled", "alert", "window_s", "min_events", "cooldown_s",
     }
+    assert set(detectors["unlimited_weapons"]["mapping"]) == {"enabled", "alert", "cooldown_s"}
     for name in ("fuel", "fuel_flatline", "envelope", "displacement", "gun_range", "hit_without_shot"):
         cooldown = detectors[name]["mapping"]["cooldown_s"]
         assert cooldown["type"] == "float"
@@ -404,3 +442,267 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     injected = detectors["injected_spawn"]["mapping"]["cooldown_s"]
     assert injected["range"] == {"min": 10, "max": 3600}
     assert injected["example"] == "120"
+
+
+# --------------------------------------------------------------- diagnostic probe block
+
+def test_the_schema_declares_the_probe_block_default_off():
+    from pathlib import Path
+    from ruamel.yaml import YAML
+
+    schema_path = Path(__file__).resolve().parent.parent / "plugins/anticheat/schemas/anticheat_schema.yaml"
+    schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
+    element = schema["schema;element_schema"]["mapping"]
+    probe = element["probe"]
+    assert probe["desc"] == "temporary diagnostic"
+    assert set(probe["mapping"]) == {"ammo", "shots", "timing"}
+    for name in ("ammo", "shots", "timing"):
+        block = probe["mapping"][name]
+        assert block["type"] == "bool"
+        assert block["example"] == "false"
+
+
+def test_the_schema_declares_the_alert_channel_key():
+    from pathlib import Path
+    from ruamel.yaml import YAML
+
+    schema_path = Path(__file__).resolve().parent.parent / "plugins/anticheat/schemas/anticheat_schema.yaml"
+    schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
+    element = schema["schema;element_schema"]["mapping"]
+    block = element["channel"]
+    assert block["type"] == "int"
+    assert block["nullable"] is False
+    assert block["desc"] == (
+        "Discord channel id for anti-cheat alerts and takeoff screenshots; "
+        "absent = the server's admin channel."
+    )
+    assert block["example"] == "1122334455667788"
+
+
+def test_the_schema_declares_ammo_sample_seconds():
+    from pathlib import Path
+    from ruamel.yaml import YAML
+
+    schema_path = Path(__file__).resolve().parent.parent / "plugins/anticheat/schemas/anticheat_schema.yaml"
+    schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
+    element = schema["schema;element_schema"]["mapping"]
+    block = element["ammo_sample_seconds"]
+    assert block["type"] == "float"
+    assert block["range"] == {"min": 0.5, "max": 30}
+    assert block["example"] == "2.0"
+
+
+class _SamplingServer:
+    def __init__(self):
+        self.name = "Gotland"
+        self.current_mission = None
+        self.sent: list[dict] = []
+
+    async def send_to_dcs(self, message: dict) -> None:
+        self.sent.append(message)
+
+
+def test_start_sampling_payload_is_unchanged_when_probe_is_off():
+    listener = _make_listener({})
+    server = _SamplingServer()
+    asyncio.run(listener._start_sampling(server))
+    assert server.sent == [{
+        'command': 'startSampling', 'hz': 5, 'flush_s': 1,
+        'ammo_sample_seconds': 2.0,
+    }]
+
+
+def test_start_sampling_forwards_ammo_sample_seconds():
+    listener = _make_listener({"ammo_sample_seconds": 4.5})
+    server = _SamplingServer()
+    asyncio.run(listener._start_sampling(server))
+    assert server.sent[0]["ammo_sample_seconds"] == 4.5
+
+
+def test_start_sampling_forwards_the_probe_switches_when_on():
+    listener = _make_listener({"probe": {"ammo": True}})
+    server = _SamplingServer()
+    asyncio.run(listener._start_sampling(server))
+    assert server.sent[0]["probe_ammo"] is True
+    assert "probe_shots" not in server.sent[0]
+
+    listener = _make_listener({"probe": {"ammo": True, "shots": True}})
+    server = _SamplingServer()
+    asyncio.run(listener._start_sampling(server))
+    assert server.sent[0]["probe_ammo"] is True
+    assert server.sent[0]["probe_shots"] is True
+
+
+def test_probe_shots_logs_the_raw_event_only_when_on(wiring, caplog):
+    data = {
+        "eventName": "S_EVENT_SHOT",
+        "time": 42.5,
+        "initiator": {"name": "Pilot", "type": "unit"},
+        "weapon": {"name": "AIM-120C", "type": "missile"},
+        "shell": {"type": "unit"},
+    }
+
+    listener = _make_listener({})
+    server = _server()
+    with caplog.at_level(logging.INFO, logger="tests.anticheat"):
+        asyncio.run(AnticheatEventListener.onMissionEvent.callback(listener, server, data))
+    assert not any("Anticheat probe shot" in record.message for record in caplog.records)
+    assert "AIM-120C" in str(listener._state(server).ledger.shots)
+
+    caplog.clear()
+    listener = _make_listener({"probe": {"shots": True}})
+    server = _server()
+    with caplog.at_level(logging.INFO, logger="tests.anticheat"):
+        asyncio.run(AnticheatEventListener.onMissionEvent.callback(listener, server, data))
+    logged = [record for record in caplog.records if "Anticheat probe shot" in record.message]
+    assert len(logged) == 1
+    assert logged[0].levelno == logging.INFO
+    assert "AIM-120C" in logged[0].getMessage()
+    assert "S_EVENT_SHOT" in logged[0].getMessage()
+    assert "AIM-120C" in str(listener._state(server).ledger.shots)
+
+
+AMMO_ROW = [
+    "Pilot", "F-16C_50", 0.5, 1.0, 0.0, 1000.0, 0.0, 200.0, 0.0, 0.0, 11, 1, 0,
+    [{"typeName": "weapons.missiles.AIM_120C", "category": 4, "count": 2,
+      "displayName": "AIM-120C"}],
+]
+
+
+def test_ac_samples_logs_an_ammo_block_only_when_probe_ammo_is_on(wiring, caplog):
+    data = {"command": "acSamples", "t": 1.0, "rows": [AMMO_ROW]}
+    listener = _make_listener({})
+    server = _server()
+    with caplog.at_level(logging.INFO, logger="tests.anticheat"):
+        asyncio.run(AnticheatEventListener.acSamples.callback(listener, server, data))
+    assert not any("Anticheat probe ammo" in record.message for record in caplog.records)
+    assert listener._state(server).samples == {"Pilot": 1}
+    frames = listener._parse(data)
+    assert len(frames) == 1 and frames[0].name == "Pilot" and frames[0].uid == 11
+
+    caplog.clear()
+    listener = _make_listener({"probe": {"ammo": True}})
+    server = _server()
+    with caplog.at_level(logging.INFO, logger="tests.anticheat"):
+        asyncio.run(AnticheatEventListener.acSamples.callback(listener, server, data))
+    logged = [record for record in caplog.records if "Anticheat probe ammo" in record.message]
+    assert len(logged) == 1
+    assert logged[0].levelno == logging.INFO
+    assert "AIM_120C" in logged[0].getMessage()
+    assert "F-16C_50" not in logged[0].getMessage() or "Pilot" in logged[0].getMessage()
+    assert listener._state(server).samples == {"Pilot": 1}
+
+
+LUA_PRELUDE = """
+dcsbot = {}
+__messages = {}
+__now = 0.0
+__scheduled = nil
+__ammo_calls = 0
+__ammo = {
+    { count = 2, desc = { typeName = 'weapons.missiles.AIM_120C', category = 4, displayName = 'AIM-120C' } },
+}
+
+function dcsbot.sendBotTable(msg, channel)
+    table.insert(__messages, msg)
+end
+
+coalition = { side = { NEUTRAL = 0, RED = 1, BLUE = 2 } }
+Group = { Category = { AIRPLANE = 0, HELICOPTER = 1, GROUND = 3 } }
+
+__player = {
+    getPlayerName = function(self) return 'Pilot1' end,
+    getTypeName   = function(self) return 'F-16C_50' end,
+    getFuel       = function(self) return 0.5 end,
+    getLife       = function(self) return 1.0 end,
+    getPoint      = function(self) return { x = 0, y = 1000, z = 0 } end,
+    getVelocity   = function(self) return { x = 200, y = 0, z = 0 } end,
+    getID         = function(self) return 11 end,
+    inAir         = function(self) return true end,
+    hasAttribute  = function(self, name) return false end,
+    getDesc       = function(self) return { attributes = {} } end,
+    isExist       = function(self) return true end,
+    getGroup      = function(self) return nil end,
+    getAmmo       = function(self) __ammo_calls = __ammo_calls + 1; return __ammo end
+}
+
+function coalition.getPlayerUnits(side)
+    if side == 1 then
+        return { __player }
+    end
+    return {}
+end
+
+function coalition.getGroups(side, category)
+    return {}
+end
+
+timer = {
+    getTime = function() return __now end,
+    scheduleFunction = function(fn, args, at) __scheduled = fn; return 77 end,
+    removeFunction = function(id) __scheduled = nil end
+}
+
+env = {
+    info = function(msg) end,
+    warning = function(msg) end
+}
+"""
+
+LUA_PATH = Path(__file__).resolve().parents[1] / "plugins" / "anticheat" / "lua" / "mission.lua"
+
+
+def _run_lua_probe(steps: int, dt: float = 0.2, **start_args):
+    lupa = pytest.importorskip("lupa")
+    runtime = lupa.LuaRuntime(unpack_returned_tuples=True)
+    runtime.execute(LUA_PRELUDE)
+    runtime.execute(LUA_PATH.read_text(encoding="utf-8"))
+    args = ", ".join(f"{key} = {value}" for key, value in {"hz": 5, "flush_s": 1, **start_args}.items())
+    runtime.execute(f"dcsbot.startSampling({{ {args} }})")
+    for step in range(steps):
+        runtime.execute(f"__now = {step * dt}")
+        runtime.execute("if __scheduled then __scheduled() end")
+    return runtime
+
+
+def _lua_list(table):
+    return list(table.values()) if table is not None else []
+
+
+def _lua_rows(runtime) -> list[list]:
+    rows: list[list] = []
+    for message in _lua_list(runtime.eval("__messages")):
+        for row in _lua_list(message["rows"]):
+            rows.append(_lua_list(row))
+    return rows
+
+
+def test_lua_sampler_samples_ammo_snapshots_even_when_probe_off():
+    runtime = _run_lua_probe(steps=6)
+    rows = _lua_rows(runtime)
+    assert rows and all(len(row) == 13 for row in rows)
+    # six 0.2 s ticks at the default 2.0 s ammo interval: one getAmmo call, on the first tick only
+    assert runtime.eval("__ammo_calls") == 1
+
+
+def test_lua_sampler_ships_ammo_on_change_only():
+    runtime = _run_lua_probe(steps=6, probe_ammo="true")
+    rows = _lua_rows(runtime)
+    with_ammo = [row for row in rows if len(row) == 14]
+    assert len(with_ammo) == 1, "one ammo block for the first sample, none for identical repeats"
+    ammo = _lua_list(with_ammo[0][13])
+    assert len(ammo) == 1
+    entry = ammo[0]
+    assert entry["typeName"] == "weapons.missiles.AIM_120C"
+    assert entry["category"] == 4
+    assert entry["count"] == 2
+    assert entry["displayName"] == "AIM-120C"
+
+    runtime.execute("__ammo[1].count = 1")
+    for step in range(6, 12):
+        runtime.execute(f"__now = {step * 0.2}")
+        runtime.execute("if __scheduled then __scheduled() end")
+    rows = _lua_rows(runtime)
+    with_ammo = [row for row in rows if len(row) == 14]
+    assert len(with_ammo) == 2, "the changed ammo ships one more block"
+    assert _lua_list(with_ammo[1][13])[0]["count"] == 1

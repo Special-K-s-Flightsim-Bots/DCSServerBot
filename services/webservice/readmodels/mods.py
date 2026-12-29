@@ -222,6 +222,14 @@ def _answer(availability: Any, package: str) -> Mapping | None:
     return entry if isinstance(entry, Mapping) else None
 
 
+def _strip_tag_prefix(value: Any) -> str:
+    """*value* without surrounding whitespace and without ONE leading ``v`` or ``V``."""
+    text_value = text(value).strip()
+    if text_value[:1] in ("v", "V"):
+        return text_value[1:]
+    return text_value
+
+
 def other_version(availability: Any, package: str, installed: str) -> bool:
     """Whether *package* has any version other than *installed* — the only reason to change one.
 
@@ -252,7 +260,7 @@ def update_chip(availability: Any, package: str, installed: str) -> dict | None:
     if entry is None:
         return None
     latest = text(entry.get("latest"))
-    if not latest or version_key(latest.strip("v")) <= version_key(text(installed).strip("v")):
+    if not latest or version_key(_strip_tag_prefix(latest)) <= version_key(_strip_tag_prefix(installed)):
         return None
     not_downloaded = bool(text(entry.get("repo"))) and not entry.get("downloaded")
     return {

@@ -22,6 +22,27 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Generated-By: Babel 2.17.0\n"
 
+msgid "%(start)s → %(end)s"
+msgstr "%(start)s → %(end)s"
+
+msgid "Clip not found."
+msgstr "Klip bulunamadı."
+
+msgid "No Tacview clip is stored for this finding."
+msgstr "Bu bulgu için kayıtlı Tacview klibi yok."
+
+msgid "Recording %(recording)s"
+msgstr "Kayıt %(recording)s"
+
+msgid "Window"
+msgstr "Zaman aralığı"
+
+msgid "clip"
+msgstr "klip"
+
+msgid "clips"
+msgstr "klip"
+
 #: services/webservice/catalog.py:77
 msgid "per node"
 msgstr "oturum başına"

@@ -16,6 +16,7 @@ import zipfile
 from aiohttp import ClientConnectionError
 from contextlib import suppress
 from core import utils, get_translation, ProcessManager, InstallableExtension
+from core.extension import version_from_tag
 from logging.handlers import RotatingFileHandler
 from io import BytesIO
 from packaging.version import parse
@@ -548,7 +549,7 @@ class SkyEye(InstallableExtension):
                                        proxy_auth=self.node.proxy_auth) as response:
                     response.raise_for_status()
                     data = await response.json()
-                    return data.get('tag_name', '').lstrip('v') or None
+                    return version_from_tag(data.get('tag_name', '')) or None
         except (ClientConnectionError, aiohttp.ClientResponseError) as ex:
             self.log.error(ex)
         return None

@@ -18,12 +18,6 @@ schema;element_schema:
       nullable: false
       desc: Collect behavioural evidence on this server. No finding ever sanctions a player.
       example: "true"
-    profile:
-      type: str
-      nullable: false
-      range: {min: 1}
-      desc: "standard collects evidence; tournament additionally expects a client agent (reserved)."
-      example: "standard"
     samples_per_second:
       type: int
       nullable: false
@@ -35,7 +29,39 @@ schema;element_schema:
       nullable: false
       range: {min: 1, max: 10}
       desc: How many seconds of samples are shipped to the bot in one message.
-      example: "2"
+      example: "1"
+    ammo_sample_seconds:
+      type: float
+      nullable: false
+      range: {min: 0.5, max: 30}
+      desc: How often each player's ammo loadout is sampled for the unlimited-weapons detector.
+      example: "2.0"
+    channel:
+      type: int
+      nullable: false
+      desc: "Discord channel id for anti-cheat alerts and takeoff screenshots; absent = the server's admin channel."
+      example: "1122334455667788"
+    probe:
+      type: map
+      nullable: false
+      allowempty: true
+      desc: temporary diagnostic
+      mapping:
+        ammo:
+          type: bool
+          nullable: false
+          desc: Ship each player's ammo list with acSamples when it changed and log it at INFO.
+          example: "false"
+        shots:
+          type: bool
+          nullable: false
+          desc: Log the raw S_EVENT_SHOT payload at INFO.
+          example: "false"
+        timing:
+          type: bool
+          nullable: false
+          desc: Log tick and flush durations at INFO at most once per minute.
+          example: "false"
     alerts:
       type: map
       nullable: false
@@ -296,6 +322,28 @@ schema;element_schema:
               range: {min: 10, max: 3600}
               desc: Seconds after an incident before another one can be raised on the same server.
               example: "120"
+        unlimited_weapons:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Ammo counts that rise in the air and shot events beyond the carried loadout.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
 
 type: map
 func: check_main_structure

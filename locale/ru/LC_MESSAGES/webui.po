@@ -23,6 +23,27 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
+msgid "%(start)s → %(end)s"
+msgstr "%(start)s → %(end)s"
+
+msgid "Clip not found."
+msgstr "Клип не найден."
+
+msgid "No Tacview clip is stored for this finding."
+msgstr "Для этой находки клип Tacview не сохранён."
+
+msgid "Recording %(recording)s"
+msgstr "Запись %(recording)s"
+
+msgid "Window"
+msgstr "Окно"
+
+msgid "clip"
+msgstr "клип"
+
+msgid "clips"
+msgstr "клипов"
+
 #: services/webservice/catalog.py:77
 msgid "per node"
 msgstr "на узел"

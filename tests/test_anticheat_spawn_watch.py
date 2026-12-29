@@ -376,8 +376,8 @@ def _incident_columns() -> list[str]:
 
 def test_the_insert_names_only_columns_the_table_declares():
     declared = _incident_columns()
-    assert declared == ["id", "server_name", "detector", "severity", "mission_time", "created",
-                        "payload", "detail", "status"], declared
+    assert declared == ["id", "server_name", "mission_name", "detector", "severity",
+                        "mission_time", "created", "payload", "detail", "status"], declared
     inserted = ["server_name", "detector", "severity", "mission_time", "payload", "detail"]
     assert set(inserted) <= set(declared)
     assert "ucid" not in declared, "an unattributable incident must not be forced onto a player"

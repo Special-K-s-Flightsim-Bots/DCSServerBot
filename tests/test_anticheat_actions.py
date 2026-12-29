@@ -1,4 +1,4 @@
-"""Pins for the anticheat review actions, the v0.4 schema columns and their registry entries.
+"""Pins for the anticheat review actions, the schema columns and their registry entries.
 
 No PostgreSQL is reached: the actions run against an in-memory double of the driver's shape that
 parses every statement through psycopg's own placeholder reader and applies the semantics the
@@ -10,16 +10,20 @@ from __future__ import annotations
 
 import re
 import sys
-from datetime import datetime
+import types
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 from psycopg._queries import PostgresQuery
 from psycopg.adapt import Transformer
 
+from core import UploadStatus
 from core import actions as seam
 from core.action_results import NOT_FOUND
 from core.actions import ACTION_KIND_READ, ACTION_KIND_WRITE, ActionContext, kind_of
+from core.tacview import scan
+from plugins.anticheat import clips
 from plugins.anticheat.actions import (
     anticheat_decide, anticheat_finding, anticheat_incidents, anticheat_queue,
     anticheat_screenshot, anticheat_servers,
@@ -29,6 +33,23 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 NOW = datetime(2026, 12, 27, 20, 0, 0)
 PNG = b"\x89PNG\r\n\x1a\nframe"
 SCREENSHOT_PATH = "/srv/inst/Screenshots/anticheat/ac-1-42.0.png"
+RECORDING_ROOT = "/export"
+RECORDING_PATH = "2026-12-27/rec.acmi"
+RECORDING_FULL = f"{RECORDING_ROOT}/{RECORDING_PATH}"
+CLIP_TARGET = "/srv/inst/Tacview/evidence/ac-10-7.acmi"
+ACMI = (
+    "FileType=text/acmi/tacview\n"
+    "FileVersion=2.2\n"
+    "0,ReferenceTime=2026-12-27T19:59:00Z\n"
+    "#0\n"
+    "3,Type=Ground+Structure,Name=Building\n"
+    "#20\n"
+    "1,Type=Air+FixedWing,Name=FA-18C_hornet,Pilot=Falcon-7,Group=Blue\n"
+    "#80\n"
+    "-1\n"
+    "#100\n"
+    "3,T=1|2|3\n"
+).encode("utf-8")
 
 READ_ACTIONS = ("anticheat_queue", "anticheat_finding", "anticheat_incidents",
                 "anticheat_servers", "anticheat_screenshot")
@@ -76,10 +97,16 @@ class _Store:
         self.screenshots: dict[int, dict] = {}
         self.players: dict[str, dict] = {}
         self.watchlist: dict[str, dict] = {}
+        self.clips: list[dict] = []
+        self.tacview_tables: set[str] = set()
+        self.tacview_recordings: list[dict] = []
+        self.tacview_aircraft: list[dict] = []
+        self.tacview_checkpoints: list[dict] = []
         self.statements: list[str] = []
         self.calls: list[tuple[str, tuple]] = []
         self.now = NOW
         self._evidence_id = 0
+        self._clip_id = 0
 
     def add_player(self, ucid: str, name: str) -> None:
         self.players[ucid] = {"ucid": ucid, "name": name}
@@ -120,6 +147,64 @@ class _Store:
             "id": screenshot_id, "session_id": session_id, "ucid": ucid, "path": path,
             "mission_time": mission_time, "created": NOW,
         }
+
+    def add_recording(self, recording_id: int, *, server_name: str | None = None,
+                      root: str = RECORDING_ROOT, path: str = RECORDING_PATH,
+                      duration: float = 100.0, reference_time: datetime | None = None,
+                      recording_time: datetime | None = None, title: str | None = None,
+                      node_name: str = "node-1") -> None:
+        self.tacview_recordings.append({
+            "id": recording_id, "node_name": node_name, "server_name": server_name,
+            "root": root, "path": path, "duration": duration,
+            "reference_time": reference_time or NOW - timedelta(seconds=60),
+            "recording_time": recording_time, "title": title,
+        })
+
+    def add_aircraft(self, recording_id: int, pilot: str, *, player_ucid: str | None = None,
+                     object_id: int = 1, created_offset: float = 20.0,
+                     deleted_offset: float = 80.0) -> None:
+        self.tacview_aircraft.append({
+            "recording_id": recording_id, "object_id": object_id, "pilot": pilot,
+            "player_ucid": player_ucid, "created_offset": created_offset,
+            "deleted_offset": deleted_offset,
+        })
+
+    def add_checkpoint(self, recording_id: int, offset_seconds: float, state: bytes,
+                       source_size: int, source_fingerprint: str, marker: str = "#0") -> None:
+        self.tacview_checkpoints.append({
+            "recording_id": recording_id, "offset_seconds": offset_seconds, "marker": marker,
+            "state": state, "source_size": source_size,
+            "source_fingerprint": source_fingerprint,
+        })
+
+    def match_rows(self, params: tuple) -> list[dict]:
+        server_name, ended, started, ucid, player_name, pilot_name = params
+        rows: list[dict] = []
+        for rec in self.tacview_recordings:
+            if rec["server_name"] not in (None, server_name):
+                continue
+            rec_start = rec["recording_time"] or rec["reference_time"]
+            rec_end = rec_start + timedelta(seconds=float(rec["duration"] or 0))
+            if not (rec_start < ended and rec_end > started):
+                continue
+            for aircraft in self.tacview_aircraft:
+                if aircraft["recording_id"] != rec["id"]:
+                    continue
+                matched = aircraft["player_ucid"] == ucid or (
+                    aircraft["player_ucid"] is None and pilot_name != ""
+                    and (aircraft["pilot"] or "").lower() == pilot_name.lower())
+                if not matched:
+                    continue
+                rows.append({
+                    "id": rec["id"], "node_name": rec["node_name"], "root": rec["root"],
+                    "path": rec["path"], "duration": rec["duration"],
+                    "object_id": aircraft["object_id"], "pilot": aircraft["pilot"],
+                    "player_ucid": aircraft["player_ucid"],
+                    "created_offset": aircraft["created_offset"],
+                    "deleted_offset": aircraft["deleted_offset"],
+                })
+        rows.sort(key=lambda row: (row["id"], row["created_offset"], row["object_id"]))
+        return rows
 
     def add_incident(self, incident_id: int, server_name: str, *, mission_name: str | None = None,
                      detector: str = "injected_spawn", severity: str = "critical",
@@ -178,25 +263,35 @@ class _Store:
                 "severity": flag["severity"], "score": flag["score"], "status": flag["status"],
                 "opened": flag["opened"], "detectors": detectors, "screenshots": screenshots,
             })
-        if "ORDER BY s.server_name ASC, f.score DESC, f.opened DESC, f.id DESC" in statement:
-            rows.sort(key=lambda row: (row["server_name"], -row["score"],
-                                       -row["opened"].timestamp(), -row["id"]))
-        elif "ORDER BY f.opened DESC, f.id DESC" in statement:
-            rows.sort(key=lambda row: (row["opened"], row["id"]), reverse=True)
-        elif "ORDER BY f.score DESC, f.opened DESC, f.id DESC" in statement:
-            rows.sort(key=lambda row: (-row["score"], -row["opened"].timestamp(), -row["id"]))
-        else:
+        match = re.search(r"ORDER BY (\S+) (ASC|DESC), f\.id (ASC|DESC)", statement)
+        if not match:
             raise AssertionError(f"unmodelled queue order: {statement}")
+        expression, direction, id_direction = match.groups()
+        keys = {
+            "f.score": lambda row: row["score"],
+            "p.name": lambda row: row["player_name"] or "",
+            "f.severity": lambda row: row["severity"],
+            "s.server_name": lambda row: row["server_name"],
+            "s.mission_name": lambda row: row["mission_name"] or "",
+            "f.opened": lambda row: row["opened"],
+            "screenshots": lambda row: row["screenshots"],
+            "detectors": lambda row: tuple(row["detectors"]),
+        }
+        if expression not in keys:
+            raise AssertionError(f"unmodelled queue order column: {expression}")
+        rows.sort(key=lambda row: row["id"], reverse=(id_direction == "DESC"))
+        rows.sort(key=keys[expression], reverse=(direction == "DESC"))
         return rows
 
     def read(self, statement: str, params: tuple) -> list[dict]:
         if statement.startswith("SELECT f.id, f.ucid, p.name AS player_name"):
             return self.queue_rows(statement, params)
-        if statement.startswith("SELECT id, ucid, status, note FROM ac_flags WHERE id = %s"):
+        if statement.startswith("SELECT id, ucid, session_id, status, note FROM ac_flags WHERE id = %s"):
             flag = self.flags.get(int(params[0]))
             if flag is None:
                 return []
-            return [{"id": flag["id"], "ucid": flag["ucid"], "status": flag["status"],
+            return [{"id": flag["id"], "ucid": flag["ucid"],
+                     "session_id": flag["session_id"], "status": flag["status"],
                      "note": flag["note"]}]
         if statement.startswith("SELECT id, ucid, session_id, severity, score, status, opened"):
             flag = self.flags.get(int(params[0]))
@@ -239,6 +334,38 @@ class _Store:
                      "server_name": session["server_name"]}]
         if statement.startswith("SELECT 1 AS present FROM watchlist WHERE player_ucid = %s"):
             return [{"present": 1}] if params[0] in self.watchlist else []
+        if statement.startswith("SELECT to_regclass(%s) AS present"):
+            return [{"present": params[0] if params[0] in self.tacview_tables else None}]
+        if statement.startswith("SELECT 1 AS present FROM ac_clips WHERE flag_id = %s LIMIT 1"):
+            found = any(clip["flag_id"] == int(params[0]) for clip in self.clips)
+            return [{"present": 1}] if found else []
+        if statement.startswith("SELECT server_name, started, ended FROM ac_sessions WHERE id = %s"):
+            session = self.sessions.get(int(params[0]))
+            if session is None:
+                return []
+            return [{"server_name": session["server_name"], "started": session["started"],
+                     "ended": session["ended"]}]
+        if statement.startswith("SELECT name FROM players WHERE ucid = %s"):
+            player = self.players.get(params[0])
+            return [{"name": player["name"]}] if player else []
+        if statement.startswith("SELECT r.id, r.node_name, r.root, r.path, r.duration"):
+            return self.match_rows(params)
+        if statement.startswith(
+                "SELECT state, source_size, source_fingerprint FROM tacview_checkpoints"):
+            recording_id, start = int(params[0]), float(params[1])
+            rows = [dict(row) for row in self.tacview_checkpoints
+                    if row["recording_id"] == recording_id
+                    and row["offset_seconds"] <= start]
+            rows.sort(key=lambda row: row["offset_seconds"], reverse=True)
+            return rows[:1]
+        if statement.startswith(
+                "SELECT id, path, recording_id, start_s, end_s, created FROM ac_clips"):
+            assert "ORDER BY id ASC" in statement
+            return [{"id": clip["id"], "path": clip["path"],
+                     "recording_id": clip["recording_id"], "start_s": clip["start_s"],
+                     "end_s": clip["end_s"], "created": clip["created"]}
+                    for clip in sorted(self.clips, key=lambda item: item["id"])
+                    if clip["flag_id"] == int(params[0])]
         raise AssertionError(f"unmodelled read: {statement}")
 
     # -- writes
@@ -265,6 +392,24 @@ class _Store:
             flag.update({"status": status, "decision": decision, "reviewer": reviewer,
                          "closed": self.now, "review_note": review_note})
             cursor._one = {"id": flag["id"]}
+            cursor.rowcount = 1
+            return
+        if statement.startswith("INSERT INTO ac_clips"):
+            assert statement.endswith("RETURNING id")
+            assert "ON CONFLICT (flag_id, recording_id) DO NOTHING" in statement
+            flag_id, session_id, ucid, recording_id, path, start_s, end_s = params
+            if any(clip["flag_id"] == flag_id and clip["recording_id"] == recording_id
+                   for clip in self.clips):
+                cursor._one = None
+                cursor.rowcount = 0
+                return
+            self._clip_id += 1
+            self.clips.append({
+                "id": self._clip_id, "flag_id": flag_id, "session_id": session_id,
+                "ucid": ucid, "recording_id": recording_id, "path": path,
+                "start_s": start_s, "end_s": end_s, "created": self.now,
+            })
+            cursor._one = {"id": self._clip_id}
             cursor.rowcount = 1
             return
         raise AssertionError(f"unmodelled write: {statement}")
@@ -356,6 +501,12 @@ class _FakeNode:
         self.content = content
         self.error = error
         self.calls: list[str] = []
+        self.files: dict[str, bytes] = {}
+        self.window_calls: list[tuple] = []
+        self.write_calls: list[tuple] = []
+        self.write_status = UploadStatus.OK
+        self.write_error: Exception | None = None
+        self.window_error: Exception | None = None
 
     async def read_file(self, path: str):
         self.calls.append(path)
@@ -363,11 +514,36 @@ class _FakeNode:
             raise self.error
         return self.content
 
+    async def read_file_window(self, path: str, *, length: int, offset: int | None = None,
+                               behind: int | None = None):
+        self.window_calls.append((path, length, offset))
+        if self.window_error is not None:
+            raise self.window_error
+        if path not in self.files:
+            raise FileNotFoundError(path)
+        data = self.files[path]
+        start = int(offset or 0)
+        return data[start:start + length], len(data), 0
+
+    async def write_file(self, target: str, source: str, overwrite: bool = False):
+        self.write_calls.append((target, source, overwrite))
+        if self.write_error is not None:
+            raise self.write_error
+        if self.write_status != UploadStatus.OK:
+            return self.write_status
+        with open(source, "rb") as handle:
+            data = handle.read()
+        if target in self.files and not overwrite:
+            return UploadStatus.FILE_EXISTS
+        self.files[target] = data
+        return UploadStatus.OK
+
 
 class _FakeServer:
     def __init__(self, name: str = "Gotland", node: _FakeNode | None = None):
         self.name = name
         self.node = node if node is not None else _FakeNode()
+        self.instance = types.SimpleNamespace(home="/srv/inst")
 
 
 @pytest.fixture
@@ -412,6 +588,24 @@ def _seed_one_finding(store: _Store) -> None:
     store.add_flag(10, "ucid-1", 1, note="Peak 11.4 g implied by turn rate.")
 
 
+def _seed_clip_source(store: _Store, *, server_name: str | None = "5th Guards | Caucasus",
+                      player_ucid: str | None = "ucid-1", pilot: str = "Falcon-7",
+                      recording_id: int = 7) -> _FakeNode:
+    """A matching recording on the server's node beside a closed session and its ACMI file."""
+    store.tacview_tables = {"tacview_recordings", "tacview_aircraft"}
+    store.sessions[1]["ended"] = NOW + timedelta(minutes=5)
+    store.add_recording(recording_id, server_name=server_name)
+    store.add_aircraft(recording_id, pilot, player_ucid=player_ucid)
+    node = _FakeNode()
+    node.files[RECORDING_FULL] = ACMI
+    return node
+
+
+def _clip_ctx(pool, node: _FakeNode) -> ActionContext:
+    return make_ctx(pool, servers={"5th Guards | Caucasus": _FakeServer(
+        "5th Guards | Caucasus", node)})
+
+
 # ------------------------------------------------------------------ schema and version
 
 def _table_block(tables: str, name: str) -> str:
@@ -421,14 +615,32 @@ def _table_block(tables: str, name: str) -> str:
 
 
 def test_schema_and_version_carry_the_review_columns():
-    tables = (REPO_ROOT / "plugins/anticheat/db/tables.sql").read_text(encoding="utf-8")
-    update = (REPO_ROOT / "plugins/anticheat/db/update_v0.3.sql").read_text(encoding="utf-8")
+    db_dir = REPO_ROOT / "plugins/anticheat/db"
+    tables = (db_dir / "tables.sql").read_text(encoding="utf-8")
     assert "review_note TEXT" in _table_block(tables, "ac_flags")
     assert "mission_name TEXT" in _table_block(tables, "ac_incidents")
-    assert "ALTER TABLE ac_flags ADD COLUMN IF NOT EXISTS review_note TEXT;" in update
-    assert "ALTER TABLE ac_incidents ADD COLUMN IF NOT EXISTS mission_name TEXT;" in update
+    screenshots = _table_block(tables, "ac_screenshots")
+    for column in ("session_id INTEGER", "ucid TEXT", "path TEXT",
+                   "mission_time DOUBLE PRECISION", "created TIMESTAMP"):
+        assert column in screenshots
+    clips_block = _table_block(tables, "ac_clips")
+    for column in ("flag_id INTEGER NOT NULL", "session_id INTEGER NOT NULL",
+                   "ucid TEXT NOT NULL", "recording_id INTEGER", "path TEXT NOT NULL",
+                   "start_s DOUBLE PRECISION", "end_s DOUBLE PRECISION",
+                   "created TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'utc')"):
+        assert column in clips_block
+    assert "UNIQUE (flag_id, recording_id)" in clips_block
+    assert "REFERENCES ac_flags(id) ON UPDATE CASCADE ON DELETE CASCADE" in clips_block
+    assert "REFERENCES ac_sessions(id) ON UPDATE CASCADE ON DELETE CASCADE" in clips_block
+    assert "idx_ac_clips_flag ON ac_clips(flag_id)" in tables
+    update_files = sorted(db_dir.glob("update_v*.sql"))
+    assert [path.name for path in update_files] == ["update_v1.0.sql"]
+    update = update_files[0].read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS ac_clips" in update
+    assert "UNIQUE (flag_id, recording_id)" in update
+    assert "idx_ac_clips_flag ON ac_clips(flag_id)" in update
     from plugins.anticheat.version import __version__
-    assert __version__ == "0.4"
+    assert __version__ == "1.1"
 
 
 # ------------------------------------------------------------------ registry
@@ -473,6 +685,7 @@ async def test_decide_updates_the_flag_for_each_decision(store, pool, bot, decis
     assert flag["note"] == "Peak 11.4 g implied by turn rate."
     assert any("anticheat" in entry[0].lower() or "finding" in entry[0].lower()
                for entry in bot.entries)
+    await clips.drain()
 
 
 @pytest.mark.asyncio
@@ -525,6 +738,7 @@ async def test_dismiss_and_confirm_write_nothing_to_the_watchlist(store, pool, d
     assert not any("watchlist" in statement for statement in store.statements)
     assert len(store.evidence) == 1
     assert len(store.screenshots) == 1
+    await clips.drain()
 
 
 @pytest.mark.asyncio
@@ -578,6 +792,120 @@ async def test_an_explicit_actor_is_recorded_as_reviewer_and_watch_creator(store
     assert result.success
     assert store.flags[10]["reviewer"] == "Reviewer One"
     assert store.watchlist["ucid-1"]["created_by"] == "Reviewer One"
+
+
+# ------------------------------------------------------------------ confirmed clips
+
+@pytest.mark.asyncio
+async def test_confirm_stores_the_flight_clip_and_its_row(store, pool, tmp_path):
+    _seed_one_finding(store)
+    node = _seed_clip_source(store)
+    ctx = _clip_ctx(pool, node)
+    result = await anticheat_decide(ctx, 10, "confirm", note="confirmed")
+    assert result.success
+    await clips.drain()
+    assert len(store.clips) == 1
+    clip = store.clips[0]
+    assert clip["flag_id"] == 10 and clip["session_id"] == 1 and clip["ucid"] == "ucid-1"
+    assert clip["recording_id"] == 7
+    assert clip["path"] == CLIP_TARGET
+    assert clip["start_s"] == 15.0 and clip["end_s"] == 85.0
+    assert node.write_calls and node.write_calls[0][0] == CLIP_TARGET
+    assert node.write_calls[0][2] is True
+    clip_file = tmp_path / "stored.acmi"
+    clip_file.write_bytes(node.files[CLIP_TARGET])
+    recording = scan(clip_file)
+    flights = [track for track in recording.tracks if track.pilot == "Falcon-7"]
+    assert len(flights) == 1
+    assert (flights[0].created_offset, flights[0].deleted_offset) == (5.0, 65.0)
+    assert recording.header.reference_time == datetime(2026, 12, 27, 19, 59, 15)
+    # the stored clip opens with its ReferenceTime advanced by the window start
+    assert b"#5.000000" in node.files[CLIP_TARGET]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("decision", ["dismiss", "watch"])
+async def test_dismiss_and_watch_create_no_clip_and_start_no_task(store, pool, decision):
+    _seed_one_finding(store)
+    node = _seed_clip_source(store)
+    ctx = _clip_ctx(pool, node)
+    result = await anticheat_decide(ctx, 10, decision, note="not confirmed")
+    assert result.success
+    assert clips.task_for(10) is None
+    await clips.drain()
+    assert store.clips == []
+    assert node.write_calls == []
+
+
+@pytest.mark.asyncio
+async def test_confirm_without_tacview_tables_writes_no_clip_and_still_succeeds(store, pool):
+    _seed_one_finding(store)
+    ctx = make_ctx(pool)
+    result = await anticheat_decide(ctx, 10, "confirm", note="confirmed")
+    assert result.success
+    await clips.drain()
+    assert store.clips == []
+    assert store.flags[10]["status"] == "confirm"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("variant", ["no_recording", "no_aircraft", "wrong_server"])
+async def test_confirm_without_a_matching_recording_or_aircraft_is_a_quiet_skip(
+        store, pool, variant):
+    _seed_one_finding(store)
+    store.tacview_tables = {"tacview_recordings", "tacview_aircraft"}
+    store.sessions[1]["ended"] = NOW + timedelta(minutes=5)
+    if variant != "no_recording":
+        store.add_recording(7, server_name="91st | Syria" if variant == "wrong_server"
+                            else "5th Guards | Caucasus")
+    if variant != "no_aircraft":
+        store.add_aircraft(7, "Someone-Else", player_ucid="ucid-other")
+    node = _FakeNode()
+    node.files[RECORDING_FULL] = ACMI
+    ctx = _clip_ctx(pool, node)
+    result = await anticheat_decide(ctx, 10, "confirm", note="confirmed")
+    assert result.success
+    await clips.drain()
+    assert store.clips == []
+    assert node.write_calls == []
+    assert store.flags[10]["status"] == "confirm"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_clip_store_leaves_no_row_and_a_later_confirm_retries(store, pool):
+    _seed_one_finding(store)
+    node = _seed_clip_source(store)
+    node.write_status = UploadStatus.WRITE_ERROR
+    ctx = _clip_ctx(pool, node)
+    first = await anticheat_decide(ctx, 10, "confirm", note="confirmed")
+    assert first.success
+    await clips.drain()
+    assert store.clips == []
+    store.flags[10]["status"] = "open"
+    node.write_status = UploadStatus.OK
+    second = await anticheat_decide(ctx, 10, "confirm", note="confirmed again")
+    assert second.success
+    await clips.drain()
+    assert len(store.clips) == 1
+    assert store.clips[0]["path"] == CLIP_TARGET
+
+
+@pytest.mark.asyncio
+async def test_a_failed_clip_trim_leaves_no_row_and_a_later_confirm_retries(store, pool):
+    _seed_one_finding(store)
+    node = _seed_clip_source(store)
+    node.window_error = FileNotFoundError(RECORDING_FULL)
+    ctx = _clip_ctx(pool, node)
+    first = await anticheat_decide(ctx, 10, "confirm", note="confirmed")
+    assert first.success
+    await clips.drain()
+    assert store.clips == []
+    store.flags[10]["status"] = "open"
+    node.window_error = None
+    second = await anticheat_decide(ctx, 10, "confirm", note="confirmed again")
+    assert second.success
+    await clips.drain()
+    assert len(store.clips) == 1
 
 
 # ------------------------------------------------------------------ queue
@@ -665,7 +993,58 @@ async def test_queue_order_newest_and_server(store, pool):
     newest = await anticheat_queue(ctx, status="any", order="newest")
     assert [row["id"] for row in newest.data["flags"]] == [11, 13, 12]
     by_server = await anticheat_queue(ctx, status="any", order="server")
-    assert [row["id"] for row in by_server.data["flags"]] == [11, 13, 12]
+    assert [row["id"] for row in by_server.data["flags"]] == [11, 12, 13]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("order, expression, direction, expected", [
+    ("score", "f.score", "DESC", [13, 11, 12]),
+    ("player", "p.name", "ASC", [11, 12, 13]),
+    ("severity", "f.severity", "ASC", [11, 13, 12]),
+    ("server", "s.server_name", "ASC", [11, 12, 13]),
+    ("mission", "s.mission_name", "ASC", [11, 12, 13]),
+    ("opened", "f.opened", "DESC", [11, 13, 12]),
+    ("screenshots", "screenshots", "DESC", [11, 13, 12]),
+    ("detectors", "detectors", "ASC", [13, 11, 12]),
+])
+async def test_queue_orders_by_every_column_with_a_stable_id_tiebreaker(
+        store, pool, order, expression, direction, expected):
+    _seed_queue(store)
+    ctx = make_ctx(pool)
+    result = await anticheat_queue(ctx, status="any", order=order)
+    assert result.success
+    assert [row["id"] for row in result.data["flags"]] == expected
+    assert result.data["order"] == order
+    assert result.data["direction"] == direction.lower()
+    assert any(f"ORDER BY {expression} {direction}, f.id {direction}" in statement
+               for statement in store.statements)
+
+
+@pytest.mark.asyncio
+async def test_queue_direction_is_accepted_checked_and_refused_when_unknown(store, pool):
+    _seed_queue(store)
+    ctx = make_ctx(pool)
+    ascending = await anticheat_queue(ctx, status="any", order="score", direction="asc")
+    assert ascending.success
+    assert [row["id"] for row in ascending.data["flags"]] == [12, 11, 13]
+    assert ascending.data["direction"] == "asc"
+    descending = await anticheat_queue(ctx, status="any", order="player", direction="desc")
+    assert [row["id"] for row in descending.data["flags"]] == [13, 12, 11]
+    refused = await anticheat_queue(ctx, status="any", order="score", direction="sideways")
+    assert refused.success is False
+    assert "direction" in refused.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_queue_newest_stays_an_alias_of_opened(store, pool):
+    _seed_queue(store)
+    ctx = make_ctx(pool)
+    newest = await anticheat_queue(ctx, status="any", order="newest")
+    opened = await anticheat_queue(ctx, status="any", order="opened")
+    assert [row["id"] for row in newest.data["flags"]] == [11, 13, 12]
+    assert newest.data["flags"] == opened.data["flags"]
+    assert newest.data["order"] == "opened"
+    assert newest.data["direction"] == "desc"
 
 
 @pytest.mark.asyncio
@@ -675,6 +1054,7 @@ async def test_queue_refuses_unknown_filter_values(store, pool):
     assert (await anticheat_queue(ctx, severity="weird")).success is False
     assert (await anticheat_queue(ctx, status="weird")).success is False
     assert (await anticheat_queue(ctx, order="weird")).success is False
+    assert (await anticheat_queue(ctx, direction="weird")).success is False
 
 
 # ------------------------------------------------------------------ finding detail
@@ -721,6 +1101,34 @@ async def test_finding_returns_flag_session_player_evidence_and_screenshots(stor
     assert [row["id"] for row in screenshots] == [1, 2, 3]
     for key in ("id", "path", "mission_time", "created"):
         assert key in screenshots[0]
+    assert data["clips"] == []
+
+
+@pytest.mark.asyncio
+async def test_finding_returns_the_clip_list_with_titles(store, pool):
+    _seed_one_finding(store)
+    store.clips.extend([
+        {"id": 4, "flag_id": 10, "session_id": 1, "ucid": "ucid-1", "recording_id": 7,
+         "path": "/srv/inst/Tacview/evidence/ac-10-7.acmi", "start_s": 15.0, "end_s": 85.0,
+         "created": NOW},
+        {"id": 5, "flag_id": 10, "session_id": 1, "ucid": "ucid-1", "recording_id": None,
+         "path": "/srv/inst/Tacview/evidence/ac-10-8.acmi", "start_s": 0.0, "end_s": 60.0,
+         "created": NOW},
+        {"id": 6, "flag_id": 99, "session_id": 1, "ucid": "ucid-1", "recording_id": 9,
+         "path": "/srv/inst/Tacview/evidence/ac-99-9.acmi", "start_s": 0.0, "end_s": 10.0,
+         "created": NOW},
+    ])
+    ctx = make_ctx(pool)
+    result = await anticheat_finding(ctx, 10)
+    assert result.success
+    clips_data = result.data["clips"]
+    assert [clip["id"] for clip in clips_data] == [4, 5]
+    for key in ("id", "path", "recording_id", "start_s", "end_s", "created", "title"):
+        assert key in clips_data[0]
+    assert clips_data[0]["title"] == "ac-10-7"
+    assert clips_data[1]["title"] == "ac-10-8"
+    assert clips_data[0]["recording_id"] == 7
+    assert clips_data[0]["start_s"] == 15.0 and clips_data[0]["end_s"] == 85.0
 
 
 @pytest.mark.asyncio

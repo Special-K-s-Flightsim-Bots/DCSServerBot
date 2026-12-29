@@ -11,9 +11,13 @@ Routes (all mounted by the console registrar, all built through ``mount.url``):
   plugin's ``anticheat_decide`` action and return to the finding with a one-shot notice.
 * ``/anticheat/screenshot/{screenshot_id}`` — one stored screenshot, resolved from the row by the
   plugin's ``anticheat_screenshot`` action; the path always comes from the row, never the client.
+* ``/anticheat/finding/{flag_id}/clip/{clip_id}`` — one stored Tacview clip, resolved from the
+  finding's ``clips`` list by the plugin's ``anticheat_finding`` action and read from the server's
+  node at the row's path; the path always comes from the row, never the client.
 * ``/anticheat/review.css`` — the page's own stylesheet.
 
-Every read and write goes through ``core.actions`` by qualname; this module holds no SQL. Nothing
+Every read and write goes through ``core.actions`` by qualname; this module holds no SQL. The clip
+file itself is read off the server's node at the path the finding's clip row carries. Nothing
 here bans, kicks or messages a player: Dismiss and Confirm record the review, Watch also adds the
 player to the bot's watchlist inside the action.
 """
@@ -25,7 +29,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import (FileResponse, HTMLResponse, RedirectResponse, StreamingResponse)
@@ -40,10 +44,11 @@ from services.webservice.registry import NavItem
 
 __all__ = [
     "OWNER", "TEMPLATE_DIR", "STATIC_DIR", "QUEUE_PATH", "FINDING_PATH", "INCIDENTS_PATH",
-    "DECIDE_PATH", "SCREENSHOT_PATH", "STYLE_PATH", "QUEUE_TEMPLATE", "FINDING_TEMPLATE",
+    "DECIDE_PATH", "SCREENSHOT_PATH", "CLIP_PATH", "STYLE_PATH", "QUEUE_TEMPLATE", "FINDING_TEMPLATE",
     "INCIDENTS_TEMPLATE", "CAPABILITY_VIEW", "CAPABILITY_DECIDE", "PAGE_ROLES", "NAV_GROUP",
     "NAV_GLYPH", "NAV_LABEL", "DECISION_FIELD", "NOTE_FIELD", "SERVER_PARAM", "SEVERITY_PARAM",
-    "STATUS_PARAM", "QUERY_PARAM", "ORDER_PARAM", "SHOT_PARAM", "QUEUE_ACTION", "FINDING_ACTION",
+    "STATUS_PARAM", "QUERY_PARAM", "ORDER_PARAM", "DIRECTION_PARAM", "SHOT_PARAM", "QUEUE_ACTION",
+    "FINDING_ACTION",
     "INCIDENTS_ACTION", "SERVERS_ACTION", "SCREENSHOT_ACTION", "DECIDE_ACTION", "declare",
     "capabilities", "nav_items", "add_routes", "register_pages",
 ]
@@ -60,6 +65,7 @@ FINDING_PATH = "/anticheat/finding/{flag_id}"
 INCIDENTS_PATH = "/anticheat/incidents"
 DECIDE_PATH = "/anticheat/finding/{flag_id}/decision"
 SCREENSHOT_PATH = "/anticheat/screenshot/{screenshot_id}"
+CLIP_PATH = "/anticheat/finding/{flag_id}/clip/{clip_id}"
 STYLE_PATH = "/anticheat/review.css"
 
 QUEUE_TEMPLATE = "anticheat/queue.html"
@@ -77,6 +83,7 @@ SEVERITY_PARAM = "severity"
 STATUS_PARAM = "status"
 QUERY_PARAM = "q"
 ORDER_PARAM = "order"
+DIRECTION_PARAM = "direction"
 SHOT_PARAM = "shot"
 DECISION_FIELD = "decision"
 NOTE_FIELD = "note"
@@ -93,7 +100,21 @@ SERVER_CONFIG_PATH = "/fleet/{server}?tab=configuration"
 
 STATUS_VALUES = ("open", "dismiss", "watch", "confirm")
 STATUS_ANY = "any"
-ORDER_VALUES = ("score", "newest", "server")
+QUEUE_ORDER_CHOICES = ("score", "player", "severity", "server", "mission", "opened",
+                       "screenshots", "detectors")
+ORDER_VALUES = (*QUEUE_ORDER_CHOICES, "newest")
+DIRECTION_VALUES = ("asc", "desc")
+DEFAULT_DIRECTIONS = {
+    "score": "desc",
+    "player": "asc",
+    "severity": "asc",
+    "server": "asc",
+    "mission": "asc",
+    "opened": "desc",
+    "screenshots": "desc",
+    "detectors": "asc",
+}
+QUEUE_COLUMNS = ("score", "severity", "server", "mission", "detectors", "opened", "screenshots")
 SEVERITY_VALUES = ("critical", "statistical")
 
 # ── copy ──────────────────────────────────────────────────────────────────
@@ -108,6 +129,7 @@ READ_FAILED = i18n._("The findings could not be read.")
 DECIDE_FAILED = i18n._("The decision could not be recorded.")
 UNKNOWN_FINDING = i18n._("Finding not found.")
 UNKNOWN_SCREENSHOT = i18n._("Screenshot not found.")
+UNKNOWN_CLIP = i18n._("Clip not found.")
 UNKNOWN_ASSET = i18n._("Not found.")
 
 SUMMARY_LINE = i18n._("%(findings)s open findings across %(players)s players and "
@@ -116,7 +138,29 @@ SUMMARY_EMPTY = i18n._("%(findings)s open findings.")
 ORDER_SCORE = i18n._("highest score first")
 ORDER_NEWEST = i18n._("newest first")
 ORDER_SERVER = i18n._("by server")
-ORDER_LABELS = {"score": ORDER_SCORE, "newest": ORDER_NEWEST, "server": ORDER_SERVER}
+ORDER_LABELS = {"score": ORDER_SCORE, "opened": ORDER_NEWEST, "server": ORDER_SERVER}
+ASCENDING = i18n._("ascending")
+DESCENDING = i18n._("descending")
+COLUMN_LABELS = {
+    "score": i18n._("Score"),
+    "severity": i18n._("Severity"),
+    "server": i18n._("Server"),
+    "mission": i18n._("Mission"),
+    "detectors": i18n._("Detectors"),
+    "opened": i18n._("Opened"),
+    "screenshots": i18n._("Screenshots"),
+    "player": i18n._("Player"),
+}
+ORDER_OPTION_LABELS = {
+    "score": i18n._("Highest score first"),
+    "player": i18n._("Player"),
+    "severity": i18n._("Severity"),
+    "server": i18n._("Server"),
+    "mission": i18n._("Mission"),
+    "opened": i18n._("Newest first"),
+    "screenshots": i18n._("Screenshots"),
+    "detectors": i18n._("Detectors"),
+}
 
 TOP_SCORE = i18n._("top score %(score)s")
 SCORE_LINE = i18n._("score %(score)s")
@@ -137,6 +181,9 @@ INCIDENT_MISSION = i18n._("%(detail)s Mission time %(clock)s (%(seconds)s s), re
                           "%(mission)s.")
 INCIDENT_NO_MISSION = i18n._("%(detail)s Mission time %(clock)s (%(seconds)s s).")
 ALREADY_DECIDED = i18n._("This finding is already %(status)s.")
+CLIP_RECORDING = i18n._("Recording %(recording)s")
+CLIP_WINDOW = i18n._("%(start)s → %(end)s")
+NO_CLIP_CONFIRMED = i18n._("No Tacview clip is stored for this finding.")
 STATUS_WORDS = {
     "open": i18n._("Open"),
     "watch": i18n._("Watch"),
@@ -286,6 +333,17 @@ def _screenshot_404(request: Request) -> HTTPException:
     return HTTPException(status_code=404, detail=i18n.translate(request, UNKNOWN_SCREENSHOT))
 
 
+def _clip_404(request: Request) -> HTTPException:
+    return HTTPException(status_code=404, detail=i18n.translate(request, UNKNOWN_CLIP))
+
+
+def _clip_filename(ucid: Any, recording_id: Any, clip_id: int) -> str:
+    """The download name of one clip: ``<ucid8>-<recording>.acmi``, printable ASCII only."""
+    head = re.sub(r"[^0-9A-Za-z]", "", _text(ucid))[:8] or "clip"
+    recording = _int(recording_id)
+    return f"{head}-{recording if recording is not None else clip_id}.acmi"
+
+
 def _identity(request: Request):
     manager = getattr(request.app.state, "webui_auth", None)
     return manager.authenticate(request) if manager is not None else None
@@ -385,6 +443,11 @@ def _open_incident_count(incidents: list[dict]) -> int:
 
 # ── the review queue ─────────────────────────────────────────────────────
 
+def _canonical_order(order: str) -> str:
+    """The column key an order names: ``newest`` is the ``opened`` column."""
+    return "opened" if order == "newest" else order
+
+
 def queue_filters(request: Request) -> dict[str, str]:
     params = request.query_params
     server = _text(params.get(SERVER_PARAM)).strip()
@@ -397,13 +460,61 @@ def queue_filters(request: Request) -> dict[str, str]:
     order = _text(params.get(ORDER_PARAM)).strip().lower()
     if order not in ORDER_VALUES:
         order = "score"
+    direction = _text(params.get(DIRECTION_PARAM)).strip().lower()
+    if direction not in DIRECTION_VALUES:
+        direction = DEFAULT_DIRECTIONS[_canonical_order(order)]
     return {
         "server": server,
         "severity": severity,
         "status": status,
         "q": _text(params.get(QUERY_PARAM)).strip(),
         "order": order,
+        "direction": direction,
     }
+
+
+def _queue_column_views(request: Request, filters: dict[str, str]) -> list[dict]:
+    """The queue's sortable headers: link, arrow, direction and validated ``aria-sort``."""
+    path = mount.url(QUEUE_PATH, app=request.app)
+    carried: dict[str, str] = {}
+    for key in (SERVER_PARAM, SEVERITY_PARAM, STATUS_PARAM, QUERY_PARAM):
+        value = filters.get("q" if key == QUERY_PARAM else key, "")
+        if value:
+            carried[key] = value
+    active_key = _canonical_order(filters["order"])
+    active_direction = filters["direction"]
+    columns: list[dict] = []
+    for key in QUEUE_COLUMNS:
+        active = key == active_key
+        if active:
+            wanted = "asc" if active_direction == "desc" else "desc"
+            arrow = "▼" if active_direction == "desc" else "▲"
+            aria_sort = "descending" if active_direction == "desc" else "ascending"
+        else:
+            wanted = DEFAULT_DIRECTIONS[key]
+            arrow = "↕"
+            aria_sort = "none"
+        params = {**carried, ORDER_PARAM: key, DIRECTION_PARAM: wanted}
+        columns.append({
+            "key": key,
+            "label": COLUMN_LABELS[key],
+            "link": f"{path}?{urlencode(params)}",
+            "active": active,
+            "direction": wanted,
+            "arrow": arrow,
+            "aria_sort": aria_sort,
+        })
+    return columns
+
+
+def _queue_order_label(request: Request, filters: dict[str, str]) -> str:
+    active_key = _canonical_order(filters["order"])
+    direction = filters["direction"]
+    if active_key in ORDER_LABELS and direction == DEFAULT_DIRECTIONS[active_key]:
+        return i18n.translate(request, ORDER_LABELS[active_key])
+    label = i18n.translate(request, COLUMN_LABELS[active_key])
+    word = i18n.translate(request, ASCENDING if direction == "asc" else DESCENDING)
+    return f"{label}, {word}"
 
 
 def _queue_groups(request: Request, flags: list[dict]) -> list[dict]:
@@ -464,7 +575,8 @@ async def queue_context(request: Request) -> dict[str, Any]:
     if _ready(QUEUE_ACTION):
         result = await read_action(QUEUE_ACTION, ctx, server=filters["server"],
                                    severity=filters["severity"], status=filters["status"],
-                                   q=filters["q"], order=filters["order"])
+                                   q=filters["q"], order=filters["order"],
+                                   direction=filters["direction"])
         if getattr(result, "success", False):
             flags = list((getattr(result, "data", None) or {}).get("flags") or ())
         else:
@@ -488,7 +600,7 @@ async def queue_context(request: Request) -> dict[str, Any]:
     players = len(groups)
     servers_seen = len({row["server"] for group in groups for row in group["rows"]})
     if findings:
-        order_label = i18n.translate(request, ORDER_LABELS[filters["order"]])
+        order_label = _queue_order_label(request, filters)
         summary = i18n.translate(request, SUMMARY_LINE, findings=findings, players=players,
                                  servers=servers_seen, order=order_label)
     else:
@@ -517,6 +629,13 @@ async def queue_context(request: Request) -> dict[str, Any]:
         "status_param": STATUS_PARAM,
         "query_param": QUERY_PARAM,
         "order_param": ORDER_PARAM,
+        "direction_param": DIRECTION_PARAM,
+        "queue_columns": _queue_column_views(request, filters),
+        "order_options": [
+            {"value": key, "label": ORDER_OPTION_LABELS[key],
+             "active": key == _canonical_order(filters["order"])}
+            for key in QUEUE_ORDER_CHOICES
+        ],
         "server_options": servers,
         "open_incident_count": _open_incident_count(incidents),
         "incidents": _incident_rows(request, incidents, detailed=False),
@@ -613,6 +732,30 @@ async def finding_context(request: Request) -> dict[str, Any]:
             selected_view = {"url": url, "alt": alt, "caption": caption,
                              "path": _text(shot.get("path"))}
 
+    raw_clips = [clip for clip in (data.get("clips") or ()) if isinstance(clip, dict)]
+    clip_rows: list[dict] = []
+    for clip in raw_clips:
+        clip_id = _int(clip.get("id"))
+        if clip_id is None:
+            continue
+        recording = _int(clip.get("recording_id"))
+        label = _text(clip.get("title")) or (
+            i18n.translate(request, CLIP_RECORDING, recording=recording)
+            if recording is not None else "")
+        start_clock = _clock(clip.get("start_s"))
+        end_clock = _clock(clip.get("end_s"))
+        window = (i18n.translate(request, CLIP_WINDOW, start=start_clock, end=end_clock)
+                  if start_clock and end_clock else "")
+        clip_rows.append({
+            "id": clip_id,
+            "label": label,
+            "recording": str(recording) if recording is not None else "—",
+            "window": window or "—",
+            "created": _when(clip.get("created"), full=True) or "—",
+            "url": mount.url(CLIP_PATH.format(flag_id=flag_id, clip_id=clip_id),
+                             app=request.app),
+        })
+
     started = _as_datetime(session_row.get("started"))
     ended = _as_datetime(session_row.get("ended"))
     connection = ""
@@ -665,6 +808,10 @@ async def finding_context(request: Request) -> dict[str, Any]:
         "screenshots": shots,
         "shot_count": len(shots),
         "shot": selected_view,
+        "clips": clip_rows,
+        "clip_count": len(clip_rows),
+        "no_clip_confirmed": (i18n.translate(request, NO_CLIP_CONFIRMED)
+                              if status == "confirm" and not clip_rows else ""),
         "is_open": is_open,
         "decided": decided,
         "decide_url": mount.url(DECIDE_PATH.format(flag_id=flag_id), app=request.app),
@@ -759,6 +906,82 @@ async def _screenshot(request: Request) -> StreamingResponse:
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
+#: one read-off-the-node window of a clip; the node clamps to its own ceiling (1 MiB today)
+CLIP_WINDOW_BYTES = 1024 * 1024
+
+
+async def _clip_windows(node: Any, path: str, first: bytes):
+    """Yield a clip in node windows; *first* is the window already read at offset 0.
+
+    Each following window starts where the previous one ended, and the iteration stops on an
+    empty or short window, so the bytes arrive complete and in order without ever holding the
+    whole clip in memory.
+    """
+    yield first
+    offset = len(first)
+    while len(first) == CLIP_WINDOW_BYTES:
+        window, _size, _identity = await node.read_file_window(
+            path, length=CLIP_WINDOW_BYTES, offset=offset)
+        data = bytes(window) if isinstance(window, (bytes, bytearray)) else b""
+        if not data:
+            return
+        yield data
+        first = data
+        offset += len(data)
+
+
+async def _clip(request: Request) -> StreamingResponse:
+    flag_key = _int(request.path_params.get("flag_id"))
+    clip_key = _int(request.path_params.get("clip_id"))
+    if flag_key is None or clip_key is None or not _ready(FINDING_ACTION):
+        raise _clip_404(request)
+    ctx = actions_page.context_for(request)
+    try:
+        result = await read_action(FINDING_ACTION, ctx, flag_id=flag_key)
+    except Exception:
+        log.exception("anticheat: the finding read failed while resolving a clip")
+        raise HTTPException(status_code=503,
+                            detail=i18n.translate(request, READ_FAILED)) from None
+    if not getattr(result, "success", False):
+        if getattr(result, "code", None) == NOT_FOUND:
+            raise _clip_404(request)
+        message = _text(getattr(result, "message", "")) or i18n.translate(request, READ_FAILED)
+        raise HTTPException(status_code=503, detail=message)
+    data = getattr(result, "data", None) or {}
+    flag = data.get("flag") if isinstance(data.get("flag"), dict) else {}
+    session_row = data.get("session") if isinstance(data.get("session"), dict) else {}
+    ucid = _text(flag.get("ucid") or session_row.get("ucid"))
+    server_name = _text(session_row.get("server_name"))
+    clip = None
+    for row in data.get("clips") or ():
+        if isinstance(row, dict) and _int(row.get("id")) == clip_key:
+            clip = row
+            break
+    if clip is None:
+        raise _clip_404(request)
+    path = _text(clip.get("path")).strip()
+    if not path or not server_name:
+        raise _clip_404(request)
+    server = ctx.resolve_server(server_name)
+    node = getattr(server, "node", None) if server is not None else None
+    if node is None:
+        raise _clip_404(request)
+    try:
+        prefetched, _size, _identity = await node.read_file_window(
+            path, length=CLIP_WINDOW_BYTES, offset=0)
+    except Exception:
+        log.exception("anticheat: reading the clip file from %s failed", server_name)
+        prefetched = None
+    first = bytes(prefetched) if isinstance(prefetched, (bytes, bytearray)) else b""
+    if not first:
+        raise _clip_404(request)
+    filename = _clip_filename(ucid, clip.get("recording_id"), clip_key)
+    return StreamingResponse(
+        _clip_windows(node, path, first), media_type="application/octet-stream",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                 "Content-Disposition": f'attachment; filename="{filename}"'})
+
+
 def _style(request: Request) -> FileResponse:
     path = STATIC_DIR / "review.css"
     if not path.is_file():
@@ -782,6 +1005,7 @@ def capabilities() -> dict[str, str]:
         DECIDE_PATH: CAPABILITY_DECIDE,
         SCREENSHOT_PATH: CAPABILITY_VIEW,
         STYLE_PATH: CAPABILITY_VIEW,
+        CLIP_PATH: CAPABILITY_VIEW,
     }
 
 
@@ -819,6 +1043,10 @@ def add_routes(router: APIRouter) -> APIRouter:
     @router.get(SCREENSHOT_PATH, name="anticheat-screenshot")
     async def _get_screenshot(request: Request):
         return await _screenshot(request)
+
+    @router.get(CLIP_PATH, name="anticheat-clip")
+    async def _get_clip(request: Request):
+        return await _clip(request)
 
     @router.get(STYLE_PATH, name="anticheat-style")
     async def _get_style(request: Request):

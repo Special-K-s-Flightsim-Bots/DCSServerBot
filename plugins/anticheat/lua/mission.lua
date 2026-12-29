@@ -7,7 +7,7 @@ dcsbot       = base.dcsbot
 local sampling = {
     active      = false,
     hz          = 5,
-    flush_s     = 2,
+    flush_s     = 1,
     rows        = {},
     last_flush  = 0,
     timer_id    = nil,
@@ -19,16 +19,42 @@ local sampling = {
     RANGE       = 100,
     tankers     = {},
     tanker_type = {},
-    last_scan   = 0
+    last_scan   = 0,
+    player_units      = {},
+    last_player_scan  = nil,
+    -- Diagnostic ammo probe: sampled at most once per ammo_interval and shipped only on change.
+    -- Unlimited-weapons ammo snapshots: sampled every ammo_sample_s and shipped as a top-level
+    -- ammo array, changed entries only.
+    -- Diagnostic timing probe: tick and flush durations logged at INFO once per minute.
+    probe         = { ammo = false, timing = false },
+    ammo_interval = 1.0,
+    last_ammo     = 0,
+    ammo_sig      = {},
+    ammo_sample_s = 2.0,
+    last_ammo_sample = 0,
+    ammo_mem      = {},
+    ammo_uid      = {},
+    ammo_pending  = {},
+    timing        = {
+        last_log    = 0,
+        tick_max    = 0, tick_sum = 0, tick_count = 0,
+        flush_max   = 0, flush_sum = 0, flush_count = 0
+    }
 }
 
 local MAX_ROWS = 3000
+local TIMING_LOG_S = 60
+-- Not every DCS build exposes coalition.getPlayerUnits; false scans groups for player units.
+local HAS_PLAYER_UNITS = type(coalition.getPlayerUnits) == 'function'
+local PLAYER_SCAN_S = 2.0
+
+local ROUND_FACTOR = { [1] = 10, [3] = 1000, [4] = 10000 }
 
 local function round(value, digits)
     if value == nil then
         return 0
     end
-    local factor = 10 ^ digits
+    local factor = ROUND_FACTOR[digits] or 10 ^ digits
     if value >= 0 then
         return math.floor(value * factor + 0.5) / factor
     end
@@ -78,15 +104,81 @@ local function scan_tankers()
     sampling.tankers, sampling.last_scan = list, timer.getTime()
 end
 
-local function on_tanker(unit)
-    if #sampling.tankers == 0 then
+-- Built once per tick: existing tankers and their cached positions.
+local function tanker_points()
+    local points = {}
+    for _, tanker in ipairs(sampling.tankers) do
+        if tanker:isExist() then
+            local q = tanker:getPoint()
+            if q then
+                points[#points + 1] = { tanker = tanker, q = q }
+            end
+        end
+    end
+    return points
+end
+
+-- Fallback when getPlayerUnits is missing: scan aircraft groups and keep units with a player name.
+local function scan_player_units(now)
+    local list = {}
+    for _, side in pairs({ coalition.side.NEUTRAL, coalition.side.RED, coalition.side.BLUE }) do
+        for _, category in pairs({ Group.Category.AIRPLANE, Group.Category.HELICOPTER }) do
+            local groups = coalition.getGroups(side, category)
+            if groups then
+                for _, group in pairs(groups) do
+                    local units = group:getUnits()
+                    if units then
+                        for _, unit in pairs(units) do
+                            local pname = unit:getPlayerName()
+                            if pname and pname ~= '' then
+                                list[#list + 1] = unit
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    sampling.player_units, sampling.last_player_scan = list, now
+    return list
+end
+
+-- Player units for this tick: the engine call when available, otherwise the cached group scan.
+local function player_units(now)
+    if HAS_PLAYER_UNITS then
+        local list = {}
+        for _, side in pairs({ coalition.side.NEUTRAL, coalition.side.RED, coalition.side.BLUE }) do
+            local units = coalition.getPlayerUnits(side)
+            if units then
+                for _, unit in pairs(units) do
+                    list[#list + 1] = unit
+                end
+            end
+        end
+        return list
+    end
+    if sampling.last_player_scan == nil
+            or (now - sampling.last_player_scan) >= PLAYER_SCAN_S then
+        scan_player_units(now)
+    end
+    local list = {}
+    for _, unit in ipairs(sampling.player_units) do
+        if unit:isExist() then
+            list[#list + 1] = unit
+        end
+    end
+    return list
+end
+
+-- p is the caller's getPoint() result; points is the per-tick tanker_points() list.
+local function on_tanker(unit, p, points)
+    if not p or #points == 0 then
         return 0
     end
-    local p = unit:getPoint()
     local limit = sampling.RANGE * sampling.RANGE
-    for _, tanker in ipairs(sampling.tankers) do
-        if tanker ~= unit and tanker:isExist() then
-            local q = tanker:getPoint()
+    for _, entry in ipairs(points) do
+        if entry.tanker ~= unit then
+            local q = entry.q
             local dx, dy, dz = p.x - q.x, p.y - q.y, p.z - q.z
             if dx * dx + dy * dy + dz * dz <= limit then
                 return 1
@@ -96,52 +188,161 @@ local function on_tanker(unit)
     return 0
 end
 
+local function read_ammo(unit)
+    local ok, ammo = pcall(function() return unit:getAmmo() end)
+    if not ok or not ammo then
+        return nil
+    end
+    local list = {}
+    for _, entry in ipairs(ammo) do
+        local desc = entry.desc or {}
+        if desc.typeName then
+            list[#list + 1] = {
+                typeName    = desc.typeName,
+                category    = desc.category or -1,
+                count       = entry.count or 0,
+                displayName = desc.displayName or ''
+            }
+        end
+    end
+    table.sort(list, function(a, b) return a.typeName < b.typeName end)
+    return list
+end
+
+local function ammo_signature(list)
+    local parts = {}
+    for _, item in ipairs(list) do
+        parts[#parts + 1] = item.typeName .. ':' .. tostring(item.category) .. '=' .. tostring(item.count)
+    end
+    return table.concat(parts, '|')
+end
+
+-- Changed ammo entries for one player since the last snapshot, keyed by player name and unit id.
+-- Returns true when this is the first snapshot for that unit id, so the caller always ships it.
+local function ammo_changes(player_name, uid, ammo)
+    local key = player_name .. '#' .. tostring(uid)
+    local previous = sampling.ammo_mem[key]
+    local first = previous == nil
+    if first then
+        previous = {}
+    end
+    local next_sigs = {}
+    local changed = {}
+    for _, item in ipairs(ammo) do
+        local sig = item.typeName .. ':' .. tostring(item.category) .. '=' .. tostring(item.count)
+        next_sigs[item.typeName] = sig
+        if first or previous[item.typeName] ~= sig then
+            changed[#changed + 1] = {
+                typeName = item.typeName,
+                category = item.category,
+                count    = item.count
+            }
+        end
+    end
+    local previous_uid = sampling.ammo_uid[player_name]
+    if previous_uid ~= nil and previous_uid ~= uid then
+        sampling.ammo_mem[player_name .. '#' .. tostring(previous_uid)] = nil
+    end
+    sampling.ammo_uid[player_name] = uid
+    sampling.ammo_mem[key] = next_sigs
+    return changed, first
+end
+
 -- --------------------------------------------------------------
 -- sampling
 -- --------------------------------------------------------------
-local function collect()
+local function collect(now)
+    local sample_probe_ammo = sampling.probe.ammo
+        and (now - sampling.last_ammo) >= sampling.ammo_interval
+    if sample_probe_ammo then
+        sampling.last_ammo = now
+    end
+    local sample_ammo_snap = (now - sampling.last_ammo_sample) >= sampling.ammo_sample_s
+    if sample_ammo_snap then
+        sampling.last_ammo_sample = now
+    end
+    local next_signatures = {}
     local added = 0
-    for _, side in pairs({ coalition.side.NEUTRAL, coalition.side.RED, coalition.side.BLUE }) do
-        local units = coalition.getPlayerUnits(side)
-        if units then
-            for _, unit in pairs(units) do
-                local player_name = unit:getPlayerName()
-                if player_name and player_name ~= '' then
-                    local pos = unit:getPoint()
-                    local vel = unit:getVelocity()
-                    if pos and vel then
-                        local in_air = unit:inAir() and 1 or 0
-                        sampling.rows[#sampling.rows + 1] = {
-                            player_name,
-                            unit:getTypeName(),
-                            round(unit:getFuel() or 0, 4),
-                            round(unit:getLife() or 0, 3),
-                            round(pos.x, 1), round(pos.y, 1), round(pos.z, 1),
-                            round(vel.x, 1), round(vel.y, 1), round(vel.z, 1),
-                            unit:getID(),                         -- 11: changes on respawn / slot change
-                            in_air,                               -- 12: 0 = on the ground
-                            in_air == 1 and on_tanker(unit) or 0   -- 13: 1 = within RANGE of a tanker
-                        }
-                        added = added + 1
+    local tankers = tanker_points()
+    for _, unit in pairs(player_units(now)) do
+        local player_name = unit:getPlayerName()
+        if player_name and player_name ~= '' then
+            local pos = unit:getPoint()
+            local vel = unit:getVelocity()
+            if pos and vel then
+                local in_air = unit:inAir() and 1 or 0
+                local uid = unit:getID()
+                local row = {
+                    player_name,
+                    unit:getTypeName(),
+                    round(unit:getFuel() or 0, 4),
+                    round(unit:getLife() or 0, 3),
+                    round(pos.x, 1), round(pos.y, 1), round(pos.z, 1),
+                    round(vel.x, 1), round(vel.y, 1), round(vel.z, 1),
+                    uid,                                  -- 11: changes on respawn / slot change
+                    in_air,                               -- 12: 0 = on the ground
+                    in_air == 1 and on_tanker(unit, pos, tankers) or 0   -- 13: 1 = within RANGE of a tanker
+                }
+                local ammo
+                if sample_probe_ammo or sample_ammo_snap then
+                    ammo = read_ammo(unit)
+                end
+                if sample_probe_ammo and ammo then
+                    local key = player_name .. '#' .. tostring(uid)
+                    local signature = ammo_signature(ammo)
+                    next_signatures[key] = signature
+                    if sampling.ammo_sig[key] ~= signature then
+                        row[14] = ammo                    -- 14: diagnostic ammo list, present on change only
                     end
                 end
+                if sample_ammo_snap and ammo then
+                    local changed = ammo_changes(player_name, uid, ammo)
+                    sampling.ammo_pending[#sampling.ammo_pending + 1] = {
+                        name   = player_name,
+                        uid    = uid,
+                        in_air = in_air,
+                        list   = changed
+                    }
+                end
+                sampling.rows[#sampling.rows + 1] = row
+                added = added + 1
             end
         end
+    end
+    if sample_probe_ammo then
+        sampling.ammo_sig = next_signatures
     end
     return added
 end
 
 local function flush(now)
-    if #sampling.rows == 0 then
+    if #sampling.rows == 0 and #sampling.ammo_pending == 0 then
         return
     end
-    dcsbot.sendBotTable({
+    local message = {
         command = 'acSamples',
         t       = round(now, 3),
         hz      = sampling.hz,
         rows    = sampling.rows
-    })
+    }
+    if #sampling.ammo_pending > 0 then
+        message.ammo = sampling.ammo_pending
+    end
+    dcsbot.sendBotTable(message)
     sampling.rows = {}
+    sampling.ammo_pending = {}
+end
+
+local function log_timing(now)
+    local tm = sampling.timing
+    local tick_avg = tm.tick_count > 0 and tm.tick_sum / tm.tick_count or 0
+    local flush_avg = tm.flush_count > 0 and tm.flush_sum / tm.flush_count or 0
+    env.info(string.format(
+        'DCSServerBot - Anticheat timing: tick max %.3f ms avg %.3f ms, flush max %.3f ms avg %.3f ms (%d ticks)',
+        tm.tick_max, tick_avg, tm.flush_max, flush_avg, tm.tick_count))
+    tm.last_log = now
+    tm.tick_max, tm.tick_sum, tm.tick_count = 0, 0, 0
+    tm.flush_max, tm.flush_sum, tm.flush_count = 0, 0, 0
 end
 
 local function tick()
@@ -149,6 +350,12 @@ local function tick()
         return nil
     end
     local now = timer.getTime()
+    local next_time = now + 1 / sampling.hz
+    local timing_on = sampling.probe.timing
+    local t_start
+    if timing_on then
+        t_start = timer.getTime()
+    end
     if now - sampling.last_scan > sampling.SCAN then
         local ok, err = pcall(scan_tankers)
         if not ok then
@@ -156,27 +363,92 @@ local function tick()
             sampling.last_scan = now
         end
     end
-    local ok, err = pcall(collect)
+    local ok, err = pcall(collect, now)
     if not ok then
         sampling.errors = sampling.errors + 1
         if sampling.errors % 20 == 1 then
             env.warning('DCSServerBot - Anticheat: sampling error: ' .. tostring(err))
         end
     end
-    if #sampling.rows >= MAX_ROWS or (now - sampling.last_flush) >= sampling.flush_s then
-        flush(now)
+    local due = #sampling.rows >= MAX_ROWS or (now - sampling.last_flush) >= sampling.flush_s
+    local flush_ms = 0
+    if due then
+        local f_start
+        if timing_on then
+            f_start = timer.getTime()
+        end
+        local flush_ok, flush_err = pcall(flush, now)
+        if not flush_ok then
+            env.warning('DCSServerBot - Anticheat: flush error: ' .. tostring(flush_err))
+        end
+        if timing_on and f_start then
+            flush_ms = (timer.getTime() - f_start) * 1000
+        end
         sampling.last_flush = now
     end
-    return now + 1 / sampling.hz
+    if timing_on then
+        local tick_ms = (timer.getTime() - t_start) * 1000
+        local tm = sampling.timing
+        tm.tick_count = tm.tick_count + 1
+        tm.tick_sum = tm.tick_sum + tick_ms
+        if tick_ms > tm.tick_max then
+            tm.tick_max = tick_ms
+        end
+        if due then
+            tm.flush_count = tm.flush_count + 1
+            tm.flush_sum = tm.flush_sum + flush_ms
+            if flush_ms > tm.flush_max then
+                tm.flush_max = flush_ms
+            end
+        end
+        if now - tm.last_log >= TIMING_LOG_S then
+            log_timing(now)
+        end
+    end
+    return next_time
 end
 
 function dcsbot.startSampling(json)
     sampling.hz      = tonumber(json and json.hz) or sampling.hz
     sampling.flush_s = tonumber(json and json.flush_s) or sampling.flush_s
+    local ammo_sample_s = tonumber(json and json.ammo_sample_seconds) or sampling.ammo_sample_s
+    if ammo_sample_s < 0.5 then
+        ammo_sample_s = 0.5
+    elseif ammo_sample_s > 30 then
+        ammo_sample_s = 30
+    end
+    sampling.ammo_sample_s = ammo_sample_s
+    local probe_ammo = false
+    if json and json.probe_ammo == true then
+        probe_ammo = true
+    elseif json and type(json.probe) == 'table' and json.probe.ammo == true then
+        probe_ammo = true
+    end
+    sampling.probe.ammo = probe_ammo
+    local probe_timing = false
+    if json and json.probe_timing == true then
+        probe_timing = true
+    elseif json and type(json.probe) == 'table' and json.probe.timing == true then
+        probe_timing = true
+    end
+    sampling.probe.timing = probe_timing
+    sampling.timing = {
+        last_log    = timer.getTime(),
+        tick_max    = 0, tick_sum = 0, tick_count = 0,
+        flush_max   = 0, flush_sum = 0, flush_count = 0
+    }
+    sampling.ammo_sig   = {}
+    sampling.last_ammo  = timer.getTime() - sampling.ammo_interval
+    sampling.ammo_mem = {}
+    sampling.ammo_uid = {}
+    sampling.ammo_pending = {}
+    sampling.last_ammo_sample = timer.getTime() - sampling.ammo_sample_s
     sampling.rows    = {}
     sampling.active  = true
     sampling.last_flush = timer.getTime()
     sampling.last_scan  = timer.getTime() - sampling.SCAN - 1   -- the first tick rebuilds the list
+    sampling.player_units     = {}
+    sampling.last_player_scan = nil
     if sampling.timer_id then
         timer.removeFunction(sampling.timer_id)
     end
@@ -192,5 +464,11 @@ function dcsbot.stopSampling()
     end
     sampling.rows    = {}
     sampling.tankers = {}
+    sampling.player_units     = {}
+    sampling.last_player_scan = nil
+    sampling.ammo_sig = {}
+    sampling.ammo_mem = {}
+    sampling.ammo_uid = {}
+    sampling.ammo_pending = {}
     env.info('DCSServerBot - Anticheat: sampling stopped')
 end
