@@ -60,6 +60,7 @@ DEFAULT:
   samples_per_second: 5
   flush_seconds: 1
   ammo_sample_seconds: 2.0
+  # channel: 1122334455667788
   alerts:
     enabled: true
     cooldown_s: 300
@@ -128,6 +129,9 @@ The full key list with ranges and descriptions is in the configuration reference
 of this page, generated from the schema.
 
 ### Alerts
+
+By default an alert goes to the server's admin channel, then the audit channel; set the
+top-level `channel` key to send every anti-cheat alert and takeoff screenshot to one channel.
 
 - `alerts.enabled` is the master switch for admin alerts. Setting it to `false` stops the pings;
   evidence rows and review flags are still recorded.

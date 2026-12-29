@@ -19,6 +19,7 @@ from core.data.player import Player
 from core.services.registry import ServiceRegistry
 from plugins.anticheat import listener as listener_mod
 from plugins.anticheat import writes
+from plugins.anticheat.detectors import Finding
 from plugins.anticheat.listener import AnticheatEventListener
 from services.bot import BotService
 
@@ -116,6 +117,7 @@ def _no_poll_delay(monkeypatch):
 def wiring(monkeypatch):
     calls = {
         "open": [], "ensure": [], "close": [], "screenshots": [], "alerts": [],
+        "evidence": [], "flags": [], "incidents": [],
         "next_id": 0,
     }
 
@@ -141,6 +143,17 @@ def wiring(monkeypatch):
         calls["screenshots"].append((session_id, ucid, path, mission_time))
         return len(calls["screenshots"])
 
+    async def record_evidence(apool, session_id, finding, mission_time, evidence_ref=None):
+        calls["evidence"].append((session_id, finding.detector, finding.severity, mission_time))
+        return len(calls["evidence"])
+
+    async def open_flag(apool, ucid, session_id, severity, score, note):
+        calls["flags"].append((ucid, session_id, severity, score, note))
+
+    async def record_incident(apool, server_name, finding, mission_time, payload=None):
+        calls["incidents"].append((server_name, finding.detector, mission_time))
+        return len(calls["incidents"])
+
     async def alert(**kwargs):
         calls["alerts"].append(kwargs)
         if calls.get("alert_exc") is not None:
@@ -152,6 +165,9 @@ def wiring(monkeypatch):
     monkeypatch.setattr(writes, "close_session", close_session)
     monkeypatch.setattr(writes, "close_sessions", close_sessions)
     monkeypatch.setattr(writes, "insert_screenshot", insert_screenshot)
+    monkeypatch.setattr(writes, "record_evidence", record_evidence)
+    monkeypatch.setattr(writes, "open_flag", open_flag)
+    monkeypatch.setattr(writes, "record_incident", record_incident)
     monkeypatch.setattr(ServiceRegistry, "get", lambda *_: types.SimpleNamespace(alert=alert))
     return calls
 
@@ -890,3 +906,112 @@ async def test_a_shot_beyond_the_carry_raises_a_recorded_weapons_finding():
         "weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2,
     }
     assert weapons[0][2] == 7.0
+
+
+# ------------------------------------------------------- configurable alert channel (3 paths)
+
+CHANNEL = 1122334455667788
+
+
+class _QuietServer(FakeServer):
+    def get_active_players(self):
+        return []
+
+
+def _with_channel(config: dict, value) -> dict:
+    return {**config, "channel": value}
+
+
+def _suspicious(listener, server) -> None:
+    asyncio.run(listener._report(
+        server, PLAYER, Finding(detector="fuel", severity="critical", detail="fuel detail"), 12.5))
+
+
+def _spawn(listener, server) -> None:
+    for index in range(5):
+        asyncio.run(listener._on_unattributed_birth(server, {
+            "time": 100.0 + index, "eventName": "S_EVENT_BIRTH", "initiator": {},
+        }))
+
+
+@pytest.mark.asyncio
+async def test_takeoff_screenshot_alert_passes_the_configured_channel(wiring):
+    listener = _make_listener(_with_channel(_config("alert"), CHANNEL))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert wiring["alerts"][0]["channel"] == CHANNEL
+    assert wiring["alerts"][0]["message"] == (
+        f"Player {PLAYER} ({UCID}) on {server.name} took off.\n"
+        f"Logged for review — nothing was sanctioned."
+    )
+
+
+@pytest.mark.asyncio
+async def test_takeoff_screenshot_alert_passes_no_channel_when_absent(wiring):
+    listener = _make_listener(_config("alert"))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert wiring["alerts"][0]["channel"] is None
+
+
+def test_suspicious_activity_alert_passes_the_configured_channel(wiring):
+    listener = _make_listener(_with_channel({}, CHANNEL))
+    server = FakeServer()
+    _suspicious(listener, server)
+
+    assert len(wiring["alerts"]) == 1
+    assert wiring["alerts"][0]["channel"] == CHANNEL
+    assert wiring["alerts"][0]["message"] == (
+        f"Player {PLAYER} ({UCID}) on {server.name}\n"
+        f"fuel: fuel detail\n"
+        f"Logged for review — nothing was sanctioned."
+    )
+
+
+def test_suspicious_activity_alert_passes_no_channel_when_absent(wiring):
+    listener = _make_listener({})
+    _suspicious(listener, FakeServer())
+
+    assert wiring["alerts"][0]["channel"] is None
+
+
+def test_injected_spawn_alert_passes_the_configured_channel(wiring):
+    listener = _make_listener(_with_channel({}, CHANNEL))
+    server = _QuietServer()
+    _spawn(listener, server)
+
+    assert len(wiring["alerts"]) == 1
+    assert wiring["alerts"][0]["channel"] == CHANNEL
+    assert wiring["alerts"][0]["message"] == (
+        f"5 objects were born on {server.name} within 10 s of each other with no initiator — "
+        f"they were created outside the mission.\n"
+        f"Mission time: 104.0s\n"
+        f"Connected accounts in no aircraft (candidates only, not proof): "
+        f"no connected account was in no aircraft at that moment\n"
+        f"Logged for review — nothing was sanctioned and no player is accused."
+    )
+
+
+def test_injected_spawn_alert_passes_no_channel_when_absent(wiring):
+    listener = _make_listener({})
+    _spawn(listener, _QuietServer())
+
+    assert wiring["alerts"][0]["channel"] is None
+
+
+@pytest.mark.parametrize("bad", [0, -5, "1122334455667788", True, 12.5, []])
+def test_an_invalid_channel_value_is_ignored_with_a_debug_log(wiring, caplog, bad):
+    listener = _make_listener(_with_channel({}, bad))
+    server = FakeServer()
+    with caplog.at_level(logging.DEBUG, logger="tests.anticheat_screenshots"):
+        _suspicious(listener, server)
+
+    assert wiring["alerts"][0]["channel"] is None
+    assert any("ignoring invalid alert channel" in record.getMessage()
+               for record in caplog.records)
+    assert any(record.levelno == logging.DEBUG and "ignoring invalid alert channel"
+               in record.getMessage() for record in caplog.records)

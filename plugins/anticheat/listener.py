@@ -89,6 +89,16 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         return (bool(alerts.get('enabled', True)),
                 float(alerts.get('cooldown_s', DEFAULT_ALERT_COOLDOWN_S)))
 
+    def _alert_channel(self, server: Server) -> int | None:
+        """Configured alert channel id, or None when absent or not a positive channel id."""
+        raw = self.get_config(server).get('channel')
+        if raw is None:
+            return None
+        if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
+            self.log.debug("Anticheat: ignoring invalid alert channel %r on %s", raw, server.name)
+            return None
+        return raw
+
     def _detector_alert(self, server: Server, detector: str) -> bool:
         detectors = self.get_config(server).get('detectors') or {}
         return bool(detector_settings(detectors, detector).get('alert', True))
@@ -256,6 +266,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                          f"Logged for review — nothing was sanctioned."),
                 server=server,
                 attachment=discord.File(BytesIO(image_data), filename=os.path.basename(key)),
+                channel=self._alert_channel(server),
             )
         except Exception:  # noqa: BLE001 - the capture stays until it is delivered
             self.log.exception("Anticheat: takeoff screenshot alert for %s (%s) failed",
@@ -306,7 +317,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 message=f"Player {name} ({ucid}) on {server.name}\n"
                         f"{finding.detector}: {finding.detail}\n"
                         f"Logged for review — nothing was sanctioned.",
-                server=server
+                server=server,
+                channel=self._alert_channel(server),
             )
         except Exception:  # noqa: BLE001 - the cooldown stays unset so the next finding retries
             self.log.exception("Anticheat: alert for %s (%s) %s failed",
@@ -376,7 +388,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                          f"Connected accounts in no aircraft (candidates only, not proof): "
                          f"{self._candidate_text(alert.candidates)}\n"
                          f"Logged for review — nothing was sanctioned and no player is accused."),
-                server=server
+                server=server,
+                channel=self._alert_channel(server),
             )
         except Exception as ex:  # noqa: BLE001 - an undelivered alert is retried, never dropped
             self.log.exception(ex)

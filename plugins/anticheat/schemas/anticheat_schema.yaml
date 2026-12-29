@@ -36,6 +36,11 @@ schema;element_schema:
       range: {min: 0.5, max: 30}
       desc: How often each player's ammo loadout is sampled for the unlimited-weapons detector.
       example: "2.0"
+    channel:
+      type: int
+      nullable: false
+      desc: "Discord channel id for anti-cheat alerts and takeoff screenshots; absent = the server's admin channel."
+      example: "1122334455667788"
     probe:
       type: map
       nullable: false

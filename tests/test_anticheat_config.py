@@ -462,6 +462,23 @@ def test_the_schema_declares_the_probe_block_default_off():
         assert block["example"] == "false"
 
 
+def test_the_schema_declares_the_alert_channel_key():
+    from pathlib import Path
+    from ruamel.yaml import YAML
+
+    schema_path = Path(__file__).resolve().parent.parent / "plugins/anticheat/schemas/anticheat_schema.yaml"
+    schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
+    element = schema["schema;element_schema"]["mapping"]
+    block = element["channel"]
+    assert block["type"] == "int"
+    assert block["nullable"] is False
+    assert block["desc"] == (
+        "Discord channel id for anti-cheat alerts and takeoff screenshots; "
+        "absent = the server's admin channel."
+    )
+    assert block["example"] == "1122334455667788"
+
+
 def test_the_schema_declares_ammo_sample_seconds():
     from pathlib import Path
     from ruamel.yaml import YAML
