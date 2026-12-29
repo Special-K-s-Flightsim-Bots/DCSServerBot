@@ -69,9 +69,13 @@ class FakeServer:
         self.read_calls: list[str] = []
         self.dir_calls: list[str] = []
         self.node_calls: list[tuple[str, str]] = []
+        self.sent: list[dict] = []
         self.write_status = UploadStatus.OK
         self.read_error: Exception | None = None
         self.dir_error: Exception | None = None
+
+    async def send_to_dcs(self, message: dict) -> None:
+        self.sent.append(message)
 
     async def _create_directory(self, path: str):
         self.dir_calls.append(path)
@@ -1032,12 +1036,17 @@ def _aim9x(count: int) -> dict:
     return {"typeName": "weapons.missiles.AIM_9X", "category": 4, "count": count}
 
 
+def _aim120(count: int) -> dict:
+    return {"typeName": "weapons.missiles.AIM_120C", "category": 4, "count": count}
+
+
 @pytest.mark.asyncio
 async def test_ac_samples_with_an_ammo_block_feeds_the_weapons_detector():
     listener = _make_listener(
         {"detectors": {"unlimited_weapons": {"warmup_s": 0}}})
     reports = _record_reports(listener)
     server = FakeServer()
+    listener._state(server).sampling_sent = True
     callback = _callback(listener, "acSamples")
     await callback(listener, server, {
         "command": "acSamples", "t": 1.0, "rows": [],
@@ -1069,6 +1078,7 @@ async def test_ac_samples_with_an_ammo_block_feeds_the_weapons_detector():
 async def test_shot_event_is_forwarded_to_the_weapons_detector():
     listener = _make_listener({})
     server = FakeServer()
+    listener._state(server).sampling_sent = True
     await _callback(listener, "acSamples")(listener, server, {
         "command": "acSamples", "t": 1.0, "rows": [],
         "ammo": [_ammo_block(11, 0, [_aim9x(2)])],
@@ -1088,6 +1098,7 @@ async def test_a_shot_beyond_the_carry_raises_a_recorded_weapons_finding():
     listener = _make_listener({})
     reports = _record_reports(listener)
     server = FakeServer()
+    listener._state(server).sampling_sent = True
     await _callback(listener, "acSamples")(listener, server, {
         "command": "acSamples", "t": 1.0, "rows": [],
         "ammo": [_ammo_block(11, 0, [_aim9x(2)])],
@@ -1107,6 +1118,129 @@ async def test_a_shot_beyond_the_carry_raises_a_recorded_weapons_finding():
         "weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2,
     }
     assert weapons[0][2] == 7.0
+
+
+@pytest.mark.asyncio
+async def test_first_ac_samples_after_a_bot_restart_requests_start_sampling_once():
+    listener = _make_listener({})
+    server = FakeServer()
+    state = listener._state(server)
+    assert state.sampling_sent is False
+    callback = _callback(listener, "acSamples")
+    await callback(listener, server, {"command": "acSamples", "t": 1.0, "rows": []})
+    assert [message["command"] for message in server.sent] == ["startSampling"]
+    assert state.sampling_sent is True
+
+    await callback(listener, server, {"command": "acSamples", "t": 2.0, "rows": []})
+    assert len(server.sent) == 1, "startSampling is requested once per listener state"
+
+
+@pytest.mark.asyncio
+async def test_ammo_snapshots_inside_the_resync_window_are_ignored(monkeypatch):
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(listener_mod.time, "monotonic", lambda: clock["now"])
+    listener = _make_listener({"detectors": {"unlimited_weapons": {"warmup_s": 0}}})
+    reports = _record_reports(listener)
+    server = FakeServer()
+    callback = _callback(listener, "acSamples")
+
+    # the first acSamples after a bot restart sends startSampling; its ammo block is pre-resync
+    await callback(listener, server, {
+        "command": "acSamples", "t": 1.0, "rows": [],
+        "ammo": [_ammo_block(11, 1, [_aim9x(4)])],
+    })
+    state = listener._state(server)
+    assert len(server.sent) == 1
+    assert state.ammo == {}
+
+    clock["now"] = 1002.9
+    await callback(listener, server, {
+        "command": "acSamples", "t": 2.0, "rows": [],
+        "ammo": [_ammo_block(11, 1, [_aim9x(9)])],
+    })
+    assert state.ammo == {}, "snapshots inside the 3 s window must not become a baseline"
+    assert reports == []
+
+    clock["now"] = 1003.0
+    await callback(listener, server, {
+        "command": "acSamples", "t": 3.0, "rows": [],
+        "ammo": [_ammo_block(11, 1, [_aim9x(2), _aim120(4)])],
+    })
+    assert state.ammo[PLAYER]["counts"] == {
+        "weapons.missiles.AIM_9X": {"category": 4, "count": 2},
+        "weapons.missiles.AIM_120C": {"category": 4, "count": 4},
+    }
+    assert reports == []
+
+    clock["now"] = 1020.0
+    await callback(listener, server, {
+        "command": "acSamples", "t": 20.0, "rows": [_sample_row(20.0, uid=11)],
+        "ammo": [_ammo_block(11, 1, [_aim9x(3), _aim120(4)])],
+    })
+    weapons = [(name, finding) for name, finding, _ in reports
+               if finding.detector == "unlimited_weapons"]
+    assert len(weapons) == 1
+    assert "rose from 2 to 3" in weapons[0][1].detail
+
+
+@pytest.mark.asyncio
+async def test_legacy_delta_payload_after_the_baseline_does_not_raise_a_bogus_rise():
+    listener = _make_listener({"detectors": {"unlimited_weapons": {"warmup_s": 0}}})
+    reports = _record_reports(listener)
+    server = FakeServer()
+    listener._state(server).sampling_sent = True
+    callback = _callback(listener, "acSamples")
+
+    await callback(listener, server, {
+        "command": "acSamples", "t": 1.0, "rows": [],
+        "ammo": [_ammo_block(11, 1, [_aim9x(2), _aim120(4)])],
+    })
+    assert reports == []
+
+    # a legacy sampler ships only the weapon it considered changed
+    await callback(listener, server, {
+        "command": "acSamples", "t": 3.0, "rows": [],
+        "ammo": [_ammo_block(11, 1, [_aim9x(2)])],
+    })
+    assert reports == [], "a one-weapon delta must not be read as an ammo rise"
+
+    await callback(listener, server, {
+        "command": "acSamples", "t": 5.0, "rows": [],
+        "ammo": [_ammo_block(11, 1, [_aim9x(2), _aim120(4)])],
+    })
+    assert reports == [], "the full snapshot equal to the baseline raises nothing"
+
+
+def test_ammo_snapshot_replaces_the_stored_counts_wholesale():
+    listener = _make_listener({})
+    server = FakeServer()
+    state = listener._state(server)
+    listener._ammo_snapshots(state, {
+        "ammo": [_ammo_block(11, 1, [_aim9x(2), _aim120(4)])],
+    })
+    listener._ammo_snapshots(state, {
+        "ammo": [_ammo_block(11, 1, [_aim9x(5)])],
+    })
+    assert state.ammo[PLAYER]["counts"] == {
+        "weapons.missiles.AIM_9X": {"category": 4, "count": 5},
+    }, "a full snapshot replaces the stored loadout instead of merging entries"
+
+
+def test_ammo_snapshot_with_a_missing_list_leaves_the_stored_loadout_alone():
+    listener = _make_listener({})
+    server = FakeServer()
+    state = listener._state(server)
+    listener._ammo_snapshots(state, {
+        "ammo": [_ammo_block(11, 1, [_aim9x(2), _aim120(4)])],
+    })
+    snapshots = listener._ammo_snapshots(state, {
+        "ammo": [{"name": PLAYER, "uid": 11, "in_air": 1}],
+    })
+    assert snapshots == []
+    assert state.ammo[PLAYER]["counts"] == {
+        "weapons.missiles.AIM_9X": {"category": 4, "count": 2},
+        "weapons.missiles.AIM_120C": {"category": 4, "count": 4},
+    }
 
 
 # ------------------------------------------------------- configurable alert channel (3 paths)

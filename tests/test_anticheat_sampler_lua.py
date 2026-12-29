@@ -378,7 +378,8 @@ end
 AMMO_PRELUDE = """
 __ammo_calls = 0
 __ammo_list = {
-    { count = 2, desc = { typeName = 'weapons.missiles.AIM_9X', category = 4, displayName = 'AIM-9X' } }
+    { count = 2, desc = { typeName = 'weapons.missiles.AIM_9X', category = 4, displayName = 'AIM-9X' } },
+    { count = 4, desc = { typeName = 'weapons.missiles.AIM_120C', category = 4, displayName = 'AIM-120C' } }
 }
 __uid1 = 11
 function __player1.getAmmo(self)
@@ -418,7 +419,7 @@ def test_ammo_block_is_shipped_on_the_ammo_interval_only():
     assert runtime.eval("__ammo_calls") == 3
 
 
-def test_ammo_snapshot_is_full_first_then_changed_entries_only():
+def test_ammo_snapshot_ships_the_full_loadout_every_time():
     runtime = new_runtime(AMMO_PRELUDE)
     runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1, ammo_sample_seconds = 2.0 })")
     _drive(runtime, 0.0, 2.0)
@@ -429,20 +430,26 @@ def test_ammo_snapshot_is_full_first_then_changed_entries_only():
     assert first["uid"] == 11
     assert first["in_air"] == 1
     entries = lua_list(first["list"])
-    assert len(entries) == 1
-    assert set(entries[0].keys()) == {"typeName", "category", "count"}
-    assert entries[0]["typeName"] == "weapons.missiles.AIM_9X"
-    assert entries[0]["count"] == 2
-    # the next ammo tick has no change: the player entry is still present with an empty list
+    assert len(entries) == 2
+    for entry in entries:
+        assert set(entry.keys()) == {"typeName", "category", "count"}
+    by_type = {entry["typeName"]: entry["count"] for entry in entries}
+    assert by_type == {"weapons.missiles.AIM_9X": 2, "weapons.missiles.AIM_120C": 4}
+
+    # the next ammo tick has unchanged ammo: the payload still lists every weapon
     second = ammo[1][1][0]
-    assert lua_list(second["list"]) == []
+    entries = lua_list(second["list"])
+    assert len(entries) == 2, "unchanged ammo still ships the full loadout"
+    by_type = {entry["typeName"]: entry["count"] for entry in entries}
+    assert by_type == {"weapons.missiles.AIM_9X": 2, "weapons.missiles.AIM_120C": 4}
 
     runtime.execute("__ammo_list[1].count = 1")
     _drive(runtime, 2.2, 4.0)
     changed = _ammo_messages(runtime)[-1][1][0]
     entries = lua_list(changed["list"])
-    assert len(entries) == 1
-    assert entries[0]["count"] == 1
+    assert len(entries) == 2, "a changed count still ships the full loadout"
+    by_type = {entry["typeName"]: entry["count"] for entry in entries}
+    assert by_type == {"weapons.missiles.AIM_9X": 1, "weapons.missiles.AIM_120C": 4}
 
 
 def test_first_snapshot_after_a_uid_change_ships_the_full_list_again():
@@ -456,8 +463,16 @@ def test_first_snapshot_after_a_uid_change_ships_the_full_list_again():
     changed = _ammo_messages(runtime)[-1][1][0]
     assert changed["uid"] == 21
     entries = lua_list(changed["list"])
-    assert len(entries) == 1, "a new unit id always ships its full loadout"
-    assert entries[0]["count"] == 2
+    assert len(entries) == 2, "a new unit id ships its full loadout"
+    assert {entry["typeName"] for entry in entries} == {
+        "weapons.missiles.AIM_9X", "weapons.missiles.AIM_120C"}
+
+
+def test_ammo_snapshot_payload_carries_no_delta_bookkeeping():
+    source = LUA_PATH.read_text(encoding="utf-8")
+    assert "ammo_mem" not in source
+    assert "ammo_uid" not in source
+    assert "ammo_changes" not in source
 
 
 def test_ammo_snapshots_leave_the_row_shape_unchanged():

@@ -168,7 +168,13 @@ def _make_listener(config: dict) -> AnticheatEventListener:
 def _server(name: str = "Gotland", ucid: str = "ucid-1",
             ucids: dict | None = None) -> types.SimpleNamespace:
     players = ucids if ucids is not None else {"Pilot": ucid}
-    server = types.SimpleNamespace(name=name, current_mission=None)
+    sent: list[dict] = []
+    server = types.SimpleNamespace(name=name, current_mission=None, sent=sent)
+
+    async def send_to_dcs(message: dict) -> None:
+        sent.append(message)
+
+    server.send_to_dcs = send_to_dcs
     server.get_player = lambda name=None: types.SimpleNamespace(ucid=players[name], name=name)
     server.get_active_players = lambda: []
     return server

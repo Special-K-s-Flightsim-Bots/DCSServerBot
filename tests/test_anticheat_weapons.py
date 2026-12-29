@@ -171,6 +171,15 @@ def test_air_start_baseline_still_catches_an_in_air_count_rise():
     assert findings[0].detail == "ammo count of weapons.missiles.AIM_9X rose from 2 to 3 in the air"
 
 
+def test_legacy_delta_payload_after_an_airborne_baseline_is_not_a_rise():
+    watch = WeaponWatch({"unlimited_weapons": {"warmup_s": 0}})
+    assert airborne(watch, [AIM9X, AIM120], t=1.0) == []
+    # a legacy delta payload lists only one of the two weapons, at the baseline count
+    assert airborne(watch, [AIM9X], t=3.0) == []
+    # the next full list still matches the untouched baseline
+    assert airborne(watch, [AIM9X, AIM120], t=5.0) == []
+
+
 def test_ground_snapshot_after_an_air_start_rebaselines_and_clears_counters():
     watch = WeaponWatch({})
     assert airborne(watch, [AIM9X], t=1.0) == []

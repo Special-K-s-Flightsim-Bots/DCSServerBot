@@ -23,6 +23,7 @@ from .detectors import (
 if TYPE_CHECKING:
     from .commands import Anticheat
 
+AMMO_RESYNC_GRACE_S = 3.0
 DEFAULT_ALERT_COOLDOWN_S = 300.0
 TAKEOFF_SCREENSHOT_TIMEOUT = 10
 SCREENSHOT_DELIVERY_MODES = ('evidence', 'alert', 'both')
@@ -60,6 +61,8 @@ class ServerState:
     ucids: dict[str, str] = field(default_factory=dict)       # player name -> ucid
     ammo: dict[str, dict] = field(default_factory=dict)       # player name -> uid/in_air/counts
     types: dict[str, str] = field(default_factory=dict)       # player name -> aircraft type
+    sampling_sent: bool = False                               # startSampling requested this state
+    ammo_resync_until: float = 0.0                            # monotonic deadline for pre-resync ammo
     alerted: dict[tuple[str, str], float] = field(default_factory=dict)
     spawn_alert: SpawnAlert | None = None
     captured: set[str] = field(default_factory=set)           # ucids captured this session
@@ -526,6 +529,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             await self._start_sampling(server)
 
     async def _start_sampling(self, server: Server) -> None:
+        state = self._state(server)
         config = self.get_config(server)
         message = {
             'command': 'startSampling',
@@ -539,6 +543,10 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if probe_shots:
             message['probe_shots'] = True
         await server.send_to_dcs(message)
+        state.ammo.clear()
+        state.weapons.reset()
+        state.sampling_sent = True
+        state.ammo_resync_until = time.monotonic() + AMMO_RESYNC_GRACE_S
 
     @event(name="onSimulationStop")
     async def onSimulationStop(self, server: Server, data: dict) -> None:
@@ -571,6 +579,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 if isinstance(row, (list, tuple)) and len(row) >= 14 and row[13]:
                     self.log.info("Anticheat probe ammo on %s: %s %s", server.name, row[0], row[13])
         state = self._state(server)
+        if not state.sampling_sent:
+            await self._start_sampling(server)
         mission_time = float(data.get('t') or 0.0) or None
         frames = self._parse(data)
         for frame in frames:
@@ -581,15 +591,17 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if frames:
             for name, finding in state.detectors.flatlines():
                 await self._report(server, name, finding, mission_time)
+        now = time.monotonic()
+        if now < state.ammo_resync_until:
+            return
         for name, uid, in_air, entries, aircraft_type in self._ammo_snapshots(state, data):
-            findings = state.weapons.ammo_snapshot(
-                time.monotonic(), name, uid, in_air, entries, aircraft_type)
+            findings = state.weapons.ammo_snapshot(now, name, uid, in_air, entries, aircraft_type)
             for finding in findings:
                 await self._report(server, name, finding, mission_time)
 
     @staticmethod
     def _ammo_snapshots(state: ServerState, data: dict) -> list[tuple]:
-        """Merge an acSamples ammo block into the server's per-player state."""
+        """Replace each player's ammo counts from an acSamples full ammo block."""
         snapshots: list[tuple] = []
         for item in data.get('ammo') or []:
             if not isinstance(item, dict):
@@ -602,28 +614,31 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 in_air = bool(int(item.get('in_air') or 0))
             except (TypeError, ValueError):
                 continue
+            entries = item.get('list')
+            if not isinstance(entries, (list, tuple)):
+                continue
+            counts: dict[str, dict] = {}
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                type_name = entry.get('typeName')
+                if not type_name:
+                    continue
+                try:
+                    category = int(entry.get('category', -1))
+                    count = int(entry.get('count', 0))
+                except (TypeError, ValueError):
+                    continue
+                counts[type_name] = {'category': category, 'count': count}
             stored = state.ammo.get(name)
             if stored is None or stored['uid'] != uid:
-                stored = state.ammo[name] = {'uid': uid, 'in_air': in_air, 'counts': {}}
+                stored = state.ammo[name] = {'uid': uid}
             stored['in_air'] = in_air
-            entries = item.get('list')
-            if isinstance(entries, (list, tuple)):
-                for entry in entries:
-                    if not isinstance(entry, dict):
-                        continue
-                    type_name = entry.get('typeName')
-                    if not type_name:
-                        continue
-                    try:
-                        category = int(entry.get('category', -1))
-                        count = int(entry.get('count', 0))
-                    except (TypeError, ValueError):
-                        continue
-                    stored['counts'][type_name] = {'category': category, 'count': count}
+            stored['counts'] = counts
             full = [
                 {'typeName': type_name, 'category': payload['category'],
                  'count': payload['count']}
-                for type_name, payload in stored['counts'].items()
+                for type_name, payload in counts.items()
             ]
             snapshots.append((name, uid, in_air, full, state.types.get(name, '')))
         return snapshots

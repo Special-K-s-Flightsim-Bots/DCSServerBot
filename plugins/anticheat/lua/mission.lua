@@ -24,7 +24,7 @@ local sampling = {
     last_player_scan  = nil,
     -- Diagnostic ammo probe: sampled at most once per ammo_interval and shipped only on change.
     -- Unlimited-weapons ammo snapshots: sampled every ammo_sample_s and shipped as a top-level
-    -- ammo array, changed entries only.
+    -- ammo array carrying the full loadout of every sampled player.
     -- Diagnostic timing probe: tick and flush durations logged at INFO once per minute.
     probe         = { ammo = false, timing = false },
     ammo_interval = 1.0,
@@ -32,8 +32,6 @@ local sampling = {
     ammo_sig      = {},
     ammo_sample_s = 2.0,
     last_ammo_sample = 0,
-    ammo_mem      = {},
-    ammo_uid      = {},
     ammo_pending  = {},
     timing        = {
         last_log    = 0,
@@ -217,35 +215,17 @@ local function ammo_signature(list)
     return table.concat(parts, '|')
 end
 
--- Changed ammo entries for one player since the last snapshot, keyed by player name and unit id.
--- Returns true when this is the first snapshot for that unit id, so the caller always ships it.
-local function ammo_changes(player_name, uid, ammo)
-    local key = player_name .. '#' .. tostring(uid)
-    local previous = sampling.ammo_mem[key]
-    local first = previous == nil
-    if first then
-        previous = {}
-    end
-    local next_sigs = {}
-    local changed = {}
+-- Full ammo snapshot list for one player: the sorted loadout without display names.
+local function ammo_snapshot_list(ammo)
+    local list = {}
     for _, item in ipairs(ammo) do
-        local sig = item.typeName .. ':' .. tostring(item.category) .. '=' .. tostring(item.count)
-        next_sigs[item.typeName] = sig
-        if first or previous[item.typeName] ~= sig then
-            changed[#changed + 1] = {
-                typeName = item.typeName,
-                category = item.category,
-                count    = item.count
-            }
-        end
+        list[#list + 1] = {
+            typeName = item.typeName,
+            category = item.category,
+            count    = item.count
+        }
     end
-    local previous_uid = sampling.ammo_uid[player_name]
-    if previous_uid ~= nil and previous_uid ~= uid then
-        sampling.ammo_mem[player_name .. '#' .. tostring(previous_uid)] = nil
-    end
-    sampling.ammo_uid[player_name] = uid
-    sampling.ammo_mem[key] = next_sigs
-    return changed, first
+    return list
 end
 
 -- --------------------------------------------------------------
@@ -296,12 +276,11 @@ local function collect(now)
                     end
                 end
                 if sample_ammo_snap and ammo then
-                    local changed = ammo_changes(player_name, uid, ammo)
                     sampling.ammo_pending[#sampling.ammo_pending + 1] = {
                         name   = player_name,
                         uid    = uid,
                         in_air = in_air,
-                        list   = changed
+                        list   = ammo_snapshot_list(ammo)
                     }
                 end
                 sampling.rows[#sampling.rows + 1] = row
@@ -439,8 +418,6 @@ function dcsbot.startSampling(json)
     }
     sampling.ammo_sig   = {}
     sampling.last_ammo  = timer.getTime() - sampling.ammo_interval
-    sampling.ammo_mem = {}
-    sampling.ammo_uid = {}
     sampling.ammo_pending = {}
     sampling.last_ammo_sample = timer.getTime() - sampling.ammo_sample_s
     sampling.rows    = {}
@@ -467,8 +444,6 @@ function dcsbot.stopSampling()
     sampling.player_units     = {}
     sampling.last_player_scan = nil
     sampling.ammo_sig = {}
-    sampling.ammo_mem = {}
-    sampling.ammo_uid = {}
     sampling.ammo_pending = {}
     env.info('DCSServerBot - Anticheat: sampling stopped')
 end
