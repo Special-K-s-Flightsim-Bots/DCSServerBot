@@ -61,17 +61,28 @@ class FakeServer:
             self.settings = {"advanced": {"server_can_screenshot": bool(can_screenshot)}}
         self.instance = types.SimpleNamespace(home="/srv/inst", webgui_port=8088)
         self.node = types.SimpleNamespace(
-            write_file=self._write_file, read_file=self._read_file)
+            write_file=self._write_file, read_file=self._read_file,
+            create_directory=self._create_directory)
         self.write_calls: list[tuple[str, str, bool]] = []
         self.written_bytes: list[bytes] = []
         self.read_calls: list[str] = []
+        self.dir_calls: list[str] = []
+        self.node_calls: list[tuple[str, str]] = []
         self.write_status = UploadStatus.OK
         self.read_error: Exception | None = None
+        self.dir_error: Exception | None = None
+
+    async def _create_directory(self, path: str):
+        self.dir_calls.append(path)
+        self.node_calls.append(("create_directory", path))
+        if self.dir_error is not None:
+            raise self.dir_error
 
     async def _write_file(self, target: str, source: str, overwrite: bool = False):
         with open(source, 'rb') as file:
             self.written_bytes.append(file.read())
         self.write_calls.append((target, source, overwrite))
+        self.node_calls.append(("write_file", target))
         return self.write_status
 
     async def _read_file(self, url: str) -> bytes:
@@ -309,6 +320,15 @@ async def test_deliver_evidence_stores_inserts_and_deletes(wiring):
     assert wiring["alerts"] == []
 
 
+def _assert_plain_alert_text(message: str) -> None:
+    """The alert body is escaped by BotService.alert, so markdown markers would show raw."""
+    assert "**" not in message, "no bold marker in an escaped alert body"
+    assert "`" not in message, "no code-span marker in an escaped alert body"
+    assert "~~" not in message, "no strike marker in an escaped alert body"
+    assert "*" not in message
+    assert "~" not in message
+
+
 @pytest.mark.asyncio
 async def test_deliver_alert_sends_the_image_and_deletes_without_storing(wiring):
     listener = _make_listener(_config("alert"))
@@ -327,6 +347,20 @@ async def test_deliver_alert_sends_the_image_and_deletes_without_storing(wiring)
     message = alert["message"]
     assert PLAYER in message and UCID in message and server.name in message
     assert "nothing was sanctioned" in message
+    _assert_plain_alert_text(message)
+
+
+@pytest.mark.asyncio
+async def test_takeoff_alert_message_is_plain_text_with_player_ucid_and_server(wiring):
+    listener = _make_listener(_config("alert"))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    message = wiring["alerts"][0]["message"]
+    assert f"Player {PLAYER} ({UCID}) on {server.name} took off." in message
+    assert "Logged for review — nothing was sanctioned." in message
+    _assert_plain_alert_text(message)
 
 
 @pytest.mark.asyncio
@@ -354,6 +388,35 @@ async def test_failed_store_keeps_the_screenshot(wiring):
 
     assert wiring["screenshots"] == []
     assert server.player.deleted == [], "a failed store must keep the DCS-side screenshot"
+
+
+@pytest.mark.asyncio
+async def test_store_creates_the_target_directory_before_writing(wiring):
+    listener = _make_listener(_config("evidence"))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    directory = os.path.join("/srv/inst", "Screenshots", "anticheat")
+    assert server.dir_calls == [directory]
+    assert server.node_calls == [
+        ("create_directory", directory),
+        ("write_file", os.path.join(directory, "ac-1-100.0.png")),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_failed_directory_creation_skips_the_write_and_the_row(wiring):
+    listener = _make_listener(_config("evidence"))
+    server = FakeServer()
+    server.dir_error = PermissionError("cannot create directory")
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert server.write_calls == []
+    assert wiring["screenshots"] == []
+    assert server.player.deleted == [], "a kept server-side screenshot is not deleted"
+    assert UCID not in listener._state(server).captured
 
 
 # ------------------------------------------------------------------------- timeout retry
@@ -656,3 +719,174 @@ def test_the_schema_declares_the_screenshots_block():
     block = element["screenshots"]["mapping"]
     assert set(block) == {"on_takeoff", "deliver"}
     assert block["deliver"]["enum"] == ["off", "evidence", "alert", "both"]
+
+
+# ------------------------------------------------------------ listener: sampling and hit events
+
+def _record_reports(listener) -> list[tuple[str, object, object]]:
+    reports: list[tuple[str, object, object]] = []
+
+    async def report(server, name, finding, mission_time):
+        reports.append((name, finding, mission_time))
+
+    listener._report = report
+    return reports
+
+
+def _sample_row(t: float, name: str = PLAYER, fuel: float = 0.5, uid: int = 1):
+    speed = 250.0
+    return [name, "FA-18C_hornet", fuel, 1.0, speed * t, 5000.0, 0.0, speed, 0.0, 0.0,
+            uid, 1, 0]
+
+
+@pytest.mark.asyncio
+async def test_flatline_is_evaluated_with_five_rows_per_message():
+    config = {
+        "detectors": {"fuel_flatline": {"window_s": 60.0, "cooldown_s": 3600.0}},
+    }
+    listener = _make_listener(config)
+    reports = _record_reports(listener)
+    server = FakeServer()
+    for t in range(60):
+        rows = [_sample_row(float(t)) for _ in range(5)]
+        await _callback(listener, "acSamples")(listener, server, {
+            "command": "acSamples", "t": float(t), "rows": rows,
+        })
+    flatlines = [(name, finding) for name, finding, _ in reports
+                 if finding.detector == "fuel_flatline"]
+    assert len(flatlines) == 1
+    assert flatlines[0][0] == PLAYER
+
+
+def _hit_event(event_name: str, weapon: str, target, distance: float = 1000.0,
+               initiator: str = PLAYER) -> dict:
+    data = {
+        "eventName": event_name,
+        "initiator": {"name": initiator},
+        "weapon": {"name": weapon},
+    }
+    if target is not None:
+        data["target"] = target
+    if event_name == "S_EVENT_HIT":
+        data["distance"] = distance
+    return data
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("target", [
+    {"type": "SCENERY", "unit_name": "Plant"},
+    {"type": "STATIC", "unit_name": "Bunker"},
+    {"type": "BASE", "unit_name": "Airbase"},
+    {"type": "CARGO", "unit_name": "Truck"},
+    None,
+])
+async def test_hits_that_are_not_unit_hits_are_ignored(target):
+    listener = _make_listener({})
+    reports = _record_reports(listener)
+    server = FakeServer()
+    await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
+        "S_EVENT_HIT", "AIM-120C", target))
+    assert reports == []
+
+
+@pytest.mark.asyncio
+async def test_unit_hit_without_a_shot_is_reported():
+    listener = _make_listener({})
+    reports = _record_reports(listener)
+    server = FakeServer()
+    await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
+        "S_EVENT_HIT", "AIM-120C", {"type": "UNIT", "name": "Target"}))
+    assert [finding.detector for _, finding, _ in reports] == ["hit_without_shot"]
+
+
+@pytest.mark.asyncio
+async def test_unit_hit_with_a_matching_shot_is_silent():
+    listener = _make_listener({})
+    reports = _record_reports(listener)
+    server = FakeServer()
+    await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
+        "S_EVENT_SHOT", "AIM-120C", {"type": "SCENERY", "unit_name": "Plant"}))
+    for _ in range(3):
+        await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
+            "S_EVENT_HIT", "AIM-120C", {"type": "UNIT", "name": "Target"}))
+    assert reports == []
+
+
+# ---------------------------------------------------- listener: unlimited-weapons plumbing
+
+def _ammo_block(uid: int, in_air: int, entries: list[dict]) -> dict:
+    return {"name": PLAYER, "uid": uid, "in_air": in_air, "list": entries}
+
+
+def _aim9x(count: int) -> dict:
+    return {"typeName": "weapons.missiles.AIM_9X", "category": 4, "count": count}
+
+
+@pytest.mark.asyncio
+async def test_ac_samples_with_an_ammo_block_feeds_the_weapons_detector():
+    listener = _make_listener({})
+    reports = _record_reports(listener)
+    server = FakeServer()
+    callback = _callback(listener, "acSamples")
+    await callback(listener, server, {
+        "command": "acSamples", "t": 1.0, "rows": [],
+        "ammo": [_ammo_block(11, 0, [_aim9x(2)])],
+    })
+    assert reports == []
+
+    await callback(listener, server, {
+        "command": "acSamples", "t": 10.0,
+        "rows": [_sample_row(10.0, uid=11)],
+        "ammo": [_ammo_block(11, 1, [_aim9x(3)])],
+    })
+    assert len(reports) == 1
+    name, finding, mission_time = reports[0]
+    assert name == PLAYER
+    assert finding.detector == "unlimited_weapons"
+    assert finding.severity == "critical"
+    assert "rose from 2 to 3" in finding.detail
+    assert mission_time == 10.0
+
+
+@pytest.mark.asyncio
+async def test_shot_event_is_forwarded_to_the_weapons_detector():
+    listener = _make_listener({})
+    server = FakeServer()
+    await _callback(listener, "acSamples")(listener, server, {
+        "command": "acSamples", "t": 1.0, "rows": [],
+        "ammo": [_ammo_block(11, 0, [_aim9x(2)])],
+    })
+    await _callback(listener, "onMissionEvent")(listener, server, {
+        "eventName": "S_EVENT_SHOT", "time": 5.0,
+        "initiator": {"name": PLAYER},
+        "weapon": {"name": "weapons.missiles.AIM_9X"},
+    })
+    state = listener._state(server)
+    assert len(state.ledger.shots[PLAYER]) == 1
+    assert state.weapons.players[PLAYER].shots == {"weapons.missiles.AIM_9X": 1}
+
+
+@pytest.mark.asyncio
+async def test_a_shot_beyond_the_carry_raises_a_recorded_weapons_finding():
+    listener = _make_listener({})
+    reports = _record_reports(listener)
+    server = FakeServer()
+    await _callback(listener, "acSamples")(listener, server, {
+        "command": "acSamples", "t": 1.0, "rows": [],
+        "ammo": [_ammo_block(11, 0, [_aim9x(2)])],
+    })
+    event = _callback(listener, "onMissionEvent")
+    for second in range(3):
+        await event(listener, server, {
+            "eventName": "S_EVENT_SHOT", "time": 5.0 + second,
+            "initiator": {"name": PLAYER},
+            "weapon": {"name": "weapons.missiles.AIM_9X"},
+        })
+    weapons = [(name, finding, mission_time) for name, finding, mission_time in reports
+               if finding.detector == "unlimited_weapons"]
+    assert len(weapons) == 1
+    assert weapons[0][0] == PLAYER
+    assert weapons[0][1].measured == {
+        "weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2,
+    }
+    assert weapons[0][2] == 7.0

@@ -110,6 +110,33 @@
         {% endif %}
       </div>
     </div>
+    {% if clip_count %}
+    <div class="card" style="margin-top: 14px">
+      <div class="hd">
+        <h3>{{ _("Tacview") }}</h3>
+        <div class="spacer"></div>
+        <span class="tag ac-shots-tag">{{ icons.act('view') }} {{ clip_count }} {{ _("clip") if clip_count == 1 else _("clips") }}</span>
+      </div>
+      <div class="bd">
+        {% for clip in clips %}
+        <div class="ac-ev">
+          <div class="ev-hd">
+            <span class="det">{{ clip.label }}</span>
+            <span class="spacer"></span>
+            <a class="btn" href="{{ clip.url }}">{{ _("Download") }}</a>
+          </div>
+          <div class="ac-meta" style="border-bottom: 0">
+            <div><span class="k">{{ _("Recording") }}</span><span class="v">{{ clip.recording }}</span></div>
+            <div><span class="k">{{ _("Window") }}</span><span class="v">{{ clip.window }}</span></div>
+            <div><span class="k">{{ _("Created") }}</span><span class="v">{{ clip.created }}</span></div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% elif no_clip_confirmed %}
+    <p class="sub" style="margin-top: 10px">{{ no_clip_confirmed }}</p>
+    {% endif %}
 
     <div class="card" style="margin-top: 14px">
       <div class="hd">

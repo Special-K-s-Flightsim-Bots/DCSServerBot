@@ -157,6 +157,35 @@ def test_plausible_motion_is_silent():
     assert DetectorSet().feed(straight_run(count=12)) == []
 
 
+# -- D-03 displacement / D-02 envelope across uid -----------------------------------------
+def test_high_g_run_inside_one_uid_still_raises_envelope_and_displacement():
+    detections = DetectorSet({"envelope": {"window_s": 6.0, "cooldown_s": 30.0}})
+    frames = turn_run(degrees_per_step=6.0)
+    frames.append(frame(t=frames[-1].t + 0.2, pos=(9000.0, 5000.0, 0.0),
+                       vel=frames[-1].vel, uid=1))
+    findings = detections.feed(frames)
+    assert {f.detector for _, f in findings} == {"envelope", "displacement"}
+
+
+def test_uid_change_never_compares_geometry_across_aircraft():
+    detections = DetectorSet({"envelope": {"window_s": 6.0, "cooldown_s": 30.0}})
+    old = [frame(t=0.0, pos=(0.0, 5000.0, 0.0), vel=(250.0, 0.0, 0.0), uid=1)]
+    new = [frame(t=10.0, pos=(5469.6, 0.0, 0.0), vel=(0.0, 0.0, 0.0), uid=2, in_air=False)]
+    findings = detections.feed(old + new)
+    assert findings == []
+    assert len(detections.tracks["Pilot1"].frames) == 1
+
+
+def test_uid_change_keeps_the_envelope_history_inside_the_new_aircraft():
+    detections = DetectorSet({"envelope": {"window_s": 6.0, "cooldown_s": 30.0}})
+    old = turn_run(degrees_per_step=6.0, count=3)          # two over-limit pairs, below 3
+    new = [frame(t=20.0, pos=(9000.0, 5000.0, 0.0), vel=(0.0, 250.0, 0.0), uid=2)]
+    findings = detections.feed(old + new)
+    assert findings == []
+    assert all(f.detector != "envelope" for _, f in findings)
+    assert len(detections.tracks["Pilot1"].frames) == 1
+
+
 # -- D-02 envelope --------------------------------------------------------------------------
 def test_sustained_over_g_turn_is_a_critical_finding():
     detections = DetectorSet({"envelope": {"window_s": 6.0, "cooldown_s": 1.0}})
@@ -217,3 +246,20 @@ def test_missile_name_variants_still_match():
     ledger = ShotLedger()
     ledger.record_shot(t=10.0, shooter="Pilot1", weapon="AIM-120C-7")
     assert ledger.check_hit(t=20.0, shooter="Pilot1", weapon="AIM-120C", distance=1000.0) == []
+
+
+def test_one_shot_authorises_many_same_weapon_hits():
+    ledger = ShotLedger()
+    ledger.record_shot(t=10.0, shooter="Pilot1", weapon="AIM-120C")
+    for hit_time in (12.0, 18.0, 24.0, 30.0):
+        assert ledger.check_hit(t=hit_time, shooter="Pilot1", weapon="AIM-120C",
+                                distance=20000.0) == []
+    findings = ledger.check_hit(t=31.0, shooter="Pilot1", weapon="AIM-9X", distance=20000.0)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
+
+
+def test_far_gun_hit_beyond_the_fallback_sanity_bound_is_ignored():
+    ledger = ShotLedger({"gun_range": {"max_range_m": 10000.0}})
+    assert ledger.check_hit(t=10.0, shooter="Pilot1", weapon="Gun", distance=45000.0) == []
+    findings = ledger.check_hit(t=10.0, shooter="Pilot1", weapon="Gun", distance=12000.0)
+    assert [f.detector for f in findings] == ["gun_range"]

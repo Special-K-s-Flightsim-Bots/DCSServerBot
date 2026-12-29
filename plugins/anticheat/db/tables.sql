@@ -77,3 +77,19 @@ CREATE TABLE IF NOT EXISTS ac_screenshots (
     FOREIGN KEY (session_id) REFERENCES ac_sessions(id) ON UPDATE CASCADE ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_ac_screenshots_session ON ac_screenshots(session_id);
+
+CREATE TABLE IF NOT EXISTS ac_clips (
+    id SERIAL PRIMARY KEY,
+    flag_id INTEGER NOT NULL,
+    session_id INTEGER NOT NULL,
+    ucid TEXT NOT NULL,
+    recording_id INTEGER,
+    path TEXT NOT NULL,
+    start_s DOUBLE PRECISION,
+    end_s DOUBLE PRECISION,
+    created TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
+    UNIQUE (flag_id, recording_id),
+    FOREIGN KEY (flag_id) REFERENCES ac_flags(id) ON UPDATE CASCADE ON DELETE CASCADE,
+    FOREIGN KEY (session_id) REFERENCES ac_sessions(id) ON UPDATE CASCADE ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_ac_clips_flag ON ac_clips(flag_id);

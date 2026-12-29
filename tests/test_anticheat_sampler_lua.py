@@ -17,18 +17,25 @@ LUA_PATH = Path(__file__).resolve().parents[1] / "plugins" / "anticheat" / "lua"
 PRELUDE = """
 dcsbot = {}
 __messages = {}
+__infos = {}
+__warnings = {}
 __now = 0.0
 __scheduled = nil
 __calls = 0
+__send_error = nil
+__extra_players = {}
 
 function dcsbot.sendBotTable(msg, channel)
+    if __send_error then
+        error(__send_error)
+    end
     table.insert(__messages, msg)
 end
 
 coalition = { side = { NEUTRAL = 0, RED = 1, BLUE = 2 } }
 Group = { Category = { AIRPLANE = 0, HELICOPTER = 1, GROUND = 3 } }
 
-local function mkunit(pname, utype, fuel, life, x, y, z, vx, vy, vz, uid, in_air, attrs)
+function mkunit(pname, utype, fuel, life, x, y, z, vx, vy, vz, uid, in_air, attrs)
     return {
         getPlayerName = function(self) return pname end,
         getTypeName   = function(self) return utype end,
@@ -57,13 +64,38 @@ __fighter = mkunit('', 'F-16C_50', 0.9, 1.0, 1050.0, 5000.0, -2000.0, 250, 0, 30
 __tanker_group  = { getUnits = function(self) return { __tanker } end }
 __fighter_group = { getUnits = function(self) return { __fighter } end }
 
-function coalition.getPlayerUnits(side)
-    if side == 1 then
-        return { __player1, __player3 }
-    elseif side == 2 then
-        return { __player2, __ai }
+__player_point_calls = 0
+__tanker_point_calls = 0
+local function track_points(unit, key)
+    local original = unit.getPoint
+    unit.getPoint = function(self)
+        if key == 'tanker' then
+            __tanker_point_calls = __tanker_point_calls + 1
+        else
+            __player_point_calls = __player_point_calls + 1
+        end
+        return original(self)
     end
-    return {}
+end
+track_points(__player1, 'player')
+track_points(__player2, 'player')
+track_points(__player3, 'player')
+track_points(__ai, 'player')
+track_points(__tanker, 'tanker')
+
+function coalition.getPlayerUnits(side)
+    local units = {}
+    if side == 1 then
+        units = { __player1, __player3 }
+    elseif side == 2 then
+        units = { __player2, __ai }
+    end
+    for i = 1, #__extra_players do
+        if side == 1 then
+            units[#units + 1] = __extra_players[i]
+        end
+    end
+    return units
 end
 
 function coalition.getGroups(side, category)
@@ -88,16 +120,28 @@ timer = {
 }
 
 env = {
-    info = function(msg) end,
-    warning = function(msg) end
+    info = function(msg) table.insert(__infos, msg) end,
+    warning = function(msg) table.insert(__warnings, msg) end
 }
 """
 
 
-def run_sampler(steps: int = 11, dt: float = 0.2):
+def new_runtime(extra_prelude: str = ""):
     runtime = lupa.LuaRuntime(unpack_returned_tuples=True)
     runtime.execute(PRELUDE)
+    if extra_prelude:
+        runtime.execute(extra_prelude)
     runtime.execute(LUA_PATH.read_text(encoding="utf-8"))
+    return runtime
+
+
+def tick_at(runtime, now: float):
+    runtime.execute(f"__now = {now}")
+    return runtime.eval("__scheduled and __scheduled() or nil")
+
+
+def run_sampler(steps: int = 11, dt: float = 0.2):
+    runtime = new_runtime()
     runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 2 })")
     for step in range(steps):
         runtime.execute(f"__now = {step * dt}")
@@ -114,9 +158,13 @@ def messages(runtime) -> list:
     return lua_list(runtime.eval("__messages"))
 
 
-def rows_by_name(runtime) -> dict[str, list]:
-    rows = lua_list(messages(runtime)[0]["rows"])
+def message_rows(message) -> dict[str, list]:
+    rows = lua_list(message["rows"])
     return {lua_list(row)[0]: lua_list(row) for row in rows}
+
+
+def rows_by_name(runtime) -> dict[str, list]:
+    return message_rows(messages(runtime)[0])
 
 
 def test_sampler_ships_one_batched_message_per_flush_window():
@@ -178,3 +226,244 @@ def test_restart_replaces_the_previous_timer():
     runtime.execute("__now = 3.0")
     runtime.execute("if __scheduled then __scheduled() end")
     assert messages(runtime)[-1]["hz"] == 2
+
+
+def test_flush_error_does_not_stop_the_sampler():
+    runtime = new_runtime()
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1 })")
+    runtime.execute("__send_error = 'socket failed'")
+    returned = tick_at(runtime, 1.0)
+    assert returned is not None, "tick must return the next time after a failed flush"
+    assert messages(runtime) == []
+    warnings = [msg for msg in lua_list(runtime.eval("__warnings")) if "flush error" in msg]
+    assert len(warnings) == 1
+
+    runtime.execute("__send_error = nil")
+    for step in range(6, 11):
+        assert tick_at(runtime, round(step * 0.2, 3)) is not None
+    msgs = messages(runtime)
+    assert len(msgs) == 1
+    # rows from the failed window are retained and shipped with the next one
+    assert len(lua_list(msgs[0]["rows"])) == 18
+    warnings = [msg for msg in lua_list(runtime.eval("__warnings")) if "flush error" in msg]
+    assert len(warnings) == 1, "the sampler logs only the failed flush"
+
+
+def test_on_tanker_reuses_caller_pos_and_caches_tanker_points():
+    runtime = run_sampler(steps=11)
+    # three player aircraft per tick, one getPoint() each; the AI unit is skipped
+    assert runtime.eval("__player_point_calls") == 33
+    # one tanker, one getPoint() per tick regardless of how many players are airborne
+    assert runtime.eval("__tanker_point_calls") == 11
+    assert rows_by_name(runtime)["Pilot1"][12] == 1
+
+
+def test_round_outputs_match_for_positive_and_negative_values():
+    runtime = new_runtime()
+    runtime.execute("""
+__extra_players = {
+    mkunit('Pos', 'F-16C_50', 0.1234, 0.875, 1000.46, 5000.24, 2000.44, 250.44, -1.24, 30.76, 21, true),
+    mkunit('Neg', 'F-16C_50', -0.1234, -0.875, -1000.46, -5000.24, -2000.44, -250.44, 1.24, -30.76, 22, true)
+}
+""")
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1 })")
+    tick_at(runtime, 1.0)
+    rows = rows_by_name(runtime)
+    pos, neg = rows["Pos"], rows["Neg"]
+    assert pos[2] == 0.1234
+    assert pos[3] == 0.875
+    assert pos[4] == 1000.5
+    assert pos[5] == 5000.2
+    assert pos[6] == 2000.4
+    assert pos[7] == 250.4
+    assert pos[8] == -1.2
+    assert pos[9] == 30.8
+    for index in range(2, 10):
+        assert neg[index] == -pos[index], f"column {index} is not symmetric"
+
+
+def test_probe_timing_emits_one_line_per_minute_with_numbers():
+    import re
+    runtime = new_runtime()
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1, probe_timing = true })")
+    for step in range(1, 306):
+        tick_at(runtime, round(step * 0.2, 3))
+    lines = [msg for msg in lua_list(runtime.eval("__infos")) if "timing" in msg]
+    assert len(lines) == 1
+    pattern = (r"tick max \d+\.\d{3} ms avg \d+\.\d{3} ms, "
+               r"flush max \d+\.\d{3} ms avg \d+\.\d{3} ms \(\d+ ticks\)")
+    assert re.search(pattern, lines[0])
+
+    for step in range(306, 606):
+        tick_at(runtime, round(step * 0.2, 3))
+    lines = [msg for msg in lua_list(runtime.eval("__infos")) if "timing" in msg]
+    assert len(lines) == 2, "one timing line per minute"
+
+
+# ----------------------------------------- player discovery without coalition.getPlayerUnits
+
+FALLBACK_PRELUDE = """
+coalition.getPlayerUnits = nil
+function coalition.getGroups(side, category)
+    if category == Group.Category.AIRPLANE then
+        if side == 1 then
+            return { { getUnits = function() return { __player1, __player3, __ai } end } }
+        elseif side == 2 then
+            return { { getUnits = function() return { __player2 } end }, __tanker_group }
+        end
+    end
+    return {}
+end
+"""
+
+
+def test_player_units_fallback_scans_groups_and_skips_ai_units():
+    runtime = new_runtime(FALLBACK_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1 })")
+    tick_at(runtime, 1.0)
+    assert set(rows_by_name(runtime)) == {"Pilot1", "Pilot2", "Pilot3"}
+
+
+def test_player_unit_rescan_replaces_dead_cached_units():
+    runtime = new_runtime(FALLBACK_PRELUDE)
+    runtime.execute("""
+__player1_alive = true
+__player1.isExist = function(self) return __player1_alive end
+__player4 = mkunit('Pilot4', 'F-16C_50', 0.5, 1.0, 200, 4000, 0, 250, 0, 0, 15, true)
+""")
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1 })")
+    tick_at(runtime, 1.0)
+    assert set(rows_by_name(runtime)) == {"Pilot1", "Pilot2", "Pilot3"}
+
+    runtime.execute("""
+__player1_alive = false
+coalition.getGroups = function(side, category)
+    if category == Group.Category.AIRPLANE then
+        if side == 1 then
+            return { { getUnits = function() return { __player4, __player3 } end } }
+        elseif side == 2 then
+            return { { getUnits = function() return { __player2 } end } }
+        end
+    end
+    return {}
+end
+""")
+    for now in (1.2, 1.4, 1.6, 1.8, 2.0):
+        tick_at(runtime, now)
+    second = message_rows(messages(runtime)[1])
+    assert "Pilot1" not in second, "a dead cached unit is skipped between rescans"
+    assert set(second) == {"Pilot2", "Pilot3"}
+    assert "Pilot4" not in second, "the cache must not rescan before PLAYER_SCAN_S"
+
+    for now in (2.2, 2.4, 2.6, 2.8, 3.0):
+        tick_at(runtime, now)
+    third = message_rows(messages(runtime)[2])
+    assert "Pilot1" not in third
+    assert set(third) == {"Pilot2", "Pilot3", "Pilot4"}, "replacement is picked up at rescan"
+
+
+def test_get_player_units_present_does_not_need_get_groups_for_players():
+    runtime = new_runtime("""
+function coalition.getGroups(side, category)
+    error('getGroups must not be used for player units')
+end
+""")
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1 })")
+    tick_at(runtime, 1.0)
+    assert set(rows_by_name(runtime)) == {"Pilot1", "Pilot2", "Pilot3"}
+
+
+# ----------------------------------------- unlimited-weapons ammo snapshots
+
+AMMO_PRELUDE = """
+__ammo_calls = 0
+__ammo_list = {
+    { count = 2, desc = { typeName = 'weapons.missiles.AIM_9X', category = 4, displayName = 'AIM-9X' } }
+}
+__uid1 = 11
+function __player1.getAmmo(self)
+    __ammo_calls = __ammo_calls + 1
+    return __ammo_list
+end
+function __player1.getID(self)
+    return __uid1
+end
+"""
+
+
+def _drive(runtime, start: float, stop: float, dt: float = 0.2):
+    first = int(round(start / dt))
+    last = int(round(stop / dt))
+    for index in range(first, last + 1):
+        tick_at(runtime, round(index * dt, 3))
+
+
+def _ammo_messages(runtime) -> list:
+    """(message index, ammo array or None) for every flushed message."""
+    result = []
+    for index, message in enumerate(messages(runtime)):
+        ammo = message["ammo"]
+        result.append((index, lua_list(ammo) if ammo is not None else None))
+    return result
+
+
+def test_ammo_block_is_shipped_on_the_ammo_interval_only():
+    runtime = new_runtime(AMMO_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1, ammo_sample_seconds = 2.0 })")
+    _drive(runtime, 0.0, 4.0)
+    ammo = _ammo_messages(runtime)
+    assert len(ammo) == 4
+    assert [block is not None for _, block in ammo] == [True, True, False, True]
+    # three ammo ticks over 21 frames: getAmmo is never called per 5 Hz row
+    assert runtime.eval("__ammo_calls") == 3
+
+
+def test_ammo_snapshot_is_full_first_then_changed_entries_only():
+    runtime = new_runtime(AMMO_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1, ammo_sample_seconds = 2.0 })")
+    _drive(runtime, 0.0, 2.0)
+    ammo = _ammo_messages(runtime)
+    first = ammo[0][1][0]
+    assert set(first.keys()) == {"name", "uid", "in_air", "list"}
+    assert first["name"] == "Pilot1"
+    assert first["uid"] == 11
+    assert first["in_air"] == 1
+    entries = lua_list(first["list"])
+    assert len(entries) == 1
+    assert set(entries[0].keys()) == {"typeName", "category", "count"}
+    assert entries[0]["typeName"] == "weapons.missiles.AIM_9X"
+    assert entries[0]["count"] == 2
+    # the next ammo tick has no change: the player entry is still present with an empty list
+    second = ammo[1][1][0]
+    assert lua_list(second["list"]) == []
+
+    runtime.execute("__ammo_list[1].count = 1")
+    _drive(runtime, 2.2, 4.0)
+    changed = _ammo_messages(runtime)[-1][1][0]
+    entries = lua_list(changed["list"])
+    assert len(entries) == 1
+    assert entries[0]["count"] == 1
+
+
+def test_first_snapshot_after_a_uid_change_ships_the_full_list_again():
+    runtime = new_runtime(AMMO_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1, ammo_sample_seconds = 2.0 })")
+    _drive(runtime, 0.0, 2.0)
+    assert _ammo_messages(runtime)[0][1][0]["uid"] == 11
+
+    runtime.execute("__uid1 = 21")
+    _drive(runtime, 2.2, 4.0)
+    changed = _ammo_messages(runtime)[-1][1][0]
+    assert changed["uid"] == 21
+    entries = lua_list(changed["list"])
+    assert len(entries) == 1, "a new unit id always ships its full loadout"
+    assert entries[0]["count"] == 2
+
+
+def test_ammo_snapshots_leave_the_row_shape_unchanged():
+    runtime = new_runtime(AMMO_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1, ammo_sample_seconds = 2.0 })")
+    _drive(runtime, 0.0, 2.0)
+    for message in messages(runtime):
+        for row in lua_list(message["rows"]):
+            assert len(lua_list(row)) == 13
