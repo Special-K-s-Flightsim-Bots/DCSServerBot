@@ -10,6 +10,7 @@ import subprocess
 from contextlib import suppress
 from core import Server, utils, get_translation, PortType, Port, ThreadSafeDict, ProcessManager, InstallableExtension, \
     ServerMaintenanceManager
+from core.extension import version_from_tag
 from discord.ext import tasks
 from threading import Thread
 from typing_extensions import override
@@ -318,7 +319,7 @@ class Lardoon(InstallableExtension):
                     data = await response.json()
                     if isinstance(data, list):
                         data = data[0]
-                    return data.get('tag_name', '').strip('v')
+                    return version_from_tag(data.get('tag_name', ''))
         return None
 
     @override

@@ -57,6 +57,14 @@ _BLOCKED_ADDRESS_ATTRIBUTES = (
 )
 
 
+def _strip_tag_prefix(value: object) -> str:
+    """*value* without surrounding whitespace and without ONE leading ``v`` or ``V``."""
+    text = str(value if value is not None else "").strip()
+    if text[:1] in ("v", "V"):
+        return text[1:]
+    return text
+
+
 async def _resolve_host_addresses(host: str, port: int) -> list:
     """Every IP address *host* resolves to for a TCP connection."""
     loop = asyncio.get_running_loop()
@@ -296,7 +304,9 @@ class ModManagerService(Service):
                         continue
 
                     installed = await self.get_installed_package(server, folder, package['name'])
-                    if (not installed or installed != _version) and \
+                    installed_version = _strip_tag_prefix(installed) if installed is not None else None
+                    target_version = _strip_tag_prefix(_version)
+                    if (not installed or installed_version != target_version) and \
                             server.status != Status.SHUTDOWN:
                         self.log.warning(
                             f"  - Server {server.name} needs to be shutdown to auto-install package {package['name']}")
@@ -315,8 +325,8 @@ class ModManagerService(Service):
                             if not await self.install_package(server, folder, package['name'], _version,
                                                               package.get('repo')):
                                 self.log.warning(f"- Package {package['name']}_v{_version} not found!")
-                        elif installed != _version:
-                            if version.parse(installed) > version.parse(_version):
+                        elif installed_version != target_version:
+                            if version.parse(installed_version) > version.parse(target_version):
                                 self.log.debug(f"- Installed package {package['name']}_v{installed} is newer than the "
                                                f"configured version. Skipping.")
                                 continue
@@ -370,7 +380,7 @@ class ModManagerService(Service):
             async with session.get(url, proxy=self.node.proxy, proxy_auth=self.node.proxy_auth) as response:
                 response.raise_for_status()
                 data = await response.json()
-        return set([x['tag_name'].strip('v') for x in data])
+        return set([_strip_tag_prefix(x.get('tag_name', '')) for x in data])
 
     async def _release_tags(self, repo: str) -> list[str]:
         """The release tags of ``repo`` in the order GitHub lists them, deduplicated, ``v`` stripped.
@@ -386,7 +396,7 @@ class ModManagerService(Service):
                 data = await response.json()
         tags: list[str] = []
         for release in data or ():
-            tag = str(release.get('tag_name', '')).strip('v')
+            tag = _strip_tag_prefix(release.get('tag_name', ''))
             if tag and tag not in tags:
                 tags.append(tag)
         return tags
@@ -409,15 +419,15 @@ class ModManagerService(Service):
             async with session.get(url, proxy=self.node.proxy, proxy_auth=self.node.proxy_auth) as response:
                 response.raise_for_status()
                 data = await response.json()
-        element = next((x for x in data if x['tag_name'].strip('v') == version), None)
+        requested = _strip_tag_prefix(version)
+        element = next((x for x in data if _strip_tag_prefix(x.get('tag_name', '')) == requested), None)
         if not element:
             return None
         for asset in element.get('assets', []):
-            if version in asset['name'] or '.'.join(version.split('.')[:-1]) in asset['name']:
-                _name, _ = self.parse_filename(asset['name'])
-                if _name == package_name:
-                    return asset['browser_download_url']
-            elif asset['name'] == f"{package_name}.zip":
+            _name, _version = self.parse_filename(asset.get('name', ''))
+            if _name == package_name and _version and _strip_tag_prefix(_version) == requested:
+                return asset['browser_download_url']
+            if asset.get('name') == f"{package_name}.zip":
                 return asset['browser_download_url']
         else:
             try:
@@ -539,11 +549,15 @@ class ModManagerService(Service):
     async def download(self, url: str, folder: Folder, version: str | None, *, force: bool | None = False) -> None:
         config = self.get_config()
         path = os.path.expandvars(config[folder.value])
-        filename, _ = self.parse_filename(os.path.basename(url))
-        if not filename:
-            filename = os.path.basename(url)[:-4]
-        if version and version not in filename:
-            filename += f'_v{version}.zip'
+        basename = os.path.basename(url)
+        filename, _ = self.parse_filename(basename)
+        if filename:
+            filename = basename
+        else:
+            filename = basename[:-4]
+            normalized = _strip_tag_prefix(version)
+            if normalized and normalized not in filename:
+                filename += f'_v{normalized}.zip'
         # the written name is ONE leaf of the package folder, whatever the URL or the version spells;
         # the leaf is decided on the RESOLVED path, so the writer takes the route that was checked
         leaf = os.path.basename(filename)
@@ -613,7 +627,8 @@ class ModManagerService(Service):
         try:
             await self.download(url, folder, version, force=force)
         except ClientResponseError:
-            url = f'{repo}/releases/download/v{version}/{package_name}_{version}.zip'
+            normalized = _strip_tag_prefix(version)
+            url = f'{repo}/releases/download/v{normalized}/{package_name}_{normalized}.zip'
             await self.download(url, folder, version, force=force)
 
     @proxy(timeout=600)
@@ -655,7 +670,7 @@ class ModManagerService(Service):
             async with session.get(url, proxy=self.node.proxy, proxy_auth=self.node.proxy_auth) as response:
                 response.raise_for_status()
                 data = await response.json()
-                return data.get('tag_name', '').strip('v')
+                return _strip_tag_prefix(data.get('tag_name', ''))
 
     async def _get_latest_file_version(self, package: dict):
         """The newest version of ``package``'s own files in its folder, ``v`` stripped, else ``None``.
@@ -675,9 +690,10 @@ class ModManagerService(Service):
             name, _version = self.parse_filename(entry)
             if not _version or name != package['name']:
                 continue
+            _version = _strip_tag_prefix(_version)
             if not max_version or version.parse(_version) > version.parse(max_version):
                 max_version = _version
-        return max_version.strip('v') if max_version else None
+        return _strip_tag_prefix(max_version) if max_version else None
 
     async def get_latest_version(self, package: dict) -> str:
         if 'repo' in package:

@@ -20,8 +20,19 @@ __all__ = [
     "ExtensionException",
     "InstallException",
     "UninstallException",
-    "InstallableExtension"
+    "InstallableExtension",
+    "version_from_tag"
 ]
+
+
+def version_from_tag(tag: str | None) -> str | None:
+    """Strip surrounding whitespace and ONE leading ``v``/``V`` from a release tag; nothing else."""
+    if tag is None:
+        return None
+    tag = tag.strip()
+    if tag[:1] in ('v', 'V'):
+        tag = tag[1:]
+    return tag
 
 
 class ExtensionException(Exception):
