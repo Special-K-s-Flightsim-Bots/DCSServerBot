@@ -1,7 +1,8 @@
 """The anticheat review actions: the data layer behind the console's review page.
 
-Five reads (``anticheat_queue``, ``anticheat_finding``, ``anticheat_incidents``,
-``anticheat_servers``, ``anticheat_screenshot``) return plain dict/list data under
+Six reads (``anticheat_queue``, ``anticheat_finding``, ``anticheat_incidents``,
+``anticheat_incident``, ``anticheat_servers``, ``anticheat_screenshot``) return plain dict/list
+data under
 ``ActionResult.data``, and one write (``anticheat_decide``) records a person's decision on a flag.
 
 ``anticheat_decide`` sets the flag's status, decision, reviewer, closed time and review note.
@@ -330,6 +331,45 @@ async def anticheat_incidents(ctx: Any, server: str = "") -> ActionResult:
         incidents.append(data)
     return ActionResult(success=True, message="", data={"incidents": incidents,
                                                          "server": server_name or None})
+
+
+@action(kind="read")
+async def anticheat_incident(ctx: Any, id: int) -> ActionResult:
+    """One incident with its stored payload decoded.
+
+    ``data`` holds ``incident``: id, server_name, mission_name, detector, severity, mission_time,
+    created, status, detail and ``payload`` (the stored JSON object, empty when the row carries
+    none) plus ``candidates`` (the payload's list of connected accounts, empty when none). A
+    missing or non-numeric id answers ``success=False`` with ``code=NOT_FOUND``.
+    """
+    key = _ident(id)
+    if key is None:
+        return ActionResult(success=False, message="An incident id is required.", code=NOT_FOUND)
+    pool = _pool(ctx)
+    if pool is None:
+        return ActionResult(success=False, message=DB_UNAVAILABLE)
+    try:
+        async with pool.connection() as conn:
+            async with conn.cursor(row_factory=dict_row) as cur:
+                await cur.execute("""
+                    SELECT id, server_name, mission_name, detector, severity, mission_time,
+                           created, status, detail, payload
+                      FROM ac_incidents WHERE id = %s
+                """, (key,))
+                row = await cur.fetchone()
+    except Exception:
+        log.exception("anticheat_incident failed")
+        return ActionResult(success=False, message=DB_UNAVAILABLE)
+    if row is None:
+        return ActionResult(success=False, message=f"No incident with id {key}.",
+                            code=NOT_FOUND)
+    data = dict(row)
+    payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+    data["payload"] = payload
+    candidates = payload.get("candidates")
+    data["candidates"] = [dict(item) for item in candidates if isinstance(item, dict)] \
+        if isinstance(candidates, list) else []
+    return ActionResult(success=True, message="", data={"incident": data})
 
 
 @action(kind="read")

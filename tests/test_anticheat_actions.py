@@ -25,8 +25,8 @@ from core.actions import ACTION_KIND_READ, ACTION_KIND_WRITE, ActionContext, kin
 from core.tacview import scan
 from plugins.anticheat import clips
 from plugins.anticheat.actions import (
-    anticheat_decide, anticheat_finding, anticheat_incidents, anticheat_queue,
-    anticheat_screenshot, anticheat_servers,
+    anticheat_decide, anticheat_finding, anticheat_incident, anticheat_incidents,
+    anticheat_queue, anticheat_screenshot, anticheat_servers,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -52,7 +52,7 @@ ACMI = (
 ).encode("utf-8")
 
 READ_ACTIONS = ("anticheat_queue", "anticheat_finding", "anticheat_incidents",
-                "anticheat_servers", "anticheat_screenshot")
+                "anticheat_incident", "anticheat_servers", "anticheat_screenshot")
 WRITE_ACTIONS = ("anticheat_decide",)
 
 
@@ -316,6 +316,9 @@ class _Store:
                                        else 0, row["id"]))
             return rows
         if statement.startswith("SELECT id, server_name, mission_name, detector, severity"):
+            if "WHERE id = %s" in statement:
+                row = self.incidents.get(int(params[0]))
+                return [dict(row)] if row else []
             rows = [dict(row) for row in self.incidents.values()]
             if "WHERE server_name = %s" in statement:
                 rows = [row for row in rows if row["server_name"] == params[0]]
@@ -1167,6 +1170,61 @@ async def test_incidents_are_newest_first_with_candidates_and_server_filter(stor
 
     filtered = await anticheat_incidents(ctx, server="91st | Syria")
     assert [row["id"] for row in filtered.data["incidents"]] == [2]
+
+
+@pytest.mark.asyncio
+async def test_incident_returns_the_row_with_its_payload_round_tripped(store, pool):
+    payload = {
+        "mission_time": 1832.4,
+        "event": {"eventName": "S_EVENT_BIRTH", "time": 1832.4,
+                  "initiator": {"type": "UNIT", "unit_name": "Bandit-1",
+                                "unit_type": "Su-27", "category": 0}},
+        "candidates": [{"name": "Viper", "ucid": "u-2", "ipaddr": "10.0.0.5"}],
+    }
+    store.add_incident(7, "5th Guards | Caucasus", mission_name="Foothold v3.2",
+                       created=datetime(2026, 12, 27, 20, 5), detail="seven objects",
+                       payload=payload)
+    ctx = make_ctx(pool)
+
+    result = await anticheat_incident(ctx, 7)
+    assert result.success
+    incident = result.data["incident"]
+    for key in ("id", "server_name", "mission_name", "detector", "severity", "mission_time",
+                "created", "status", "detail", "payload"):
+        assert key in incident
+    assert incident["id"] == 7
+    assert incident["server_name"] == "5th Guards | Caucasus"
+    assert incident["mission_name"] == "Foothold v3.2"
+    assert incident["detector"] == "injected_spawn"
+    assert incident["severity"] == "critical"
+    assert incident["mission_time"] == 1832.4
+    assert incident["status"] == "open"
+    assert incident["detail"] == "seven objects"
+    assert incident["payload"] == payload
+    assert incident["candidates"] == [{"name": "Viper", "ucid": "u-2", "ipaddr": "10.0.0.5"}]
+
+
+@pytest.mark.asyncio
+async def test_incident_missing_or_invalid_id_fails_cleanly(store, pool):
+    store.add_incident(1, "Gotland")
+    ctx = make_ctx(pool)
+
+    missing = await anticheat_incident(ctx, 999)
+    assert missing.success is False
+    assert missing.code == NOT_FOUND
+    assert "999" in missing.message
+
+    invalid = await anticheat_incident(ctx, "not-an-id")
+    assert invalid.success is False
+    assert invalid.code == NOT_FOUND
+    assert "id" in invalid.message
+
+
+@pytest.mark.asyncio
+async def test_incident_without_a_database_is_refused(pool):
+    result = await anticheat_incident(make_ctx(None), 1)
+    assert result.success is False
+    assert result.message == "The database is not available."
 
 
 # ------------------------------------------------------------------ servers

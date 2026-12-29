@@ -41,6 +41,7 @@ DEFAULT:
       alert: true                # Send the admin alert for a critical finding of this detector.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       margin: 1.4                # Multiplier on the displacement a sample interval can plausibly cover.
+      max_gap_s: 5.0             # Seconds between two samples before the aircraft counts as unobserved; a longer gap resets the track and is never a displacement.
     gun_range:                   # Gun hits beyond the configured maximum range.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.

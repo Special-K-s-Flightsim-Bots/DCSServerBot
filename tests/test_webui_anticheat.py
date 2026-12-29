@@ -1,10 +1,10 @@
 """The anti-cheat review page contributed by the anticheat plugin.
 
 The page is driven through the real registrar, the real templates and the real capability gate, with
-the plugin's six actions installed as doubles at the ``core.actions`` seam (no database). One section
+the plugin's seven actions installed as doubles at the ``core.actions`` seam (no database). One section
 per acceptance item: registration and capability map, the gate and the rail, the queue, the finding
 detail with its evidence and screenshot viewer, the decision POST, the screenshot bytes route, the
-incidents view, the sprite glyph and the colour-blind notation.
+incidents view and its detail page, the sprite glyph and the colour-blind notation.
 """
 from __future__ import annotations
 
@@ -114,11 +114,19 @@ INCIDENTS = [
         "created": datetime(2026, 12, 27, 20, 5), "status": "open",
         "detail": "7 objects were born in 10 s with no initiator, so the mission did not create them",
         "payload": {"mission_time": 1832.4,
-                    "candidates": [{"name": "Viper", "ucid": "6b1e9c2f-0000-0000-0000-000000000000"},
-                                   {"name": "Sundowner",
-                                    "ucid": "b5e6f012-0000-0000-0000-000000000000"}]},
-        "candidates": [{"name": "Viper", "ucid": "6b1e9c2f-0000-0000-0000-000000000000"},
-                       {"name": "Sundowner", "ucid": "b5e6f012-0000-0000-0000-000000000000"}],
+                    "event": {"eventName": "S_EVENT_BIRTH", "time": 1832.4,
+                              "initiator": {"type": "UNIT", "unit_name": "Bandit-1",
+                                            "unit_type": "Su-27", "category": 0}},
+                    "candidates": [
+                        {"name": "Viper", "ucid": "6b1e9c2f-0000-0000-0000-000000000000",
+                         "ipaddr": "10.10.0.5"},
+                        {"name": "Sundowner", "ucid": "b5e6f012-0000-0000-0000-000000000000",
+                         "ipaddr": "10.10.0.6"}]},
+        "candidates": [
+            {"name": "Viper", "ucid": "6b1e9c2f-0000-0000-0000-000000000000",
+             "ipaddr": "10.10.0.5"},
+            {"name": "Sundowner", "ucid": "b5e6f012-0000-0000-0000-000000000000",
+             "ipaddr": "10.10.0.6"}],
     },
     {
         "id": 8, "server_name": "91st | Syria", "mission_name": "Red Flag 1-1",
@@ -175,6 +183,14 @@ class _Stub:
         rows = [row for row in INCIDENTS if not server or row["server_name"] == server]
         return _ok({"incidents": rows})
 
+    async def anticheat_incident(self, ctx, **kwargs):
+        self.calls.append(("anticheat_incident", kwargs))
+        key = int(kwargs.get("id") or 0)
+        for row in INCIDENTS:
+            if row["id"] == key:
+                return _ok({"incident": row})
+        return _fail("No incident with id %s." % key, NOT_FOUND)
+
     async def anticheat_servers(self, ctx, **kwargs):
         self.calls.append(("anticheat_servers", kwargs))
         return _ok({"servers": ["5th Guards | Caucasus", "91st | Syria"]})
@@ -227,8 +243,8 @@ def _fail(message, code=""):
     return ActionResult(success=False, message=message, data={}, code=code)
 
 
-READS = ("anticheat_queue", "anticheat_finding", "anticheat_incidents", "anticheat_servers",
-         "anticheat_screenshot")
+READS = ("anticheat_queue", "anticheat_finding", "anticheat_incidents", "anticheat_incident",
+         "anticheat_servers", "anticheat_screenshot")
 WRITES = ("anticheat_decide",)
 
 
@@ -1023,6 +1039,127 @@ async def test_the_empty_incidents_view_renders_the_empty_state_card(config_dir,
     assert "Open incidents" not in body
 
 
+@pytest.mark.asyncio
+async def test_the_incident_detail_renders_spawned_units_and_connected_candidates(
+        config_dir, clean_registry):
+    stub = _Stub()
+    app = _app(config_dir, stub)
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await _page(http, anticheat_page.INCIDENT_PATH.format(incident_id=7))
+    assert response.status_code == 200, response.text[:600]
+    assert response.headers.get("cache-control") == "no-store"
+    body = html.unescape(response.text)
+    assert "Incident 7" in body
+    assert "5th Guards | Caucasus" in body
+    assert "Foothold v3.2" in body
+    assert "30:32 (1832.4 s)" in body
+    assert "27 Dec 2026, 20:05 UTC" in body
+    assert "injected_spawn" in body
+    assert "Critical" in body and "Open" in body
+    assert "7 objects were born in 10 s with no initiator" in body
+    # the spawned unit from the birth-event payload
+    assert "Spawned units" in body
+    assert "Su-27" in body
+    assert "Bandit-1" in body
+    assert "Unit names" in body
+    # the connected candidates: full UCID linked to the player page, and the address
+    assert "Candidates · connected in no aircraft at that moment" in body
+    assert "Viper" in body and "Sundowner" in body
+    viper = "6b1e9c2f-0000-0000-0000-000000000000"
+    assert f'<a class="mono ac-plink uc" href="/players/{viper}">{viper}</a>' in body
+    assert "10.10.0.5" in body and "10.10.0.6" in body
+    assert "not proof" in body
+    assert "A lead to check against the session list, never an accusation." in body
+    # back link, server link and the raw payload
+    assert 'href="/anticheat/incidents"' in body
+    assert "/fleet/5th%20Guards%20%7C%20Caucasus?tab=configuration" in body
+    assert "Incident payload" in body
+    assert stub.calls[-1] == ("anticheat_incident", {"id": 7})
+
+
+@pytest.mark.asyncio
+async def test_the_incident_detail_reads_a_counts_units_payload(config_dir, clean_registry):
+    app = _app(config_dir, _Stub())
+
+    async def incident(ctx, **kwargs):
+        return _ok({"incident": {
+            "id": 12, "server_name": "91st | Syria", "mission_name": "Red Flag 1-1",
+            "detector": "injected_spawn", "severity": "critical", "mission_time": 42.0,
+            "created": datetime(2026, 12, 27, 19, 42), "status": "open",
+            "detail": "2 objects were born with no initiator",
+            "payload": {"mission_time": 42.0,
+                        "units": [["Bandit-1", "Su-27", 0], ["Bandit-2", "Su-27", 0]],
+                        "counts": {"Su-27": {"typeName": "Su-27", "category": 0, "count": 2}},
+                        "candidates": []},
+        }})
+
+    actions_module._ACTIONS["anticheat_incident"] = incident
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await _page(http, anticheat_page.INCIDENT_PATH.format(incident_id=12))
+    assert response.status_code == 200, response.text[:600]
+    body = html.unescape(response.text)
+    assert "Incident 12" in body
+    assert "Su-27" in body
+    assert "Bandit-1, Bandit-2" in body
+    assert '<td data-l="Count">2</td>' in body
+    assert '<td data-l="Category">0</td>' in body
+    assert "No connected account was in no aircraft at that moment." in body
+
+
+@pytest.mark.asyncio
+async def test_the_incident_detail_is_404_for_unknown_and_non_numeric_ids(
+        config_dir, clean_registry):
+    app = _app(config_dir, _Stub())
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        unknown = await http.get(anticheat_page.INCIDENT_PATH.format(incident_id=999))
+        invalid = await http.get("/anticheat/incidents/not-a-number")
+    assert unknown.status_code == 404
+    assert "Incident not found." in unknown.json()["detail"]
+    assert invalid.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_the_incident_detail_is_503_when_the_read_fails(config_dir, clean_registry):
+    app = _app(config_dir, _Stub())
+
+    async def failing(ctx, **kwargs):
+        return _fail("The database is not available.")
+
+    actions_module._ACTIONS["anticheat_incident"] = failing
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await http.get(anticheat_page.INCIDENT_PATH.format(incident_id=7))
+    assert response.status_code == 503
+    assert "The database is not available." in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_the_incident_detail_requires_the_view_capability(config_dir, clean_registry):
+    assert anticheat_page.capabilities()[anticheat_page.INCIDENT_PATH] == anticheat_page.CAPABILITY_VIEW
+    app = _app(config_dir, _Stub())
+    stub_identity({"GameMaster"})
+    async with client(app) as http:
+        refused = await http.get(anticheat_page.INCIDENT_PATH.format(incident_id=7))
+    assert refused.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_the_incidents_list_and_queue_link_each_row_to_its_detail_page(
+        config_dir, clean_registry):
+    app = _app(config_dir, _Stub())
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        incidents = html.unescape((await _page(http, anticheat_page.INCIDENTS_PATH)).text)
+        queue = html.unescape((await _page(http)).text)
+    assert '<a class="ac-inc-link" href="/anticheat/incidents/7">' in incidents
+    assert '<a class="ac-inc-link" href="/anticheat/incidents/8">' in incidents
+    assert '<a class="ac-inc-link" href="/anticheat/incidents/7">' in queue
+    assert '<a class="ac-inc-link" href="/anticheat/incidents/8">' in queue
+
+
 # ------------------------------------------------------- sprite glyph and a11y / notation
 
 @pytest.mark.asyncio
@@ -1045,6 +1182,7 @@ async def test_meaning_is_carried_by_glyph_and_word_not_colour_alone(config_dir,
         queue = (await _page(http)).text
         detail = (await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))).text
         incidents = (await _page(http, anticheat_page.INCIDENTS_PATH)).text
+        incident = (await _page(http, anticheat_page.INCIDENT_PATH.format(incident_id=7))).text
     # severity chips: hue + glyph + word, the glyph aria-hidden
     assert ('<span class="ac-sev crit"><span class="gl" aria-hidden="true">▲</span>'
             'Critical</span>') in queue
@@ -1057,7 +1195,7 @@ async def test_meaning_is_carried_by_glyph_and_word_not_colour_alone(config_dir,
     assert '<span class="q" aria-hidden="true">?</span>' in incidents
     assert "not proof" in incidents
     # every decorative glyph is hidden from the screen reader
-    for page in (queue, detail, incidents):
+    for page in (queue, detail, incidents, incident):
         svgs = re.findall(r"<svg[^>]*>", page)
         assert svgs, "the page rendered no icon sprite"
         assert [tag for tag in svgs if 'aria-hidden="true"' not in tag] == [], (

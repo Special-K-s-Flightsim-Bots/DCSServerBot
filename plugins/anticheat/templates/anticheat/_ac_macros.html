@@ -40,7 +40,7 @@
     <div class="spacer"></div>
     <span class="when">{{ inc.when }}</span>
   </div>
-  <p>{{ inc.detail_line }}</p>
+  <p>{% if inc.href %}<a class="ac-inc-link" href="{{ inc.href }}">{{ inc.detail_line }}</a>{% else %}{{ inc.detail_line }}{% endif %}</p>
   <div class="cands">
     <div class="lbl">{{ _("Candidates · connected in no aircraft at that moment") }} <span class="tag">{{ _("not proof") }}</span></div>
     {% if inc.candidates %}

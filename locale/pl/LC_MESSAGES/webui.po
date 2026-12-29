@@ -7,6 +7,30 @@ msgstr ""
 "Language: pl\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "Incident %(id)s"
+msgstr "Incydent %(id)s"
+
+msgid "Incident not found."
+msgstr "Nie znaleziono incydentu."
+
+msgid "Spawned units"
+msgstr "Utworzone jednostki"
+
+msgid "Category"
+msgstr "Kategoria"
+
+msgid "Unit names"
+msgstr "Nazwy jednostek"
+
+msgid "Detector"
+msgstr "Detektor"
+
+msgid "Logged"
+msgstr "Zapisano"
+
+msgid "No spawned unit is recorded in this incident's payload."
+msgstr "W danych tego incydentu nie zapisano żadnej utworzonej jednostki."
+
 msgid "%(count)s player known"
 msgid_plural "%(count)s players known"
 msgstr[0] "%(count)s znany gracz"

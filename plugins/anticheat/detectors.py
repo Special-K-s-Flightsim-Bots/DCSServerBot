@@ -58,6 +58,7 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
         "alert": True,
         "cooldown_s": 30.0,
         "margin": 1.4,
+        "max_gap_s": 5.0,
     },
     "gun_range": {
         "enabled": True,
@@ -180,15 +181,33 @@ class PlayerTrack:
         while self.frames and self.frames[0].t < horizon:
             self.frames.popleft()
 
+    def _discontinuous(self, previous: Frame, frame: Frame) -> bool:
+        """True when this sample cannot be compared with the previous one as one flight."""
+        block = self.blocks["displacement"]
+        if frame.t - previous.t > block["max_gap_s"]:
+            # the aircraft was not observed: a sampling gap is never a displacement
+            return True
+        if frame.type != previous.type:
+            # another aircraft type on the same player name
+            return True
+        if previous.life <= 0.05 and frame.life > 0.5:
+            # dead or ejected airframe back alive: a new or respawned aircraft
+            return True
+        return frame.life >= previous.life + 0.5
+
     def feed(self, frame: Frame) -> list[Finding]:
         if self.frames:
-            if frame.t < self.frames[-1].t:
+            previous = self.frames[-1]
+            if frame.t < previous.t:
                 # mission clock went backwards: a new mission, a reload or a slot change
                 self.reset()
-            elif frame.uid != self.frames[-1].uid:
+            elif frame.uid != previous.uid:
                 # a new unit id is another aircraft (respawn, slot change, air-start)
                 self.frames.clear()
                 self._fuel_reset()
+            elif self._discontinuous(previous, frame):
+                # a gap, a type change or a restored life is not a continuous flight
+                self.reset()
         findings: list[Finding] = []
         findings.extend(self._check_fuel(frame))
         findings.extend(self._check_displacement(frame))
@@ -243,11 +262,15 @@ class PlayerTrack:
 
     # -- D-03 -------------------------------------------------------------------------------
     def _check_displacement(self, frame: Frame) -> list[Finding]:
+        """Position jumps between consecutive samples, airborne only: both frames must fly."""
         block = self.blocks["displacement"]
         if not block["enabled"]:
             return []
         previous = self.frames[-1] if self.frames else None
         if previous is None:
+            return []
+        if not frame.in_air or not previous.in_air:
+            # ground movement (taxi, trailing, apron, carrier deck) is never a displacement
             return []
         dt = frame.t - previous.t
         if dt < SCAN_DEFAULTS["displacement_min_dt"]:
@@ -319,6 +342,12 @@ class DetectorSet:
         self.tracks.clear()
         self._last_finding.clear()
 
+    def reset_player(self, name: str) -> None:
+        """Forget one player's track: the next frame starts a fresh flight."""
+        track = self.tracks.pop(name, None)
+        if track is not None:
+            track.reset()
+
     def _cooled(self, player: str, finding: Finding, t: float) -> bool:
         """True when the finding is outside this player's cooldown for the detector."""
         cooldown = float(self.settings(finding.detector).get("cooldown_s", 30.0))
@@ -342,7 +371,10 @@ class DetectorSet:
 
     # -- D-01 (flatline half) ---------------------------------------------------------------
     def flatlines(self) -> list[tuple[str, Finding]]:
-        """Fuel that never moves while the aircraft is flying, reported by the caller on a tick."""
+        """Fuel that never moves while the aircraft is flying, reported by the caller on a tick.
+
+        An empty tank (0.0) is legal and never a flatline.
+        """
         block = self.settings("fuel_flatline")
         if not block["enabled"]:
             return []
@@ -356,6 +388,9 @@ class DetectorSet:
                 continue
             fuels = [f.fuel for f in frames]
             if max(fuels) - min(fuels) > SCAN_DEFAULTS["flatline_epsilon"]:
+                continue
+            if fuels[0] <= SCAN_DEFAULTS["flatline_epsilon"]:
+                # an empty tank (0.0) is legal and glides without a flameout finding
                 continue
             finding = Finding(
                 detector="fuel_flatline",

@@ -237,6 +237,12 @@ schema;element_schema:
               range: {min: 1, max: 5}
               desc: Multiplier on the displacement a sample interval can plausibly cover.
               example: "1.4"
+            max_gap_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 60}
+              desc: Seconds between two samples before the aircraft counts as unobserved; a longer gap resets the track and is never a displacement.
+              example: "5.0"
         gun_range:
           type: map
           nullable: false

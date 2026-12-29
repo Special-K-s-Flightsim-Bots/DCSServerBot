@@ -349,6 +349,24 @@ def test_the_schema_declares_the_restart_grace_key():
     assert "window_s" in block["desc"]
 
 
+def test_displacement_max_gap_defaults_to_5():
+    assert DETECTOR_DEFAULTS["displacement"]["max_gap_s"] == 5.0
+
+
+def test_the_schema_declares_the_displacement_max_gap_key():
+    from pathlib import Path
+    from ruamel.yaml import YAML
+
+    schema_path = Path(__file__).resolve().parent.parent / "plugins/anticheat/schemas/anticheat_schema.yaml"
+    schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
+    block = schema["schema;element_schema"]["mapping"]["detectors"]["mapping"][
+        "displacement"]["mapping"]["max_gap_s"]
+    assert block["type"] == "float"
+    assert block["range"] == {"min": 1, "max": 60}
+    assert block["example"] == "5.0"
+    assert "gap" in block["desc"]
+
+
 def test_hit_without_shot_restart_grace_defaults_to_180():
     assert DETECTOR_DEFAULTS["hit_without_shot"]["restart_grace_s"] == 180.0
 
@@ -512,7 +530,8 @@ def test_finding_cooldown_is_independent_of_the_alert_cooldown(wiring, monkeypat
         "alerts": {"cooldown_s": 60.0},
     })
     server = _server()
-    detections = DetectorSet({"fuel": {"cooldown_s": 30.0}})
+    detections = DetectorSet({"fuel": {"cooldown_s": 30.0},
+                              "displacement": {"max_gap_s": 60.0}})
 
     first = detections.feed(_fuel_frames(0.0, 60, lambda t: 0.50 if t < 0.4 else 0.55))
     inside = detections.feed(_fuel_frames(12.2, 60, lambda t: 0.60))
@@ -558,7 +577,9 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     assert set(detectors["envelope"]["mapping"]) == {
         "enabled", "alert", "cooldown_s", "g_limit_default", "g_margin", "window_s",
     }
-    assert set(detectors["displacement"]["mapping"]) == {"enabled", "alert", "cooldown_s", "margin"}
+    assert set(detectors["displacement"]["mapping"]) == {
+        "enabled", "alert", "cooldown_s", "margin", "max_gap_s",
+    }
     assert set(detectors["gun_range"]["mapping"]) == {"enabled", "alert", "cooldown_s", "max_range_m"}
     assert set(detectors["hit_without_shot"]["mapping"]) == {
         "enabled", "alert", "cooldown_s", "window_s", "restart_grace_s",

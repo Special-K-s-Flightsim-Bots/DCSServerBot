@@ -462,6 +462,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         name = data.get('name')
         if name:
             state.ucids[name] = ucid
+        state.detectors.reset_player(name)
         session_id = await writes.open_session(self.apool, server.name, ucid, state.mission,
                                                name=name)
         if session_id is not None:
@@ -480,6 +481,14 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if not ucid:
             return
         state = self._state(server)
+        name = data.get('name')
+        if not name:
+            player = server.get_player(id=data.get('id'), active=True)
+            if not player:
+                player = server.get_player(id=data.get('id'))
+            name = getattr(player, 'name', None) if player else None
+        if name:
+            state.detectors.reset_player(name)
         session_id = state.sessions.pop(ucid, None)
         state.captured.discard(ucid)
         task = state.capture_tasks.pop(ucid, None)
@@ -656,9 +665,16 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if event_name == 'S_EVENT_TAKEOFF':
             await self._on_takeoff(server, data)
             return
-        if event_name == 'S_EVENT_BIRTH' and not (data.get('initiator') or {}).get('name'):
-            # an object created outside the mission: DCS raises the birth without an initiator
-            await self._on_unattributed_birth(server, data)
+        if event_name == 'S_EVENT_BIRTH':
+            initiator = (data.get('initiator') or {}).get('name')
+            if initiator:
+                # a new aircraft for a player: the next sample starts a fresh flight
+                state = self.states.get(server.name)
+                if state is not None:
+                    state.detectors.reset_player(initiator)
+            else:
+                # an object created outside the mission: DCS raises the birth without an initiator
+                await self._on_unattributed_birth(server, data)
             return
         if event_name not in ('S_EVENT_SHOT', 'S_EVENT_HIT'):
             return

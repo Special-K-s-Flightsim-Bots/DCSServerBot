@@ -22,6 +22,30 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
+msgid "Incident %(id)s"
+msgstr "Vorfall %(id)s"
+
+msgid "Incident not found."
+msgstr "Vorfall nicht gefunden."
+
+msgid "Spawned units"
+msgstr "Erzeugte Einheiten"
+
+msgid "Category"
+msgstr "Kategorie"
+
+msgid "Unit names"
+msgstr "Einheitennamen"
+
+msgid "Detector"
+msgstr "Detektor"
+
+msgid "Logged"
+msgstr "Protokolliert"
+
+msgid "No spawned unit is recorded in this incident's payload."
+msgstr "Im Datenfeld dieses Vorfalls ist keine erzeugte Einheit gespeichert."
+
 msgid "%(start)s → %(end)s"
 msgstr "%(start)s → %(end)s"
 

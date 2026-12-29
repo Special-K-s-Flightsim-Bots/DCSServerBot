@@ -34,8 +34,8 @@ ShotLedger = detectors.ShotLedger
 
 def frame(t: float, fuel: float = 0.5, pos=(0.0, 5000.0, 0.0), vel=(250.0, 0.0, 0.0),
           name: str = "Pilot1", utype: str = "FA-18C_hornet", uid: int = 1,
-          in_air: bool = True, on_tanker: bool = False) -> Frame:
-    return Frame(t=t, name=name, type=utype, fuel=fuel, life=1.0, pos=pos, vel=vel,
+          in_air: bool = True, on_tanker: bool = False, life: float = 1.0) -> Frame:
+    return Frame(t=t, name=name, type=utype, fuel=fuel, life=life, pos=pos, vel=vel,
                  uid=uid, in_air=in_air, on_tanker=on_tanker)
 
 
@@ -48,12 +48,13 @@ def fuel_run(start: float, count: int, fuel_at, dt: float = 0.2, **kwargs) -> li
     return frames
 
 
-def straight_run(count: int = 6, dt: float = 0.2, fuel_step: float = -0.001):
+def straight_run(count: int = 6, dt: float = 0.2, fuel_step: float = -0.001,
+                 fuel_start: float = 0.5, start_t: float = 0.0):
     """A plausible straight and level run: position matches velocity, fuel burns down."""
     frames = []
     for i in range(count):
-        t = i * dt
-        frames.append(frame(t=t, fuel=0.5 + i * fuel_step, pos=(250.0 * t, 5000.0, 0.0)))
+        t = start_t + i * dt
+        frames.append(frame(t=t, fuel=fuel_start + i * fuel_step, pos=(250.0 * t, 5000.0, 0.0)))
     return frames
 
 
@@ -144,6 +145,27 @@ def test_fuel_flatline_is_statistical_only():
     assert all(f.severity == "statistical" for _, f in findings)
 
 
+def test_constant_empty_fuel_is_never_a_flatline():
+    """An out-of-fuel glide is constant 0.0 at speed: a legal state, not a finding."""
+    detections = DetectorSet({"fuel_flatline": {"window_s": 2.0, "cooldown_s": 1.0}})
+    detections.feed(straight_run(count=20, fuel_step=0.0, fuel_start=0.0))
+    assert detections.flatlines() == []
+
+
+def test_constant_nonzero_fuel_is_still_a_flatline():
+    detections = DetectorSet({"fuel_flatline": {"window_s": 2.0, "cooldown_s": 1.0}})
+    detections.feed(straight_run(count=20, fuel_step=0.0, fuel_start=0.5))
+    assert [f.detector for _, f in detections.flatlines()] == ["fuel_flatline"]
+
+
+def test_fuel_dropping_to_zero_inside_the_window_is_never_a_flatline():
+    detections = DetectorSet({"fuel_flatline": {"window_s": 2.0, "cooldown_s": 1.0}})
+    frames = straight_run(count=10, fuel_step=-0.05, fuel_start=0.5) + \
+        straight_run(count=10, fuel_step=0.0, fuel_start=0.0, start_t=2.0)
+    detections.feed(frames)
+    assert detections.flatlines() == []
+
+
 # -- D-03 displacement ----------------------------------------------------------------------
 def test_teleport_is_a_critical_finding():
     detections = DetectorSet()
@@ -153,8 +175,118 @@ def test_teleport_is_a_critical_finding():
     assert findings[0][1].severity == "critical"
 
 
+def test_sampling_gap_is_never_a_displacement():
+    """10 s without a sample (dead, spectating) and a 5 km move: no comparison across the gap."""
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    findings = detections.feed([frame(t=10.0, pos=(5000.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    assert findings == []
+    assert len(detections.tracks["Pilot1"].frames) == 1
+
+
+def test_gap_below_the_threshold_still_evaluates():
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    findings = detections.feed([frame(t=4.9, pos=(5000.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    assert [f.detector for _, f in findings] == ["displacement"]
+
+
+def test_gap_threshold_comes_from_the_displacement_block():
+    detections = DetectorSet({"displacement": {"max_gap_s": 20.0}})
+    detections.feed([frame(t=0.0, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    findings = detections.feed([frame(t=10.0, pos=(5000.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    assert [f.detector for _, f in findings] == ["displacement"]
+
+
+def test_life_restored_is_never_a_displacement():
+    """same uid, life 0.1 -> 1.0: a new or respawned airframe, not a jump."""
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, life=0.1, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    findings = detections.feed([frame(t=0.2, life=1.0, pos=(5000.0, 5000.0, 0.0),
+                                    vel=(0.0, 0.0, 0.0))])
+    assert findings == []
+    assert len(detections.tracks["Pilot1"].frames) == 1
+
+
+def test_dead_airframe_alive_again_is_never_a_displacement():
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, life=0.0, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    findings = detections.feed([frame(t=0.2, life=0.9, pos=(5000.0, 5000.0, 0.0),
+                                    vel=(0.0, 0.0, 0.0))])
+    assert findings == []
+
+
+def test_type_change_is_never_a_displacement():
+    """same uid, another aircraft type: no geometry comparison across the swap."""
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, utype="FA-18C_hornet", pos=(0.0, 5000.0, 0.0),
+                           vel=(0.0, 0.0, 0.0))])
+    findings = detections.feed([frame(t=0.2, utype="F-16C_50", pos=(5000.0, 5000.0, 0.0),
+                                     vel=(0.0, 0.0, 0.0))])
+    assert findings == []
+    assert len(detections.tracks["Pilot1"].frames) == 1
+
+
+def test_reset_player_forgets_one_players_track():
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, name="Pilot1"), frame(t=0.2, name="Pilot2", pos=(50.0, 5000.0, 0.0))])
+    detections.reset_player("Pilot1")
+    assert "Pilot1" not in detections.tracks
+    assert "Pilot2" in detections.tracks
+    findings = detections.feed([frame(t=0.4, pos=(9000.0, 5000.0, 0.0))])
+    assert findings == [], "the next frame after a reset is a fresh baseline"
+
+
 def test_plausible_motion_is_silent():
     assert DetectorSet().feed(straight_run(count=12)) == []
+
+
+def test_ground_jump_is_never_a_displacement():
+    """A large move on the ground (taxi, apron, carrier deck) is not a displacement."""
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, pos=(0.0, 0.0, 0.0), vel=(0.0, 0.0, 0.0), in_air=False)])
+    findings = detections.feed([frame(t=0.2, pos=(9000.0, 0.0, 0.0),
+                                    vel=(0.0, 0.0, 0.0), in_air=False)])
+    assert findings == []
+
+
+def test_airborne_to_ground_jump_is_never_a_displacement():
+    """An airborne previous frame and a ground current frame never compare geometry."""
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    findings = detections.feed([frame(t=0.2, pos=(9000.0, 5000.0, 0.0),
+                                    vel=(0.0, 0.0, 0.0), in_air=False)])
+    assert findings == []
+
+
+def test_ground_to_airborne_jump_is_never_a_displacement():
+    """A ground previous frame and an airborne current frame never compare geometry."""
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, pos=(0.0, 0.0, 0.0), vel=(0.0, 0.0, 0.0), in_air=False)])
+    findings = detections.feed([frame(t=0.2, pos=(9000.0, 5000.0, 0.0),
+                                    vel=(0.0, 0.0, 0.0))])
+    assert findings == []
+
+
+def test_same_jump_airborne_on_both_frames_still_flags():
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    findings = detections.feed([frame(t=0.2, pos=(9000.0, 5000.0, 0.0),
+                                    vel=(0.0, 0.0, 0.0))])
+    assert [f.detector for _, f in findings] == ["displacement"]
+
+
+def test_first_airborne_frame_after_ground_does_not_flag_the_apron():
+    """The first in-air frame after a ground frame is a baseline, not a jump from the apron."""
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, pos=(0.0, 0.0, 0.0), vel=(0.0, 0.0, 0.0), in_air=False)])
+    findings = detections.feed([frame(t=0.2, pos=(9000.0, 5000.0, 0.0),
+                                    vel=(0.0, 0.0, 0.0))])
+    assert findings == []
+    # the next airborne frame is compared with the first airborne frame, not with the ground one
+    findings = detections.feed([frame(t=0.4, pos=(9050.0, 5000.0, 0.0),
+                                    vel=(250.0, 0.0, 0.0))])
+    assert findings == []
 
 
 # -- D-03 displacement / D-02 envelope across uid -----------------------------------------

@@ -828,6 +828,60 @@ async def test_flatline_is_evaluated_with_five_rows_per_message():
     assert flatlines[0][0] == PLAYER
 
 
+def _teleport_row(t: float, x: float) -> list:
+    row = _sample_row(t)
+    row[4] = x
+    row[7] = 0.0
+    return row
+
+
+@pytest.mark.asyncio
+async def test_player_birth_resets_the_track_so_the_next_position_is_no_displacement():
+    listener = _make_listener({})
+    reports = _record_reports(listener)
+    server = FakeServer()
+    samples = _callback(listener, "acSamples")
+    await samples(listener, server, {
+        "command": "acSamples", "t": 0.0, "rows": [_teleport_row(0.0, 0.0)],
+    })
+    state = listener._state(server)
+    assert PLAYER in state.detectors.tracks
+    await _callback(listener, "onMissionEvent")(listener, server, {
+        "eventName": "S_EVENT_BIRTH", "time": 0.1,
+        "initiator": {"name": PLAYER, "type": "unit"},
+    })
+    assert PLAYER not in state.detectors.tracks
+    assert not state.spawn.events, "a player birth is not an injected spawn"
+    await samples(listener, server, {
+        "command": "acSamples", "t": 0.2, "rows": [_teleport_row(0.2, 5000.0)],
+    })
+    assert reports == []
+
+
+@pytest.mark.asyncio
+async def test_connect_resets_the_player_track(wiring):
+    listener = _make_listener({})
+    server = FakeServer()
+    await _callback(listener, "acSamples")(listener, server, {
+        "command": "acSamples", "t": 0.0, "rows": [_teleport_row(0.0, 0.0)],
+    })
+    assert PLAYER in listener._state(server).detectors.tracks
+    await _connect(listener, server)
+    assert PLAYER not in listener._state(server).detectors.tracks
+
+
+@pytest.mark.asyncio
+async def test_disconnect_resets_the_player_track(wiring):
+    listener = _make_listener({})
+    server = FakeServer()
+    await _callback(listener, "acSamples")(listener, server, {
+        "command": "acSamples", "t": 0.0, "rows": [_teleport_row(0.0, 0.0)],
+    })
+    assert PLAYER in listener._state(server).detectors.tracks
+    await _disconnect(listener, server)
+    assert PLAYER not in listener._state(server).detectors.tracks
+
+
 def _hit_event(event_name: str, weapon: str, target, distance: float = 1000.0,
                initiator: str = PLAYER, weapon_id: int | None = None) -> dict:
     weapon_payload: dict = {"name": weapon}

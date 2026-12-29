@@ -23,6 +23,17 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 Guns are excluded from the hit-without-shot rule on purpose: a burst does not raise one shot
 event per round, so an unmatched gun hit is normal. Gun reach is covered by its own rule.
 
+### Displacement
+
+Displacement is an airborne term only: both the current sample and the previous one must be
+`in_air` before positions are compared. A jump is only compared between two samples of the
+same flight: the same unit id, the same
+aircraft type, a living airframe and a gap no longer than `detectors.displacement.max_gap_s`
+(default 5 s). A longer gap, a type change or a restored life (a dead airframe alive again)
+resets the track and the frame starts a fresh baseline, so a respawn, a new aircraft or a
+sampling gap never becomes a displacement finding. An `S_EVENT_BIRTH` for a player, a
+connect or a disconnect resets that player's track as well.
+
 ### Hit without shot
 
 A hit matches a launch by the weapon object id DCS puts in the event payload when it is present
@@ -113,6 +124,7 @@ DEFAULT:
       alert: true
       cooldown_s: 30.0
       margin: 1.4
+      max_gap_s: 5.0
     gun_range:
       enabled: true
       alert: true

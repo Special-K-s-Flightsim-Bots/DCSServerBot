@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% import "anticheat/_ac_macros.html" as ac %}
+{% block title %}{{ incident_head }} — {{ _("Server incidents") }} — {{ _("Anti-cheat review") }} — DCSServerBot{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ style_url }}">{% endblock %}
+{% block content %}
+
+<div class="page-head">
+  <h1>{{ incident_head }}</h1>
+  <div class="sub"><a class="ac-plink" href="{{ back_path }}">← {{ _("Server incidents") }}</a></div>
+</div>
+
+{% include "_notice.html" %}
+
+<div class="card" style="margin-top: 14px">
+  <div class="hd">
+    <h3>{{ incident_head }}</h3>
+    {{ ac.sev(kind) }}
+    {{ ac.st(status_kind) }}
+  </div>
+  <div class="ac-meta">
+    <div><span class="k">{{ _("Server") }}</span><span class="v">{% if server_config_href %}<a class="ac-plink" href="{{ server_config_href }}">{{ server }}</a>{% else %}{{ server }}{% endif %}</span></div>
+    <div><span class="k">{{ _("Mission") }}</span><span class="v">{{ mission }}</span></div>
+    <div><span class="k">{{ _("Mission time") }}</span><span class="v">{{ mission_time_line }}</span></div>
+    <div><span class="k">{{ _("Logged") }}</span><span class="v">{{ logged }}</span></div>
+    <div><span class="k">{{ _("Detector") }}</span><span class="v"><code>{{ detector }}</code></span></div>
+  </div>
+  <div class="bd">
+    <p class="ac-dec-copy" style="margin: 0">{{ detail }}</p>
+  </div>
+</div>
+
+<div class="card" style="margin-top: 14px">
+  <div class="hd">
+    <h3>{{ _("Spawned units") }}</h3>
+    <div class="spacer"></div>
+    <span class="tag">{{ unit_count }} {{ _("Units") }}</span>
+  </div>
+  {% if units %}
+  <div class="tbl">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ _("Type") }}</th>
+          <th scope="col">{{ _("Category") }}</th>
+          <th scope="col">{{ _("Count") }}</th>
+          <th scope="col">{{ _("Unit names") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for unit in units %}
+        <tr>
+          <td data-l="{{ _("Type") }}"><span class="mono">{{ unit.typeName }}</span></td>
+          <td data-l="{{ _("Category") }}">{{ unit.category }}</td>
+          <td data-l="{{ _("Count") }}">{{ unit.count }}</td>
+          <td data-l="{{ _("Unit names") }}">{{ unit.names }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="bd">
+    <p class="sub" style="margin: 0">{{ _("No spawned unit is recorded in this incident's payload.") }}</p>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-top: 14px">
+  <div class="hd">
+    <h3>{{ _("Candidates · connected in no aircraft at that moment") }}</h3>
+    <div class="spacer"></div>
+    <span class="tag">{{ _("not proof") }}</span>
+  </div>
+  {% if candidates %}
+  <div class="tbl">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ _("Name") }}</th>
+          <th scope="col">{{ _("UCID") }}</th>
+          <th scope="col">{{ _("Address") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for cand in candidates %}
+        <tr>
+          <td data-l="{{ _("Name") }}">{{ cand.name }}</td>
+          <td data-l="{{ _("UCID") }}">{% if cand.player_href %}<a class="mono ac-plink uc" href="{{ cand.player_href }}">{{ cand.ucid }}</a>{% else %}<span class="mono">{{ cand.ucid }}</span>{% endif %}</td>
+          <td data-l="{{ _("Address") }}"><span class="mono">{{ cand.ipaddr }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="bd">
+    <p class="ac-cand-note">{{ _("A lead to check against the session list, never an accusation. The evidence is the unattributed births, not these accounts.") }}</p>
+  </div>
+  {% else %}
+  <div class="bd">
+    <p class="sub" style="margin: 0">{{ _("No connected account was in no aircraft at that moment.") }}</p>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-top: 14px">
+  <div class="ac-inc" style="border-bottom: 0">
+    <details>
+      <summary>{{ _("Incident payload") }}</summary>
+      <pre>{{ payload_json }}</pre>
+    </details>
+  </div>
+</div>
+
+{% endblock %}

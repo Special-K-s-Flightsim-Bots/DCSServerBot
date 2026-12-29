@@ -7,6 +7,8 @@ Routes (all mounted by the console registrar, all built through ``mount.url``):
 * ``/anticheat/finding/{flag_id}`` — one finding: evidence newest first with measured/expected,
   the takeoff screenshot viewer and thumbnail strip, and the decision form.
 * ``/anticheat/incidents`` — the server incidents view.
+* ``/anticheat/incidents/{incident_id}`` — one incident: its header, detail text, the spawned
+  units, the connected accounts at the time and the raw payload.
 * ``/anticheat/finding/{flag_id}/decision`` (POST) — record dismiss/watch/confirm through the
   plugin's ``anticheat_decide`` action and return to the finding with a one-shot notice.
 * ``/anticheat/screenshot/{screenshot_id}`` — one stored screenshot, resolved from the row by the
@@ -44,13 +46,14 @@ from services.webservice.registry import NavItem
 
 __all__ = [
     "OWNER", "TEMPLATE_DIR", "STATIC_DIR", "QUEUE_PATH", "FINDING_PATH", "INCIDENTS_PATH",
-    "DECIDE_PATH", "SCREENSHOT_PATH", "CLIP_PATH", "STYLE_PATH", "QUEUE_TEMPLATE", "FINDING_TEMPLATE",
-    "INCIDENTS_TEMPLATE", "CAPABILITY_VIEW", "CAPABILITY_DECIDE", "PAGE_ROLES", "NAV_GROUP",
+    "INCIDENT_PATH", "DECIDE_PATH", "SCREENSHOT_PATH", "CLIP_PATH", "STYLE_PATH", "QUEUE_TEMPLATE",
+    "FINDING_TEMPLATE", "INCIDENTS_TEMPLATE", "INCIDENT_TEMPLATE", "CAPABILITY_VIEW",
+    "CAPABILITY_DECIDE", "PAGE_ROLES", "NAV_GROUP",
     "NAV_GLYPH", "NAV_LABEL", "DECISION_FIELD", "NOTE_FIELD", "SERVER_PARAM", "SEVERITY_PARAM",
     "STATUS_PARAM", "QUERY_PARAM", "ORDER_PARAM", "DIRECTION_PARAM", "SHOT_PARAM", "QUEUE_ACTION",
-    "FINDING_ACTION",
-    "INCIDENTS_ACTION", "SERVERS_ACTION", "SCREENSHOT_ACTION", "DECIDE_ACTION", "declare",
-    "capabilities", "nav_items", "add_routes", "register_pages",
+    "FINDING_ACTION", "INCIDENTS_ACTION", "INCIDENT_ACTION", "SERVERS_ACTION", "SCREENSHOT_ACTION",
+    "DECIDE_ACTION", "declare",
+    "capabilities", "nav_items", "add_routes", "register_pages", "incident_context",
 ]
 
 log = logging.getLogger(__name__)
@@ -63,6 +66,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 QUEUE_PATH = "/anticheat"
 FINDING_PATH = "/anticheat/finding/{flag_id}"
 INCIDENTS_PATH = "/anticheat/incidents"
+INCIDENT_PATH = "/anticheat/incidents/{incident_id}"
 DECIDE_PATH = "/anticheat/finding/{flag_id}/decision"
 SCREENSHOT_PATH = "/anticheat/screenshot/{screenshot_id}"
 CLIP_PATH = "/anticheat/finding/{flag_id}/clip/{clip_id}"
@@ -71,6 +75,7 @@ STYLE_PATH = "/anticheat/review.css"
 QUEUE_TEMPLATE = "anticheat/queue.html"
 FINDING_TEMPLATE = "anticheat/finding.html"
 INCIDENTS_TEMPLATE = "anticheat/incidents.html"
+INCIDENT_TEMPLATE = "anticheat/incident.html"
 
 CAPABILITY_VIEW = "anticheat.view"
 CAPABILITY_DECIDE = "anticheat.decide"
@@ -91,6 +96,7 @@ NOTE_FIELD = "note"
 QUEUE_ACTION = "anticheat_queue"
 FINDING_ACTION = "anticheat_finding"
 INCIDENTS_ACTION = "anticheat_incidents"
+INCIDENT_ACTION = "anticheat_incident"
 SERVERS_ACTION = "anticheat_servers"
 SCREENSHOT_ACTION = "anticheat_screenshot"
 DECIDE_ACTION = "anticheat_decide"
@@ -130,6 +136,7 @@ DECIDE_FAILED = i18n._("The decision could not be recorded.")
 UNKNOWN_FINDING = i18n._("Finding not found.")
 UNKNOWN_SCREENSHOT = i18n._("Screenshot not found.")
 UNKNOWN_CLIP = i18n._("Clip not found.")
+UNKNOWN_INCIDENT = i18n._("Incident not found.")
 UNKNOWN_ASSET = i18n._("Not found.")
 
 SUMMARY_LINE = i18n._("%(findings)s open findings across %(players)s players and "
@@ -165,6 +172,7 @@ ORDER_OPTION_LABELS = {
 TOP_SCORE = i18n._("top score %(score)s")
 SCORE_LINE = i18n._("score %(score)s")
 FINDING_HEAD = i18n._("Finding %(id)s")
+INCIDENT_HEAD = i18n._("Incident %(id)s")
 FINDING_SUB = i18n._("Finding %(flag)s · session %(session)s · one connection on %(server)s. "
                      "Evidence is listed newest first.")
 EVIDENCE_TIME = i18n._("T+%(clock)s · mission time %(seconds)s s")
@@ -329,6 +337,10 @@ def _finding_404(request: Request) -> HTTPException:
     return HTTPException(status_code=404, detail=i18n.translate(request, UNKNOWN_FINDING))
 
 
+def _incident_404(request: Request) -> HTTPException:
+    return HTTPException(status_code=404, detail=i18n.translate(request, UNKNOWN_INCIDENT))
+
+
 def _screenshot_404(request: Request) -> HTTPException:
     return HTTPException(status_code=404, detail=i18n.translate(request, UNKNOWN_SCREENSHOT))
 
@@ -423,6 +435,7 @@ def _incident_rows(request: Request, incidents: list[dict], *, detailed: bool) -
                 "ucid_short": (ucid[:6] + "…") if ucid else "",
             })
         payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+        incident_id = _int(item.get("id"))
         rows.append({
             "detector": detector,
             "kind": kind,
@@ -432,8 +445,103 @@ def _incident_rows(request: Request, incidents: list[dict], *, detailed: bool) -
             "detail_line": detail_line,
             "candidates": candidates,
             "payload_json": json.dumps(payload, indent=2, ensure_ascii=False) if detailed else "",
+            "href": (mount.url(INCIDENT_PATH.format(incident_id=incident_id), app=request.app)
+                     if incident_id is not None else ""),
         })
     return rows
+
+
+def _unit_entry(raw: Any) -> dict[str, Any] | None:
+    """One ``units`` payload entry normalised to name, typeName and category."""
+    if isinstance(raw, (list, tuple)):
+        name = _text(raw[0]) if len(raw) > 0 else ""
+        type_name = _text(raw[1]) if len(raw) > 1 else ""
+        category = raw[2] if len(raw) > 2 else None
+    elif isinstance(raw, dict):
+        name = _text(raw.get("name") or raw.get("unit_name"))
+        type_name = _text(raw.get("typeName") or raw.get("unit_type") or raw.get("type"))
+        category = raw.get("category")
+    else:
+        return None
+    if not (name or type_name or category is not None):
+        return None
+    return {"name": name, "typeName": type_name, "category": category}
+
+
+def _birth_unit(event: Any) -> dict[str, Any] | None:
+    """The spawned unit a stored ``S_EVENT_BIRTH`` event names, when it names one."""
+    if not isinstance(event, dict):
+        return None
+    initiator = event.get("initiator") if isinstance(event.get("initiator"), dict) else {}
+    name = _text(initiator.get("unit_name") or initiator.get("name")
+                 or event.get("unit_name") or event.get("name"))
+    type_name = _text(initiator.get("unit_type") or initiator.get("typeName")
+                      or event.get("unit_type") or event.get("typeName"))
+    category = initiator.get("category", event.get("category"))
+    if not (name or type_name or category is not None):
+        return None
+    return {"name": name, "typeName": type_name, "category": category}
+
+
+def _unit_row(type_name: Any, category: Any, count: int, names: list[str]) -> dict[str, Any]:
+    return {
+        "typeName": _text(type_name) or "—",
+        "category": _value_text(category),
+        "count": count,
+        "names": ", ".join(name for name in names if name) or "—",
+    }
+
+
+def _incident_units(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """The spawned units an incident payload carries, as typeName/category/count/names rows.
+
+    Two payload shapes are read: a spawn-watch payload with a ``counts`` map and/or a ``units``
+    list, and the birth-event payload the listener stores (``event`` with one ``S_EVENT_BIRTH``).
+    """
+    raw_units = payload.get("units") if isinstance(payload.get("units"), list) else []
+    entries = [entry for entry in (_unit_entry(raw) for raw in raw_units) if entry is not None]
+    names_by_type: dict[str, list[str]] = {}
+    for entry in entries:
+        names = names_by_type.setdefault(entry["typeName"], [])
+        if entry["name"] and entry["name"] not in names:
+            names.append(entry["name"])
+    raw_counts = payload.get("counts")
+    if isinstance(raw_counts, dict) and raw_counts:
+        rows: list[dict[str, Any]] = []
+        seen_types: set[str] = set()
+        for key, raw in raw_counts.items():
+            if not isinstance(raw, dict):
+                continue
+            type_name = _text(raw.get("typeName") or raw.get("type") or key)
+            count = _int(raw.get("count"))
+            rows.append(_unit_row(type_name, raw.get("category"), count if count is not None else 0,
+                                  names_by_type.get(type_name, [])))
+            seen_types.add(type_name)
+        for entry in entries:
+            if entry["typeName"] in seen_types:
+                continue
+            rows.append(_unit_row(entry["typeName"], entry["category"], 1,
+                                  [entry["name"]] if entry["name"] else []))
+        return rows
+    if entries:
+        grouped: dict[tuple[str, str], dict[str, Any]] = {}
+        order: list[tuple[str, str]] = []
+        for entry in entries:
+            group_key = (entry["typeName"], _value_text(entry["category"]))
+            if group_key not in grouped:
+                order.append(group_key)
+                grouped[group_key] = {"typeName": entry["typeName"],
+                                      "category": entry["category"], "count": 0, "names": []}
+            grouped[group_key]["count"] += 1
+            if entry["name"] and entry["name"] not in grouped[group_key]["names"]:
+                grouped[group_key]["names"].append(entry["name"])
+        return [_unit_row(grouped[key]["typeName"], grouped[key]["category"],
+                          grouped[key]["count"], grouped[key]["names"]) for key in order]
+    birth = _birth_unit(payload.get("event"))
+    if birth is not None:
+        return [_unit_row(birth["typeName"], birth["category"], 1,
+                          [birth["name"]] if birth["name"] else [])]
+    return []
 
 
 def _open_incident_count(incidents: list[dict]) -> int:
@@ -860,6 +968,73 @@ async def incidents_context(request: Request) -> dict[str, Any]:
     return context
 
 
+# ── one incident ─────────────────────────────────────────────────────────
+
+async def incident_context(request: Request) -> dict[str, Any]:
+    key = _int(request.path_params.get("incident_id"))
+    if key is None or not _ready(INCIDENT_ACTION):
+        raise _incident_404(request)
+    ctx = actions_page.context_for(request)
+    result = await read_action(INCIDENT_ACTION, ctx, id=key)
+    if not getattr(result, "success", False):
+        if getattr(result, "code", None) == NOT_FOUND:
+            raise _incident_404(request)
+        message = _text(getattr(result, "message", "")) or i18n.translate(request, READ_FAILED)
+        raise HTTPException(status_code=503, detail=message)
+
+    data = getattr(result, "data", None) or {}
+    incident = data.get("incident") if isinstance(data.get("incident"), dict) else {}
+    incident_id = _int(incident.get("id")) or key
+    server = _text(incident.get("server_name"))
+    mission = _text(incident.get("mission_name")) or "—"
+    clock = _clock(incident.get("mission_time"))
+    seconds = _seconds(incident.get("mission_time"))
+    payload = incident.get("payload") if isinstance(incident.get("payload"), dict) else {}
+    units = _incident_units(payload)
+    raw_candidates = payload.get("candidates")
+    if not isinstance(raw_candidates, list):
+        raw_candidates = incident.get("candidates")
+    candidate_rows: list[dict[str, Any]] = []
+    for candidate in raw_candidates if isinstance(raw_candidates, list) else ():
+        if not isinstance(candidate, dict):
+            continue
+        ucid = _text(candidate.get("ucid"))
+        candidate_rows.append({
+            "name": _text(candidate.get("name")) or ucid or "—",
+            "ucid": ucid or "—",
+            "player_href": _player_href(ucid, request.app),
+            "ipaddr": _text(candidate.get("ipaddr")) or "—",
+        })
+
+    status = _text(incident.get("status")).strip().lower() or "open"
+    incident_head = i18n.translate(request, INCIDENT_HEAD, id=incident_id)
+    notice = actions_page.pop_notice(request)
+    context = _chrome(
+        request, title=INCIDENTS_TITLE, lead=INCIDENT_LEAD,
+        crumb=dashboard_page.crumb(NAV_LABEL, INCIDENTS_TITLE, target=f"#{incident_id}"),
+        notice=notice)
+    context.update({
+        "incident_head": incident_head,
+        "incident_id": incident_id,
+        "server": server or "—",
+        "server_config_href": _server_config_href(server, request.app),
+        "mission": mission,
+        "mission_time_line": f"{clock} ({seconds} s)" if clock else "—",
+        "logged": _when(incident.get("created"), full=True) or "—",
+        "detector": _text(incident.get("detector")) or "—",
+        "kind": _severity_kind(incident.get("severity")),
+        "status_kind": _status_kind(status),
+        "detail": _text(incident.get("detail")),
+        "units": units,
+        "unit_count": sum(row["count"] for row in units),
+        "candidates": candidate_rows,
+        "candidate_count": len(candidate_rows),
+        "payload_json": json.dumps(payload, indent=2, ensure_ascii=False),
+        "back_path": mount.url(INCIDENTS_PATH, app=request.app),
+    })
+    return context
+
+
 # ── the write and the bytes ──────────────────────────────────────────────
 
 async def _decide(request: Request) -> RedirectResponse:
@@ -1002,6 +1177,7 @@ def capabilities() -> dict[str, str]:
         QUEUE_PATH: CAPABILITY_VIEW,
         FINDING_PATH: CAPABILITY_VIEW,
         INCIDENTS_PATH: CAPABILITY_VIEW,
+        INCIDENT_PATH: CAPABILITY_VIEW,
         DECIDE_PATH: CAPABILITY_DECIDE,
         SCREENSHOT_PATH: CAPABILITY_VIEW,
         STYLE_PATH: CAPABILITY_VIEW,
@@ -1033,6 +1209,12 @@ def add_routes(router: APIRouter) -> APIRouter:
     async def _incidents(request: Request):
         return HTMLResponse(
             i18n.render(request, INCIDENTS_TEMPLATE, **await incidents_context(request)),
+            headers={"Cache-Control": "no-store"})
+
+    @router.get(INCIDENT_PATH, response_class=HTMLResponse, name="page-anticheat-incident")
+    async def _incident(request: Request):
+        return HTMLResponse(
+            i18n.render(request, INCIDENT_TEMPLATE, **await incident_context(request)),
             headers={"Cache-Control": "no-store"})
 
     @router.post(DECIDE_PATH, dependencies=[Depends(session.csrf_protect)],

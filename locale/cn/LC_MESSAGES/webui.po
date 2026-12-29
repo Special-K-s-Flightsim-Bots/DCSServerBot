@@ -27,6 +27,30 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
+msgid "Incident %(id)s"
+msgstr "事件 %(id)s"
+
+msgid "Incident not found."
+msgstr "未找到该事件。"
+
+msgid "Spawned units"
+msgstr "生成的单位"
+
+msgid "Category"
+msgstr "类别"
+
+msgid "Unit names"
+msgstr "单位名称"
+
+msgid "Detector"
+msgstr "检测器"
+
+msgid "Logged"
+msgstr "记录时间"
+
+msgid "No spawned unit is recorded in this incident's payload."
+msgstr "此事件的负载中没有记录任何生成的单位。"
+
 msgid "%(start)s → %(end)s"
 msgstr "%(start)s → %(end)s"
 

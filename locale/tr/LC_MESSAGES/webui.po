@@ -22,6 +22,30 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Generated-By: Babel 2.17.0\n"
 
+msgid "Incident %(id)s"
+msgstr "Olay %(id)s"
+
+msgid "Incident not found."
+msgstr "Olay bulunamadı."
+
+msgid "Spawned units"
+msgstr "Oluşturulan birlikler"
+
+msgid "Category"
+msgstr "Kategori"
+
+msgid "Unit names"
+msgstr "Birlik adları"
+
+msgid "Detector"
+msgstr "Algılayıcı"
+
+msgid "Logged"
+msgstr "Kaydedildi"
+
+msgid "No spawned unit is recorded in this incident's payload."
+msgstr "Bu olayın verisinde oluşturulan birlik kayıtlı değil."
+
 msgid "%(start)s → %(end)s"
 msgstr "%(start)s → %(end)s"
 
