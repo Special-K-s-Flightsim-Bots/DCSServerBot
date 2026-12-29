@@ -7,6 +7,7 @@ on its own, which is what the detector pins run against.
 from __future__ import annotations
 
 import math
+import time
 
 from collections import deque
 from dataclasses import dataclass, field
@@ -69,6 +70,7 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
         "alert": True,
         "cooldown_s": 30.0,
         "window_s": 30.0,
+        "restart_grace_s": 60.0,
     },
     "injected_spawn": {
         "enabled": True,
@@ -373,12 +375,23 @@ class ShotLedger:
 
     Guns are deliberately outside the correlation rule: a burst does not raise one shot event
     per round, so an unmatched gun hit is normal. Gun reach is checked on its own by range.
+
+    Every shot records the weapon name and the weapon object id from the event payload. A hit
+    matches a shot in the window when both carry the same non-None weapon id (the identity of
+    the missile); otherwise matching falls back to the normalised weapon name, where an empty
+    name on either side counts as a match.
+
+    ``started`` is the monotonic time the ledger was created or last reset. For
+    ``hit_without_shot.restart_grace_s`` seconds after that, a non-gun hit with no matching shot
+    is not reported: a bot restarted mid-sortie starts with an empty ledger, so the shots of
+    already-flying weapons are gone. A gun hit is never gated by the grace.
     """
 
     def __init__(self, detectors: dict | None = None):
         self.config = detectors or {}
-        self.shots: dict[str, deque[tuple[float, str]]] = {}
+        self.shots: dict[str, deque[tuple[float, str, int | None]]] = {}
         self._last_finding: dict[tuple[str, str], float] = {}
+        self.started = time.monotonic()
 
     def settings(self, name: str) -> dict:
         return detector_settings(self.config, name)
@@ -392,6 +405,7 @@ class ShotLedger:
     def reset(self) -> None:
         self.shots.clear()
         self._last_finding.clear()
+        self.started = time.monotonic()
 
     def _cooled(self, shooter: str, finding: Finding, t: float) -> bool:
         """True when the finding is outside this shooter's cooldown for the detector."""
@@ -403,22 +417,28 @@ class ShotLedger:
         self._last_finding[key] = t
         return True
 
-    def record_shot(self, t: float, shooter: str, weapon: str) -> None:
-        self.shots.setdefault(shooter, deque()).append((t, weapon))
+    def record_shot(self, t: float, shooter: str, weapon: str,
+                    weapon_id: int | None = None) -> None:
+        self.shots.setdefault(shooter, deque()).append((t, weapon, weapon_id))
         horizon = t - self.settings("hit_without_shot")["window_s"]
         while self.shots[shooter] and self.shots[shooter][0][0] < horizon:
             self.shots[shooter].popleft()
 
     @staticmethod
-    def _matches(hit_weapon: str, shot_weapon: str) -> bool:
-        a = (hit_weapon or "").strip().lower()
-        b = (shot_weapon or "").strip().lower()
+    def _normalise_weapon(name: str) -> str:
+        """Lowercase and drop every character outside a-z0-9 (``AIM-9X`` == ``AIM_9X``)."""
+        return "".join(ch for ch in (name or "").lower() if "a" <= ch <= "z" or "0" <= ch <= "9")
+
+    @classmethod
+    def _matches(cls, hit_weapon: str, shot_weapon: str) -> bool:
+        a = cls._normalise_weapon(hit_weapon)
+        b = cls._normalise_weapon(shot_weapon)
         if not a or not b:
             return True
         return a == b or a.startswith(b) or b.startswith(a)
 
     def check_hit(self, t: float, shooter: str, weapon: str, distance: float,
-                  target: str | None = None) -> list[Finding]:
+                  target: str | None = None, weapon_id: int | None = None) -> list[Finding]:
         findings: list[Finding] = []
         weapon = weapon or ""
         if weapon.strip().lower() == "gun":
@@ -442,15 +462,25 @@ class ShotLedger:
             return findings
         window = block["window_s"]
         shots = [entry for entry in self.shots.get(shooter, ()) if t - entry[0] <= window]
-        if any(self._matches(weapon, shot_weapon) for _, shot_weapon in shots):
+        matched = any(
+            (weapon_id is not None and shot_id is not None and shot_id == weapon_id)
+            or self._matches(weapon, shot_weapon)
+            for _, shot_weapon, shot_id in shots
+        )
+        if matched:
+            return findings
+        grace = float(block.get("restart_grace_s", 60.0))
+        if 0 <= t - self.started < grace:
             return findings
         finding = Finding(
             detector="hit_without_shot",
             severity="critical",
             detail=f"hit with {weapon or 'unknown weapon'} and no matching launch in "
                    f"{window:.0f} s",
-            measured={"weapon": weapon, "distance_m": round(distance or 0, 1), "target": target,
-                      "shots_in_window": [w for _, w in shots]},
+            measured={"weapon": weapon, "weapon_id": weapon_id,
+                      "distance_m": round(distance or 0, 1), "target": target,
+                      "shots_in_window": [w for _, w, _ in shots],
+                      "shot_weapon_ids": [i for _, _, i in shots]},
             expected={"launch_event": "S_EVENT_SHOT for the same weapon before the hit"},
         )
         if self._cooled(shooter, finding, t):

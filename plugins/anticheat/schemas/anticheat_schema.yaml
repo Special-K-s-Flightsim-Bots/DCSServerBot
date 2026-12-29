@@ -79,6 +79,11 @@ schema;element_schema:
           range: {min: 1, max: 3600}
           desc: Minimum seconds between two alerts for the same player and detector.
           example: "300"
+        mention:
+          type: bool
+          nullable: false
+          desc: Post the alert without pinging admins when false; the message is still sent.
+          example: "true"
     screenshots:
       type: map
       nullable: false
@@ -264,7 +269,7 @@ schema;element_schema:
           type: map
           nullable: false
           allowempty: true
-          desc: Missile, rocket or bomb hits with no matching launch in the window.
+          desc: Missile, rocket or bomb hits with no matching launch in the window; a hit matches by the weapon object id when DCS provides it, then by normalised weapon name.
           mapping:
             enabled:
               type: bool
@@ -288,6 +293,12 @@ schema;element_schema:
               range: {min: 5, max: 300}
               desc: Seconds a launch stays correlated with the impact that follows it.
               example: "30"
+            restart_grace_s:
+              type: float
+              nullable: false
+              range: {min: 0, max: 600}
+              desc: Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; gun hits are never gated by it.
+              example: "60"
         injected_spawn:
           type: map
           nullable: false

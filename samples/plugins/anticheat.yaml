@@ -13,6 +13,7 @@ DEFAULT:
   alerts:                        # Admin alert delivery for critical findings. Evidence and review flags are written either way.
     enabled: true                # Send admin alerts for critical findings; false keeps recording evidence and flags without alerting.
     cooldown_s: 300              # Minimum seconds between two alerts for the same player and detector.
+    mention: true                # Post the alert without pinging admins when false; the message is still sent.
   screenshots:                   # Takeoff screenshots of players, captured once per connection session.
     on_takeoff: true             # Capture a screenshot when a player takes off; false disables the capture.
     deliver: evidence            # Where a captured takeoff screenshot goes: off disables the capture; evidence saves it on the server node with an ac_screenshots row; alert sends it to the admins; both stores and sends it.
@@ -45,11 +46,12 @@ DEFAULT:
       alert: true                # Send the admin alert for a critical finding of this detector.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       max_range_m: 10000         # Distance beyond which a gun hit is reported as a finding.
-    hit_without_shot:            # Missile, rocket or bomb hits with no matching launch in the window.
+    hit_without_shot:            # Missile, rocket or bomb hits with no matching launch; weapon id first, normalised name as fallback.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       window_s: 30.0             # Seconds a launch stays correlated with the impact that follows it.
+      restart_grace_s: 60.0      # Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; gun hits are never gated by it.
     injected_spawn:              # Un-attributed births, i.e. objects created outside the mission.
       enabled: true              # Evaluate this detector; false produces no incident row or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.

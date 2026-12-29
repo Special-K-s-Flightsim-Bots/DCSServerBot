@@ -1,7 +1,7 @@
 """Pins for the unlimited-weapons detector (ammo snapshots + S_EVENT_SHOT)."""
 from __future__ import annotations
 
-from plugins.anticheat.detectors import WeaponWatch
+from plugins.anticheat.detectors import ShotLedger, WeaponWatch
 
 AIM9X = {"typeName": "weapons.missiles.AIM_9X", "category": 4, "count": 2}
 AIM120 = {"typeName": "weapons.missiles.AIM_120C", "category": 4, "count": 4}
@@ -202,3 +202,74 @@ def test_disabled_detector_is_silent():
     assert airborne(watch, [dict(AIM9X, count=5)], t=1.0) == []
     for index in range(5):
         assert watch.record_shot(2.0 + index, "Pilot", "weapons.missiles.AIM_9X") == []
+
+
+# ------------------------------------------------- shot-ledger weapon-name matching
+
+def test_punctuation_variant_weapon_names_match():
+    ledger = ShotLedger({"hit_without_shot": {"restart_grace_s": 0}})
+    ledger.record_shot(10.0, "Pilot", "AIM_9X")
+    assert ledger.check_hit(20.0, "Pilot", "AIM-9X", 1000.0) == []
+
+
+def test_different_weapon_names_do_not_match():
+    ledger = ShotLedger({"hit_without_shot": {"restart_grace_s": 0}})
+    ledger.record_shot(10.0, "Pilot", "AIM-120")
+    findings = ledger.check_hit(20.0, "Pilot", "AIM-9X", 1000.0)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
+
+
+def test_empty_hit_weapon_still_suppresses_the_finding():
+    ledger = ShotLedger({"hit_without_shot": {"restart_grace_s": 0}})
+    ledger.record_shot(10.0, "Pilot", "AIM-9X")
+    assert ledger.check_hit(20.0, "Pilot", "", 1000.0) == []
+    ledger.record_shot(10.0, "Pilot", "")
+    assert ledger.check_hit(20.0, "Pilot", "AIM-9X", 1000.0) == []
+
+
+# ------------------------------------------------- shot-ledger weapon-id matching
+
+def _ledger() -> ShotLedger:
+    return ShotLedger({"hit_without_shot": {"restart_grace_s": 0}})
+
+
+def test_hit_matches_a_shot_by_weapon_id_even_when_names_differ():
+    ledger = _ledger()
+    ledger.record_shot(10.0, "Pilot", "AIM_120C", 101)
+    assert ledger.check_hit(20.0, "Pilot", "SomethingElse", 1000.0, weapon_id=101) == []
+
+
+def test_hit_with_matching_weapon_id_and_empty_name_is_silent():
+    ledger = _ledger()
+    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101)
+    assert ledger.check_hit(20.0, "Pilot", "", 1000.0, weapon_id=101) == []
+
+
+def test_differing_weapon_ids_fall_back_to_the_name_match():
+    ledger = _ledger()
+    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101)
+    assert ledger.check_hit(20.0, "Pilot", "AIM-120C", 1000.0, weapon_id=202) == []
+
+
+def test_differing_weapon_ids_and_names_raise_a_finding_with_the_ids():
+    ledger = _ledger()
+    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101)
+    findings = ledger.check_hit(20.0, "Pilot", "AIM-9X", 1000.0, weapon_id=202)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
+    assert findings[0].measured["weapon_id"] == 202
+    assert findings[0].measured["shot_weapon_ids"] == [101]
+    assert findings[0].measured["shots_in_window"] == ["AIM-120C"]
+
+
+def test_hit_without_id_needs_a_name_match():
+    ledger = _ledger()
+    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101)
+    findings = ledger.check_hit(20.0, "Pilot", "AIM-9X", 1000.0)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
+    assert findings[0].measured["weapon_id"] is None
+
+
+def test_hit_without_id_and_matching_name_is_silent():
+    ledger = _ledger()
+    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101)
+    assert ledger.check_hit(20.0, "Pilot", "AIM-120C", 1000.0) == []

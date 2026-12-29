@@ -23,6 +23,19 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 Guns are excluded from the hit-without-shot rule on purpose: a burst does not raise one shot
 event per round, so an unmatched gun hit is normal. Gun reach is covered by its own rule.
 
+### Hit without shot
+
+A hit matches a launch by the weapon object id DCS puts in the event payload when it is present
+in multiplayer (it is sometimes nil there). When the ids differ or either side has no id, matching
+falls back to the weapon name, punctuation-insensitively: both names are lowercased and every
+character outside `a-z0-9` is dropped, so `AIM-9X` matches `AIM_9X`. An empty name on either side
+counts as a match: an unknown hit weapon is never a finding.
+
+`detectors.hit_without_shot.restart_grace_s` (default 60) is a grace period after the ledger is
+created or reset. Inside it, a non-gun hit without a matching shot is not reported: a bot
+restarted mid-sortie starts with an empty ledger, so launches that happened before the restart
+are missing. A gun hit is never gated by the grace; it is still checked by range.
+
 ### Injected spawns
 
 DCS raises `S_EVENT_BIRTH` for every unit that appears, and a unit the mission created always
@@ -65,6 +78,7 @@ DEFAULT:
   alerts:
     enabled: true
     cooldown_s: 300
+    mention: true
   screenshots:
     on_takeoff: true
     deliver: evidence
@@ -102,6 +116,7 @@ DEFAULT:
       alert: true
       cooldown_s: 30.0
       window_s: 30.0
+      restart_grace_s: 60.0
     injected_spawn:
       enabled: true
       alert: true
@@ -136,6 +151,8 @@ top-level `channel` key to send every anti-cheat alert and takeoff screenshot to
 
 - `alerts.enabled` is the master switch for admin alerts. Setting it to `false` stops the pings;
   evidence rows and review flags are still recorded.
+- `alerts.mention` (default `true`) controls the admin ping on an alert. Setting it to `false`
+  posts the alert without pinging admins; the message is still sent.
 - `detectors.<name>.alert: false` silences one detector without disabling it: the finding is
   still detected and stored.
 - `detectors.<name>.enabled: false` disables detection for that detector: no evidence row, flag

@@ -775,11 +775,14 @@ async def test_flatline_is_evaluated_with_five_rows_per_message():
 
 
 def _hit_event(event_name: str, weapon: str, target, distance: float = 1000.0,
-               initiator: str = PLAYER) -> dict:
+               initiator: str = PLAYER, weapon_id: int | None = None) -> dict:
+    weapon_payload: dict = {"name": weapon}
+    if weapon_id is not None:
+        weapon_payload["id"] = weapon_id
     data = {
         "eventName": event_name,
         "initiator": {"name": initiator},
-        "weapon": {"name": weapon},
+        "weapon": weapon_payload,
     }
     if target is not None:
         data["target"] = target
@@ -807,7 +810,7 @@ async def test_hits_that_are_not_unit_hits_are_ignored(target):
 
 @pytest.mark.asyncio
 async def test_unit_hit_without_a_shot_is_reported():
-    listener = _make_listener({})
+    listener = _make_listener({"detectors": {"hit_without_shot": {"restart_grace_s": 0}}})
     reports = _record_reports(listener)
     server = FakeServer()
     await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
@@ -826,6 +829,33 @@ async def test_unit_hit_with_a_matching_shot_is_silent():
         await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
             "S_EVENT_HIT", "AIM-120C", {"type": "UNIT", "name": "Target"}))
     assert reports == []
+
+
+@pytest.mark.asyncio
+async def test_unit_hit_weapon_id_matches_a_differently_named_shot():
+    listener = _make_listener({"detectors": {"hit_without_shot": {"restart_grace_s": 0}}})
+    reports = _record_reports(listener)
+    server = FakeServer()
+    await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
+        "S_EVENT_SHOT", "AIM_120C", None, weapon_id=101))
+    await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
+        "S_EVENT_HIT", "SomethingElse", {"type": "UNIT", "name": "Target"}, weapon_id=101))
+    assert reports == []
+
+
+@pytest.mark.asyncio
+async def test_unit_hit_passes_the_weapon_ids_to_the_finding():
+    listener = _make_listener({"detectors": {"hit_without_shot": {"restart_grace_s": 0}}})
+    reports = _record_reports(listener)
+    server = FakeServer()
+    await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
+        "S_EVENT_SHOT", "AIM-120C", None, weapon_id=101))
+    await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
+        "S_EVENT_HIT", "AIM-9X", {"type": "UNIT", "name": "Target"}, weapon_id=202))
+    assert [finding.detector for _, finding, _ in reports] == ["hit_without_shot"]
+    finding = reports[0][1]
+    assert finding.measured["weapon_id"] == 202
+    assert finding.measured["shot_weapon_ids"] == [101]
 
 
 # ---------------------------------------------------- listener: unlimited-weapons plumbing
@@ -1001,6 +1031,28 @@ def test_injected_spawn_alert_passes_no_channel_when_absent(wiring):
     _spawn(listener, _QuietServer())
 
     assert wiring["alerts"][0]["channel"] is None
+
+
+@pytest.mark.asyncio
+async def test_takeoff_screenshot_alert_mention_false_posts_without_ping(wiring):
+    listener = _make_listener({**_config("alert"), "alerts": {"mention": False}})
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert len(wiring["alerts"]) == 1
+    assert wiring["alerts"][0]["mention"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("alerts", [{}, {"mention": True}])
+async def test_takeoff_screenshot_alert_mention_defaults_to_true(wiring, alerts):
+    listener = _make_listener({**_config("alert"), "alerts": alerts})
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert wiring["alerts"][0]["mention"] is True
 
 
 @pytest.mark.parametrize("bad", [0, -5, "1122334455667788", True, 12.5, []])

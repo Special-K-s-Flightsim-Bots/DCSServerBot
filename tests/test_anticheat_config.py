@@ -292,6 +292,104 @@ def test_undelivered_alert_does_not_poison_the_cooldown(wiring, monkeypatch):
     assert len(wiring["alerts"]) == 2, "an alert that was not sent must not suppress the retry"
 
 
+def test_alerts_mention_false_posts_without_ping_for_suspicious_activity(wiring):
+    listener = _make_listener({"alerts": {"mention": False}})
+    _report(listener, _server(), "fuel")
+    assert len(wiring["alerts"]) == 1
+    assert wiring["alerts"][0]["mention"] is False
+
+
+def test_alerts_mention_false_posts_without_ping_for_injected_spawn(wiring):
+    listener = _make_listener({"alerts": {"mention": False}})
+    _birth(listener, _server())
+    assert len(wiring["alerts"]) == 1
+    assert wiring["alerts"][0]["mention"] is False
+
+
+@pytest.mark.parametrize("config", [{}, {"alerts": {"mention": True}}])
+def test_alerts_mention_defaults_to_true_for_suspicious_activity(wiring, config):
+    listener = _make_listener(config)
+    _report(listener, _server(), "fuel")
+    assert wiring["alerts"][0]["mention"] is True
+
+
+@pytest.mark.parametrize("config", [{}, {"alerts": {"mention": True}}])
+def test_alerts_mention_defaults_to_true_for_injected_spawn(wiring, config):
+    listener = _make_listener(config)
+    _birth(listener, _server())
+    assert wiring["alerts"][0]["mention"] is True
+
+
+def test_the_schema_declares_the_alerts_mention_key():
+    from pathlib import Path
+    from ruamel.yaml import YAML
+
+    schema_path = Path(__file__).resolve().parent.parent / "plugins/anticheat/schemas/anticheat_schema.yaml"
+    schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
+    block = schema["schema;element_schema"]["mapping"]["alerts"]["mapping"]["mention"]
+    assert block["type"] == "bool"
+    assert block["nullable"] is False
+    assert block["desc"] == (
+        "Post the alert without pinging admins when false; the message is still sent."
+    )
+    assert block["example"] == "true"
+
+
+def test_the_schema_declares_the_restart_grace_key():
+    from pathlib import Path
+    from ruamel.yaml import YAML
+
+    schema_path = Path(__file__).resolve().parent.parent / "plugins/anticheat/schemas/anticheat_schema.yaml"
+    schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
+    block = schema["schema;element_schema"]["mapping"]["detectors"]["mapping"][
+        "hit_without_shot"]["mapping"]["restart_grace_s"]
+    assert block["type"] == "float"
+    assert block["range"] == {"min": 0, "max": 600}
+    assert block["example"] == "60"
+
+
+def test_hit_without_shot_restart_grace_defaults_to_60():
+    assert DETECTOR_DEFAULTS["hit_without_shot"]["restart_grace_s"] == 60.0
+
+
+def test_hit_inside_the_restart_grace_is_not_a_finding():
+    ledger = ShotLedger()
+    ledger.started = 1000.0
+    assert ledger.check_hit(1010.0, "Pilot", "AIM-120C", 20000.0) == []
+
+
+def test_hit_after_the_restart_grace_is_a_finding():
+    ledger = ShotLedger()
+    ledger.started = 1000.0
+    findings = ledger.check_hit(1061.0, "Pilot", "AIM-120C", 20000.0)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
+
+
+def test_restart_grace_zero_flags_immediately():
+    ledger = ShotLedger({"hit_without_shot": {"restart_grace_s": 0}})
+    ledger.started = 1000.0
+    findings = ledger.check_hit(1000.0, "Pilot", "AIM-120C", 20000.0)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
+
+
+def test_reset_restarts_the_restart_grace(monkeypatch):
+    clock = {"now": 1000.0}
+    monkeypatch.setattr("plugins.anticheat.detectors.time.monotonic", lambda: clock["now"])
+    ledger = ShotLedger()
+    ledger.started = 1000.0
+    clock["now"] = 1061.0
+    ledger.reset()
+    assert ledger.started == 1061.0
+    assert ledger.check_hit(1070.0, "Pilot", "AIM-120C", 20000.0) == []
+
+
+def test_gun_hit_during_the_restart_grace_is_still_checked_by_range():
+    ledger = ShotLedger({"hit_without_shot": {"restart_grace_s": 60.0}})
+    ledger.started = 1000.0
+    findings = ledger.check_hit(1010.0, "Pilot", "Gun", 15000.0)
+    assert [f.detector for f in findings] == ["gun_range"]
+
+
 def test_default_cooldown_is_not_the_old_hardcoded_behaviour(wiring, monkeypatch):
     clock = {"now": 1000.0}
     monkeypatch.setattr(listener_mod.time, "monotonic", lambda: clock["now"])
@@ -417,7 +515,7 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     element = schema["schema;element_schema"]["mapping"]
     assert "weapons" not in element
     alerts = element["alerts"]["mapping"]
-    assert set(alerts) == {"enabled", "cooldown_s"}
+    assert set(alerts) == {"enabled", "cooldown_s", "mention"}
     detectors = element["detectors"]["mapping"]
     assert set(detectors) == {
         "fuel", "fuel_flatline", "envelope", "displacement",
@@ -430,7 +528,9 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     }
     assert set(detectors["displacement"]["mapping"]) == {"enabled", "alert", "cooldown_s", "margin"}
     assert set(detectors["gun_range"]["mapping"]) == {"enabled", "alert", "cooldown_s", "max_range_m"}
-    assert set(detectors["hit_without_shot"]["mapping"]) == {"enabled", "alert", "cooldown_s", "window_s"}
+    assert set(detectors["hit_without_shot"]["mapping"]) == {
+        "enabled", "alert", "cooldown_s", "window_s", "restart_grace_s",
+    }
     assert set(detectors["injected_spawn"]["mapping"]) == {
         "enabled", "alert", "window_s", "min_events", "cooldown_s",
     }
@@ -800,7 +900,7 @@ def test_the_sample_top_level_values_match_the_code_defaults():
     assert sample["samples_per_second"] == 5
     assert sample["flush_seconds"] == 1
     assert sample["ammo_sample_seconds"] == 2.0
-    assert sample["alerts"] == {"enabled": True, "cooldown_s": 300.0}
+    assert sample["alerts"] == {"enabled": True, "cooldown_s": 300.0, "mention": True}
     assert sample["screenshots"] == {"on_takeoff": True, "deliver": "evidence"}
     assert sample["probe"] == {"ammo": False, "shots": False, "timing": False}
 

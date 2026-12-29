@@ -84,10 +84,11 @@ class AnticheatEventListener(EventListener["Anticheat"]):
     def _enabled(self, server: Server) -> bool:
         return bool(self.get_config(server).get('enabled', True))
 
-    def _alerts(self, server: Server) -> tuple[bool, float]:
+    def _alerts(self, server: Server) -> tuple[bool, float, bool]:
         alerts = self.get_config(server).get('alerts') or {}
         return (bool(alerts.get('enabled', True)),
-                float(alerts.get('cooldown_s', DEFAULT_ALERT_COOLDOWN_S)))
+                float(alerts.get('cooldown_s', DEFAULT_ALERT_COOLDOWN_S)),
+                bool(alerts.get('mention', True)))
 
     def _alert_channel(self, server: Server) -> int | None:
         """Configured alert channel id, or None when absent or not a positive channel id."""
@@ -258,6 +259,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
 
     async def _alert_screenshot(self, server: Server, player, ucid: str, session_id: int,
                                 key: str, image_data: bytes) -> bool:
+        _enabled, _cooldown_s, mention = self._alerts(server)
         bot = cast(BotService, ServiceRegistry.get(BotService))
         try:
             delivered = await bot.alert(
@@ -265,6 +267,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 message=(f"Player {player.name} ({ucid}) on {server.name} took off.\n"
                          f"Logged for review — nothing was sanctioned."),
                 server=server,
+                mention=mention,
                 attachment=discord.File(BytesIO(image_data), filename=os.path.basename(key)),
                 channel=self._alert_channel(server),
             )
@@ -301,7 +304,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             await self._alert(server, ucid, name, finding)
 
     async def _alert(self, server: Server, ucid: str, name: str, finding: Finding) -> None:
-        alerts_enabled, cooldown_s = self._alerts(server)
+        alerts_enabled, cooldown_s, mention = self._alerts(server)
         if not alerts_enabled or not self._detector_alert(server, finding.detector):
             return
         state = self._state(server)
@@ -318,6 +321,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                         f"{finding.detector}: {finding.detail}\n"
                         f"Logged for review — nothing was sanctioned.",
                 server=server,
+                mention=mention,
                 channel=self._alert_channel(server),
             )
         except Exception:  # noqa: BLE001 - the cooldown stays unset so the next finding retries
@@ -370,7 +374,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         alert = state.spawn_alert
         if alert is None:
             return
-        alerts_enabled, _cooldown_s = self._alerts(server)
+        alerts_enabled, _cooldown_s, mention = self._alerts(server)
         if not alerts_enabled or not self._detector_alert(server, alert.finding.detector):
             # the incident row is already recorded; consume the burst without pinging admins
             state.spawn.confirm()
@@ -389,6 +393,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                          f"{self._candidate_text(alert.candidates)}\n"
                          f"Logged for review — nothing was sanctioned and no player is accused."),
                 server=server,
+                mention=mention,
                 channel=self._alert_channel(server),
             )
         except Exception as ex:  # noqa: BLE001 - an undelivered alert is retried, never dropped
@@ -652,15 +657,18 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if not initiator:
             return
         state = self._state(server)
-        weapon = (data.get('weapon') or {}).get('name') or ''
+        weapon_data = data.get('weapon') or {}
+        weapon = weapon_data.get('name') or ''
+        weapon_id = weapon_data.get('id')
         now = time.monotonic()
         if event_name == 'S_EVENT_SHOT':
-            state.ledger.record_shot(now, initiator, weapon)
+            state.ledger.record_shot(now, initiator, weapon, weapon_id)
             for finding in state.weapons.record_shot(now, initiator, weapon):
                 await self._report(server, initiator, finding, self._event_time(data))
             return
         findings = state.ledger.check_hit(
             now, initiator, weapon, float(data.get('distance') or 0.0),
-            target.get('name') if isinstance(target, dict) else None)
+            target.get('name') if isinstance(target, dict) else None,
+            weapon_id=weapon_id)
         for finding in findings:
             await self._report(server, initiator, finding, None)
