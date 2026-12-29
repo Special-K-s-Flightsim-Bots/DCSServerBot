@@ -166,6 +166,26 @@ def test_fuel_dropping_to_zero_inside_the_window_is_never_a_flatline():
     assert detections.flatlines() == []
 
 
+def test_constant_fuel_over_a_short_track_is_not_a_flatline():
+    """15 samples over 3 s (a fresh or recently reset track) is not 60 s of flat fuel."""
+    detections = DetectorSet({"fuel_flatline": {"window_s": 60.0, "cooldown_s": 1.0}})
+    detections.feed(straight_run(count=15, dt=0.2, fuel_step=0.0, fuel_start=1.5704))
+    assert detections.flatlines() == []
+
+
+def test_flatline_requires_the_observed_span_to_cover_the_window():
+    """Constant fuel whose distinct flush times span the whole window is a finding."""
+    detections = DetectorSet({"fuel_flatline": {"window_s": 2.0, "cooldown_s": 1.0}})
+    detections.feed(straight_run(count=11, dt=0.2, fuel_step=0.0, fuel_start=1.5704))
+    assert [f.detector for _, f in detections.flatlines()] == ["fuel_flatline"]
+
+
+def test_constant_fuel_just_short_of_the_window_is_not_a_flatline():
+    detections = DetectorSet({"fuel_flatline": {"window_s": 2.0, "cooldown_s": 1.0}})
+    detections.feed(straight_run(count=10, dt=0.2, fuel_step=0.0, fuel_start=1.5704))
+    assert detections.flatlines() == []
+
+
 # -- D-03 displacement ----------------------------------------------------------------------
 def test_teleport_is_a_critical_finding():
     detections = DetectorSet()

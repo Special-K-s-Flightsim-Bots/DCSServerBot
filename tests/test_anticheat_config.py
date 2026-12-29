@@ -71,13 +71,13 @@ def test_disabled_detector_produces_no_findings():
 
 
 def test_flatline_block_reads_window_and_honours_enabled():
-    frames = [_frame(t, fuel=0.5, vel=(0.0, 0.0, 200.0)) for t in (0.0, 1.0, 2.0, 3.0, 4.0)]
+    frames = [_frame(float(t), fuel=0.5, vel=(0.0, 0.0, 200.0)) for t in range(11)]
     detectors = DetectorSet({"fuel_flatline": {"window_s": 10}})
     detectors.feed(frames)
     findings = detectors.flatlines()
     assert [finding.detector for _, finding in findings] == ["fuel_flatline"]
     assert findings[0][1].severity == "statistical"
-    assert findings[0][1].measured["samples"] == 5
+    assert findings[0][1].measured["samples"] == 11
 
     off = DetectorSet({"fuel_flatline": {"enabled": False}})
     off.feed(frames)

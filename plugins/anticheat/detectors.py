@@ -17,6 +17,8 @@ G = 9.81
 # A 'Gun' label farther than this multiple of max_range_m is the serializer's missing-weapon
 # fallback, not a gun impact.
 GUN_FALLBACK_SANITY_FACTOR = 4.0
+# Mission time is rounded to milliseconds; this absorbs binary float error at a window boundary.
+SPAN_EPSILON_S = 1e-9
 
 # Tunables that are not part of the per-detector configuration blocks.
 SCAN_DEFAULTS = {
@@ -377,7 +379,9 @@ class DetectorSet:
     def flatlines(self) -> list[tuple[str, Finding]]:
         """Fuel that never moves while the aircraft is flying, reported by the caller on a tick.
 
-        An empty tank (0.0) is legal and never a flatline.
+        The observed span must cover the window: a track with less history (fresh track, recent
+        reset or connect) is skipped, never flagged. An empty tank (0.0) is legal and never a
+        flatline.
         """
         block = self.settings("fuel_flatline")
         if not block["enabled"]:
@@ -385,8 +389,14 @@ class DetectorSet:
         result: list[tuple[str, Finding]] = []
         window = block["window_s"]
         for name, track in self.tracks.items():
-            frames = [f for f in track.frames if f.t >= track.frames[-1].t - window] if track.frames else []
+            if not track.frames:
+                continue
+            fence = track.frames[-1].t - window - SPAN_EPSILON_S
+            frames = [f for f in track.frames if f.t >= fence]
             if len(frames) < 5:
+                continue
+            if frames[-1].t - frames[0].t < window - SPAN_EPSILON_S:
+                # less than a full window of history: a short track cannot be a flatline
                 continue
             if min(f.speed for f in frames) < SCAN_DEFAULTS["flatline_speed"]:
                 continue

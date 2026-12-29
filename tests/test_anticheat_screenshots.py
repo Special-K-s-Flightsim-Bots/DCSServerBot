@@ -821,7 +821,7 @@ async def test_flatline_is_evaluated_with_five_rows_per_message():
     listener = _make_listener(config)
     reports = _record_reports(listener)
     server = FakeServer()
-    for t in range(60):
+    for t in range(61):
         rows = [_sample_row(float(t)) for _ in range(5)]
         await _callback(listener, "acSamples")(listener, server, {
             "command": "acSamples", "t": float(t), "rows": rows,
