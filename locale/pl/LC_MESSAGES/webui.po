@@ -12898,3 +12898,20 @@ msgstr "najwyższa punktacja %(score)s"
 #: plugins/anticheat/templates/anticheat/queue.html:67
 msgid "session"
 msgstr "sesja"
+
+#: plugins/foothold/templates/batch.html
+msgid "Use warehouses from the new mission"
+msgstr "Użyj magazynów z nowej misji"
+
+#: plugins/foothold/templates/batch.html
+msgid "Replaces stock and dynamic spawn assignments in all selected copies."
+msgstr "Zastępuje zapasy i przypisania dynamicznego odradzania we wszystkich wybranych kopiach."
+
+#: plugins/foothold/webui.py
+msgid "Cannot use the new warehouses. Clear the warehouse option and try again."
+msgstr "Nie można użyć nowych magazynów. Odznacz opcję magazynów i spróbuj ponownie."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "The new warehouses need aircraft {aircraft} in group {group}. Clear the warehouse option and try again."
+msgstr "Nowe magazyny wymagają statku powietrznego typu {aircraft} w grupie {group}. Odznacz opcję magazynów i spróbuj ponownie."

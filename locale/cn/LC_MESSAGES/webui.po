@@ -15738,3 +15738,20 @@ msgstr "最高分 %(score)s"
 #: plugins/anticheat/templates/anticheat/queue.html:67
 msgid "session"
 msgstr "会话"
+
+#: plugins/foothold/templates/batch.html
+msgid "Use warehouses from the new mission"
+msgstr "使用新任务的仓库"
+
+#: plugins/foothold/templates/batch.html
+msgid "Replaces stock and dynamic spawn assignments in all selected copies."
+msgstr "替换所有选中任务副本中的库存和动态出生模板分配。"
+
+#: plugins/foothold/webui.py
+msgid "Cannot use the new warehouses. Clear the warehouse option and try again."
+msgstr "无法使用新仓库。请取消勾选仓库选项后重试。"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "The new warehouses need aircraft {aircraft} in group {group}. Clear the warehouse option and try again."
+msgstr "新仓库要求编组 {group} 中有机型 {aircraft}。请取消勾选仓库选项后重试。"

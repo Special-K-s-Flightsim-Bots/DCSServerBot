@@ -204,6 +204,8 @@ UPDATES_FAILED = i18n._("Mission update failed: {error}")
 UPDATES_CHANGED = i18n._("The release or source mission changed. Review Mission updates again.")
 # Babel cannot see the dynamic entry.message in batch.html or its source in missionbatch.py.
 i18n._("Mission changed after review.")
+i18n._("Cannot use the new warehouses. Clear the warehouse option and try again.")
+i18n._("The new warehouses need aircraft {aircraft} in group {group}. Clear the warehouse option and try again.")
 i18n._("Source changed while making the copy.")
 i18n._("Selected missions have different defaults for the same Config.")
 i18n._("Check the existing Config before updating this mission.")
@@ -3829,7 +3831,7 @@ def add_routes(router: APIRouter) -> APIRouter:
                 return rotation
         try:
             if job.phase == "checking":
-                await missionbatch.review(server, item, job.plans)
+                await missionbatch.review(server, item, job.plans, use_release_warehouses=job.use_release_warehouses)
             else:
                 state = actions_page.state_of(server.status)
                 if state not in getattr(actions_page, "MISSIONS_UPLOAD_STATES",

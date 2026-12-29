@@ -423,7 +423,7 @@ async def test_files_only_preview_and_install_use_the_original(config_dir, monke
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", ["next_start", "custom", "aircraft", "declined", "loadout", "skip_loadout", "embedded", "unconfirmed", "multi", "stale", "write_failed", "markers_failed", "copy_failed",
                                   "unchanged", "load", "later", "mixed_load", "two_loads", "slow_load", "failed_load",
-                                  "roster", "skip_roster", "skip_scripts", "custom_copy", "skip_custom"]
+                                  "roster", "skip_roster", "skip_scripts", "custom_copy", "skip_custom", "warehouses"]
                          + [f"waypoint_conflict_{lang}" for lang in ("cn", "de", "es", "fr", "it", "pl", "pt", "ru", "tr")])
 async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypatch, case):
     from unittest.mock import AsyncMock
@@ -432,6 +432,8 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
                                             manual_fixture, roster_mission, table)
 
     old, new = entries("v1.0"), entries("v1.1", True)
+    old["warehouses"] = b"warehouses={airports={},warehouses={}}"
+    new["warehouses"] = b"warehouses={airports={{dynamicSpawn=true}},warehouses={}}"
     custom_copy = case in ("custom_copy", "skip_custom")
     if custom_copy:
         manual_fixture(old)
@@ -576,11 +578,16 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         assert len(ids) == (3 if case == "multi" else len(servers))
         option = "load" if loading else "autostart"
         selection = {"0.add_rotation": "1", f"0.{option}": "1", "0.launch": ids[0]}
+        assert 'name="use_release_warehouses" value="1" autocomplete="off">' in page.text
+        if case == "warehouses":
+            selection["use_release_warehouses"] = "1"
         if two_servers:
             selection.update({"1.add_rotation": "1", "1.load": "1", "1.launch": ids[1]})
         page = await step(page, mission_id=ids, **selection)
         for _ in ids[1:]:
             page = await step(page)
+        if case == "warehouses":
+            assert "Use warehouses from the new mission" in page.text
         if review_language:
             from services.webservice import i18n
 
@@ -749,6 +756,10 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
                          "roster": {"keep_roster": ids[0], "keep_scripts": ids[0]},
                          "custom_copy": {"allow_custom": ids[0]}}
         page = await step(page, create="1", **confirmations.get(case, {}))
+        if case in ("warehouses", "next_start"):
+            with zipfile.ZipFile(io.BytesIO(data[directory + "/Day_1.1.miz"])) as copy:
+                assert copy.read("warehouses") == (new if case == "warehouses" else old)["warehouses"]
+            assert data[directory + "/Day_1.0.miz"] == original
         if custom_copy:
             with zipfile.ZipFile(io.BytesIO(data[directory + "/Day_1.1.miz"])) as copy:
                 body = copy.read("mission")

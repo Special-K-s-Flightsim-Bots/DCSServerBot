@@ -242,7 +242,12 @@ Presets that change protected settings can still require manual review.
 * The copy stays in the same folder. A single version in the filename is updated
   and a custom name without that version gets a version suffix. Existing files
   and bot backups block the destination.
-* The copy keeps local briefings, images, weather, options and warehouse data.
+* Files-only updates keep local warehouses by default. In the web Manager, select
+  **Use warehouses from the new mission** before review to replace stock and
+  dynamic spawn assignments in all selected copies. If a linked aircraft type
+  or group is missing, clear the option and review again. Automatic updates
+  keep local stock. Removing a unit also removes its warehouse entry.
+* The copy keeps local briefings, images, weather and options.
   When a release changes the mission layout, the bot verifies the original
   groups, triggers and zones before applying the approved changes. These can include
   ground movements, transfers within a coalition, new AI groups and changes

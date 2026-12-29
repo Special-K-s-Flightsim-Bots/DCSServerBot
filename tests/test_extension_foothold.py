@@ -432,6 +432,10 @@ def _layout_doc(data, new=False, *, change=None):
     if change == "formation" and new:
         point.update(action="Custom", formation_template="Spread")
         doc["customFormations"] = {1: dict(name="Spread", positions={1: dict(x=4, y=5, heading=0)})}
+    if change == "formation order":
+        point.update(action="Custom", formation_template="Spread")
+        doc["customFormations"] = {1: dict(name="Spread", positions={1: dict(x=4, y=5, heading=0)}),
+                                   2: dict(name="Close", positions={1: dict(x=2, y=3, heading=0)})}
     if change == "zone" and not new:
         doc["triggers"]["zones"][2] = dict(zoneId=2, name="Removed", type=0, x=25, y=26, radius=18)
     if change == "fleet":
@@ -564,9 +568,14 @@ async def test_files_only_keeps_unmanaged_settings_without_review(tmp_path, netw
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", ["stock", "zone", "formation", "managed script"])
+@pytest.mark.parametrize("change", ["stock", "zone", "formation", "formation order", "managed script"])
 async def test_auto_layout_update_keeps_original_warehouse(tmp_path, network, audit_bot, change):
-    old, _ = _layout_release(network, change)
+    old, doc = _layout_release(network, change)
+    if change == "formation order":
+        # A previous files-only update appended the same definitions in alphabetical order.
+        forms = doc["customFormations"]
+        forms[1], forms[2] = forms[2], forms[1]
+        old["mission"] = "mission=" + table(doc)
     if change == "managed script":
         old[missionbatch.ROOT + OLD] = "local edit"
     primary = tmp_path / "Syria 6.7.5.miz"
@@ -584,6 +593,8 @@ async def test_auto_layout_update_keeps_original_warehouse(tmp_path, network, au
         assert result.read(missionbatch.ROOT + missionbatch.MOOSE) == b"v6.7.7"
         doc = missionbatch._parse(result.read("mission"))
         assert set(doc["triggers"]["zones"]) == {1}
+        if change == "formation order":
+            assert doc["customFormations"] == forms
         if change == "formation":
             sam = doc["coalition"]["red"]["country"][1]["vehicle"]["group"][1]
             assert sam["route"]["points"][1]["formation_template"] == doc["customFormations"][1]["name"] == "Spread"

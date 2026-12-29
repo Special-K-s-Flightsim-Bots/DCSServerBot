@@ -630,6 +630,48 @@ class CopyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Invalid mission date"):
                 batch.build_copy(plan, archive(dict(source, mission=invalid, warehouses=custom)), review=review)
 
+    def test_warehouse_links_across_locations_and_formats(self):
+        from plugins.foothold import missionlayout
+
+        aircraft = b'\n\t\t\t["aircrafts"] = \n\t\t\t{helicopters={UH={linkDynTempl=7}}' + b'\n\t\t\t},'
+        raw = b'warehouses={airports={{' + aircraft + b'}},warehouses={{' + aircraft.replace(b"=7", b"=8") + b'}}}'
+        for data in (raw, raw.replace(b'["aircrafts"]', b'aircrafts')):
+            self.assertEqual(missionlayout.warehouse_links(data), {(7, "UH"), (8, "UH")})
+        for invalid in (b"", raw.replace(b"=7", b"=-7"), raw.replace(b"=7", b"=true")):
+            with self.assertRaises(ValueError):
+                missionlayout.warehouse_links(invalid)
+        group = dict(groupId=7, units={1: dict(type="UH")})
+        country = dict(helicopter=dict(group={1: group}))
+        doc = dict(coalition=dict(blue=dict(country={1: country})))
+        missionlayout.check_warehouse_links(doc, {(7, "UH")})
+        country["vehicle"] = country.pop("helicopter")
+        with self.assertRaisesRegex(ValueError, "UH in group 7"):
+            missionlayout.check_warehouse_links(doc, {(7, "UH")})
+
+    def test_release_warehouses_require_matching_aircraft_in_the_updated_copy(self):
+        local = archive(dict(self.old, warehouses=b"local"))
+        for gid, kind in ((5, "F-16"), (1, "F-16"), (5, "F-18"), (0, "F-18")):
+            with self.subTest(group=gid, aircraft=kind):
+                data = entries("v1.1", True)
+                data["mission"] = data["mission"].replace(b'["unitId"]=6,', b'["unitId"]=6,["type"]="F-16",')
+                planes = {kind: dict(linkDynTempl=gid)}
+                stock = dict(airports={1: dict(aircrafts=dict(planes=planes))}, warehouses={})
+                data["warehouses"] = "warehouses=" + table(stock)
+                target, right = package("v1.1", data)
+                rule = replace(self.rule, new_hash=right["miz"],
+                               target=replace(self.rule.target, size=len(target), digest=right["sha256"]))
+                plan = batch.prepare(rule, self.source, target, use_release_warehouses=True)
+                if gid and (gid, kind) != (5, "F-16"):
+                    for review in (True, False):
+                        with self.assertRaisesRegex(ValueError, "aircraft"):
+                            batch.build_copy(plan, local, review=review)
+                else:
+                    self.assertIsNone(batch.build_copy(plan, local, review=True))
+                    with zipfile.ZipFile(io.BytesIO(batch.build_copy(plan, local))) as copy:
+                        self.assertEqual(copy.read("warehouses"), data["warehouses"].encode())
+        with self.assertRaisesRegex(ValueError, "warehouses"):
+            batch.prepare(self.rule, self.source, self.target, use_release_warehouses=True)
+
     def test_layout_changes_and_local_waypoints_across_copy_levels(self):
         from plugins.foothold.missionwaypoints import WaypointReviewError
 
@@ -846,6 +888,9 @@ class CopyTests(unittest.TestCase):
                        old_hash=old["miz"], new_hash=new["miz"])
         plan = batch.prepare(rule, a, b, manual=True)
         self.assertEqual(plan.retired_units, {21, 31})
+        incoming = batch.prepare(rule, a, b, manual=True, use_release_warehouses=True)
+        with zipfile.ZipFile(io.BytesIO(batch.build_copy(incoming, archive(left)))) as saved:
+            self.assertEqual(saved.read("warehouses"), right["warehouses"].encode())
         # A removal or a route edit is sufficient on its own, without a country transfer.
         point = ships[1]["route"]["points"][1]
         point["y"] = 20
@@ -959,6 +1004,25 @@ class CopyTests(unittest.TestCase):
         owned = replace(plan, hashes={**plan.hashes, name: filesupdate.digest(b"author")})
         with self.assertRaises(ValueError):
             batch.build_copy(owned, local, review=True)
+
+    def test_formation_order_after_a_previous_update(self):
+        p = dict(x=1, y=2, heading=3)
+        q = dict(x=4, y=5, heading=6)
+        first = dict(name="SA-6", positions={1: p, 2: q})
+        second = dict(name="HQ-7", positions={1: q})
+        release = dict(coalition={}, customFormations={1: first, 2: second})
+        local = dict(release, customFormations={1: second, 2: first})
+        for statics in (None, {}):
+            with self.subTest(statics=statics):
+                expected = batch._protected(release, statics)
+                self.assertEqual(expected, batch._protected(local, statics))
+                self.assertIs(local["customFormations"][1], second)
+                for changed in (dict(first, name="Other"), dict(first, positions={1: q, 2: p}),
+                                dict(first, positions={1: dict(p, heading=0), 2: q})):
+                    edited = dict(local, customFormations={1: second, 2: changed})
+                    self.assertNotEqual(expected, batch._protected(edited, statics))
+                with self.assertRaisesRegex(ValueError, "duplicate custom formation"):
+                    batch._protected(dict(local, customFormations={1: first, 2: first}), statics)
 
     def test_manual_layout_config_preservation_without_waypoints(self):
         name = batch.ROOT + CONFIG
