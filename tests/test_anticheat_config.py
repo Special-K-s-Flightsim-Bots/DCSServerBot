@@ -352,6 +352,24 @@ def test_hit_without_shot_restart_grace_defaults_to_60():
     assert DETECTOR_DEFAULTS["hit_without_shot"]["restart_grace_s"] == 60.0
 
 
+def test_hit_without_shot_window_defaults_to_180():
+    assert DETECTOR_DEFAULTS["hit_without_shot"]["window_s"] == 180.0
+
+
+def test_the_schema_declares_the_hit_without_shot_window_key():
+    from pathlib import Path
+    from ruamel.yaml import YAML
+
+    schema_path = Path(__file__).resolve().parent.parent / "plugins/anticheat/schemas/anticheat_schema.yaml"
+    schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
+    block = schema["schema;element_schema"]["mapping"]["detectors"]["mapping"][
+        "hit_without_shot"]["mapping"]["window_s"]
+    assert block["type"] == "float"
+    assert block["range"] == {"min": 5, "max": 900}
+    assert block["example"] == "180"
+    assert "longest guided weapon" in block["desc"]
+
+
 def test_hit_inside_the_restart_grace_is_not_a_finding():
     ledger = ShotLedger()
     ledger.started = 1000.0

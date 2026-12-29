@@ -31,6 +31,11 @@ falls back to the weapon name, punctuation-insensitively: both names are lowerca
 character outside `a-z0-9` is dropped, so `AIM-9X` matches `AIM_9X`. An empty name on either side
 counts as a match: an unknown hit weapon is never a finding.
 
+`detectors.hit_without_shot.window_s` (default 180) is the correlation window: a launch stays
+paired with the impact that follows it for the whole window. Set it above the flight time of the
+longest guided weapon in play — an AIM-120, AIM-54 or glide bomb can fly for well over a minute,
+and a shorter window turns every late impact into a finding.
+
 `detectors.hit_without_shot.restart_grace_s` (default 60) is a grace period after the ledger is
 created or reset. Inside it, a non-gun hit without a matching shot is not reported: a bot
 restarted mid-sortie starts with an empty ledger, so launches that happened before the restart
@@ -115,7 +120,7 @@ DEFAULT:
       enabled: true
       alert: true
       cooldown_s: 30.0
-      window_s: 30.0
+      window_s: 180.0
       restart_grace_s: 60.0
     injected_spawn:
       enabled: true

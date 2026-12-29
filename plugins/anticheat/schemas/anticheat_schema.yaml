@@ -290,9 +290,9 @@ schema;element_schema:
             window_s:
               type: float
               nullable: false
-              range: {min: 5, max: 300}
-              desc: Seconds a launch stays correlated with the impact that follows it.
-              example: "30"
+              range: {min: 5, max: 900}
+              desc: Seconds a launch stays correlated with the impact that follows it; must exceed the flight time of the longest guided weapon in play.
+              example: "180"
             restart_grace_s:
               type: float
               nullable: false

@@ -69,7 +69,7 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
         "enabled": True,
         "alert": True,
         "cooldown_s": 30.0,
-        "window_s": 30.0,
+        "window_s": 180.0,
         "restart_grace_s": 60.0,
     },
     "injected_spawn": {
@@ -376,10 +376,12 @@ class ShotLedger:
     Guns are deliberately outside the correlation rule: a burst does not raise one shot event
     per round, so an unmatched gun hit is normal. Gun reach is checked on its own by range.
 
-    Every shot records the weapon name and the weapon object id from the event payload. A hit
-    matches a shot in the window when both carry the same non-None weapon id (the identity of
-    the missile); otherwise matching falls back to the normalised weapon name, where an empty
-    name on either side counts as a match.
+    Every shot records the weapon name and the weapon object id from the event payload. A shot
+    stays correlated for the whole ``hit_without_shot.window_s`` (180 s default), which must
+    exceed the flight time of the longest guided weapon in play. A hit matches a shot in the
+    window when both carry the same non-None weapon id (the identity of the missile); otherwise
+    matching falls back to the normalised weapon name, where an empty name on either side counts
+    as a match.
 
     ``started`` is the monotonic time the ledger was created or last reset. For
     ``hit_without_shot.restart_grace_s`` seconds after that, a non-gun hit with no matching shot

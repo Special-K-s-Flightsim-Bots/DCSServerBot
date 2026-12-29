@@ -273,3 +273,18 @@ def test_hit_without_id_and_matching_name_is_silent():
     ledger = _ledger()
     ledger.record_shot(10.0, "Pilot", "AIM-120C", 101)
     assert ledger.check_hit(20.0, "Pilot", "AIM-120C", 1000.0) == []
+
+
+# ------------------------------------------------- shot-ledger correlation window
+
+def test_default_window_correlates_a_hit_150_s_after_the_shot():
+    ledger = _ledger()
+    ledger.record_shot(0.0, "Pilot", "AIM-120C", 101)
+    assert ledger.check_hit(150.0, "Pilot", "AIM-120C", 20000.0, weapon_id=101) == []
+
+
+def test_default_window_reports_a_hit_200_s_after_the_shot():
+    ledger = _ledger()
+    ledger.record_shot(0.0, "Pilot", "AIM-120C", 101)
+    findings = ledger.check_hit(200.0, "Pilot", "AIM-120C", 20000.0, weapon_id=101)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
