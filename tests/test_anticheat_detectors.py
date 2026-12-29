@@ -93,7 +93,7 @@ def test_normal_fuel_burn_is_silent():
 
 
 def test_fuel_finding_respects_the_cooldown():
-    detections = DetectorSet({"cooldown_s": 30.0})
+    detections = DetectorSet({"fuel": {"cooldown_s": 30.0}})
     first = detections.feed(fuel_run(0.0, 60, lambda t: 0.50 if t < 0.4 else 0.55))
     second = detections.feed(fuel_run(12.2, 60, lambda t: 0.60))
     assert len(first) == 1
@@ -137,7 +137,7 @@ def test_slow_drip_below_the_per_sample_gate_is_still_caught():
 
 
 def test_fuel_flatline_is_statistical_only():
-    detections = DetectorSet({"flatline_window_s": 2.0, "cooldown_s": 0.0})
+    detections = DetectorSet({"fuel_flatline": {"window_s": 2.0, "cooldown_s": 1.0}})
     detections.feed(straight_run(count=20, fuel_step=0.0))
     findings = detections.flatlines()
     assert findings
@@ -159,7 +159,7 @@ def test_plausible_motion_is_silent():
 
 # -- D-02 envelope --------------------------------------------------------------------------
 def test_sustained_over_g_turn_is_a_critical_finding():
-    detections = DetectorSet({"g_window_s": 6.0, "cooldown_s": 0.0})
+    detections = DetectorSet({"envelope": {"window_s": 6.0, "cooldown_s": 1.0}})
     findings = detections.feed(turn_run(degrees_per_step=6.0))
     assert {f.detector for _, f in findings} == {"envelope"}
     assert findings[0][1].severity == "critical"
@@ -167,7 +167,7 @@ def test_sustained_over_g_turn_is_a_critical_finding():
 
 
 def test_gentle_turn_is_silent():
-    detections = DetectorSet({"g_window_s": 6.0})
+    detections = DetectorSet({"envelope": {"window_s": 6.0}})
     findings = [f for _, f in detections.feed(turn_run(degrees_per_step=2.0))]
     assert findings == []
 
@@ -207,7 +207,7 @@ def test_missile_hit_without_launch_is_critical():
 
 
 def test_launch_outside_the_window_does_not_cover_the_hit():
-    ledger = ShotLedger({"window_s": 30.0})
+    ledger = ShotLedger({"hit_without_shot": {"window_s": 30.0}})
     ledger.record_shot(t=10.0, shooter="Pilot1", weapon="AIM-120C")
     findings = ledger.check_hit(t=90.0, shooter="Pilot1", weapon="AIM-120C", distance=20000.0)
     assert [f.detector for f in findings] == ["hit_without_shot"]

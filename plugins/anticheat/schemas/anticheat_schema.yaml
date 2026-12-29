@@ -92,6 +92,12 @@ schema;element_schema:
               nullable: false
               desc: Send the admin alert for a critical finding of this detector.
               example: "true"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
             gauge_floor:
               type: float
               nullable: false
@@ -120,6 +126,12 @@ schema;element_schema:
               nullable: false
               desc: Send the admin alert for a finding of this detector; it is statistical, so it never alerts.
               example: "false"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
             window_s:
               type: int
               nullable: false
@@ -142,6 +154,12 @@ schema;element_schema:
               nullable: false
               desc: Send the admin alert for a critical finding of this detector.
               example: "true"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
             g_limit_default:
               type: float
               nullable: false
@@ -176,6 +194,12 @@ schema;element_schema:
               nullable: false
               desc: Send the admin alert for a critical finding of this detector.
               example: "true"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
             margin:
               type: float
               nullable: false
@@ -198,6 +222,12 @@ schema;element_schema:
               nullable: false
               desc: Send the admin alert for a critical finding of this detector.
               example: "true"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
             max_range_m:
               type: float
               nullable: false
@@ -220,6 +250,12 @@ schema;element_schema:
               nullable: false
               desc: Send the admin alert for a critical finding of this detector.
               example: "true"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
             window_s:
               type: float
               nullable: false

@@ -38,6 +38,13 @@ def test_detector_blocks_merge_over_defaults_and_expose_alert():
     assert defaults.alert("fuel") is True
     assert defaults.alert("fuel_flatline") is False
     assert DetectorSet({"fuel": {"alert": False}}).alert("fuel") is False
+    assert defaults.settings("fuel")["cooldown_s"] == 30.0
+    assert defaults.settings("fuel_flatline")["cooldown_s"] == 30.0
+    assert defaults.settings("envelope")["cooldown_s"] == 30.0
+    assert defaults.settings("displacement")["cooldown_s"] == 30.0
+    assert defaults.settings("gun_range")["cooldown_s"] == 30.0
+    assert defaults.settings("hit_without_shot")["cooldown_s"] == 30.0
+    assert defaults.settings("injected_spawn")["cooldown_s"] == 120.0
 
 
 def _frame(t: float, pos=(0.0, 0.0, 0.0), vel=(0.0, 0.0, 100.0), fuel=0.5,
@@ -325,6 +332,42 @@ def test_injected_spawn_alert_consumes_the_burst_when_gated_off(wiring):
     assert state.spawn.pending is False
 
 
+def _fuel_frames(start: float, count: int, fuel_at, dt: float = 0.2) -> list[Frame]:
+    return [_frame(start + i * dt, fuel=fuel_at(start + i * dt)) for i in range(count)]
+
+
+def test_finding_cooldown_is_independent_of_the_alert_cooldown(wiring, monkeypatch):
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(listener_mod.time, "monotonic", lambda: clock["now"])
+    listener = _make_listener({
+        "detectors": {"fuel": {"cooldown_s": 30.0}},
+        "alerts": {"cooldown_s": 60.0},
+    })
+    server = _server()
+    detections = DetectorSet({"fuel": {"cooldown_s": 30.0}})
+
+    first = detections.feed(_fuel_frames(0.0, 60, lambda t: 0.50 if t < 0.4 else 0.55))
+    inside = detections.feed(_fuel_frames(12.2, 60, lambda t: 0.60))
+    assert [f.detector for _, f in first] == ["fuel"]
+    assert inside == [], "a finding inside the detector cooldown is suppressed"
+    for name, finding in first:
+        asyncio.run(listener._report(server, name, finding, 8.4))
+    assert len(wiring["evidence"]) == 1
+    assert len(wiring["alerts"]) == 1
+
+    outside = detections.feed(_fuel_frames(50.0, 60, lambda t: 0.70))
+    assert [f.detector for _, f in outside] == ["fuel"], "the detector cooldown expired"
+    for name, finding in outside:
+        asyncio.run(listener._report(server, name, finding, 58.0))
+    assert len(wiring["evidence"]) == 2
+    assert len(wiring["alerts"]) == 1, "alerts.cooldown_s still gates the alert"
+
+    clock["now"] = 1061.0
+    for name, finding in outside:
+        asyncio.run(listener._report(server, name, finding, 58.0))
+    assert len(wiring["alerts"]) == 2, "outside alerts.cooldown_s the finding alerts"
+
+
 # --------------------------------------------------------------- schema carries the new shape
 
 def test_the_schema_declares_the_alerts_and_detector_blocks():
@@ -342,14 +385,22 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
         "fuel", "fuel_flatline", "envelope", "displacement",
         "gun_range", "hit_without_shot", "injected_spawn",
     }
-    assert set(detectors["fuel"]["mapping"]) == {"enabled", "alert", "gauge_floor", "give_up_s"}
-    assert set(detectors["fuel_flatline"]["mapping"]) == {"enabled", "alert", "window_s"}
+    assert set(detectors["fuel"]["mapping"]) == {"enabled", "alert", "cooldown_s", "gauge_floor", "give_up_s"}
+    assert set(detectors["fuel_flatline"]["mapping"]) == {"enabled", "alert", "cooldown_s", "window_s"}
     assert set(detectors["envelope"]["mapping"]) == {
-        "enabled", "alert", "g_limit_default", "g_margin", "window_s",
+        "enabled", "alert", "cooldown_s", "g_limit_default", "g_margin", "window_s",
     }
-    assert set(detectors["displacement"]["mapping"]) == {"enabled", "alert", "margin"}
-    assert set(detectors["gun_range"]["mapping"]) == {"enabled", "alert", "max_range_m"}
-    assert set(detectors["hit_without_shot"]["mapping"]) == {"enabled", "alert", "window_s"}
+    assert set(detectors["displacement"]["mapping"]) == {"enabled", "alert", "cooldown_s", "margin"}
+    assert set(detectors["gun_range"]["mapping"]) == {"enabled", "alert", "cooldown_s", "max_range_m"}
+    assert set(detectors["hit_without_shot"]["mapping"]) == {"enabled", "alert", "cooldown_s", "window_s"}
     assert set(detectors["injected_spawn"]["mapping"]) == {
         "enabled", "alert", "window_s", "min_events", "cooldown_s",
     }
+    for name in ("fuel", "fuel_flatline", "envelope", "displacement", "gun_range", "hit_without_shot"):
+        cooldown = detectors[name]["mapping"]["cooldown_s"]
+        assert cooldown["type"] == "float"
+        assert cooldown["range"] == {"min": 1, "max": 600}
+        assert cooldown["example"] == "30"
+    injected = detectors["injected_spawn"]["mapping"]["cooldown_s"]
+    assert injected["range"] == {"min": 10, "max": 3600}
+    assert injected["example"] == "120"

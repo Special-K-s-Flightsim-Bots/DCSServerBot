@@ -31,17 +31,20 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
     "fuel": {
         "enabled": True,
         "alert": True,
+        "cooldown_s": 30.0,
         "gauge_floor": 0.001,
         "give_up_s": 8.0,
     },
     "fuel_flatline": {
         "enabled": True,
         "alert": False,
+        "cooldown_s": 30.0,
         "window_s": 60.0,
     },
     "envelope": {
         "enabled": True,
         "alert": True,
+        "cooldown_s": 30.0,
         "g_limit_default": 9.0,
         "g_margin": 1.25,
         "window_s": 3.0,
@@ -49,16 +52,19 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
     "displacement": {
         "enabled": True,
         "alert": True,
+        "cooldown_s": 30.0,
         "margin": 1.4,
     },
     "gun_range": {
         "enabled": True,
         "alert": True,
+        "cooldown_s": 30.0,
         "max_range_m": 10000.0,
     },
     "hit_without_shot": {
         "enabled": True,
         "alert": True,
+        "cooldown_s": 30.0,
         "window_s": 30.0,
     },
     "injected_spawn": {
@@ -283,6 +289,7 @@ class DetectorSet:
     def __init__(self, detectors: dict | None = None):
         self.config = detectors or {}
         self.tracks: dict[str, PlayerTrack] = {}
+        self._last_finding: dict[tuple[str, str], float] = {}
 
     def settings(self, name: str) -> dict:
         return detector_settings(self.config, name)
@@ -295,6 +302,17 @@ class DetectorSet:
 
     def reset(self) -> None:
         self.tracks.clear()
+        self._last_finding.clear()
+
+    def _cooled(self, player: str, finding: Finding, t: float) -> bool:
+        """True when the finding is outside this player's cooldown for the detector."""
+        cooldown = float(self.settings(finding.detector).get("cooldown_s", 30.0))
+        key = (player, finding.detector)
+        last = self._last_finding.get(key)
+        if last is not None and last <= t and t - last < cooldown:
+            return False
+        self._last_finding[key] = t
+        return True
 
     def feed(self, frames: Iterable[Frame]) -> list[tuple[str, Finding]]:
         findings: list[tuple[str, Finding]] = []
@@ -303,7 +321,8 @@ class DetectorSet:
             if track is None:
                 track = self.tracks[frame.name] = PlayerTrack(self.config)
             for finding in track.feed(frame):
-                findings.append((frame.name, finding))
+                if self._cooled(frame.name, finding, frame.t):
+                    findings.append((frame.name, finding))
         return findings
 
     # -- D-01 (flatline half) ---------------------------------------------------------------
@@ -323,14 +342,16 @@ class DetectorSet:
             fuels = [f.fuel for f in frames]
             if max(fuels) - min(fuels) > SCAN_DEFAULTS["flatline_epsilon"]:
                 continue
-            result.append((name, Finding(
+            finding = Finding(
                 detector="fuel_flatline",
                 severity="statistical",
                 detail=f"fuel constant at {fuels[0]:.4f} over {window:.0f} s while flying",
                 measured={"fuel": round(fuels[0], 4), "samples": len(frames),
                           "type": frames[-1].type},
                 expected={"max_delta": SCAN_DEFAULTS["flatline_epsilon"]},
-            )))
+            )
+            if self._cooled(name, finding, frames[-1].t):
+                result.append((name, finding))
         return result
 
 
@@ -344,6 +365,7 @@ class ShotLedger:
     def __init__(self, detectors: dict | None = None):
         self.config = detectors or {}
         self.shots: dict[str, deque[tuple[float, str]]] = {}
+        self._last_finding: dict[tuple[str, str], float] = {}
 
     def settings(self, name: str) -> dict:
         return detector_settings(self.config, name)
@@ -356,6 +378,17 @@ class ShotLedger:
 
     def reset(self) -> None:
         self.shots.clear()
+        self._last_finding.clear()
+
+    def _cooled(self, shooter: str, finding: Finding, t: float) -> bool:
+        """True when the finding is outside this shooter's cooldown for the detector."""
+        cooldown = float(self.settings(finding.detector).get("cooldown_s", 30.0))
+        key = (shooter, finding.detector)
+        last = self._last_finding.get(key)
+        if last is not None and last <= t and t - last < cooldown:
+            return False
+        self._last_finding[key] = t
+        return True
 
     def record_shot(self, t: float, shooter: str, weapon: str) -> None:
         self.shots.setdefault(shooter, deque()).append((t, weapon))
@@ -378,13 +411,15 @@ class ShotLedger:
         if weapon.strip().lower() == "gun":
             block = self.settings("gun_range")
             if block["enabled"] and distance and distance > block["max_range_m"]:
-                findings.append(Finding(
+                finding = Finding(
                     detector="gun_range",
                     severity="critical",
                     detail=f"gun hit at {distance:.0f} m, beyond {block['max_range_m']:.0f} m",
                     measured={"distance_m": round(distance, 1), "weapon": weapon, "target": target},
                     expected={"max_range_m": block["max_range_m"]},
-                ))
+                )
+                if self._cooled(shooter, finding, t):
+                    findings.append(finding)
             return findings
 
         block = self.settings("hit_without_shot")
@@ -394,7 +429,7 @@ class ShotLedger:
         shots = [entry for entry in self.shots.get(shooter, ()) if t - entry[0] <= window]
         if any(self._matches(weapon, shot_weapon) for _, shot_weapon in shots):
             return findings
-        findings.append(Finding(
+        finding = Finding(
             detector="hit_without_shot",
             severity="critical",
             detail=f"hit with {weapon or 'unknown weapon'} and no matching launch in "
@@ -402,7 +437,9 @@ class ShotLedger:
             measured={"weapon": weapon, "distance_m": round(distance or 0, 1), "target": target,
                       "shots_in_window": [w for _, w in shots]},
             expected={"launch_event": "S_EVENT_SHOT for the same weapon before the hit"},
-        ))
+        )
+        if self._cooled(shooter, finding, t):
+            findings.append(finding)
         return findings
 
 

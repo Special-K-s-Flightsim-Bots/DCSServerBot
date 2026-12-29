@@ -71,29 +71,35 @@ DEFAULT:
     fuel:
       enabled: true
       alert: true
+      cooldown_s: 30.0
       gauge_floor: 0.001
       give_up_s: 8.0
     fuel_flatline:
       enabled: true
       alert: false
+      cooldown_s: 30.0
       window_s: 60.0
     envelope:
       enabled: true
       alert: true
+      cooldown_s: 30.0
       g_limit_default: 9.0
       g_margin: 1.25
       window_s: 3.0
     displacement:
       enabled: true
       alert: true
+      cooldown_s: 30.0
       margin: 1.4
     gun_range:
       enabled: true
       alert: true
+      cooldown_s: 30.0
       max_range_m: 10000
     hit_without_shot:
       enabled: true
       alert: true
+      cooldown_s: 30.0
       window_s: 30.0
     injected_spawn:
       enabled: true
@@ -127,8 +133,14 @@ of this page, generated from the schema.
   still detected and stored.
 - `detectors.<name>.enabled: false` disables detection for that detector: no evidence row, flag
   or alert.
+- `detectors.<name>.cooldown_s` is the minimum number of seconds between two findings of that
+  detector for the same player. A finding inside the window is suppressed entirely: no evidence
+  row, no flag and no alert.
 - `alerts.cooldown_s` is the minimum number of seconds between two alerts for the same player
-  and the same detector. It suppresses only the alert, not the evidence or the flag.
+  and the same detector. It suppresses only the alert, not the evidence or the flag. It is
+  independent of `detectors.<name>.cooldown_s`: a finding suppressed by the detector cooldown
+  never reaches the alert layer, while an emitted finding still alerts unless
+  `alerts.cooldown_s` says otherwise.
 
 Only critical findings raise an alert. `fuel_flatline` is statistical and never alerts, whatever
 its `alert` key is set to. A burst of injected spawns is suppressed by
