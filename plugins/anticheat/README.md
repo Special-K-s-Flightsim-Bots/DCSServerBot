@@ -52,7 +52,8 @@ installed into the DCS installation automatically on plugin load.
 
 ## Configuration
 
-Anticheat is configured in `config/plugins/anticheat.yaml`; the sample below shows it.
+Anticheat is configured in `config/plugins/anticheat.yaml`; a sample is shipped as
+`samples/plugins/anticheat.yaml`, and the block below shows it.
 
 ```yaml
 DEFAULT:
@@ -78,7 +79,7 @@ DEFAULT:
       enabled: true
       alert: false
       cooldown_s: 30.0
-      window_s: 60.0
+      window_s: 60
     envelope:
       enabled: true
       alert: true

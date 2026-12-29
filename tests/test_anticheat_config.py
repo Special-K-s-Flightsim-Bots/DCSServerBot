@@ -3,6 +3,7 @@
 No database is reached: every ``writes`` call is monkeypatched and ``BotService.alert`` is a
 recording stub. The detector pins exercise the framework-free detection logic directly; the
 listener pins drive ``_report`` and the injected-spawn path through the real gating code.
+The sample pin compares ``samples/plugins/anticheat.yaml`` with the schema and the code defaults.
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from core.services.registry import ServiceRegistry
 from plugins.anticheat import listener as listener_mod
 from plugins.anticheat import writes
 from plugins.anticheat.detectors import (
-    DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, detector_settings,
+    DETECTOR_DEFAULTS, DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, detector_settings,
 )
 from plugins.anticheat.listener import AnticheatEventListener
 from services.bot import BotService
@@ -706,3 +707,117 @@ def test_lua_sampler_ships_ammo_on_change_only():
     with_ammo = [row for row in rows if len(row) == 14]
     assert len(with_ammo) == 2, "the changed ammo ships one more block"
     assert _lua_list(with_ammo[1][13])[0]["count"] == 1
+
+
+# --------------------------------------------------------------- shipped sample config
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+ANTICHEAT_SAMPLE = REPO_ROOT / "samples/plugins/anticheat.yaml"
+ANTICHEAT_SCHEMA = REPO_ROOT / "plugins/anticheat/schemas/anticheat_schema.yaml"
+
+DETECTOR_NAMES = {
+    "fuel", "fuel_flatline", "envelope", "displacement",
+    "gun_range", "hit_without_shot", "injected_spawn", "unlimited_weapons",
+}
+
+
+def _load_yaml(path: Path) -> dict:
+    from ruamel.yaml import YAML
+
+    return YAML(typ="safe").load(path.read_text(encoding="utf-8"))
+
+
+def _schema_element_mapping() -> dict:
+    return _load_yaml(ANTICHEAT_SCHEMA)["schema;element_schema"]["mapping"]
+
+
+def _assert_same_shape(sample: dict, schema: dict) -> None:
+    """Every schema map key is present in the sample block, and no other key is."""
+    for key, block in schema.items():
+        assert key in sample, f"sample is missing {key}"
+        mapping = block.get("mapping")
+        if mapping is None:
+            continue
+        assert isinstance(sample[key], dict), f"{key} must be a block"
+        assert set(sample[key]) == set(mapping), (
+            f"sample {key} keys differ: "
+            f"missing {sorted(set(mapping) - set(sample[key]))}, "
+            f"unknown {sorted(set(sample[key]) - set(mapping))}")
+        _assert_same_shape(sample[key], mapping)
+
+
+def _assert_value_types(sample: dict, schema: dict) -> None:
+    """Each sample leaf value has the type and enum membership the schema declares."""
+    for key, block in schema.items():
+        if key not in sample:
+            continue
+        mapping = block.get("mapping")
+        if mapping is not None:
+            _assert_value_types(sample[key], mapping)
+            continue
+        value = sample[key]
+        declared = block.get("type")
+        if declared == "bool":
+            assert isinstance(value, bool), f"{key} must be a bool"
+        elif declared == "int":
+            assert isinstance(value, int) and not isinstance(value, bool), f"{key} must be an int"
+        elif declared == "float":
+            assert (isinstance(value, (int, float)) and not isinstance(value, bool)), (
+                f"{key} must be a number")
+        elif declared == "str":
+            assert isinstance(value, str), f"{key} must be a string"
+        enum = block.get("enum")
+        if enum is not None:
+            assert value in enum, f"{key} must be one of {enum}"
+
+
+def test_the_sample_config_exists_parses_and_only_default_is_live():
+    assert ANTICHEAT_SAMPLE.is_file(), "samples/plugins/anticheat.yaml is missing"
+    sample = _load_yaml(ANTICHEAT_SAMPLE)
+    assert isinstance(sample, dict)
+    assert set(sample) == {"DEFAULT"}, "the per-instance example must stay commented out"
+    assert isinstance(sample["DEFAULT"], dict)
+
+
+def test_the_sample_default_carries_every_schema_key_and_nothing_else():
+    schema = _schema_element_mapping()
+    sample = _load_yaml(ANTICHEAT_SAMPLE)["DEFAULT"]
+    expected = {key: block for key, block in schema.items() if key != "channel"}
+    _assert_same_shape(sample, expected)
+    assert set(sample) == set(expected)
+    assert set(sample["detectors"]) == DETECTOR_NAMES
+    _assert_value_types(sample, expected)
+
+
+def test_the_sample_detector_blocks_equal_the_code_defaults():
+    sample = _load_yaml(ANTICHEAT_SAMPLE)["DEFAULT"]
+    assert sample["detectors"] == DETECTOR_DEFAULTS
+
+
+def test_the_sample_top_level_values_match_the_code_defaults():
+    sample = _load_yaml(ANTICHEAT_SAMPLE)["DEFAULT"]
+    assert sample["enabled"] is True
+    assert sample["samples_per_second"] == 5
+    assert sample["flush_seconds"] == 1
+    assert sample["ammo_sample_seconds"] == 2.0
+    assert sample["alerts"] == {"enabled": True, "cooldown_s": 300.0}
+    assert sample["screenshots"] == {"on_takeoff": True, "deliver": "evidence"}
+    assert sample["probe"] == {"ammo": False, "shots": False, "timing": False}
+
+
+def test_the_sample_documents_channel_as_an_optional_comment():
+    text = ANTICHEAT_SAMPLE.read_text(encoding="utf-8")
+    assert "channel" in _schema_element_mapping()
+    assert "channel" not in _load_yaml(ANTICHEAT_SAMPLE)["DEFAULT"]
+    channel_line = next((line for line in text.splitlines()
+                         if line.lstrip().startswith("# channel:")), None)
+    assert channel_line is not None, "the sample does not document the optional channel key"
+    assert "# channel: 1122334455667788" in channel_line
+    assert "absent" in channel_line and "admin channel" in channel_line
+
+
+def test_the_sample_comments_a_per_instance_override_example():
+    text = ANTICHEAT_SAMPLE.read_text(encoding="utf-8")
+    assert any(line.startswith("# Gotland:") for line in text.splitlines())
+    assert any(line.lstrip().startswith("#   samples_per_second:")
+               for line in text.splitlines())
