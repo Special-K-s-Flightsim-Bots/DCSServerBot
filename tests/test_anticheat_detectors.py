@@ -198,22 +198,43 @@ def test_gap_threshold_comes_from_the_displacement_block():
     assert [f.detector for _, f in findings] == ["displacement"]
 
 
-def test_life_restored_is_never_a_displacement():
-    """same uid, life 0.1 -> 1.0: a new or respawned airframe, not a jump."""
+def test_life_jump_up_of_50_is_never_a_displacement():
+    """same uid, life (absolute hit points) 50 -> 100: a repair or new airframe, not a jump."""
     detections = DetectorSet()
-    detections.feed([frame(t=0.0, life=0.1, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
-    findings = detections.feed([frame(t=0.2, life=1.0, pos=(5000.0, 5000.0, 0.0),
+    detections.feed([frame(t=0.0, life=50.0, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    findings = detections.feed([frame(t=0.2, life=100.0, pos=(5000.0, 5000.0, 0.0),
                                     vel=(0.0, 0.0, 0.0))])
     assert findings == []
     assert len(detections.tracks["Pilot1"].frames) == 1
 
 
+def test_life_unchanged_still_flags_a_displacement():
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, life=100.0, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
+    findings = detections.feed([frame(t=0.2, life=100.0, pos=(5000.0, 5000.0, 0.0),
+                                    vel=(0.0, 0.0, 0.0))])
+    assert [f.detector for _, f in findings] == ["displacement"]
+
+
 def test_dead_airframe_alive_again_is_never_a_displacement():
     detections = DetectorSet()
     detections.feed([frame(t=0.0, life=0.0, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0))])
-    findings = detections.feed([frame(t=0.2, life=0.9, pos=(5000.0, 5000.0, 0.0),
+    findings = detections.feed([frame(t=0.2, life=90.0, pos=(5000.0, 5000.0, 0.0),
                                     vel=(0.0, 0.0, 0.0))])
     assert findings == []
+
+
+def test_displacement_measured_carries_diagnostic_fields():
+    detections = DetectorSet()
+    detections.feed([frame(t=0.0, pos=(0.0, 5000.0, 0.0), vel=(0.0, 0.0, 0.0), uid=7)])
+    findings = detections.feed([frame(t=0.2, pos=(9000.0, 5000.0, 0.0),
+                                      vel=(250.0, 0.0, 0.0), uid=7)])
+    measured = findings[0][1].measured
+    assert set(measured) == {"moved_m", "dt_s", "speed_ms", "uid", "type", "prev_speed_ms"}
+    assert measured["uid"] == 7
+    assert measured["type"] == "FA-18C_hornet"
+    assert measured["prev_speed_ms"] == 0.0
+    assert measured["speed_ms"] == 250.0
 
 
 def test_type_change_is_never_a_displacement():

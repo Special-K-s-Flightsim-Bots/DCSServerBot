@@ -49,6 +49,7 @@ def test_detector_blocks_merge_over_defaults_and_expose_alert():
     assert defaults.settings("hit_without_shot")["cooldown_s"] == 30.0
     assert defaults.settings("injected_spawn")["cooldown_s"] == 120.0
     assert defaults.settings("unlimited_weapons")["cooldown_s"] == 30.0
+    assert defaults.settings("unlimited_weapons")["warmup_s"] == 10.0
     assert defaults.enabled("unlimited_weapons") is True
     assert defaults.alert("unlimited_weapons") is True
 
@@ -587,7 +588,13 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     assert set(detectors["injected_spawn"]["mapping"]) == {
         "enabled", "alert", "window_s", "min_events", "cooldown_s",
     }
-    assert set(detectors["unlimited_weapons"]["mapping"]) == {"enabled", "alert", "cooldown_s"}
+    assert set(detectors["unlimited_weapons"]["mapping"]) == {
+        "enabled", "alert", "cooldown_s", "warmup_s",
+    }
+    warmup = detectors["unlimited_weapons"]["mapping"]["warmup_s"]
+    assert warmup["type"] == "float"
+    assert warmup["range"] == {"min": 0, "max": 120}
+    assert warmup["example"] == "10"
     for name in ("fuel", "fuel_flatline", "envelope", "displacement", "gun_range", "hit_without_shot"):
         cooldown = detectors[name]["mapping"]["cooldown_s"]
         assert cooldown["type"] == "float"

@@ -18,7 +18,7 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 | `gun_range` | critical | a gun hit beyond the configured maximum range |
 | `hit_without_shot` | critical | a missile, rocket or bomb hit with no launch of that weapon in the window |
 | `injected_spawn` | critical | `S_EVENT_BIRTH` events with no initiator at all: objects created outside the mission |
-| `unlimited_weapons` | critical | an ammo count that rises in the air above the ground baseline, or more shot events of a weapon than the loadout carried |
+| `unlimited_weapons` | critical | an ammo count that rises in the air above the takeoff baseline, or more shot events of a weapon than the loadout carried |
 
 Guns are excluded from the hit-without-shot rule on purpose: a burst does not raise one shot
 event per round, so an unmatched gun hit is normal. Gun reach is covered by its own rule.
@@ -53,6 +53,20 @@ restarted mid-sortie starts with an empty ledger, so launches that happened befo
 are missing. Keep it at least as long as `window_s`: a weapon launched before the restart can
 still be in flight when the bot is back, and the grace is what covers its impact. A gun hit is
 never gated by the grace; it is still checked by range.
+
+### Unlimited weapons
+
+The ammo loadout is sampled every `ammo_sample_seconds`. A snapshot on the ground is a fresh
+baseline and clears the shot counters; the first snapshot in the air after a ground sample is
+the takeoff baseline, so a rearm finished just before wheels-up is never reported as a rise.
+After that the airborne baseline stays fixed: a weapon count above it is a finding, and more
+`S_EVENT_SHOT` events of a weapon than the baseline carried is a finding.
+
+`detectors.unlimited_weapons.warmup_s` (default 10) is a grace period after a new aircraft
+unit id first appears. While it runs, no count-rise finding is reported, so an air start whose
+first sample catches an empty or partial loadout before DCS populates it is not flagged. Shot
+counts are never gated by the warmup: a shot is a real event. Setting `warmup_s` to `0`
+disables the grace.
 
 ### Injected spawns
 
@@ -146,6 +160,7 @@ DEFAULT:
       enabled: true
       alert: true
       cooldown_s: 30.0
+      warmup_s: 10.0
 
 # optional, one section per instance; merged over DEFAULT
 Gotland:

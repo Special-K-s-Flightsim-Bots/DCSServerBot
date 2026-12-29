@@ -71,8 +71,9 @@ def test_ground_rearm_clears_shot_counters_and_rebaselines():
 def test_in_air_count_rise_is_a_critical_finding():
     watch = WeaponWatch({})
     ground(watch, [AIM9X])
+    airborne(watch, [AIM9X], t=2.0)  # the takeoff baseline
     risen = dict(AIM9X, count=3)
-    findings = airborne(watch, [risen], t=10.0)
+    findings = airborne(watch, [risen], t=25.0)
     assert len(findings) == 1
     finding = findings[0]
     assert finding.detector == "unlimited_weapons"
@@ -85,11 +86,42 @@ def test_in_air_count_rise_is_a_critical_finding():
     assert finding.expected == {"max_count": 2}
 
 
+def test_rearm_before_takeoff_is_the_takeoff_baseline_not_a_rise():
+    watch = WeaponWatch({})
+    assert ground(watch, [AIM9X], t=0.0) == []
+    # rearmed on the ground (AIM-120C: 0 -> 2) and airborne before the next ground sample
+    assert airborne(watch, [AIM9X, dict(AIM120, count=2)], t=3.0) == []
+    findings = airborne(watch, [AIM9X, dict(AIM120, count=3)], t=20.0)
+    assert len(findings) == 1
+    assert findings[0].detail == (
+        "ammo count of weapons.missiles.AIM_120C rose from 2 to 3 in the air")
+
+
+def test_air_start_empty_first_snapshot_waits_for_the_warmup_before_a_rise_flags():
+    watch = WeaponWatch({})
+    assert airborne(watch, [], t=1.0) == []  # first snapshot: baseline {}
+    # DCS populates the loadout 2 s later, inside the warmup
+    assert airborne(watch, [dict(AIM120, count=2)], t=3.0) == []
+    findings = airborne(watch, [dict(AIM120, count=2)], t=1.0 + 10.0 + 1.0)
+    assert len(findings) == 1
+    assert findings[0].detail == (
+        "ammo count of weapons.missiles.AIM_120C rose from 0 to 2 in the air")
+
+
+def test_warmup_zero_flags_an_air_start_rise_immediately():
+    watch = WeaponWatch({"unlimited_weapons": {"warmup_s": 0}})
+    assert airborne(watch, [], t=1.0) == []
+    findings = airborne(watch, [dict(AIM120, count=2)], t=3.0)
+    assert len(findings) == 1
+    assert findings[0].detail == (
+        "ammo count of weapons.missiles.AIM_120C rose from 0 to 2 in the air")
+
+
 def test_in_air_count_never_rebaselines_after_the_first_snapshot():
     watch = WeaponWatch({})
     # the first in-air snapshot is the baseline and never moves again
     assert airborne(watch, [AIM9X], t=1.0) == []
-    findings = airborne(watch, [dict(AIM9X, count=3)], t=10.0)
+    findings = airborne(watch, [dict(AIM9X, count=3)], t=12.0)
     assert len(findings) == 1
     findings = airborne(watch, [dict(AIM9X, count=3)], t=100.0)
     assert len(findings) == 1
@@ -134,7 +166,7 @@ def test_air_start_two_shots_within_the_loadout_are_silent():
 def test_air_start_baseline_still_catches_an_in_air_count_rise():
     watch = WeaponWatch({})
     assert airborne(watch, [AIM9X], t=1.0) == []
-    findings = airborne(watch, [dict(AIM9X, count=3)], t=10.0)
+    findings = airborne(watch, [dict(AIM9X, count=3)], t=12.0)
     assert len(findings) == 1
     assert findings[0].detail == "ammo count of weapons.missiles.AIM_9X rose from 2 to 3 in the air"
 

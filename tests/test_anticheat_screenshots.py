@@ -859,6 +859,62 @@ async def test_player_birth_resets_the_track_so_the_next_position_is_no_displace
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("event_name", [
+    "S_EVENT_DEAD", "S_EVENT_PILOT_DEAD",
+    "S_EVENT_PLAYER_ENTER_UNIT", "S_EVENT_PLAYER_LEAVE_UNIT",
+])
+async def test_lifecycle_event_resets_the_track_so_the_next_position_is_no_displacement(event_name):
+    listener = _make_listener({})
+    reports = _record_reports(listener)
+    server = FakeServer()
+    samples = _callback(listener, "acSamples")
+    await samples(listener, server, {
+        "command": "acSamples", "t": 0.0, "rows": [_teleport_row(0.0, 0.0)],
+    })
+    state = listener._state(server)
+    assert PLAYER in state.detectors.tracks
+    await _callback(listener, "onMissionEvent")(listener, server, {
+        "eventName": event_name, "time": 0.1,
+        "initiator": {"name": PLAYER, "type": "unit"},
+    })
+    assert PLAYER not in state.detectors.tracks
+    assert not state.spawn.events, "a lifecycle event is not an injected spawn"
+    await samples(listener, server, {
+        "command": "acSamples", "t": 0.2, "rows": [_teleport_row(0.2, 5000.0)],
+    })
+    assert reports == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("event_name", [
+    "S_EVENT_DEAD", "S_EVENT_PILOT_DEAD",
+    "S_EVENT_PLAYER_ENTER_UNIT", "S_EVENT_PLAYER_LEAVE_UNIT",
+])
+async def test_lifecycle_event_without_initiator_name_is_ignored(event_name):
+    listener = _make_listener({})
+    server = FakeServer()
+    await _callback(listener, "onMissionEvent")(listener, server, {
+        "eventName": event_name, "time": 0.1,
+    })
+    assert listener.states == {}, "an event without an initiator must not create state"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("event_name", [
+    "S_EVENT_BIRTH", "S_EVENT_DEAD", "S_EVENT_PILOT_DEAD",
+    "S_EVENT_PLAYER_ENTER_UNIT", "S_EVENT_PLAYER_LEAVE_UNIT",
+])
+async def test_lifecycle_event_reset_does_not_create_state(event_name):
+    listener = _make_listener({})
+    server = FakeServer()
+    await _callback(listener, "onMissionEvent")(listener, server, {
+        "eventName": event_name, "time": 0.1,
+        "initiator": {"name": PLAYER, "type": "unit"},
+    })
+    assert listener.states == {}
+
+
+@pytest.mark.asyncio
 async def test_connect_resets_the_player_track(wiring):
     listener = _make_listener({})
     server = FakeServer()
@@ -978,7 +1034,8 @@ def _aim9x(count: int) -> dict:
 
 @pytest.mark.asyncio
 async def test_ac_samples_with_an_ammo_block_feeds_the_weapons_detector():
-    listener = _make_listener({})
+    listener = _make_listener(
+        {"detectors": {"unlimited_weapons": {"warmup_s": 0}}})
     reports = _record_reports(listener)
     server = FakeServer()
     callback = _callback(listener, "acSamples")
@@ -989,8 +1046,14 @@ async def test_ac_samples_with_an_ammo_block_feeds_the_weapons_detector():
     assert reports == []
 
     await callback(listener, server, {
-        "command": "acSamples", "t": 10.0,
-        "rows": [_sample_row(10.0, uid=11)],
+        "command": "acSamples", "t": 2.0, "rows": [],
+        "ammo": [_ammo_block(11, 1, [_aim9x(2)])],
+    })
+    assert reports == []
+
+    await callback(listener, server, {
+        "command": "acSamples", "t": 30.0,
+        "rows": [_sample_row(30.0, uid=11)],
         "ammo": [_ammo_block(11, 1, [_aim9x(3)])],
     })
     assert len(reports) == 1
@@ -999,7 +1062,7 @@ async def test_ac_samples_with_an_ammo_block_feeds_the_weapons_detector():
     assert finding.detector == "unlimited_weapons"
     assert finding.severity == "critical"
     assert "rose from 2 to 3" in finding.detail
-    assert mission_time == 10.0
+    assert mission_time == 30.0
 
 
 @pytest.mark.asyncio

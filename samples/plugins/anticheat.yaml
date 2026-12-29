@@ -63,6 +63,7 @@ DEFAULT:
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      warmup_s: 10.0             # Seconds after a new aircraft first appears during which a rise in the air is not reported while DCS populates the loadout; shot counts are never gated. 0 disables the warmup.
 
 # optional, one section per instance; merged over DEFAULT
 # Gotland:                       # instance name, as in nodes.yaml

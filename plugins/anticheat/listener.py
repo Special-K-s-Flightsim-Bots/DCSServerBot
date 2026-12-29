@@ -665,16 +665,18 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if event_name == 'S_EVENT_TAKEOFF':
             await self._on_takeoff(server, data)
             return
-        if event_name == 'S_EVENT_BIRTH':
+        if event_name in ('S_EVENT_BIRTH', 'S_EVENT_DEAD', 'S_EVENT_PILOT_DEAD',
+                          'S_EVENT_PLAYER_ENTER_UNIT', 'S_EVENT_PLAYER_LEAVE_UNIT'):
             initiator = (data.get('initiator') or {}).get('name')
+            if event_name == 'S_EVENT_BIRTH' and not initiator:
+                # an object created outside the mission: DCS raises the birth without an initiator
+                await self._on_unattributed_birth(server, data)
+                return
             if initiator:
-                # a new aircraft for a player: the next sample starts a fresh flight
+                # aircraft lifecycle event: the next sample starts a fresh flight
                 state = self.states.get(server.name)
                 if state is not None:
                     state.detectors.reset_player(initiator)
-            else:
-                # an object created outside the mission: DCS raises the birth without an initiator
-                await self._on_unattributed_birth(server, data)
             return
         if event_name not in ('S_EVENT_SHOT', 'S_EVENT_HIT'):
             return

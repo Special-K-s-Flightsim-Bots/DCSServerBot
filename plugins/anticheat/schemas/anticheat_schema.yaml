@@ -361,6 +361,12 @@ schema;element_schema:
               range: {min: 1, max: 600}
               desc: Minimum seconds between two findings of this detector for one player.
               example: "30"
+            warmup_s:
+              type: float
+              nullable: false
+              range: {min: 0, max: 120}
+              desc: Seconds after a new aircraft first appears during which a rise in the air is not reported while DCS populates the loadout; shot counts are never gated. 0 disables the warmup.
+              example: "10"
 
 type: map
 func: check_main_structure

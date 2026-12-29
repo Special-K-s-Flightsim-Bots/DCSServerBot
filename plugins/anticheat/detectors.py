@@ -84,6 +84,7 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
         "enabled": True,
         "alert": True,
         "cooldown_s": 30.0,
+        "warmup_s": 10.0,
     },
 }
 
@@ -108,7 +109,7 @@ class Frame:
     name: str
     type: str
     fuel: float          # 0..1 of internal fuel
-    life: float          # 0..1
+    life: float          # absolute hit points as DCS reports them (unit:getLife())
     pos: tuple[float, float, float]
     vel: tuple[float, float, float]
     uid: int = 0             # unit id: changes on respawn, slot change or air-start
@@ -182,7 +183,12 @@ class PlayerTrack:
             self.frames.popleft()
 
     def _discontinuous(self, previous: Frame, frame: Frame) -> bool:
-        """True when this sample cannot be compared with the previous one as one flight."""
+        """True when this sample cannot be compared with the previous one as one flight.
+
+        ``life`` is absolute hit points (``unit:getLife()``). A rise of more than 1.0 is a
+        repair or a new airframe. A sampling gap, a type change or a life rise breaks the
+        continuity; death and re-slot are handled by the lifecycle event reset instead.
+        """
         block = self.blocks["displacement"]
         if frame.t - previous.t > block["max_gap_s"]:
             # the aircraft was not observed: a sampling gap is never a displacement
@@ -190,10 +196,7 @@ class PlayerTrack:
         if frame.type != previous.type:
             # another aircraft type on the same player name
             return True
-        if previous.life <= 0.05 and frame.life > 0.5:
-            # dead or ejected airframe back alive: a new or respawned aircraft
-            return True
-        return frame.life >= previous.life + 0.5
+        return frame.life - previous.life > 1.0
 
     def feed(self, frame: Frame) -> list[Finding]:
         if self.frames:
@@ -284,7 +287,8 @@ class PlayerTrack:
             severity="critical",
             detail=f"moved {moved:.0f} m in {dt:.2f} s at {frame.speed:.0f} m/s",
             measured={"moved_m": round(moved, 1), "dt_s": round(dt, 3),
-                      "speed_ms": round(frame.speed, 1)},
+                      "speed_ms": round(frame.speed, 1), "uid": frame.uid,
+                      "type": frame.type, "prev_speed_ms": round(previous.speed, 1)},
             expected={"plausible_m": round(plausible, 1),
                       "margin": block["margin"]},
         )]
@@ -531,9 +535,13 @@ class WeaponWatch:
     """Unlimited-weapons detector: ammo snapshots and S_EVENT_SHOT per player.
 
     The first snapshot of an aircraft is the loadout baseline, whether it is on the ground or
-    airborne. A ground snapshot re-baselines on every sample and clears the shot counters. In
-    the air the baseline never changes: a weapon count that rises above it is a finding, and
-    more shot events of a weapon than the baseline carried is a finding.
+    airborne. A ground snapshot re-baselines on every sample and clears the shot counters; the
+    first airborne snapshot after a ground sample is the takeoff baseline, so a rearm completed
+    just before wheels-up is not a rise. In the air the baseline never changes: a weapon count
+    that rises above it is a finding, and more shot events of a weapon than the baseline carried
+    is a finding. No rise is reported during the first ``warmup_s`` seconds of a new aircraft, so
+    a loadout DCS is still populating at an air start is not a finding; shot counts are never
+    gated by the warmup.
     """
 
     def __init__(self, detectors: dict | None = None):
@@ -588,7 +596,7 @@ class WeaponWatch:
             return []
         state = self.players.get(player)
         if state is None or (state.uid is not None and state.uid != uid):
-            state = self.players[player] = _WeaponState(uid=uid)
+            state = self.players[player] = _WeaponState(uid=uid, started=t)
         if state.uid is None:
             state.uid = uid
         if aircraft_type:
@@ -607,11 +615,17 @@ class WeaponWatch:
             counts[type_name] = count
             if category == 0:
                 gun_shells += count
-        if not in_air or not state.has_baseline:
+        in_air = bool(in_air)
+        if not in_air or not state.has_baseline or state.last_in_air is False:
             state.baseline = counts
             state.baseline_gun = gun_shells
             state.has_baseline = True
             state.shots.clear()
+            state.last_in_air = in_air
+            return []
+        state.last_in_air = in_air
+        warmup_s = float(self.settings("unlimited_weapons").get("warmup_s", 0.0))
+        if t - state.started < warmup_s:
             return []
         findings: list[Finding] = []
         for type_name, count in counts.items():
@@ -677,6 +691,8 @@ class _WeaponState:
     has_baseline: bool = False
     shots: dict[str, int] = field(default_factory=dict)
     aircraft_type: str = ""
+    last_in_air: bool | None = None
+    started: float = 0.0
 
 
 def _weapon_token(value: str) -> str:
