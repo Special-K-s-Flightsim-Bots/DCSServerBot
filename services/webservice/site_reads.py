@@ -2867,16 +2867,22 @@ def _payload(state: str, weather: Any = None, extensions: Any = None,
 async def _read_live(server: Any) -> dict:
     """Read the server's weather, public extensions and weekly schedule — the ONE live read.
 
-    The weather is built from the mission object FIRST, so its figures are cached whether or not the
-    node answers. The two RPCs — ``getFog`` (a refinement of the visibility figure only) and the
-    public extensions render — are each bounded (:data:`FOG_TIMEOUT`, :data:`EXTENSIONS_TIMEOUT`)
-    and asked together, so one silent node costs the longer bound once instead of a reply timeout.
+    The weather block starts from the mission object. While the server's status is ``loading`` no
+    DCS weather RPC is sent: the block answers from the mission object (empty when it carries no
+    weather) and the extensions render is still asked. A ``running`` or ``paused`` server asks
+    ``getFog``; when the mission object carries weather that is the only weather RPC. When it
+    carries none, ``getFog`` and ``getWeatherInfo`` are asked together in one gather, so both share
+    one :data:`FOG_TIMEOUT` bound; ``getWeatherInfo`` answering nothing is :data:`BLOCK_FAILED`,
+    its answer carrying neither ``weather`` nor ``clouds`` is :data:`BLOCK_EMPTY`, and a
+    weather/clouds block in the answer is :data:`BLOCK_READY`. The extensions render is bounded by
+    :data:`EXTENSIONS_TIMEOUT`. Every RPC that does not answer logs one :func:`_warn` line.
     """
     name = _live_key(server)
     # the schedule is the plugin's per-server config, in process: it is read whether the server is
     # up or not, so a stopped server still states the week it will run on
     schedule = _schedule_payload(server)
-    if _status_text(server) not in ONLINE_STATUSES:
+    status = _status_text(server)
+    if status not in ONLINE_STATUSES:
         return _payload(LIVE_DOWN, schedule=schedule)
     try:
         weather = _weather_payload(server, None)
@@ -2884,30 +2890,38 @@ async def _read_live(server: Any) -> dict:
     except Exception as ex:  # noqa: BLE001 - a half-read weather block states nothing
         _warn(name, "weather", ex)
         weather, weather_state = None, BLOCK_FAILED
-    fog, entries = await asyncio.gather(
-        _bounded(lambda: server.send_to_dcs_sync({"command": "getFog"}),
-                 FOG_TIMEOUT, name, "weather"),
-        _bounded(lambda: server.render_extensions(public=True),
-                 EXTENSIONS_TIMEOUT, name, "extensions"))
-    if weather_state != BLOCK_READY:
-        # THE MISSION OBJECT DOES NOT CARRY THE WEATHER IN EVERY PROCESS. The status embed is drawn
-        # where the mission data arrives; a page served by another node's copy can hold the mission
-        # (name, map, slots) with an empty ``weather`` block, and the block then reads as "the
-        # mission reports no weather" while the embed shows it. The game server is the source of
-        # record, so one bounded ``getWeatherInfo`` asks for exactly the two dicts the block needs.
-        answer = await _bounded(lambda: server.send_to_dcs_sync({"command": "getWeatherInfo"}),
-                                FOG_TIMEOUT, name, "weather")
-        if isinstance(answer, dict) and (answer.get("weather") or answer.get("clouds")):
+    if status == "loading":
+        entries = await _bounded(lambda: server.render_extensions(public=True),
+                                 EXTENSIONS_TIMEOUT, name, "extensions")
+    elif weather_state == BLOCK_READY:
+        fog, entries = await asyncio.gather(
+            _bounded(lambda: server.send_to_dcs_sync({"command": "getFog"}),
+                     FOG_TIMEOUT, name, "weather"),
+            _bounded(lambda: server.render_extensions(public=True),
+                     EXTENSIONS_TIMEOUT, name, "extensions"))
+        if isinstance(fog, dict):
+            try:
+                weather = _weather_payload(server, fog) or weather
+            except Exception:  # noqa: BLE001 - the mission's own figures already answer the block
+                pass
+    else:
+        fog, answer, entries = await asyncio.gather(
+            _bounded(lambda: server.send_to_dcs_sync({"command": "getFog"}),
+                     FOG_TIMEOUT, name, "weather"),
+            _bounded(lambda: server.send_to_dcs_sync({"command": "getWeatherInfo"}),
+                     FOG_TIMEOUT, name, "weather"),
+            _bounded(lambda: server.render_extensions(public=True),
+                     EXTENSIONS_TIMEOUT, name, "extensions"))
+        if answer is None:
+            weather_state = BLOCK_FAILED
+        elif isinstance(answer, dict) and (answer.get("weather") or answer.get("clouds")):
             try:
                 weather = _weather_payload(server, fog, answer=answer)
                 weather_state = BLOCK_READY if weather is not None else BLOCK_EMPTY
             except Exception as ex:  # noqa: BLE001 - the fallback is one attempt, not a retry loop
                 _warn(name, "weather", ex)
-    elif isinstance(fog, dict) and weather_state == BLOCK_READY:
-        try:
-            weather = _weather_payload(server, fog) or weather
-        except Exception:  # noqa: BLE001 - the mission's own figures already answer the block
-            pass
+        else:
+            weather_state = BLOCK_EMPTY
     if entries is None:
         extensions, extensions_state = [], BLOCK_FAILED
     else:

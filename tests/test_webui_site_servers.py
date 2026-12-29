@@ -713,6 +713,115 @@ def test_a_snapshot_cached_without_weather_is_filled_on_the_next_view(fleet):
     assert payload["weather_state"] == site_reads.BLOCK_READY
 
 
+def _recording_server(status: str):
+    """A server whose mission carries no weather and whose DCS RPC records what it is asked."""
+    server = _fleet_server("Root-1", status=status, mission=_mission())
+    server.current_mission.weather = {}
+    server.current_mission.clouds = {}
+    calls = []
+
+    async def dcs(message, timeout=None):
+        command = message.get("command")
+        calls.append(command)
+        if command == "getWeatherInfo":
+            return WEATHER_INFO
+        return {"visibility": 60000.0}
+
+    async def extensions(public=False):
+        return _extensions_read()
+
+    server.send_to_dcs_sync = dcs
+    server.render_extensions = extensions
+    return server, calls
+
+
+def test_a_loading_server_is_asked_no_dcs_call(caplog):
+    """A server still loading answers no weather RPC: the read uses the mission object only."""
+    server, calls = _recording_server("Loading")
+    with caplog.at_level(logging.WARNING, logger=site_reads.log.name):
+        payload = _read_live_within_ceiling(server)
+    assert payload["state"] == site_reads.LIVE_READY
+    assert calls == [], f"a loading server was asked {calls}"
+    assert payload["weather_state"] == site_reads.BLOCK_EMPTY
+    assert payload["extensions_state"] == site_reads.BLOCK_READY
+    warnings = [record for record in caplog.records
+                if record.name == site_reads.log.name and record.levelno >= logging.WARNING]
+    assert warnings == []
+
+
+def test_a_running_server_is_asked_the_weather_rpc():
+    """The control: the same stubs on a running server do ask ``getFog``."""
+    server, calls = _recording_server("Running")
+    payload = _read_live_within_ceiling(server)
+    assert "getFog" in calls, calls
+    assert payload["state"] == site_reads.LIVE_READY
+    assert payload["weather_state"] == site_reads.BLOCK_READY
+
+
+def test_the_fallback_weather_rpcs_are_asked_together():
+    """Without mission weather, ``getFog`` and ``getWeatherInfo`` are in flight at once."""
+    server = _server_without_weather()
+    arrived = asyncio.Event()
+    entered = []
+
+    async def dcs(message, timeout=None):
+        entered.append(message.get("command"))
+        if len(entered) >= 2:
+            arrived.set()
+        await arrived.wait()
+        if message.get("command") == "getWeatherInfo":
+            return WEATHER_INFO
+        return {"visibility": 60000.0}
+
+    server.send_to_dcs_sync = dcs
+    payload = _read_live_within_ceiling(server)
+    assert set(entered) == {"getFog", "getWeatherInfo"}, entered
+    assert payload["weather_state"] == site_reads.BLOCK_READY
+    assert payload["weather"]["temperature"] == 34.0
+
+
+def _detail_model(server, payload) -> dict:
+    row = site_reads._server_row("Root-1", server, {})
+    return site_servers.detail_view(
+        {"found": True, "server": row, "limits": [], "mission_clock": {},
+         "dcs_version": "", "bot_version": "", "updated": ""},
+        types.SimpleNamespace(prefix=""), payload)
+
+
+def test_a_timed_out_weather_fallback_is_reported_as_failed():
+    """A hanging ``getWeatherInfo`` is a failed block, never "the mission reports no weather"."""
+    server = _server_without_weather()
+
+    async def dcs(message, timeout=None):
+        if message.get("command") == "getWeatherInfo":
+            await asyncio.Event().wait()
+        return {"visibility": 60000.0}
+
+    server.send_to_dcs_sync = dcs
+    payload = _read_live_within_ceiling(server)
+    assert payload["weather_state"] == site_reads.BLOCK_FAILED
+    model = _detail_model(server, payload)
+    assert model["weather_sentence"] == site_servers.LIVE_FAILED
+    assert model["weather_sentence"] != site_servers.WEATHER_EMPTY
+
+
+def test_an_answered_empty_weather_fallback_is_reported_as_empty():
+    """``getWeatherInfo`` answering with empty dicts stays BLOCK_EMPTY on the page."""
+    server = _server_without_weather()
+
+    async def dcs(message, timeout=None):
+        if message.get("command") == "getWeatherInfo":
+            return {"weather": {}, "clouds": {}}
+        return {"visibility": 60000.0}
+
+    server.send_to_dcs_sync = dcs
+    payload = _read_live_within_ceiling(server)
+    assert payload["weather_state"] == site_reads.BLOCK_EMPTY
+    model = _detail_model(server, payload)
+    assert model["weather_sentence"] == site_servers.WEATHER_EMPTY
+    assert model["weather_sentence"] != site_servers.LIVE_FAILED
+
+
 # ------------------------------------------------------------------- the polled live cells
 def test_the_live_cells_answer_the_figures_the_page_renders(config_dir, fleet):
     site = types.SimpleNamespace(servers=frozenset({"Root-1", "Root-2"}), prefix="")
