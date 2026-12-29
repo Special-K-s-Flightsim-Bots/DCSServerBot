@@ -8,6 +8,19 @@ from psycopg.types.json import Jsonb
 EVIDENCE_FIELDS = ("detector", "severity", "detail", "measured", "expected")
 
 
+async def _ensure_player(cursor: Any, ucid: str, name: str | None = None) -> None:
+    """Create a missing players row so the ac_sessions/ac_flags FK has a parent.
+
+    Never overwrites an existing row: the mission plugin owns the player record and its prep
+    insert updates name/last_seen. A blank name falls back to the ucid.
+    """
+    await cursor.execute("""
+        INSERT INTO players (ucid, discord_id, name, last_seen)
+        VALUES (%s, -1, %s, (now() AT TIME ZONE 'utc'))
+        ON CONFLICT (ucid) DO NOTHING
+    """, (ucid, name or ucid))
+
+
 async def ensure_session(apool: Any, server_name: str, ucid: str, mission_name: str | None) -> int | None:
     async with apool.connection() as conn:
         async with conn.cursor() as cursor:
@@ -23,6 +36,7 @@ async def ensure_session(apool: Any, server_name: str, ucid: str, mission_name: 
             row = await cursor.fetchone()
             if row:
                 return row[0]
+            await _ensure_player(cursor, ucid)
             await cursor.execute("""
                 INSERT INTO ac_sessions (ucid, server_name, mission_name)
                 VALUES (%s, %s, %s)
@@ -32,10 +46,12 @@ async def ensure_session(apool: Any, server_name: str, ucid: str, mission_name: 
             return row[0] if row else None
 
 
-async def open_session(apool: Any, server_name: str, ucid: str, mission_name: str | None) -> int | None:
+async def open_session(apool: Any, server_name: str, ucid: str, mission_name: str | None,
+                       name: str | None = None) -> int | None:
     """Always open a fresh session row: one connection is one session."""
     async with apool.connection() as conn:
         async with conn.cursor() as cursor:
+            await _ensure_player(cursor, ucid, name)
             await cursor.execute("""
                 INSERT INTO ac_sessions (ucid, server_name, mission_name)
                 VALUES (%s, %s, %s)
@@ -97,6 +113,7 @@ async def open_flag(apool: Any, ucid: str, session_id: int, severity: str, score
             """, (score, note, note, ucid, session_id))
             if cursor.rowcount:
                 return
+            await _ensure_player(cursor, ucid)
             await cursor.execute("""
                 INSERT INTO ac_flags (ucid, session_id, severity, score, note)
                 VALUES (%s, %s, %s, %s, %s)

@@ -450,7 +450,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         name = data.get('name')
         if name:
             state.ucids[name] = ucid
-        session_id = await writes.open_session(self.apool, server.name, ucid, state.mission)
+        session_id = await writes.open_session(self.apool, server.name, ucid, state.mission,
+                                               name=name)
         if session_id is not None:
             state.sessions[ucid] = session_id
 

@@ -296,9 +296,9 @@ schema;element_schema:
             restart_grace_s:
               type: float
               nullable: false
-              range: {min: 0, max: 600}
-              desc: Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; gun hits are never gated by it.
-              example: "60"
+              range: {min: 0, max: 900}
+              desc: Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; should not be shorter than window_s, since a weapon launched before a restart can still be in flight; gun hits are never gated by it.
+              example: "180"
         injected_spawn:
           type: map
           nullable: false

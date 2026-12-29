@@ -125,8 +125,8 @@ def wiring(monkeypatch):
         calls["next_id"] += 1
         return calls["next_id"]
 
-    async def open_session(apool, server_name, ucid, mission_name):
-        calls["open"].append((server_name, ucid, mission_name))
+    async def open_session(apool, server_name, ucid, mission_name, name=None):
+        calls["open"].append((server_name, ucid, mission_name, name))
         return new_id()
 
     async def ensure_session(apool, server_name, ucid, mission_name):
@@ -226,7 +226,7 @@ async def test_connect_opens_a_new_session_and_disconnect_closes_it(wiring):
     listener = _make_listener({})
     server = FakeServer()
     await _connect(listener, server)
-    assert wiring["open"] == [(server.name, UCID, None)]
+    assert wiring["open"] == [(server.name, UCID, None, PLAYER)]
     assert listener._state(server).sessions[UCID] == 1
 
     await _disconnect(listener, server)
@@ -242,13 +242,22 @@ async def test_connect_never_reuses_an_open_session(wiring):
     state.sessions[UCID] = 99
     await _connect(listener, server)
     assert state.sessions[UCID] == 1
-    assert wiring["open"] == [(server.name, UCID, None)]
+    assert wiring["open"] == [(server.name, UCID, None, PLAYER)]
 
     await _disconnect(listener, server)
     await _connect(listener, server)
     assert state.sessions[UCID] == 2
     assert len(wiring["open"]) == 2
     assert wiring["close"] == [1]
+
+
+@pytest.mark.asyncio
+async def test_connect_passes_the_event_player_name_to_open_session(wiring):
+    listener = _make_listener({})
+    server = FakeServer()
+    await _connect(listener, server, name="Falcon-7")
+
+    assert wiring["open"] == [(server.name, UCID, None, "Falcon-7")]
 
 
 # ----------------------------------------------------------- takeoff capture once per session
@@ -1067,3 +1076,104 @@ def test_an_invalid_channel_value_is_ignored_with_a_debug_log(wiring, caplog, ba
                for record in caplog.records)
     assert any(record.levelno == logging.DEBUG and "ignoring invalid alert channel"
                in record.getMessage() for record in caplog.records)
+
+
+# ---------------------------------------- write order: players row before the FK children
+
+class _RecordingCursor:
+    def __init__(self, statements: list[tuple[str, tuple]]):
+        self.statements = statements
+        self.rowcount = 0
+
+    async def execute(self, sql, params=None):
+        statement = " ".join(str(sql).split())
+        self.statements.append((statement, tuple(params or ())))
+        self.rowcount = 0
+        return self
+
+    async def fetchone(self):
+        if self.statements and "RETURNING id" in self.statements[-1][0]:
+            return (7,)
+        return None
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _RecordingConnection:
+    def __init__(self, statements: list[tuple[str, tuple]]):
+        self.statements = statements
+
+    def cursor(self):
+        return _RecordingCursor(self.statements)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _RecordingPool:
+    """Records every (statement, params) pair an anticheat write executes."""
+
+    def __init__(self):
+        self.statements: list[tuple[str, tuple]] = []
+
+    def connection(self):
+        return _RecordingConnection(self.statements)
+
+
+def _position(statements: list[tuple[str, tuple]], prefix: str) -> int:
+    for index, (statement, _params) in enumerate(statements):
+        if statement.startswith(prefix):
+            return index
+    raise AssertionError(f"no statement starting with {prefix!r}: "
+                         f"{[statement for statement, _ in statements]}")
+
+
+@pytest.mark.asyncio
+async def test_open_session_creates_the_players_row_before_the_session():
+    pool = _RecordingPool()
+    session_id = await writes.open_session(pool, "Gotland", "ucid-1", "mission", name="Falcon-7")
+
+    assert session_id == 7
+    players = _position(pool.statements, "INSERT INTO players")
+    assert players < _position(pool.statements, "INSERT INTO ac_sessions")
+    statement, params = pool.statements[players]
+    assert "ON CONFLICT (ucid) DO NOTHING" in statement
+    assert params == ("ucid-1", "Falcon-7")
+
+
+@pytest.mark.asyncio
+async def test_open_session_without_a_name_falls_back_to_the_ucid():
+    pool = _RecordingPool()
+    await writes.open_session(pool, "Gotland", "ucid-1", "mission")
+
+    statement, params = pool.statements[_position(pool.statements, "INSERT INTO players")]
+    assert "ON CONFLICT (ucid) DO NOTHING" in statement
+    assert params == ("ucid-1", "ucid-1")
+
+
+@pytest.mark.asyncio
+async def test_ensure_session_creates_the_players_row_before_the_session():
+    pool = _RecordingPool()
+    await writes.ensure_session(pool, "Gotland", "ucid-1", "mission")
+
+    assert (_position(pool.statements, "INSERT INTO players")
+            < _position(pool.statements, "INSERT INTO ac_sessions"))
+
+
+@pytest.mark.asyncio
+async def test_open_flag_creates_the_players_row_before_the_flag():
+    pool = _RecordingPool()
+    await writes.open_flag(pool, "ucid-1", 7, "critical", 1.0, "detail")
+
+    players = _position(pool.statements, "INSERT INTO players")
+    assert players < _position(pool.statements, "INSERT INTO ac_flags")
+    statement, params = pool.statements[players]
+    assert "ON CONFLICT (ucid) DO NOTHING" in statement
+    assert params == ("ucid-1", "ucid-1")

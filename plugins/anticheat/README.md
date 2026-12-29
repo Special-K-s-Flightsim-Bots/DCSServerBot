@@ -36,10 +36,12 @@ paired with the impact that follows it for the whole window. Set it above the fl
 longest guided weapon in play — an AIM-120, AIM-54 or glide bomb can fly for well over a minute,
 and a shorter window turns every late impact into a finding.
 
-`detectors.hit_without_shot.restart_grace_s` (default 60) is a grace period after the ledger is
+`detectors.hit_without_shot.restart_grace_s` (default 180) is a grace period after the ledger is
 created or reset. Inside it, a non-gun hit without a matching shot is not reported: a bot
 restarted mid-sortie starts with an empty ledger, so launches that happened before the restart
-are missing. A gun hit is never gated by the grace; it is still checked by range.
+are missing. Keep it at least as long as `window_s`: a weapon launched before the restart can
+still be in flight when the bot is back, and the grace is what covers its impact. A gun hit is
+never gated by the grace; it is still checked by range.
 
 ### Injected spawns
 
@@ -121,7 +123,7 @@ DEFAULT:
       alert: true
       cooldown_s: 30.0
       window_s: 180.0
-      restart_grace_s: 60.0
+      restart_grace_s: 180.0
     injected_spawn:
       enabled: true
       alert: true

@@ -70,7 +70,7 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
         "alert": True,
         "cooldown_s": 30.0,
         "window_s": 180.0,
-        "restart_grace_s": 60.0,
+        "restart_grace_s": 180.0,
     },
     "injected_spawn": {
         "enabled": True,
@@ -386,7 +386,9 @@ class ShotLedger:
     ``started`` is the monotonic time the ledger was created or last reset. For
     ``hit_without_shot.restart_grace_s`` seconds after that, a non-gun hit with no matching shot
     is not reported: a bot restarted mid-sortie starts with an empty ledger, so the shots of
-    already-flying weapons are gone. A gun hit is never gated by the grace.
+    already-flying weapons are gone. The grace should not be shorter than ``window_s``: a weapon
+    launched before the restart can still be in flight when the bot is back. A gun hit is never
+    gated by the grace.
     """
 
     def __init__(self, detectors: dict | None = None):
@@ -471,7 +473,7 @@ class ShotLedger:
         )
         if matched:
             return findings
-        grace = float(block.get("restart_grace_s", 60.0))
+        grace = float(block.get("restart_grace_s", 180.0))
         if 0 <= t - self.started < grace:
             return findings
         finding = Finding(

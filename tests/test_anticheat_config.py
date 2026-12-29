@@ -344,12 +344,13 @@ def test_the_schema_declares_the_restart_grace_key():
     block = schema["schema;element_schema"]["mapping"]["detectors"]["mapping"][
         "hit_without_shot"]["mapping"]["restart_grace_s"]
     assert block["type"] == "float"
-    assert block["range"] == {"min": 0, "max": 600}
-    assert block["example"] == "60"
+    assert block["range"] == {"min": 0, "max": 900}
+    assert block["example"] == "180"
+    assert "window_s" in block["desc"]
 
 
-def test_hit_without_shot_restart_grace_defaults_to_60():
-    assert DETECTOR_DEFAULTS["hit_without_shot"]["restart_grace_s"] == 60.0
+def test_hit_without_shot_restart_grace_defaults_to_180():
+    assert DETECTOR_DEFAULTS["hit_without_shot"]["restart_grace_s"] == 180.0
 
 
 def test_hit_without_shot_window_defaults_to_180():
@@ -376,10 +377,23 @@ def test_hit_inside_the_restart_grace_is_not_a_finding():
     assert ledger.check_hit(1010.0, "Pilot", "AIM-120C", 20000.0) == []
 
 
+def test_hit_at_150_s_inside_the_restart_grace_is_not_a_finding():
+    ledger = ShotLedger()
+    ledger.started = 1000.0
+    assert ledger.check_hit(1150.0, "Pilot", "GBU-32", 20000.0) == []
+
+
+def test_hit_at_200_s_after_the_restart_grace_is_a_finding():
+    ledger = ShotLedger()
+    ledger.started = 1000.0
+    findings = ledger.check_hit(1200.0, "Pilot", "GBU-32", 20000.0)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
+
+
 def test_hit_after_the_restart_grace_is_a_finding():
     ledger = ShotLedger()
     ledger.started = 1000.0
-    findings = ledger.check_hit(1061.0, "Pilot", "AIM-120C", 20000.0)
+    findings = ledger.check_hit(1181.0, "Pilot", "AIM-120C", 20000.0)
     assert [f.detector for f in findings] == ["hit_without_shot"]
 
 
@@ -402,7 +416,7 @@ def test_reset_restarts_the_restart_grace(monkeypatch):
 
 
 def test_gun_hit_during_the_restart_grace_is_still_checked_by_range():
-    ledger = ShotLedger({"hit_without_shot": {"restart_grace_s": 60.0}})
+    ledger = ShotLedger({"hit_without_shot": {"restart_grace_s": 180.0}})
     ledger.started = 1000.0
     findings = ledger.check_hit(1010.0, "Pilot", "Gun", 15000.0)
     assert [f.detector for f in findings] == ["gun_range"]

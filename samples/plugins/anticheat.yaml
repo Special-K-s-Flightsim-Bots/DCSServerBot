@@ -51,7 +51,7 @@ DEFAULT:
       alert: true                # Send the admin alert for a critical finding of this detector.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       window_s: 180.0            # Seconds a launch stays correlated with the impact that follows it; keep it above the longest guided-weapon flight time.
-      restart_grace_s: 60.0      # Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; gun hits are never gated by it.
+      restart_grace_s: 180.0     # Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; keep it at least window_s (a weapon launched before a restart can still be in flight); gun hits are never gated by it.
     injected_spawn:              # Un-attributed births, i.e. objects created outside the mission.
       enabled: true              # Evaluate this detector; false produces no incident row or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
