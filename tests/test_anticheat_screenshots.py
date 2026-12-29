@@ -376,6 +376,51 @@ async def test_deliver_alert_sends_the_image_and_deletes_without_storing(wiring)
 
 
 @pytest.mark.asyncio
+async def test_takeoff_alert_attachment_name_ends_in_png_for_an_extensionless_key(wiring):
+    listener = _make_listener(_config("alert"))
+    server = FakeServer()
+    server.player.shot = "/screenshots/9tcBBHr6qQu7FPo"
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    attachment = wiring["alerts"][0]["attachment"]
+    assert attachment.filename == "9tcBBHr6qQu7FPo.png"
+    assert attachment.filename.endswith(".png")
+    assert "/" not in attachment.filename and "\\" not in attachment.filename
+    assert attachment.fp.read() == PNG
+
+
+@pytest.mark.asyncio
+async def test_takeoff_alert_attachment_name_keeps_an_existing_png_suffix(wiring):
+    listener = _make_listener(_config("alert"))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    attachment = wiring["alerts"][0]["attachment"]
+    assert attachment.filename == "Screen_new.png"
+    assert not attachment.filename.endswith(".png.png")
+    assert attachment.fp.read() == PNG
+
+
+@pytest.mark.parametrize("key,expected", [
+    ("/screenshots/9tcBBHr6qQu7FPo", "9tcBBHr6qQu7FPo.png"),
+    ("/screenshots/Screen_new.png", "Screen_new.png"),
+    ("/screenshots/Screen_old.PNG", "Screen_old.PNG"),
+    ("/screenshots/Shot.jpg", "Shot.jpg"),
+    ("/screenshots/Shot.jpeg", "Shot.jpeg"),
+    ("/screenshots/Shot.webp", "Shot.webp"),
+    ("C:\\screenshots\\Shot", "Shot.png"),
+    ("dir/sub/Shot", "Shot.png"),
+    ("", "screenshot.png"),
+])
+def test_screenshot_attachment_name_normalises_the_extension(key, expected):
+    name = listener_mod.screenshot_attachment_name(key)
+    assert name == expected
+    assert "/" not in name and "\\" not in name
+
+
+@pytest.mark.asyncio
 async def test_takeoff_alert_message_is_plain_text_with_player_ucid_and_server(wiring):
     listener = _make_listener(_config("alert"))
     server = FakeServer()

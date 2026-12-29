@@ -27,6 +27,17 @@ DEFAULT_ALERT_COOLDOWN_S = 300.0
 TAKEOFF_SCREENSHOT_TIMEOUT = 10
 SCREENSHOT_DELIVERY_MODES = ('evidence', 'alert', 'both')
 CANDIDATE_TEXT_LIMIT = 1400
+IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp')
+
+
+def screenshot_attachment_name(key: str) -> str:
+    """Attachment filename for a screenshot key, always carrying an image extension."""
+    name = os.path.basename(key.replace('\\', '/')).strip()
+    if name in ('', '.', '..'):
+        name = 'screenshot'
+    if not name.lower().endswith(IMAGE_EXTENSIONS):
+        name = f'{name}.png'
+    return name
 
 
 @dataclass
@@ -268,7 +279,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                          f"Logged for review — nothing was sanctioned."),
                 server=server,
                 mention=mention,
-                attachment=discord.File(BytesIO(image_data), filename=os.path.basename(key)),
+                attachment=discord.File(BytesIO(image_data),
+                                        filename=screenshot_attachment_name(key)),
                 channel=self._alert_channel(server),
             )
         except Exception:  # noqa: BLE001 - the capture stays until it is delivered
