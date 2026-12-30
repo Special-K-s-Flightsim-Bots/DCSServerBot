@@ -751,7 +751,11 @@ class AnticheatEventListener(EventListener["Anticheat"]):
 
     @staticmethod
     def _ammo_snapshots(state: ServerState, data: dict) -> list[tuple]:
-        """Replace each player's ammo counts from an acSamples full ammo block."""
+        """Replace each player's ammo counts from an acSamples full ammo block.
+
+        Entries sharing a typeName (one mount per entry in unit:getAmmo()) are summed
+        into one count; the first non-negative category seen is kept.
+        """
         snapshots: list[tuple] = []
         for item in data.get('ammo') or []:
             if not isinstance(item, dict):
@@ -779,7 +783,13 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                     count = int(entry.get('count', 0))
                 except (TypeError, ValueError):
                     continue
-                counts[type_name] = {'category': category, 'count': count}
+                bucket = counts.get(type_name)
+                if bucket is None:
+                    counts[type_name] = {'category': category, 'count': count}
+                else:
+                    bucket['count'] += count
+                    if bucket['category'] < 0 <= category:
+                        bucket['category'] = category
             stored = state.ammo.get(name)
             if stored is None or stored['uid'] != uid:
                 stored = state.ammo[name] = {'uid': uid}

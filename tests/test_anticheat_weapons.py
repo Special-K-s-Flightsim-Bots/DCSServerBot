@@ -405,3 +405,60 @@ def test_default_window_reports_a_hit_200_s_after_the_shot():
     ledger.record_shot(0.0, "Pilot", "AIM-120C", 101)
     findings = ledger.check_hit(200.0, "Pilot", "AIM-120C", 20000.0, weapon_id=101)
     assert [f.detector for f in findings] == ["hit_without_shot"]
+
+
+# ------------------------------------------------- duplicate typeName entries aggregate
+
+AGM114 = {"typeName": "weapons.missiles.AGM_114", "category": 4, "count": 8}
+
+
+def test_duplicate_type_name_entries_sum_into_the_baseline():
+    watch = WeaponWatch({})
+    ground(watch, [AGM114, dict(AGM114)])
+    state = watch.players["Pilot"]
+    assert state.baseline == {"weapons.missiles.AGM_114": 16}
+    assert state.baseline_gun == 0
+
+
+def test_nine_shots_from_a_2x8_hellfire_loadout_are_silent():
+    watch = WeaponWatch({})
+    ground(watch, [AGM114, dict(AGM114)])
+    fired = []
+    for index in range(9):
+        fired.extend(watch.record_shot(1.0 + index, "Pilot", "weapons.missiles.AGM_114"))
+    assert fired == []
+
+
+def test_seventeen_shots_from_a_2x8_hellfire_loadout_raise_a_finding():
+    watch = WeaponWatch({})
+    ground(watch, [AGM114, dict(AGM114)])
+    fired = []
+    for index in range(17):
+        fired.extend(watch.record_shot(1.0 + index, "Pilot", "weapons.missiles.AGM_114"))
+    assert len(fired) == 1
+    assert fired[0].measured == {
+        "weapon": "weapons.missiles.AGM_114", "shots": 17, "carried": 16}
+    assert fired[0].detail == "fired 17 rounds of weapons.missiles.AGM_114; loadout held 16"
+
+
+def test_duplicate_shell_entries_sum_into_gun_shells():
+    watch = WeaponWatch({})
+    half = dict(SHELLS, count=300)
+    ground(watch, [half, dict(half)])
+    state = watch.players["Pilot"]
+    assert state.baseline == {"weapons.shells.M61_20_HE": 600}
+    assert state.baseline_gun == 600
+    for index in range(600):
+        assert watch.record_shot(1.0 + index, "Pilot", "Gun") == []
+    findings = watch.record_shot(700.0, "Pilot", "Gun")
+    assert len(findings) == 1
+    assert findings[0].measured == {"weapon": "Gun", "shots": 601, "carried": 600}
+
+
+def test_first_non_negative_category_is_kept_when_duplicate_entries_disagree():
+    watch = WeaponWatch({})
+    unknown = {"typeName": "weapons.shells.M61_20_HE", "category": -1, "count": 300}
+    ground(watch, [unknown, dict(SHELLS, count=300), dict(SHELLS, category=4, count=100)])
+    state = watch.players["Pilot"]
+    assert state.baseline == {"weapons.shells.M61_20_HE": 700}
+    assert state.baseline_gun == 700

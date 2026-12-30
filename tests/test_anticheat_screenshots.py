@@ -1558,6 +1558,21 @@ def test_ammo_snapshot_replaces_the_stored_counts_wholesale():
     }, "a full snapshot replaces the stored loadout instead of merging entries"
 
 
+def test_ammo_snapshots_sum_duplicate_type_name_entries():
+    listener = _make_listener({})
+    server = FakeServer()
+    state = listener._state(server)
+    snapshots = listener._ammo_snapshots(state, {
+        "ammo": [_ammo_block(11, 1, [_aim9x(8), _aim9x(8)])],
+    })
+    assert state.ammo[PLAYER]["counts"] == {
+        "weapons.missiles.AIM_9X": {"category": 4, "count": 16},
+    }
+    assert snapshots[0][3] == [
+        {"typeName": "weapons.missiles.AIM_9X", "category": 4, "count": 16},
+    ]
+
+
 def test_ammo_snapshot_with_a_missing_list_leaves_the_stored_loadout_alone():
     listener = _make_listener({})
     server = FakeServer()

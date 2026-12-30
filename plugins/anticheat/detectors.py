@@ -629,7 +629,11 @@ class WeaponWatch:
 
     def ammo_snapshot(self, t: float, player: str, uid: int, in_air: bool,
                       entries: Iterable[dict], aircraft_type: str = "") -> list[Finding]:
-        """One full ammo snapshot for a player unit."""
+        """One full ammo snapshot for a player unit.
+
+        Entries sharing a typeName are summed into one count; the first non-negative
+        category seen is kept for gun-shell detection.
+        """
         if not self.enabled("unlimited_weapons"):
             return []
         state = self.players.get(player)
@@ -640,8 +644,7 @@ class WeaponWatch:
         if aircraft_type:
             state.aircraft_type = aircraft_type
         counts: dict[str, int] = {}
-        gun_shells = 0
-        gun_types: set[str] = set()
+        categories: dict[str, int] = {}
         for entry in entries:
             type_name = entry.get("typeName")
             if not type_name:
@@ -651,8 +654,15 @@ class WeaponWatch:
                 count = int(entry.get("count", 0))
             except (TypeError, ValueError):
                 continue
-            counts[type_name] = count
-            if category == 0:
+            if type_name not in categories:
+                categories[type_name] = category
+            elif categories[type_name] < 0 <= category:
+                categories[type_name] = category
+            counts[type_name] = counts.get(type_name, 0) + count
+        gun_shells = 0
+        gun_types: set[str] = set()
+        for type_name, count in counts.items():
+            if categories[type_name] == 0:
                 gun_shells += count
                 gun_types.add(type_name)
         in_air = bool(in_air)
