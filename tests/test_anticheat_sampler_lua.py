@@ -569,3 +569,56 @@ def test_missionstats_lua_initiator_id_is_nil_when_the_unit_reports_none():
     runtime = _missionstats_runtime()
     runtime.execute("__emit_birth(mk_birth_unit(nil, nil))")
     assert runtime.eval("__messages[1].initiator.id") is None
+
+
+# --------------------------------------------------------------- aircraft descriptor limits
+
+LIMITS_OVERRIDES = """
+__player1.getDesc = function(self)
+    return { attributes = {}, speedMax = 236, speedMax0 = 200, speedMax10K = 220,
+             NyMax = 5.9, NyMin = -2.4, speedLit = 'bogus' }
+end
+__player2.getDesc = function(self)
+    return { attributes = {}, speedMax = 280, NyMax = 2.5, NyMin = 'bogus' }
+end
+"""
+
+
+def _run_custom(extra_prelude: str, steps: int = 21, dt: float = 0.2):
+    runtime = new_runtime(extra_prelude)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 2 })")
+    for step in range(steps):
+        runtime.execute(f"__now = {step * dt}")
+        runtime.execute("if __scheduled then __scheduled() end")
+    return runtime
+
+
+def test_airframe_limits_are_shipped_once_per_type_with_the_descriptor_values():
+    runtime = _run_custom(LIMITS_OVERRIDES)
+    msgs = messages(runtime)
+    assert len(msgs) == 2
+    limits = msgs[0]["limits"]
+    hornet = limits["FA-18C_hornet"]
+    assert hornet["speedMax"] == 236
+    assert hornet["speedMax0"] == 200
+    assert hornet["speedMax10K"] == 220
+    assert hornet["NyMax"] == 5.9
+    assert hornet["NyMin"] == -2.4
+    assert hornet["speedLit"] is None
+    su27 = limits["Su-27"]
+    assert su27["speedMax"] == 280
+    assert su27["NyMax"] == 2.5
+    assert su27["NyMin"] is None
+    # Pilot3's F-16C_50 reports no descriptor limits: absent from the map
+    assert limits["F-16C_50"] is None
+    # sent once per type: the second flush carries no limits key
+    assert msgs[1]["limits"] is None
+
+
+def test_a_unit_whose_get_desc_fails_is_guarded_without_a_limits_entry():
+    runtime = _run_custom(
+        "__player3.getDesc = function(self) error('boom') end\n" + LIMITS_OVERRIDES)
+    msgs = messages(runtime)
+    limits = msgs[0]["limits"]
+    assert limits["F-16C_50"] is None
+    assert limits["FA-18C_hornet"]["NyMax"] == 5.9

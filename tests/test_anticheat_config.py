@@ -401,6 +401,30 @@ def test_displacement_max_gap_defaults_to_5():
     assert DETECTOR_DEFAULTS["displacement"]["max_gap_s"] == 5.0
 
 
+def test_envelope_max_speed_defaults_to_1100():
+    assert DETECTOR_DEFAULTS["envelope"]["max_speed_ms"] == 1100.0
+
+
+def test_the_schema_declares_the_envelope_max_speed_key():
+    block = _schema_element_mapping()["detectors"]["mapping"]["envelope"]["mapping"]["max_speed_ms"]
+    assert block["type"] == "float"
+    assert block["range"] == {"min": 0, "max": 5000}
+    assert block["example"] == "1100"
+    assert "0 disables" in block["desc"]
+    assert "speedMax" in block["desc"]
+
+
+def test_envelope_speed_margin_defaults_to_1_15():
+    assert DETECTOR_DEFAULTS["envelope"]["speed_margin"] == 1.15
+
+
+def test_the_schema_declares_the_envelope_speed_margin_key():
+    block = _schema_element_mapping()["detectors"]["mapping"]["envelope"]["mapping"]["speed_margin"]
+    assert block["type"] == "float"
+    assert block["range"] == {"min": 1, "max": 3}
+    assert block["example"] == "1.15"
+
+
 def test_the_schema_declares_the_displacement_max_gap_key():
     from pathlib import Path
     from ruamel.yaml import YAML
@@ -624,6 +648,7 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     assert set(detectors["fuel_flatline"]["mapping"]) == {"enabled", "alert", "screenshot", "cooldown_s", "window_s"}
     assert set(detectors["envelope"]["mapping"]) == {
         "enabled", "alert", "screenshot", "cooldown_s", "g_limit_default", "g_margin", "window_s",
+        "max_speed_ms", "speed_margin",
     }
     assert set(detectors["displacement"]["mapping"]) == {
         "enabled", "alert", "screenshot", "cooldown_s", "margin", "max_gap_s",
@@ -799,6 +824,28 @@ def test_ac_samples_logs_an_ammo_block_only_when_probe_ammo_is_on(wiring, caplog
     assert "AIM_120C" in logged[0].getMessage()
     assert "F-16C_50" not in logged[0].getMessage() or "Pilot" in logged[0].getMessage()
     assert listener._state(server).samples == {"Pilot": 1}
+
+
+def test_ac_samples_stores_airframe_limits_per_type(wiring):
+    data = {"command": "acSamples", "t": 1.0, "rows": [AMMO_ROW],
+            "limits": {"F-16C_50": {"speedMax": 236.0, "NyMax": 5.9}}}
+    listener = _make_listener({})
+    server = _server()
+    asyncio.run(AnticheatEventListener.acSamples.callback(listener, server, data))
+    assert listener._state(server).limits == {
+        "F-16C_50": {"speedMax": 236.0, "NyMax": 5.9},
+    }
+
+
+def test_mission_load_end_clears_airframe_limits(wiring):
+    listener = _make_listener({})
+    server = _server()
+    state = listener._state(server)
+    state.types["Pilot"] = "F-16C_50"
+    state.limits["F-16C_50"] = {"speedMax": 236.0, "NyMax": 5.9}
+    asyncio.run(AnticheatEventListener.onMissionLoadEnd.callback(listener, server, {}))
+    assert state.limits == {}
+    assert state.types == {}
 
 
 LUA_PRELUDE = """

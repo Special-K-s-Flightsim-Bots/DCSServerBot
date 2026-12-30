@@ -30,14 +30,16 @@ DEFAULT:
       screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       window_s: 60               # Seconds of constant fuel while flying that counts as a statistical finding.
-    envelope:                    # Turn rate implying a load factor above the assumed airframe limit.
+    envelope:                    # Turn rate implying a load factor above the DCS airframe NyMax limit, or true airspeed above the DCS speedMax limit.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
       screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
-      g_limit_default: 9.0       # Assumed airframe limit in g when no type table entry exists.
+      g_limit_default: 9.0       # Fallback load factor limit in g when the DCS descriptor reports no NyMax for the aircraft type.
       g_margin: 1.25             # Multiplier applied to the airframe limit before a turn rate counts as a finding.
       window_s: 3.0              # Window over which an over-limit load factor has to hold to count as sustained.
+      max_speed_ms: 1100.0       # Fallback true airspeed limit in m/s when the airframe reports no speedMax; sustained readings above it are a finding. 0 disables this fallback, an airframe limit still applies.
+      speed_margin: 1.15         # Multiplier applied to the DCS airframe speedMax limit before a speed reading counts as a finding.
     displacement:                # Position jumps larger than the sample interval can plausibly cover.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.

@@ -72,6 +72,17 @@ def turn_run(degrees_per_step: float, count: int = 8, dt: float = 0.2, speed: fl
     return frames
 
 
+def speed_run(mps: float, count: int = 3, dt: float = 0.2, start_t: float = 0.0,
+              in_air: bool = True):
+    """Straight and level frames at a fixed true airspeed, positions matching velocity."""
+    frames = []
+    for i in range(count):
+        t = start_t + i * dt
+        frames.append(frame(t=t, pos=(mps * t, 5000.0, 0.0), vel=(mps, 0.0, 0.0),
+                            in_air=in_air))
+    return frames
+
+
 # -- D-01 fuel ------------------------------------------------------------------------------
 def fuel_finding(frames):
     return [f for _, f in DetectorSet().feed(frames)]
@@ -404,6 +415,120 @@ def test_gentle_turn_is_silent():
     detections = DetectorSet({"envelope": {"window_s": 6.0}})
     findings = [f for _, f in detections.feed(turn_run(degrees_per_step=2.0))]
     assert findings == []
+
+
+def test_sustained_speed_above_the_envelope_is_a_critical_finding():
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    findings = detections.feed(speed_run(2400.0, count=3))
+    assert len(findings) == 1
+    _, finding = findings[0]
+    assert finding.detector == "envelope"
+    assert finding.severity == "critical"
+    assert "2400.0 m/s" in finding.detail and "1100.0 m/s envelope limit" in finding.detail
+    assert "3 samples in 3 s" in finding.detail
+    assert finding.measured["speed_ms"] == 2400.0
+    assert finding.measured["samples_over_limit"] == 3
+    assert finding.measured["samples"] == 3
+    assert finding.measured["type"] == "FA-18C_hornet"
+    assert finding.expected["max_speed_ms"] == 1100.0
+    assert finding.expected["assumed_airframe_limit_ms"] == 1100.0
+
+
+def test_two_speed_samples_above_the_envelope_are_not_enough():
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    assert detections.feed(speed_run(2400.0, count=2)) == []
+
+
+def test_speed_below_the_envelope_limit_is_silent():
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    assert detections.feed(speed_run(1000.0, count=5)) == []
+
+
+def test_max_speed_zero_disables_the_speed_rule():
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "max_speed_ms": 0}})
+    assert detections.feed(speed_run(2400.0, count=5)) == []
+
+
+def test_ground_frames_above_the_speed_limit_are_silent():
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    assert detections.feed(speed_run(2400.0, count=5, in_air=False)) == []
+
+
+def test_airframe_ny_max_lowers_the_g_limit_below_the_default():
+    # 4 deg per 0.2 s at 250 m/s is about 8.9 g: above 6.0 * 1.25 = 7.5 g, below 9.0 * 1.25
+    detections = DetectorSet({"envelope": {"window_s": 6.0, "cooldown_s": 30.0}})
+    limits = {"FA-18C_hornet": {"NyMax": 6.0}}
+    findings = detections.feed(turn_run(degrees_per_step=4.0), limits)
+    envelope = [f for _, f in findings if f.detector == "envelope"]
+    assert len(envelope) == 1
+    assert envelope[0].expected["limit_source"] == "airframe"
+    assert envelope[0].expected["airframe_limit_g"] == 6.0
+    assert envelope[0].expected["limit_g"] == 7.5
+
+
+def test_type_without_airframe_limits_falls_back_to_g_limit_default():
+    detections = DetectorSet({"envelope": {"window_s": 6.0, "cooldown_s": 30.0}})
+    findings = detections.feed(turn_run(degrees_per_step=4.0), {})
+    assert [f for _, f in findings if f.detector == "envelope"] == []
+
+    findings = detections.feed(turn_run(degrees_per_step=6.0), {})
+    envelope = [f for _, f in findings if f.detector == "envelope"]
+    assert envelope[0].expected["limit_source"] == "default"
+    assert envelope[0].expected["airframe_limit_g"] is None
+
+
+def test_airframe_speed_max_applies_the_speed_margin():
+    limits = {"FA-18C_hornet": {"speedMax": 600.0}}
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    findings = detections.feed(speed_run(750.0, count=3), limits)
+    envelope = [f for _, f in findings if f.detector == "envelope"]
+    assert len(envelope) == 1
+    assert envelope[0].expected["limit_source"] == "airframe"
+    assert envelope[0].expected["airframe_limit_ms"] == 600.0
+    assert envelope[0].expected["max_speed_ms"] == 690.0
+
+    below = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    assert [f for _, f in below.feed(speed_run(650.0, count=5), limits)
+            if f.detector == "envelope"] == []
+
+
+def test_speed_uses_the_highest_of_the_airframe_speed_fields():
+    limits = {"FA-18C_hornet": {"speedMax": 600.0, "speedMax0": 700.0, "speedMax10K": 650.0}}
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    findings = detections.feed(speed_run(850.0, count=3), limits)
+    envelope = [f for _, f in findings if f.detector == "envelope"]
+    assert envelope[0].expected["airframe_limit_ms"] == 700.0
+    assert envelope[0].expected["max_speed_ms"] == 700.0 * 1.15
+
+
+def test_type_without_airframe_speed_falls_back_to_max_speed_ms():
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    findings = detections.feed(speed_run(2400.0, count=3), {})
+    envelope = [f for _, f in findings if f.detector == "envelope"]
+    assert envelope[0].expected["limit_source"] == "default"
+    assert envelope[0].expected["airframe_limit_ms"] is None
+    assert envelope[0].expected["max_speed_ms"] == 1100.0
+
+
+def test_max_speed_zero_disables_only_the_default_fallback():
+    limits = {"FA-18C_hornet": {"speedMax": 600.0}}
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "max_speed_ms": 0}})
+    findings = detections.feed(speed_run(750.0, count=3), limits)
+    envelope = [f for _, f in findings if f.detector == "envelope"]
+    assert len(envelope) == 1
+    assert envelope[0].expected["limit_source"] == "airframe"
+
+    no_limits = DetectorSet({"envelope": {"window_s": 3.0, "max_speed_ms": 0}})
+    assert [f for _, f in no_limits.feed(speed_run(2400.0, count=5), {})
+            if f.detector == "envelope"] == []
+
+
+def test_speed_finding_respects_the_cooldown():
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    first = detections.feed(speed_run(2400.0, count=3))
+    second = detections.feed(speed_run(2400.0, count=5, start_t=0.6))
+    assert len(first) == 1
+    assert second == []
 
 
 def test_mission_clock_reset_clears_the_track():

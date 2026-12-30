@@ -19,6 +19,8 @@ G = 9.81
 GUN_FALLBACK_SANITY_FACTOR = 4.0
 # Mission time is rounded to milliseconds; this absorbs binary float error at a window boundary.
 SPAN_EPSILON_S = 1e-9
+# True airspeed no DCS airframe reaches; well below a mach-9 cheat.
+ASSUMED_AIRFRAME_SPEED_LIMIT_MS = 1100.0
 
 # Tunables that are not part of the per-detector configuration blocks.
 SCAN_DEFAULTS = {
@@ -59,6 +61,8 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
         "g_limit_default": 9.0,
         "g_margin": 1.25,
         "window_s": 3.0,
+        "max_speed_ms": ASSUMED_AIRFRAME_SPEED_LIMIT_MS,
+        "speed_margin": 1.15,
     },
     "displacement": {
         "enabled": True,
@@ -221,7 +225,7 @@ class PlayerTrack:
             return True
         return frame.life - previous.life > 1.0
 
-    def feed(self, frame: Frame) -> list[Finding]:
+    def feed(self, frame: Frame, limits: dict | None = None) -> list[Finding]:
         if self.frames:
             previous = self.frames[-1]
             if frame.t < previous.t:
@@ -238,7 +242,7 @@ class PlayerTrack:
         findings.extend(self._check_fuel(frame))
         findings.extend(self._check_displacement(frame))
         self.frames.append(frame)
-        findings.extend(self._check_envelope(frame))
+        findings.extend(self._check_envelope(frame, limits))
         self._trim()
         return findings
 
@@ -317,35 +321,85 @@ class PlayerTrack:
         )]
 
     # -- D-02 -------------------------------------------------------------------------------
-    def _check_envelope(self, frame: Frame) -> list[Finding]:
+    @staticmethod
+    def _numeric_limit(limits: dict | None, key: str) -> float | None:
+        """A positive numeric descriptor value, or None when absent or unusable."""
+        if not isinstance(limits, dict):
+            return None
+        value = limits.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return float(value) if value > 0 else None
+
+    def _check_envelope(self, frame: Frame, limits: dict | None = None) -> list[Finding]:
         block = self.blocks["envelope"]
         if not block["enabled"]:
             return []
         # self.frames already holds ``frame``: the caller appends before calling this.
         window = block["window_s"]
         recent = [f for f in self.frames if f.t >= frame.t - window]
+        findings: list[Finding] = []
         factors: list[float] = []
         for earlier, later in zip(recent, recent[1:]):
             value = load_factor(later, earlier)
             if value is not None:
                 factors.append(value)
-        if len(factors) < 3:
-            return []
-        limit = block["g_limit_default"] * block["g_margin"]
-        over = [value for value in factors if value > limit]
-        if len(over) < 3:
-            return []
-        peak = max(over)
-        return [Finding(
-            detector="envelope",
-            severity="critical",
-            detail=f"peak {peak:.1f} g implied by turn rate, {len(over)} samples over "
-                   f"{block['g_limit_default'] * block['g_margin']:.1f} g in {window:.0f} s",
-            measured={"load_factor_g": round(peak, 2), "samples_over_limit": len(over),
-                      "samples": len(factors), "speed_ms": round(frame.speed, 1), "type": frame.type},
-            expected={"limit_g": round(limit, 2),
-                      "assumed_airframe_limit_g": block["g_limit_default"]},
-        )]
+        if len(factors) >= 3:
+            airframe_g = self._numeric_limit(limits, "NyMax")
+            if airframe_g is not None:
+                limit_g = airframe_g
+                limit_source = "airframe"
+            else:
+                limit_g = float(block["g_limit_default"])
+                limit_source = "default"
+            limit = limit_g * block["g_margin"]
+            over = [value for value in factors if value > limit]
+            if len(over) >= 3:
+                peak = max(over)
+                findings.append(Finding(
+                    detector="envelope",
+                    severity="critical",
+                    detail=f"peak {peak:.1f} g implied by turn rate, {len(over)} samples over "
+                           f"{limit:.1f} g in {window:.0f} s ({limit_source} limit)",
+                    measured={"load_factor_g": round(peak, 2), "samples_over_limit": len(over),
+                              "samples": len(factors), "speed_ms": round(frame.speed, 1),
+                              "type": frame.type},
+                    expected={"limit_g": round(limit, 2),
+                              "limit_source": limit_source,
+                              "airframe_limit_g": airframe_g,
+                              "assumed_airframe_limit_g": block["g_limit_default"]},
+                ))
+        speed_values = [value for value in (self._numeric_limit(limits, key)
+                                            for key in ("speedMax", "speedMax0", "speedMax10K"))
+                        if value is not None]
+        if speed_values:
+            airframe_speed = max(speed_values)
+            max_speed = airframe_speed * float(block["speed_margin"])
+            speed_source = "airframe"
+        else:
+            airframe_speed = None
+            max_speed = float(block["max_speed_ms"])
+            speed_source = "default"
+        if max_speed > 0 and frame.in_air:
+            airborne = [f for f in recent if f.in_air]
+            over_speed = [f for f in airborne if f.speed > max_speed]
+            if len(over_speed) >= 3:
+                peak_speed = max(f.speed for f in over_speed)
+                findings.append(Finding(
+                    detector="envelope",
+                    severity="critical",
+                    detail=f"speed {peak_speed:.1f} m/s above the {max_speed:.1f} m/s envelope limit, "
+                           f"{len(over_speed)} samples in {window:.0f} s ({speed_source} limit)",
+                    measured={"speed_ms": round(peak_speed, 1),
+                              "samples_over_limit": len(over_speed),
+                              "samples": len(airborne), "type": frame.type},
+                    expected={"max_speed_ms": max_speed,
+                              "limit_source": speed_source,
+                              "airframe_limit_ms": airframe_speed,
+                              "speed_margin": block["speed_margin"],
+                              "assumed_airframe_limit_ms": ASSUMED_AIRFRAME_SPEED_LIMIT_MS},
+                ))
+        return findings
 
 
 class DetectorSet:
@@ -385,13 +439,15 @@ class DetectorSet:
         self._last_finding[key] = t
         return True
 
-    def feed(self, frames: Iterable[Frame]) -> list[tuple[str, Finding]]:
+    def feed(self, frames: Iterable[Frame],
+             limits: dict[str, dict] | None = None) -> list[tuple[str, Finding]]:
         findings: list[tuple[str, Finding]] = []
         for frame in frames:
             track = self.tracks.get(frame.name)
             if track is None:
                 track = self.tracks[frame.name] = PlayerTrack(self.config)
-            for finding in track.feed(frame):
+            frame_limits = limits.get(frame.type) if limits else None
+            for finding in track.feed(frame, frame_limits):
                 if self._cooled(frame.name, finding, frame.t):
                     findings.append((frame.name, finding))
         return findings

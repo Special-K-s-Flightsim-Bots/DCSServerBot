@@ -22,6 +22,10 @@ local sampling = {
     last_scan   = 0,
     player_units      = {},
     last_player_scan  = nil,
+    -- Aircraft descriptor limits (speedMax/speedMax0/speedMax10K/NyMax/NyMin) cached once per
+    -- type; only types not yet sent are queued in limits_pending for the next flush.
+    aircraft_limits   = {},
+    limits_pending    = {},
     -- Diagnostic ammo probe: sampled at most once per ammo_interval and shipped only on change.
     -- Unlimited-weapons ammo snapshots: sampled every ammo_sample_s and shipped as a top-level
     -- ammo array carrying the full loadout of every sampled player.
@@ -186,6 +190,32 @@ local function on_tanker(unit, p, points)
     return 0
 end
 
+local LIMIT_FIELDS = { 'speedMax', 'speedMax0', 'speedMax10K', 'NyMax', 'NyMin' }
+
+-- Reads the DCS aircraft descriptor limits once per type name; a failing getDesc is
+-- cached as empty so the unit is never sampled again for limits.
+local function read_limits(unit, type_name)
+    if type_name == nil or type_name == '' or sampling.aircraft_limits[type_name] ~= nil then
+        return
+    end
+    local limits = {}
+    local any = false
+    local ok, desc = pcall(function() return unit:getDesc() end)
+    if ok and type(desc) == 'table' then
+        for _, field in ipairs(LIMIT_FIELDS) do
+            local value = desc[field]
+            if type(value) == 'number' then
+                limits[field] = value
+                any = true
+            end
+        end
+    end
+    sampling.aircraft_limits[type_name] = limits
+    if any then
+        sampling.limits_pending[type_name] = limits
+    end
+end
+
 local function read_ammo(unit)
     local ok, ammo = pcall(function() return unit:getAmmo() end)
     if not ok or not ammo then
@@ -252,9 +282,11 @@ local function collect(now)
             if pos and vel then
                 local in_air = unit:inAir() and 1 or 0
                 local uid = unit:getID()
+                local type_name = unit:getTypeName()
+                read_limits(unit, type_name)
                 local row = {
                     player_name,
-                    unit:getTypeName(),
+                    type_name,
                     round(unit:getFuel() or 0, 4),
                     round(unit:getLife() or 0, 3),
                     round(pos.x, 1), round(pos.y, 1), round(pos.z, 1),
@@ -306,6 +338,10 @@ local function flush(now)
     }
     if #sampling.ammo_pending > 0 then
         message.ammo = sampling.ammo_pending
+    end
+    if next(sampling.limits_pending) ~= nil then
+        message.limits = sampling.limits_pending
+        sampling.limits_pending = {}
     end
     dcsbot.sendBotTable(message)
     sampling.rows = {}
@@ -426,6 +462,8 @@ function dcsbot.startSampling(json)
     sampling.last_scan  = timer.getTime() - sampling.SCAN - 1   -- the first tick rebuilds the list
     sampling.player_units     = {}
     sampling.last_player_scan = nil
+    sampling.aircraft_limits  = {}
+    sampling.limits_pending   = {}
     if sampling.timer_id then
         timer.removeFunction(sampling.timer_id)
     end
@@ -443,6 +481,8 @@ function dcsbot.stopSampling()
     sampling.tankers = {}
     sampling.player_units     = {}
     sampling.last_player_scan = nil
+    sampling.aircraft_limits  = {}
+    sampling.limits_pending   = {}
     sampling.ammo_sig = {}
     sampling.ammo_pending = {}
     env.info('DCSServerBot - Anticheat: sampling stopped')

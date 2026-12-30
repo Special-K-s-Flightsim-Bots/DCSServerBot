@@ -65,6 +65,7 @@ class ServerState:
     ucids: dict[str, str] = field(default_factory=dict)       # player name -> ucid
     ammo: dict[str, dict] = field(default_factory=dict)       # player name -> uid/in_air/counts
     types: dict[str, str] = field(default_factory=dict)       # player name -> aircraft type
+    limits: dict[str, dict] = field(default_factory=dict)     # aircraft type -> DCS descriptor limits
     sampling_sent: bool = False                               # startSampling requested this state
     ammo_resync_until: float = 0.0                            # monotonic deadline for pre-resync ammo
     alerted: dict[tuple[str, str], float] = field(default_factory=dict)
@@ -665,6 +666,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.weapons.reset()
         state.ammo.clear()
         state.types.clear()
+        state.limits.clear()
         state.spawn_alert = None
         state.sessions.clear()
         state.samples.clear()
@@ -712,6 +714,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.weapons.reset()
         state.ammo.clear()
         state.types.clear()
+        state.limits.clear()
         state.spawn_alert = None
         state.sessions.clear()
         state.samples.clear()
@@ -732,11 +735,12 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if not state.sampling_sent:
             await self._start_sampling(server)
         mission_time = float(data.get('t') or 0.0) or None
+        state.limits.update(self._parse_limits(data.get('limits')))
         frames = self._parse(data)
         for frame in frames:
             state.samples[frame.name] = state.samples.get(frame.name, 0) + 1
             state.types[frame.name] = frame.type
-        for name, finding in state.detectors.feed(frames):
+        for name, finding in state.detectors.feed(frames, state.limits):
             await self._report(server, name, finding, mission_time)
         if frames:
             for name, finding in state.detectors.flatlines():
@@ -748,6 +752,24 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             findings = state.weapons.ammo_snapshot(now, name, uid, in_air, entries, aircraft_type)
             for finding in findings:
                 await self._report(server, name, finding, mission_time)
+
+    @staticmethod
+    def _parse_limits(raw) -> dict[str, dict]:
+        """DCS aircraft descriptor limits per type; numeric positive entries only."""
+        if not isinstance(raw, dict):
+            return {}
+        result: dict[str, dict] = {}
+        for type_name, values in raw.items():
+            if not isinstance(type_name, str) or not isinstance(values, dict):
+                continue
+            clean: dict[str, float] = {}
+            for key, value in values.items():
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    continue
+                clean[str(key)] = float(value)
+            if clean:
+                result[type_name] = clean
+        return result
 
     @staticmethod
     def _ammo_snapshots(state: ServerState, data: dict) -> list[tuple]:

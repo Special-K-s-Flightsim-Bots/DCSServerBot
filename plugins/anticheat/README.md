@@ -13,7 +13,7 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 |---|---|---|
 | `fuel` | critical | fuel rises in the air by more than the gauge's resolution with no tanker contact, ground refuel or new aircraft to explain it |
 | `fuel_flatline` | statistical | fuel does not move at all while the aircraft is flying, above the 5 % glide floor |
-| `envelope` | critical | a turn rate implying a load factor above the assumed airframe limit, sustained |
+| `envelope` | critical | a turn rate implying a load factor above the DCS airframe limit, sustained, or a true airspeed above the DCS airframe speed limit |
 | `displacement` | critical | a position jump larger than the sample interval can plausibly cover |
 | `gun_range` | critical | a gun hit beyond the configured maximum range |
 | `hit_without_shot` | critical | a missile, rocket or bomb hit with no launch of that weapon in the window |
@@ -22,6 +22,31 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 
 Guns are excluded from the hit-without-shot rule on purpose: a burst does not raise one shot
 event per round, so an unmatched gun hit is normal. Gun reach is covered by its own rule.
+
+### Envelope
+
+The envelope detector has two rules, both driven by the DCS aircraft descriptor
+(`unit:getDesc()`), which the mission sampler ships once per aircraft type. The descriptor
+carries `NyMax` (design load factor limit, g) and `speedMax`, `speedMax0`, `speedMax10K`
+(maximum true airspeed in m/s). These are the same numbers DCS uses for its AI.
+
+The load factor implied by the turn rate between consecutive samples
+(`detectors.envelope.window_s`, default 3 s) is a finding when it stays above
+`NyMax * g_margin` (multiplicative margin, default 1.25 — descriptor limits are optimistic
+for AI) for at least three sample pairs. When the type reports no positive `NyMax`, the
+detector falls back to `g_limit_default * g_margin` (default 9.0 g × 1.25). The finding's
+`expected` block records `limit_source` as `airframe` or `default` and the airframe value.
+
+The true airspeed of the in-air samples inside the same window is a finding when at least
+three samples are above `max(speedMax, speedMax0, speedMax10K) * speed_margin` (default
+1.15). When the type reports none of those speeds, the detector falls back to
+`detectors.envelope.max_speed_ms` (default 1100 m/s ≈ mach 3.2 at altitude, above any DCS
+airframe and far below a mach-9 cheat). Set `max_speed_ms` to `0` to disable that fallback:
+an airframe speed limit still applies. Ground samples never count towards the speed rule.
+Both rules are critical findings; the finding detail and `measured`/`expected` fields name
+the speed or load factor, the limit source, the sample count and the aircraft type, so a
+consistently fast aircraft is caught even when its position jumps stay consistent with its
+reported speed.
 
 ### Fuel flatline
 
@@ -147,6 +172,8 @@ DEFAULT:
       g_limit_default: 9.0
       g_margin: 1.25
       window_s: 3.0
+      max_speed_ms: 1100.0
+      speed_margin: 1.15
     displacement:
       enabled: true
       alert: true
@@ -320,8 +347,9 @@ full rate.
 
 - A client is authoritative for its own aircraft. Everything here evaluates what a client
   asserts, which is exactly why findings are evidence rather than verdicts.
-- The airframe limit is a single configurable number, not a per-type table yet: an F-16 flown
-  against a 9 g assumption is fine, a light aerobatic aircraft flown against it is not flagged.
+- The airframe limits come from the DCS descriptor (`NyMax`, `speedMax`); some modded aircraft
+  report no usable values and fall back to the configured defaults (`g_limit_default`,
+  `max_speed_ms`).
 - Sensor-picture detection (seeing what the aircraft could not see) is not implemented. It needs
   a probe of what the server can read about a client's sensor sources first.
 - The client agent is a separate phase and is not part of this plugin yet.
