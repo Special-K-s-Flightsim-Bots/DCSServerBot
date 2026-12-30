@@ -137,15 +137,15 @@
   #foothold-form [data-aircraft-list] .cfg-list-pick input:enabled { cursor:pointer; }
   #foothold-form [data-aircraft-list] .cfg-list-id { flex-grow:0; }
   #foothold-form [data-aircraft-list] [data-list="active"] .cfg-list-id { color:var(--text); }
-  #foothold-form [data-weapon] { --hit:light-dark(#007570,#51ddd1); }
+  #foothold-form [data-aircraft-list] { --hit:light-dark(#007570,#51ddd1); }
   #foothold-form [data-weapon] [data-list-filter] { flex:1 1 15rem; min-width:0; }
   #foothold-form [data-weapon-type] { width:auto; }
   #foothold-form [data-weapon-nav]:not([hidden]) { display:flex; gap:.3rem; align-items:center; color:var(--hit); }
-  #foothold-form [data-weapon-hit] .cfg-list-pick {
-    background:color-mix(in srgb,var(--hit) 12%,transparent); border-radius:var(--radius-s);
-  }
+  #foothold-form [data-weapon-hit] .cfg-list-pick { background:#0a4b50; color:#fff; border-radius:var(--radius-s); }
+  #foothold-form [data-weapon-current] .cfg-list-pick { background:#0e8b93; color:#031012; }
+  #foothold-form [data-aircraft-list] [data-list="active"] [data-weapon-hit] :is(.cfg-list-id,[data-required-by]) { color:inherit; }
   #foothold-form [data-weapon-hit] .cfg-list-pick::after {
-    content:""; flex:none; margin-left:auto; width:.95rem; height:.95rem; background:var(--hit);
+    content:""; flex:none; margin-left:auto; width:.95rem; height:.95rem; background:currentColor;
     mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='6' cy='6' r='4.4'/%3E%3Cpath d='M9.3 9.3L15 15'/%3E%3C/svg%3E") center/contain no-repeat;
   }
   #foothold-form [data-weapon-suggestions] { max-height:12rem; overflow:auto; flex-basis:100%; }
@@ -849,7 +849,7 @@
                     <div class="cfg-list-hd">
                       <span class="cfg-list-t">{{ title }}</span><span class="spacer"></span>
                       <span class="cfg-list-n" data-list-n>{{ items | length }}</span>
-                      {% if field.weapon and which == 'active' %}
+                      {% if which == 'active' %}
                       <span class="cfg-list-n" data-weapon-nav hidden>
                         <span role="status" aria-atomic="true"></span>
                         <button class="btn" type="button" data-prev aria-label="{{ translate('prevMatch', 'Previous match') }}">↑</button>
