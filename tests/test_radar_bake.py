@@ -332,6 +332,72 @@ def test_two_theatres_do_not_share_an_osm_cache_cell(tmp_path, monkeypatch):
     assert len(names) == len(set(names)), "two cells share one cache file"
 
 
+def _small_manifest(proj: dict, *, extent: int = 4096) -> dict:
+    return {"origin": {"x": 0, "z": 0}, "extent": extent, "projection": proj,
+            "bounds": {"min_x": -extent, "max_x": 0, "min_z": 0, "max_z": extent}}
+
+
+def _ring(proj: dict, extent: int, size: int, corners: list[tuple[int, int]]) -> list[list[float]]:
+    """A lon/lat ring whose corners are pixel corners (col, row) of a ``size``-pixel canvas."""
+    from services.radar.projection import tmerc_inverse
+
+    scale = size / extent
+    ring = []
+    for col, row in corners:
+        x = -row / scale
+        z = col / scale
+        lat, lon = tmerc_inverse(x, z, proj)
+        ring.append([lon, lat])
+    ring.append(ring[0])
+    return ring
+
+
+def test_land_water_is_filled_from_the_land_polygons_not_a_north_anchor():
+    """A sea north of the square used to invert every column south of it (the Syria seam).
+
+    The land polygons fill the land itself, so the mask does not depend on what lies north: a
+    polygon interior is land, its hole is water, and everything outside it is water.
+    """
+    from services.radar.projection import projection_for
+
+    bt = _build_tiles_module()
+    proj = projection_for("Caucasus").as_dict()
+    size, extent = 64, 4096
+    manifest = _small_manifest(proj, extent=extent)
+    land = {"type": "FeatureCollection", "features": [{
+        "type": "Feature",
+        "geometry": {"type": "Polygon", "coordinates": [
+            _ring(proj, extent, size, [(16, 16), (48, 16), (48, 48), (16, 48)]),
+            _ring(proj, extent, size, [(28, 28), (36, 28), (36, 36), (28, 36)]),
+        ]},
+    }]}
+
+    water = bt.water_from_land(land, manifest, size)
+
+    assert water.shape == (size, size)
+    assert bool(water[20, 20]) is False, "the polygon interior is not land"
+    assert bool(water[32, 32]) is True, "the polygon's hole is not water"
+    assert bool(water[2, 2]) is True, "outside every polygon is not water"
+
+
+def test_the_natural_earth_bake_reads_the_land_layer(tmp_path, monkeypatch):
+    """The sea mask of the natural_earth source comes from ne_10m_land, never from the coast line."""
+    from services.radar.projection import projection_for
+
+    bt = _build_tiles_module()
+    asked: list[str] = []
+
+    def fake_ne_data(layer: str, cache: Path) -> dict:
+        asked.append(layer)
+        return {"features": []}
+
+    monkeypatch.setattr(bt, "_ne_data", fake_ne_data)
+    bt.ne_land_mask(_small_manifest(projection_for("Caucasus").as_dict()), tmp_path, 32)
+
+    assert asked == ["land"]
+    assert bt.NE_FILES["land"] == "physical/ne_10m_land.json"
+
+
 def test_stopping_the_bot_takes_the_bake_child_down(tmp_path, monkeypatch):
     """A stop must not leave a bake running behind it.
 

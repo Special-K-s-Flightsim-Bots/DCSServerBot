@@ -7,7 +7,7 @@ into ``<out>/<z>/<tx>/<ty>.png``.
 
 Sources, all public and all cached under ``--cache`` so a re-run needs no network:
 
-    land / water   OpenStreetMap coastline ways (ODbL-1.0), assembled into rings
+    land / water   Natural Earth land polygons, or OpenStreetMap coastline ways (ODbL-1.0)
     relief         Mapzen/Amazon terrain tiles (CC BY 4.0), terrarium encoding
     roads, rivers  OpenStreetMap highway / waterway ways (optional overlay)
     towns          OpenStreetMap place=city|town nodes
@@ -166,6 +166,7 @@ NATURAL_EARTH = ("https://raw.githubusercontent.com/martynafford/natural-earth-g
 
 NE_FILES = {
     "coast": "physical/ne_10m_coastline.json",
+    "land": "physical/ne_10m_land.json",
     "river": "physical/ne_10m_rivers_lake_centerlines.json",
     "town": "cultural/ne_10m_populated_places_simple.json",
 }
@@ -304,14 +305,52 @@ def coastline_segments(ways: list[list]) -> np.ndarray:
     return np.asarray(rows, dtype=np.float64).reshape(-1, 4)
 
 
-def water_mask(segments: np.ndarray, manifest: dict, size: int) -> np.ndarray:
-    """Boolean water mask by ray parity: a point is water when a ray straight north
-    crosses the coastline an odd number of times.
+def water_from_land(land: dict, manifest: dict, size: int, margin: float = 0.2) -> np.ndarray:
+    """Boolean water mask of the theatre square: the inverse of the Natural Earth land polygons.
 
-    The theatre square's northern edge is inside the landmass, so the count is
-    always taken against land. Working from edges instead of assembled polygons
-    means a coastline cut by the fetch window is still correct — no ring has to
-    close, because no ring exists.
+    Every polygon is filled as land, its interior rings as water, in the theatre's own
+    projection. The coastline layer is a set of open line fragments, and pairing its crossings
+    from a fixed north anchor inverts every column south of a sea that lies north of the square
+    (the Black Sea above the Syria theatre); a filled polygon needs no anchor.
+    """
+    lat0, lat1, lon0, lon1 = _degree_window(manifest["bounds"], margin, manifest["projection"])
+    origin = manifest["origin"]
+    scale = size / manifest["extent"]
+    canvas = Image.new("L", (size, size), 0)
+    draw = ImageDraw.Draw(canvas)
+    for feature in land.get("features") or []:
+        geometry = feature.get("geometry") or {}
+        kind = geometry.get("type")
+        polygons = ([geometry.get("coordinates") or []] if kind == "Polygon"
+                    else (geometry.get("coordinates") or []) if kind == "MultiPolygon" else [])
+        for polygon in polygons:
+            if not polygon:
+                continue
+            exterior = [(float(lon), float(lat)) for lon, lat in polygon[0]]
+            if not any(lat0 <= lat <= lat1 and lon0 <= lon <= lon1 for lon, lat in exterior):
+                continue
+            for index, ring in enumerate(polygon):
+                points = []
+                for lon, lat in ring:
+                    x, z = tmerc_forward(float(lat), float(lon), manifest["projection"])
+                    points.append(((z - origin["z"]) * scale, (origin["x"] - x) * scale))
+                if len(points) >= 3:
+                    draw.polygon(points, fill=255 if index == 0 else 0)
+    return np.asarray(canvas) == 0
+
+
+def ne_land_mask(manifest: dict, cache: Path, size: int, margin: float = 0.2) -> np.ndarray:
+    """The sea mask of a theatre from the Natural Earth land polygons (cached once per install)."""
+    return water_from_land(_ne_data("land", cache), manifest, size, margin)
+
+
+def water_mask(segments: np.ndarray, manifest: dict, size: int) -> np.ndarray:
+    """Boolean water mask from OSM coastline ways by ray parity: a point is water when a ray
+    straight north crosses the coastline an odd number of times.
+
+    The fetched ways are cut to the theatre's cells, so the northernmost crossing in a column is
+    the cut at the window edge and the count is taken against land. Natural Earth's coastline is
+    NOT cut (whole fragments are kept) and this pairing is wrong for it — see ``water_from_land``.
     """
     origin = manifest["origin"]
     scale = size / manifest["extent"]
@@ -706,7 +745,10 @@ def main(argv: list[str] | None = None) -> int:
 
     mosaic, geo = fetch_dem(manifest["bounds"], cache)
     master_px = manifest["tile_px"] * tiles_per_side(MASTER_LEVEL)
-    water = water_mask(segments, manifest, master_px)
+    if args.source == "natural_earth":
+        water = ne_land_mask(manifest, cache, master_px)
+    else:
+        water = water_mask(segments, manifest, master_px)
     log(f"  water: {water.mean() * 100:.1f}% of the master is sea")
     sources = {"water": water, "dem": (mosaic, geo)}
 

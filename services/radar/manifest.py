@@ -48,12 +48,15 @@ TILE_PX = 256
 #: every theatre is cut once more instead of keeping tiles the current code would not produce.
 #: 3: airfields and place names left the picture and became manifest data, and the baked point
 #:    markers went with them — tiles from 2 still carry those specks.
-RECIPE = 3
+#: 4: the sea is filled from the Natural Earth land polygons; the coastline pairing inverted
+#:    every column south of a sea north of the theatre square (the Syria seam).
+RECIPE = 4
 
 #: What the base map is drawn from, published with the tiles so a pack says what it contains.
 SOURCES: dict[str, dict] = {
     "natural_earth": {
-        "name": "Natural Earth 1:10 m coastlines, rivers and places; Mapzen terrain tiles",
+        "name": ("Natural Earth 1:10 m coastlines, land polygons, rivers and places; "
+                 "Mapzen terrain tiles"),
         "url": "https://www.naturalearthdata.com/about/terms-of-use/",
         "licence": "public-domain",
         "attribution": ("Natural Earth (public domain); relief from Mapzen/Amazon elevation tiles "
