@@ -233,6 +233,7 @@ class RealWeather(InstallableExtension):
                              preset: dict | list | str | None = None) -> tuple[str, bool]:
         tmpfd, tmpname = tempfile.mkstemp()
         os.close(tmpfd)
+        self.metar = None
         if await self.generate_config(filename, tmpname):
             return await self.run_realweather(filename, tmpname)
         else:
@@ -243,6 +244,7 @@ class RealWeather(InstallableExtension):
         os.close(tmpfd)
         if use_orig:
             filename = utils.get_orig_file(filename)
+        self.metar = None
         if await self.generate_config(filename, tmpname, config):
             return (await self.run_realweather(filename, tmpname))[0]
         else:
