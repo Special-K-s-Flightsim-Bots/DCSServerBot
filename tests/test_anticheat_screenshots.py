@@ -219,6 +219,21 @@ async def _takeoff(listener, server, name: str = PLAYER, mission_time: float = 1
     await _drain(listener, server)
 
 
+async def _birth(listener, server, name: str | None = PLAYER, *, in_air: bool | None = True,
+                 mission_time: float = 100.0) -> None:
+    initiator = {}
+    if name is not None:
+        initiator["name"] = name
+    if in_air is not None:
+        initiator["in_air"] = in_air
+    await _callback(listener, "onMissionEvent")(listener, server, {
+        "eventName": "S_EVENT_BIRTH",
+        "initiator": initiator,
+        "time": mission_time,
+    })
+    await _drain(listener, server)
+
+
 def _config(mode: str = "evidence") -> dict:
     return {"screenshots": {"takeoff": mode}}
 
@@ -286,6 +301,58 @@ async def test_two_takeoffs_in_one_connection_capture_once_and_reconnect_capture
     assert server.player.take_calls == [10, 10], "a new connection session captures again"
     assert len(wiring["screenshots"]) == 2
     assert wiring["screenshots"][-1][0] == 2
+
+
+# ------------------------------------------------------------- air start (BIRTH while airborne)
+
+@pytest.mark.asyncio
+async def test_birth_in_air_captures_once_per_session(wiring):
+    listener = _make_listener(_config())
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _birth(listener, server)
+    assert server.player.take_calls == [10]
+    assert len(wiring["screenshots"]) == 1
+    assert server.player.deleted == [KEY]
+
+    await _birth(listener, server, mission_time=110.0)
+    assert server.player.take_calls == [10], "a second airborne birth must not capture again"
+    assert len(wiring["screenshots"]) == 1
+
+    await _takeoff(listener, server, mission_time=200.0)
+    assert server.player.take_calls == [10], "a later takeoff in the same session must not capture"
+
+
+@pytest.mark.asyncio
+async def test_birth_while_grounded_captures_nothing_and_takeoff_still_captures(wiring):
+    listener = _make_listener(_config())
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _birth(listener, server, in_air=False)
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+
+    await _birth(listener, server, in_air=None)
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+
+    await _takeoff(listener, server, mission_time=200.0)
+    assert server.player.take_calls == [10]
+    assert len(wiring["screenshots"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_birth_without_initiator_name_captures_nothing(wiring):
+    listener = _make_listener(_config())
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _birth(listener, server, name=None, in_air=True)
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+    assert wiring["incidents"] == [], "a single unattributed birth is not a spawn incident"
 
 
 # --------------------------------------------------------------- config and server gates

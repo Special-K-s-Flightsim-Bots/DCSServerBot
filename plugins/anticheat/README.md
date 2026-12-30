@@ -258,8 +258,11 @@ is separate from `alerts.cooldown_s`.
 ### Takeoff screenshots
 
 `screenshots.takeoff` (default `evidence`) selects what happens on a player's first takeoff after
-connecting. The capture is taken once per connection session: a disconnect and reconnect resets
-it, so the next takeoff is captured again.
+connecting. An air start also counts: a birth while airborne (an air-spawned aircraft, whose first
+airborne appearance of the session is that birth) captures the same way, since no runway takeoff
+event follows it. The capture is taken once per connection session: a disconnect and reconnect
+resets it, so the next takeoff is captured again. An air start followed by a landing and a runway
+takeoff still captures only once per session.
 
 The capture needs `advanced.server_can_screenshot: true` in that server's block of `servers.yaml`.
 Without it the capture is skipped and one debug line is logged per server.

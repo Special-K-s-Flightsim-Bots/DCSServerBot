@@ -878,6 +878,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 await self._on_unattributed_birth(server, data)
                 return
             if initiator:
+                if event_name == 'S_EVENT_BIRTH' and initiator_data.get('in_air'):
+                    await self._on_takeoff(server, data)
                 # aircraft lifecycle event: the next sample starts a fresh flight
                 state = self.states.get(server.name)
                 if state is not None:
