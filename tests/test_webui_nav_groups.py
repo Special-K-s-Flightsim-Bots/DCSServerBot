@@ -283,12 +283,15 @@ def test_the_public_site_link_is_drawn_last_with_no_heading_of_its_own(console, 
     rendered = _rail(_render(app, rail))
     nav = _nav(rendered)
     assert _headings(rendered) == list(GROUP_ORDER), "the trailing link invented a heading"
-    assert nav.rindex('href="/public"') > nav.rindex('class="grp"'), \
-        "the public-site link is not drawn below the last heading"
-    assert "<a " not in nav[nav.rindex('href="/public"'):].split("</a>")[1], \
+    assert 'href="/public"' not in nav, "the public-site door is inside the scrolling nav"
+    # the door is a SIBLING of the nav, directly after it, still inside the rail aside
+    sibling = re.search(r'</nav>\s*<a class="door[^"]*"[^>]*href="/public"[^>]*>.*?</a>', rendered, re.S)
+    assert sibling, "the public-site door is not the nav's sibling inside the rail aside"
+    assert "<a " not in rendered[sibling.end():rendered.index("</aside>")], \
         "an entry is drawn after the trailing link"
     tag = re.search(r'<a [^>]*href="/public"[^>]*>', rendered)
-    assert tag and 'target="_blank"' in tag.group(0) and 'rel="noopener noreferrer"' in tag.group(0)
+    assert tag and 'class="door' in tag.group(0)
+    assert 'target="_blank"' in tag.group(0) and 'rel="noopener noreferrer"' in tag.group(0)
 
     monkeypatch.setattr(site_pages, "public_site_href", lambda app: None)
     assert dashboard_page.nav_groups(registrar, {"Admin"}, current="/")["trailing"] is None
@@ -497,6 +500,25 @@ def test_the_first_group_heading_carries_no_icon_span_and_an_entry_still_does(co
 def test_the_heading_keeps_the_rails_air_above_the_next_hairline():
     """The last entry of a group keeps the rail's breathing room: 6px between it and the heading."""
     assert "margin-top: 6px" in _rule(".nav a + .grp")
+
+
+def test_the_rail_is_bounded_and_the_nav_scrolls():
+    """The rail cannot grow past the viewport, and its list owns the scroll."""
+    assert "min-height: 0" in _rule(".side"), ".side does not shrink to the 100vh grid row"
+    assert "overflow: auto" in _rule(".nav"), ".nav is not the rail's scroll box"
+
+
+def test_the_door_is_pinned_outside_the_scroll_with_the_entry_metrics():
+    """The foot door keeps the entry row's row metrics and heading hairline, and cannot shrink."""
+    rule = _rule(".side > .door")
+    for declaration in ("flex: 0 0 auto", "display: flex", "align-items: center", "gap: 10px",
+                        "padding: 17px 10px 8px", "border-top: 1px solid var(--line)"):
+        assert declaration in rule, rule
+    assert ".nav .door" not in SHEET, "a rule still styles the door inside the scrolling list"
+    assert "width: 18px; height: 18px" in _rule(".side > .door .ic")
+    assert "width: 15px; height: 15px" in _rule(".side > .door .nav-ic")
+    assert "background: var(--panel)" in _rule(".side > .door:hover")
+    assert "box-shadow: inset 2px 0 0 var(--accent)" in _rule(".side > .door.on")
 
 
 def test_the_entry_row_rule_is_unchanged():

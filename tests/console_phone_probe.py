@@ -60,8 +60,9 @@ MEASURE = """() => {
     clusters: {who: onScreen(el('.who')), lang: onScreen(el('.langchip')), theme: onScreen(el('.theme')),
                pills: onScreen(el('#status-pills'))},
     panel: {box: rect(panel), visibility: panel ? getComputedStyle(panel).visibility : null},
-    navEntries: document.querySelectorAll('#rail .nav a').length,
+    navEntries: document.querySelectorAll('#rail a').length,
     navShown: [...document.querySelectorAll('#rail a')].filter(shown).length,
+    door: rect(document.querySelector('#rail .door')),
     // EVERY TABLE ON THE PAGE, as its card's scroll box and the table inside it: whether the table
     // kept its own width (`minWidth`) and whether a row still fits on ONE line (`maxRowH`).
     tables: [...document.querySelectorAll('.tbl')].map((box) => {

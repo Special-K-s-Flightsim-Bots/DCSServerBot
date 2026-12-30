@@ -170,6 +170,9 @@ option:checked, option:hover { background: var(--accent); color: var(--ground); 
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
+  /* the rail is one grid cell of the 100vh frame: `min-height: 0` lets the implicit row shrink
+   * to the viewport instead of growing to the rail's content height */
+  min-height: 0;
 }
 .brand { display: flex; gap: 10px; align-items: center; flex: 0 0 auto;
   height: var(--nav-h); padding: 0 16px; border-bottom: 1px solid var(--line); }
@@ -223,13 +226,26 @@ option:checked, option:hover { background: var(--accent); color: var(--ground); 
   padding: 17px 2px 5px; border-top: 1px solid var(--line); }
 /* the last entry of a group keeps the rail's own breathing room above the next heading */
 .nav a + .grp { margin-top: 6px; }
-/* THE DOOR THAT LEAVES THE CONSOLE — the rail's trailing link (`base.html`), a block with no heading:
- * it opens on the headings' own hairline and air, so it reads as leaving the rail rather than as one
- * more entry of the group above it. It keeps the entry row's horizontal padding, gap and icon column;
- * only its top edge and the air beneath it are the heading's. The top corners are square so the
- * hairline runs straight across the rail, as a heading's does. */
-.nav .door { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 17px;
-  border-radius: 0 0 var(--radius-s) var(--radius-s); }
+/* THE DOOR THAT LEAVES THE CONSOLE — pinned at the rail's foot (`base.html`), outside the
+ * scrolling list: it opens on the headings' own hairline and air, so it reads as leaving the rail
+ * rather than as one more entry of the group above it. It keeps the entry row's horizontal padding,
+ * gap and icon column; only its top edge and the air beneath it are the heading's. The top corners
+ * are square so the hairline runs straight across the rail, as a heading's does. `flex: 0 0 auto`
+ * keeps it out of the list's scroll box; the negative top margin cancels the list's 10px bottom
+ * padding so the hairline keeps its 6px gap from the last entry. */
+.side > .door { flex: 0 0 auto; display: flex; align-items: center; gap: 10px;
+  margin: -4px 8px 10px; padding: 17px 10px 8px; border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-s) var(--radius-s); color: var(--text-2);
+  transition: background .15s ease, color .15s ease, transform .15s ease; }
+/* the door's icon column matches an entry row's: one 18px column, a 15px glyph inside it */
+.side > .door .ic { width: 18px; height: 18px; display: grid; place-items: center;
+  flex: 0 0 auto; opacity: .9; }
+.side > .door .nav-ic { width: 15px; height: 15px; display: block; fill: none; stroke: currentColor;
+  stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.side > .door:hover { background: var(--panel); color: var(--text); }
+.side > .door.on { background: linear-gradient(90deg, var(--nav-active), var(--nav-active-2));
+  color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+.side > .door.on .ic { opacity: 1; color: var(--accent); }
 .nav a { display: flex; align-items: center; gap: 10px; padding: 8px 10px;
   border-radius: var(--radius-s); color: var(--text-2); }
 /* THE ENTRY'S ICON COLUMN — one fixed 18px column per row, so every entry's label starts on the

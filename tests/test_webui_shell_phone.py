@@ -25,17 +25,21 @@ import asyncio
 import json
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
 
-from conftest import asgi_client, ensure_playwright_browser, link_or_copy
-from services.webservice import readmodels
-from test_webui_dashboard import BOT_YAML, Status, _build, _login, _source, node, player, server
+from conftest import (asgi_client, create_app, ensure_playwright_browser, install_shell,
+                      link_or_copy)
+from services.webservice import mount, readmodels
+from test_webui_dashboard import (BOT_YAML, Status, _build, _config, _login, _source, node,
+                                  player, server)
 from test_webui_write_pause import sign_in
 
 REPO = Path(__file__).resolve().parent.parent
 PROBE = REPO / "tests" / "console_phone_probe.py"
+RAIL_PROBE = REPO / "tests" / "console_rail_probe.py"
 
 #: THE THREE PAGES the shell is measured on: the dashboard (a neutral page), the players roster (a
 #: list page whose rows are wide) and one ticket (the heaviest content this round added). None is
@@ -143,6 +147,100 @@ def measured(tmp_path_factory):
 def _row(measured, page: str, width: int) -> dict:
     rows, _drawer = measured
     return rows[(page, width)]
+
+
+# --------------------------------------------------- the rail's scroll and pinned foot door
+#: extra rail entries appended to the real dashboard nav so the list is taller than a 700px viewport
+EXTRA_RAIL_ENTRIES = 20
+
+
+async def _render_tall(config: Path) -> str:
+    """The real console dashboard with a public site enabled and a rail taller than 700px."""
+    app = create_app()
+    settings = dict(_config())
+    settings.update({"sites": {"root": {"slug": ""}}})
+    install_shell(app, node=types.SimpleNamespace(master=True, config_dir=str(config)),
+                  config=settings)
+    app.state.webui_source_provider = lambda: _source(servers=[], node_obj=node(instances={}))
+    async with asgi_client(app) as http:
+        await _login(http)
+        response = await http.get(mount.CONSOLE_PREFIX)
+    assert response.status_code == 200, response.text[:600]
+    html = response.text
+    start = html.index('<nav class="nav">')
+    close = html.index("</nav>", start)
+    extra = "".join(
+        f'<a href="/console/plugin-{index}"><span class="ic"></span>Plugin {index}</a>'
+        for index in range(EXTRA_RAIL_ENTRIES))
+    return html[:close] + extra + html[close:]
+
+
+def _measure_rail(directory: Path) -> dict:
+    """:func:`RAIL_PROBE`'s report, or a skip when this interpreter has no browser."""
+    ensure_playwright_browser(sys.executable)
+    finished = subprocess.run([sys.executable, str(RAIL_PROBE), str(directory)],
+                              capture_output=True, text=True, encoding="utf-8", timeout=600,
+                              check=True)
+    payload = json.loads(finished.stdout.strip().splitlines()[-1])
+    if isinstance(payload, dict) and payload.get("unavailable"):
+        pytest.skip(payload["unavailable"])
+    return payload
+
+
+@pytest.fixture(scope="module")
+def tall_rail(tmp_path_factory):
+    """The tall rail measured at 1440x700, in the 430px drawer, and with scripting off."""
+    directory = tmp_path_factory.mktemp("console-tall-rail")
+    pages = directory / "pages"
+    pages.mkdir()
+    (pages / "tall.html").write_text(asyncio.run(_render_tall(_config_dir(directory))),
+                                     encoding="utf-8")
+    link_or_copy(REPO / "services" / "webservice" / "static", pages / "static")
+    return _measure_rail(pages)
+
+
+def test_the_rail_scrolls_and_pins_the_door_at_1440x700(tall_rail):
+    """A rail taller than the viewport scrolls inside itself and keeps the door within the frame."""
+    row = tall_rail["rows"][0]
+    assert row["innerW"] == 1440 and row["innerH"] == 700
+    assert row["sideH"] <= row["innerH"], f"the rail grew past the viewport: {row['sideH']}px"
+    assert row["side"]["b"] <= row["innerH"], f"the rail's bottom is off screen: {row['side']}"
+    assert row["navScrollH"] > row["navClientH"], (
+        f"the list is not scrolling: client {row['navClientH']} vs scroll {row['navScrollH']}")
+    assert row["doorCount"] == 1, "the rail renders no foot door"
+    assert row["door"]["b"] <= row["innerH"] + 1, (
+        f"the door's bottom edge is off screen: {row['door']} in a {row['innerH']}px viewport")
+    assert row["door"]["y"] >= 0
+
+
+def test_the_phone_drawer_still_carries_every_entry_and_the_door(tall_rail):
+    """At 430 the drawer lists every entry (the door included) and keeps it reachable by scrolling."""
+    report = tall_rail["drawer"][0]
+    closed, opened = report["closed"], report["opened"]
+    assert closed["open"] is False and closed["navShown"] == 0
+    assert opened["open"] is True
+    assert opened["allLinks"] >= 12, f"the tall rail holds only {opened['allLinks']} links"
+    assert opened["navShown"] == opened["allLinks"], (
+        f"{opened['navShown']} of {opened['allLinks']} rail links became reachable")
+    assert opened["navScrollH"] > opened["navClientH"]
+    assert opened["doorShown"] is True, "the foot door is not visible in the open drawer"
+    assert opened["door"]["b"] <= opened["panel"]["b"] + 1, (
+        f"the foot door is off the drawer's bottom edge: {opened['door']} in {opened['panel']}")
+
+
+def test_with_scripting_off_the_tall_rail_keeps_the_door_reachable(tall_rail):
+    """The no-script band leaves the door inside the rail and drawn."""
+    blind = tall_rail["noscript"][0]
+    assert blind["position"] == "static"
+    assert blind["allLinks"] >= 12 and blind["navShown"] == blind["allLinks"], (
+        f"{blind['navShown']} of {blind['allLinks']} rail links are drawn without scripting")
+    assert blind["doorShown"] is True, "the foot door is not drawn in the no-script rail"
+    assert blind["door"]["x"] >= blind["rail"]["x"] and \
+        blind["door"]["r"] <= blind["rail"]["r"] + 1, (
+        f"the door escapes the rail band horizontally: {blind['door']} in {blind['rail']}")
+    assert blind["door"]["y"] >= blind["rail"]["y"] and \
+        blind["door"]["b"] <= blind["rail"]["b"] + 1, (
+        f"the door escapes the rail band vertically: {blind['door']} in {blind['rail']}")
 
 
 # ------------------------------------------------------------------ the geometry token, three widths

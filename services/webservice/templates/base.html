@@ -64,14 +64,15 @@
     </div>
     <nav class="nav">
       {#  THE RAIL, in draw order: the PINNED entries (no heading — the console's front door and its
-          statistics), then the shell's group order with each heading over its own visible entries,
-          then the trailing link that leaves the console. A heading is the LABEL ALONE, printed on the
-          rail's gutter — it carries no glyph and no icon column, so nothing in a heading line stands
-          where a link's glyph stands (`shell.css`, `.nav .grp`). An entry's glyph is DECORATION and
-          every one is `aria-hidden`; the word is the name, and a heading left with no entry is never
-          passed here at all (`pages.dashboard.nav_groups` drops it). A glyph name the sprite does not
-          carry renders an empty icon column, so an entry added before its drawing exists still
-          renders with its label aligned.
+          statistics), then the shell's group order with each heading over its own visible entries.
+          The trailing link that leaves the console sits OUTSIDE this list, pinned at the foot of the
+          rail (see below), so the list scrolls independently of it. A heading is the LABEL ALONE,
+          printed on the rail's gutter — it carries no glyph and no icon column, so nothing in a
+          heading line stands where a link's glyph stands (`shell.css`, `.nav .grp`). An entry's glyph
+          is DECORATION and every one is `aria-hidden`; the word is the name, and a heading left with
+          no entry is never passed here at all (`pages.dashboard.nav_groups` drops it). A glyph name
+          the sprite does not carry renders an empty icon column, so an entry added before its
+          drawing exists still renders with its label aligned.
 
           `nav_groups` is a mapping of the three parts for every page, and a bare LIST of groups for
           the renderers that supply only headings (a test, the login page's neighbours); the guards
@@ -86,14 +87,14 @@
       <a class="{{ 'on' if item.active else '' }}" href="{{ item.url }}"{% if item.new_tab is defined and item.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ icons.nav_glyph(item.glyph if item.glyph is defined else '') }}{{ _(item.label) }}</a>
       {% endfor %}
       {% endfor %}
-      {% if rail and rail.trailing is defined and rail.trailing %}
-      {% set item = rail.trailing %}
-      {#  THE DOOR THAT LEAVES THE CONSOLE wears its own hook (`door`) so the sheet can close it above
-          with the same hairline and air a heading carries: it is a block of its own, not one more
-          entry of the group above it. The rest of the anchor is an entry row's own markup.  #}
-      <a class="door{{ ' on' if item.active else '' }}" href="{{ item.url }}"{% if item.new_tab is defined and item.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ icons.nav_glyph(item.glyph if item.glyph is defined else '') }}{{ _(item.label) }}</a>
-      {% endif %}
     </nav>
+    {% if rail and rail.trailing is defined and rail.trailing %}
+    {% set item = rail.trailing %}
+    {#  THE DOOR THAT LEAVES THE CONSOLE is a sibling of the scrolling list, pinned at the rail's
+        foot: it wears its own hook (`door`) so the sheet can close it above with the same hairline
+        and air a heading carries. The rest of the anchor is an entry row's own markup.  #}
+    <a class="door{{ ' on' if item.active else '' }}" href="{{ item.url }}"{% if item.new_tab is defined and item.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ icons.nav_glyph(item.glyph if item.glyph is defined else '') }}{{ _(item.label) }}</a>
+    {% endif %}
   </aside>
   <div class="main">
     <header class="shell-bar top">
