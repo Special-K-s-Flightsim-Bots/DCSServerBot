@@ -152,6 +152,7 @@ DEFAULT:
     cooldown_s: 300
     mention: true
   screenshots:
+    # channel: 1122334455667788
     takeoff: evidence
   detectors:
     fuel:
@@ -235,6 +236,8 @@ the schema.
 
 By default an alert goes to the server's admin channel, then the audit channel; set the
 top-level `channel` key to send every anti-cheat alert and screenshot to one channel.
+`screenshots.channel` overrides the channel for takeoff screenshot alerts only; detector
+screenshots and all normal detector alerts keep using the top-level `channel`.
 
 - `alerts.enabled` is the master switch for admin alerts. Setting it to `false` stops the pings;
   evidence rows and review flags are still recorded.
@@ -276,6 +279,12 @@ Without it the capture is skipped and one debug line is logged per server.
 | `evidence` | Store the image on the server's node and write an `ac_screenshots` row. |
 | `alert` | Send the image to the admins as an attachment of an alert. |
 | `both` | Store the image as evidence and send the alert. |
+
+The alert channel of a takeoff screenshot is chosen in this order: `screenshots.channel`,
+then the top-level `channel`, then the server's admin channel, then the audit channel. An
+invalid `screenshots.channel` (not a positive channel id) logs one warning per server and
+falls back to the top-level `channel`. Detector screenshot alerts are not affected: they stay
+on the normal alert channel (top-level `channel`, then admin, then audit).
 
 The evidence file is written to `Screenshots/anticheat/ac-<session_id>-<mission_time>.png`
 under the server's home directory on its node, and one `ac_screenshots` row records the path,

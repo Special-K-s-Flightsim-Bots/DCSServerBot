@@ -1183,7 +1183,7 @@ def test_the_schema_declares_the_screenshots_block():
     schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
     element = schema["schema;element_schema"]["mapping"]
     block = element["screenshots"]["mapping"]
-    assert set(block) == {"takeoff"}
+    assert set(block) == {"takeoff", "channel"}
     takeoff = block["takeoff"]
     assert takeoff["type"] == "str"
     assert takeoff["nullable"] is False
@@ -1192,6 +1192,12 @@ def test_the_schema_declares_the_screenshots_block():
     assert takeoff["example"] == "evidence"
     assert "first takeoff in a connection session" in takeoff["desc"]
     assert "ac_screenshots" in takeoff["desc"]
+    channel = block["channel"]
+    assert channel["type"] == "int"
+    assert channel["nullable"] is False
+    assert channel["example"] == "1122334455667788"
+    assert "takeoff screenshot alerts only" in channel["desc"]
+    assert "top-level channel" in channel["desc"]
 
 
 # ------------------------------------------------------------ listener: sampling and hit events
@@ -1671,6 +1677,10 @@ def _with_channel(config: dict, value) -> dict:
     return {**config, "channel": value}
 
 
+def _with_screenshot_channel(config: dict, value) -> dict:
+    return {**config, "screenshots": {**config.get("screenshots", {}), "channel": value}}
+
+
 def _suspicious(listener, server) -> None:
     asyncio.run(listener._report(
         server, PLAYER, Finding(detector="fuel", severity="critical", detail="fuel detail"), 12.5))
@@ -1705,6 +1715,97 @@ async def test_takeoff_screenshot_alert_passes_no_channel_when_absent(wiring):
     await _takeoff(listener, server)
 
     assert wiring["alerts"][0]["channel"] is None
+
+
+SCREENSHOT_CHANNEL = 9988776655443322
+
+
+@pytest.mark.asyncio
+async def test_takeoff_screenshot_alert_uses_the_screenshots_channel_over_the_top_level(wiring):
+    listener = _make_listener(_with_screenshot_channel(
+        _with_channel(_config("alert"), CHANNEL), SCREENSHOT_CHANNEL))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert wiring["alerts"][0]["channel"] == SCREENSHOT_CHANNEL
+    assert wiring["alerts"][0]["channel"] != CHANNEL
+
+
+@pytest.mark.asyncio
+async def test_takeoff_screenshot_alert_without_a_screenshots_channel_keeps_the_top_level(wiring):
+    listener = _make_listener(_with_channel(
+        _with_screenshot_channel(_config("alert"), None), CHANNEL))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert wiring["alerts"][0]["channel"] == CHANNEL
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", [0, -5, "1122334455667788", True])
+async def test_invalid_screenshots_channel_warns_once_and_falls_back_to_the_top_level(
+        wiring, caplog, bad):
+    listener = _make_listener(_with_screenshot_channel(
+        _with_channel(_config("alert"), CHANNEL), bad))
+    server = FakeServer()
+    await _connect(listener, server)
+    with caplog.at_level(logging.WARNING, logger="tests.anticheat_screenshots"):
+        assert listener._screenshot_channel(server) == CHANNEL
+        assert listener._screenshot_channel(server) == CHANNEL
+        await _takeoff(listener, server)
+
+    assert wiring["alerts"][0]["channel"] == CHANNEL
+    warnings = [record.getMessage() for record in caplog.records
+                if record.levelno == logging.WARNING
+                and "screenshots.channel" in record.getMessage()]
+    assert len(warnings) == 1
+    assert server.name in warnings[0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", [0, -5, "1122334455667788", True])
+async def test_invalid_screenshots_channel_without_a_top_level_falls_back_to_none(
+        wiring, caplog, bad):
+    listener = _make_listener(_with_screenshot_channel(_config("alert"), bad))
+    server = FakeServer()
+    await _connect(listener, server)
+    with caplog.at_level(logging.WARNING, logger="tests.anticheat_screenshots"):
+        await _takeoff(listener, server)
+
+    assert wiring["alerts"][0]["channel"] is None
+    assert len([record for record in caplog.records
+                if record.levelno == logging.WARNING
+                and "screenshots.channel" in record.getMessage()]) == 1
+
+
+@pytest.mark.asyncio
+async def test_detector_screenshot_alert_ignores_the_screenshots_channel(wiring):
+    listener = _make_listener({
+        **_detector_config(fuel="alert"),
+        "channel": CHANNEL,
+        "screenshots": {"channel": SCREENSHOT_CHANNEL},
+    })
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server)
+    screenshot_alerts = [alert for alert in wiring["alerts"]
+                         if alert.get("title") == "Anti-cheat: fuel screenshot"]
+    assert len(screenshot_alerts) == 1
+    assert screenshot_alerts[0]["channel"] == CHANNEL
+
+
+def test_suspicious_activity_alert_ignores_the_screenshots_channel(wiring):
+    listener = _make_listener({
+        "channel": CHANNEL,
+        "screenshots": {"channel": SCREENSHOT_CHANNEL},
+    })
+    _suspicious(listener, FakeServer())
+
+    assert len(wiring["alerts"]) == 1
+    assert wiring["alerts"][0]["channel"] == CHANNEL
 
 
 def test_suspicious_activity_alert_passes_the_configured_channel(wiring):

@@ -97,6 +97,11 @@ schema;element_schema:
           default: evidence
           desc: "What happens on a player's first takeoff in a connection session: none disables the capture; evidence stores the screenshot on the server node with an ac_screenshots row; alert sends it with the alert; both does both."
           example: "evidence"
+        channel:
+          type: int
+          nullable: false
+          desc: "Discord channel id for takeoff screenshot alerts only; absent = the top-level channel, then the server's admin channel. Detector screenshot alerts stay on the top-level channel."
+          example: "1122334455667788"
     detectors:
       type: map
       nullable: false

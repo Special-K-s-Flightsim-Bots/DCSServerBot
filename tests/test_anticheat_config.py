@@ -362,9 +362,13 @@ def test_the_schema_declares_the_screenshot_key_on_every_detector():
         assert block["example"] == expected
         assert "ac_screenshots" in block["desc"]
     screenshots = schema["schema;element_schema"]["mapping"]["screenshots"]["mapping"]
-    assert set(screenshots) == {"takeoff"}
+    assert set(screenshots) == {"takeoff", "channel"}
     assert screenshots["takeoff"]["enum"] == ["none", "evidence", "alert", "both"]
     assert screenshots["takeoff"]["default"] == "evidence"
+    assert screenshots["channel"]["type"] == "int"
+    assert screenshots["channel"]["nullable"] is False
+    assert screenshots["channel"]["example"] == "1122334455667788"
+    assert "takeoff screenshot alerts only" in screenshots["channel"]["desc"]
     assert "on_takeoff" not in screenshots and "deliver" not in screenshots
 
 
@@ -1037,6 +1041,11 @@ def test_the_sample_default_carries_every_schema_key_and_nothing_else():
     schema = _schema_element_mapping()
     sample = _load_yaml(ANTICHEAT_SAMPLE)["DEFAULT"]
     expected = {key: block for key, block in schema.items() if key != "channel"}
+    expected["screenshots"] = {
+        **expected["screenshots"],
+        "mapping": {key: block for key, block in expected["screenshots"]["mapping"].items()
+                    if key != "channel"},
+    }
     _assert_same_shape(sample, expected)
     assert set(sample) == set(expected)
     assert set(sample["detectors"]) == DETECTOR_NAMES
@@ -1068,6 +1077,25 @@ def test_the_sample_documents_channel_as_an_optional_comment():
     assert channel_line is not None, "the sample does not document the optional channel key"
     assert "# channel: 1122334455667788" in channel_line
     assert "absent" in channel_line and "admin channel" in channel_line
+
+
+def test_the_sample_comments_the_screenshots_channel_as_an_optional_key():
+    text = ANTICHEAT_SAMPLE.read_text(encoding="utf-8")
+    sample = _load_yaml(ANTICHEAT_SAMPLE)["DEFAULT"]
+    assert "channel" in _schema_element_mapping()["screenshots"]["mapping"]
+    assert sample["screenshots"] == {"takeoff": "evidence"}
+    assert "channel" not in sample["screenshots"]
+    lines = text.splitlines()
+    screenshots_index = next(index for index, line in enumerate(lines)
+                             if line.lstrip().startswith("screenshots:"))
+    takeoff_index = next(index for index, line in enumerate(lines)
+                         if line.lstrip().startswith("takeoff:"))
+    screenshot_channel = next((line for line in lines[screenshots_index:takeoff_index]
+                               if line.lstrip().startswith("# channel:")), None)
+    assert screenshot_channel is not None, \
+        "the sample does not document the optional screenshots.channel key"
+    assert "# channel: 1122334455667788" in screenshot_channel
+    assert "takeoff screenshot alerts only" in screenshot_channel
 
 
 def test_the_sample_comments_a_per_instance_override_example():

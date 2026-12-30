@@ -15,6 +15,7 @@ DEFAULT:
     cooldown_s: 300              # Minimum seconds between two alerts for the same player and detector.
     mention: true                # Post the alert without pinging admins when false; the message is still sent.
   screenshots:                   # Screenshots of players, captured once per connection session.
+    # channel: 1122334455667788  # Discord channel id for takeoff screenshot alerts only; absent = the top-level channel, then the server's admin channel. Detector screenshot alerts stay on the top-level channel.
     takeoff: evidence            # What happens on a player's first takeoff in a connection session: none disables the capture; evidence stores the screenshot on the server node with an ac_screenshots row; alert sends it with the alert; both does both. One of none/evidence/alert/both.
   detectors:                     # Per-detector blocks. Omit a key to keep the built-in default.
     fuel:                        # Fuel rising in the air without a legal cause.

@@ -88,6 +88,7 @@ class ServerState:
     missing_player_logged: set[tuple[str, str]] = field(default_factory=set)  # (ucid, detector)
     screenshot_legacy_logged: bool = False
     screenshot_invalid_logged: bool = False
+    screenshot_channel_invalid_logged: bool = False
 
     def cancel_captures(self) -> None:
         for task in list(self.capture_tasks.values()):
@@ -141,6 +142,21 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
             self.log.debug("Anticheat: ignoring invalid alert channel %r on %s", raw, server.name)
             return None
+        return raw
+
+    def _screenshot_channel(self, server: Server) -> int | None:
+        """Takeoff screenshot alert channel id, falling back to the alert channel."""
+        raw = (self.get_config(server).get('screenshots') or {}).get('channel')
+        if raw is None:
+            return self._alert_channel(server)
+        if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
+            state = self._state(server)
+            if not state.screenshot_channel_invalid_logged:
+                state.screenshot_channel_invalid_logged = True
+                self.log.warning(
+                    "Anticheat: ignoring invalid screenshots.channel value %r on %s",
+                    raw, server.name)
+            return self._alert_channel(server)
         return raw
 
     def _detector_alert(self, server: Server, detector: str) -> bool:
@@ -338,7 +354,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 mention=mention,
                 attachment=discord.File(BytesIO(image_data),
                                         filename=screenshot_attachment_name(key)),
-                channel=self._alert_channel(server),
+                channel=self._screenshot_channel(server),
             )
         except Exception:  # noqa: BLE001 - the capture stays until it is delivered
             self.log.exception("Anticheat: takeoff screenshot alert for %s (%s) failed",
