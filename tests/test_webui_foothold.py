@@ -578,16 +578,19 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         assert len(ids) == (3 if case == "multi" else len(servers))
         option = "load" if loading else "autostart"
         selection = {"0.add_rotation": "1", f"0.{option}": "1", "0.launch": ids[0]}
-        assert 'name="use_release_warehouses" value="1" autocomplete="off">' in page.text
-        if case == "warehouses":
-            selection["use_release_warehouses"] = "1"
+        assert re.findall(r'name="warehouses\.(\d+)" value="1" autocomplete="off">', page.text) == ids
+        assert 'name="use_release_warehouses"' not in page.text
+        if case in ("warehouses", "multi", "mixed_load"):
+            selection[f"warehouses.{ids[1 if case == 'multi' else 0]}"] = "1"
         if two_servers:
             selection.update({"1.add_rotation": "1", "1.load": "1", "1.launch": ids[1]})
         page = await step(page, mission_id=ids, **selection)
         for _ in ids[1:]:
             page = await step(page)
-        if case == "warehouses":
-            assert "Use warehouses from the new mission" in page.text
+        if case in ("warehouses", "multi", "mixed_load"):
+            assert page.text.count("Use warehouses from the new mission") == 1
+            assert 'name="warehouses.' not in page.text
+            assert sum(call.args[0].name == right["name"] for call in releases.download.await_args_list) == 1
         if review_language:
             from services.webservice import i18n
 
@@ -699,6 +702,9 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
             assert not servers[0].on_empty
             servers[1].loadMission.assert_not_awaited()
             assert servers[1].on_empty == dict(method="load", mission_id=2, run_extensions=False, use_orig=True)
+            for server, expected in zip(servers, (new, old)):
+                with zipfile.ZipFile(io.BytesIO(data[(await server.get_missions_dir()) + "/Day_1.1.miz"])) as copy:
+                    assert copy.read("warehouses") == expected["warehouses"]
             return
         if delayed:
             try:
@@ -798,6 +804,10 @@ async def test_verified_copies_merge_config_before_rotation(config_dir, monkeypa
         if case == "multi":
             assert page.status_code == 200 and page.text.count("Open the editor") == 2
             assert data[(await servers[1].get_missions_dir()) + "/Saves/" + CONFIG] == defaults.encode()
+            for server, stem, expected in ((servers[0], "Day", old), (servers[0], "Night", new),
+                                           (servers[1], "Day", old)):
+                with zipfile.ZipFile(io.BytesIO(data[(await server.get_missions_dir()) + f"/{stem}_1.1.miz"])) as copy:
+                    assert copy.read("warehouses") == expected["warehouses"]
         else:
             assert page.status_code == 303 and "config=Normal" in page.headers["location"]
             editor = await http.get(page.headers["location"])
@@ -2606,6 +2616,168 @@ async def test_download_load_uses_mission_actions(config_dir, monkeypatch, case)
         server.loadMission.assert_awaited_once()
         assert server.loadMission.await_args.kwargs["modify_mission"] is True
         assert server.loadMission.await_args.kwargs["use_orig"] is True
+
+
+async def _full_review(config_dir, monkeypatch, check):
+    seam = Seam().install(monkeypatch)
+    server, _ = _cluster()
+    _enable_load(server, monkeypatch)
+    mission = _mission()
+    seam.missions_by_server[server.name] = [mission]
+    plan, _ = await seam.review_upload(server, "New.miz", b"MIZ")
+    release = foothold_page.releases.Release("v2.0.0", {})
+    monkeypatch.setattr(foothold_page.releases, "latest", AsyncMock(return_value=release))
+    monkeypatch.setattr(foothold_page, "_review_package",
+                        AsyncMock(return_value=(types.SimpleNamespace(name="New.zip"), plan)))
+    async with asgi_client(_app(config_dir, [server])) as http:
+        await sign_in(http, "specialk")
+        form = dict(_csrf_token=await _editor_token(http, server), server=server.name,
+                    mission=mission.relative_path, release_tag=release.tag, mission_asset="New.zip")
+        page = await http.post(foothold_page.UPDATES_PATH, data=dict(form, update_action="review"))
+        assert page.status_code == 200
+        form.update(update_action="mission", review_revision=plan.revision, download_name=plan.name)
+        return await check(http, server, seam, form, page.text)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["default", "keep", "stale"])
+async def test_download_warehouse_review_and_commit(config_dir, monkeypatch, mode):
+    from dataclasses import replace
+
+    async def check(http, server, seam, form, markup):
+        source = "stamp:Old.miz"
+        choices = AsyncMock(return_value=[dict(name="Old.miz", value=source)])
+        plan = foothold_page._review_package.return_value[1]
+        apply = AsyncMock(return_value=replace(plan, data=b"preserved"))
+        install = AsyncMock(wraps=seam.install_download)
+        monkeypatch.setattr(foothold_page.missionwarehouse, "choices", choices)
+        monkeypatch.setattr(foothold_page.missionwarehouse, "apply", apply)
+        monkeypatch.setattr(missions, "install_download", install)
+        form.update(warehouse_source=source, update_config="1")
+        if mode != "default":
+            profile = dict(form, task="warehouses")
+            stale = await http.post(foothold_page.PROFILES_PATH, data=dict(profile, review_revision="changed"))
+            assert stale.status_code == 400
+            choices.assert_not_awaited()
+            options = await http.post(foothold_page.PROFILES_PATH, data=profile)
+            assert options.json() == {"sources": choices.return_value}
+            choices.assert_awaited_once_with(server, plan)
+            form["keep_warehouses"] = "1"
+        if mode == "stale":
+            apply.side_effect = ValueError()
+            form.update(add_rotation="1", load="1", load_choice="yes")
+        result = await http.post(foothold_page.UPDATES_PATH, data=form)
+        assert result.status_code == 303
+        if mode == "stale":
+            assert not seam.installs and not seam.writes
+            server.addMission.assert_not_awaited()
+            server.loadMission.assert_not_awaited()
+            return
+        if mode == "default":
+            choices.assert_not_awaited()
+            apply.assert_not_awaited()
+        else:
+            apply.assert_awaited_once_with(server, plan, source)
+        assert install.await_args.args[1].data == (b"MIZ" if mode == "default" else b"preserved")
+
+    await _full_review(config_dir, monkeypatch, check)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("config, success", [(True, True), (False, False)])
+async def test_download_shows_pending_then_load_result(config_dir, monkeypatch, config, success):
+    async def check(http, server, seam, form, markup):
+        release = asyncio.Event()
+
+        async def loading(*args, **kwargs):
+            await release.wait()
+            return success
+
+        server.loadMission.side_effect = loading
+        form.update(add_rotation="1", load="1", load_choice="yes")
+        if config:
+            form["update_config"] = "1"
+        try:
+            result = await asyncio.wait_for(http.post(foothold_page.UPDATES_PATH, data=form), 3)
+            assert result.status_code == 303 and len(seam.installs) == 1
+            redirected = await http.get(result.headers["location"])
+            status = html.unescape(re.search(r'data-load-status="([^"]+)"', redirected.text).group(1))
+            assert (await http.get(status)).json()["state"] == "pending"
+            server.loadMission.assert_awaited_once()
+        finally:
+            release.set()
+        for _ in range(20):
+            await asyncio.sleep(.01)
+            data = (await http.get(status)).json()
+            if data["state"] != "pending":
+                break
+        assert data["name"] == "New.miz"
+        assert data["state"] == ("loaded" if success else "failed")
+        assert bool(data["message"]) != success
+
+    await _full_review(config_dir, monkeypatch, check)
+
+
+def test_download_confirmation_uses_copy_progress(config_dir, monkeypatch):
+    from test_foothold_editor_ui import _BrowserPage, _shipped_css
+
+    async def render(http, server, seam, form, markup):
+        return server.name, re.sub(r"<script\b.*?</script>", "", markup, flags=re.S)
+
+    name, markup = asyncio.run(_full_review(config_dir, monkeypatch, render))
+    scripts = Path(foothold_page.__file__).parent / "static"
+    with _BrowserPage("<style>" + _shipped_css() + "</style>" + markup) as page:
+        page.set_default_timeout(3000)
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.evaluate("""() => {
+          window.queries = []; window.posts = [];
+          window.fetch = async (url, {body}) => {
+            const task = body.get('task');
+            queries.push(task);
+            return Response.json(task === 'warehouses'
+              ? {sources:[{name:'Previous.miz',value:'key:Previous.miz'}]}
+              : {catalog:{clouds:{},halos:{},crystals:{}},library:{weather:[],options:[]}});
+          };
+        }""")
+        for script in ("foothold.js", "review.js"):
+            page.add_script_tag(path=str(scripts / script))
+        page.evaluate("""() => document.addEventListener('submit', event => {
+          if (!event.defaultPrevented && event.target.matches('form[data-profiles]'))
+            posts.push(Object.fromEntries(new FormData(event.target, event.submitter)));
+          event.preventDefault();
+        })""")
+        assert page.evaluate("queries") == ["library"], errors
+        install = page.locator('button[value="mission"]')
+        keep = page.locator('[name="keep_warehouses"]')
+        source = page.locator('[name="warehouse_source"]')
+        assert not keep.is_checked() and not source.is_visible()
+        keep.check()
+        assert install.is_disabled()
+        source.select_option(label="Previous.miz")
+        assert install.is_enabled() and "Previous.miz" in page.locator("[data-install-summary]").inner_text()
+        page.locator('[name="add_rotation"]').check()
+        page.locator('[name="load"]').check()
+        install.click()
+        progress = page.locator("dialog[data-batch-progress]")
+        assert not progress.is_visible() and page.locator("[data-interrupt]").is_visible()
+        page.locator("[data-review-dialog] [data-close]").last.click()
+        assert not progress.is_visible() and page.evaluate("posts") == []
+        install.click()
+        page.locator("[data-accept]").click()
+        assert progress.locator("progress:indeterminate").is_visible(), errors
+        assert name in progress.inner_text() and "New.miz" in progress.inner_text()
+        assert progress.locator(".tag").inner_text() == "1 / 1"
+        page.keyboard.press("Escape")
+        install.evaluate("button => button.form.requestSubmit(button)")
+        assert progress.is_visible() and page.evaluate("posts.length") == 1
+        assert page.evaluate("posts[0].warehouse_source") == "key:Previous.miz"
+        assert page.evaluate("posts[0].update_action") == "mission"
+        page.evaluate("dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))")
+        assert not progress.is_visible()
+        keep.uncheck()
+        assert source.is_disabled() and "Previous.miz" not in page.locator("[data-install-summary]").inner_text()
+        assert not errors
 
 
 @pytest.mark.asyncio

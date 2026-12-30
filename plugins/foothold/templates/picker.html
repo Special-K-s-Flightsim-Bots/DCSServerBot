@@ -61,6 +61,8 @@
 </div>
 
 {% include "_notice.html" %}
+{% from "foothold/_messages.html" import load_notice with context %}
+{{ load_notice(launch_status|default(none)) }}
 
 {% if servers_empty %}
 <div class="card pick-empty">

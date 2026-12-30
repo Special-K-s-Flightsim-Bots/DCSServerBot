@@ -233,10 +233,20 @@
     (launch ? rotation.closest('[data-server]') : rotation.closest('.fh-rotation')).addEventListener('change', refreshRotation);
     refreshRotation();
   });
+  function updateWarehouseChoice(box) {
+    var stock = box.form.elements['warehouses.' + box.value];
+    stock.disabled = !box.checked;
+    if (stock.disabled) stock.checked = false;
+  }
+  document.querySelectorAll('.fh-batch [name="mission_id"]').forEach(function (box) {
+    box.addEventListener('change', function () { updateWarehouseChoice(box); });
+    updateWarehouseChoice(box);
+  });
   document.querySelectorAll('[data-batch-select]').forEach(function (button) {
     button.addEventListener('click', function () {
       button.form.querySelectorAll('[name="mission_id"]').forEach(function (box) {
         box.checked = button.dataset.batchSelect === 'all';
+        updateWarehouseChoice(box);
       });
       button.form.querySelectorAll('[data-server]').forEach(function (server) {
         server.dispatchEvent(new Event('change', {bubbles: true}));
@@ -247,8 +257,9 @@
   var batchProgress = document.querySelector('dialog[data-batch-progress]');
   if (batchProgress) {
     var batchForm = batchProgress.closest('form');
-    var create = batchForm.querySelector('button[name="create"]');
-    if (create && batchForm.querySelector('input[type="checkbox"][required]')) {
+    var download = batchForm.hasAttribute('data-profiles');
+    var create = batchForm.querySelector(download ? 'button[value="mission"]' : 'button[name="create"]');
+    if (!download && create && batchForm.querySelector('input[type="checkbox"][required]')) {
       function checkConfirmations() {
         create.disabled = !!batchForm.querySelector('input[type="checkbox"][required]:enabled:not(:checked)');
       }
@@ -261,7 +272,10 @@
     batchProgress.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') event.preventDefault();
     });
-    batchForm.addEventListener('submit', function (event) {
+    // The full download's first submit opens its confirmation dialog. Wait for
+    // that handler before showing progress for the confirmed native POST.
+    (download ? document : batchForm).addEventListener('submit', function (event) {
+      if (event.target !== batchForm) return;
       if (batchProgress.open) {
         event.preventDefault();
         return;
@@ -437,8 +451,12 @@
       review.querySelector('[data-options-quick]').textContent = count;
       var summary = count ? message('dcsOptions', {n: count}) : labels.keepDcs;
       if (optionEditor) review.querySelector('[data-options-status]').textContent = summary;
+      var source = review.elements.warehouse_source;
+      var warehouse = source && !source.disabled && source.value
+        ? review.elements.keep_warehouses.labels[0].textContent.trim() + ' · ' + source.selectedOptions[0].text + ' · ' : '';
       review.querySelector('[data-install-summary]').textContent =
         (updateConfig.checked ? updateConfig.dataset.checkedSummary : updateConfig.dataset.uncheckedSummary) + ' · ' +
+        warehouse +
         Array.from(review.querySelectorAll('.fh-rotation input[data-summary]:checked:enabled'), function (box) {
           if (box.hasAttribute('data-load') && review.elements.load_choice?.value === 'later') return '';
           return box.dataset.summary + ' · ';

@@ -12970,8 +12970,8 @@ msgid "Use warehouses from the new mission"
 msgstr "Usar os armazéns da nova missão"
 
 #: plugins/foothold/templates/batch.html
-msgid "Replaces stock and dynamic spawn assignments in all selected copies."
-msgstr "Substitui o estoque e as atribuições de spawn dinâmico em todas as cópias selecionadas."
+msgid "Replaces stock and dynamic spawn assignments in this copy."
+msgstr "Substitui o estoque e as atribuições de spawn dinâmico nesta cópia."
 
 #: plugins/foothold/webui.py
 msgid "Cannot use the new warehouses. Clear the warehouse option and try again."
@@ -12981,3 +12981,23 @@ msgstr "Não foi possível usar os novos armazéns. Desmarque a opção de armaz
 #, python-brace-format
 msgid "The new warehouses need aircraft {aircraft} in group {group}. Clear the warehouse option and try again."
 msgstr "Os novos armazéns exigem a aeronave {aircraft} no grupo {group}. Desmarque a opção de armazéns e tente novamente."
+
+#: plugins/foothold/templates/updates.html
+msgid "Keep warehouses from an existing mission"
+msgstr "Manter os armazéns de uma missão existente"
+
+#: plugins/foothold/templates/updates.html
+msgid "No compatible mission found. Uncheck this option to use the downloaded warehouses."
+msgstr "Nenhuma missão compatível encontrada. Desmarque esta opção para usar os armazéns baixados."
+
+#: plugins/foothold/templates/_copy_progress.html
+msgid "Keep this tab open until installation finishes."
+msgstr "Mantenha esta aba aberta até o fim da instalação."
+
+#: plugins/foothold/webui.py
+msgid "Could not check warehouses. Try again or use the downloaded warehouses."
+msgstr "Não foi possível verificar os armazéns. Tente novamente ou use os armazéns baixados."
+
+#: plugins/foothold/webui.py
+msgid "Warehouse source changed or is incompatible. Review the download again."
+msgstr "A origem dos armazéns mudou ou é incompatível. Revise o download novamente."

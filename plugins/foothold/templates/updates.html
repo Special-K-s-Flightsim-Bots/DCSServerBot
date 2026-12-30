@@ -41,11 +41,15 @@
   .fh-download .fh-actions { position:sticky; bottom:0; padding:.75rem 0; margin-top:.85rem; background:var(--ground); z-index:2; }
   .fh-download .fh-actions .cfg-sub { flex:1 1 14rem; }
   .fh-download [data-custom-mission] { display:block; font-size:.75rem; margin-top:.25rem; }
-  {% if review %}{% include "foothold/_review_style.html" %}{% endif %}
+  {% if review %}{% include "foothold/_review_style.html" %}
+  {% import "foothold/_copy_progress.html" as copying with context %}
+  {{ copying.style() }}
+  #fh-warehouse-source { width:min(100%,36rem); margin-top:.6rem; }
+  {% endif %}
 </style>
 {% endblock %}
 {% block content %}
-{% from "foothold/_messages.html" import messages, translate with context %}
+{% from "foothold/_messages.html" import messages, translate, load_notice with context %}
 {{ messages('download') }}
 {% set create = create|default(none) %}
 <div class="fh-download">
@@ -54,6 +58,7 @@
   <div class="sub">{{ server_name }}{% if create %} · {{ create.filename }}{% endif %}{% if mission_name %} · {{ mission_name }}{% endif %}{% if release %} · {{ release.tag }}{% endif %}</div>
 </div>
 {% include "_notice.html" %}
+{{ load_notice(launch_status|default(none)) }}
 {% macro targets() %}
 <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
 <input type="hidden" name="{{ server_param }}" value="{{ server_value }}">
@@ -102,6 +107,18 @@
              data-conflict="{{ conflict }}" data-invalid="{{ translate('invalidName', text.invalid) }}" data-exists="{{ translate('nameTaken', text.exists) }}">
       <div id="foothold-name-hint" class="cfg-hint">{{ _(text.hint) }}</div>
       <div id="foothold-name-error" role="alert">{% if invalid %}{{ translate('invalidName', text.invalid) }}{% elif conflict %}{{ translate('nameTaken', text.exists) }}{% endif %}</div>
+      <p><label><input type="checkbox" name="keep_warehouses" value="1" autocomplete="off"
+                       aria-controls="fh-warehouse" {% if warehouse_source %}checked{% endif %}>
+        <b>{{ _("Keep warehouses from an existing mission") }}</b></label></p>
+      <div id="fh-warehouse" hidden>
+        <label for="fh-warehouse-source">{{ _("Source mission") }}</label>
+        <select class="cfg-input" name="warehouse_source" id="fh-warehouse-source" disabled
+                data-previous-source="{{ warehouse_source|default('') }}" data-loading="{{ _('Loading…') }}"
+                data-empty="{{ _('No compatible mission found. Uncheck this option to use the downloaded warehouses.') }}">
+          <option value="">{{ _("Choose a mission") }}</option>
+        </select>
+        <div class="cfg-hint" role="status" data-warehouse-status></div>
+      </div>
       {% include "foothold/_rotation.html" %}
       <label data-launch hidden>{{ _("Mission to load") }} <select class="cfg-input" name="launch"></select></label>
     </div>
@@ -265,6 +282,8 @@
     </div>
     <button class="btn primary" type="submit" name="update_action" value="mission">{{ _(text.install) }}</button>
   </div>
+  {% from "foothold/_copy_progress.html" import progress with context %}
+  {{ progress(server_name, filename, 1, 1, batch=false) }}
 </form>
 {% include "foothold/_review_dialog.html" %}
 {% else %}

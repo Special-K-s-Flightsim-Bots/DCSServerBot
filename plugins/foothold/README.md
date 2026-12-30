@@ -161,6 +161,14 @@ are never overwritten. Uploads and downloads start with the Config update
 checked. Uncheck it to leave the external Config alone. The bot checks the merge
 before installation and writes the Config only after the mission is installed.
 
+Full downloads use the packaged warehouses by default. To carry over stock
+and dynamic spawn assignments, select **Keep warehouses from an existing mission**
+and choose a compatible mission on this instance. This applies to each weather
+copy of the download. The bot checks the source again before installation.
+
+After you confirm a download, **Creating copies** shows the server and output
+files. If you choose **Load it now**, the load result appears separately.
+
 **Add to rotation** is off by default. When checked, the plugin requests the
 Missions tab’s existing add action after installation, using the final filename.
 It requires `missions.add`. Both uploads and downloads offer **Load it when the
@@ -243,8 +251,8 @@ Presets that change protected settings can still require manual review.
   and a custom name without that version gets a version suffix. Existing files
   and bot backups block the destination.
 * Files-only updates keep local warehouses by default. In the web Manager, select
-  **Use warehouses from the new mission** before review to replace stock and
-  dynamic spawn assignments in all selected copies. If a linked aircraft type
+  **Use warehouses from the new mission** for each copy that should receive
+  the release stock and dynamic spawn assignments. If a linked aircraft type
   or group is missing, clear the option and review again. Automatic updates
   keep local stock. Removing a unit also removes its warehouse entry.
 * The copy keeps local briefings, images, weather and options.

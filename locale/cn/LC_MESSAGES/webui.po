@@ -15789,8 +15789,8 @@ msgid "Use warehouses from the new mission"
 msgstr "使用新任务的仓库"
 
 #: plugins/foothold/templates/batch.html
-msgid "Replaces stock and dynamic spawn assignments in all selected copies."
-msgstr "替换所有选中任务副本中的库存和动态出生模板分配。"
+msgid "Replaces stock and dynamic spawn assignments in this copy."
+msgstr "替换此任务副本中的库存和动态出生模板分配。"
 
 #: plugins/foothold/webui.py
 msgid "Cannot use the new warehouses. Clear the warehouse option and try again."
@@ -15800,3 +15800,23 @@ msgstr "无法使用新仓库。请取消勾选仓库选项后重试。"
 #, python-brace-format
 msgid "The new warehouses need aircraft {aircraft} in group {group}. Clear the warehouse option and try again."
 msgstr "新仓库要求编组 {group} 中有机型 {aircraft}。请取消勾选仓库选项后重试。"
+
+#: plugins/foothold/templates/updates.html
+msgid "Keep warehouses from an existing mission"
+msgstr "保留现有任务的仓库"
+
+#: plugins/foothold/templates/updates.html
+msgid "No compatible mission found. Uncheck this option to use the downloaded warehouses."
+msgstr "未找到兼容的任务。取消勾选此选项即可使用下载的仓库。"
+
+#: plugins/foothold/templates/_copy_progress.html
+msgid "Keep this tab open until installation finishes."
+msgstr "安装完成前请保持此标签页打开。"
+
+#: plugins/foothold/webui.py
+msgid "Could not check warehouses. Try again or use the downloaded warehouses."
+msgstr "无法检查仓库。请重试或使用下载的仓库。"
+
+#: plugins/foothold/webui.py
+msgid "Warehouse source changed or is incompatible. Review the download again."
+msgstr "仓库来源已更改或不兼容。请重新检查下载设置。"

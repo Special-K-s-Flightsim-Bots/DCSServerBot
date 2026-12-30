@@ -1,0 +1,27 @@
+{% macro style() -%}
+  dialog[data-batch-progress] { padding:0; color:var(--text); overflow-wrap:anywhere; cursor:progress }
+  dialog[data-batch-progress]::backdrop { background:var(--scrim); cursor:progress }
+  dialog[data-batch-progress] .bd { display:grid; gap:.7rem; min-width:0 }
+  dialog[data-batch-progress] progress { width:100%; accent-color:var(--accent) }
+  dialog[data-batch-progress] .cfg-hint { display:block; margin-top:.3rem }
+{%- endmacro %}
+
+{% macro progress(server, filename, current, total, running=false, batch=true) -%}
+<dialog class="dlg" data-batch-progress aria-labelledby="fh-progress-title"{% if running %} open{% endif %}>
+  <div class="hd">
+    <h3 id="fh-progress-title">{{ _("Creating copies") }}</h3>
+    <div class="spacer"></div><span class="tag">{{ current }} / {{ total }}</span>
+  </div>
+  <div class="bd" role="status">
+    <strong>{{ server }}</strong>
+    <span class="mono">{{ filename }}</span>
+    <progress aria-labelledby="fh-progress-title"></progress>
+    {% if batch %}
+    <span class="cfg-hint">{{ _("Keep this tab open. Closing it stops the batch after the current step. Completed copies stay in place.") }}</span>
+    <noscript><button class="btn">{{ _("Continue") }}</button></noscript>
+    {% else %}
+    <span class="cfg-hint">{{ _("Keep this tab open until installation finishes.") }}</span>
+    {% endif %}
+  </div>
+</dialog>
+{%- endmacro %}

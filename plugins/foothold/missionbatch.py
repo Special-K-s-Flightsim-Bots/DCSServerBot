@@ -126,10 +126,13 @@ class _Table(dict):
     __slots__ = ("start", "end", "fields")
 
 
-def _parse(raw, root=b"mission", *, root_spans=False):
+def _parse(raw, root=b"mission", *, root_spans=False, warehouse_groups=None):
     start = re.match(rb'(?:\xef\xbb\xbf)?\s*' + root + rb'\s*=\s*\{', raw)
-    _check(start and len(raw) <= 32 * 1024 * 1024, "Invalid mission table.")
-    remaining = 1200000
+    # Full downloads need only the location IDs and dynamic links. A stock Syria
+    # warehouse exceeds 45 MB. Discard each location's inventory after validating it.
+    inventory = warehouse_groups is not None and root == b"warehouses"
+    _check(start and len(raw) <= (files.MAX_MEMBER_BYTES if inventory else 32 * 1024 * 1024), "Invalid mission table.")
+    remaining = 3600000 if inventory else 1200000
 
     def table(i, depth, options=False):
         nonlocal remaining
@@ -168,6 +171,14 @@ def _parse(raw, root=b"mission", *, root_spans=False):
                 _check(len(value) < 64, "Invalid mission number.")
                 value = float(value) if b'.' in value or b'e' in value.lower() else int(value)
                 _check(math.isfinite(value), "Invalid mission number.")
+            if inventory:
+                if k == "linkDynTempl":
+                    _check(type(value) is int and value >= 0, "Invalid dynamic warehouse link.")
+                    if value:
+                        warehouse_groups.add(value)
+                if depth == 1:
+                    _check(isinstance(value, dict), "Invalid warehouse location.")
+                    value = None
             result[k] = value
             end_value = i
             i = _SPACE.match(raw, i).end()
@@ -589,6 +600,10 @@ def _read_archive(data, asset, tag, digest, label, *, legacy=False):
     return zipfile.ZipFile(io.BytesIO(miz))
 
 
+class _WarehouseError(ValueError):
+    pass
+
+
 def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False, use_release_warehouses=False) -> Plan:
     """Verify both Publisher inputs once for all matching instances in a review."""
     legacy = manual and _legacy_atlantic(rule.old, rule.map) and "layout" in rule.change
@@ -650,7 +665,7 @@ def prepare(rule: Transition, source: bytes, target: bytes, *, manual=False, use
                 stock = new.read("warehouses")
                 links = warehouse_links(stock)
             except (KeyError, ValueError, AttributeError, TypeError) as exc:
-                raise ValueError("Cannot use the new warehouses. Clear the warehouse option and try again.") from exc
+                raise _WarehouseError("Cannot use the new warehouses. Clear the warehouse option and try again.") from exc
             blobs["warehouses"] = zlib.compress(stock, 1)
             del stock
         raw = new.read("mission")
@@ -1175,6 +1190,18 @@ class Item:
     customized_aircraft: int = field(default=0, init=False)
     customized_ai: int = field(default=0, init=False)
     keep_aircraft: bool = field(default=False, init=False)
+    use_release_warehouses: bool = field(default=False, init=False)
+
+    def copy_plan(self, plans):
+        # A release plan is shared across instances. Never change it for a single copy.
+        plan = plans[self.rule.source]
+        _check(plan.rule == self.rule, "Ambiguous transition.")
+        if self.use_release_warehouses:
+            _check("warehouses" in plan.blobs, "Cannot use the new warehouses. Clear the warehouse option and try again.")
+        elif "warehouses" in plan.blobs:
+            blobs = {name: data for name, data in plan.blobs.items() if name != "warehouses"}
+            return replace(plan, blobs=blobs, warehouse_links=frozenset())
+        return plan
 
     @property
     def config(self):
@@ -1239,11 +1266,17 @@ async def _check_destination(server, dest, *, created=False):
            "Destination or its bot backup already exists.")
 
 
-async def download_plan(rule: Transition, *, manual=False, use_release_warehouses=False) -> Plan:
+async def download_plan(rule: Transition, *, manual=False, use_release_warehouses=False, prefetch_warehouses=False) -> Plan:
     source = await releases.download(rule.source, max_bytes=files.MAX_MISSION_BYTES)
     target = await releases.download(rule.target, max_bytes=files.MAX_MISSION_BYTES)
-    return await asyncio.to_thread(prepare, rule, source, target, manual=manual,
-                                   use_release_warehouses=use_release_warehouses)
+    try:
+        return await asyncio.to_thread(prepare, rule, source, target, manual=manual,
+                                       use_release_warehouses=use_release_warehouses or prefetch_warehouses)
+    except _WarehouseError:
+        if use_release_warehouses:
+            raise
+        # A later row requested invalid stock. Only that row should fail its review.
+        return await asyncio.to_thread(prepare, rule, source, target, manual=manual)
 
 
 def _cache_plan(plans, plan):
@@ -1255,15 +1288,18 @@ def _cache_plan(plans, plan):
     plans[plan.rule.source] = replace(plan, blobs=shared)
 
 
-async def review(server, item, plans, *, use_release_warehouses=False):
+async def review(server, item, plans, *, use_release_warehouses=False, warehouse_sources=()):
     path, dest = await _location(server, item)
     await _check_destination(server, dest)
     rule = item.rule
+    if use_release_warehouses:
+        item.use_release_warehouses = True
     if rule.source not in plans:
-        plan = await download_plan(rule, manual=True, use_release_warehouses=use_release_warehouses)
+        # Fetch the two release archives once, even if a later copy wants different stock.
+        plan = await download_plan(rule, manual=True, use_release_warehouses=item.use_release_warehouses,
+                                   prefetch_warehouses=rule.source in warehouse_sources)
         _cache_plan(plans, plan)
-    plan = plans[rule.source]
-    _check(plan.rule == rule and ("warehouses" in plan.blobs) == use_release_warehouses, "Ambiguous transition.")
+    plan = item.copy_plan(plans)
     source = await missions.update_source(server, path)
     data = await server.node.read_file(source)
     item.manual = ManualChanges()
@@ -1297,7 +1333,7 @@ async def install(server, item, plans):
     approved = ManualChanges(item.manual.counts if item.keep_roster else (0, 0),
                              item.manual.scripts if item.keep_scripts else (),
                              item.manual.custom if item.allow_custom else "")
-    output = await asyncio.to_thread(_review_or_build, plans[item.rule.source], data, review=False, manual=approved,
+    output = await asyncio.to_thread(_review_or_build, item.copy_plan(plans), data, review=False, manual=approved,
                                      replace_embedded=item.replace_embedded,
                                      keep_aircraft=item.aircraft_settings if item.keep_aircraft else ())
     await _reviewed_source(server, path, item, "Source changed while making the copy.")
@@ -1409,7 +1445,7 @@ class Batch:
     plans: dict = field(default_factory=dict)
     queue: list = field(default_factory=list)
     phase: str = "select"
-    use_release_warehouses: bool = field(default=False, init=False)
+    warehouse_sources: set = field(default_factory=set, init=False)
     count: int = 0
 
     @property
@@ -1435,10 +1471,13 @@ class Batch:
                     launch = form.get(prefix + "launch")
                     group.launch = next((r for r in rows if str(r.index) == launch), None)
                     _check(group.launch, "Choose a selected copy to load on each server.")
+            for row in rows:
+                row.use_release_warehouses = form.get(f"warehouses.{row.index}") == "1"
+                if row.use_release_warehouses:
+                    self.warehouse_sources.add(row.rule.source)
             group.rows = rows
             groups.append(group)
         self.groups = groups
-        self.use_release_warehouses = form.get("use_release_warehouses") == "1"
         self.start("checking")
 
     def start(self, phase, replacements=(), keep_aircraft=(), keep_roster=(), keep_scripts=(), allow_custom=()):
