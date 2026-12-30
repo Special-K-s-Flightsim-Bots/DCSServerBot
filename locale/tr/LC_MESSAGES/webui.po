@@ -17834,11 +17834,11 @@ msgstr "Kare %(index)s — görev süresi %(seconds)s sn"
 msgid "Frame %(index)s, mission time %(seconds)s s"
 msgstr "Kare %(index)s, görev süresi %(seconds)s sn"
 
-msgid "Frames are captured at takeoff only when the server's screenshots switch is on, and an alert-only delivery stores no row."
-msgstr "Kareler yalnızca sunucunun ekran görüntüsü anahtarı açıkken kalkışta yakalanır ve yalnızca uyarı teslimi hiçbir satır kaydetmez."
+msgid "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row."
+msgstr "Ekran görüntüleri, `screenshots.takeoff` evidence veya both olduğunda kalkışta, o detektörün `screenshot` değeri evidence veya both olduğunda ise kritik bir bulguda saklanır. Yalnızca uyarı teslimi hiçbir satır kaydetmez."
 
-msgid "Frames are captured at takeoff, once per connection, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
-msgstr "Kareler kalkışta bağlantı başına bir kez yakalanır ve sunucunun düğümünde saklanır. Bu kareyi görüntüleyicide açmak için bir küçük resim seçin."
+msgid "Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Kareler kalkışta bağlantı başına bir kez ve kritik bir bulguda detektör başına bir kez yakalanır ve sunucunun düğümünde saklanır. Bu kareyi görüntüleyicide açmak için bir küçük resim seçin."
 
 msgid "Highest score first"
 msgstr "Önce en yüksek puan"
@@ -17867,8 +17867,8 @@ msgstr "Hiçbir görevde kendi betiği dışında nesne ortaya çıkmadı."
 msgid "No open findings"
 msgstr "Açık bulgu yok"
 
-msgid "No takeoff screenshot is stored for this session."
-msgstr "Bu oturum için kayıtlı kalkış ekran görüntüsü yok."
+msgid "No screenshot is stored for this session."
+msgstr "Bu oturum için kayıtlı ekran görüntüsü yok."
 
 msgid "Not a cheat. Close the finding with no further review."
 msgstr "Hile değil. Bulguyu başka inceleme olmadan kapat."

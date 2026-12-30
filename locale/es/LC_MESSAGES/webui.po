@@ -17658,11 +17658,11 @@ msgstr "Fotograma %(index)s — tiempo de misión %(seconds)s s"
 msgid "Frame %(index)s, mission time %(seconds)s s"
 msgstr "Fotograma %(index)s, tiempo de misión %(seconds)s s"
 
-msgid "Frames are captured at takeoff only when the server's screenshots switch is on, and an alert-only delivery stores no row."
-msgstr "Los fotogramas se capturan al despegue solo si el interruptor de capturas del servidor está activado, y una entrega solo de alerta no guarda ninguna fila."
+msgid "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row."
+msgstr "Las capturas se guardan al despegue cuando `screenshots.takeoff` es evidence o both, y en un hallazgo crítico cuando `screenshot` de ese detector es evidence o both. Una entrega solo de alerta no guarda ninguna fila."
 
-msgid "Frames are captured at takeoff, once per connection, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
-msgstr "Los fotogramas se capturan al despegue, una vez por conexión, y se guardan en el nodo del servidor. Selecciona una miniatura para abrir ese fotograma en el visor."
+msgid "Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Los fotogramas se capturan al despegue una vez por conexión y en un hallazgo crítico por detector, y se guardan en el nodo del servidor. Selecciona una miniatura para abrir ese fotograma en el visor."
 
 msgid "Highest score first"
 msgstr "Mayor puntuación primero"
@@ -17691,8 +17691,8 @@ msgstr "No aparecieron objetos en ninguna misión fuera de su propio script."
 msgid "No open findings"
 msgstr "No hay hallazgos abiertos"
 
-msgid "No takeoff screenshot is stored for this session."
-msgstr "No hay ningún fotograma de despegue guardado para esta sesión."
+msgid "No screenshot is stored for this session."
+msgstr "No hay ninguna captura guardada para esta sesión."
 
 msgid "Not a cheat. Close the finding with no further review."
 msgstr "No es trampa. Cierra el hallazgo sin más revisión."

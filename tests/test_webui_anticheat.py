@@ -615,6 +615,8 @@ async def test_the_finding_renders_evidence_screenshots_and_the_decision_form(
     assert '<a class="ac-thumb on" href="/anticheat/finding/1042?shot=42"' in body
     assert "Frame 1 of 2 · mission time 42.0 s" in body
     assert "Screenshots/anticheat/session-9481/takeoff-0042.jpg" in body
+    assert "Frames are captured at takeoff once per connection and on a critical finding per detector" in body
+    assert "Frames are captured at takeoff, once per connection" not in body
     # decision form: csrf, three decisions, optional note, posts to the finding
     assert '<form method="post" action="/anticheat/finding/1042/decision">' in body
     assert 'name="_csrf_token"' in body
@@ -646,8 +648,12 @@ async def test_a_finding_with_no_screenshot_renders_the_alert_only_panel(config_
         await sign_in(http, "specialk")
         response = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
     body = html.unescape(response.text)
-    assert "No takeoff screenshot is stored for this session." in body
+    assert "No screenshot is stored for this session." in body
+    assert "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both" in body
+    assert "on a critical finding when that detector's `screenshot` is evidence or both" in body
     assert "alert-only delivery stores no row" in body
+    assert "No takeoff screenshot is stored for this session." not in body
+    assert "Frames are captured at takeoff only when" not in body
     assert "<figure" not in body
 
 

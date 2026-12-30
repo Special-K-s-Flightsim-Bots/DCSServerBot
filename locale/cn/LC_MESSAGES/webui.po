@@ -15585,11 +15585,11 @@ msgstr "画面 %(index)s — 任务时间 %(seconds)s 秒"
 msgid "Frame %(index)s, mission time %(seconds)s s"
 msgstr "画面 %(index)s，任务时间 %(seconds)s 秒"
 
-msgid "Frames are captured at takeoff only when the server's screenshots switch is on, and an alert-only delivery stores no row."
-msgstr "只有在服务器的截图开关开启时才会在起飞时抓取画面，而仅告警投递不会存储任何记录。"
+msgid "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row."
+msgstr "当 `screenshots.takeoff` 为 evidence 或 both 时，会在起飞时存储画面；当该检测器的 `screenshot` 为 evidence 或 both 时，会在严重发现时存储画面。仅告警投递不会存储任何记录。"
 
-msgid "Frames are captured at takeoff, once per connection, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
-msgstr "画面在起飞时每个连接抓取一次，并存储在服务器的节点上。选择一个缩略图即可在查看器中打开该画面。"
+msgid "Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "画面在起飞时每个连接抓取一次，并在严重发现时每个检测器抓取一次，存储在服务器的节点上。选择一个缩略图即可在查看器中打开该画面。"
 
 msgid "Highest score first"
 msgstr "最高分优先"
@@ -15618,8 +15618,8 @@ msgstr "任务自身脚本之外没有出现任何对象。"
 msgid "No open findings"
 msgstr "没有未决发现"
 
-msgid "No takeoff screenshot is stored for this session."
-msgstr "本次会话没有存储起飞画面。"
+msgid "No screenshot is stored for this session."
+msgstr "本次会话没有存储任何画面。"
 
 msgid "Not a cheat. Close the finding with no further review."
 msgstr "并非作弊。直接关闭该发现，无需进一步复核。"

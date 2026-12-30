@@ -100,12 +100,12 @@
           <a class="ac-thumb{{ ' on' if thumb.on }}" href="{{ thumb.href }}"{% if thumb.on %} aria-current="true"{% endif %} title="{{ thumb.title }}"><img src="{{ thumb.url }}" alt="{{ thumb.alt }}" loading="lazy"></a>
           {% endfor %}
         </div>
-        <p class="sub" style="margin-top: 10px">{{ _("Frames are captured at takeoff, once per connection, and stored on the server's node. Select a thumbnail to open that frame in the viewer.") }}</p>
+        <p class="sub" style="margin-top: 10px">{{ _("Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer.") }}</p>
         {% else %}
         <div class="ac-noshot">
           <span class="tag">{{ _("none stored") }}</span>
-          <p>{{ _("No takeoff screenshot is stored for this session.") }}</p>
-          <p>{{ _("Frames are captured at takeoff only when the server's screenshots switch is on, and an alert-only delivery stores no row.") }}</p>
+          <p>{{ _("No screenshot is stored for this session.") }}</p>
+          <p>{{ _("Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row.") }}</p>
         </div>
         {% endif %}
       </div>

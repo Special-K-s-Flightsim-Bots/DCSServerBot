@@ -972,6 +972,24 @@ async def test_invalid_screenshot_value_is_treated_as_none(wiring):
 
 
 @pytest.mark.asyncio
+async def test_detector_screenshot_missing_player_logs_one_warning_and_spawns_no_task(wiring, caplog):
+    listener = _make_listener(_detector_config(fuel="evidence"))
+    server = FakeServer()
+    with caplog.at_level(logging.WARNING, logger="tests.anticheat_screenshots"):
+        await listener._maybe_capture_detector(
+            server, UCID, "Ghost", _finding("fuel"), 120.0, 1)
+        await listener._maybe_capture_detector(
+            server, UCID, "Ghost", _finding("fuel"), 120.0, 1)
+    messages = [record.getMessage() for record in caplog.records
+                if record.levelno == logging.WARNING]
+    assert messages == [
+        f"Anticheat: fuel screenshot of Ghost ({UCID}) on {server.name} skipped: player not found"
+    ]
+    assert listener._state(server).capture_tasks == {}
+    assert server.player.take_calls == []
+
+
+@pytest.mark.asyncio
 async def test_per_detector_independence_fuel_evidence_and_envelope_both_capture(wiring):
     listener = _make_listener(_detector_config(fuel="evidence", envelope="both"))
     server = FakeServer()

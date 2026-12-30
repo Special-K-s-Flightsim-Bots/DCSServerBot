@@ -12745,11 +12745,11 @@ msgstr "Kadr %(index)s — czas misji %(seconds)s s"
 msgid "Frame %(index)s, mission time %(seconds)s s"
 msgstr "Kadr %(index)s, czas misji %(seconds)s s"
 
-msgid "Frames are captured at takeoff only when the server's screenshots switch is on, and an alert-only delivery stores no row."
-msgstr "Kadry są przechwytywane przy starcie tylko wtedy, gdy przełącznik zrzutów serwera jest włączony, a dostarczenie tylko alertu nie zapisuje wiersza."
+msgid "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row."
+msgstr "Zrzuty są zapisywane przy starcie, gdy `screenshots.takeoff` ma wartość evidence lub both, oraz przy krytycznym ustaleniu, gdy `screenshot` tego detektora ma wartość evidence lub both. Dostarczenie tylko alertu nie zapisuje wiersza."
 
-msgid "Frames are captured at takeoff, once per connection, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
-msgstr "Kadry są przechwytywane przy starcie, raz na połączenie, i zapisywane na węźle serwera. Wybierz miniaturę, aby otworzyć ten kadr w podglądzie."
+msgid "Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Kadry są przechwytywane przy starcie raz na połączenie oraz przy krytycznym ustaleniu raz na detektor, i zapisywane na węźle serwera. Wybierz miniaturę, aby otworzyć ten kadr w podglądzie."
 
 msgid "Highest score first"
 msgstr "Najwyższa punktacja najpierw"
@@ -12778,8 +12778,8 @@ msgstr "Żadne obiekty nie pojawiły się w misji poza jej własnym skryptem."
 msgid "No open findings"
 msgstr "Brak otwartych ustaleń"
 
-msgid "No takeoff screenshot is stored for this session."
-msgstr "Dla tej sesji nie zapisano żadnego zrzutu startu."
+msgid "No screenshot is stored for this session."
+msgstr "Dla tej sesji nie zapisano żadnego zrzutu."
 
 msgid "Not a cheat. Close the finding with no further review."
 msgstr "To nie oszustwo. Zamknij ustalenie bez dalszego przeglądu."

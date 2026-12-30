@@ -17293,11 +17293,11 @@ msgstr "Кадр %(index)s — время миссии %(seconds)s с"
 msgid "Frame %(index)s, mission time %(seconds)s s"
 msgstr "Кадр %(index)s, время миссии %(seconds)s с"
 
-msgid "Frames are captured at takeoff only when the server's screenshots switch is on, and an alert-only delivery stores no row."
-msgstr "Кадры снимаются при взлёте только при включённом переключателе скриншотов сервера, а доставка только оповещения не сохраняет строку."
+msgid "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row."
+msgstr "Скриншоты сохраняются при взлёте, когда `screenshots.takeoff` равно evidence или both, и при критической находке, когда `screenshot` этого детектора равно evidence или both. Доставка только оповещения не сохраняет строку."
 
-msgid "Frames are captured at takeoff, once per connection, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
-msgstr "Кадры снимаются при взлёте, один раз на соединение, и хранятся на узле сервера. Выберите миниатюру, чтобы открыть кадр в просмотрщике."
+msgid "Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Кадры снимаются при взлёте один раз на соединение и при критической находке по одному разу на детектор, и хранятся на узле сервера. Выберите миниатюру, чтобы открыть кадр в просмотрщике."
 
 msgid "Highest score first"
 msgstr "Сначала с наибольшим счётом"
@@ -17326,8 +17326,8 @@ msgstr "Ни один объект не появился в миссии вне 
 msgid "No open findings"
 msgstr "Нет открытых находок"
 
-msgid "No takeoff screenshot is stored for this session."
-msgstr "Для этой сессии не сохранено ни одного скриншота взлёта."
+msgid "No screenshot is stored for this session."
+msgstr "Для этой сессии не сохранено ни одного скриншота."
 
 msgid "Not a cheat. Close the finding with no further review."
 msgstr "Не читерство. Закройте находку без дальнейшей проверки."

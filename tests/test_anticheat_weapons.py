@@ -245,6 +245,82 @@ def test_disabled_detector_is_silent():
         assert watch.record_shot(2.0 + index, "Pilot", "weapons.missiles.AIM_9X") == []
 
 
+# ------------------------------------------------- zero gun-shell baseline is uninitialized
+
+ZERO_SHELLS = dict(SHELLS, count=0)
+ARMED_SHELLS = dict(SHELLS, count=586)
+
+
+def test_air_start_zero_gun_shells_then_armed_is_not_a_rise():
+    watch = WeaponWatch({})
+    assert airborne(watch, [ZERO_SHELLS], t=1.0) == []
+    # DCS arms the gun after the first snapshot: the baseline is established silently
+    assert airborne(watch, [ARMED_SHELLS], t=12.0) == []
+    assert watch.players["Pilot"].baseline == {"weapons.shells.M61_20_HE": 586}
+    assert watch.players["Pilot"].baseline_gun == 586
+    assert watch.players["Pilot"].gun_unknown == set()
+    findings = airborne(watch, [dict(SHELLS, count=1200)], t=20.0)
+    assert len(findings) == 1
+    assert findings[0].detail == (
+        "ammo count of weapons.shells.M61_20_HE rose from 586 to 1200 in the air")
+    assert findings[0].measured["baseline"] == 586
+
+
+def test_air_start_missing_gun_shells_then_armed_is_not_a_rise():
+    watch = WeaponWatch({})
+    assert airborne(watch, [AIM9X], t=1.0) == []
+    assert airborne(watch, [AIM9X, ARMED_SHELLS], t=12.0) == []
+    assert watch.players["Pilot"].baseline["weapons.shells.M61_20_HE"] == 586
+    assert watch.players["Pilot"].baseline_gun == 586
+    findings = airborne(watch, [AIM9X, dict(SHELLS, count=1200)], t=20.0)
+    assert len(findings) == 1
+    assert findings[0].detail == (
+        "ammo count of weapons.shells.M61_20_HE rose from 586 to 1200 in the air")
+
+
+def test_zero_gun_baseline_suppresses_gun_shots_until_the_gun_is_armed():
+    watch = WeaponWatch({})
+    assert airborne(watch, [ZERO_SHELLS], t=1.0) == []
+    for index in range(5):
+        assert watch.record_shot(2.0 + index, "Pilot", "Gun") == []
+    assert airborne(watch, [ARMED_SHELLS], t=12.0) == []
+    for index in range(586):
+        assert watch.record_shot(13.0 + index, "Pilot", "Gun") == []
+    findings = watch.record_shot(700.0, "Pilot", "Gun")
+    assert len(findings) == 1
+    assert findings[0].measured == {"weapon": "Gun", "shots": 587, "carried": 586}
+
+
+def test_ground_to_air_rebaseline_with_armed_gun_still_flags_a_rise():
+    watch = WeaponWatch({})
+    assert ground(watch, [ARMED_SHELLS], t=0.0) == []
+    assert airborne(watch, [ARMED_SHELLS], t=3.0) == []  # the takeoff baseline
+    findings = airborne(watch, [dict(SHELLS, count=800)], t=20.0)
+    assert len(findings) == 1
+    assert findings[0].detail == (
+        "ammo count of weapons.shells.M61_20_HE rose from 586 to 800 in the air")
+
+
+def test_zero_baseline_for_a_missile_still_flags_a_rise():
+    watch = WeaponWatch({})
+    assert airborne(watch, [AIM9X, dict(AIM120, count=0)], t=1.0) == []
+    findings = airborne(watch, [AIM9X, dict(AIM120, count=2)], t=12.0)
+    assert len(findings) == 1
+    assert findings[0].detail == (
+        "ammo count of weapons.missiles.AIM_120C rose from 0 to 2 in the air")
+
+
+def test_ground_rebaseline_clears_the_gun_unknown_state():
+    watch = WeaponWatch({})
+    assert airborne(watch, [ZERO_SHELLS], t=1.0) == []
+    assert watch.players["Pilot"].gun_unknown == {"weapons.shells.M61_20_HE"}
+    assert ground(watch, [ARMED_SHELLS], t=2.0) == []
+    assert watch.players["Pilot"].gun_unknown == set()
+    assert airborne(watch, [ARMED_SHELLS], t=3.0) == []
+    findings = airborne(watch, [dict(SHELLS, count=800)], t=20.0)
+    assert len(findings) == 1
+
+
 # ------------------------------------------------- shot-ledger weapon-name matching
 
 def test_punctuation_variant_weapon_names_match():

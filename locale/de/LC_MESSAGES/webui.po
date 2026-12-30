@@ -17717,11 +17717,11 @@ msgstr "Bild %(index)s — Missionszeit %(seconds)s s"
 msgid "Frame %(index)s, mission time %(seconds)s s"
 msgstr "Bild %(index)s, Missionszeit %(seconds)s s"
 
-msgid "Frames are captured at takeoff only when the server's screenshots switch is on, and an alert-only delivery stores no row."
-msgstr "Bilder werden beim Start nur aufgenommen, wenn der Screenshot-Schalter des Servers aktiv ist, und eine reine Alarmzustellung speichert keine Zeile."
+msgid "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row."
+msgstr "Screenshots werden beim Start gespeichert, wenn `screenshots.takeoff` auf evidence oder both steht, und bei einem kritischen Fund, wenn `screenshot` dieses Detektors auf evidence oder both steht. Eine reine Alarmzustellung speichert keine Zeile."
 
-msgid "Frames are captured at takeoff, once per connection, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
-msgstr "Bilder werden beim Start einmal pro Verbindung aufgenommen und auf dem Node des Servers gespeichert. Wähle ein Vorschaubild, um diesen Rahmen in der Ansicht zu öffnen."
+msgid "Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Bilder werden beim Start einmal pro Verbindung und bei einem kritischen Fund pro Detektor aufgenommen und auf dem Node des Servers gespeichert. Wähle ein Vorschaubild, um diesen Rahmen in der Ansicht zu öffnen."
 
 msgid "Highest score first"
 msgstr "Höchste Punktzahl zuerst"
@@ -17750,8 +17750,8 @@ msgstr "In keiner Mission sind Objekte außerhalb ihres eigenen Skripts erschien
 msgid "No open findings"
 msgstr "Keine offenen Funde"
 
-msgid "No takeoff screenshot is stored for this session."
-msgstr "Für diese Sitzung ist kein Start-Screenshot gespeichert."
+msgid "No screenshot is stored for this session."
+msgstr "Für diese Sitzung ist kein Screenshot gespeichert."
 
 msgid "Not a cheat. Close the finding with no further review."
 msgstr "Kein Betrug. Schließe den Fund ohne weitere Prüfung ab."

@@ -73,6 +73,7 @@ class ServerState:
     detector_captured: set[tuple[str, str]] = field(default_factory=set)  # (ucid, detector) pairs
     capture_tasks: dict[object, asyncio.Task] = field(default_factory=dict)  # ucid or (ucid, detector)
     no_screenshot_logged: bool = False
+    missing_player_logged: set[tuple[str, str]] = field(default_factory=set)  # (ucid, detector)
     screenshot_legacy_logged: bool = False
     screenshot_invalid_logged: bool = False
 
@@ -355,6 +356,11 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             return
         player = server.get_player(name=name)
         if not player:
+            if key not in state.missing_player_logged:
+                state.missing_player_logged.add(key)
+                self.log.warning(
+                    "Anticheat: %s screenshot of %s (%s) on %s skipped: player not found",
+                    finding.detector, name, ucid, server.name)
             return
         task = asyncio.create_task(self._capture_detector(
             server, player, ucid, session_id, mission_time, deliver, finding))

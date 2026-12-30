@@ -572,6 +572,12 @@ class WeaponWatch:
     is a finding. No rise is reported during the first ``warmup_s`` seconds of a new aircraft, so
     a loadout DCS is still populating at an air start is not a finding; shot counts are never
     gated by the warmup.
+
+    A gun shell (category 0) whose baseline count is 0 is an uninitialized gun, not a loadout:
+    the type is tracked as unknown, and its first non-zero snapshot silently becomes the
+    baseline instead of a rise. Once that baseline is set, further rises flag as usual. Any
+    re-baseline resets the unknown set to the types with a zero count in the new snapshot; a
+    non-gun weapon keeps a zero baseline as a real loadout, so a rise from 0 still flags.
     """
 
     def __init__(self, detectors: dict | None = None):
@@ -633,6 +639,7 @@ class WeaponWatch:
             state.aircraft_type = aircraft_type
         counts: dict[str, int] = {}
         gun_shells = 0
+        gun_types: set[str] = set()
         for entry in entries:
             type_name = entry.get("typeName")
             if not type_name:
@@ -645,10 +652,12 @@ class WeaponWatch:
             counts[type_name] = count
             if category == 0:
                 gun_shells += count
+                gun_types.add(type_name)
         in_air = bool(in_air)
         if not in_air or not state.has_baseline or state.last_in_air is False:
             state.baseline = counts
             state.baseline_gun = gun_shells
+            state.gun_unknown = {name for name in gun_types if counts[name] == 0}
             state.has_baseline = True
             state.shots.clear()
             state.last_in_air = in_air
@@ -661,6 +670,15 @@ class WeaponWatch:
         for type_name, count in counts.items():
             baseline = state.baseline.get(type_name, 0)
             if count <= baseline:
+                continue
+            # A zero-count gun shell (or one omitted from the baseline) is an uninitialized
+            # gun: the first non-zero count sets the baseline instead of raising a finding.
+            if type_name in state.gun_unknown or (type_name in gun_types
+                                                  and type_name not in state.baseline):
+                previous = state.baseline.get(type_name, 0)
+                state.baseline[type_name] = count
+                state.gun_unknown.discard(type_name)
+                state.baseline_gun += count - previous
                 continue
             finding = Finding(
                 detector="unlimited_weapons",
@@ -718,6 +736,7 @@ class _WeaponState:
     uid: int | None = None
     baseline: dict[str, int] = field(default_factory=dict)
     baseline_gun: int = 0
+    gun_unknown: set[str] = field(default_factory=set)
     has_baseline: bool = False
     shots: dict[str, int] = field(default_factory=dict)
     aircraft_type: str = ""
