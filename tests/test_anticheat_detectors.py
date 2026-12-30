@@ -186,6 +186,38 @@ def test_constant_fuel_just_short_of_the_window_is_not_a_flatline():
     assert detections.flatlines() == []
 
 
+def _flatline_window(fuel: float, window_s: float = 60.0):
+    """Constant fuel over a full default window at 5 Hz."""
+    count = int(round(window_s / 0.2)) + 1
+    return straight_run(count=count, dt=0.2, fuel_step=0.0, fuel_start=fuel)
+
+
+def test_constant_residual_fuel_below_the_glide_floor_is_never_a_flatline():
+    """A flamed-out F-14 gliding on trapped fuel at 2.44 % burns nothing: no finding."""
+    detections = DetectorSet({})
+    detections.feed(_flatline_window(0.0244))
+    assert detections.flatlines() == []
+
+
+def test_constant_fuel_at_the_glide_floor_is_never_a_flatline():
+    """The floor is inclusive: a reading of exactly 0.05 is legal."""
+    detections = DetectorSet({})
+    detections.feed(_flatline_window(0.05))
+    assert detections.flatlines() == []
+
+
+def test_constant_fuel_above_the_glide_floor_is_still_a_flatline():
+    detections = DetectorSet({})
+    detections.feed(_flatline_window(0.06))
+    assert [f.detector for _, f in detections.flatlines()] == ["fuel_flatline"]
+
+
+def test_burning_fuel_is_never_a_flatline():
+    detections = DetectorSet({"fuel_flatline": {"window_s": 2.0, "cooldown_s": 1.0}})
+    detections.feed(straight_run(count=20, dt=0.2, fuel_step=-0.002, fuel_start=0.5))
+    assert detections.flatlines() == []
+
+
 # -- D-03 displacement ----------------------------------------------------------------------
 def test_teleport_is_a_critical_finding():
     detections = DetectorSet()

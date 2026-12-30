@@ -903,6 +903,48 @@ async def test_flatline_alert_sends_the_screenshot_attachment(wiring):
 
 
 @pytest.mark.asyncio
+async def test_statistical_finding_with_screenshot_evidence_stores_a_row_and_marks_dedupe(wiring):
+    listener = _make_listener(_detector_config(fuel_flatline="evidence"))
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server,
+                          _finding("fuel_flatline", "fuel never moved", severity="statistical"),
+                          mission_time=120.0)
+    assert server.player.take_calls == [10]
+    assert wiring["screenshots"] == [(1, UCID, os.path.join(
+        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel_flatline.png"), 120.0)]
+    assert (UCID, "fuel_flatline") in listener._state(server).detector_captured
+    assert server.player.deleted == [KEY]
+    assert wiring["alerts"] == [], "a statistical finding never raises a detector alert"
+
+    await _report_finding(listener, server,
+                          _finding("fuel_flatline", "fuel never moved", severity="statistical"),
+                          mission_time=180.0)
+    assert server.player.take_calls == [10], "a second statistical finding must not capture again"
+    assert len(wiring["screenshots"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_statistical_finding_with_screenshot_alert_posts_only_the_screenshot_alert(wiring):
+    listener = _make_listener({"detectors": {"fuel_flatline": {"screenshot": "alert",
+                                                               "alert": True}}})
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server,
+                          _finding("fuel_flatline", "fuel never moved", severity="statistical"),
+                          mission_time=120.0)
+    assert server.write_calls == []
+    assert wiring["screenshots"] == []
+    assert server.player.deleted == [KEY]
+    assert [alert["title"] for alert in wiring["alerts"]] == [
+        "Anti-cheat: fuel_flatline screenshot"]
+    assert isinstance(wiring["alerts"][0]["attachment"], discord.File)
+    assert (UCID, "fuel_flatline") in listener._state(server).detector_captured
+
+
+@pytest.mark.asyncio
 async def test_displacement_screenshot_none_captures_nothing(wiring):
     listener = _make_listener(_detector_config(displacement="none"))
     server = FakeServer()

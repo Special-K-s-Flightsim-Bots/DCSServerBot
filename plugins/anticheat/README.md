@@ -12,7 +12,7 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 | Detector | Severity | Rule |
 |---|---|---|
 | `fuel` | critical | fuel rises in the air by more than the gauge's resolution with no tanker contact, ground refuel or new aircraft to explain it |
-| `fuel_flatline` | statistical | fuel does not move at all while the aircraft is flying |
+| `fuel_flatline` | statistical | fuel does not move at all while the aircraft is flying, above the 5 % glide floor |
 | `envelope` | critical | a turn rate implying a load factor above the assumed airframe limit, sustained |
 | `displacement` | critical | a position jump larger than the sample interval can plausibly cover |
 | `gun_range` | critical | a gun hit beyond the configured maximum range |
@@ -22,6 +22,15 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 
 Guns are excluded from the hit-without-shot rule on purpose: a burst does not raise one shot
 event per round, so an unmatched gun hit is normal. Gun reach is covered by its own rule.
+
+### Fuel flatline
+
+A fuel reading that does not change by more than `1e-6` over
+`detectors.fuel_flatline.window_s` (default 60 s) while the aircraft is airborne above 60 m/s is
+a statistical finding. A reading at or below the glide floor of `0.05` (5 % of a full tank) is
+legal and never a finding: an empty tank has nothing to burn, and a jet with flamed-out engines
+gliding on residual fuel keeps its last reading. The floor is a built-in constant, not a config
+key.
 
 ### Displacement
 
@@ -185,7 +194,7 @@ optional: a missing key keeps the built-in default shown in this sample.
 Each of the eight detector blocks has an `enabled` switch; every block except `fuel_flatline`
 also has `alert`, which defaults to `true` there. Every block except `injected_spawn` has
 `screenshot` (default `evidence` for `fuel`, `fuel_flatline` and `unlimited_weapons`, `none` for
-the others), which selects what a critical finding of that detector does: `none` no capture,
+the others), which selects what a finding of that detector does: `none` no capture,
 `evidence` stores the screenshot on the node with an `ac_screenshots` row, `alert` sends it with
 the alert, `both` does both. `injected_spawn` has no `screenshot` key: its finding is a burst,
 not a single player. The other keys are the tunables of that rule. The full key list with ranges
@@ -247,8 +256,9 @@ a server-side capture that could not be delivered is kept rather than deleted.
 
 Each detector block except `injected_spawn` has its own `screenshot` setting (`none`, `evidence`,
 `alert` or `both`; default `evidence` for `fuel`, `fuel_flatline` and `unlimited_weapons`, `none`
-for the other detectors). When a critical finding of that detector fires, the plugin captures a
-screenshot of the player once per connection session per detector: a disconnect and reconnect
+for the other detectors). When a finding of that detector fires, critical or statistical, the
+plugin captures a screenshot of the player once per connection session per detector: a
+disconnect and reconnect
 resets it, so the next finding of that detector is captured again. Per-detector captures are
 independent of each other and of the takeoff screenshot, so a `fuel` evidence capture and an
 `envelope` alert capture in the same session both happen.

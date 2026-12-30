@@ -25,6 +25,7 @@ SCAN_DEFAULTS = {
     "history_s": 90.0,
     "flatline_speed": 60.0,
     "flatline_epsilon": 1e-6,
+    "flatline_floor": 0.05,
     "g_min_speed": 60.0,
     "displacement_min_dt": 0.05,
     "displacement_slack_m": 25.0,
@@ -400,8 +401,9 @@ class DetectorSet:
         """Fuel that never moves while the aircraft is flying, reported by the caller on a tick.
 
         The observed span must cover the window: a track with less history (fresh track, recent
-        reset or connect) is skipped, never flagged. An empty tank (0.0) is legal and never a
-        flatline.
+        reset or connect) is skipped, never flagged. A reading at or below ``flatline_floor`` is
+        legal and never a flatline: an empty tank and the residual fuel of flamed-out engines both
+        glide without burning.
         """
         block = self.settings("fuel_flatline")
         if not block["enabled"]:
@@ -423,8 +425,8 @@ class DetectorSet:
             fuels = [f.fuel for f in frames]
             if max(fuels) - min(fuels) > SCAN_DEFAULTS["flatline_epsilon"]:
                 continue
-            if fuels[0] <= SCAN_DEFAULTS["flatline_epsilon"]:
-                # an empty tank (0.0) is legal and glides without a flameout finding
+            if fuels[0] <= SCAN_DEFAULTS["flatline_floor"]:
+                # an empty tank or flamed-out engines gliding on residual fuel are legal
                 continue
             finding = Finding(
                 detector="fuel_flatline",

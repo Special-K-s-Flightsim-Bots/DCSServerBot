@@ -466,8 +466,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         await writes.open_flag(self.apool, ucid, session_id, severity, score, finding.detail)
         if severity == 'critical':
             await self._alert(server, ucid, name, finding)
-            await self._maybe_capture_detector(server, ucid, name, finding, mission_time,
-                                               session_id)
+        await self._maybe_capture_detector(server, ucid, name, finding, mission_time, session_id)
 
     async def _alert(self, server: Server, ucid: str, name: str, finding: Finding) -> None:
         alerts_enabled, cooldown_s, mention = self._alerts(server)
