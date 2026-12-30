@@ -89,12 +89,19 @@
       <div class="bd">
         {% if shot %}
         <figure class="ac-viewer">
-          <div class="frame"><img src="{{ shot.url }}" alt="{{ shot.alt }}"></div>
+          <div class="frame"><a class="ac-shot-open" href="{{ shot.url }}" data-shot-open data-shot-url="{{ shot.url }}" data-shot-alt="{{ shot.alt }}" data-shot-caption="{{ shot.caption }}"><img src="{{ shot.url }}" alt="{{ shot.alt }}"></a></div>
           <figcaption>
             <span>{{ shot.caption }}</span>
             <span class="mono">{{ shot.path }}</span>
           </figcaption>
         </figure>
+        <dialog id="ac-shot-modal" class="ac-modal" aria-labelledby="ac-shot-caption">
+          <img class="ac-modal-img" alt="">
+          <div class="ac-modal-bar">
+            <p class="ac-modal-caption" id="ac-shot-caption"></p>
+            <button class="btn ac-modal-close" type="button">{{ _("Close") }}</button>
+          </div>
+        </dialog>
         <div class="ac-thumbs" role="group" aria-label="{{ _("Evidence frames") }}">
           {% for thumb in screenshots %}
           <a class="ac-thumb{{ ' on' if thumb.on }}" href="{{ thumb.href }}"{% if thumb.on %} aria-current="true"{% endif %} title="{{ thumb.title }}"><img src="{{ thumb.url }}" alt="{{ thumb.alt }}" loading="lazy"></a>
@@ -185,3 +192,4 @@
 </div>
 
 {% endblock %}
+{% block scripts %}<script src="{{ script_url }}" defer></script>{% endblock %}

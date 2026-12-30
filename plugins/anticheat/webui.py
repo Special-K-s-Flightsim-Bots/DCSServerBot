@@ -17,6 +17,7 @@ Routes (all mounted by the console registrar, all built through ``mount.url``):
   finding's ``clips`` list by the plugin's ``anticheat_finding`` action and read from the server's
   node at the row's path; the path always comes from the row, never the client.
 * ``/anticheat/review.css`` — the page's own stylesheet.
+* ``/anticheat/review.js`` — the finding page's screenshot modal script.
 
 Every read and write goes through ``core.actions`` by qualname; this module holds no SQL. The clip
 file itself is read off the server's node at the path the finding's clip row carries. Nothing
@@ -46,7 +47,7 @@ from services.webservice.registry import NavItem
 
 __all__ = [
     "OWNER", "TEMPLATE_DIR", "STATIC_DIR", "QUEUE_PATH", "FINDING_PATH", "INCIDENTS_PATH",
-    "INCIDENT_PATH", "DECIDE_PATH", "SCREENSHOT_PATH", "CLIP_PATH", "STYLE_PATH", "QUEUE_TEMPLATE",
+    "INCIDENT_PATH", "DECIDE_PATH", "SCREENSHOT_PATH", "CLIP_PATH", "STYLE_PATH", "SCRIPT_PATH", "QUEUE_TEMPLATE",
     "FINDING_TEMPLATE", "INCIDENTS_TEMPLATE", "INCIDENT_TEMPLATE", "CAPABILITY_VIEW",
     "CAPABILITY_DECIDE", "PAGE_ROLES", "NAV_GROUP",
     "NAV_GLYPH", "NAV_LABEL", "DECISION_FIELD", "NOTE_FIELD", "SERVER_PARAM", "SEVERITY_PARAM",
@@ -71,6 +72,7 @@ DECIDE_PATH = "/anticheat/finding/{flag_id}/decision"
 SCREENSHOT_PATH = "/anticheat/screenshot/{screenshot_id}"
 CLIP_PATH = "/anticheat/finding/{flag_id}/clip/{clip_id}"
 STYLE_PATH = "/anticheat/review.css"
+SCRIPT_PATH = "/anticheat/review.js"
 
 QUEUE_TEMPLATE = "anticheat/queue.html"
 FINDING_TEMPLATE = "anticheat/finding.html"
@@ -928,6 +930,7 @@ async def finding_context(request: Request) -> dict[str, Any]:
         "csrf_field": session.CSRF_FIELD,
         "csrf_token": session.get_csrf_token(request) if is_open else "",
         "server_config_href": _server_config_href(server, request.app),
+        "script_url": mount.url(SCRIPT_PATH, app=request.app),
         "back_path": mount.url(QUEUE_PATH, app=request.app),
     })
     return context
@@ -1164,6 +1167,13 @@ def _style(request: Request) -> FileResponse:
     return FileResponse(path, media_type="text/css", headers={"Cache-Control": "no-store"})
 
 
+def _script(request: Request) -> FileResponse:
+    path = STATIC_DIR / "review.js"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail=i18n.translate(request, UNKNOWN_ASSET))
+    return FileResponse(path, media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
+
 # ── the registration ─────────────────────────────────────────────────────
 
 def declare() -> None:
@@ -1181,6 +1191,7 @@ def capabilities() -> dict[str, str]:
         DECIDE_PATH: CAPABILITY_DECIDE,
         SCREENSHOT_PATH: CAPABILITY_VIEW,
         STYLE_PATH: CAPABILITY_VIEW,
+        SCRIPT_PATH: CAPABILITY_VIEW,
         CLIP_PATH: CAPABILITY_VIEW,
     }
 
@@ -1233,6 +1244,10 @@ def add_routes(router: APIRouter) -> APIRouter:
     @router.get(STYLE_PATH, name="anticheat-style")
     async def _get_style(request: Request):
         return _style(request)
+
+    @router.get(SCRIPT_PATH, name="anticheat-script")
+    async def _get_script(request: Request):
+        return _script(request)
 
     return router
 

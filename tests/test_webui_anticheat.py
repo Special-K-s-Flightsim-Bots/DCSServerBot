@@ -353,9 +353,11 @@ async def test_the_page_renders_for_a_dcs_admin_and_a_role_without_the_capabilit
         refused = await _page(http)
         detail = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
         style = await _page(http, anticheat_page.STYLE_PATH)
+        script = await _page(http, anticheat_page.SCRIPT_PATH)
     assert refused.status_code == 403
     assert detail.status_code == 403
     assert style.status_code == 403
+    assert script.status_code == 403
     offered = permissions.visible_nav(app.state.webui_registrar.nav, {"GameMaster"})
     assert anticheat_page.QUEUE_PATH not in [item.url for item in offered]
     offered_admin = permissions.visible_nav(app.state.webui_registrar.nav, {"Admin"})
@@ -638,6 +640,33 @@ async def test_a_chosen_thumbnail_becomes_the_expanded_frame(config_dir, clean_r
     assert "Frame 2 of 2 · mission time 47.0 s" in body
     assert '<a class="ac-thumb on" href="/anticheat/finding/1042?shot=43"' in body
     assert '<a class="ac-thumb on" href="/anticheat/finding/1042?shot=42"' not in body
+
+
+@pytest.mark.asyncio
+async def test_the_viewer_opens_the_screenshot_modal_and_loads_the_review_script(
+        config_dir, clean_registry):
+    app = _app(config_dir, _Stub())
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        page = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
+        script = await _page(http, anticheat_page.SCRIPT_PATH)
+    assert page.status_code == 200 and script.status_code == 200
+    body = html.unescape(page.text)
+    assert ('<a class="ac-shot-open" href="/anticheat/screenshot/42" data-shot-open '
+            'data-shot-url="/anticheat/screenshot/42" '
+            'data-shot-alt="Frame 1, mission time 42.0 s" '
+            'data-shot-caption="Frame 1 of 2 · mission time 42.0 s">'
+            '<img src="/anticheat/screenshot/42" alt="Frame 1, mission time 42.0 s"></a>') in body
+    assert '<dialog id="ac-shot-modal" class="ac-modal" aria-labelledby="ac-shot-caption">' in body
+    assert '<img class="ac-modal-img" alt="">' in body
+    assert '<p class="ac-modal-caption" id="ac-shot-caption"></p>' in body
+    assert '<button class="btn ac-modal-close" type="button">Close</button>' in body
+    assert '<script src="/anticheat/review.js" defer></script>' in body
+    assert script.headers["content-type"].startswith("text/javascript")
+    assert script.headers.get("cache-control") == "no-store"
+    assert "showModal" in script.text and "data-shot-open" in script.text
+    assert "onclick" not in script.text
+    assert (anticheat_page.STATIC_DIR / "review.js").is_file()
 
 
 @pytest.mark.asyncio
