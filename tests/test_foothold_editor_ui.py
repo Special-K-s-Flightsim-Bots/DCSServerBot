@@ -908,6 +908,48 @@ def _release_body(tag="v6.7.2", *, size=None, digest=None):
 
 
 @pytest.mark.asyncio
+async def test_weapon_catalog_search_follows_verified_latest_asset(monkeypatch):
+    import hashlib
+    import json
+
+    weaponcatalog.clear_cache()
+    bomb = "weapons.bombs.GBU_38"
+    rack = "weapons.adapters.LAU"
+    extra = "weapons.missiles.EXTRA"
+    data = dict(schema=1, releaseTag="v6.7.2", weaponIds=[bomb],
+                metadata={bomb: dict(label="Test bomb", aliases=["GPS"], aircraft=["F-16C_50"]),
+                          rack: dict(aircraft=["A-10C", "F-16C_50"])},
+                mounts={rack: {"bombs": ["F-16C_50"]}}, supplemental={extra: {}})
+
+    async def latest():
+        return releases.parse_release(_release_body(size=len(body), digest=hashlib.sha256(body).hexdigest()))
+
+    async def fetch(url, limit):
+        assert url == _catalog_url() and limit == len(body)
+        return body
+
+    monkeypatch.setattr(releases, "latest", latest)
+    monkeypatch.setattr(releases, "_fetch", fetch)
+    try:
+        body = json.dumps(data).encode()
+        assert weaponcatalog.parse(body, "v6.7.2") == (bomb,)
+        assert await weaponcatalog.load_latest() == (bomb, rack, extra)
+        search = weaponcatalog.search_metadata()
+        assert search[bomb] == (["Test bomb", "GPS"], ["F-16C_50"])
+        assert search[rack][2] == {"bombs": ["F-16C_50"]}
+        for invalid in (dict(mounts={rack: {"bombs": ["Ka-50"]}}), dict(supplemental={bomb: {}}),
+                        dict(metadata={bomb: dict(aliases=[None])}), dict(supplemental={"unknown": {}})):
+            body = json.dumps(data | invalid).encode()
+            assert await weaponcatalog.load_latest() == (bomb, rack, extra)
+            assert weaponcatalog.search_metadata() is search
+        body = _catalog_body([bomb]).encode()
+        assert await weaponcatalog.load_latest() == (bomb,)
+        assert weaponcatalog.search_metadata()[bomb] != search[bomb]
+    finally:
+        weaponcatalog.clear_cache()
+
+
+@pytest.mark.asyncio
 async def test_weapon_catalog_load_caches_success_and_returns_empty_on_failure(monkeypatch):
     weaponcatalog.clear_cache()
     calls: list[tuple[str, int]] = []
@@ -1181,6 +1223,75 @@ def test_weapon_search_includes_checked_and_available_new_rows(config_dir, monke
             matches = bucket.locator('[data-list="commented"] li[data-value]:visible')
             assert set(matches.evaluate_all("rows => rows.map(row => row.dataset.value)")) == set(catalog[4:6])
         assert bucket.locator('[data-bucket-op]').count() == 0
+
+
+def test_equipment_matches_both_sides_without_jumping_on_edits(config_dir, monkeypatch):
+    import asyncio
+
+    sample = FIXTURE + '''
+-- @gui label="Allowed aircraft" editor="bucket" activeLabel="Allowed aircraft"
+allowedPlanesBlue = {
+    "F-104G",
+    "F-16C_50",
+    -- "A-4E-C",
+}
+'''
+    sample = sample.replace('"weapons.bombs.OLD",', "\n".join(f'"weapons.bombs.TEST_{i:02}",' for i in range(60)))
+    bomb, missile, rack = "weapons.bombs.GBU_38", "weapons.missiles.AGM_65D", "weapons.adapters.TEST"
+    monkeypatch.setattr(weaponcatalog, "search_metadata", lambda: {
+        bomb: (["GBU-38", "JDAM"], ["F-16C_50"]),
+        missile: (["AGM-65D Maverick"], ["F-16C_50", "A-10C"]),
+        rack: (["Test rack"], ["F-16C_50", "A-10C"], {"bombs": ["F-16C_50"], "nurs": ["A-10C"]}),
+    })
+    response = asyncio.run(_render(config_dir, monkeypatch, sample, catalog=(bomb, missile, rack)))
+    script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
+    markup = re.sub(r"<script\b.*?</script>", "", response.text, flags=re.S)
+    with _BrowserPage("<style>" + _shipped_css() + "</style>" + markup + "<script>" + script + "</script>") as page:
+        page.set_default_timeout(3000)
+        page.locator('[data-nav-section="sec-aircraft-weapons"]').click()
+        page.locator('[data-equipment-tab="Aircraft"]').click()
+        aircraft = page.locator('[data-list-key="allowedPlanesBlue"]')
+        search = aircraft.locator('[data-list-filter]')
+        search.fill("F-104")
+        assert aircraft.locator('[data-weapon-current]').get_attribute("data-value") == "F-104G"
+        search.fill("F-1")
+        assert aircraft.locator('[data-weapon-hit]').count() == 2
+        search.press("Enter")
+        assert aircraft.locator('[data-weapon-current]').get_attribute("data-value") == "F-16C_50"
+        search.fill("Skyhawk")
+        assert aircraft.locator('[data-list="commented"] li[data-value]:visible').get_attribute("data-value") == "A-4E-C"
+        page.locator('[data-equipment-tab="Restrictions"]').click()
+        bucket = page.locator('[data-weapon="Forbidden"]')
+        search = bucket.locator('[data-list-filter]')
+        available = bucket.locator('[data-list="commented"]')
+        active = bucket.locator('[data-list="active"]')
+        for term, expected in (("Viper bombs", {bomb, rack}), ("bombs F-16", {bomb, rack}),
+                               ("A-10 rockets", {rack}), ("A-10 bombs", set()),
+                               ("F-16 Maverick", {missile}), ("Maverick F-16", {missile})):
+            search.fill(term)
+            rows = available.locator('li[data-value]:visible')
+            assert set(rows.evaluate_all("rows => rows.map(r => r.dataset.value)")) == expected
+        assert page.locator('[data-bucket-op]').count() == 0
+        search.fill("TEST")
+        for selector, color in (('[data-weapon-current]', "rgb(14, 139, 147)"),
+                                ('[data-weapon-hit]:not([data-weapon-current])', "rgb(10, 75, 80)")):
+            row = active.locator(selector + ' .cfg-list-pick').first
+            assert row.evaluate("el => getComputedStyle(el).backgroundColor") == color
+        pane = active.locator('[data-list-rows]')
+        pane.evaluate("el => el.scrollTop = el.scrollHeight / 2")
+        top = pane.evaluate("el => el.scrollTop")
+        assert top > 0
+        value = "weapons.bombs.TEST_33"
+        active.locator(f'li[data-value="{value}"] input').click()
+        assert pane.evaluate("el => el.scrollTop") == top
+        assert available.locator('[data-aircraft-change="removed"]').is_visible()
+        assert page.locator('[data-bucket-op]').input_value() == value
+        available.locator(f'li[data-value="{value}"] input').click()
+        assert pane.evaluate("el => el.scrollTop") == top
+        assert page.locator('[data-bucket-op]').count() == 0
+        available.locator(f'li[data-value="{rack}"] input').click()
+        assert active.locator('[data-aircraft-change="added"]').is_visible()
+        assert page.locator('[data-bucket-op]').input_value() == rack
 
 
 def test_weapon_search_both_panes_and_locations(config_dir, monkeypatch):

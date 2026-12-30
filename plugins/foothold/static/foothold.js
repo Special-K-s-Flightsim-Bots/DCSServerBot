@@ -233,10 +233,20 @@
     (launch ? rotation.closest('[data-server]') : rotation.closest('.fh-rotation')).addEventListener('change', refreshRotation);
     refreshRotation();
   });
+  function updateWarehouseChoice(box) {
+    var stock = box.form.elements['warehouses.' + box.value];
+    stock.disabled = !box.checked;
+    if (stock.disabled) stock.checked = false;
+  }
+  document.querySelectorAll('.fh-batch [name="mission_id"]').forEach(function (box) {
+    box.addEventListener('change', function () { updateWarehouseChoice(box); });
+    updateWarehouseChoice(box);
+  });
   document.querySelectorAll('[data-batch-select]').forEach(function (button) {
     button.addEventListener('click', function () {
       button.form.querySelectorAll('[name="mission_id"]').forEach(function (box) {
         box.checked = button.dataset.batchSelect === 'all';
+        updateWarehouseChoice(box);
       });
       button.form.querySelectorAll('[data-server]').forEach(function (server) {
         server.dispatchEvent(new Event('change', {bubbles: true}));
@@ -247,8 +257,9 @@
   var batchProgress = document.querySelector('dialog[data-batch-progress]');
   if (batchProgress) {
     var batchForm = batchProgress.closest('form');
-    var create = batchForm.querySelector('button[name="create"]');
-    if (create && batchForm.querySelector('input[type="checkbox"][required]')) {
+    var download = batchForm.hasAttribute('data-profiles');
+    var create = batchForm.querySelector(download ? 'button[value="mission"]' : 'button[name="create"]');
+    if (!download && create && batchForm.querySelector('input[type="checkbox"][required]')) {
       function checkConfirmations() {
         create.disabled = !!batchForm.querySelector('input[type="checkbox"][required]:enabled:not(:checked)');
       }
@@ -261,7 +272,10 @@
     batchProgress.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') event.preventDefault();
     });
-    batchForm.addEventListener('submit', function (event) {
+    // The full download's first submit opens its confirmation dialog. Wait for
+    // that handler before showing progress for the confirmed native POST.
+    (download ? document : batchForm).addEventListener('submit', function (event) {
+      if (event.target !== batchForm) return;
       if (batchProgress.open) {
         event.preventDefault();
         return;
@@ -437,8 +451,12 @@
       review.querySelector('[data-options-quick]').textContent = count;
       var summary = count ? message('dcsOptions', {n: count}) : labels.keepDcs;
       if (optionEditor) review.querySelector('[data-options-status]').textContent = summary;
+      var source = review.elements.warehouse_source;
+      var warehouse = source && !source.disabled && source.value
+        ? review.elements.keep_warehouses.labels[0].textContent.trim() + ' · ' + source.selectedOptions[0].text + ' · ' : '';
       review.querySelector('[data-install-summary]').textContent =
         (updateConfig.checked ? updateConfig.dataset.checkedSummary : updateConfig.dataset.uncheckedSummary) + ' · ' +
+        warehouse +
         Array.from(review.querySelectorAll('.fh-rotation input[data-summary]:checked:enabled'), function (box) {
           if (box.hasAttribute('data-load') && review.elements.load_choice?.value === 'later') return '';
           return box.dataset.summary + ' · ';
@@ -1629,17 +1647,22 @@
     ['FA-18C_HORNET F/A-18C', 'Hornet|F/A-18'], ['FA-18E FA-18F F/A-18E F/A-18F', 'Super Hornet|F/A-18'],
     ['HERCULES C-130 C-130J-30', 'Hercules|C-130'], ['A-10A A-10C A-10C_2', 'Warthog|Thunderbolt II'],
     ['AV8BNA', 'Harrier|AV-8B'], ['KA-50 KA-50_3', 'Black Shark'], ['UH-1H', 'Huey'],
-    ['OH58D OH-58D', 'Kiowa|OH-58'], ['M-2000C', 'Mirage 2000'], ['AJS37', 'Viggen'], ['JF-17', 'Thunder']
+    ['OH58D OH-58D', 'Kiowa|OH-58'], ['M-2000C', 'Mirage 2000'], ['AJS37', 'Viggen'], ['JF-17', 'Thunder'],
+    ['A-4E-C', 'Skyhawk'], ['A-7E-CORSAIR-II', 'Corsair II'], ['F-100D', 'Super Sabre'], ['MV-22B', 'Osprey'],
+    ['J-11A SU-27 SU-33', 'Flanker'], ['SU-25 SU-25T', 'Frogfoot'], ['MIG-19P', 'Farmer'], ['YAK-52', 'Yak']
   ].flatMap(function (entry) {
     return entry[0].split(' ').map(function (id) { return [id, entry[1]]; });
   }));
   var aircraftFamilies = {
     'AH-64': 'Apache', 'CH-47': 'Chinook', 'F-14': 'Tomcat', 'F-15': 'Eagle',
-    'F-16': 'Viper|Fighting Falcon', 'F-4E': 'Phantom II', 'MIG-21': 'Fishbed', 'MIG-29': 'Fulcrum',
+    'F-16': 'Viper|Fighting Falcon|F-16', 'F-4E': 'Phantom II', 'MIG-21': 'Fishbed', 'MIG-29': 'Fulcrum',
+    'F4U-': 'Corsair', 'F-5E': 'Tiger II', 'F-86': 'Sabre', 'MIG-15': 'Fagot', 'L-39': 'Albatros',
+    'P-51': 'Mustang', 'P-47': 'Thunderbolt|Jug', 'BF-109': 'Messerschmitt', 'FW-190': 'Focke-Wulf',
     'MI-24': 'Hind', 'MI-8': 'Hip', 'SA342': 'Gazelle'
   };
 
   function aircraftNames(id) {
+    if (id === 'MIG-29 FULCRUM') return 'Fulcrum|MiG-29A|MiG-29A Fulcrum';
     var names = aircraftAliases.get(id);
     if (!names) {
       var family = Object.keys(aircraftFamilies).find(function (prefix) { return id.startsWith(prefix); });
@@ -1660,13 +1683,58 @@
   function normalizedWeapon(text) {
     return text.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
   }
+  // Family names belong to weapon searches, not the individual aircraft picker.
+  var carrierAliases = {
+    'F-4E-45MC': 'F4|F4E|PHANTOM', 'F-104G': 'F104|STARFIGHTER', 'F-100D': 'F100', F111C: 'F111|AARDVARK',
+    'F-15C': 'F15', 'F-15ESE': 'F15|F15E|MUDHEN|STRIKEEAGLE', 'F-15EX': 'F15|EAGLEII',
+    'F-16C_50': 'F16C|F16CBLOCK50', 'F-16V': 'POBIT|F16VPOBIT', 'F-22A': 'F22|RAPTOR',
+    'A-29B': 'A29|SUPERTUCANO', JAS39GRIPEN: 'JAS39|GRIPEN', 'BRONCO-OV-10A': 'BRONCO|OV10|OV10A',
+    'AH-6L': 'AH6|LITTLEBIRD', 'AH-6': 'LITTLEBIRD', 'OH-6A': 'OH6|CAYUSE|LOACH',
+    'UH-60L': 'UH60|BLACKHAWK', 'UH-60': 'BLACKHAWK', 'SU-30SM': 'SU30|FLANKERC', 'SU-30': 'FLANKERC',
+    'FA-18C_HORNET': 'F18|F18C|FA18C', 'A-4E-C': 'A4|A4E', 'A-7E-CORSAIR-II': 'A7|A7E',
+    'A-10A': 'A10', 'A-10C': 'A10', 'A-10C_2': 'A10|A10C|A10CII', AV8BNA: 'AV8|HARRIERB',
+    EUROFIGHTER: 'TYPHOON|EF2000|EUROFIGHTERTYPHOON', SYN_TYPHOONFGR4: 'EUROFIGHTER|TYPHOON|EF2000|EUROFIGHTERTYPHOON',
+    'JF-17': 'DRAGON', 'M-2000C': 'M2000|MIRAGE|MIRAGE2000C', M2000D: 'MIRAGE|MIRAGE2000D',
+    'MI-28NE': 'MI28|HAVOC', 'J-11A': 'J11|FLANKERL', 'SU-33': 'SEAFLANKER', 'MIG-19P': 'MIG19',
+    'MIG-21BIS': 'MIG21', 'KA-50': 'SHARK', 'KA-50_3': 'SHARK', 'MI-24P': 'MI24', 'MI-8MT': 'MI8',
+    'AH-64D_BLK_II': 'AH64|AH64D', 'CH-47FBL1': 'CH47|CH47F', 'MV-22B': 'V22|MV22',
+    'C-130J-30': 'C130J|HERC|SUPERHERCULES', MOSQUITOFBMKVI: 'MOSQUITO', 'BF-109K-4': 'BF109'
+  };
+  var carrierFamilies = {
+    'F-14A': 'F14|F14A', 'F-14B': 'F14|F14B', 'F-5E': 'F5|F5E|TIGER', 'F-86': 'F86|F86F',
+    'MIG-15': 'MIG15', 'MIG-29': 'MIG29', 'MIRAGE-F1': 'MIRAGE|MIRAGEF1', 'L-39': 'L39|MAYA',
+    'C-101': 'C101|AVIOJET', SA342: 'SA342', 'MB-339': 'MB339', 'P-47': 'P47|P47D', 'P-51': 'P51|P51D',
+    SPITFIRE: 'SPITFIRE', 'F4U-': 'F4U', 'FW-190': 'FW190'
+  };
+  var carriers = new Map(), planeTerms = new Set(), rocketPods = new Map();
+  function carrierTerms(name) {
+    if (!carriers.has(name)) {
+      var id = name.toUpperCase();
+      var family = Object.keys(carrierFamilies).find(function (prefix) { return id.startsWith(prefix); });
+      var terms = (aircraftTerms(id) + '|' + (carrierAliases[id] || carrierFamilies[family] || '')).split('|').filter(Boolean);
+      terms.forEach(function (term) { planeTerms.add(term); });
+      carriers.set(name, terms.join('|'));
+    }
+    return carriers.get(name);
+  }
+  function carrierIndex(names) { return '|' + names.map(carrierTerms).join('|') + '|'; }
+  Object.values(weaponData).forEach(function (data) {
+    data[1].forEach(carrierTerms);
+    if (!data[2]?.nurs) return;
+    var pod = data[0][0].match(/^(.+?) pod/i);
+    if (!pod) return;
+    var key = normalizedWeapon(pod[1]);
+    rocketPods.set(key, (rocketPods.get(key) || '') + carrierIndex(data[2].nurs));
+  });
   function weaponEntry(id) {
     if (weaponIndex.has(id)) return weaponIndex.get(id);
     var data = Object.hasOwn(weaponData, id) ? weaponData[id] : [[], []];
     var label = data[0][0] || (id.startsWith('weapons.') ? id.replace(/^weapons\.[^.]+\./, '').replace(/_/g, ' ') : id);
     var names = [label].concat(data[0].slice(1)).map(normalizedWeapon);
-    data[1].forEach(function (aircraft) { names.push(aircraftTerms(aircraft.toUpperCase())); });
+    var mounts = Object.create(null);
+    Object.entries(data[2] || {}).forEach(function (pair) { mounts[pair[0]] = carrierIndex(pair[1]); });
     var entry = { label: label, sort: label.toUpperCase(), id: id.toUpperCase(),
+      aircraft: carrierIndex(data[1]), mounts: mounts,
       normalized: normalizedWeapon(id), names: '|' + names.join('|') + '|' };
     weaponIndex.set(id, entry);
     return entry;
@@ -1675,16 +1743,53 @@
     var x = weaponEntry(a).sort, y = weaponEntry(b).sort;
     return x === y ? (a === b ? 0 : a < b ? -1 : 1) : x < y ? -1 : 1;
   }
+  function storeFamily(word) {
+    if (/^ROCKETS?$/.test(word)) return 'nurs';
+    if (/^(FUEL|DROP)?TANKS?$/.test(word)) return 'droptanks';
+    if (/^(ADAPTER|RACK)S?$/.test(word)) return 'adapters';
+    if (/^TORPEDO(ES)?$/.test(word)) return 'torpedoes';
+    var match = word.match(/^(BOMB|MISSILE|CONTAINER|GUNMOUNT|SHELL)S?$/);
+    return match && match[1].toLowerCase() + 's';
+  }
   function weaponQuery(text, type) {
     var term = text.trim().toUpperCase(), word = normalizedWeapon(term);
     var role = /^(ASM|ANTISHIP(MISSILES?)?)$/.test(word) ? '|ASM|' :
       /^(ARM|ANTIRADAR|ANTIRADIATION(MISSILES?)?)$/.test(word) ? '|ARM|' : '';
+    // Resolve the longest aircraft name once, at either end of the search.
+    var plane = planeTerms.has(word) ? word : '', store = '', qualifier = word;
+    var parts = term.split(/\s+/).map(normalizedWeapon);
+    var family = storeFamily(parts.at(-1)) || storeFamily(parts[0]);
+    if (family) qualifier = (storeFamily(parts.at(-1)) ? parts.slice(0, -1) : parts.slice(1)).join('');
+    var split = 0;
+    for (var i = 0; i < parts.length - 1; i++) {
+      split += parts[i].length;
+      var left = word.slice(0, split), right = word.slice(split);
+      if (left.length > plane.length && planeTerms.has(left)) { plane = left; store = right; }
+      if (right.length > plane.length && planeTerms.has(right)) { plane = right; store = left; }
+    }
+    if (storeFamily(store)) { family = storeFamily(store); store = ''; }
+    if (store === 'PODS' || store === 'GUNPODS') store = store.slice(0, -1);
+    var carrier = plane && '|' + plane + '|';
+    var wrongPod = rocketPods.has(store) && !rocketPods.get(store).includes(carrier);
+    var designation = /^(BLU|CBU)(\d|$)/.test(store);
     return function (id) {
       var entry = weaponEntry(id);
       if (type && !entry.id.startsWith(type)) return false;
+      function matches(value) { return entry.normalized.includes(value) || entry.names.includes(value); }
+      if (family && !store) {
+        // A shared rack can carry different weapon types on different aircraft.
+        var supported = id.startsWith('weapons.' + family + '.') ? entry.aircraft : entry.mounts[family];
+        if (supported && (supported.includes(carrier || qualifier) || (!carrier && matches(qualifier)))) return true;
+        if (carrier || !qualifier) return false;
+      }
+      if (carrier) {
+        if (!wrongPod && entry.aircraft.includes(carrier) &&
+            (!store || (designation ? entry.names.includes('|' + store) : matches(store)))) return true;
+        return !!store && (matches(word) || entry.aircraft.includes(word));
+      }
       if (role) return entry.names.includes(role);
       return entry.id.includes(term) || entry.sort.includes(term) ||
-        (!!word && (entry.normalized.includes(word) || entry.names.includes(word)));
+        (!!word && (matches(word) || entry.aircraft.includes(word)));
     };
   }
   form.querySelectorAll('[data-weapon-type]').forEach(function (select) {
@@ -2212,15 +2317,17 @@
       });
     }
 
-    function showHit(index) {
+    function showHit(index, reveal) {
       if (currentHit) currentHit.removeAttribute('data-weapon-current');
       currentHit = hits[index];
-      nav.hidden = !search.value.trim() && !type.value;
+      nav.hidden = !search.value.trim() && !type?.value;
       nav.querySelector('[role=status]').textContent = message('matches', {n: hits.length <= 1 ? hits.length :
         (index + 1) + ' / ' + hits.length});
       nav.querySelectorAll('button').forEach(function (button) { button.hidden = hits.length < 2; });
       if (!currentHit) return;
       currentHit.setAttribute('data-weapon-current', '');
+      // Only a new search or explicit navigation should move the list.
+      if (!reveal) return;
       var pane = ap.querySelector('[data-list-rows]');
       var row = currentHit.getBoundingClientRect(), box = pane.getBoundingClientRect();
       if (row.top < box.top || row.bottom > box.bottom) {
@@ -2228,27 +2335,36 @@
       }
     }
     function stepHit(delta) {
-      if (hits.length) showHit((hits.indexOf(currentHit) + delta + hits.length) % hits.length);
+      if (hits.length) showHit((hits.indexOf(currentHit) + delta + hits.length) % hits.length, true);
     }
-    function paintWeapons(p) {
-      var rows = rowEls(p), filtering = !!(search.value.trim() || type.value);
-      var match = weaponQuery(search.value, type.value);
+    function paintEquipment(p, reveal) {
+      var term = search.value.trim().toUpperCase(), normalized = normalizedWeapon(term);
+      var rows = rowEls(p), filtering = !!(term || type?.value);
+      var matches = weapon && weaponQuery(term, type.value);
+      function match(row) {
+        if (weapon) return matches(row.dataset.value);
+        var id = row.dataset.value.toUpperCase();
+        if (!row.dataset.terms) row.dataset.terms = aircraftTerms(id);
+        return id.includes(term) || !!normalized && row.dataset.terms.includes(normalized);
+      }
       var count = rows.length;
       if (p === cp) {
         rows.forEach(function (row) {
-          var hide = filtering && !match(row.dataset.value);
+          var hide = filtering && !match(row);
           if (row.hidden !== hide) row.hidden = hide;
           if (hide) count--;
         });
       } else {
         var scroller = p.querySelector('[data-list-rows]');
         if (filtering && savedScroll === null) savedScroll = scroller.scrollTop;
+        var previous = hits.indexOf(currentHit);
         hits = rows.filter(function (row) {
-          var hit = filtering && match(row.dataset.value);
+          var hit = filtering && match(row);
           row.toggleAttribute('data-weapon-hit', hit);
           return hit;
         });
-        showHit(Math.max(0, hits.indexOf(currentHit)));
+        var index = hits.indexOf(currentHit);
+        showHit(index >= 0 ? index : Math.max(0, Math.min(previous, hits.length - 1)), reveal);
         if (!filtering && savedScroll !== null) {
           scroller.scrollTop = savedScroll;
           savedScroll = null;
@@ -2257,33 +2373,14 @@
       p.querySelector('[data-list-n]').textContent = p === cp ? message('matches', {n: count}) : count;
       p.querySelector('[data-list-none]').hidden = count !== 0;
       var empty = cp.querySelector('[data-list-none]');
-      empty.textContent = hits.length ? '→ ' + weapon + ' · ' + message('matches', {n: hits.length}) : labels.noMatches;
-      if (selectedAircraft && !list.contains(selectedAircraft)) selectAircraft(null);
+      empty.textContent = hits.length ? '→ ' + ap.getAttribute('aria-label') + ' · ' + message('matches', {n: hits.length}) : labels.noMatches;
+      if (selectedAircraft) selectAircraft(selectedAircraft);
     }
 
     function paint(p) {
       if (!p) return;
-      if (weapon) return paintWeapons(p);
+      if (aircraft) return paintEquipment(p, false);
       var rows = rowEls(p);
-      if (aircraft) {
-        var count = rows.length;
-        if (p === cp && search.value.trim()) {
-          var term = search.value.trim().toUpperCase();
-          var normalized = term.replace(/[^\p{L}\p{N}]/gu, '');
-          rows.forEach(function (row) {
-            var id = row.dataset.value.toUpperCase();
-            if (!row.dataset.terms) row.dataset.terms = aircraftTerms(id);
-            row.hidden = !id.includes(term) && !(normalized && row.dataset.terms.includes(normalized));
-            if (row.hidden) count--;
-          });
-        } else {
-          rows.forEach(function (row) { row.hidden = false; });
-        }
-        p.querySelector('[data-list-n]').textContent = p === cp ? message('matches', {n: count}) : count;
-        p.querySelector('[data-list-none]').hidden = count !== 0;
-        if (selectedAircraft) selectAircraft(selectedAircraft);
-        return;
-      }
       var sel = picks(p);
       rows.forEach(function (r) {
         r.classList.toggle('sel', r.querySelector('[data-list-pick]').checked);
@@ -2380,6 +2477,10 @@
     function run(p, op, entry) {
       var rows = entry ? [entry] : picks(p);
       if (!rows.length || locked) return;
+      var scroll = aircraft && [ap, cp].map(function (side) {
+        var pane = side.querySelector('[data-list-rows]');
+        return [pane, pane.scrollTop];
+      });
       rows.forEach(function (r) {
         var v = r.getAttribute('data-value');
         r.remove();
@@ -2407,6 +2508,7 @@
       syncOps();
       if (refreshEscorts && key.startsWith('allowedPlanes')) refreshEscorts(false);
       updatePending();
+      if (scroll) scroll.forEach(function (pair) { pair[0].scrollTop = pair[1]; });
     }
 
     function wire(p) {
@@ -2597,7 +2699,7 @@
           if (!suggestedFilter || search.value !== suggestedFilter) previousFilter = search.value;
           suggestedFilter = next;
           search.value = next || previousFilter;
-          paint(cp);
+          searchEquipment();
         }
       }
       var error = active.includes(value) ? txt.noteIn.replace('{value}', function () { return value; })
@@ -2607,37 +2709,36 @@
         (weapon && !list.querySelector('[data-weapon-suggestions]').hidden);
     }
 
+    function searchEquipment() {
+      currentHit?.removeAttribute('data-weapon-current');
+      currentHit = null;
+      paintEquipment(ap, true);
+      paint(cp);
+    }
+
     if (aircraft) {
       var custom = list.querySelector('[data-custom-aircraft]');
       var remove = list.querySelector('[data-remove-aircraft]');
       var info = list.querySelector('[data-aircraft-info]');
       var instructions = info.textContent;
       if (weapon) {
-        function searchWeapons() {
-          currentHit?.removeAttribute('data-weapon-current');
-          currentHit = null;
-          paint(ap);
-          paint(cp);
-        }
         var hideCustomWeapons = weaponSuggestions(ain, list, null, function () {
           search.value = ain.value;
           type.selectedIndex = 0;
-          searchWeapons();
+          searchEquipment();
           checkCustomId();
         });
-        search.addEventListener('input', searchWeapons);
-        type.addEventListener('change', searchWeapons);
-        search.addEventListener('keydown', function (event) {
-          if (event.key !== 'Enter') return;
-          event.preventDefault();
-          stepHit(event.shiftKey ? -1 : 1);
-        });
-        nav.addEventListener('mousedown', function (event) { event.preventDefault(); });
-        nav.querySelector('[data-prev]').addEventListener('click', function () { stepHit(-1); });
-        nav.querySelector('[data-next]').addEventListener('click', function () { stepHit(1); });
-      } else {
-        search.addEventListener('input', function () { paint(cp); });
+        type.addEventListener('change', searchEquipment);
       }
+      search.addEventListener('input', searchEquipment);
+      search.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        stepHit(event.shiftKey ? -1 : 1);
+      });
+      nav.addEventListener('mousedown', function (event) { event.preventDefault(); });
+      nav.querySelector('[data-prev]').addEventListener('click', function () { stepHit(-1); });
+      nav.querySelector('[data-next]').addEventListener('click', function () { stepHit(1); });
       custom.addEventListener('click', function () { showCustom(custom.getAttribute('aria-expanded') !== 'true'); });
       ain.addEventListener('input', checkCustomId);
       ain.addEventListener('keydown', function (event) {

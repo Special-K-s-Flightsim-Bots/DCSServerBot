@@ -12,8 +12,10 @@
 .fh-batch .cfg-hint { display:block; margin-top:.3rem }
 .fh-batch .warn { color:var(--accent) }
 .fh-batch progress { width:100%; accent-color:var(--accent) }
-.fh-batch dialog { padding:0; color:var(--text); overflow-wrap:anywhere; cursor:progress }
-.fh-batch dialog::backdrop { background:var(--scrim); cursor:progress }
+{% if job and job.phase in ('confirm', 'writing') %}
+{% import "foothold/_copy_progress.html" as copying with context %}
+{{ copying.style() }}
+{% endif %}
 .fh-batch [hidden] { display:none !important }
 .fh-batch [data-launch] select { width:min(100%,36rem); margin-top:.6rem }
 @media(max-width:700px){ .fh-batch .fh-row { grid-template-columns:1fr; gap:.3rem } }
@@ -48,14 +50,7 @@
       <button type="button" class="btn" data-batch-select="all">{{ _("Select all candidates") }}</button>
       <button type="button" class="btn" data-batch-select="clear">{{ _("Clear") }}</button>
     </div>
-    <label><input type="checkbox" name="use_release_warehouses" value="1" autocomplete="off">
-      {{ _("Use warehouses from the new mission") }}
-      <span class="cfg-hint">{{ _("Replaces stock and dynamic spawn assignments in all selected copies.") }}</span>
-    </label>
     {% elif job.phase == 'confirm' %}
-    {% if job.use_release_warehouses %}
-    <p class="warn"><strong>{{ _("Use warehouses from the new mission") }}</strong> · {{ _("Replaces stock and dynamic spawn assignments in all selected copies.") }}</p>
-    {% endif %}
     <p class="warn">{{ _("The new copy replaces all bundled Foothold gameplay scripts, including any you edited.") }}</p>
     <p>{{ _("Verified copies keep your briefings, pictures and weather. Each shared Config updates automatically without a backup. Compatible settings are kept.") }}</p>
     {% else %}<h2>{{ _("Update results") }}</h2>{% endif %}
@@ -75,7 +70,8 @@
             <strong>{{ entry.info.relative_path }}</strong>
           </label>
           {% if entry.info.active %}<span class="tag">{{ _("active now") }}</span>{% endif %}
-          <span class="cfg-hint">{{ entry.info.map }} · {{ entry.info.release or _("Unstamped Config") }}</span></div>
+          <span class="cfg-hint">{{ entry.info.map }} · {{ entry.info.release or _("Unstamped Config") }}</span>
+          </div>
           <div>
             {% if entry.message %}<span class="warn">{{ say(entry.message_sentence) if entry.message_sentence else translate(entry.message, entry.message) }}</span>
               {% if entry.written %}<span class="cfg-hint">{{ entry.output }}</span>{% endif %}
@@ -110,6 +106,14 @@
                 {% if c.zones %} · {{ c.zones }} {{ _("zones") if c.get("layout") else _("subzones") }}{% endif %}
                 {% if c.moose %} · Moose_Foothold.lua{% endif %}
               </span>
+              {% endif %}
+              {% if selecting %}
+              <label><input type="checkbox" name="warehouses.{{ entry.index }}" value="1" autocomplete="off">
+                {{ _("Use warehouses from the new mission") }}
+              </label>
+              <span class="cfg-hint">{{ _("Replaces stock and dynamic spawn assignments in this copy.") }}</span>
+              {% elif entry.use_release_warehouses %}
+              <span class="cfg-hint warn">{{ _("Use warehouses from the new mission") }}</span>
               {% endif %}
               {% if job.phase == 'confirm' and entry.manual and (entry.manual.counts[0] or entry.manual.counts[1]) %}
               <span class="cfg-hint warn">
@@ -207,19 +211,8 @@
     {% set group, item = job.queue[0] if running else overview.first %}
     {% set total = job.count if running else overview.count %}
     {% set current = total - job.queue|length + 1 if running else 1 %}
-    <dialog class="dlg" data-batch-progress aria-labelledby="fh-progress-title"{% if running %} open{% endif %}>
-      <div class="hd">
-        <h3 id="fh-progress-title">{{ _("Creating copies") }}</h3>
-        <div class="spacer"></div><span class="tag">{{ current }} / {{ total }}</span>
-      </div>
-      <div class="bd" role="status">
-        <strong>{{ group.server }}</strong>
-        <span class="mono">{{ item.output }}</span>
-        <progress aria-labelledby="fh-progress-title"></progress>
-        <span class="cfg-hint">{{ _("Keep this tab open. Closing it stops the batch after the current step. Completed copies stay in place.") }}</span>
-        <noscript><button class="btn">{{ _("Continue") }}</button></noscript>
-      </div>
-    </dialog>
+    {% from "foothold/_copy_progress.html" import progress with context %}
+    {{ progress(group.server, item.output, current, total, running) }}
     {% endif %}
   </form>
   {% endif %}

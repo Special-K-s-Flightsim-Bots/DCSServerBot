@@ -40,11 +40,17 @@ _TAG_RE = re.compile(r"^v?\d+(?:\.\d+){1,3}$")
 _CACHE: dict[str, tuple[float, tuple[str, ...]]] = {}
 _last_asset: releases.ReleaseAsset | None = None
 _last_good: tuple[str, ...] = ()
+_SearchRow = tuple[list[str], list[str]] | tuple[list[str], list[str], dict[str, list[str]]]
+_last_search: dict[str, _SearchRow] = {}
 _pending: asyncio.Task[tuple[str, ...]] | None = None
 
 
+def search_metadata() -> dict[str, _SearchRow]:
+    return _last_search or _local_search()
+
+
 @lru_cache(maxsize=1)
-def search_metadata() -> dict[str, tuple[list[str], list[str]]]:
+def _local_search() -> dict[str, _SearchRow]:
     """Desktop Manager labels, role aliases and carriers, keyed by exact DCS ID.
 
     Only annotate choices supplied by the Config and verified catalog. These
@@ -59,19 +65,64 @@ def search_metadata() -> dict[str, tuple[list[str], list[str]]]:
     return {key: (labels.get(key, []), aircraft.get(key, [])) for key in labels.keys() | aircraft.keys()}
 
 
+def _editor_catalog(data: Mapping, ids: tuple[str, ...]) -> tuple[tuple[str, ...], dict[str, _SearchRow]]:
+    """Include verified adapters and optional stores as suggestions only."""
+    metadata = data.get("metadata", {})
+    extra = data.get("supplemental", {})
+    mounts = data.get("mounts", {})
+    if not all(isinstance(part, dict) for part in (metadata, extra, mounts)):
+        raise ValueError("Invalid weapon search data.")
+    if not (metadata or extra or mounts):
+        return ids, {}
+    choices = dict.fromkeys(ids)
+    if len(choices.keys() | metadata.keys() | extra.keys()) > MAX_IDS or extra.keys() & (choices.keys() | metadata.keys()):
+        raise ValueError("Invalid supplemental stores.")
+
+    def valid(text):
+        return isinstance(text, str) and 0 < len(text) <= 320 and text.strip() and text.isprintable()
+
+    def names(values):
+        if not isinstance(values, list) or len(values) > 256 or not all(map(valid, values)):
+            raise ValueError("Invalid weapon search terms.")
+        return values
+
+    search = _local_search().copy()
+    for key, details in (metadata | extra).items():
+        if (not MIN_ID_LENGTH <= len(key) <= MAX_ID_LENGTH or not _ID_RE.fullmatch(key) or not key.isprintable()
+                or key not in choices and key not in extra and not key.startswith("weapons.adapters.")
+                or not isinstance(details, dict)):
+            raise ValueError("Invalid weapon metadata.")
+        choices[key] = None
+        label = details.get("label")
+        if label is not None and not valid(label):
+            raise ValueError("Invalid weapon label.")
+        labels = [label or "", *names(details.get("aliases", []))]
+        search[key] = (labels, names(details.get("aircraft", [])))
+    for key, families in mounts.items():
+        if key not in metadata or not key.startswith("weapons.adapters.") or not isinstance(families, dict):
+            raise ValueError("Invalid adapter.")
+        labels, aircraft = search[key]
+        for family, carriers in families.items():
+            if not re.fullmatch("[a-z]+", family) or not set(names(carriers)).issubset(aircraft):
+                raise ValueError("Invalid adapter aircraft.")
+        search[key] = (labels, aircraft, families)
+    return tuple(choices), search
+
+
 class BodyTooLarge(Exception):
     """The streamed response body exceeded MAX_BODY_BYTES."""
 
 
 def clear_cache() -> None:
     """Drop every cached catalog result."""
-    global _last_asset, _last_good, _pending
+    global _last_asset, _last_good, _last_search, _pending
     if _pending is not None:
         _pending.cancel()
         _pending = None
     _CACHE.clear()
     _last_asset = None
     _last_good = ()
+    _last_search = {}
 
 
 def _cache_get(tag: str) -> tuple[bool, tuple[str, ...]]:
@@ -164,7 +215,7 @@ async def load_latest() -> tuple[str, ...]:
 
 
 async def _refresh_latest() -> tuple[str, ...]:
-    global _last_asset, _last_good, _pending
+    global _last_asset, _last_good, _last_search, _pending
     retry_key = "latest"
     try:
         async with asyncio.timeout(TIMEOUT_SECONDS):
@@ -176,9 +227,12 @@ async def _refresh_latest() -> tuple[str, ...]:
             retry_key = asset.digest
             if _cache_get(retry_key)[0]:
                 return _last_good
-            ids = await _verified_ids(asset, release.tag)
+            body = await releases.download(asset, max_bytes=MAX_BODY_BYTES)
+            data = json.loads(body.decode("utf-8"))
+            ids = parse(data, release.tag)
             if ids:
-                _last_asset, _last_good = asset, ids
+                _last_good, _last_search = await asyncio.to_thread(_editor_catalog, data, ids)
+                _last_asset = asset
             else:
                 _cache_put(retry_key, ())
     except (OSError, RuntimeError, ValueError) as error:

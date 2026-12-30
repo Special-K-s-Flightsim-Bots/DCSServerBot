@@ -14,6 +14,8 @@
   const use = form.elements.use_profiles;
   const nameInput = form.elements.download_name;
   const launch = form.elements.launch;
+  const keep = form.elements.keep_warehouses;
+  const sourceMission = form.elements.warehouse_source;
   const preset = $('[data-preset]');
   const original = JSON.parse(form.dataset.options);
   const rows = all('.fh-option', form);
@@ -312,13 +314,42 @@
       + (load && n ? ' · ' + labels.loadTarget + ' · ' + launch.value : '');
     form.elements.profiles.value = enabled ? JSON.stringify(outputs) : '';
     $('[data-mission-filename]').textContent = enabled ? fileCount : outputs[0].filename;
-    submit.disabled = !n || !nameInput.validity.valid;
+    submit.disabled = !n || !nameInput.validity.valid || (keep.checked && !sourceMission.value);
     submit.textContent = n > 1 ? count('installMany', n) : installText;
   }
   use.onchange = () => nameInput.dispatchEvent(new Event('input'));
   nameInput.addEventListener('input', refreshFiles);
   for (const field of [launch, ...all('.fh-rotation input', form)]) field.addEventListener('change', refreshFiles);
-  refreshFiles();
+  let checking = false;
+  async function showWarehouses() {
+    const status = $('[data-warehouse-status]');
+    $('#fh-warehouse').hidden = !keep.checked;
+    sourceMission.disabled = !keep.checked;
+    sourceMission.required = keep.checked;
+    refreshFiles();
+    form.dispatchEvent(new Event('fh-refresh'));
+    if (!keep.checked || checking || sourceMission.options.length > 1) return;
+    checking = true;
+    status.textContent = sourceMission.dataset.loading;
+    try {
+      const {sources} = await request('warehouses', {
+        review_revision:form.elements.review_revision.value, mission_asset:form.elements.mission_asset.value
+      });
+      for (const item of sources) sourceMission.add(new Option(item.name, item.value));
+      if (sourceMission.dataset.previousSource) sourceMission.value = sourceMission.dataset.previousSource;
+      if (!sourceMission.value) sourceMission.selectedIndex = 0;
+      status.textContent = sources.length ? '' : sourceMission.dataset.empty;
+    } catch (e) {
+      status.textContent = e.message;
+    } finally {
+      checking = false;
+      refreshFiles();
+      form.dispatchEvent(new Event('fh-refresh'));
+    }
+  }
+  keep.onchange = showWarehouses;
+  sourceMission.onchange = refreshFiles;
+  showWarehouses();
   // Profile editor
   const knot = 1852 / 3600;
   const up = 45 ** .2 * (1 - Math.exp(-(1.5 ** 4)));
@@ -654,6 +685,7 @@
     }
   });
   form.addEventListener('submit', event => {
+    if (submit.hasAttribute('aria-busy')) return event.preventDefault();
     if (confirmed) return;
     event.preventDefault();
     error('');
@@ -671,6 +703,9 @@
     $('[data-interrupt]').hidden = !form.elements.load?.checked || form.elements.load_choice?.value === 'later';
     openPanel('confirm', labels.installPreview, submit.textContent, async () => {
       if (use.checked) await request('check', {profiles:form.elements.profiles.value, download_name:nameInput.value});
+      const progress = $('[data-batch-progress]', form);
+      $('.mono', progress).textContent = outputs.map(item => item.filename).join(', ');
+      $('.tag', progress).textContent = outputs.length === 1 ? '1 / 1' : count('files', outputs.length);
       dialog.close();
       confirmed = true;
       form.requestSubmit(submit);
