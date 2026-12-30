@@ -134,7 +134,7 @@ def _parse(raw, root=b"mission", *, root_spans=False, warehouse_groups=None):
     _check(start and len(raw) <= (files.MAX_MEMBER_BYTES if inventory else 32 * 1024 * 1024), "Invalid mission table.")
     remaining = 3600000 if inventory else 1200000
 
-    def table(i, depth, options=False):
+    def table(i, depth, options=False, parent_key=None):
         nonlocal remaining
         _check(depth <= 72, "Mission nesting is too deep.")
         result = _Table()
@@ -162,7 +162,7 @@ def _parse(raw, root=b"mission", *, root_spans=False, warehouse_groups=None):
                 next_index += 1
             _check(k not in result, "Duplicate mission key.")
             if value == b'{':
-                value, i = table(i, depth + 1, k == "AddPropAircraft")
+                value, i = table(i, depth + 1, k == "AddPropAircraft", k)
             elif value.startswith(b'"'):
                 value = value[1:-1].decode()
             elif value in (b'true', b'false'):
@@ -175,7 +175,9 @@ def _parse(raw, root=b"mission", *, root_spans=False, warehouse_groups=None):
                 if k == "linkDynTempl":
                     _check(type(value) is int and value >= 0, "Invalid dynamic warehouse link.")
                     if value:
-                        warehouse_groups.add(value)
+                        # The enclosing aircraft entry names the type required in this group.
+                        _check(isinstance(parent_key, str) and parent_key, "Invalid dynamic warehouse link.")
+                        warehouse_groups.add((value, parent_key))
                 if depth == 1:
                     _check(isinstance(value, dict), "Invalid warehouse location.")
                     value = None

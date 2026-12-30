@@ -1,6 +1,7 @@
 """Transfer only verified stock into a new full download on the chosen instance."""
 import io
 import zipfile
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -11,15 +12,16 @@ from test_foothold_missionbatch import archive, entries, table
 
 
 def _mission(stock, *, airport=4, side="blue", unit="Carrier", model="CV", group="Flight",
-             link=7, theatre="Syria", label="Syria Extended", variant=missions.CONFIG_NORMAL):
+             link=7, theatre="Syria", label="Syria Extended", variant=missions.CONFIG_NORMAL,
+             aircraft="F-16", category="plane", assigned=None):
     data = entries("v1.1" if stock == 200 else "v1.0")
     config = data.pop(missionbatch.ROOT + missions.CONFIG_NORMAL)
     data[missionbatch.ROOT + variant] = config.replace("Syria Extended", label)
     ship = dict(name="Ship", groupId=1, units={1: dict(name=unit, type=model, unitId=2)})
-    plane = dict(name=group, groupId=7, units={1: dict(name="Plane", type="F-16", unitId=8)})
-    country = dict(ship=dict(group={1: ship}), plane=dict(group={1: plane}))
+    plane = dict(name=group, groupId=7, units={1: dict(name="Plane", type=aircraft, unitId=8)})
+    country = {"ship": dict(group={1: ship}), category: dict(group={1: plane})}
     data["mission"] = "mission=" + table(dict(theatre=theatre, coalition={side: dict(country={1: country})}))
-    row = dict(aircrafts=dict(planes={"F-16": dict(linkDynTempl=link, initialAmount=stock)}))
+    row = dict(aircrafts=dict(planes={assigned or aircraft: dict(linkDynTempl=link, initialAmount=stock)}))
     data["warehouses"] = "warehouses=" + table(dict(airports={airport: row}, warehouses={2: {}}))
     return archive(data)
 
@@ -70,12 +72,31 @@ async def test_download_uses_only_the_selected_warehouses(download, original):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("change", [
     dict(airport=3), dict(side="red"), dict(unit="Other"), dict(model="Other"), dict(group="Renamed"),
-    dict(link=8), dict(link=-1), dict(theatre="Caucasus"), dict(label="Syria"), dict(variant=missions.CONFIG_WW2),
+    dict(link=8), dict(link=-1), dict(link=1), dict(category="vehicle"), dict(aircraft="MiG-29", assigned="F-16"),
+    dict(theatre="Caucasus"), dict(label="Syria"), dict(variant=missions.CONFIG_WW2),
 ])
 async def test_incompatible_source_is_not_offered(download, change):
     server, plan, files = download
     files["Missions/.dcssb/Test.miz.orig"] = _mission(12, **change)
     assert await missionwarehouse.choices(server, plan) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("category,aircraft,other", [("plane", "F-16", "MiG-29"), ("helicopter", "UH-1H", "UH-60")])
+async def test_dynamic_assignment_needs_the_aircraft_in_the_same_group(download, category, aircraft, other):
+    server, plan, files = download
+    path = "Missions/.dcssb/Test.miz.orig"
+    files[path] = _mission(12, category=category, aircraft=aircraft)
+    target = replace(plan, data=_mission(200, category=category, aircraft=aircraft))
+    choice, = await missionwarehouse.choices(server, target)
+    changed = replace(plan, data=_mission(200, category=category, aircraft=other))
+    assert await missionwarehouse.choices(server, changed) == []
+    with pytest.raises(ValueError):
+        await missionwarehouse.apply(server, changed, choice["value"])
+    files[path] = _mission(12, category=category, aircraft=aircraft, link=0)
+    unlinked, = await missionwarehouse.choices(server, changed)
+    copied = await missionwarehouse.apply(server, changed, unlinked["value"])
+    assert _members(copied.data) == {**_members(changed.data), "warehouses": _members(files[path])["warehouses"]}
 
 
 @pytest.mark.asyncio

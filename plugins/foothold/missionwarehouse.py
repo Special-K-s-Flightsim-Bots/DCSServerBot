@@ -18,12 +18,14 @@ class _Layout:
     airports: frozenset[int]
     units: dict
     groups: dict
-    links: frozenset[int]
+    aircraft: frozenset[tuple[int, str]]
+    links: frozenset[tuple[int, str]]
 
     def accepts(self, source):
         return (self.map == source.map and self.variant == source.variant and self.theatre == source.theatre
                 and self.airports == source.airports and self.units == source.units
-                and all(self.groups.get(key) == source.groups[key] for key in source.links))
+                and source.links <= source.aircraft and source.links <= self.aircraft
+                and all(self.groups.get(key) == source.groups[key] for key, _ in source.links))
 
 
 def _inspect(data):
@@ -39,10 +41,10 @@ def _inspect(data):
                 or not (airports or wanted) or any(type(k) is not int or k < 0 for k in (*airports, *wanted))):
             raise ValueError
         doc = _parse(archive.read("mission"))
-    units, groups = {}, {}
+    units, groups, aircraft = {}, {}, set()
     for side, coalition in doc["coalition"].items():
         for country in coalition.get("country", {}).values():
-            for category in country.values():
+            for kind, category in country.items():
                 if not isinstance(category, dict):
                     continue
                 for group in category.get("group", {}).values():
@@ -53,16 +55,18 @@ def _inspect(data):
                     groups[gid] = (group["name"], side)
                     for unit in group.get("units", {}).values():
                         uid = unit["unitId"]
+                        if kind in ("plane", "helicopter") and isinstance(unit.get("type"), str):
+                            aircraft.add((gid, unit["type"]))
                         if uid in wanted:
                             if (type(uid) is not int or uid in units
                                     or not all(isinstance(unit[key], str) and unit[key] for key in ("name", "type"))):
                                 raise ValueError
                             units[uid] = (unit["name"], unit["type"], side)
-    if (units.keys() != wanted.keys() or not links <= groups.keys()
+    if (units.keys() != wanted.keys() or any(gid not in groups for gid, _ in links)
             or not isinstance(doc["theatre"], str) or not doc["theatre"]):
         raise ValueError
     return _Layout(info.map, missions.config_variant(info.config_entry), doc["theatre"],
-                   frozenset(airports), units, groups, frozenset(links))
+                   frozenset(airports), units, groups, frozenset(aircraft), frozenset(links))
 
 
 async def _layout(data):
