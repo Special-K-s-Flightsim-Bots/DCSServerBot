@@ -482,3 +482,90 @@ def test_ammo_snapshots_leave_the_row_shape_unchanged():
     for message in messages(runtime):
         for row in lua_list(message["rows"]):
             assert len(lua_list(row)) == 13
+
+
+# --------------------------------------------------- missionstats lua initiator id
+
+MISSIONSTATS_LUA = (Path(__file__).resolve().parents[1]
+                    / "plugins" / "missionstats" / "lua" / "mission.lua")
+
+MISSIONSTATS_PRELUDE = """
+__messages = {}
+function require(name)
+    return { convertMetersToLatLon = function(x, z) return 0.0, 0.0 end }
+end
+Group = { Category = { AIRPLANE = 0, HELICOPTER = 1, GROUND = 3, SHIP = 4 } }
+Object = {
+    Category = { UNIT = 1, WEAPON = 2, STATIC = 3, BASE = 4, SCENERY = 5, CARGO = 6 },
+    getCategory = function(unit) return 1 end,
+}
+world = {
+    event = { S_EVENT_BIRTH = 15 },
+    addEventHandler = function(handler) end,
+    removeEventHandler = function(handler) end,
+}
+env = { info = function() end, warning = function() end }
+net = { json2lua = function(s) return {} end, lua2json = function(t) return '{}' end }
+timer = {
+    getTime = function() return 0 end,
+    scheduleFunction = function(fn, args, at) return 1 end,
+    removeFunction = function(id) end,
+}
+coalition = {
+    side = { NEUTRAL = 0, RED = 1, BLUE = 2 },
+    getGroups = function(side, category) return {} end,
+    getAirbases = function(side) return {} end,
+    getStaticObjects = function(side) return {} end,
+}
+dcsbot = {
+    sendBotTable = function(msg, channel) table.insert(__messages, msg) end,
+}
+function mk_birth_unit(unit_id, reported_id)
+    local unit = {
+        getName = function(self) return 'Bandit-1' end,
+        getPlayerName = function(self) return 'Pilot1' end,
+        getGroup = function(self) return nil end,
+        getCoalition = function(self) return 2 end,
+        getTypeName = function(self) return 'F-16C_50' end,
+        getDesc = function(self) return { category = 0, attributes = {} } end,
+        getFuel = function(self) return 0.5 end,
+        getLife = function(self) return 1.0 end,
+        inAir = function(self) return true end,
+        getPosition = function(self) return { p = { x = 0, y = 1000, z = 0 } } end,
+        _id = unit_id,
+    }
+    if reported_id ~= nil then
+        unit.getID = function(self) return reported_id end
+    end
+    return unit
+end
+function __emit_birth(unit)
+    onMissionEvent({ id = world.event.S_EVENT_BIRTH, time = 42.0, initiator = unit })
+end
+"""
+
+
+def _missionstats_runtime():
+    runtime = lupa.LuaRuntime(unpack_returned_tuples=True)
+    runtime.execute(MISSIONSTATS_PRELUDE)
+    runtime.execute(MISSIONSTATS_LUA.read_text(encoding="utf-8"))
+    runtime.execute("dcsbot.enableMissionStats('[]')")
+    return runtime
+
+
+def test_missionstats_lua_initiator_carries_the_unit_reported_id():
+    runtime = _missionstats_runtime()
+    runtime.execute("__emit_birth(mk_birth_unit(1, 257))")
+    assert runtime.eval("__messages[1].initiator.id") == 257
+
+
+def test_missionstats_lua_initiator_falls_back_to_the_object_id():
+    runtime = _missionstats_runtime()
+    runtime.execute("__emit_birth(mk_birth_unit(513, nil))")
+    assert runtime.eval("__messages[1].initiator.id") == 513
+
+
+def test_missionstats_lua_initiator_id_is_nil_when_the_unit_reports_none():
+    runtime = _missionstats_runtime()
+    runtime.execute("__emit_birth(mk_birth_unit(nil, nil))")
+    assert runtime.eval("__messages[1].initiator.id") is None

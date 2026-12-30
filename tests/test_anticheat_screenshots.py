@@ -219,8 +219,8 @@ async def _takeoff(listener, server, name: str = PLAYER, mission_time: float = 1
     await _drain(listener, server)
 
 
-def _config(deliver: str = "evidence", on_takeoff: bool = True) -> dict:
-    return {"screenshots": {"on_takeoff": on_takeoff, "deliver": deliver}}
+def _config(mode: str = "evidence") -> dict:
+    return {"screenshots": {"takeoff": mode}}
 
 
 # ------------------------------------------------------ connection-scoped session lifecycle
@@ -291,12 +291,8 @@ async def test_two_takeoffs_in_one_connection_capture_once_and_reconnect_capture
 # --------------------------------------------------------------- config and server gates
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("config", [
-    {"screenshots": {"on_takeoff": False, "deliver": "evidence"}},
-    {"screenshots": {"on_takeoff": True, "deliver": "off"}},
-])
-async def test_disabled_config_captures_nothing(wiring, config):
-    listener = _make_listener(config)
+async def test_takeoff_none_captures_nothing(wiring):
+    listener = _make_listener(_config("none"))
     server = FakeServer()
     await _connect(listener, server)
     await _takeoff(listener, server)
@@ -306,6 +302,62 @@ async def test_disabled_config_captures_nothing(wiring, config):
     assert server.read_calls == []
     assert wiring["alerts"] == []
     assert server.player.deleted == []
+
+
+@pytest.mark.asyncio
+async def test_missing_takeoff_key_defaults_to_evidence(wiring):
+    listener = _make_listener({})
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+    assert len(server.write_calls) == 1
+    assert len(wiring["screenshots"]) == 1
+    assert wiring["alerts"] == []
+
+
+@pytest.mark.asyncio
+async def test_invalid_takeoff_value_logs_one_warning_and_captures_nothing(wiring, caplog):
+    listener = _make_listener(_config("bogus"))
+    server = FakeServer()
+    await _connect(listener, server)
+    with caplog.at_level(logging.WARNING, logger="tests.anticheat_screenshots"):
+        await _takeoff(listener, server)
+        await _takeoff(listener, server)
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+    warnings = [record.getMessage() for record in caplog.records
+                if record.levelno == logging.WARNING and "bogus" in record.getMessage()]
+    assert len(warnings) == 1
+    assert "screenshots.takeoff" in warnings[0]
+
+
+@pytest.mark.asyncio
+async def test_legacy_on_takeoff_and_deliver_warn_once_and_use_evidence(wiring, caplog):
+    config = {"screenshots": {"on_takeoff": False, "deliver": "alert"}}
+    listener = _make_listener(config)
+    server = FakeServer()
+    other = FakeServer(player=FakePlayer(ucid="ucid-2", player_id=3))
+    other.name = "Olbia"
+    await _connect(listener, server)
+    with caplog.at_level(logging.WARNING, logger="tests.anticheat_screenshots"):
+        await _takeoff(listener, server)
+        await _takeoff(listener, server)
+    assert server.player.take_calls == [10], "the legacy keys are ignored; evidence captures"
+    assert len(wiring["screenshots"]) == 1
+    assert wiring["alerts"] == []
+    legacy = [record.getMessage() for record in caplog.records
+              if "are no longer read" in record.getMessage()]
+    assert len(legacy) == 1
+    assert "screenshots.takeoff (none|evidence|alert|both)" in legacy[0]
+    assert server.name in legacy[0]
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="tests.anticheat_screenshots"):
+        await _takeoff(listener, other)
+    legacy = [record.getMessage() for record in caplog.records
+              if "are no longer read" in record.getMessage()]
+    assert len(legacy) == 1, "the warning is one per server"
+    assert other.name in legacy[0]
 
 
 @pytest.mark.asyncio
@@ -328,7 +380,7 @@ async def test_server_without_screenshot_feature_skips_silently(wiring, settings
 # ----------------------------------------------------------------------- delivery modes
 
 @pytest.mark.asyncio
-async def test_deliver_evidence_stores_inserts_and_deletes(wiring):
+async def test_takeoff_evidence_stores_inserts_and_deletes(wiring):
     listener = _make_listener(_config("evidence"))
     server = FakeServer()
     await _connect(listener, server)
@@ -359,7 +411,7 @@ def _assert_plain_alert_text(message: str) -> None:
 
 
 @pytest.mark.asyncio
-async def test_deliver_alert_sends_the_image_and_deletes_without_storing(wiring):
+async def test_takeoff_alert_sends_the_image_and_deletes_without_storing(wiring):
     listener = _make_listener(_config("alert"))
     server = FakeServer()
     await _connect(listener, server)
@@ -438,7 +490,7 @@ async def test_takeoff_alert_message_is_plain_text_with_player_ucid_and_server(w
 
 
 @pytest.mark.asyncio
-async def test_deliver_both_stores_inserts_alerts_and_deletes(wiring):
+async def test_takeoff_both_stores_inserts_alerts_and_deletes(wiring):
     listener = _make_listener(_config("both"))
     server = FakeServer()
     await _connect(listener, server)
@@ -781,6 +833,219 @@ async def test_no_channel_alert_keeps_the_takeoff_screenshot(wiring, monkeypatch
     assert UCID not in listener._state(server).captured
 
 
+# ------------------------------------------------------------------ detector screenshots
+
+def _finding(detector: str = "fuel", detail: str = "fuel rose in the air",
+             severity: str = "critical") -> Finding:
+    return Finding(detector=detector, severity=severity, detail=detail)
+
+
+async def _report_finding(listener, server, finding: Finding | None = None,
+                          mission_time: float = 120.0, name: str = PLAYER) -> None:
+    await listener._report(server, name, finding or _finding(), mission_time)
+    await _drain(listener, server)
+
+
+def _detector_config(**screenshots: str) -> dict:
+    return {"detectors": {name: {"screenshot": mode} for name, mode in screenshots.items()}}
+
+
+@pytest.mark.asyncio
+async def test_fuel_evidence_captures_once_per_session_and_reconnect_captures_again(wiring):
+    listener = _make_listener(_detector_config(fuel="evidence"))
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server, mission_time=120.0)
+    assert server.player.take_calls == [10]
+    assert len(wiring["screenshots"]) == 1
+    assert wiring["screenshots"] == [(1, UCID, os.path.join(
+        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel.png"), 120.0)]
+    assert (UCID, "fuel") in listener._state(server).detector_captured
+    assert server.player.deleted == [KEY]
+
+    await _report_finding(listener, server, mission_time=180.0)
+    assert server.player.take_calls == [10], "a second fuel finding in the session must not capture"
+    assert len(wiring["screenshots"]) == 1
+
+    await _disconnect(listener, server)
+    await _connect(listener, server)
+    await _report_finding(listener, server, _finding("fuel", "second session"),
+                          mission_time=240.0)
+    assert server.player.take_calls == [10, 10], "a new connection session captures again"
+    assert len(wiring["screenshots"]) == 2
+    assert wiring["screenshots"][-1][0] == 2
+
+
+@pytest.mark.asyncio
+async def test_flatline_alert_sends_the_screenshot_attachment(wiring):
+    listener = _make_listener(_detector_config(fuel_flatline="alert"))
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server, _finding("fuel_flatline", "fuel never moved"))
+    assert server.write_calls == []
+    assert wiring["screenshots"] == []
+    assert server.player.deleted == [KEY]
+    screenshot_alerts = [alert for alert in wiring["alerts"]
+                         if alert.get("title") == "Anti-cheat: fuel_flatline screenshot"]
+    assert len(screenshot_alerts) == 1
+    alert = screenshot_alerts[0]
+    assert isinstance(alert["attachment"], discord.File)
+    assert alert["attachment"].filename == "Screen_new.png"
+    assert alert["server"] is server
+    message = alert["message"]
+    assert message == (
+        f"Player {PLAYER} ({UCID}) on {server.name} — fuel_flatline: fuel never moved\n"
+        f"Logged for review — nothing was sanctioned."
+    )
+    _assert_plain_alert_text(message)
+
+
+@pytest.mark.asyncio
+async def test_displacement_screenshot_none_captures_nothing(wiring):
+    listener = _make_listener(_detector_config(displacement="none"))
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server, _finding("displacement", "jumped 5 km"))
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+    assert server.player.deleted == []
+    assert not any(alert.get("title") == "Anti-cheat: displacement screenshot"
+                   for alert in wiring["alerts"])
+
+
+@pytest.mark.asyncio
+async def test_fuel_finding_with_default_config_captures_evidence(wiring):
+    listener = _make_listener({"detectors": {"fuel": {"alert": True}}})
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server, mission_time=120.0)
+    assert server.player.take_calls == [10]
+    assert wiring["screenshots"] == [(1, UCID, os.path.join(
+        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel.png"), 120.0)]
+    assert server.player.deleted == [KEY]
+
+
+@pytest.mark.asyncio
+async def test_detector_with_default_none_captures_nothing(wiring):
+    listener = _make_listener({"detectors": {"envelope": {"alert": True}}})
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server, _finding("envelope", "g exceeded"))
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+    assert server.player.deleted == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("config", [
+    {},
+    {"detectors": {"injected_spawn": {"screenshot": "evidence"}}},
+])
+async def test_injected_spawn_burst_never_captures(wiring, config):
+    listener = _make_listener(config)
+    server = _QuietServer()
+    for index in range(5):
+        await _callback(listener, "onMissionEvent")(listener, server, {
+            "time": 100.0 + index, "eventName": "S_EVENT_BIRTH", "initiator": {},
+        })
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+    assert server.player.deleted == []
+    assert not any(alert.get("title") == "Anti-cheat: injected_spawn screenshot"
+                   for alert in wiring["alerts"])
+
+
+@pytest.mark.asyncio
+async def test_invalid_screenshot_value_is_treated_as_none(wiring):
+    listener = _make_listener(_detector_config(fuel="bogus"))
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server)
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+
+
+@pytest.mark.asyncio
+async def test_per_detector_independence_fuel_evidence_and_envelope_both_capture(wiring):
+    listener = _make_listener(_detector_config(fuel="evidence", envelope="both"))
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server, _finding("fuel", "fuel rose"), mission_time=120.0)
+    await _report_finding(listener, server, _finding("envelope", "g exceeded"),
+                          mission_time=120.0)
+    assert server.player.take_calls == [10, 10]
+    assert len(wiring["screenshots"]) == 2
+    assert {row[2] for row in wiring["screenshots"]} == {
+        os.path.join("/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel.png"),
+        os.path.join("/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-envelope.png"),
+    }
+    envelope_alerts = [alert for alert in wiring["alerts"]
+                       if alert.get("title") == "Anti-cheat: envelope screenshot"]
+    assert len(envelope_alerts) == 1
+    assert isinstance(envelope_alerts[0]["attachment"], discord.File)
+    assert listener._state(server).detector_captured == {
+        (UCID, "fuel"), (UCID, "envelope"),
+    }
+    assert server.player.deleted == [KEY, KEY]
+
+
+@pytest.mark.asyncio
+async def test_detector_screenshot_respects_the_server_can_screenshot_gate(wiring):
+    listener = _make_listener(_detector_config(fuel="evidence"))
+    server = FakeServer(settings={"advanced": {}})
+    await _connect(listener, server)
+
+    await _report_finding(listener, server)
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+
+
+@pytest.mark.asyncio
+async def test_detector_screenshot_alert_is_independent_of_alerts_enabled(wiring):
+    listener = _make_listener({**_detector_config(fuel="alert"), "alerts": {"enabled": False}})
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server)
+    assert [alert["title"] for alert in wiring["alerts"]] == ["Anti-cheat: fuel screenshot"]
+    assert isinstance(wiring["alerts"][0]["attachment"], discord.File)
+
+
+@pytest.mark.asyncio
+async def test_detector_screenshot_alert_is_independent_of_the_detector_alert_flag(wiring):
+    listener = _make_listener({"detectors": {"fuel": {"alert": False, "screenshot": "alert"}}})
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server)
+    assert [alert["title"] for alert in wiring["alerts"]] == ["Anti-cheat: fuel screenshot"]
+
+
+@pytest.mark.asyncio
+async def test_detector_screenshot_alert_passes_channel_and_mention(wiring):
+    listener = _make_listener({
+        **_detector_config(fuel="alert"),
+        "alerts": {"mention": False},
+        "channel": CHANNEL,
+    })
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server)
+    screenshot_alerts = [alert for alert in wiring["alerts"]
+                         if alert.get("title") == "Anti-cheat: fuel screenshot"]
+    assert len(screenshot_alerts) == 1
+    assert screenshot_alerts[0]["channel"] == CHANNEL
+    assert screenshot_alerts[0]["mention"] is False
+
+
 # ---------------------------------------------------------------- schema carries the block
 
 def test_the_schema_declares_the_screenshots_block():
@@ -791,8 +1056,15 @@ def test_the_schema_declares_the_screenshots_block():
     schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
     element = schema["schema;element_schema"]["mapping"]
     block = element["screenshots"]["mapping"]
-    assert set(block) == {"on_takeoff", "deliver"}
-    assert block["deliver"]["enum"] == ["off", "evidence", "alert", "both"]
+    assert set(block) == {"takeoff"}
+    takeoff = block["takeoff"]
+    assert takeoff["type"] == "str"
+    assert takeoff["nullable"] is False
+    assert takeoff["enum"] == ["none", "evidence", "alert", "both"]
+    assert takeoff["default"] == "evidence"
+    assert takeoff["example"] == "evidence"
+    assert "first takeoff in a connection session" in takeoff["desc"]
+    assert "ac_screenshots" in takeoff["desc"]
 
 
 # ------------------------------------------------------------ listener: sampling and hit events

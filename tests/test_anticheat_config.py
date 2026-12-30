@@ -35,12 +35,26 @@ def test_detector_blocks_merge_over_defaults_and_expose_alert():
     assert block["window_s"] == 3.0
     assert block["enabled"] is True
     assert block["alert"] is False
+    assert block["screenshot"] == "none"
 
     defaults = DetectorSet({})
     assert defaults.enabled("fuel") is True
     assert defaults.alert("fuel") is True
     assert defaults.alert("fuel_flatline") is False
     assert DetectorSet({"fuel": {"alert": False}}).alert("fuel") is False
+    evidence = {"fuel", "fuel_flatline", "unlimited_weapons"}
+    for name in DETECTOR_DEFAULTS:
+        if name == "injected_spawn":
+            assert "screenshot" not in defaults.settings(name)
+        else:
+            expected = "evidence" if name in evidence else "none"
+            assert defaults.settings(name)["screenshot"] == expected
+    assert DetectorSet({"fuel": {"screenshot": "both"}}).settings("fuel")["screenshot"] == "both"
+    assert DetectorSet({"fuel": {"screenshot": "bogus"}}).settings("fuel")["screenshot"] == "none"
+    assert detector_settings({"fuel": {}}, "fuel")["screenshot"] == "evidence"
+    assert detector_settings({"fuel": {"screenshot": "evidence"}}, "fuel")["screenshot"] == "evidence"
+    assert detector_settings({"fuel": {"screenshot": "alert"}}, "fuel")["screenshot"] == "alert"
+    assert detector_settings({"fuel": {"screenshot": "nope"}}, "fuel")["screenshot"] == "none"
     assert defaults.settings("fuel")["cooldown_s"] == 30.0
     assert defaults.settings("fuel_flatline")["cooldown_s"] == 30.0
     assert defaults.settings("envelope")["cooldown_s"] == 30.0
@@ -169,7 +183,8 @@ def _server(name: str = "Gotland", ucid: str = "ucid-1",
             ucids: dict | None = None) -> types.SimpleNamespace:
     players = ucids if ucids is not None else {"Pilot": ucid}
     sent: list[dict] = []
-    server = types.SimpleNamespace(name=name, current_mission=None, sent=sent)
+    server = types.SimpleNamespace(name=name, current_mission=None, sent=sent,
+                                   settings={"advanced": {}})
 
     async def send_to_dcs(message: dict) -> None:
         sent.append(message)
@@ -325,6 +340,32 @@ def test_alerts_mention_defaults_to_true_for_injected_spawn(wiring, config):
     listener = _make_listener(config)
     _birth(listener, _server())
     assert wiring["alerts"][0]["mention"] is True
+
+
+def test_the_schema_declares_the_screenshot_key_on_every_detector():
+    from pathlib import Path
+    from ruamel.yaml import YAML
+
+    schema_path = Path(__file__).resolve().parent.parent / "plugins/anticheat/schemas/anticheat_schema.yaml"
+    schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
+    detectors = schema["schema;element_schema"]["mapping"]["detectors"]["mapping"]
+    assert set(detectors) == DETECTOR_NAMES
+    evidence = {"fuel", "fuel_flatline", "unlimited_weapons"}
+    assert "screenshot" not in detectors["injected_spawn"]["mapping"]
+    for name in DETECTOR_NAMES - {"injected_spawn"}:
+        block = detectors[name]["mapping"]["screenshot"]
+        assert block["type"] == "str"
+        assert block["nullable"] is False
+        assert block["enum"] == ["none", "evidence", "alert", "both"]
+        expected = "evidence" if name in evidence else "none"
+        assert block["default"] == expected
+        assert block["example"] == expected
+        assert "ac_screenshots" in block["desc"]
+    screenshots = schema["schema;element_schema"]["mapping"]["screenshots"]["mapping"]
+    assert set(screenshots) == {"takeoff"}
+    assert screenshots["takeoff"]["enum"] == ["none", "evidence", "alert", "both"]
+    assert screenshots["takeoff"]["default"] == "evidence"
+    assert "on_takeoff" not in screenshots and "deliver" not in screenshots
 
 
 def test_the_schema_declares_the_alerts_mention_key():
@@ -579,23 +620,23 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
         "fuel", "fuel_flatline", "envelope", "displacement",
         "gun_range", "hit_without_shot", "injected_spawn", "unlimited_weapons",
     }
-    assert set(detectors["fuel"]["mapping"]) == {"enabled", "alert", "cooldown_s", "gauge_floor", "give_up_s"}
-    assert set(detectors["fuel_flatline"]["mapping"]) == {"enabled", "alert", "cooldown_s", "window_s"}
+    assert set(detectors["fuel"]["mapping"]) == {"enabled", "alert", "screenshot", "cooldown_s", "gauge_floor", "give_up_s"}
+    assert set(detectors["fuel_flatline"]["mapping"]) == {"enabled", "alert", "screenshot", "cooldown_s", "window_s"}
     assert set(detectors["envelope"]["mapping"]) == {
-        "enabled", "alert", "cooldown_s", "g_limit_default", "g_margin", "window_s",
+        "enabled", "alert", "screenshot", "cooldown_s", "g_limit_default", "g_margin", "window_s",
     }
     assert set(detectors["displacement"]["mapping"]) == {
-        "enabled", "alert", "cooldown_s", "margin", "max_gap_s",
+        "enabled", "alert", "screenshot", "cooldown_s", "margin", "max_gap_s",
     }
-    assert set(detectors["gun_range"]["mapping"]) == {"enabled", "alert", "cooldown_s", "max_range_m"}
+    assert set(detectors["gun_range"]["mapping"]) == {"enabled", "alert", "screenshot", "cooldown_s", "max_range_m"}
     assert set(detectors["hit_without_shot"]["mapping"]) == {
-        "enabled", "alert", "cooldown_s", "window_s", "restart_grace_s",
+        "enabled", "alert", "screenshot", "cooldown_s", "window_s", "restart_grace_s",
     }
     assert set(detectors["injected_spawn"]["mapping"]) == {
         "enabled", "alert", "window_s", "min_events", "cooldown_s",
     }
     assert set(detectors["unlimited_weapons"]["mapping"]) == {
-        "enabled", "alert", "cooldown_s", "warmup_s",
+        "enabled", "alert", "screenshot", "cooldown_s", "warmup_s",
     }
     warmup = detectors["unlimited_weapons"]["mapping"]["warmup_s"]
     assert warmup["type"] == "float"
@@ -967,7 +1008,7 @@ def test_the_sample_top_level_values_match_the_code_defaults():
     assert sample["flush_seconds"] == 1
     assert sample["ammo_sample_seconds"] == 2.0
     assert sample["alerts"] == {"enabled": True, "cooldown_s": 300.0, "mention": True}
-    assert sample["screenshots"] == {"on_takeoff": True, "deliver": "evidence"}
+    assert sample["screenshots"] == {"takeoff": "evidence"}
     assert sample["probe"] == {"ammo": False, "shots": False, "timing": False}
 
 
@@ -987,3 +1028,23 @@ def test_the_sample_comments_a_per_instance_override_example():
     assert any(line.startswith("# Gotland:") for line in text.splitlines())
     assert any(line.lstrip().startswith("#   samples_per_second:")
                for line in text.splitlines())
+
+
+def test_screenshot_defaults_agree_across_code_sample_and_schema():
+    evidence = {"fuel", "fuel_flatline", "unlimited_weapons"}
+    sample = _load_yaml(ANTICHEAT_SAMPLE)["DEFAULT"]
+    schema = _schema_element_mapping()
+    for name in DETECTOR_NAMES:
+        schema_block = schema["detectors"]["mapping"][name]["mapping"]
+        if name == "injected_spawn":
+            assert "screenshot" not in DETECTOR_DEFAULTS[name]
+            assert "screenshot" not in sample["detectors"][name]
+            assert "screenshot" not in schema_block
+            assert "screenshot" not in detector_settings({}, name)
+            assert "screenshot" not in detector_settings(
+                {"injected_spawn": {"screenshot": "evidence"}}, name)
+            continue
+        expected = "evidence" if name in evidence else "none"
+        assert DETECTOR_DEFAULTS[name]["screenshot"] == expected
+        assert sample["detectors"][name]["screenshot"] == expected
+        assert schema_block["screenshot"]["default"] == expected

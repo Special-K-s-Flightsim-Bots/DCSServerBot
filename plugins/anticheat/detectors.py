@@ -31,12 +31,14 @@ SCAN_DEFAULTS = {
 }
 
 # Per-detector blocks. Every key is optional in the plugin config; a missing key keeps the
-# default here. ``enabled`` defaults to true and ``alert`` to true except for the statistical
-# fuel_flatline detector.
+# default here. ``enabled`` defaults to true, ``alert`` to true except for the statistical
+# fuel_flatline detector. ``screenshot`` defaults to evidence for fuel, fuel_flatline and
+# unlimited_weapons and to none for every other detector; injected_spawn has no screenshot key.
 DETECTOR_DEFAULTS: dict[str, dict] = {
     "fuel": {
         "enabled": True,
         "alert": True,
+        "screenshot": "evidence",
         "cooldown_s": 30.0,
         "gauge_floor": 0.001,
         "give_up_s": 8.0,
@@ -44,12 +46,14 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
     "fuel_flatline": {
         "enabled": True,
         "alert": False,
+        "screenshot": "evidence",
         "cooldown_s": 30.0,
         "window_s": 60.0,
     },
     "envelope": {
         "enabled": True,
         "alert": True,
+        "screenshot": "none",
         "cooldown_s": 30.0,
         "g_limit_default": 9.0,
         "g_margin": 1.25,
@@ -58,6 +62,7 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
     "displacement": {
         "enabled": True,
         "alert": True,
+        "screenshot": "none",
         "cooldown_s": 30.0,
         "margin": 1.4,
         "max_gap_s": 5.0,
@@ -65,12 +70,14 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
     "gun_range": {
         "enabled": True,
         "alert": True,
+        "screenshot": "none",
         "cooldown_s": 30.0,
         "max_range_m": 10000.0,
     },
     "hit_without_shot": {
         "enabled": True,
         "alert": True,
+        "screenshot": "none",
         "cooldown_s": 30.0,
         "window_s": 180.0,
         "restart_grace_s": 180.0,
@@ -85,19 +92,32 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
     "unlimited_weapons": {
         "enabled": True,
         "alert": True,
+        "screenshot": "evidence",
         "cooldown_s": 30.0,
         "warmup_s": 10.0,
     },
 }
 
+SCREENSHOT_MODES = ("none", "evidence", "alert", "both")
+
 
 def detector_settings(detectors: dict | None, name: str) -> dict:
-    """Return the merged settings of one detector block: built-in default plus config."""
+    """Return the merged settings of one detector block: built-in default plus config.
+
+    An unknown ``screenshot`` value is silently treated as ``none``. ``injected_spawn`` has no
+    ``screenshot`` key, and any configured one is dropped.
+    """
     defaults = DETECTOR_DEFAULTS.get(name)
     configured = (detectors or {}).get(name) or {}
     if defaults is None:
         return dict(configured)
-    return {**defaults, **configured}
+    merged = {**defaults, **configured}
+    if name == "injected_spawn":
+        merged.pop("screenshot", None)
+        return merged
+    if merged.get("screenshot") not in SCREENSHOT_MODES:
+        merged["screenshot"] = "none"
+    return merged
 
 
 @dataclass(slots=True)

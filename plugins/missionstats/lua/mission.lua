@@ -439,7 +439,8 @@ function onMissionEvent(event)
 
     if unit then
         msg.initiator = {
-            unit = unit
+            unit = unit,
+            id = unit.getID and unit:getID() or unit._id
         }
         local category = Object.getCategory(unit)
         if category == Object.Category.UNIT then

@@ -247,6 +247,49 @@ async def test_a_birth_with_an_initiator_feeds_nothing(bot_alert):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("owner_id", [1, 257, 513])
+async def test_owner_1_births_with_low_byte_1_are_accepted(bot_alert, owner_id):
+    """Mission-restart spawns carry an object id whose low byte is 1 (owner 1)."""
+    listener = build()
+    await dispatch(listener, {**birth(513.5), "initiator": {"id": owner_id}})
+    assert listener.states == {}, "an owner-1 birth is not an injected spawn"
+    assert listener.apool.calls == []
+    assert bot_alert.sent == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("owner_id", [2, 258])
+async def test_births_with_other_owner_ids_are_counted(bot_alert, owner_id):
+    listener = build()
+    await dispatch(listener, {**birth(513.5), "initiator": {"id": owner_id}})
+    assert list(listener.states[SERVER].spawn.events) == [513.5]
+    assert listener.apool.calls == []
+    assert bot_alert.sent == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("initiator", [None, {}, {"id": None}, {"id": "257"}])
+async def test_births_without_an_integer_id_are_counted_as_before(bot_alert, initiator):
+    listener = build()
+    payload = birth(513.5)
+    if initiator is not None:
+        payload = {**payload, "initiator": initiator}
+    await dispatch(listener, payload)
+    assert list(listener.states[SERVER].spawn.events) == [513.5]
+    assert listener.apool.calls == []
+    assert bot_alert.sent == []
+
+
+@pytest.mark.asyncio
+async def test_unattributed_birth_with_initiator_name_none_and_owner_id_1_is_no_finding(bot_alert):
+    listener = build()
+    await dispatch(listener, {**birth(513.5), "initiator": {"name": None, "id": 257}})
+    assert listener.states == {}
+    assert listener.apool.calls == []
+    assert bot_alert.sent == []
+
+
+@pytest.mark.asyncio
 async def test_a_second_burst_inside_the_cooldown_does_not_alert_again(bot_alert):
     listener = build()
     for index in range(5):

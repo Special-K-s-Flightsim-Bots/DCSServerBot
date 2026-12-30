@@ -14,24 +14,26 @@ DEFAULT:
     enabled: true                # Send admin alerts for critical findings; false keeps recording evidence and flags without alerting.
     cooldown_s: 300              # Minimum seconds between two alerts for the same player and detector.
     mention: true                # Post the alert without pinging admins when false; the message is still sent.
-  screenshots:                   # Takeoff screenshots of players, captured once per connection session.
-    on_takeoff: true             # Capture a screenshot when a player takes off; false disables the capture.
-    deliver: evidence            # Where a captured takeoff screenshot goes: off disables the capture; evidence saves it on the server node with an ac_screenshots row; alert sends it to the admins; both stores and sends it.
+  screenshots:                   # Screenshots of players, captured once per connection session.
+    takeoff: evidence            # What happens on a player's first takeoff in a connection session: none disables the capture; evidence stores the screenshot on the server node with an ac_screenshots row; alert sends it with the alert; both does both. One of none/evidence/alert/both.
   detectors:                     # Per-detector blocks. Omit a key to keep the built-in default.
     fuel:                        # Fuel rising in the air without a legal cause.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       gauge_floor: 0.001         # Rise above the fuel gauge's own resolution, as a fraction of capacity, that counts as a finding.
       give_up_s: 8.0             # Seconds a rise has to persist before it is evidence; a shorter one is treated as a gauge or script glitch.
     fuel_flatline:               # Fuel that never moves while the aircraft is flying.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: false               # Send the admin alert for a finding of this detector; it is statistical, so it never alerts.
+      screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       window_s: 60               # Seconds of constant fuel while flying that counts as a statistical finding.
     envelope:                    # Turn rate implying a load factor above the assumed airframe limit.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       g_limit_default: 9.0       # Assumed airframe limit in g when no type table entry exists.
       g_margin: 1.25             # Multiplier applied to the airframe limit before a turn rate counts as a finding.
@@ -39,17 +41,20 @@ DEFAULT:
     displacement:                # Position jumps larger than the sample interval can plausibly cover.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       margin: 1.4                # Multiplier on the displacement a sample interval can plausibly cover.
       max_gap_s: 5.0             # Seconds between two samples before the aircraft counts as unobserved; a longer gap resets the track and is never a displacement.
     gun_range:                   # Gun hits beyond the configured maximum range.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       max_range_m: 10000         # Distance beyond which a gun hit is reported as a finding.
     hit_without_shot:            # Missile, rocket or bomb hits with no matching launch; weapon id first, normalised name as fallback.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       window_s: 180.0            # Seconds a launch stays correlated with the impact that follows it; keep it above the longest guided-weapon flight time.
       restart_grace_s: 180.0     # Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; keep it at least window_s (a weapon launched before a restart can still be in flight); gun hits are never gated by it.
@@ -62,6 +67,7 @@ DEFAULT:
     unlimited_weapons:           # Ammo counts that rise in the air and shot events beyond the carried loadout.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       warmup_s: 10.0             # Seconds after a new aircraft first appears during which a rise in the air is not reported while DCS populates the loadout; shot counts are never gated. 0 disables the warmup.
 

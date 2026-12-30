@@ -78,6 +78,9 @@ inside `detectors.injected_spawn.window_s`) is recorded as one `ac_incidents` ro
 the admins as one alert; `detectors.injected_spawn.cooldown_s` keeps a 240-unit burst from
 becoming 240 alerts.
 
+Births whose object id has low byte 1 (`id & 0xFF == 1`, owner 1) are treated as mission-owned
+spawns after a mission restart and are never counted.
+
 **The incident names no player, and no flag is opened.** The evidence is that units appeared, not
 who made them appear. The alert carries the accounts that were connected and in no aircraft
 (`slot == -1`) at that instant: a spectator leaves no slot-log footprint, so this is the only
@@ -112,23 +115,25 @@ DEFAULT:
     cooldown_s: 300
     mention: true
   screenshots:
-    on_takeoff: true
-    deliver: evidence
+    takeoff: evidence
   detectors:
     fuel:
       enabled: true
       alert: true
+      screenshot: evidence
       cooldown_s: 30.0
       gauge_floor: 0.001
       give_up_s: 8.0
     fuel_flatline:
       enabled: true
       alert: false
+      screenshot: evidence
       cooldown_s: 30.0
       window_s: 60
     envelope:
       enabled: true
       alert: true
+      screenshot: none
       cooldown_s: 30.0
       g_limit_default: 9.0
       g_margin: 1.25
@@ -136,17 +141,20 @@ DEFAULT:
     displacement:
       enabled: true
       alert: true
+      screenshot: none
       cooldown_s: 30.0
       margin: 1.4
       max_gap_s: 5.0
     gun_range:
       enabled: true
       alert: true
+      screenshot: none
       cooldown_s: 30.0
       max_range_m: 10000
     hit_without_shot:
       enabled: true
       alert: true
+      screenshot: none
       cooldown_s: 30.0
       window_s: 180.0
       restart_grace_s: 180.0
@@ -159,6 +167,7 @@ DEFAULT:
     unlimited_weapons:
       enabled: true
       alert: true
+      screenshot: evidence
       cooldown_s: 30.0
       warmup_s: 10.0
 
@@ -174,14 +183,19 @@ Gotland:
 optional: a missing key keeps the built-in default shown in this sample.
 
 Each of the eight detector blocks has an `enabled` switch; every block except `fuel_flatline`
-also has `alert`, which defaults to `true` there. The other keys are the tunables of that rule.
-The full key list with ranges and descriptions is in the configuration reference at the bottom
-of this page, generated from the schema.
+also has `alert`, which defaults to `true` there. Every block except `injected_spawn` has
+`screenshot` (default `evidence` for `fuel`, `fuel_flatline` and `unlimited_weapons`, `none` for
+the others), which selects what a critical finding of that detector does: `none` no capture,
+`evidence` stores the screenshot on the node with an `ac_screenshots` row, `alert` sends it with
+the alert, `both` does both. `injected_spawn` has no `screenshot` key: its finding is a burst,
+not a single player. The other keys are the tunables of that rule. The full key list with ranges
+and descriptions is in the configuration reference at the bottom of this page, generated from
+the schema.
 
 ### Alerts
 
 By default an alert goes to the server's admin channel, then the audit channel; set the
-top-level `channel` key to send every anti-cheat alert and takeoff screenshot to one channel.
+top-level `channel` key to send every anti-cheat alert and screenshot to one channel.
 
 - `alerts.enabled` is the master switch for admin alerts. Setting it to `false` stops the pings;
   evidence rows and review flags are still recorded.
@@ -207,19 +221,16 @@ is separate from `alerts.cooldown_s`.
 
 ### Takeoff screenshots
 
-With `screenshots.on_takeoff: true` and `screenshots.deliver` other than `off`, the plugin
-captures a screenshot of a player's aircraft on their first takeoff after connecting. It is
-captured once per connection session: a disconnect and reconnect resets it, so the next takeoff
-is captured again.
+`screenshots.takeoff` (default `evidence`) selects what happens on a player's first takeoff after
+connecting. The capture is taken once per connection session: a disconnect and reconnect resets
+it, so the next takeoff is captured again.
 
 The capture needs `advanced.server_can_screenshot: true` in that server's block of `servers.yaml`.
 Without it the capture is skipped and one debug line is logged per server.
 
-`screenshots.deliver` selects where the image goes:
-
 | Value | Behaviour |
 |:------|:----------|
-| `off` | No capture. |
+| `none` | No capture. |
 | `evidence` | Store the image on the server's node and write an `ac_screenshots` row. |
 | `alert` | Send the image to the admins as an attachment of an alert. |
 | `both` | Store the image as evidence and send the alert. |
@@ -231,6 +242,24 @@ session, player and mission time. Screenshot delivery is independent of `alerts.
 
 The capture has a 10-second timeout. A failed capture, read or store is logged and leaves no row;
 a server-side capture that could not be delivered is kept rather than deleted.
+
+### Detector screenshots
+
+Each detector block except `injected_spawn` has its own `screenshot` setting (`none`, `evidence`,
+`alert` or `both`; default `evidence` for `fuel`, `fuel_flatline` and `unlimited_weapons`, `none`
+for the other detectors). When a critical finding of that detector fires, the plugin captures a
+screenshot of the player once per connection session per detector: a disconnect and reconnect
+resets it, so the next finding of that detector is captured again. Per-detector captures are
+independent of each other and of the takeoff screenshot, so a `fuel` evidence capture and an
+`envelope` alert capture in the same session both happen.
+
+The screenshot uses the same `server_can_screenshot` gate as the takeoff screenshot and the
+same alert channel and `alerts.mention` handling. Delivery is independent of `alerts.enabled`
+and of the detector's `alert` flag: `evidence` stores the image on the server's node with an
+`ac_screenshots` row, `alert` sends it to the admins as an attachment, and `both` does both.
+The screenshot alert is titled `Anti-cheat: <detector> screenshot` and its plain-text body
+names the player, the server, the detector and the finding detail; the ordinary detector alert
+is unchanged.
 
 ## Review
 
@@ -270,7 +299,7 @@ Five tables, all prefixed `ac_`:
 - `ac_incidents` — the incidents that belong to no player (see `injected_spawn`): server, detector,
   severity, mission time, the raw event payload, and the candidate list. It has no ucid on purpose —
   both other stores require one.
-- `ac_screenshots` — one row per stored takeoff screenshot: session, ucid, the file `path` on the
+- `ac_screenshots` — one row per stored screenshot: session, ucid, the file `path` on the
   server's node, and mission time.
 
 Raw samples are not stored per row. 40 players at 5 Hz for a three-hour mission would be 2.2

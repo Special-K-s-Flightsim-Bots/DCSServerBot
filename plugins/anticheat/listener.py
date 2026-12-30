@@ -27,6 +27,10 @@ AMMO_RESYNC_GRACE_S = 3.0
 DEFAULT_ALERT_COOLDOWN_S = 300.0
 TAKEOFF_SCREENSHOT_TIMEOUT = 10
 SCREENSHOT_DELIVERY_MODES = ('evidence', 'alert', 'both')
+SCREENSHOT_MODES = ('none',) + SCREENSHOT_DELIVERY_MODES
+LEGACY_SCREENSHOTS_WARNING = (
+    "screenshots.on_takeoff / screenshots.deliver are no longer read; "
+    "use screenshots.takeoff (none|evidence|alert|both)")
 CANDIDATE_TEXT_LIMIT = 1400
 IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp')
 
@@ -66,14 +70,26 @@ class ServerState:
     alerted: dict[tuple[str, str], float] = field(default_factory=dict)
     spawn_alert: SpawnAlert | None = None
     captured: set[str] = field(default_factory=set)           # ucids captured this session
-    capture_tasks: dict[str, asyncio.Task] = field(default_factory=dict)  # ucid -> pending task
+    detector_captured: set[tuple[str, str]] = field(default_factory=set)  # (ucid, detector) pairs
+    capture_tasks: dict[object, asyncio.Task] = field(default_factory=dict)  # ucid or (ucid, detector)
     no_screenshot_logged: bool = False
+    screenshot_legacy_logged: bool = False
+    screenshot_invalid_logged: bool = False
 
     def cancel_captures(self) -> None:
         for task in list(self.capture_tasks.values()):
             if not task.done():
                 task.cancel()
         self.capture_tasks.clear()
+
+    def cancel_player_captures(self, ucid: str) -> None:
+        """Cancel every pending capture of one player, takeoff and per-detector alike."""
+        keys = [key for key in self.capture_tasks
+                if key == ucid or (isinstance(key, tuple) and key[0] == ucid)]
+        for key in keys:
+            task = self.capture_tasks.pop(key)
+            if not task.done():
+                task.cancel()
 
 
 class AnticheatEventListener(EventListener["Anticheat"]):
@@ -118,9 +134,31 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         detectors = self.get_config(server).get('detectors') or {}
         return bool(detector_settings(detectors, detector).get('alert', True))
 
-    def _screenshots(self, server: Server) -> tuple[bool, str]:
+    def _screenshots(self, server: Server) -> str:
+        """The takeoff screenshot mode; missing -> evidence, invalid -> none with a warning."""
         block = self.get_config(server).get('screenshots') or {}
-        return bool(block.get('on_takeoff', True)), str(block.get('deliver', 'evidence'))
+        state = self._state(server)
+        if 'takeoff' not in block:
+            if ('on_takeoff' in block or 'deliver' in block) \
+                    and not state.screenshot_legacy_logged:
+                state.screenshot_legacy_logged = True
+                self.log.warning("Anticheat: %s: %s", server.name, LEGACY_SCREENSHOTS_WARNING)
+            return 'evidence'
+        mode = block.get('takeoff')
+        if not isinstance(mode, str) or mode not in SCREENSHOT_MODES:
+            if not state.screenshot_invalid_logged:
+                state.screenshot_invalid_logged = True
+                self.log.warning(
+                    "Anticheat: invalid screenshots.takeoff value %r on %s; treating it as none",
+                    mode, server.name)
+            return 'none'
+        return mode
+
+    def _detector_screenshot(self, server: Server, detector: str) -> str:
+        """The screenshot mode of one detector, or ``none`` when absent or invalid."""
+        detectors = self.get_config(server).get('detectors') or {}
+        mode = detector_settings(detectors, detector).get('screenshot', 'none')
+        return mode if mode in SCREENSHOT_DELIVERY_MODES else 'none'
 
     def _probe(self, server: Server) -> tuple[bool, bool]:
         block = self.get_config(server).get('probe') or {}
@@ -143,8 +181,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
     # -- takeoff screenshots ---------------------------------------------------------------
     async def _on_takeoff(self, server: Server, data: dict) -> None:
         state = self._state(server)
-        on_takeoff, deliver = self._screenshots(server)
-        if not on_takeoff or deliver not in SCREENSHOT_DELIVERY_MODES:
+        deliver = self._screenshots(server)
+        if deliver not in SCREENSHOT_DELIVERY_MODES:
             return
         if not (server.settings.get('advanced') or {}).get('server_can_screenshot'):
             if not state.no_screenshot_logged:
@@ -217,7 +255,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             self.log.exception(ex)
 
     async def _read_screenshot(self, server: Server, player, ucid: str,
-                               key: str) -> bytes | None:
+                               key: str, context: str = 'takeoff') -> bytes | None:
         """Fetch the image through the server's own web GUI, on the server's node."""
         image_url = self._screenshot_url(server, key)
         try:
@@ -227,16 +265,19 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             data = None
         if not data:
             self.log.warning(
-                "Anticheat: takeoff screenshot of %s (%s) on %s could not be read",
-                player.name, ucid, server.name)
+                "Anticheat: %s screenshot of %s (%s) on %s could not be read",
+                context, player.name, ucid, server.name)
             return None
         return bytes(data)
 
     async def _store_screenshot(self, server: Server, player, ucid: str, session_id: int,
-                                mission_time: float | None, image_data: bytes) -> bool:
+                                mission_time: float | None, image_data: bytes,
+                                label: str | None = None) -> bool:
+        context = label or 'takeoff'
         stamp = f"{mission_time if mission_time is not None else 0:.1f}"
+        suffix = f"-{label}" if label else ""
         target = os.path.join(server.instance.home, 'Screenshots', 'anticheat',
-                              f"ac-{session_id}-{stamp}.png")
+                              f"ac-{session_id}-{stamp}{suffix}.png")
         tmp_path: str | None = None
         try:
             fd, tmp_path = tempfile.mkstemp(suffix='.png')
@@ -248,8 +289,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 await create_directory(os.path.dirname(target))
             status = await server.node.write_file(target, tmp_path, overwrite=True)
         except Exception:  # noqa: BLE001 - a failed store keeps the server-side file
-            self.log.exception("Anticheat: takeoff screenshot of %s (%s) on %s was not stored",
-                               player.name, ucid, server.name)
+            self.log.exception("Anticheat: %s screenshot of %s (%s) on %s was not stored",
+                               context, player.name, ucid, server.name)
             status = None
         finally:
             if tmp_path:
@@ -259,15 +300,15 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                     pass
         if status != UploadStatus.OK:
             self.log.warning(
-                "Anticheat: takeoff screenshot of %s (%s) on %s was not stored (%s)",
-                player.name, ucid, server.name, status)
+                "Anticheat: %s screenshot of %s (%s) on %s was not stored (%s)",
+                context, player.name, ucid, server.name, status)
             return False
         try:
             await writes.insert_screenshot(self.apool, session_id, ucid, target, mission_time)
         except Exception:  # noqa: BLE001 - a failed row keeps the server-side file
             self.log.exception(
-                "Anticheat: takeoff screenshot row for %s (%s) on %s was not written",
-                player.name, ucid, server.name)
+                "Anticheat: %s screenshot row for %s (%s) on %s was not written",
+                context, player.name, ucid, server.name)
             return False
         return True
 
@@ -289,6 +330,108 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         except Exception:  # noqa: BLE001 - the capture stays until it is delivered
             self.log.exception("Anticheat: takeoff screenshot alert for %s (%s) failed",
                                player.name, ucid)
+            return False
+        return bool(delivered)
+
+    # -- detector screenshots --------------------------------------------------------------
+    async def _maybe_capture_detector(self, server: Server, ucid: str, name: str,
+                                      finding: Finding, mission_time: float | None,
+                                      session_id: int) -> None:
+        """Spawn one screenshot per player per detector per connection session when configured."""
+        state = self._state(server)
+        if finding.detector == 'injected_spawn':
+            return
+        deliver = self._detector_screenshot(server, finding.detector)
+        if deliver not in SCREENSHOT_DELIVERY_MODES:
+            return
+        key = (ucid, finding.detector)
+        if key in state.detector_captured or key in state.capture_tasks:
+            return
+        if not (server.settings.get('advanced') or {}).get('server_can_screenshot'):
+            if not state.no_screenshot_logged:
+                state.no_screenshot_logged = True
+                self.log.debug("%s screenshots skipped on %s: server_can_screenshot is off",
+                               finding.detector, server.name)
+            return
+        player = server.get_player(name=name)
+        if not player:
+            return
+        task = asyncio.create_task(self._capture_detector(
+            server, player, ucid, session_id, mission_time, deliver, finding))
+        state.capture_tasks[key] = task
+
+        def _done(finished: asyncio.Task, task_key: tuple[str, str] = key,
+                  current: ServerState = state) -> None:
+            if current.capture_tasks.get(task_key) is finished:
+                current.capture_tasks.pop(task_key, None)
+
+        task.add_done_callback(_done)
+
+    async def _capture_detector(self, server: Server, player, ucid: str, session_id: int,
+                                mission_time: float | None, deliver: str,
+                                finding: Finding) -> None:
+        """Capture one detector finding screenshot and deliver it; never raise out of the task."""
+        state = self._state(server)
+        key = (ucid, finding.detector)
+        try:
+            screenshot_key = await player.take_screenshot(timeout=TAKEOFF_SCREENSHOT_TIMEOUT)
+            if not screenshot_key:
+                self.log.warning(
+                    "Anticheat: %s screenshot of %s (%s) on %s timed out",
+                    finding.detector, player.name, ucid, server.name)
+                return
+            if state.sessions.get(ucid) != session_id:
+                return
+            image_data = await self._read_screenshot(server, player, ucid, screenshot_key,
+                                                     context=finding.detector)
+            if image_data is None:
+                return
+            stored = True
+            if deliver in ('evidence', 'both'):
+                stored = await self._store_screenshot(server, player, ucid, session_id,
+                                                      mission_time, image_data,
+                                                      label=finding.detector)
+            alerted = True
+            if deliver in ('alert', 'both'):
+                alerted = await self._alert_detector_screenshot(
+                    server, player, ucid, screenshot_key, image_data, finding)
+            if not (stored and alerted):
+                self.log.warning(
+                    "Anticheat: %s screenshot of %s (%s) on %s was not delivered "
+                    "(stored=%s, alerted=%s); keeping the server-side screenshot",
+                    finding.detector, player.name, ucid, server.name, stored, alerted)
+                return
+            if state.sessions.get(ucid) == session_id:
+                state.detector_captured.add(key)
+            try:
+                await player.deleteScreenshot(screenshot_key)
+            except Exception as ex:  # noqa: BLE001 - a kept server file must not fail the task
+                self.log.warning("Anticheat: could not delete %s screenshot %s: %s",
+                                 finding.detector, screenshot_key, ex)
+        except asyncio.CancelledError:
+            raise
+        except Exception as ex:  # noqa: BLE001 - the background task must never leak its error
+            self.log.exception(ex)
+
+    async def _alert_detector_screenshot(self, server: Server, player, ucid: str, key: str,
+                                         image_data: bytes, finding: Finding) -> bool:
+        _enabled, _cooldown_s, mention = self._alerts(server)
+        bot = cast(BotService, ServiceRegistry.get(BotService))
+        try:
+            delivered = await bot.alert(
+                title=f"Anti-cheat: {finding.detector} screenshot",
+                message=(f"Player {player.name} ({ucid}) on {server.name} — "
+                         f"{finding.detector}: {finding.detail}\n"
+                         f"Logged for review — nothing was sanctioned."),
+                server=server,
+                mention=mention,
+                attachment=discord.File(BytesIO(image_data),
+                                        filename=screenshot_attachment_name(key)),
+                channel=self._alert_channel(server),
+            )
+        except Exception:  # noqa: BLE001 - the capture stays until it is delivered
+            self.log.exception("Anticheat: %s screenshot alert for %s (%s) failed",
+                               finding.detector, player.name, ucid)
             return False
         return bool(delivered)
 
@@ -317,6 +460,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         await writes.open_flag(self.apool, ucid, session_id, severity, score, finding.detail)
         if severity == 'critical':
             await self._alert(server, ucid, name, finding)
+            await self._maybe_capture_detector(server, ucid, name, finding, mission_time,
+                                               session_id)
 
     async def _alert(self, server: Server, ucid: str, name: str, finding: Finding) -> None:
         alerts_enabled, cooldown_s, mention = self._alerts(server)
@@ -459,9 +604,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state = self._state(server)
         state.sessions.pop(ucid, None)
         state.captured.discard(ucid)
-        task = state.capture_tasks.pop(ucid, None)
-        if task and not task.done():
-            task.cancel()
+        state.detector_captured = {key for key in state.detector_captured if key[0] != ucid}
+        state.cancel_player_captures(ucid)
         name = data.get('name')
         if name:
             state.ucids[name] = ucid
@@ -494,9 +638,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             state.detectors.reset_player(name)
         session_id = state.sessions.pop(ucid, None)
         state.captured.discard(ucid)
-        task = state.capture_tasks.pop(ucid, None)
-        if task and not task.done():
-            task.cancel()
+        state.detector_captured = {key for key in state.detector_captured if key[0] != ucid}
+        state.cancel_player_captures(ucid)
         if session_id is not None:
             await writes.close_session(self.apool, session_id)
 
@@ -523,6 +666,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.ucids.clear()
         state.alerted.clear()
         state.captured.clear()
+        state.detector_captured.clear()
         mission = getattr(server, 'current_mission', None)
         state.mission = getattr(mission, 'name', None)
         if self._enabled(server):
@@ -568,6 +712,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.samples.clear()
         state.ucids.clear()
         state.captured.clear()
+        state.detector_captured.clear()
 
     @event(name="acSamples")
     async def acSamples(self, server: Server, data: dict) -> None:
@@ -682,8 +827,16 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             return
         if event_name in ('S_EVENT_BIRTH', 'S_EVENT_DEAD', 'S_EVENT_PILOT_DEAD',
                           'S_EVENT_PLAYER_ENTER_UNIT', 'S_EVENT_PLAYER_LEAVE_UNIT'):
-            initiator = (data.get('initiator') or {}).get('name')
+            initiator_data = data.get('initiator')
+            if not isinstance(initiator_data, dict):
+                initiator_data = {}
+            initiator = initiator_data.get('name')
             if event_name == 'S_EVENT_BIRTH' and not initiator:
+                # a mission-owned spawn has object id low byte 1 (owner 1) at mission restart
+                owner_id = initiator_data.get('id')
+                if (isinstance(owner_id, int) and not isinstance(owner_id, bool)
+                        and (owner_id & 0xFF) == 1):
+                    return
                 # an object created outside the mission: DCS raises the birth without an initiator
                 await self._on_unattributed_birth(server, data)
                 return
