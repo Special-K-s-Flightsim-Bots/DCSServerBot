@@ -11,6 +11,7 @@ a 5-field line from an object that never rotated means ``lon|lat|alt|U|V``.
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from pathlib import Path
 
@@ -313,6 +314,61 @@ def test_airbases_survive_until_the_next_mission() -> None:
     subject.apply(frame(0.1, update(0x20, T=FULL)))
 
     assert subject.airbases == []
+
+
+# --------------------------------------------------------------------------- #
+# The stall report
+
+#: A ship's nine-field line, as the export sends it, and the three-field line a paused export
+#: repeats for it (lon|lat|alt, no world metres).
+SHIP = "1.3609873|6.2376412||||271.7|89017.39|-97136.6|270"
+SHIP_PAUSED = "1.3609873|6.2376412|"
+#: An aircraft's nine-field line, moving east with ``u``.
+AIR = "0.5|1.25|3000|0|0|90|{u}|-250000|90"
+
+
+def test_a_paused_stream_never_reports_its_standing_tracks(caplog) -> None:
+    """A paused mission keeps sending lines whose transforms do not change: no track moving
+    anywhere is the mission standing still, not a layout read wrong."""
+    caplog.set_level(logging.WARNING, logger="services.radar.tracks")
+    subject = store()           # no projection: the paused three-field lines cannot move x/z
+    subject.apply(frame(1.0, update(0x10, Type="Sea+Watercraft", T=SHIP)))
+    for step in range(2, 42):
+        subject.apply(frame(float(step), update(0x10, Type="Sea+Watercraft", T=SHIP_PAUSED)))
+
+    assert "held its position" not in caplog.text
+
+
+def test_a_held_track_is_reported_while_another_track_moves(caplog) -> None:
+    caplog.set_level(logging.WARNING, logger="services.radar.tracks")
+    subject = store()
+    subject.apply(frame(1.0, update(0x10, Type="Sea+Watercraft", T=SHIP)))
+    for step in range(1, 40):
+        subject.apply(frame(float(step),
+                            update(0x10, Type="Sea+Watercraft", T=SHIP_PAUSED),
+                            update(0x11, T=AIR.format(u=500000 + step * 5))))
+
+    assert "radar track 16 " in caplog.text
+    assert "field counts 3:" in caplog.text
+
+
+def test_a_pause_does_not_count_towards_the_held_time(caplog) -> None:
+    caplog.set_level(logging.WARNING, logger="services.radar.tracks")
+    subject = store()
+    subject.apply(frame(1.0, update(0x10, Type="Sea+Watercraft", T=SHIP)))
+    for step in range(2, 62):                                   # 60 s of a paused mission
+        subject.apply(frame(float(step), update(0x10, Type="Sea+Watercraft", T=SHIP_PAUSED)))
+    for step in range(62, 92):                                  # 30 s of running stream, ship held
+        subject.apply(frame(float(step),
+                            update(0x10, Type="Sea+Watercraft", T=SHIP_PAUSED),
+                            update(0x11, T=AIR.format(u=500000 + step * 5))))
+    assert "held its position" not in caplog.text
+
+    subject.apply(frame(92.0,
+                        update(0x10, Type="Sea+Watercraft", T=SHIP_PAUSED),
+                        update(0x11, T=AIR.format(u=500000 + 92 * 5))))
+
+    assert "radar track 16 " in caplog.text
 
 
 # --------------------------------------------------------------------------- #

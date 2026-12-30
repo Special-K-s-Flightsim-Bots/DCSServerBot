@@ -380,6 +380,11 @@ class TrackStore:
         self._syntax: dict[int, int] = {}
         #: per track, the window in which its position has not changed while lines keep arriving
         self._holds: dict[int, _Hold] = {}
+        #: offset of the last frame in which any track's position changed, the offset a still
+        #: stream began at, and whether the frame being ingested moved any track
+        self._moved_at: float | None = None
+        self._still_since: float | None = None
+        self._frame_moved = False
         if header is not None:
             self.load(header)
 
@@ -393,6 +398,7 @@ class TrackStore:
         self.reference = (float(header.properties.get("ReferenceLatitude", 0.0)),
                           float(header.properties.get("ReferenceLongitude", 0.0)))
         self._ingest(header.objects, 0.0, Delta(self.epoch))
+        self._note_stream(0.0)
         self.updated = time.monotonic()
 
     def set_airbases(self, entries: Iterable[dict]) -> None:
@@ -419,6 +425,7 @@ class TrackStore:
             delta = Delta(self.epoch, reset=True)
         self.last_offset = frame.offset
         self._ingest(frame.updates, frame.offset, delta)
+        self._note_stream(frame.offset)
         self._expire(frame.offset, delta)
         self._cap(delta)
         self.updated = time.monotonic() if now is None else now
@@ -435,6 +442,9 @@ class TrackStore:
         self.airbases = []
         self._syntax.clear()
         self._holds.clear()
+        self._moved_at = None
+        self._still_since = None
+        self._frame_moved = False
 
     # ------------------------------------------------------------------ #
     # Ingest
@@ -477,6 +487,8 @@ class TrackStore:
         was = (track.x, track.z)
         before = track.hdg
         derived = self._place(track, entry.id, properties.get("T"))
+        if (track.x, track.z) != was:
+            self._frame_moved = True
         self._watch(track, entry.id, was, offset, properties.get("T"), derived)
         if track.hdg != before:
             track.hdg_derived = False        # the transform carried a heading of its own
@@ -598,6 +610,9 @@ class TrackStore:
 
         A position derived from latitude and longitude is the export's own position, so an object
         that keeps sending the same one is static rather than stalled: it is never reported.
+
+        A stream in which no track moves is a paused mission, not a layout read wrong: nothing is
+        reported while the whole stream stands still.
         """
         window = self._holds.get(object_id)
         if derived or track.x is None or track.z is None or (track.x, track.z) != was:
@@ -611,6 +626,8 @@ class TrackStore:
             window.counts[count] = window.counts.get(count, 0) + 1
         if window.logged or not window.counts or offset - window.since < STALL_SECONDS:
             return
+        if self._moved_at is None or self._moved_at < window.since:
+            return
         window.logged = True
         log.warning(
             "radar track %d (%s) held its position for %.0f s of stream time while %d T= line(s) "
@@ -618,6 +635,25 @@ class TrackStore:
             object_id, track.types or "unknown", offset - window.since, sum(window.counts.values()),
             ", ".join(f"{count}:{seen}" for count, seen in sorted(window.counts.items())),
         )
+
+    def _note_stream(self, offset: float) -> None:
+        """Record whether any track moved in the frame just ingested, and restart the hold windows
+        when a still stream moves again.
+
+        A paused mission keeps sending object lines whose transforms do not change, so no track
+        moves while the stream's own offset advances. Any track moving proves the mission runs:
+        every open hold window then starts at that frame, so its span counts only the time the
+        stream was moving.
+        """
+        if self._frame_moved:
+            if self._still_since is not None:
+                for window in self._holds.values():
+                    window.since = offset
+                self._still_since = None
+            self._moved_at = offset
+        elif self._still_since is None:
+            self._still_since = offset
+        self._frame_moved = False
 
     def _slots(self, object_id: int, item: _Placeable, parts: list[str]) -> tuple[str, ...]:
         """The layout these values are read in: five fields by value, any other width by count.

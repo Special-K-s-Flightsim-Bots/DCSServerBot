@@ -112,8 +112,11 @@ inside `detectors.injected_spawn.window_s`) is recorded as one `ac_incidents` ro
 the admins as one alert; `detectors.injected_spawn.cooldown_s` keeps a 240-unit burst from
 becoming 240 alerts.
 
-Births whose object id has low byte 1 (`id & 0xFF == 1`, owner 1) are treated as mission-owned
-spawns after a mission restart and are never counted.
+A birth is mission-owned when its object id has low byte 1 (`id & 0xFF == 1`, owner 1) and is
+never counted; this covers units spawned at mission start and late-activated mission groups.
+The object id is read from `initiator.unit.id_` (the unit's internal id, also sent explicitly as
+a numeric `initiator.object_id` by missionstats' Lua), falling back to `object_id`. The string
+`initiator.id` is the Mission Editor unit id and is never used for the owner check.
 
 **The incident names no player, and no flag is opened.** The evidence is that units appeared, not
 who made them appear. The alert carries the accounts that were connected and in no aircraft

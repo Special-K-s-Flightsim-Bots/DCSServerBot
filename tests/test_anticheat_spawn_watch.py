@@ -246,22 +246,53 @@ async def test_a_birth_with_an_initiator_feeds_nothing(bot_alert):
     assert list(listener.states[SERVER].spawn.events) == [514.0]
 
 
+#: The initiator of a late-activated mission group as the field log recorded it: ``id`` is the
+#: Mission Editor unit id as a string, the unit's internal id lives in ``unit.id_``.
+FIELD_INITIATOR = {"unit_name": "defenders#001-01", "id": "1000001",
+                   "unit": {"id_": 16965633}, "group": {"id_": 1000000},
+                   "unit_type": "T-55", "category": 2}
+
+
+def mission_birth(initiator: dict, t: float = 513.524) -> dict:
+    return {**birth(t), "initiator": initiator}
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("owner_id", [1, 257, 513])
-async def test_owner_1_births_with_low_byte_1_are_accepted(bot_alert, owner_id):
-    """Mission-restart spawns carry an object id whose low byte is 1 (owner 1)."""
+async def test_field_sample_mission_owned_birth_is_not_counted(bot_alert):
     listener = build()
-    await dispatch(listener, {**birth(513.5), "initiator": {"id": owner_id}})
-    assert listener.states == {}, "an owner-1 birth is not an injected spawn"
+    await dispatch(listener, {**birth(513.5), "initiator": dict(FIELD_INITIATOR)})
+    assert listener.states == {}, "a mission-owned late activation is not an injected spawn"
     assert listener.apool.calls == []
     assert bot_alert.sent == []
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("owner_id", [2, 258])
-async def test_births_with_other_owner_ids_are_counted(bot_alert, owner_id):
+@pytest.mark.parametrize("object_id", [16965633, 16965889, 16966145, 16966401, 16966657,
+                                       1, 257, 513])
+async def test_mission_owned_object_ids_with_low_byte_1_are_not_counted(bot_alert, object_id):
+    """Mission-owned units carry an internal object id whose low byte is 1 (owner 1)."""
     listener = build()
-    await dispatch(listener, {**birth(513.5), "initiator": {"id": owner_id}})
+    await dispatch(listener, mission_birth({"id": "1000001", "unit": {"id_": object_id}}, 513.5))
+    assert listener.states == {}, "a mission-owned birth is not an injected spawn"
+    assert listener.apool.calls == []
+    assert bot_alert.sent == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("object_id", [1, 257, 513])
+async def test_object_id_fallback_with_low_byte_1_is_not_counted(bot_alert, object_id):
+    listener = build()
+    await dispatch(listener, mission_birth({"id": "1000001", "object_id": object_id}, 513.5))
+    assert listener.states == {}
+    assert listener.apool.calls == []
+    assert bot_alert.sent == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("object_id", [16965634, 2, 258])
+async def test_object_ids_with_other_owner_bytes_are_counted(bot_alert, object_id):
+    listener = build()
+    await dispatch(listener, mission_birth({"id": "1000001", "unit": {"id_": object_id}}, 513.5))
     assert list(listener.states[SERVER].spawn.events) == [513.5]
     assert listener.apool.calls == []
     assert bot_alert.sent == []
@@ -281,9 +312,29 @@ async def test_births_without_an_integer_id_are_counted_as_before(bot_alert, ini
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("initiator", [
+    {"id": "1000001"},
+    {"id": "16965633"},
+    {"id": "1000001", "unit": {}},
+    {"id": "1000001", "unit": {"id_": None}},
+    {"id": "1000001", "unit": None},
+    {"id": "1000001", "unit": {"id_": True}},
+    {"id": "1000001", "unit": {"id_": "16965633"}},
+    {"id": "1000001", "object_id": "513"},
+])
+async def test_births_without_an_integer_object_id_are_counted(bot_alert, initiator):
+    """The ME id is a string and is never parsed for the owner check."""
+    listener = build()
+    await dispatch(listener, mission_birth(initiator, 513.5))
+    assert list(listener.states[SERVER].spawn.events) == [513.5]
+    assert listener.apool.calls == []
+    assert bot_alert.sent == []
+
+
+@pytest.mark.asyncio
 async def test_unattributed_birth_with_initiator_name_none_and_owner_id_1_is_no_finding(bot_alert):
     listener = build()
-    await dispatch(listener, {**birth(513.5), "initiator": {"name": None, "id": 257}})
+    await dispatch(listener, {**birth(513.5), "initiator": {"name": None, "unit": {"id_": 257}}})
     assert listener.states == {}
     assert listener.apool.calls == []
     assert bot_alert.sent == []

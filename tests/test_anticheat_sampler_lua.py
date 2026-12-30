@@ -571,6 +571,20 @@ def test_missionstats_lua_initiator_id_is_nil_when_the_unit_reports_none():
     assert runtime.eval("__messages[1].initiator.id") is None
 
 
+def test_missionstats_lua_initiator_carries_the_object_internal_id():
+    runtime = _missionstats_runtime()
+    runtime.execute("__emit_birth(mk_birth_unit(16965633, 257))")
+    assert runtime.eval("__messages[1].initiator.object_id") == 16965633
+    assert runtime.eval("__messages[1].initiator.id") == 257
+
+
+def test_missionstats_lua_initiator_omits_object_id_when_the_unit_has_none():
+    runtime = _missionstats_runtime()
+    runtime.execute("__emit_birth(mk_birth_unit(nil, 257))")
+    assert runtime.eval("__messages[1].initiator.object_id") is None
+    assert runtime.eval("__messages[1].initiator.id") == 257
+
+
 # --------------------------------------------------------------- aircraft descriptor limits
 
 LIMITS_OVERRIDES = """

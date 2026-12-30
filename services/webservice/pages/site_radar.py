@@ -188,13 +188,22 @@ def _install_root(request: Request) -> Any:
 
 
 def _select_server(resolved: Any, wanted: Any) -> Any | None:
-    """The server of *resolved* the request names, else the site's first; ``None`` if absent."""
+    """The server of *resolved* the request names, else the one the page opens on; ``None`` if
+    absent.
+
+    The default is the first RUNNING server in the picker's own order (the names sorted, as
+    ``server_cells`` lists them); with no server running, the first server in that order. A
+    paused mission is not running, so a single running server is chosen over a paused one that
+    sorts before it.
+    """
     live = sites.live_servers()
-    members = [live[name] for name in (getattr(resolved, "servers", ()) or ()) if name in live]
+    names = sorted(str(name) for name in (getattr(resolved, "servers", ()) or ()))
     if wanted:
         token = str(wanted)
-        return live.get(token) if token in (getattr(resolved, "servers", ()) or ()) else None
-    return members[0] if members else None
+        return live.get(token) if token in names else None
+    members = [live[name] for name in names if name in live]
+    running = [server for server in members if _status_of(server) == "running"]
+    return next(iter(running or members), None)
 
 
 def manifest_for(server: Any, root: Any = None) -> dict:

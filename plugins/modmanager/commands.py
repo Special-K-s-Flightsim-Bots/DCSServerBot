@@ -230,19 +230,16 @@ class PackageView(View):
             self.draw_select(self.installed, placeholder=_("Select a mod to uninstall"),
                              callback=self.uninstall, row=self.UNINSTALL_ROW,
                              page_row=self.UNINSTALL_PAGE_ROW, page_attr='uninstall_page')
-        # noinspection PyTypeChecker
         button = Button(label=_("Download"), style=ButtonStyle.primary, row=self.BUTTON_ROW)
         button.callback = self.download
         self.add_item(button)
         if self.server.status != Status.SHUTDOWN:
-            # noinspection PyTypeChecker
             button = Button(label=_("Shutdown"), style=ButtonStyle.secondary, row=self.BUTTON_ROW)
             button.callback = self.shutdown
             self.add_item(button)
             self.embed.set_footer(
                 text=_("Server {} needs to be shut down to change mods.").format(self.server.name),
                 icon_url=WARNING_ICON)
-        # noinspection PyTypeChecker
         button = Button(label=_("Quit"), style=ButtonStyle.red, row=self.BUTTON_ROW)
         button.callback = self.cancel
         self.add_item(button)
@@ -275,7 +272,6 @@ class PackageView(View):
         await interaction.edit_original_response(embed=self.embed, view=self)
 
     async def install(self, interaction: discord.Interaction):
-        # noinspection PyUnresolvedReferences
         await interaction.response.defer()
         try:
             folder, package, version = self.available[int(interaction.data['values'][0])]
@@ -314,7 +310,6 @@ class PackageView(View):
             self.plugin.log.exception(ex)
 
     async def uninstall(self, interaction: discord.Interaction):
-        # noinspection PyUnresolvedReferences
         await interaction.response.defer()
         folder, mod, version = self.installed[int(interaction.data['values'][0])]
         self.embed.set_footer(text=_("Uninstalling mod {}, please wait ...").format(mod))
@@ -447,7 +442,6 @@ class ModManager(Plugin):
                            installed=await get_installed_mods(self.service, server),
                            available=await get_available_mods(interaction, self.service, server))
         await view.render()
-        # noinspection PyUnresolvedReferences
         await interaction.response.send_message(embed=embed, view=view,
                                                 ephemeral=utils.get_ephemeral(interaction))
         try:
@@ -465,17 +459,14 @@ class ModManager(Plugin):
                        mod: str, version: str):
         ephemeral = utils.get_ephemeral(interaction)
         if server.status != Status.SHUTDOWN:
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(
                 _("Server {} needs to be shut down to install mods.").format(server.name), ephemeral=True)
             return
         if '/' not in mod:
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(_("Mod {} not found!").format(mod), ephemeral=True)
             return
         _folder, package = mod.split('/')
         folder = Folder(_folder)
-        # noinspection PyUnresolvedReferences
         await interaction.response.defer(ephemeral=ephemeral)
         reference = server if folder == Folder.SavedGames else server.node
         current = await self.service.get_installed_package(reference, folder, package)
@@ -514,12 +505,10 @@ class ModManager(Plugin):
                         mod: str, force: bool = False):
         ephemeral = utils.get_ephemeral(interaction)
         if server.status != Status.SHUTDOWN:
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(
                 _("Server {} needs to be shut down to uninstall mods.").format(server.name), ephemeral=True)
             return
         folder, package, version = mod.split('/')
-        # noinspection PyUnresolvedReferences
         await interaction.response.defer(ephemeral=ephemeral)
         msg = await interaction.followup.send(_("Uninstalling mod {}, please wait ...").format(package),
                                               ephemeral=ephemeral)
@@ -540,7 +529,6 @@ class ModManager(Plugin):
             reference = server if folder == Folder.SavedGames else server.node
             installed[folder] = await self.service.get_installed_packages(reference, folder)
         if not len(installed[Folder.RootFolder]) and not len(installed[Folder.SavedGames]):
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(_("No mod installed on server {}.").format(server.name),
                                                     ephemeral=True)
             return
@@ -551,7 +539,6 @@ class ModManager(Plugin):
                 embed.add_field(name=_("Folder"), value=folder.value)
                 embed.add_field(name=_("Mod"), value='\n'.join([x[0] for x in installed[folder]]))
                 embed.add_field(name=_("Version"), value='\n'.join([x[1] for x in installed[folder]]))
-        # noinspection PyUnresolvedReferences
         await interaction.response.send_message(embed=embed, ephemeral=ephemeral)
 
     @mods.command(description=_('Download a mod'))
@@ -563,10 +550,8 @@ class ModManager(Plugin):
     async def download(self, interaction: discord.Interaction, folder: Folder, url: str, version: str | None = None):
         ephemeral = utils.get_ephemeral(interaction)
         if not utils.is_valid_url(url):
-            # noinspection PyUnresolvedReferences
             await interaction.response.send_message(_("{} is not a valid URL!").format(url), ephemeral=True)
             return
-        # noinspection PyUnresolvedReferences
         await interaction.response.defer(ephemeral=ephemeral)
         if utils.is_github_repo(url) and not version:
             try:

@@ -285,6 +285,57 @@ def test_an_unknown_server_in_the_query_answers_404():
     assert get(app, f"{RADAR_URL}?server=Ghost").status_code == 404
 
 
+def _paused(name: str, mission: str = "PAUSED MAP") -> types.SimpleNamespace:
+    server = _server(name, mission=_mission(name=mission))
+    server.status = _status("Paused")
+    return server
+
+
+def _running(name: str, mission: str) -> types.SimpleNamespace:
+    return _server(name, mission=_mission(name=mission))
+
+
+def test_the_default_server_is_the_first_running_one_in_picker_order():
+    """Two running servers: the page opens on the first row of its own picker (sorted by name),
+    not on whichever name the membership set happened to yield first."""
+    servers = {"Bravo": _running("Bravo", "BRAVO MAP"), "Alpha": _running("Alpha", "ALPHA MAP")}
+    app = build(site_config(), servers=servers, radar=FakeService([_keyframe()]))
+
+    markup = get(app, RADAR_URL).text
+
+    assert "ALPHA MAP" in markup
+    assert "BRAVO MAP" not in markup
+
+
+def test_the_default_server_skips_a_paused_one_when_one_is_running():
+    servers = {"Alpha": _paused("Alpha"), "Bravo": _running("Bravo", "BRAVO MAP")}
+    app = build(site_config(), servers=servers, radar=FakeService([_keyframe()]))
+
+    markup = get(app, RADAR_URL).text
+
+    assert "BRAVO MAP" in markup
+    assert "PAUSED MAP" not in markup
+
+
+def test_the_default_server_is_the_first_one_when_none_is_running():
+    servers = {"Bravo": _paused("Bravo", "BRAVO MAP"), "Alpha": _paused("Alpha", "ALPHA MAP")}
+    app = build(site_config(), servers=servers, radar=FakeService([_keyframe()]))
+
+    markup = get(app, RADAR_URL).text
+
+    assert "ALPHA MAP" in markup
+    assert "BRAVO MAP" not in markup
+
+
+def test_an_explicit_server_in_the_query_still_wins_and_the_membership_set_orders_nothing():
+    subjects = {"Bravo": _running("Bravo", "BRAVO MAP"), "Alpha": _paused("Alpha")}
+    app = build(site_config(), servers=subjects, radar=FakeService([_keyframe()]))
+
+    assert "PAUSED MAP" in get(app, f"{RADAR_URL}?server=Alpha").text
+    resolved = _resolved(servers=frozenset({"Bravo", "Alpha"}))
+    assert site_radar._select_server(resolved, None).name == "Bravo"
+
+
 # ------------------------------------------------------------------------------------ the stream
 
 def test_the_stream_is_text_event_stream_with_the_anti_buffer_headers():

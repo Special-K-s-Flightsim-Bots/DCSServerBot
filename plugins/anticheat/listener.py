@@ -45,6 +45,17 @@ def screenshot_attachment_name(key: str) -> str:
     return name
 
 
+def birth_object_id(initiator: dict) -> int | None:
+    """The object internal id of a birth payload: initiator.unit.id_, else initiator.object_id."""
+    unit = initiator.get('unit')
+    values = (unit.get('id_') if isinstance(unit, dict) else None,
+              initiator.get('object_id'))
+    for value in values:
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
+
+
 @dataclass
 class SpawnAlert:
     """A burst finding whose alert has not reached the admins yet."""
@@ -869,10 +880,10 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 initiator_data = {}
             initiator = initiator_data.get('name')
             if event_name == 'S_EVENT_BIRTH' and not initiator:
-                # a mission-owned spawn has object id low byte 1 (owner 1) at mission restart
-                owner_id = initiator_data.get('id')
-                if (isinstance(owner_id, int) and not isinstance(owner_id, bool)
-                        and (owner_id & 0xFF) == 1):
+                # mission-owned births carry an object id with low byte 1 (owner 1); the ME unit
+                # id is a string and never used for the owner check
+                owner_id = birth_object_id(initiator_data)
+                if owner_id is not None and (owner_id & 0xFF) == 1:
                     return
                 # an object created outside the mission: DCS raises the birth without an initiator
                 await self._on_unattributed_birth(server, data)

@@ -438,10 +438,14 @@ function onMissionEvent(event)
     local unit = event.initiator
 
     if unit then
+        local object_id = unit._id
         msg.initiator = {
             unit = unit,
             id = unit.getID and unit:getID() or unit._id
         }
+        if type(object_id) == 'number' then
+            msg.initiator.object_id = object_id
+        end
         local category = Object.getCategory(unit)
         if category == Object.Category.UNIT then
             local group = unit:getGroup()
