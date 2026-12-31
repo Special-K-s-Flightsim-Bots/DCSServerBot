@@ -241,8 +241,20 @@ schema;element_schema:
               type: float
               nullable: false
               range: {min: 1, max: 3}
-              desc: Multiplier applied to the DCS airframe speedMax limit before a speed reading counts as a finding.
-              example: "1.15"
+              desc: Multiplier applied to the DCS airframe speedMax limit before a speed reading counts as a finding; speedMax is the level-flight top speed.
+              example: "1.25"
+            dive_descent_ms:
+              type: float
+              nullable: false
+              range: {min: 0, max: 200}
+              desc: Descending faster than this vertical speed in m/s exempts a sample from the airspeed rule; a dive is gravity, not airframe or engine. A sample above gross_speed_factor counts regardless. 0 disables the exemption.
+              example: "20.0"
+            gross_speed_factor:
+              type: float
+              nullable: false
+              range: {min: 1, max: 10}
+              desc: Multiplier on the airframe speed limit above which a sample counts regardless of vertical speed and a speed finding is critical immediately; 1.6x the airframe limit stands above any drag-limited dive and below a mach-9 cheat. At or below it the finding is statistical and escalates on repetition.
+              example: "1.6"
         displacement:
           type: map
           nullable: false

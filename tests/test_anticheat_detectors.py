@@ -73,13 +73,25 @@ def turn_run(degrees_per_step: float, count: int = 8, dt: float = 0.2, speed: fl
 
 
 def speed_run(mps: float, count: int = 3, dt: float = 0.2, start_t: float = 0.0,
-              in_air: bool = True):
+              in_air: bool = True, utype: str = "FA-18C_hornet"):
     """Straight and level frames at a fixed true airspeed, positions matching velocity."""
     frames = []
     for i in range(count):
         t = start_t + i * dt
         frames.append(frame(t=t, pos=(mps * t, 5000.0, 0.0), vel=(mps, 0.0, 0.0),
-                            in_air=in_air))
+                            in_air=in_air, utype=utype))
+    return frames
+
+
+def dive_speed_run(mps: float, descent: float, count: int = 3, dt: float = 0.2,
+                   start_t: float = 0.0, utype: str = "F-16C_50"):
+    """Frames at a fixed true airspeed whose vertical speed is -descent (negative y)."""
+    horizontal = math.sqrt(max(mps ** 2 - descent ** 2, 0.0))
+    frames = []
+    for i in range(count):
+        t = start_t + i * dt
+        frames.append(frame(t=t, pos=(horizontal * t, 5000.0, 0.0),
+                            vel=(horizontal, -descent, 0.0), utype=utype))
     return frames
 
 
@@ -480,25 +492,142 @@ def test_type_without_airframe_limits_falls_back_to_g_limit_default():
 def test_airframe_speed_max_applies_the_speed_margin():
     limits = {"FA-18C_hornet": {"speedMax": 600.0}}
     detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
-    findings = detections.feed(speed_run(750.0, count=3), limits)
+    findings = detections.feed(speed_run(900.0, count=3), limits)
     envelope = [f for _, f in findings if f.detector == "envelope"]
     assert len(envelope) == 1
+    assert envelope[0].severity == "statistical"
     assert envelope[0].expected["limit_source"] == "airframe"
     assert envelope[0].expected["airframe_limit_ms"] == 600.0
-    assert envelope[0].expected["max_speed_ms"] == 690.0
+    assert envelope[0].expected["max_speed_ms"] == 750.0
 
     below = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
-    assert [f for _, f in below.feed(speed_run(650.0, count=5), limits)
+    assert [f for _, f in below.feed(speed_run(740.0, count=5), limits)
             if f.detector == "envelope"] == []
 
 
 def test_speed_uses_the_highest_of_the_airframe_speed_fields():
     limits = {"FA-18C_hornet": {"speedMax": 600.0, "speedMax0": 700.0, "speedMax10K": 650.0}}
     detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
-    findings = detections.feed(speed_run(850.0, count=3), limits)
+    findings = detections.feed(speed_run(1000.0, count=3), limits)
     envelope = [f for _, f in findings if f.detector == "envelope"]
     assert envelope[0].expected["airframe_limit_ms"] == 700.0
-    assert envelope[0].expected["max_speed_ms"] == 700.0 * 1.15
+    assert envelope[0].expected["max_speed_ms"] == 700.0 * 1.25
+
+
+def test_f16_speed_below_the_margin_is_silent_and_a_marginal_overspeed_is_statistical():
+    limits = {"F-16C_50": {"speedMax": 588.9}}
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    below = detections.feed(speed_run(709.6, count=3, utype="F-16C_50"), limits)
+    assert [f for _, f in below if f.detector == "envelope"] == []
+
+    marginal = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    findings = marginal.feed(speed_run(750.0, count=3, utype="F-16C_50"), limits)
+    envelope = [f for _, f in findings if f.detector == "envelope"]
+    assert len(envelope) == 1
+    assert envelope[0].severity == "statistical"
+    assert envelope[0].detail.endswith(" (marginal)")
+    assert envelope[0].expected["limit_source"] == "airframe"
+    assert envelope[0].expected["airframe_limit_ms"] == 588.9
+    assert envelope[0].expected["max_speed_ms"] == 588.9 * 1.25
+    assert envelope[0].expected["gross_speed_ms"] == round(588.9 * 1.6, 1)
+
+
+def test_f16_gross_overspeed_is_critical_on_the_first_finding():
+    limits = {"F-16C_50": {"speedMax": 588.9}}
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    findings = detections.feed(speed_run(1300.0, count=3, utype="F-16C_50"), limits)
+    envelope = [f for _, f in findings if f.detector == "envelope"]
+    assert len(envelope) == 1
+    assert envelope[0].severity == "critical"
+    assert "(marginal)" not in envelope[0].detail
+
+
+def test_dive_exemption_stops_below_gross_and_gross_counts_in_a_dive():
+    limits = {"F-16C_50": {"speedMax": 588.9}}
+    # 750 m/s descending at 30 m/s: over the 736.1 m/s margin limit but under gross (942.2),
+    # so the dive exemption applies
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    assert [f for _, f in detections.feed(dive_speed_run(750.0, 30.0, count=3), limits)
+            if f.detector == "envelope"] == []
+
+    # 800 m/s while descending faster than dive_descent_ms: every sample is exempt
+    diving = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0,
+                                       "dive_descent_ms": 20.0}})
+    assert [f for _, f in diving.feed(dive_speed_run(800.0, 30.0, count=3), limits)
+            if f.detector == "envelope"] == []
+
+    # 1000 m/s descending above gross (588.9 * 1.6 = 942.24): counts and is critical at once
+    gross_dive = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0,
+                                           "dive_descent_ms": 20.0}})
+    findings = [f for _, f in gross_dive.feed(dive_speed_run(1000.0, 30.0, count=3), limits)
+                if f.detector == "envelope"]
+    assert len(findings) == 1
+    assert findings[0].severity == "critical"
+    assert findings[0].measured["dive_exempt_samples"] == 0
+    assert findings[0].expected["gross_speed_ms"] == round(588.9 * 1.6, 1)
+
+    # the same 800 m/s level still counts
+    level = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0,
+                                      "dive_descent_ms": 20.0}})
+    findings = [f for _, f in level.feed(speed_run(800.0, count=3, utype="F-16C_50"), limits)
+                if f.detector == "envelope"]
+    assert len(findings) == 1
+    assert findings[0].severity == "statistical"
+    assert findings[0].measured["dive_exempt_samples"] == 0
+
+    # dive_descent_ms 0 disables the exemption
+    disabled = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0,
+                                         "dive_descent_ms": 0.0}})
+    findings = [f for _, f in disabled.feed(dive_speed_run(800.0, 30.0, count=3), limits)
+                if f.detector == "envelope"]
+    assert len(findings) == 1
+    assert findings[0].severity == "statistical"
+
+
+def test_f16_level_speed_below_margin_is_silent_and_above_margin_is_statistical():
+    limits = {"F-16C_50": {"speedMax": 588.9}}
+    # 600 m/s is below 588.9 * 1.25 = 736.125
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    assert [f for _, f in detections.feed(speed_run(600.0, count=3, utype="F-16C_50"), limits)
+            if f.detector == "envelope"] == []
+
+    # 750 m/s is above 736.125 and below gross 942.24
+    above = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    findings = [f for _, f in above.feed(speed_run(750.0, count=3, utype="F-16C_50"), limits)
+                if f.detector == "envelope"]
+    assert len(findings) == 1
+    assert findings[0].severity == "statistical"
+
+
+def test_third_statistical_envelope_finding_escalates_to_critical():
+    limits = {"F-16C_50": {"speedMax": 588.9}}
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    first = detections.feed(speed_run(750.0, count=3, start_t=0.0, utype="F-16C_50"), limits)
+    second = detections.feed(speed_run(750.0, count=3, start_t=80.0, utype="F-16C_50"), limits)
+    third = detections.feed(speed_run(750.0, count=3, start_t=160.0, utype="F-16C_50"), limits)
+    assert [f.severity for _, f in first] == ["statistical"]
+    assert [f.severity for _, f in second] == ["statistical"]
+    _, finding = [item for item in third if item[1].detector == "envelope"][0]
+    assert finding.severity == "critical"
+    assert finding.detail.startswith("repeated 3x in this session: ")
+    assert "speed 750.0 m/s above the 736.1 m/s envelope limit" in finding.detail
+
+
+def test_escalation_counter_survives_reset_player_and_clears_on_disconnect():
+    limits = {"F-16C_50": {"speedMax": 588.9}}
+    detections = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    detections.feed(speed_run(750.0, count=3, start_t=0.0, utype="F-16C_50"), limits)
+    detections.feed(speed_run(750.0, count=3, start_t=80.0, utype="F-16C_50"), limits)
+    detections.reset_player("Pilot1")
+    third = detections.feed(speed_run(750.0, count=3, start_t=160.0, utype="F-16C_50"), limits)
+    assert [f.severity for _, f in third if f.detector == "envelope"] == ["critical"]
+
+    cleared = DetectorSet({"envelope": {"window_s": 3.0, "cooldown_s": 30.0}})
+    cleared.feed(speed_run(750.0, count=3, start_t=0.0, utype="F-16C_50"), limits)
+    cleared.feed(speed_run(750.0, count=3, start_t=80.0, utype="F-16C_50"), limits)
+    cleared.clear_session("Pilot1")
+    third = cleared.feed(speed_run(750.0, count=3, start_t=160.0, utype="F-16C_50"), limits)
+    assert [f.severity for _, f in third if f.detector == "envelope"] == ["statistical"]
 
 
 def test_type_without_airframe_speed_falls_back_to_max_speed_ms():
@@ -513,7 +642,7 @@ def test_type_without_airframe_speed_falls_back_to_max_speed_ms():
 def test_max_speed_zero_disables_only_the_default_fallback():
     limits = {"FA-18C_hornet": {"speedMax": 600.0}}
     detections = DetectorSet({"envelope": {"window_s": 3.0, "max_speed_ms": 0}})
-    findings = detections.feed(speed_run(750.0, count=3), limits)
+    findings = detections.feed(speed_run(900.0, count=3), limits)
     envelope = [f for _, f in findings if f.detector == "envelope"]
     assert len(envelope) == 1
     assert envelope[0].expected["limit_source"] == "airframe"

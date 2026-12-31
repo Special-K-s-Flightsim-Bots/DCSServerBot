@@ -122,3 +122,24 @@ async def test_channel_none_without_any_channel_returns_false():
     bot = _Bot(admin=None)
     assert await _service(bot).alert(title="t", message="m", channel=None) is False
     assert bot.admin_calls != [], "channel=None keeps the existing lookup order"
+
+
+@pytest.mark.asyncio
+async def test_alert_passes_a_view_to_the_target_send():
+    target = _Channel()
+    bot = _Bot(channels={TARGET_ID: target})
+    view = object()
+
+    assert await _service(bot).alert(title="t", message="m", channel=TARGET_ID, view=view) is True
+
+    assert target.sent[0]["view"] is view
+
+
+@pytest.mark.asyncio
+async def test_alert_without_a_view_sends_view_none():
+    target = _Channel()
+    bot = _Bot(channels={TARGET_ID: target})
+
+    assert await _service(bot).alert(title="t", message="m", channel=TARGET_ID) is True
+
+    assert target.sent[0]["view"] is None

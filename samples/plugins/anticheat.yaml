@@ -40,7 +40,9 @@ DEFAULT:
       g_margin: 1.25             # Multiplier applied to the airframe limit before a turn rate counts as a finding.
       window_s: 3.0              # Window over which an over-limit load factor has to hold to count as sustained.
       max_speed_ms: 1100.0       # Fallback true airspeed limit in m/s when the airframe reports no speedMax; sustained readings above it are a finding. 0 disables this fallback, an airframe limit still applies.
-      speed_margin: 1.15         # Multiplier applied to the DCS airframe speedMax limit before a speed reading counts as a finding.
+      speed_margin: 1.25         # Multiplier applied to the DCS airframe speedMax limit before a speed reading counts as a finding; speedMax is the level-flight top speed.
+      dive_descent_ms: 20.0      # Descending faster than this vertical speed in m/s exempts a sample from the airspeed rule; a dive is gravity, not airframe or engine. A sample above gross_speed_factor counts regardless. 0 disables the exemption.
+      gross_speed_factor: 1.6    # Multiplier on the airframe speed limit above which a sample counts regardless of vertical speed and a speed finding is critical immediately; 1.6x the airframe limit stands above any drag-limited dive and below a mach-9 cheat. At or below it the finding is statistical and escalates on repetition.
     displacement:                # Position jumps larger than the sample interval can plausibly cover.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.

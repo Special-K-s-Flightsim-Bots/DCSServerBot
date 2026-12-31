@@ -15,7 +15,7 @@ from core import EventListener, Server, Status, UploadStatus, event
 from core.services.registry import ServiceRegistry
 from services.bot import BotService
 
-from . import writes
+from . import discord_buttons, writes
 from .detectors import (
     DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, WeaponWatch, detector_settings,
 )
@@ -365,7 +365,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
     # -- detector screenshots --------------------------------------------------------------
     async def _maybe_capture_detector(self, server: Server, ucid: str, name: str,
                                       finding: Finding, mission_time: float | None,
-                                      session_id: int) -> None:
+                                      session_id: int, flag_id: int | None = None) -> None:
         """Spawn one screenshot per player per detector per connection session when configured."""
         state = self._state(server)
         if finding.detector == 'injected_spawn':
@@ -391,7 +391,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                     finding.detector, name, ucid, server.name)
             return
         task = asyncio.create_task(self._capture_detector(
-            server, player, ucid, session_id, mission_time, deliver, finding))
+            server, player, ucid, session_id, mission_time, deliver, finding, flag_id))
         state.capture_tasks[key] = task
 
         def _done(finished: asyncio.Task, task_key: tuple[str, str] = key,
@@ -403,7 +403,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
 
     async def _capture_detector(self, server: Server, player, ucid: str, session_id: int,
                                 mission_time: float | None, deliver: str,
-                                finding: Finding) -> None:
+                                finding: Finding, flag_id: int | None = None) -> None:
         """Capture one detector finding screenshot and deliver it; never raise out of the task."""
         state = self._state(server)
         key = (ucid, finding.detector)
@@ -428,7 +428,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             alerted = True
             if deliver in ('alert', 'both'):
                 alerted = await self._alert_detector_screenshot(
-                    server, player, ucid, screenshot_key, image_data, finding)
+                    server, player, ucid, screenshot_key, image_data, finding, flag_id)
             if not (stored and alerted):
                 self.log.warning(
                     "Anticheat: %s screenshot of %s (%s) on %s was not delivered "
@@ -448,7 +448,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             self.log.exception(ex)
 
     async def _alert_detector_screenshot(self, server: Server, player, ucid: str, key: str,
-                                         image_data: bytes, finding: Finding) -> bool:
+                                         image_data: bytes, finding: Finding,
+                                         flag_id: int | None = None) -> bool:
         _enabled, _cooldown_s, mention = self._alerts(server)
         bot = cast(BotService, ServiceRegistry.get(BotService))
         try:
@@ -462,6 +463,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 attachment=discord.File(BytesIO(image_data),
                                         filename=screenshot_attachment_name(key)),
                 channel=self._alert_channel(server),
+                view=discord_buttons.finding_actions_view(flag_id, ucid),
             )
         except Exception:  # noqa: BLE001 - the capture stays until it is delivered
             self.log.exception("Anticheat: %s screenshot alert for %s (%s) failed",
@@ -491,12 +493,14 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         await writes.record_evidence(self.apool, session_id, finding, mission_time)
         severity = 'critical' if finding.severity == 'critical' else 'statistical'
         score = 1.0 if severity == 'critical' else 0.25
-        await writes.open_flag(self.apool, ucid, session_id, severity, score, finding.detail)
+        flag_id = await writes.open_flag(self.apool, ucid, session_id, severity, score, finding.detail)
         if severity == 'critical':
-            await self._alert(server, ucid, name, finding)
-        await self._maybe_capture_detector(server, ucid, name, finding, mission_time, session_id)
+            await self._alert(server, ucid, name, finding, flag_id)
+        await self._maybe_capture_detector(server, ucid, name, finding, mission_time, session_id,
+                                           flag_id)
 
-    async def _alert(self, server: Server, ucid: str, name: str, finding: Finding) -> None:
+    async def _alert(self, server: Server, ucid: str, name: str, finding: Finding,
+                     flag_id: int | None = None) -> None:
         alerts_enabled, cooldown_s, mention = self._alerts(server)
         if not alerts_enabled or not self._detector_alert(server, finding.detector):
             return
@@ -516,6 +520,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 server=server,
                 mention=mention,
                 channel=self._alert_channel(server),
+                view=discord_buttons.finding_actions_view(flag_id, ucid),
             )
         except Exception:  # noqa: BLE001 - the cooldown stays unset so the next finding retries
             self.log.exception("Anticheat: alert for %s (%s) %s failed",
@@ -642,6 +647,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         name = data.get('name')
         if name:
             state.ucids[name] = ucid
+            state.detectors.clear_session(name)
         state.detectors.reset_player(name)
         session_id = await writes.open_session(self.apool, server.name, ucid, state.mission,
                                                name=name)
@@ -669,6 +675,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             name = getattr(player, 'name', None) if player else None
         if name:
             state.detectors.reset_player(name)
+            state.detectors.clear_session(name)
         session_id = state.sessions.pop(ucid, None)
         state.captured.discard(ucid)
         state.detector_captured = {key for key in state.detector_captured if key[0] != ucid}

@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import logging
+
 import discord
 
 from core import Group, Plugin, Server, get_translation, utils
 from discord import app_commands
+from discord.ext import commands
 from typing import Type
 
-from . import writes
+from . import discord_buttons, writes
 from .listener import AnticheatEventListener
 
 _ = get_translation(__name__.split('.')[1])
+log = logging.getLogger(__name__)
 
 
 class Anticheat(Plugin[AnticheatEventListener]):
@@ -44,6 +48,47 @@ class Anticheat(Plugin[AnticheatEventListener]):
                 inline=False
             )
         await interaction.followup.send(embed=embed, ephemeral=True)
+
+    def _can_decide(self, user) -> bool:
+        allowed: set = set()
+        for role_name in discord_buttons.decide_role_names():
+            allowed.update(self.bot.roles.get(role_name, ()))
+        return bool(allowed) and utils.check_roles(allowed, user)
+
+    @commands.Cog.listener()
+    async def on_interaction(self, interaction: discord.Interaction):
+        if interaction.type is not discord.InteractionType.component:
+            return
+        parsed = discord_buttons.parse_custom_id((interaction.data or {}).get("custom_id", ""))
+        if parsed is None:
+            return
+        if not self._can_decide(interaction.user):
+            await interaction.response.send_message(
+                _("You are not allowed to decide anti-cheat findings."), ephemeral=True)
+            return
+        action, flag_id, ucid = parsed
+        try:
+            if action == "dismiss":
+                await interaction.response.send_modal(discord_buttons.DismissModal(flag_id))
+            elif action == "watch":
+                await interaction.response.send_modal(
+                    discord_buttons.watch_modal(flag_id, ucid))
+            elif action == "ban":
+                modal = discord_buttons.ban_modal(ucid)
+                if modal is None:
+                    await interaction.response.send_message(
+                        _("The mission plugin is not available."), ephemeral=True)
+                    return
+                await interaction.response.send_modal(modal)
+        except Exception:
+            log.exception("Anticheat: opening the %s control for finding %s failed",
+                          action, flag_id)
+            try:
+                if not interaction.response.is_done():
+                    await interaction.response.send_message(
+                        _("The action could not be opened."), ephemeral=True)
+            except Exception:
+                pass
 
 
 async def setup(bot) -> None:

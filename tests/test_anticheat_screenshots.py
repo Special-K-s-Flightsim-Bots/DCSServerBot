@@ -19,12 +19,13 @@ from core.data.player import Player
 from core.services.registry import ServiceRegistry
 from plugins.anticheat import listener as listener_mod
 from plugins.anticheat import writes
-from plugins.anticheat.detectors import Finding
+from plugins.anticheat.detectors import Finding, Frame
 from plugins.anticheat.listener import AnticheatEventListener
 from services.bot import BotService
 
 UCID = "ucid-1"
 PLAYER = "Pilot"
+FLAG_ID = 4242
 PNG = b"\x89PNG\r\n\x1a\nframe"
 KEY = "/screenshots/Screen_new.png"
 
@@ -153,6 +154,7 @@ def wiring(monkeypatch):
 
     async def open_flag(apool, ucid, session_id, severity, score, note):
         calls["flags"].append((ucid, session_id, severity, score, note))
+        return calls.get("flag_id", FLAG_ID)
 
     async def record_incident(apool, server_name, finding, mission_time, payload=None):
         calls["incidents"].append((server_name, finding.detector, mission_time))
@@ -277,6 +279,42 @@ async def test_connect_passes_the_event_player_name_to_open_session(wiring):
     await _connect(listener, server, name="Falcon-7")
 
     assert wiring["open"] == [(server.name, UCID, None, "Falcon-7")]
+
+
+def _f16_frames(start_t: float, count: int = 3) -> list[Frame]:
+    return [Frame(t=start_t + i * 0.2, name=PLAYER, type="F-16C_50", fuel=0.5, life=1.0,
+                  pos=(750.0 * (start_t + i * 0.2), 5000.0, 0.0), vel=(750.0, 0.0, 0.0))
+            for i in range(count)]
+
+
+@pytest.mark.asyncio
+async def test_statistical_escalation_survives_a_respawn_and_clears_on_disconnect(wiring):
+    config = {"detectors": {"envelope": {"window_s": 3.0, "cooldown_s": 30.0}}}
+    listener = _make_listener(config)
+    server = FakeServer()
+    await _connect(listener, server)
+    detector_set = listener._state(server).detectors
+    limits = {"F-16C_50": {"speedMax": 588.9}}
+
+    first = detector_set.feed(_f16_frames(0.0), limits)
+    second = detector_set.feed(_f16_frames(80.0), limits)
+    assert [f.severity for _, f in first] == ["statistical"]
+    assert [f.severity for _, f in second] == ["statistical"]
+
+    # a respawn event resets the track only, not the connection session count
+    await _callback(listener, "onMissionEvent")(listener, server, {
+        "eventName": "S_EVENT_BIRTH", "time": 80.4,
+        "initiator": {"name": PLAYER, "type": "unit"},
+    })
+    third = detector_set.feed(_f16_frames(160.0), limits)
+    assert [f.severity for _, f in third] == ["critical"]
+    assert third[0][1].detail.startswith("repeated 3x in this session: ")
+
+    # a disconnect and reconnect clear the counter
+    await _disconnect(listener, server)
+    await _connect(listener, server)
+    after = detector_set.feed(_f16_frames(240.0), limits)
+    assert [f.severity for _, f in after] == ["statistical"]
 
 
 # ----------------------------------------------------------- takeoff capture once per session
@@ -1903,7 +1941,8 @@ class _RecordingCursor:
         return self
 
     async def fetchone(self):
-        if self.statements and "RETURNING id" in self.statements[-1][0]:
+        if self.statements and self.statements[-1][0].startswith("INSERT") \
+                and "RETURNING id" in self.statements[-1][0]:
             return (7,)
         return None
 
@@ -1988,3 +2027,92 @@ async def test_open_flag_creates_the_players_row_before_the_flag():
     statement, params = pool.statements[players]
     assert "ON CONFLICT (ucid) DO NOTHING" in statement
     assert params == ("ucid-1", "ucid-1")
+
+
+# --------------------------------------------------------- finding alert action buttons
+
+
+def _button_ids(view) -> list[str]:
+    return [item.custom_id for item in view.children]
+
+
+@pytest.mark.asyncio
+async def test_detector_alert_carries_the_three_finding_buttons(wiring):
+    listener = _make_listener({})
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server)
+
+    alerts = [alert for alert in wiring["alerts"]
+              if alert.get("title") == "Anti-cheat: suspicious activity"]
+    assert len(alerts) == 1
+    view = alerts[0].get("view")
+    assert view is not None
+    assert view.timeout is None
+    assert _button_ids(view) == [
+        f"ac:dismiss:{FLAG_ID}",
+        f"ac:watch:{FLAG_ID}:{UCID}",
+        f"ac:ban:{FLAG_ID}:{UCID}",
+    ]
+    assert [item.label for item in view.children] == ["Dismiss", "Watch", "Ban"]
+    assert [item.style for item in view.children] == [
+        discord.ButtonStyle.secondary,
+        discord.ButtonStyle.primary,
+        discord.ButtonStyle.danger,
+    ]
+
+
+@pytest.mark.asyncio
+async def test_detector_screenshot_alert_carries_the_three_finding_buttons(wiring):
+    listener = _make_listener(_detector_config(fuel="alert"))
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server)
+
+    alerts = [alert for alert in wiring["alerts"]
+              if alert.get("title") == "Anti-cheat: fuel screenshot"]
+    assert len(alerts) == 1
+    view = alerts[0].get("view")
+    assert view is not None
+    assert _button_ids(view) == [
+        f"ac:dismiss:{FLAG_ID}",
+        f"ac:watch:{FLAG_ID}:{UCID}",
+        f"ac:ban:{FLAG_ID}:{UCID}",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_takeoff_screenshot_alert_carries_no_buttons(wiring):
+    listener = _make_listener(_config("alert"))
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _takeoff(listener, server)
+
+    assert len(wiring["alerts"]) == 1
+    assert wiring["alerts"][0].get("view") is None
+
+
+def test_injected_spawn_alert_carries_no_buttons(wiring):
+    listener = _make_listener({})
+    _spawn(listener, _QuietServer())
+
+    assert len(wiring["alerts"]) == 1
+    assert wiring["alerts"][0].get("view") is None
+
+
+@pytest.mark.asyncio
+async def test_a_finding_without_an_id_raises_no_buttons(wiring):
+    wiring["flag_id"] = None
+    listener = _make_listener({})
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server)
+
+    alerts = [alert for alert in wiring["alerts"]
+              if alert.get("title") == "Anti-cheat: suspicious activity"]
+    assert len(alerts) == 1
+    assert alerts[0].get("view") is None

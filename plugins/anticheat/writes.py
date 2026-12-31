@@ -100,8 +100,12 @@ async def record_evidence(apool: Any, session_id: int, finding: Any, mission_tim
 
 
 async def open_flag(apool: Any, ucid: str, session_id: int, severity: str, score: float,
-                    note: str) -> None:
-    """One open flag per player and session; later findings raise its score instead of adding rows."""
+                    note: str) -> int | None:
+    """One open flag per player and session; later findings raise its score instead of adding rows.
+
+    Returns the flag row id (the existing row's id on update, the new id on insert), or ``None``
+    when the statement yields no row.
+    """
     async with apool.connection() as conn:
         async with conn.cursor() as cursor:
             await cursor.execute("""
@@ -110,14 +114,19 @@ async def open_flag(apool: Any, ucid: str, session_id: int, severity: str, score
                        note = CASE WHEN note IS NULL OR note = '' THEN %s
                                    ELSE note || ' | ' || %s END
                  WHERE ucid = %s AND session_id = %s AND status = 'open'
+                RETURNING id
             """, (score, note, note, ucid, session_id))
-            if cursor.rowcount:
-                return
+            row = await cursor.fetchone()
+            if row:
+                return int(row[0])
             await _ensure_player(cursor, ucid)
             await cursor.execute("""
                 INSERT INTO ac_flags (ucid, session_id, severity, score, note)
                 VALUES (%s, %s, %s, %s, %s)
+                RETURNING id
             """, (ucid, session_id, severity, score, note))
+            row = await cursor.fetchone()
+            return int(row[0]) if row else None
 
 
 async def update_samples(apool: Any, session_id: int, samples: int) -> None:

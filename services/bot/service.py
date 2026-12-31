@@ -214,7 +214,8 @@ class BotService(Service):
             mention: bool = True,
             warn: bool = True,
             attachment: discord.File | None = None,
-            channel: int | None = None
+            channel: int | None = None,
+            view: discord.ui.View | None = None
     ) -> bool:
         """Send an alert to the given channel, else the admin/audit channel; True only when sent."""
         try:
@@ -250,7 +251,7 @@ class BotService(Service):
                         filename += '.zip'
                         file_attachment = discord.File(fp=BytesIO(file), filename=os.path.basename(filename))
 
-                await target.send(content=mentions, embed=embed, file=file_attachment)
+                await target.send(content=mentions, embed=embed, file=file_attachment, view=view)
                 return True
             else:
                 self.log.critical(f"{title}: {message}")

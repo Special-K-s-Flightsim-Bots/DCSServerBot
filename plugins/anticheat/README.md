@@ -13,7 +13,7 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 |---|---|---|
 | `fuel` | critical | fuel rises in the air by more than the gauge's resolution with no tanker contact, ground refuel or new aircraft to explain it |
 | `fuel_flatline` | statistical | fuel does not move at all while the aircraft is flying, above the 5 % glide floor |
-| `envelope` | critical | a turn rate implying a load factor above the DCS airframe limit, sustained, or a true airspeed above the DCS airframe speed limit |
+| `envelope` | critical / statistical | a turn rate implying a load factor above the DCS airframe limit, sustained, or a true airspeed above the DCS airframe speed limit; a marginal overspeed is statistical and escalates on repetition |
 | `displacement` | critical | a position jump larger than the sample interval can plausibly cover |
 | `gun_range` | critical | a gun hit beyond the configured maximum range |
 | `hit_without_shot` | critical | a missile, rocket or bomb hit with no launch of that weapon in the window |
@@ -38,15 +38,37 @@ detector falls back to `g_limit_default * g_margin` (default 9.0 g × 1.25). The
 `expected` block records `limit_source` as `airframe` or `default` and the airframe value.
 
 The true airspeed of the in-air samples inside the same window is a finding when at least
-three samples are above `max(speedMax, speedMax0, speedMax10K) * speed_margin` (default
-1.15). When the type reports none of those speeds, the detector falls back to
+three samples are above `max(speedMax, speedMax0, speedMax10K) * speed_margin` (default 1.25).
+When the type reports none of those speeds, the detector falls back to
 `detectors.envelope.max_speed_ms` (default 1100 m/s ≈ mach 3.2 at altitude, above any DCS
 airframe and far below a mach-9 cheat). Set `max_speed_ms` to `0` to disable that fallback:
 an airframe speed limit still applies. Ground samples never count towards the speed rule.
-Both rules are critical findings; the finding detail and `measured`/`expected` fields name
-the speed or load factor, the limit source, the sample count and the aircraft type, so a
-consistently fast aircraft is caught even when its position jumps stay consistent with its
-reported speed.
+
+A sample while descending faster than `detectors.envelope.dive_descent_ms` (default 20 m/s,
+up-positive, `0` disables the exemption) does not count towards `samples_over_limit`: a dive is
+gravity, not airframe or engine, and DCS `speedMax` is the level-flight top speed. The exemption
+does not cover a sample above `base_limit * gross_speed_factor`: that counts regardless of
+vertical speed. Only the speed rule is exempt; the load factor rule is unchanged.
+
+A speed window whose peak is above `base_limit * gross_speed_factor` (default 1.6; `base_limit`
+is the airframe speed limit, or `max_speed_ms` when the type reports none) is a critical finding.
+The factor is 1.6x the airframe limit: above any drag-limited dive and below a mach-9 cheat.
+A lower peak is a statistical finding with the detail suffixed `(marginal)`: it is recorded and
+queued like any other finding but does not raise a detector alert. Repeating it raises the
+finding to critical: see Escalation below.
+
+Both rules are recorded as findings whose detail and `measured`/`expected` fields name the speed
+or load factor, the limit source, the sample count and the aircraft type, so a consistently fast
+aircraft is caught even when its position jumps stay consistent with its reported speed.
+
+### Escalation
+
+Every statistical finding is counted per `(player, detector)` within the player's connection
+session. The third statistical finding of the same detector for the same player — and every
+one after it — is raised as critical instead, its detail prefixed `repeated 3x in this session:
+`. The count clears on a player disconnect or reconnect and on mission load; it survives a
+respawn, because the lifecycle track reset is not a new connection session. Critical findings
+are never counted or demoted.
 
 ### Fuel flatline
 
@@ -177,7 +199,9 @@ DEFAULT:
       g_margin: 1.25
       window_s: 3.0
       max_speed_ms: 1100.0
-      speed_margin: 1.15
+      speed_margin: 1.25
+      dive_descent_ms: 20.0
+      gross_speed_factor: 1.6
     displacement:
       enabled: true
       alert: true
@@ -257,7 +281,8 @@ screenshots and all normal detector alerts keep using the top-level `channel`.
   `alerts.cooldown_s` says otherwise.
 
 Only critical findings raise an alert. `fuel_flatline` is statistical and never alerts, whatever
-its `alert` key is set to. A burst of injected spawns is suppressed by
+its `alert` key is set to; an escalated statistical finding is critical and alerts like any
+other critical finding. A burst of injected spawns is suppressed by
 `detectors.injected_spawn.cooldown_s`, which counts from the last birth of the previous burst and
 is separate from `alerts.cooldown_s`.
 

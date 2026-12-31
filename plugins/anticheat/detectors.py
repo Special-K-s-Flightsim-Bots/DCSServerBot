@@ -21,6 +21,9 @@ GUN_FALLBACK_SANITY_FACTOR = 4.0
 SPAN_EPSILON_S = 1e-9
 # True airspeed no DCS airframe reaches; well below a mach-9 cheat.
 ASSUMED_AIRFRAME_SPEED_LIMIT_MS = 1100.0
+# Statistical findings of one (player, detector) in a connection session that promote the
+# finding to critical; the count clears on disconnect, reconnect and mission load.
+REPETITION_ESCALATION = 3
 
 # Tunables that are not part of the per-detector configuration blocks.
 SCAN_DEFAULTS = {
@@ -62,7 +65,9 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
         "g_margin": 1.25,
         "window_s": 3.0,
         "max_speed_ms": ASSUMED_AIRFRAME_SPEED_LIMIT_MS,
-        "speed_margin": 1.15,
+        "speed_margin": 1.25,
+        "dive_descent_ms": 20.0,
+        "gross_speed_factor": 1.6,
     },
     "displacement": {
         "enabled": True,
@@ -332,6 +337,17 @@ class PlayerTrack:
         return float(value) if value > 0 else None
 
     def _check_envelope(self, frame: Frame, limits: dict | None = None) -> list[Finding]:
+        """Check the G rule and the airspeed rule over the recent window.
+
+        The speed rule counts only in-air samples at or above the limit ``max(speedMax...) *
+        speed_margin`` whose vertical speed is no steeper than ``dive_descent_ms``: a steep dive
+        is gravity, not airframe or engine, and DCS ``speedMax`` is the level top speed.
+        ``dive_descent_ms`` of 0 disables that exemption. A sample above ``base_limit *
+        gross_speed_factor`` counts regardless of vertical speed: gross is 1.6x the airframe
+        limit, above any drag-limited dive and below a mach-9 cheat. A speed finding whose peak
+        exceeds the gross speed is critical immediately; a lower peak is statistical and
+        ``_escalate`` promotes it on repetition in the connection session.
+        """
         block = self.blocks["envelope"]
         if not block["enabled"]:
             return []
@@ -374,29 +390,49 @@ class PlayerTrack:
                         if value is not None]
         if speed_values:
             airframe_speed = max(speed_values)
+            base_speed = airframe_speed
             max_speed = airframe_speed * float(block["speed_margin"])
             speed_source = "airframe"
         else:
             airframe_speed = None
-            max_speed = float(block["max_speed_ms"])
+            base_speed = float(block["max_speed_ms"])
+            max_speed = base_speed
             speed_source = "default"
+        dive_descent = float(block.get("dive_descent_ms", 20.0))
+        gross_factor = float(block.get("gross_speed_factor", 1.6))
+        gross_speed = base_speed * gross_factor
         if max_speed > 0 and frame.in_air:
             airborne = [f for f in recent if f.in_air]
-            over_speed = [f for f in airborne if f.speed > max_speed]
+            if dive_descent > 0:
+                counting = [f for f in airborne
+                            if f.vel[1] >= -dive_descent or f.speed > gross_speed]
+            else:
+                counting = airborne
+            over_speed = [f for f in counting if f.speed > max_speed]
             if len(over_speed) >= 3:
                 peak_speed = max(f.speed for f in over_speed)
+                gross = peak_speed > gross_speed
+                detail = (f"speed {peak_speed:.1f} m/s above the {max_speed:.1f} m/s envelope "
+                          f"limit, {len(over_speed)} samples in {window:.0f} s ({speed_source} "
+                          f"limit)")
+                if not gross:
+                    detail += " (marginal)"
                 findings.append(Finding(
                     detector="envelope",
-                    severity="critical",
-                    detail=f"speed {peak_speed:.1f} m/s above the {max_speed:.1f} m/s envelope limit, "
-                           f"{len(over_speed)} samples in {window:.0f} s ({speed_source} limit)",
+                    severity="critical" if gross else "statistical",
+                    detail=detail,
                     measured={"speed_ms": round(peak_speed, 1),
                               "samples_over_limit": len(over_speed),
-                              "samples": len(airborne), "type": frame.type},
+                              "samples": len(airborne),
+                              "dive_exempt_samples": len(airborne) - len(counting),
+                              "type": frame.type},
                     expected={"max_speed_ms": max_speed,
                               "limit_source": speed_source,
                               "airframe_limit_ms": airframe_speed,
                               "speed_margin": block["speed_margin"],
+                              "dive_descent_ms": dive_descent,
+                              "gross_speed_ms": round(gross_speed, 1),
+                              "gross_speed_factor": gross_factor,
                               "assumed_airframe_limit_ms": ASSUMED_AIRFRAME_SPEED_LIMIT_MS},
                 ))
         return findings
@@ -409,6 +445,7 @@ class DetectorSet:
         self.config = detectors or {}
         self.tracks: dict[str, PlayerTrack] = {}
         self._last_finding: dict[tuple[str, str], float] = {}
+        self._statistical: dict[tuple[str, str], int] = {}
 
     def settings(self, name: str) -> dict:
         return detector_settings(self.config, name)
@@ -422,12 +459,37 @@ class DetectorSet:
     def reset(self) -> None:
         self.tracks.clear()
         self._last_finding.clear()
+        self._statistical.clear()
 
     def reset_player(self, name: str) -> None:
-        """Forget one player's track: the next frame starts a fresh flight."""
+        """Forget one player's track: the next frame starts a fresh flight.
+
+        A respawn resets the track only; the connection-session statistical count survives.
+        """
         track = self.tracks.pop(name, None)
         if track is not None:
             track.reset()
+
+    def clear_session(self, name: str | None = None) -> None:
+        """Forget statistical finding counts for one connection session, or all players."""
+        if name is None:
+            self._statistical.clear()
+            return
+        for key in [key for key in self._statistical if key[0] == name]:
+            del self._statistical[key]
+
+    def _escalate(self, player: str, finding: Finding) -> Finding:
+        """Count a statistical finding per (player, detector); the third raises it as critical."""
+        if finding.severity != "statistical":
+            return finding
+        key = (player, finding.detector)
+        count = self._statistical.get(key, 0) + 1
+        self._statistical[key] = count
+        if count >= REPETITION_ESCALATION:
+            finding.severity = "critical"
+            finding.detail = (f"repeated {REPETITION_ESCALATION}x in this session: "
+                              f"{finding.detail}")
+        return finding
 
     def _cooled(self, player: str, finding: Finding, t: float) -> bool:
         """True when the finding is outside this player's cooldown for the detector."""
@@ -449,7 +511,7 @@ class DetectorSet:
             frame_limits = limits.get(frame.type) if limits else None
             for finding in track.feed(frame, frame_limits):
                 if self._cooled(frame.name, finding, frame.t):
-                    findings.append((frame.name, finding))
+                    findings.append((frame.name, self._escalate(frame.name, finding)))
         return findings
 
     # -- D-01 (flatline half) ---------------------------------------------------------------
@@ -493,7 +555,7 @@ class DetectorSet:
                 expected={"max_delta": SCAN_DEFAULTS["flatline_epsilon"]},
             )
             if self._cooled(name, finding, frames[-1].t):
-                result.append((name, finding))
+                result.append((name, self._escalate(name, finding)))
         return result
 
 

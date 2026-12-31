@@ -418,15 +418,46 @@ def test_the_schema_declares_the_envelope_max_speed_key():
     assert "speedMax" in block["desc"]
 
 
-def test_envelope_speed_margin_defaults_to_1_15():
-    assert DETECTOR_DEFAULTS["envelope"]["speed_margin"] == 1.15
+def test_envelope_speed_margin_defaults_to_1_25():
+    assert DETECTOR_DEFAULTS["envelope"]["speed_margin"] == 1.25
 
 
 def test_the_schema_declares_the_envelope_speed_margin_key():
     block = _schema_element_mapping()["detectors"]["mapping"]["envelope"]["mapping"]["speed_margin"]
     assert block["type"] == "float"
     assert block["range"] == {"min": 1, "max": 3}
-    assert block["example"] == "1.15"
+    assert block["example"] == "1.25"
+    assert "level-flight top speed" in block["desc"]
+
+
+def test_envelope_dive_descent_defaults_to_20():
+    assert DETECTOR_DEFAULTS["envelope"]["dive_descent_ms"] == 20.0
+
+
+def test_the_schema_declares_the_envelope_dive_descent_key():
+    block = _schema_element_mapping()["detectors"]["mapping"]["envelope"]["mapping"][
+        "dive_descent_ms"]
+    assert block["type"] == "float"
+    assert block["range"] == {"min": 0, "max": 200}
+    assert block["example"] == "20.0"
+    assert "0 disables the exemption" in block["desc"]
+    assert "gravity" in block["desc"]
+
+
+def test_envelope_gross_speed_factor_defaults_to_1_6():
+    assert DETECTOR_DEFAULTS["envelope"]["gross_speed_factor"] == 1.6
+
+
+def test_the_schema_declares_the_envelope_gross_speed_factor_key():
+    block = _schema_element_mapping()["detectors"]["mapping"]["envelope"]["mapping"][
+        "gross_speed_factor"]
+    assert block["type"] == "float"
+    assert block["range"] == {"min": 1, "max": 10}
+    assert block["example"] == "1.6"
+    assert "critical immediately" in block["desc"]
+    assert "statistical" in block["desc"]
+    assert "regardless of vertical speed" in block["desc"]
+    assert "mach-9 cheat" in block["desc"]
 
 
 def test_the_schema_declares_the_displacement_max_gap_key():
@@ -652,7 +683,7 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     assert set(detectors["fuel_flatline"]["mapping"]) == {"enabled", "alert", "screenshot", "cooldown_s", "window_s"}
     assert set(detectors["envelope"]["mapping"]) == {
         "enabled", "alert", "screenshot", "cooldown_s", "g_limit_default", "g_margin", "window_s",
-        "max_speed_ms", "speed_margin",
+        "max_speed_ms", "speed_margin", "dive_descent_ms", "gross_speed_factor",
     }
     assert set(detectors["displacement"]["mapping"]) == {
         "enabled", "alert", "screenshot", "cooldown_s", "margin", "max_gap_s",
