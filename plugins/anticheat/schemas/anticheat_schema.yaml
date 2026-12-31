@@ -376,7 +376,7 @@ schema;element_schema:
           type: map
           nullable: false
           allowempty: true
-          desc: Un-attributed births, i.e. objects created outside the mission.
+          desc: Un-attributed births and weapons whose owner byte differs from their initiator's.
           mapping:
             enabled:
               type: bool

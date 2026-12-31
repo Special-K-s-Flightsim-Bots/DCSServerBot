@@ -884,6 +884,116 @@ def _weapon_tokens_match(a: str, b: str) -> bool:
     return a == b or a.endswith(b) or b.endswith(a) or a.startswith(b) or b.startswith(a)
 
 
+def owner_byte(object_id: object) -> int | None:
+    """The low byte of a DCS internal object id, or ``None`` when it is not a positive integer.
+
+    The low byte is the owner index: 1 for AI and mission-owned objects, the player's mission id
+    for an object a player owns. A missing, negative, boolean or non-integer id never decides an
+    ownership check.
+    """
+    if isinstance(object_id, int) and not isinstance(object_id, bool) and object_id > 0:
+        return object_id & 0xFF
+    return None
+
+
+class WeaponOwnerWatch:
+    """Checks that a weapon's owner byte equals the owner byte of the event initiator.
+
+    Both the weapon object id and the initiator's internal object id carry an owner index in
+    their low byte: 1 for AI and mission-owned objects, the player's mission id for a player-
+    owned object. A weapon fired by an initiator must carry the same owner byte as that
+    initiator: 1==1 for AI on both sides; a weapon with owner 1 fired by a player initiator is
+    a mismatch, as is a player weapon fired by another owner. An id that is missing,
+    non-positive, boolean or non-integer on either side never produces a finding.
+
+    One incident is raised per ``injected_spawn.cooldown_s`` window. A weapon id is checked
+    once, so the hit or kill that follows its shot does not repeat the incident.
+    """
+
+    MAX_SEEN = 4096
+
+    def __init__(self, detectors: dict | None = None):
+        self.block = detector_settings(detectors, "injected_spawn")
+        self._seen: deque[int] = deque()
+        self._seen_ids: set[int] = set()
+        self._last_finding: float | None = None
+        self._pending: Finding | None = None
+        self._pending_at: float | None = None
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.block["enabled"])
+
+    @property
+    def pending(self) -> bool:
+        return self._pending is not None
+
+    def reset(self) -> None:
+        self._seen.clear()
+        self._seen_ids.clear()
+        self._last_finding = None
+        self._pending = None
+        self._pending_at = None
+
+    def _remember(self, weapon_id: int) -> None:
+        if weapon_id in self._seen_ids:
+            return
+        self._seen.append(weapon_id)
+        self._seen_ids.add(weapon_id)
+        while len(self._seen) > self.MAX_SEEN:
+            self._seen_ids.discard(self._seen.popleft())
+
+    def check(self, t: float, weapon_id: object, shooter: str,
+              initiator_id: object, weapon: str = "") -> Finding | None:
+        """Check one weapon object id against its initiator's object id at mission time *t*.
+
+        ``initiator_id`` is the initiator's internal object id (``initiator.unit.id_``, fallback
+        ``initiator.object_id``); its low byte is the owner the weapon must carry.
+        """
+        if not self.enabled or self._pending is not None:
+            return None
+        weapon_owner = owner_byte(weapon_id)
+        initiator_owner = owner_byte(initiator_id)
+        if weapon_owner is None or initiator_owner is None:
+            return None
+        if weapon_owner == initiator_owner:
+            return None
+        if weapon_id in self._seen_ids:
+            return None
+        self._remember(int(weapon_id))
+        cooldown = float(self.block["cooldown_s"])
+        if self._last_finding is not None:
+            if t < self._last_finding:
+                self._last_finding = None       # the mission clock went backwards
+            elif t - self._last_finding < cooldown:
+                return None
+        self._pending_at = t
+        self._pending = Finding(
+            detector="injected_spawn",
+            severity="critical",
+            detail=(f"weapon {weapon or 'unknown'} object id {weapon_id} has owner "
+                    f"{weapon_owner} but the initiator has owner {initiator_owner}"),
+            measured={"weapon": weapon, "weapon_id": weapon_id,
+                      "weapon_owner_byte": weapon_owner,
+                      "initiator_object_id": initiator_id,
+                      "initiator_owner_byte": initiator_owner,
+                      "shooter": shooter},
+            expected={"weapon_owner_byte": initiator_owner},
+        )
+        return self._pending
+
+    def confirm(self) -> None:
+        """Commit a raised finding: the server cooldown starts at its mission time."""
+        if self._pending_at is not None:
+            self._last_finding = self._pending_at
+        self._pending = None
+        self._pending_at = None
+
+    def rearm(self) -> None:
+        """Withdraw a finding whose alert never landed; the retry re-delivers the same finding."""
+        self._pending = None
+
+
 class SpawnWatch:
     """Counts births of objects that arrived with no initiator at all.
 

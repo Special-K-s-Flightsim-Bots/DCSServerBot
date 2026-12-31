@@ -17,7 +17,7 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 | `displacement` | critical | a position jump larger than the sample interval can plausibly cover |
 | `gun_range` | critical | a gun hit beyond the configured maximum range |
 | `hit_without_shot` | critical | a missile, rocket or bomb hit with no launch of that weapon in the window |
-| `injected_spawn` | critical | `S_EVENT_BIRTH` events with no initiator at all: objects created outside the mission |
+| `injected_spawn` | critical | `S_EVENT_BIRTH` events with no initiator at all, or a weapon whose owner byte differs from its initiator's owner byte on `S_EVENT_SHOT`, `S_EVENT_HIT` or `S_EVENT_KILL`: objects created outside the mission |
 | `unlimited_weapons` | critical | an ammo count that rises in the air above the takeoff baseline, or more shot events of a weapon than the loadout carried |
 
 Guns are excluded from the hit-without-shot rule on purpose: a burst does not raise one shot
@@ -140,10 +140,32 @@ The object id is read from `initiator.unit.id_` (the unit's internal id, also se
 a numeric `initiator.object_id` by missionstats' Lua), falling back to `object_id`. The string
 `initiator.id` is the Mission Editor unit id and is never used for the owner check.
 
-**The incident names no player, and no flag is opened.** The evidence is that units appeared, not
-who made them appear. The alert carries the accounts that were connected and in no aircraft
-(`slot == -1`) at that instant: a spectator leaves no slot-log footprint, so this is the only
-handle the logs give. Treat that list as a starting point for a human, never as proof.
+The same owner check runs on every `S_EVENT_SHOT`, `S_EVENT_HIT` and `S_EVENT_KILL`: the
+`weapon.id` of the event payload is the weapon object's internal id (`event.weapon.id_`, a
+number forwarded by missionstats' Lua when DCS provides the weapon object). Its low byte is the
+owner index: `1` for AI, or the player's mission id for a weapon a player's aircraft owns. The
+initiator's owner byte is the low byte of its internal object id (`initiator.unit.id_`, fallback
+`initiator.object_id`). The rule is a direct comparison: the weapon's owner byte must equal the
+initiator's owner byte (`1` for AI on both sides). A weapon with owner byte `1` fired by a
+player initiator is a mismatch, as is a weapon whose owner byte names another owner. A weapon
+whose owner byte differs from its initiator's is recorded as one `ac_incidents` row and raised
+as one alert carrying the weapon name and id, the weapon owner byte, the initiator's object id
+and owner byte, and the firing unit (candidate only, not proof). A weapon id is checked once,
+so the hit or kill that follows its shot does not repeat it.
+
+The weapon rule is not burst-tolerant: unlike a lone unattributed birth, one such weapon is
+already a contradiction. `detectors.injected_spawn.cooldown_s` is the server-level cooldown
+between two weapon incidents. A payload without a usable integer weapon id or initiator object
+id never produces a finding; an `S_EVENT_KILL` whose weapon object is absent from the event
+carries only the weapon name and is skipped. `S_EVENT_KILL` carries `initiator.object_id` and,
+when DCS provides `event.weapon`, `weapon.id` through the same missionstats forwarding as the
+other events.
+
+**Neither incident opens a flag, and neither accuses a player.** The birth evidence is that
+units appeared, not who made them appear; its alert carries the accounts that were connected
+and in no aircraft (`slot == -1`) at that instant: a spectator leaves no slot-log footprint, so
+this is the only handle the logs give. The weapon incident records the firing unit in its
+payload as a candidate. Treat both as a starting point for a human, never as proof.
 
 ## Install
 
@@ -227,7 +249,7 @@ DEFAULT:
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       window_s: 180.0            # Seconds a launch stays correlated with the impact that follows it; keep it above the longest guided-weapon flight time.
       restart_grace_s: 180.0     # Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; keep it at least window_s (a weapon launched before a restart can still be in flight); gun hits are never gated by it.
-    injected_spawn:              # Un-attributed births, i.e. objects created outside the mission.
+    injected_spawn:              # Un-attributed births and weapons whose owner byte differs from their initiator's.
       enabled: true              # Evaluate this detector; false produces no incident row or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
       window_s: 10.0             # Seconds within which un-attributed births have to land to count as one incident.
@@ -289,7 +311,7 @@ Only critical findings raise an alert. `fuel_flatline` is statistical and never 
 its `alert` key is set to; an escalated statistical finding is critical and alerts like any
 other critical finding. A burst of injected spawns is suppressed by
 `detectors.injected_spawn.cooldown_s`, which counts from the last birth of the previous burst and
-is separate from `alerts.cooldown_s`.
+is separate from `alerts.cooldown_s`. The same cooldown spaces weapon-owner incidents.
 
 ### Takeoff screenshots
 

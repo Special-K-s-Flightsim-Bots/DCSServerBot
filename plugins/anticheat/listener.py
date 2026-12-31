@@ -17,7 +17,8 @@ from services.bot import BotService
 
 from . import discord_buttons, writes
 from .detectors import (
-    DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, WeaponWatch, detector_settings,
+    DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, WeaponOwnerWatch, WeaponWatch,
+    detector_settings,
 )
 
 if TYPE_CHECKING:
@@ -46,7 +47,7 @@ def screenshot_attachment_name(key: str) -> str:
 
 
 def birth_object_id(initiator: dict) -> int | None:
-    """The object internal id of a birth payload: initiator.unit.id_, else initiator.object_id."""
+    """The object internal id of an event initiator: initiator.unit.id_, else initiator.object_id."""
     unit = initiator.get('unit')
     values = (unit.get('id_') if isinstance(unit, dict) else None,
               initiator.get('object_id'))
@@ -65,11 +66,21 @@ class SpawnAlert:
 
 
 @dataclass
+class WeaponAlert:
+    """A weapon-owner incident whose alert has not reached the admins yet."""
+    finding: Finding
+    mission_time: float
+    shooter: str
+    shooter_ucid: str | None
+
+
+@dataclass
 class ServerState:
     detectors: DetectorSet
     ledger: ShotLedger
     spawn: SpawnWatch
     weapons: WeaponWatch
+    weapon_owner: WeaponOwnerWatch
     mission: str | None = None
     sessions: dict[str, int] = field(default_factory=dict)     # ucid -> session id
     samples: dict[str, int] = field(default_factory=dict)     # ucid -> frames seen
@@ -81,6 +92,7 @@ class ServerState:
     ammo_resync_until: float = 0.0                            # monotonic deadline for pre-resync ammo
     alerted: dict[tuple[str, str], float] = field(default_factory=dict)
     spawn_alert: SpawnAlert | None = None
+    weapon_alert: WeaponAlert | None = None
     captured: set[str] = field(default_factory=set)           # ucids captured this session
     detector_captured: set[tuple[str, str]] = field(default_factory=set)  # (ucid, detector) pairs
     capture_tasks: dict[object, asyncio.Task] = field(default_factory=dict)  # ucid or (ucid, detector)
@@ -122,6 +134,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 ledger=ShotLedger(detectors),
                 spawn=SpawnWatch(detectors),
                 weapons=WeaponWatch(detectors),
+                weapon_owner=WeaponOwnerWatch(detectors),
             )
         return state
 
@@ -631,6 +644,80 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.spawn_alert = SpawnAlert(finding, mission_time, candidates)
         await self._deliver_spawn_alert(server, state)
 
+    async def _deliver_weapon_alert(self, server: Server, state: ServerState) -> None:
+        """Send the pending weapon-owner alert; a failed send keeps it armed for the next check."""
+        alert = state.weapon_alert
+        if alert is None:
+            return
+        alerts_enabled, _cooldown_s, mention = self._alerts(server)
+        if not alerts_enabled or not self._detector_alert(server, alert.finding.detector):
+            # the incident row is already recorded; consume the finding without pinging admins
+            state.weapon_owner.confirm()
+            state.weapon_alert = None
+            return
+        measured = alert.finding.measured
+        bot = cast(BotService, ServiceRegistry.get(BotService))
+        try:
+            await bot.alert(
+                title="Anti-cheat: weapon owner mismatch",
+                message=(
+                    f"A weapon fired on {server.name} has owner byte "
+                    f"{measured['weapon_owner_byte']} (object id {measured['weapon_id']}), "
+                    f"but its initiator has owner byte {measured['initiator_owner_byte']} "
+                    f"— the weapon does not belong to the firing unit.\n"
+                    f"Mission time: {alert.mission_time:.1f}s\n"
+                    f"Firing unit: {alert.shooter} (candidate only, not proof)\n"
+                    f"Logged for review — nothing was sanctioned and no player is accused."),
+                server=server,
+                mention=mention,
+                channel=self._alert_channel(server),
+            )
+        except Exception as ex:  # noqa: BLE001 - an undelivered alert is retried, never dropped
+            self.log.exception(ex)
+            state.weapon_owner.rearm()
+            return
+        state.weapon_owner.confirm()
+        state.weapon_alert = None
+
+    async def _check_weapon_owner(self, server: Server, state: ServerState, data: dict,
+                                  initiator_data: dict, initiator: str, weapon: str,
+                                  weapon_id) -> None:
+        """Check one weapon object id against its initiator's owner byte."""
+        watch = state.weapon_owner
+        if not watch.enabled:
+            return
+        initiator_id = birth_object_id(initiator_data)
+        if state.weapon_alert is not None:
+            # the previous incident never reached the admins: retry it before checking more
+            await self._deliver_weapon_alert(server, state)
+            return
+        mission_time = self._event_time(data)
+        if mission_time is None:
+            self.log.debug("weapon event with no mission time on %s: owner not checked",
+                           server.name)
+            return
+        finding = watch.check(mission_time, weapon_id, initiator, initiator_id, weapon)
+        if finding is None:
+            return
+        payload = {
+            "mission_time": mission_time,
+            "event": data,
+            "weapon": weapon,
+            "weapon_id": finding.measured["weapon_id"],
+            "weapon_owner_byte": finding.measured["weapon_owner_byte"],
+            "initiator_object_id": finding.measured["initiator_object_id"],
+            "initiator_owner_byte": finding.measured["initiator_owner_byte"],
+            "shooter": initiator,
+            "shooter_ucid": self._ucid(server, initiator),
+        }
+        try:
+            await writes.record_incident(self.apool, server.name, finding, mission_time, payload)
+        except Exception as ex:  # noqa: BLE001 - an unavailable store must not swallow the alert
+            self.log.exception(ex)
+        state.weapon_alert = WeaponAlert(finding, mission_time, initiator,
+                                         payload["shooter_ucid"])
+        await self._deliver_weapon_alert(server, state)
+
     # -- events ----------------------------------------------------------------------------
     @event(name="onPlayerConnect")
     async def onPlayerConnect(self, server: Server, data: dict) -> None:
@@ -697,11 +784,13 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.detectors.reset()
         state.ledger.reset()
         state.spawn.reset()
+        state.weapon_owner.reset()
         state.weapons.reset()
         state.ammo.clear()
         state.types.clear()
         state.limits.clear()
         state.spawn_alert = None
+        state.weapon_alert = None
         state.sessions.clear()
         state.samples.clear()
         state.ucids.clear()
@@ -745,11 +834,13 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.detectors.reset()
         state.ledger.reset()
         state.spawn.reset()
+        state.weapon_owner.reset()
         state.weapons.reset()
         state.ammo.clear()
         state.types.clear()
         state.limits.clear()
         state.spawn_alert = None
+        state.weapon_alert = None
         state.sessions.clear()
         state.samples.clear()
         state.ucids.clear()
@@ -919,19 +1010,28 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 if state is not None:
                     state.detectors.reset_player(initiator)
             return
-        if event_name not in ('S_EVENT_SHOT', 'S_EVENT_HIT'):
+        if event_name not in ('S_EVENT_SHOT', 'S_EVENT_HIT', 'S_EVENT_KILL'):
+            return
+        initiator_data = data.get('initiator')
+        if not isinstance(initiator_data, dict):
+            initiator_data = {}
+        initiator = initiator_data.get('name')
+        if not initiator:
+            return
+        state = self._state(server)
+        weapon_data = data.get('weapon') or {}
+        if not isinstance(weapon_data, dict):
+            weapon_data = {}
+        weapon = weapon_data.get('name') or ''
+        weapon_id = weapon_data.get('id')
+        await self._check_weapon_owner(server, state, data, initiator_data, initiator,
+                                       weapon, weapon_id)
+        if event_name == 'S_EVENT_KILL':
             return
         target = data.get('target')
         if event_name == 'S_EVENT_HIT':
             if not isinstance(target, dict) or target.get('type') != 'UNIT':
                 return
-        initiator = (data.get('initiator') or {}).get('name')
-        if not initiator:
-            return
-        state = self._state(server)
-        weapon_data = data.get('weapon') or {}
-        weapon = weapon_data.get('name') or ''
-        weapon_id = weapon_data.get('id')
         now = time.monotonic()
         if event_name == 'S_EVENT_SHOT':
             state.ledger.record_shot(now, initiator, weapon, weapon_id)
