@@ -1060,6 +1060,30 @@ def _assert_value_types(sample: dict, schema: dict) -> None:
             assert value in enum, f"{key} must be one of {enum}"
 
 
+README = REPO_ROOT / "plugins/anticheat/README.md"
+
+
+def _readme_yaml_block() -> str:
+    text = README.read_text(encoding="utf-8")
+    start = text.index("```yaml\n") + len("```yaml\n")
+    end = text.index("```", start)
+    return text[start:end]
+
+
+def test_the_readme_yaml_block_parses_to_the_sample_default():
+    from ruamel.yaml import YAML
+
+    block = _readme_yaml_block()
+    assert YAML(typ="safe").load(block) == _load_yaml(ANTICHEAT_SAMPLE)
+
+
+def test_every_readme_yaml_key_line_carries_a_comment():
+    lines = [line for line in _readme_yaml_block().splitlines() if line.strip()]
+    uncommented = [line for line in lines
+                   if line != "DEFAULT:" and not line.lstrip().startswith("#") and "#" not in line]
+    assert uncommented == [], f"README yaml keys without a comment: {uncommented}"
+
+
 def test_the_sample_config_exists_parses_and_only_default_is_live():
     assert ANTICHEAT_SAMPLE.is_file(), "samples/plugins/anticheat.yaml is missing"
     sample = _load_yaml(ANTICHEAT_SAMPLE)

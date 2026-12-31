@@ -160,87 +160,92 @@ installed into the DCS installation automatically on plugin load.
 ## Configuration
 
 Anticheat is configured in `config/plugins/anticheat.yaml`; a sample is shipped as
-`samples/plugins/anticheat.yaml`, and the block below shows it.
+`samples/plugins/anticheat.yaml`, and the block below shows it with the same per-key
+comments.
 
 ```yaml
 DEFAULT:
-  enabled: true
-  samples_per_second: 5
-  flush_seconds: 1
-  ammo_sample_seconds: 2.0
-  # channel: 1122334455667788
-  alerts:
-    enabled: true
-    cooldown_s: 300
-    mention: true
-  screenshots:
-    # channel: 1122334455667788
-    takeoff: evidence
-  detectors:
-    fuel:
-      enabled: true
-      alert: true
-      screenshot: evidence
-      cooldown_s: 30.0
-      gauge_floor: 0.001
-      give_up_s: 8.0
-    fuel_flatline:
-      enabled: true
-      alert: false
-      screenshot: evidence
-      cooldown_s: 30.0
-      window_s: 60
-    envelope:
-      enabled: true
-      alert: true
-      screenshot: none
-      cooldown_s: 30.0
-      g_limit_default: 9.0
-      g_margin: 1.25
-      window_s: 3.0
-      max_speed_ms: 1100.0
-      speed_margin: 1.25
-      dive_descent_ms: 20.0
-      gross_speed_factor: 1.6
-    displacement:
-      enabled: true
-      alert: true
-      screenshot: none
-      cooldown_s: 30.0
-      margin: 1.4
-      max_gap_s: 5.0
-    gun_range:
-      enabled: true
-      alert: true
-      screenshot: none
-      cooldown_s: 30.0
-      max_range_m: 10000
-    hit_without_shot:
-      enabled: true
-      alert: true
-      screenshot: none
-      cooldown_s: 30.0
-      window_s: 180.0
-      restart_grace_s: 180.0
-    injected_spawn:
-      enabled: true
-      alert: true
-      window_s: 10.0
-      min_events: 5
-      cooldown_s: 120.0
-    unlimited_weapons:
-      enabled: true
-      alert: true
-      screenshot: evidence
-      cooldown_s: 30.0
-      warmup_s: 10.0
+  enabled: true                  # Collect behavioural evidence on this server. No finding ever sanctions a player.
+  samples_per_second: 5          # Sampling rate for player aircraft. Five is the calibrated default; two is the low-cost fallback.
+  flush_seconds: 1               # How many seconds of samples are shipped to the bot in one message.
+  ammo_sample_seconds: 2.0       # How often each player's ammo loadout is sampled for the unlimited-weapons detector.
+  # channel: 1122334455667788    # Discord channel id for anti-cheat alerts and takeoff screenshots; absent = the server's admin channel.
+  probe:                         # temporary diagnostic
+    ammo: false                  # Ship each player's ammo list with acSamples when it changed and log it at INFO.
+    shots: false                 # Log the raw S_EVENT_SHOT payload at INFO.
+    timing: false                # Log tick and flush durations at INFO at most once per minute.
+  alerts:                        # Admin alert delivery for critical findings. Evidence and review flags are written either way.
+    enabled: true                # Send admin alerts for critical findings; false keeps recording evidence and flags without alerting.
+    cooldown_s: 300              # Minimum seconds between two alerts for the same player and detector.
+    mention: true                # Post the alert without pinging admins when false; the message is still sent.
+  screenshots:                   # Screenshots of players, captured once per connection session.
+    # channel: 1122334455667788  # Discord channel id for takeoff screenshot alerts only; absent = the top-level channel, then the server's admin channel. Detector screenshot alerts stay on the top-level channel.
+    takeoff: evidence            # What happens on a player's first takeoff in a connection session: none disables the capture; evidence stores the screenshot on the server node with an ac_screenshots row; alert sends it with the alert; both does both. One of none/evidence/alert/both.
+  detectors:                     # Per-detector blocks. Omit a key to keep the built-in default.
+    fuel:                        # Fuel rising in the air without a legal cause.
+      enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
+      alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
+      cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      gauge_floor: 0.001         # Rise above the fuel gauge's own resolution, as a fraction of capacity, that counts as a finding.
+      give_up_s: 8.0             # Seconds a rise has to persist before it is evidence; a shorter one is treated as a gauge or script glitch.
+    fuel_flatline:               # Fuel that never moves while the aircraft is flying.
+      enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
+      alert: false               # Send the admin alert for a finding of this detector; it is statistical, so it never alerts.
+      screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
+      cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      window_s: 60               # Seconds of constant fuel while flying that counts as a statistical finding.
+    envelope:                    # Turn rate implying a load factor above the DCS airframe NyMax limit, or true airspeed above the DCS speedMax limit.
+      enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
+      alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
+      cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      g_limit_default: 9.0       # Fallback load factor limit in g when the DCS descriptor reports no NyMax for the aircraft type.
+      g_margin: 1.25             # Multiplier applied to the airframe limit before a turn rate counts as a finding.
+      window_s: 3.0              # Window over which an over-limit load factor has to hold to count as sustained.
+      max_speed_ms: 1100.0       # Fallback true airspeed limit in m/s when the airframe reports no speedMax; sustained readings above it are a finding. 0 disables this fallback, an airframe limit still applies.
+      speed_margin: 1.25         # Multiplier applied to the DCS airframe speedMax limit before a speed reading counts as a finding; speedMax is the level-flight top speed.
+      dive_descent_ms: 20.0      # Descending faster than this vertical speed in m/s exempts a sample from the airspeed rule; a dive is gravity, not airframe or engine. A sample above gross_speed_factor counts regardless. 0 disables the exemption.
+      gross_speed_factor: 1.6    # Multiplier on the airframe speed limit above which a sample counts regardless of vertical speed and a speed finding is critical immediately; 1.6x the airframe limit stands above any drag-limited dive and below a mach-9 cheat. At or below it the finding is statistical and escalates on repetition.
+    displacement:                # Position jumps larger than the sample interval can plausibly cover.
+      enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
+      alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
+      cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      margin: 1.4                # Multiplier on the displacement a sample interval can plausibly cover.
+      max_gap_s: 5.0             # Seconds between two samples before the aircraft counts as unobserved; a longer gap resets the track and is never a displacement.
+    gun_range:                   # Gun hits beyond the configured maximum range.
+      enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
+      alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
+      cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      max_range_m: 10000         # Distance beyond which a gun hit is reported as a finding.
+    hit_without_shot:            # Missile, rocket or bomb hits with no matching launch; weapon id first, normalised name as fallback.
+      enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
+      alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
+      cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      window_s: 180.0            # Seconds a launch stays correlated with the impact that follows it; keep it above the longest guided-weapon flight time.
+      restart_grace_s: 180.0     # Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; keep it at least window_s (a weapon launched before a restart can still be in flight); gun hits are never gated by it.
+    injected_spawn:              # Un-attributed births, i.e. objects created outside the mission.
+      enabled: true              # Evaluate this detector; false produces no incident row or alert.
+      alert: true                # Send the admin alert for a critical finding of this detector.
+      window_s: 10.0             # Seconds within which un-attributed births have to land to count as one incident.
+      min_events: 5              # Un-attributed births inside the window that raise a critical incident.
+      cooldown_s: 120.0          # Seconds after an incident before another one can be raised on the same server.
+    unlimited_weapons:           # Ammo counts that rise in the air and shot events beyond the carried loadout.
+      enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
+      alert: true                # Send the admin alert for a critical finding of this detector.
+      screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
+      cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      warmup_s: 10.0             # Seconds after a new aircraft first appears during which a rise in the air is not reported while DCS populates the loadout; shot counts are never gated. 0 disables the warmup.
 
 # optional, one section per instance; merged over DEFAULT
-Gotland:
-  samples_per_second: 10
-  detectors:
-    envelope:
-      g_limit_default: 7.5
+# Gotland:                       # instance name, as in nodes.yaml
+#   samples_per_second: 10       # this instance only; DEFAULT keeps its own value
+#   detectors:
+#     envelope:
+#       g_limit_default: 7.5     # override one tunable of one detector on this instance
 ```
 
 `DEFAULT` applies to every instance, and an instance section merges over it. Every key is
