@@ -738,14 +738,14 @@ def build_site(repo: Path, mkdocs: str | None = None) -> int:
     guide_entries = guides + authored_nav(build, "guides")
     nav = [
         {"Home": "index.md"},
-        {"Getting started": list(settings.get("getting_started") or ["install.md", "configure.md"])},
+        {"Getting Started": list(settings.get("getting_started") or ["install.md", "configure.md"])},
     ]
     if guide_entries:
         nav.append({"Guides": guide_entries})
     for kind, entries in component_nav.items():
         if not entries:
             continue
-        overview = {f"{kind.title()} overview": f"{kind}/index.md"}
+        overview = {f"{kind.title()} Overview": f"{kind}/index.md"}
         if kind == "plugins":
             groups = grouped_nav(entries, settings.get("plugins") or {}, label)
             nav.append({kind.title(): [overview] + groups})

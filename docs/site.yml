@@ -37,10 +37,10 @@ block_notes:
 guide_titles:
   auto-affinity.md: Auto-affinity
 
-# Sidebar groups for the 41 plugins that ship a README. Order here is the order
+# Sidebar groups for the 44 plugins that ship a README. Order here is the order
 # on the page; a plugin missing from every group lands in "Other".
 plugins:
-  Administration & moderation:
+  Administration & Moderation:
     - admin
     - commands
     - help
@@ -52,7 +52,7 @@ plugins:
     - voting
     - firewall
     - creditsystem
-  Players & statistics:
+  Players & Statistics:
     - userstats
     - missionstats
     - logbook
@@ -60,7 +60,7 @@ plugins:
     - tournament
     - greenieboard
     - charity
-  Missions & events:
+  Missions & Events:
     - mission
     - scheduler
     - gamemaster
@@ -69,7 +69,8 @@ plugins:
     - pretense
     - flightplan
     - logistics
-  Operations & maintenance:
+    - foothold
+  Operations & Maintenance:
     - backup
     - monitoring
     - modmanager
@@ -78,6 +79,7 @@ plugins:
     - profiler
     - dbexporter
     - debug
+    - anticheat
   Integrations:
     - srs
     - lotatc
