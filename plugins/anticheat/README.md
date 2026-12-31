@@ -147,7 +147,10 @@ directory or with no Lua files in it caches an empty map. A Lua module that does
 is skipped and listed in the report; unresolved station and preset CLSIDs are not written.
 A generation with unresolved CLSID references logs one WARNING naming the total, the top files
 by unresolved count and the skipped files; the report carries the unresolved count per aircraft
-and the unresolved CLSID list per aircraft.
+and the unresolved CLSID list per aircraft. Deprecated CLSID aliases are followed: a loaded
+module file's `local Name = "value"` string constants referenced from `["{old}"] = Name` table
+entries give old -> new CLSID edges, followed transitively and cycle-safely, so a loadout
+declared under the modern CLSID also resolves a legacy station reference.
 
 The effective matrix for a server is the general map updated with the mod map: a mod typeName
 wins for its own aircraft type. Shipped entries missing from the general map fill the gaps.

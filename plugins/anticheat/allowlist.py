@@ -20,6 +20,9 @@ what they declare instead of parsing them by hand:
   including the dedicated server): each file yields its ``unitType`` and its
   ``payloads[].pylons[].CLSID`` list. A type already resolved from module data keeps the module
   set (module data wins); the presets fill a gap or add a type that has no module Lua at all.
+* Deprecated CLSID aliases are followed: each loaded module file's simple string constants
+  (``local Name = "value"``) and table entries ``["{old}"] = Name`` yield old -> new CLSID
+  edges, followed transitively (bounded, cycle-safe) before the loadout map is consulted.
 * The allowed set of an aircraft is the union of its station CLSIDs and its preset CLSIDs.
 * A CLSID is kept only when it resolves to a weapon typeName; everything else is reported as
   unresolved and never written, per aircraft and per file. An aircraft whose resolved set is
@@ -81,6 +84,13 @@ STOCK_PRESET_SUBDIR = ("MissionEditor", "data", "scripts", "UnitPayloads")
 # Aircraft types whose stock rearm presets are called out in the generation report.
 FC_TYPES = ("Su-27", "Su-33", "F-15C", "MiG-29S", "J-11A")
 BOT_ROOT = Path(__file__).resolve().parents[2]
+# Maximum deprecated-CLSID alias hops followed for one station reference.
+MAX_ALIAS_HOPS = 16
+_CONSTANT_ASSIGN_RE = re.compile(
+    r"""^[ \t]*local[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)')""",
+    re.MULTILINE)
+_CLSID_ALIAS_RE = re.compile(
+    r"""\[\s*(["'])(\{[^"'\r\n]*\})\1\s*\]\s*=\s*([A-Za-z_][A-Za-z0-9_]*)""")
 
 
 def stock_presets_root(dcs_path: str) -> Path:
@@ -454,11 +464,34 @@ def _ws_section_map(dcs_path: str) -> dict[tuple[int, int], str]:
     return {key: next(iter(names)) for key, names in seen.items() if len(names) == 1}
 
 
+def _collect_clsid_aliases(source: str, aliases: dict[str, str]) -> None:
+    """Add deprecated-CLSID -> current-CLSID edges found in one loaded Lua source.
+
+    Constants are simple ``local Name = "value"`` assignments; an edge is a table entry
+    ``["{old}"] = Name`` whose value names one of those constants. A later file overwrites an
+    earlier edge for the same old CLSID; self-edges are ignored.
+    """
+    constants: dict[str, str] = {}
+    for match in _CONSTANT_ASSIGN_RE.finditer(source):
+        value = match.group(2) if match.group(2) is not None else match.group(3)
+        constants[match.group(1)] = value
+    if not constants:
+        return
+    for match in _CLSID_ALIAS_RE.finditer(source):
+        key = match.group(2)
+        target = constants.get(match.group(3))
+        if target and target != key:
+            aliases[key] = target
+
+
 def _build_loadouts(dcs_path: str, roots: list[Path], runtime, g,
-                    skipped: list[dict]) -> dict[str, str]:
+                    skipped: list[dict],
+                    aliases: dict[str, str] | None = None) -> dict[str, str]:
     core = Path(dcs_path) / "CoreMods" / "aircraft"
     primary = core if core in roots or not roots else roots[0]
     weapon_pack = primary / "AircraftWeaponPack"
+    if aliases is None:
+        aliases = {}
 
     def run(path: Path, module_root: Path) -> None:
         rel = _rel(path, dcs_path)
@@ -469,6 +502,8 @@ def _build_loadouts(dcs_path: str, roots: list[Path], runtime, g,
             _load_chunk(runtime, source, path.name)
         except Exception as exc:  # noqa: BLE001 - a module that does not evaluate is skipped
             skipped.append({"file": rel, "reason": str(exc).splitlines()[0][:200]})
+            return
+        _collect_clsid_aliases(source, aliases)
 
     if weapon_pack.is_dir():
         entry = weapon_pack / "entry.lua"
@@ -674,12 +709,30 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
             prefix, name = next(iter(values))
             g["__type_by_id"]["nm:" + key] = f"weapons.{PREFIX_BY_WS_TYPE[prefix]}.{name}"
 
-    loadouts = _build_loadouts(dcs_path, loadout_roots, runtime, g, skipped)
+    aliases: dict[str, str] = {}
+    loadouts = _build_loadouts(dcs_path, loadout_roots, runtime, g, skipped, aliases)
+
+    def _direct_resolve(clsid: str) -> str | None:
+        found = loadouts.get(clsid)
+        if found:
+            return found
+        return g["__resolve_token"](clsid)
 
     def resolve(clsid: str) -> str | None:
-        if clsid in loadouts:
-            return loadouts[clsid]
-        return g["__resolve_token"](clsid)
+        current = clsid
+        seen: set[str] = set()
+        for _ in range(MAX_ALIAS_HOPS + 1):
+            if current in seen:
+                return None
+            seen.add(current)
+            found = _direct_resolve(current)
+            if found:
+                return found
+            target = aliases.get(current)
+            if not target:
+                return None
+            current = target
+        return None
 
     result: dict[str, set[str]] = {}
     unresolved = _UnresolvedTracker()

@@ -224,6 +224,7 @@
   "weapons.bombs.BLG66",
   "weapons.bombs.BR_250",
   "weapons.bombs.BR_500",
+  "weapons.bombs.FAB_250",
   "weapons.missiles.AIM-9P",
   "weapons.missiles.AIM_9",
   "weapons.missiles.R_550",
@@ -834,11 +835,19 @@
   "weapons.nurs.HYDRA_70_M151"
  ],
  "J-11A": [
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.BetAB_500ShP",
   "weapons.bombs.FAB_250",
   "weapons.bombs.FAB_500",
   "weapons.bombs.RBK_250_275_AO_1SCH",
+  "weapons.bombs.RBK_500U",
   "weapons.bombs.RBK_500U_OAB_2_5RT",
   "weapons.bombs.SAB_100MN",
+  "weapons.missiles.P_27P",
+  "weapons.missiles.P_27PE",
+  "weapons.missiles.P_27T",
+  "weapons.missiles.P_27TE",
+  "weapons.missiles.P_73",
   "weapons.nurs.C_13",
   "weapons.nurs.C_25",
   "weapons.nurs.C_8",
@@ -876,6 +885,8 @@
   "weapons.bombs.BKF_AO2_5RT",
   "weapons.bombs.BKF_PTAB2_5KO",
   "weapons.bombs.FAB-250-M62",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.missiles.Vikhr_M",
   "weapons.missiles.X_25ML",
   "weapons.nurs.C_13",
@@ -888,6 +899,8 @@
   "weapons.bombs.BKF_AO2_5RT",
   "weapons.bombs.BKF_PTAB2_5KO",
   "weapons.bombs.FAB-250-M62",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.missiles.Vikhr_M",
   "weapons.missiles.X_25ML",
   "weapons.nurs.C_13",
@@ -898,6 +911,9 @@
  ],
  "Ka-52": [
   "weapons.bombs.BKF_AO2_5RT",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
+  "weapons.missiles.P_73",
   "weapons.missiles.Vikhr_M",
   "weapons.missiles.X_25ML",
   "weapons.nurs.C_13",
@@ -913,6 +929,7 @@
  ],
  "L-39ZA": [
   "weapons.bombs.FAB-250-M62",
+  "weapons.bombs.FAB_250",
   "weapons.bombs.OFAB-100 Jupiter",
   "weapons.bombs.P-50T",
   "weapons.bombs.SAB_100MN",
@@ -961,7 +978,10 @@
   "weapons.bombs.BKF_AO2_5RT",
   "weapons.bombs.BKF_PTAB2_5KO",
   "weapons.bombs.FAB-250-M62",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.bombs.RBK_250_275_AO_1SCH",
+  "weapons.bombs.RBK_500U",
   "weapons.bombs.RBK_500U_OAB_2_5RT",
   "weapons.missiles.AT_6",
   "weapons.missiles.Ataka_9M120",
@@ -982,6 +1002,8 @@
  ],
  "Mi-24V": [
   "weapons.bombs.BKF_AO2_5RT",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.missiles.AT_6",
   "weapons.nurs.C_13",
   "weapons.nurs.C_5",
@@ -1003,11 +1025,16 @@
  ],
  "MiG-19P": [
   "weapons.bombs.FAB_100M",
+  "weapons.bombs.FAB_250",
   "weapons.bombs.FAB_50",
   "weapons.missiles.R-3S",
   "weapons.nurs.C_5"
  ],
  "MiG-21Bis": [
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.BetAB_500ShP",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.bombs.SAB_100MN",
   "weapons.containers.SPRD_99Twin",
   "weapons.missiles.P_60",
@@ -1018,6 +1045,8 @@
   "weapons.missiles.R-60"
  ],
  "MiG-23MLD": [
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.missiles.P_60",
   "weapons.nurs.C_5",
   "weapons.nurs.C_8"
@@ -1026,10 +1055,15 @@
   "weapons.missiles.P_60"
  ],
  "MiG-25RBT": [
+  "weapons.bombs.FAB_500",
   "weapons.missiles.P_60",
   "weapons.missiles.R-60"
  ],
  "MiG-27K": [
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.BetAB_500ShP",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.missiles.P_60",
   "weapons.missiles.X_25ML",
   "weapons.missiles.X_25MP",
@@ -1062,15 +1096,27 @@
   "weapons.nurs.C_8OFP2"
  ],
  "MiG-29A": [
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
+  "weapons.missiles.P_27P",
   "weapons.missiles.P_60",
+  "weapons.missiles.P_73",
   "weapons.nurs.C_24",
   "weapons.nurs.C_8"
  ],
  "MiG-29G": [
-  "weapons.missiles.P_60"
+  "weapons.missiles.P_27P",
+  "weapons.missiles.P_60",
+  "weapons.missiles.P_73"
  ],
  "MiG-29S": [
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
+  "weapons.missiles.P_27P",
   "weapons.missiles.P_60",
+  "weapons.missiles.P_73",
   "weapons.nurs.C_24",
   "weapons.nurs.C_8"
  ],
@@ -1154,6 +1200,8 @@
   "weapons.missiles.HOT3_MBDA"
  ],
  "Su-17M4": [
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.FAB_500",
   "weapons.missiles.P_60",
   "weapons.missiles.X_25ML",
   "weapons.missiles.X_25MP",
@@ -1165,6 +1213,9 @@
   "weapons.nurs.C_8"
  ],
  "Su-24M": [
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.missiles.P_60",
   "weapons.missiles.X_25ML",
   "weapons.missiles.X_25MP",
@@ -1184,8 +1235,13 @@
  "Su-25": [
   "weapons.bombs.BKF_AO2_5RT",
   "weapons.bombs.BKF_PTAB2_5KO",
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.BetAB_500ShP",
   "weapons.bombs.FAB-250-M62",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.bombs.RBK_250_275_AO_1SCH",
+  "weapons.bombs.RBK_500U",
   "weapons.bombs.RBK_500U_OAB_2_5RT",
   "weapons.bombs.SAB_100MN",
   "weapons.bombs.SAB_250_200",
@@ -1208,6 +1264,10 @@
  "Su-25T": [
   "weapons.bombs.BKF_AO2_5RT",
   "weapons.bombs.BKF_PTAB2_5KO",
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.BetAB_500ShP",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.bombs.SAB_100MN",
   "weapons.missiles.P_60",
   "weapons.missiles.Vikhr_M",
@@ -1221,6 +1281,10 @@
   "weapons.nurs.C_8"
  ],
  "Su-25TM": [
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.BetAB_500ShP",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.bombs.SAB_100MN",
   "weapons.missiles.P_60",
   "weapons.missiles.Vikhr_M",
@@ -1235,13 +1299,26 @@
  "Su-27": [
   "weapons.bombs.BKF_AO2_5RT",
   "weapons.bombs.BKF_PTAB2_5KO",
+  "weapons.bombs.BetAB_500ShP",
   "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
+  "weapons.bombs.RBK_500U",
+  "weapons.missiles.P_27PE",
+  "weapons.missiles.P_27TE",
+  "weapons.missiles.P_73",
   "weapons.nurs.C_13",
   "weapons.nurs.C_25",
   "weapons.nurs.C_8",
   "weapons.nurs.C_8OFP2"
  ],
  "Su-30": [
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
+  "weapons.missiles.P_27P",
+  "weapons.missiles.P_27PE",
+  "weapons.missiles.P_27T",
+  "weapons.missiles.P_73",
   "weapons.missiles.X_29L",
   "weapons.missiles.X_29T",
   "weapons.missiles.X_59M",
@@ -1250,6 +1327,14 @@
   "weapons.nurs.C_8"
  ],
  "Su-33": [
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
+  "weapons.bombs.RBK_500U",
+  "weapons.missiles.P_27P",
+  "weapons.missiles.P_27PE",
+  "weapons.missiles.P_27TE",
+  "weapons.missiles.P_73",
   "weapons.nurs.C_13",
   "weapons.nurs.C_25",
   "weapons.nurs.C_8",
@@ -1258,14 +1343,23 @@
  "Su-34": [
   "weapons.bombs.BKF_AO2_5RT",
   "weapons.bombs.BKF_PTAB2_5KO",
+  "weapons.bombs.BetAB_500",
+  "weapons.bombs.BetAB_500ShP",
   "weapons.bombs.FAB-250-M62",
   "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.bombs.KAB_1500LG",
   "weapons.bombs.KAB_1500T",
   "weapons.bombs.KAB_500S",
   "weapons.bombs.RBK_250_275_AO_1SCH",
+  "weapons.bombs.RBK_500U",
   "weapons.bombs.RBK_500U_OAB_2_5RT",
   "weapons.bombs.SAB_100MN",
+  "weapons.missiles.P_27P",
+  "weapons.missiles.P_27PE",
+  "weapons.missiles.P_27T",
+  "weapons.missiles.P_27TE",
+  "weapons.missiles.P_73",
   "weapons.missiles.X_29L",
   "weapons.missiles.X_29T",
   "weapons.missiles.X_31A",
