@@ -16,12 +16,14 @@ what they declare instead of parsing them by hand:
   file (rearm-menu presets). Those files are executed in the Lua sandbox with the permissive
   global fallback for task globals and every ``payloads[].pylons[].CLSID`` is collected.
 * The allowed set of an aircraft is the union of its station CLSIDs and its preset CLSIDs.
-* A ``make_flyable('<Type>', ...)`` call during module execution records a flyable type name;
-  only aircraft whose type name is in that set are written. When no ``make_flyable`` call is
-  found the filter is skipped and every aircraft is kept.
 * A CLSID is kept only when it resolves to a weapon typeName; everything else is reported as
   unresolved and never written. An aircraft whose resolved set is empty is dropped from the
   written matrix entirely, so it stays unknown to the detector instead of flagging everything.
+* Every aircraft type that resolves to at least one weapon is written; there is no flyable
+  filter (a dedicated server install does not carry the stock flyable module entries).
+* A general generation with 0 aircraft is a failure: its result is never written and never
+  replaces the previous cache. A general cache file whose aircraft map is empty is treated as
+  missing, so a poisoned cache is regenerated.
 
 Two maps are built and cached separately under the bot root's ``.cache/anticheat``:
 
@@ -208,11 +210,6 @@ dofile = __safe_dofile
 
 LUA_AIRCRAFT_CAPTURE = r"""
 __aircraft = {}
-__flyable = {}
-function make_flyable(t, ...)
-  if type(t) == 'string' and t ~= '' then __flyable[t] = true end
-  return {}
-end
 local function collect(v, depth, found)
   if type(v) ~= 'table' or depth > 12 then return end
   local c = v.CLSID
@@ -464,19 +461,15 @@ def _build_loadouts(dcs_path: str, roots: list[Path], runtime, g,
     return {key: value for key, value in g["__loadouts"].items()}
 
 
-def _scan_aircraft_file(path: Path, module_root: Path
-                        ) -> tuple[dict[str, set[str]], set[str]]:
-    """Execute one Lua file; return its aircraft stations and flyable type names."""
+def _scan_aircraft_file(path: Path, module_root: Path) -> dict[str, set[str]]:
+    """Execute one Lua file; return its aircraft stations."""
     runtime, g = _lua_open_for_aircraft()
     runtime.execute(LUA_AIRCRAFT_CAPTURE)
     g["current_mod_path"] = str(module_root)
     source = path.read_text(encoding="utf-8", errors="replace")
     _load_chunk(runtime, source, path.name)
-    result: dict[str, set[str]] = {}
-    for name, clsids in g["__aircraft"].items():
-        result[str(name)] = {str(clsid) for clsid in clsids}
-    flyable = {str(name) for name in g["__flyable"]}
-    return result, flyable
+    return {str(name): {str(clsid) for clsid in clsids}
+            for name, clsids in g["__aircraft"].items()}
 
 
 def _lua_open_for_aircraft():
@@ -496,9 +489,8 @@ def _scan_preset_file(path: Path) -> set[str]:
 
 
 def _scan_root(root: Path, dcs_path: str, resolve, skipped: list[dict]
-               ) -> tuple[dict[str, set[str]], int, set[str]]:
+               ) -> tuple[dict[str, set[str]], int]:
     found_aircraft: dict[str, set[str]] = {}
-    flyable: set[str] = set()
     unresolved = 0
     station_modules = [
         child for child in sorted(root.iterdir())
@@ -536,12 +528,11 @@ def _scan_root(root: Path, dcs_path: str, resolve, skipped: list[dict]
         scanned = False
         if entry.is_file():
             try:
-                found, entry_flyable = _scan_aircraft_file(entry, module_root)
+                found = _scan_aircraft_file(entry, module_root)
             except Exception as exc:  # noqa: BLE001 - a module that does not evaluate is skipped
                 skipped.append({"file": _rel(entry, dcs_path),
                                 "reason": str(exc).splitlines()[0][:200]})
-                found, entry_flyable = {}, set()
-            flyable.update(entry_flyable)
+                found = {}
             if found:
                 collect_aircraft(found, module_root)
                 scanned = True
@@ -558,27 +549,24 @@ def _scan_root(root: Path, dcs_path: str, resolve, skipped: list[dict]
                                                  and "Pylons" not in source):
                 continue
             try:
-                found, file_flyable = _scan_aircraft_file(path, module_root)
+                found = _scan_aircraft_file(path, module_root)
             except Exception as exc:  # noqa: BLE001 - a module that does not evaluate is skipped
                 skipped.append({"file": _rel(path, dcs_path),
                                 "reason": str(exc).splitlines()[0][:200]})
                 continue
-            flyable.update(file_flyable)
             if found:
                 collect_aircraft(found, module_root)
             else:
                 skipped.append({"file": _rel(path, dcs_path),
                                 "reason": "no add_aircraft name"})
-    return found_aircraft, unresolved, flyable
+    return found_aircraft, unresolved
 
 
-def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
-              all_aircraft: bool = False
+def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path]
               ) -> tuple[dict[str, list[str]], dict]:
     """Run the Lua generation over *loadout_roots* and scan aircraft in *scan_roots*.
 
-    An aircraft whose resolved allowed set is empty is dropped from the result. With
-    *all_aircraft* true the flyable filter is skipped and every aircraft type is kept.
+    An aircraft whose resolved allowed set is empty is dropped from the result.
     """
     dcs_path = str(Path(dcs_path))
     skipped: list[dict] = []
@@ -609,23 +597,16 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
     result: dict[str, set[str]] = {}
     unresolved = 0
     mod_aircraft = 0
-    flyable: set[str] = set()
     for root in scan_roots:
-        root_aircraft, root_unresolved, root_flyable = _scan_root(
-            root, dcs_path, resolve, skipped)
+        root_aircraft, root_unresolved = _scan_root(root, dcs_path, resolve, skipped)
         unresolved += root_unresolved
         result.update(root_aircraft)
-        flyable.update(root_flyable)
         if root != core_root:
             mod_aircraft += len(root_aircraft)
 
     empty_dropped = sorted(name for name, weapons in result.items() if not weapons)
     if empty_dropped:
         result = {name: weapons for name, weapons in result.items() if weapons}
-    dropped: list[str] = []
-    if flyable and not all_aircraft:
-        dropped = sorted(name for name in result if name not in flyable)
-        result = {name: weapons for name, weapons in result.items() if name in flyable}
     allowlist = {name: sorted(weapons) for name, weapons in sorted(result.items())}
     report = {
         "aircraft": len(allowlist),
@@ -633,9 +614,6 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
         "weapons_total": sum(len(weapons) for weapons in allowlist.values()),
         "loadouts": len(loadouts),
         "unresolved_clsids": unresolved,
-        "flyable_types": len(flyable),
-        "dropped": len(dropped),
-        "dropped_aircraft": dropped,
         "empty_dropped": len(empty_dropped),
         "empty_dropped_aircraft": empty_dropped,
         "per_aircraft": {name: len(weapons) for name, weapons in allowlist.items()},
@@ -644,16 +622,15 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
     return allowlist, report
 
 
-def build_allowlist(dcs_path: str, extra_roots: list[str | Path] | None = None,
-                    all_aircraft: bool = False) -> tuple[dict[str, list[str]], dict]:
+def build_allowlist(dcs_path: str, extra_roots: list[str | Path] | None = None
+                    ) -> tuple[dict[str, list[str]], dict]:
     """Execute the DCS and extra-root luas and return (allowlist, report).
 
     Extra roots are scanned after the DCS install root; a later root replaces an earlier
-    root's entry for the same aircraft typeName. With *all_aircraft* true the flyable
-    filter is skipped (used to build the shipped fallback listing every aircraft type).
+    root's entry for the same aircraft typeName.
     """
     roots = aircraft_roots(dcs_path, extra_roots)
-    return _generate(dcs_path, roots, roots, all_aircraft=all_aircraft)
+    return _generate(dcs_path, roots, roots)
 
 
 def build_mod_allowlist(dcs_path: str, mods_root: str | Path
@@ -892,21 +869,14 @@ def _write_generation(path: Path, fingerprint: str, entry: dict, cancelled,
         return True
 
 
-def _log_flyable_report(logger: logging.Logger, part: str, label: str,
-                        report: dict | None) -> None:
-    """Log the flyable filter result of one generation when the report carries it."""
-    if not isinstance(report, dict) or "flyable_types" not in report:
+def _log_empty_matrix(logger: logging.Logger, warned: set[str] | None, name: str,
+                      result: dict) -> None:
+    """Warn once per server when the merged allowed-weapons matrix has no aircraft."""
+    if result:
         return
-    if report["flyable_types"]:
-        logger.info(
-            "Anticheat: allowed-weapons %s for %s: %d flyable types, dropped %d "
-            "non-flyable aircraft",
-            part, label, report["flyable_types"], report.get("dropped", 0))
-    else:
-        logger.info(
-            "Anticheat: allowed-weapons %s for %s: no make_flyable entries found; "
-            "kept all %d aircraft",
-            part, label, report.get("aircraft", 0))
+    _log_source(logger, warned, "empty_matrix", logging.WARNING,
+                "Anticheat: allowed-weapons matrix for %s is empty; every weapon stays "
+                "unknown", name)
 
 
 def _resolve_general_map(dcs_path: str, *,
@@ -915,10 +885,15 @@ def _resolve_general_map(dcs_path: str, *,
                          cancelled=None) -> dict[str, frozenset[str]]:
     """Resolve the general map for one installation: cache hit or regeneration.
 
-    A generation failure keeps the previous cache (even stale) or *shipped* and never raises.
+    An empty cache is treated as missing. A generation failure, including a result with
+    0 aircraft, keeps the previous cache (even stale) or *shipped* and never raises.
     """
     general_cache = general_cache_path(dcs_path)
     general_cached = read_cache(general_cache)
+    if general_cached is not None and not general_cached["aircraft"]:
+        logger.warning("Anticheat: general allowed-weapons cache %s is empty; regenerating",
+                       general_cache)
+        general_cached = None
     general: dict[str, frozenset[str]] | None = None
     started = time.perf_counter()
     fingerprint_started = time.perf_counter()
@@ -937,7 +912,9 @@ def _resolve_general_map(dcs_path: str, *,
     if general is None:
         run_general = generator or build_allowlist
         try:
-            allowlist, report = run_general(dcs_path)
+            allowlist, _report = run_general(dcs_path)
+            if not allowlist:
+                raise RuntimeError("generation returned 0 aircraft")
             entry = {aircraft: sorted(weapons) for aircraft, weapons in sorted(allowlist.items())}
             written = _write_generation(general_cache, fingerprint, entry, cancelled,
                                         logger, label, "general")
@@ -948,7 +925,6 @@ def _resolve_general_map(dcs_path: str, *,
                     "%d aircraft, %d weapons",
                     label, dcs_path, time.perf_counter() - started, len(entry),
                     sum(len(weapons) for weapons in entry.values()))
-                _log_flyable_report(logger, "general", label, report)
         except Exception as exc:  # noqa: BLE001 - generation failure never raises
             logger.warning("Anticheat: general allowed-weapons regeneration failed for %s "
                            "(%s): %s", label, dcs_path, exc)
@@ -1015,7 +991,9 @@ def resolve_allowlist(dcs_path: str | None = None, instance_home: str | None = N
     * Otherwise each part whose stat-only fingerprint matches its cache is a hit; on a miss
       it is regenerated with lupa and its cache replaced atomically.
     * A failed part keeps that part's previous cache (even when stale) or falls back to the
-      shipped map (general) or an empty map (mod), logs a warning and never raises.
+      shipped map (general) or an empty map (mod), logs a warning and never raises. A general
+      generation that returns 0 aircraft is a failure, and a general cache whose aircraft map
+      is empty is treated as missing.
 
     ``cancelled`` is a callable checked under each cache write lock: when it returns true the
     freshly generated map is not written and not logged as regenerated.
@@ -1053,6 +1031,8 @@ def resolve_allowlist(dcs_path: str | None = None, instance_home: str | None = N
     general_cache = general_cache_path(dcs_path)
     mod_cache = cache_path(instance_key)
     general_cached = read_cache(general_cache)
+    if general_cached is not None and not general_cached["aircraft"]:
+        general_cached = None
     mod_cached = read_cache(mod_cache)
     shipped = _load_fallback(fallback, logger)
 
@@ -1084,6 +1064,7 @@ def resolve_allowlist(dcs_path: str | None = None, instance_home: str | None = N
             "Anticheat: allowed-weapons merged for %s in %.1f s: %d aircraft (%d mod), "
             "%d weapons", name, time.perf_counter() - started_all, len(result), len(mod),
             sum(len(weapons) for weapons in result.values()))
+        _log_empty_matrix(logger, warned, name, result)
         return result
 
     # -- general map: CoreMods/aircraft and Mods/aircraft of one DCS installation ---------
@@ -1108,10 +1089,9 @@ def resolve_allowlist(dcs_path: str | None = None, instance_home: str | None = N
             logger.warning("Anticheat: mod allowed-weapons cache %s is unreadable; "
                            "regenerating", mod_cache)
         try:
-            mod_report = None
             if _iter_lua([mods_root]):
                 run_mod = mod_generator or build_mod_allowlist
-                allowlist, mod_report = run_mod(dcs_path, str(mods_root))
+                allowlist, _mod_report = run_mod(dcs_path, str(mods_root))
                 entry = {aircraft: sorted(weapons)
                          for aircraft, weapons in sorted(allowlist.items())}
                 empty = False
@@ -1127,7 +1107,6 @@ def resolve_allowlist(dcs_path: str | None = None, instance_home: str | None = N
                     "%d mod aircraft%s",
                     name, instance_home, time.perf_counter() - started, len(entry),
                     " (no Mods/aircraft files)" if empty else "")
-                _log_flyable_report(logger, "mod map", name, mod_report)
         except Exception as exc:  # noqa: BLE001 - generation failure never raises
             logger.warning("Anticheat: mod allowed-weapons regeneration failed for %s "
                            "(%s): %s", name, instance_home, exc)
@@ -1155,4 +1134,5 @@ def resolve_allowlist(dcs_path: str | None = None, instance_home: str | None = N
         "Anticheat: allowed-weapons merged for %s in %.1f s: %d aircraft (%d mod), "
         "%d weapons", name, time.perf_counter() - started_all, len(result), len(mod),
         sum(len(weapons) for weapons in result.values()))
+    _log_empty_matrix(logger, warned, name, result)
     return result

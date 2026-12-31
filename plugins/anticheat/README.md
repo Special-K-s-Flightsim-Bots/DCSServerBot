@@ -120,11 +120,11 @@ modules that assemble their station tables in code (helpers appending `pylon_loa
 are captured too. Each aircraft type also takes every `payloads[].pylons[].CLSID` from its
 module's `UnitPayloads/<Type>.lua` rearm-menu preset file, resolved through the same loadout
 map; the allowed set is the union of the station CLSIDs and the preset CLSIDs. Lua modules are
-executed from `CoreMods/aircraft` and the install's `Mods/aircraft`; a
-`make_flyable('<Type>', ...)` call records a flyable type name, and only aircraft whose typeName
-is in that set are written. When no `make_flyable` call is found at all the filter is skipped
-and every aircraft is kept. An aircraft whose resolved allowed set is empty is dropped from the
-written matrix entirely (it stays unknown to the detector instead of flagging every weapon).
+executed from `CoreMods/aircraft` and the install's `Mods/aircraft`; every aircraft type that
+resolves to at least one weapon is written (there is no flyable filter — a dedicated server
+installation does not carry the stock flyable module entries). An aircraft whose resolved
+allowed set is empty is dropped from the written matrix entirely (it stays unknown to the
+detector instead of flagging every weapon).
 The general map is cached at
 `<bot root>/.cache/anticheat/general/<install hash>/allowed_weapons.json`, shared by every
 instance on the node; `<install hash>` is the first 16 hex digits of the SHA-256 of the
@@ -161,15 +161,18 @@ update is picked up on the next bot restart or when the general cache file is de
 cache forces a fresh walk and regeneration); the mod fingerprint is recomputed on every resolve
 and is tiny. Log lines name each part (general cache hit or
 regeneration per installation path, mod map hit or regeneration per instance, including zero mod
-aircraft) plus the merged counts, with elapsed seconds. A failed part keeps its previous cache
-(even when stale) or the shipped map (general) / an empty map (mod), logs one warning and never
-blocks the bot.
+aircraft) plus the merged counts, with elapsed seconds. A general generation that returns 0
+aircraft is a failure: its result is never written and never replaces the previous cache. A
+general cache file whose aircraft map is empty is treated as missing, so it is regenerated on
+the next resolve. A failed part keeps its previous cache (even when stale) or the shipped map
+(general) / an empty map (mod), logs one warning and never blocks the bot. An empty merged
+matrix logs one warning per server (`every weapon stays unknown`).
 
 The shipped `plugins/anticheat/allowed_weapons.json` (a flat JSON object mapping aircraft
 typeName to the sorted list of allowed weapon typeNames) is the fallback for the general map
 when it cannot be built or read, for the whole map or for entries missing from it; it lists
-every aircraft type with DCS payload data, while a generated per-install map is filtered to
-flyable types. Set `detectors.allowed_weapons.data_file` to a JSON path to run a
+every aircraft type with DCS payload data, the same set a generated per-install map covers.
+Set `detectors.allowed_weapons.data_file` to a JSON path to run a
 server against that fixed local allowlist instead (the mod map is not merged into a configured
 data file).
 
@@ -188,6 +191,8 @@ resolve logs one line per part plus the merged result:
 | mod map cache hit | `Anticheat: allowed-weapons mod map cache hit for <server> (<instance_home>) (fingerprint <T> s): <N> mod aircraft` (INFO) |
 | mod map regenerated | `Anticheat: allowed-weapons mod map regenerated for <server> (<instance_home>) in <T> s: <N> mod aircraft` (INFO, plus ` (no Mods/aircraft files)` when empty) |
 | merged matrix | `Anticheat: allowed-weapons merged for <server> in <T> s: <N> aircraft (<M> mod), <W> weapons` (INFO) |
+| empty merged matrix | `Anticheat: allowed-weapons matrix for <server> is empty; every weapon stays unknown` (WARNING, once per server, then INFO) |
+| empty general cache | `Anticheat: general allowed-weapons cache <path> is empty; regenerating` (WARNING) |
 | shipped fills gaps | `Anticheat: shipped matrix filled <N> aircraft missing from the general map for <server>` (INFO) |
 | initial load, general cache present | `Anticheat: allowed-weapons general cached matrix for <server> (<dcs_path>): <N> aircraft, <W> weapons` (INFO) |
 | initial load, general cache missing | `Anticheat: allowed-weapons general cache missing for <server> (<dcs_path>); using shipped matrix: <N> aircraft` (INFO) |
@@ -214,15 +219,13 @@ The generator is also a CLI for the same function:
 ```
 ./venv/bin/python plugins/anticheat/scripts/build_allowlist.py \
     --dcs-path "/path/to/DCS World Server" \
-    [--mods-root "/path/to/Saved Games/<instance>/Mods/aircraft"] \
-    [--all-aircraft]
+    [--mods-root "/path/to/Saved Games/<instance>/Mods/aircraft"]
 ```
 
-It prints the aircraft count, per-aircraft weapon count, total resolved weapons, the flyable
-type count and the dropped non-flyable aircraft, the dropped empty aircraft, and the skipped
-modules, and writes `plugins/anticheat/allowed_weapons.json` by default (`--output` overrides
-the target). `--all-aircraft` skips the flyable filter and is how the shipped fallback is
-built.
+It prints the aircraft count, per-aircraft weapon count, total resolved weapons, the dropped
+empty aircraft, and the skipped modules, and writes `plugins/anticheat/allowed_weapons.json`
+by default (`--output` overrides the target). A result with 0 aircraft exits non-zero and does
+not write the output.
 
 Exemptions are the server owner's decision and are granted per aircraft type.
 `detectors.allowed_weapons.exemptions` maps an aircraft typeName (the same typeName the

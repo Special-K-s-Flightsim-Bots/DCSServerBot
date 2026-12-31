@@ -428,19 +428,26 @@ make_flyable("Empty_Plane")
     assert "F-104G" in allowlist
 
 
-def test_all_aircraft_skips_the_flyable_filter(tmp_path):
+def test_make_flyable_does_not_filter_aircraft(tmp_path):
     dcs = _make_f104_fixture(tmp_path)
     _write(dcs / "CoreMods" / "aircraft" / "Ground" / "Ground.lua", """
 local stations = { { CLSID = "{AIM-9B}" } }
 local plane = { Name = "Ground_Plane", Pylons = { pylon(1, 0, 0, 0, 0, {}, stations, 1) } }
 add_aircraft(plane)
 """)
-    filtered, report = build_allowlist.build_allowlist(str(dcs))
-    assert "Ground_Plane" not in filtered
-    assert report["dropped_aircraft"] == ["Ground_Plane"]
-    kept, kept_report = build_allowlist.build_allowlist(str(dcs), all_aircraft=True)
-    assert kept["Ground_Plane"] == ["weapons.missiles.AIM_9B"]
-    assert kept_report["dropped"] == 0
+    allowlist, report = build_allowlist.build_allowlist(str(dcs))
+    assert allowlist["Ground_Plane"] == ["weapons.missiles.AIM_9B"]
+    assert "F-104G" in allowlist
+    assert "flyable_types" not in report
+    assert "dropped" not in report
+
+
+def test_aircraft_with_an_empty_allowlist_stays_unknown():
+    watch = _watch(allowlist={"F-16C_50": [AIM120], "A-10A": [], "FA-18C_hornet": [MK82]})
+    assert watch.ammo_snapshot(1.0, "Pilot", "A-10A", [_entry(AIM120)]) == []
+    assert watch.record_shot(1.0, "Pilot", "A-10A", AIM120) == []
+    findings = watch.record_shot(1.0, "Pilot", "FA-18C_hornet", AIM120)
+    assert len(findings) == 1
 
 
 # --------------------------------------------------------------- listener wiring

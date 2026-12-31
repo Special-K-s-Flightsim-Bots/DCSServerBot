@@ -1080,7 +1080,7 @@ def test_startup_resolution_failure_warns_and_keeps_the_shipped_fallback(
     assert not general_cache_path(dcs).exists()
 
 
-# --------------------------------------------------------------- flyable filter pins
+# --------------------------------------------------------------- make_flyable and empty guards
 
 
 def _add_make_flyable_entry(dcs: Path) -> None:
@@ -1089,7 +1089,7 @@ def _add_make_flyable_entry(dcs: Path) -> None:
            "{self_ID, 'Test'}, current_mod_path .. '/comm.lua')\n")
 
 
-def test_flyable_aircraft_kept_and_non_flyable_dropped_from_the_general_map(tmp_path):
+def test_make_flyable_does_not_filter_the_general_map(tmp_path):
     dcs = _make_dcs_fixture(tmp_path)
     _add_make_flyable_entry(dcs)
     instance_home = tmp_path / "instance"
@@ -1097,25 +1097,15 @@ def test_flyable_aircraft_kept_and_non_flyable_dropped_from_the_general_map(tmp_
     result = resolve_allowlist(str(dcs), str(instance_home),
                                fallback_path=_fallback(tmp_path))
 
-    assert result == {"Test_Plane": frozenset({AIM120, HYDRA, MK82})}
+    assert result == {
+        "Test_Plane": frozenset({AIM120, HYDRA, MK82}),
+        "Other_Plane": frozenset({AIM120}),
+    }
     general = read_cache(general_cache_path(dcs))["aircraft"]
-    assert set(general) == {"Test_Plane"}
-    assert "Other_Plane" not in general
+    assert set(general) == {"Test_Plane", "Other_Plane"}
 
 
-def test_generator_report_lists_dropped_non_flyable_aircraft(tmp_path):
-    dcs = _make_dcs_fixture(tmp_path)
-    _add_make_flyable_entry(dcs)
-
-    allowlist, report = allowlist_module.build_allowlist(str(dcs))
-
-    assert set(allowlist) == {"Test_Plane"}
-    assert report["flyable_types"] == 1
-    assert report["dropped"] == 1
-    assert report["dropped_aircraft"] == ["Other_Plane"]
-
-
-def test_mod_flyable_aircraft_is_kept_in_the_mod_map(tmp_path):
+def test_mod_aircraft_with_make_flyable_is_kept_in_the_mod_map(tmp_path):
     dcs = _make_dcs_fixture(tmp_path)
     instance_home = tmp_path / "instance"
     _write(instance_home / "Mods" / "aircraft" / "FlyMod" / "entry.lua", """
@@ -1134,15 +1124,95 @@ add_aircraft(plane)
     assert read_cache(cache_path("Gotland"))["aircraft"] == {"Fly_Mod": frozenset({AIM120})}
 
 
-def test_empty_flyable_set_keeps_all_aircraft_and_logs_the_fallback(tmp_path, caplog):
+def test_empty_general_generation_is_not_written_and_falls_back_to_shipped(tmp_path, caplog):
     dcs = _make_dcs_fixture(tmp_path)
     instance_home = tmp_path / "instance"
-    log = logging.getLogger("tests.anticheat.flyable.fallback")
+    fallback = _fallback(tmp_path, {"A-10A": [MK82]})
+    log = logging.getLogger("tests.anticheat.empty.generation")
 
     with caplog.at_level(logging.INFO, logger=log.name):
-        result = resolve_allowlist(str(dcs), str(instance_home),
-                                   fallback_path=_fallback(tmp_path), label="Gotland",
-                                   log=log)
+        result = resolve_allowlist(str(dcs), str(instance_home), fallback_path=fallback,
+                                   generator=lambda _p: ({}, {"aircraft": 0}), log=log)
 
-    assert set(result) == {"Test_Plane", "Other_Plane"}
-    assert "no make_flyable entries found; kept all 2 aircraft" in caplog.text
+    assert result == {"A-10A": frozenset({MK82})}
+    assert not general_cache_path(dcs).exists()
+    assert "general allowed-weapons regeneration failed" in caplog.text
+    assert "generation returned 0 aircraft" in caplog.text
+    assert "Anticheat: using shipped matrix for" in caplog.text
+
+
+def test_empty_general_generation_keeps_the_previous_cache(tmp_path, caplog):
+    dcs = _make_dcs_fixture(tmp_path)
+    instance_home = tmp_path / "instance"
+    fallback = _fallback(tmp_path)
+    log = logging.getLogger("tests.anticheat.empty.previous")
+
+    resolve_allowlist(str(dcs), str(instance_home), fallback_path=fallback,
+                      generator=lambda _p: ({"F-16C_50": [AIM120]}, {}), log=log)
+    shared = general_cache_path(dcs)
+    _bump_mtime(dcs / "CoreMods" / "aircraft" / "TestPlane" / "TestPlane.lua")
+    clear_general_fingerprint_cache()
+
+    with caplog.at_level(logging.WARNING, logger=log.name):
+        result = resolve_allowlist(str(dcs), str(instance_home), fallback_path=fallback,
+                                   generator=lambda _p: ({}, {}), log=log)
+
+    assert result == {"F-16C_50": frozenset({AIM120})}
+    assert read_cache(shared)["aircraft"] == {"F-16C_50": frozenset({AIM120})}
+    assert "using previous general allowed-weapons cache" in caplog.text
+
+
+def test_empty_general_cache_is_ignored_and_regenerated(tmp_path, caplog):
+    dcs = _make_dcs_fixture(tmp_path)
+    instance_home = tmp_path / "instance"
+    shared = general_cache_path(dcs)
+    write_cache_atomic(shared, compute_fingerprint(str(dcs)), {})
+    calls: list[str] = []
+
+    def generator(dcs_path):
+        calls.append(str(dcs_path))
+        return {"F-16C_50": [AIM120]}, {}
+
+    log = logging.getLogger("tests.anticheat.empty.cache")
+    with caplog.at_level(logging.WARNING, logger=log.name):
+        result = resolve_allowlist(str(dcs), str(instance_home),
+                                   fallback_path=_fallback(tmp_path),
+                                   generator=generator, log=log)
+
+    assert calls == [str(dcs)]
+    assert result == {"F-16C_50": frozenset({AIM120})}
+    assert read_cache(shared)["aircraft"] == {"F-16C_50": frozenset({AIM120})}
+    assert "is empty; regenerating" in caplog.text
+
+
+def test_empty_general_cache_is_treated_as_missing_without_generation(tmp_path):
+    dcs = _make_dcs_fixture(tmp_path)
+    instance_home = tmp_path / "instance"
+    write_cache_atomic(general_cache_path(dcs), "old", {})
+
+    result = resolve_allowlist(str(dcs), str(instance_home),
+                               fallback_path=_fallback(tmp_path, {"A-10A": [MK82]}),
+                               generate=False)
+
+    assert result == {"A-10A": frozenset({MK82})}
+
+
+def test_empty_merged_matrix_warns_once_per_server(tmp_path, caplog):
+    dcs = _make_dcs_fixture(tmp_path)
+    instance_home = tmp_path / "instance"
+    fallback = _fallback(tmp_path)
+    log = logging.getLogger("tests.anticheat.empty.merged")
+    warned: set[str] = set()
+
+    with caplog.at_level(logging.INFO, logger=log.name):
+        first = resolve_allowlist(str(dcs), str(instance_home), fallback_path=fallback,
+                                  generator=lambda _p: ({}, {}), label="Gotland",
+                                  log=log, warned=warned)
+        second = resolve_allowlist(str(dcs), str(instance_home), fallback_path=fallback,
+                                   generate=False, label="Gotland", log=log, warned=warned)
+
+    assert first == second == {}
+    records = [record for record in caplog.records
+               if "matrix for Gotland is empty; every weapon stays unknown" in
+               record.getMessage()]
+    assert [record.levelno for record in records] == [logging.WARNING, logging.INFO]
