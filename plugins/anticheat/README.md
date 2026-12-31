@@ -115,11 +115,22 @@ installed DCS World files only: the generator executes the DCS Lua modules in a 
 5.1 runtime (`lupa`), captures `declare_weapon` / `declare_loadout` calls in
 `CoreMods/aircraft/AircraftWeaponPack` and the per-module weapon files to map each station
 CLSID to a weapon typeName, and reads every `add_aircraft` station table (`pylon`/`Pylons`) for
-the aircraft type names. The `pylon` stub returns a station table with a `Launchers` list, so
-modules that assemble their station tables in code (helpers appending `pylon_loadout` entries)
-are captured too. Each aircraft type also takes every `payloads[].pylons[].CLSID` from its
-module's `UnitPayloads/<Type>.lua` rearm-menu preset file, resolved through the same loadout
-map; the allowed set is the union of the station CLSIDs and the preset CLSIDs. Lua modules are
+the aircraft type names. The Lua sandbox carries stubs for the declaration-time helpers the
+DCS weapon files call: `copyTable` / `createTableCopy` deep-copy tables, so files that build a
+twin loadout from a base one (`copyTable(RIGHT, LEFT)` then `RIGHT.Elements[1].ShapeName = ...`)
+evaluate instead of failing on a missing table field, and unknown globals and helper functions
+fall back to a permissive callable table. The `pylon` stub returns a station table with a
+`Launchers` list, so modules that assemble their station tables in code (helpers appending
+`pylon_loadout` entries) are captured too. Each aircraft type also takes every
+`payloads[].pylons[].CLSID` from its module's `UnitPayloads/<Type>.lua` rearm-menu preset file,
+resolved through the same loadout map; the allowed set is the union of the station CLSIDs and
+the preset CLSIDs. The general map additionally scans the stock MissionEditor payload presets
+under `<dcs>/MissionEditor/data/scripts/UnitPayloads/*.lua` (present on every DCS install,
+including the dedicated server): each file yields its `unitType` and its
+`payloads[].pylons[].CLSID` list; a type the module roots already resolved (non-empty) keeps the
+module set, while the stock preset fills an empty type or adds a type with no module Lua at all
+(the Flaming Cliffs aircraft Su-27, Su-33, F-15C, MiG-29S have no module Lua on a server
+install). Lua modules are
 executed from `CoreMods/aircraft` and the install's `Mods/aircraft`; every aircraft type that
 resolves to at least one weapon is written (there is no flyable filter — a dedicated server
 installation does not carry the stock flyable module entries). An aircraft whose resolved
@@ -134,6 +145,9 @@ weapon pack and `wsTypes` database still resolving CLSIDs, and is cached at
 `<bot root>/.cache/anticheat/mods/<instance>/allowed_weapons.json`. An instance without that
 directory or with no Lua files in it caches an empty map. A Lua module that does not evaluate
 is skipped and listed in the report; unresolved station and preset CLSIDs are not written.
+A generation with unresolved CLSID references logs one WARNING naming the total, the top files
+by unresolved count and the skipped files; the report carries the unresolved count per aircraft
+and the unresolved CLSID list per aircraft.
 
 The effective matrix for a server is the general map updated with the mod map: a mod typeName
 wins for its own aircraft type. Shipped entries missing from the general map fill the gaps.
@@ -151,7 +165,9 @@ matrix already available (the previous matrix, the cached files without a finger
 the shipped file), and the background task swaps the matrix in when it finishes. A mission load
 cancels and supersedes any still-running resolve; a superseded generation never writes either
 cache. Each cache file holds its map and a stat-only fingerprint of its own inputs: the roots,
-every Lua source file's path, size and mtime, and for the general map the installation path and
+every Lua source file's path, size and mtime, and for the general map the installation path,
+the stock MissionEditor payload preset directory
+(`MissionEditor/data/scripts/UnitPayloads`) and
 `Scripts/Database/wsTypes.lua` (file content is never read for hashing). When the general
 fingerprint matches, the general cache is used and nothing is regenerated; after a DCS update or
 a mod change the affected map is regenerated with `lupa` and its cache is replaced atomically.
@@ -223,7 +239,9 @@ The generator is also a CLI for the same function:
 ```
 
 It prints the aircraft count, per-aircraft weapon count, total resolved weapons, the dropped
-empty aircraft, and the skipped modules, and writes `plugins/anticheat/allowed_weapons.json`
+empty aircraft, the unresolved count per aircraft, the unresolved CLSIDs of the Flaming Cliffs
+types (Su-27, Su-33, F-15C, MiG-29S, J-11A) and the skipped modules, and writes
+`plugins/anticheat/allowed_weapons.json`
 by default (`--output` overrides the target). A result with 0 aircraft exits non-zero and does
 not write the output.
 

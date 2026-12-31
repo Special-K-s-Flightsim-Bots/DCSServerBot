@@ -25,7 +25,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from plugins.anticheat.allowlist import build_allowlist  # noqa: E402
+from plugins.anticheat.allowlist import FC_TYPES, build_allowlist  # noqa: E402
 
 DEFAULT_OUTPUT = Path(__file__).resolve().parent.parent / "allowed_weapons.json"
 
@@ -50,6 +50,12 @@ def main(argv: list[str] | None = None) -> int:
     print(f"weapons resolved: {report['weapons_total']}")
     print(f"declared loadouts: {report['loadouts']}")
     print(f"unresolved station/preset references: {report['unresolved_clsids']}")
+    for name in sorted(report.get("unresolved_per_aircraft", {})):
+        print(f"  unresolved {name}: {report['unresolved_per_aircraft'][name]}")
+    unresolved_clsids = report.get("unresolved_clsids_by_aircraft", {})
+    for name in FC_TYPES:
+        clsids = unresolved_clsids.get(name, [])
+        print(f"  FC unresolved {name}: {len(clsids)} {', '.join(clsids)}")
     print(f"dropped empty: {report.get('empty_dropped', 0)}")
     for name in report.get("empty_dropped_aircraft", []):
         print(f"  dropped empty: {name}")

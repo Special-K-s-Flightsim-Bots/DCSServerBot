@@ -15,10 +15,18 @@ what they declare instead of parsing them by hand:
 * Each aircraft type also takes the CLSIDs of its module's ``UnitPayloads/<Type>.lua`` preset
   file (rearm-menu presets). Those files are executed in the Lua sandbox with the permissive
   global fallback for task globals and every ``payloads[].pylons[].CLSID`` is collected.
+* The general map also reads the stock MissionEditor presets under
+  ``<dcs>/MissionEditor/data/scripts/UnitPayloads/*.lua`` (shipped by every DCS installation,
+  including the dedicated server): each file yields its ``unitType`` and its
+  ``payloads[].pylons[].CLSID`` list. A type already resolved from module data keeps the module
+  set (module data wins); the presets fill a gap or add a type that has no module Lua at all.
 * The allowed set of an aircraft is the union of its station CLSIDs and its preset CLSIDs.
 * A CLSID is kept only when it resolves to a weapon typeName; everything else is reported as
-  unresolved and never written. An aircraft whose resolved set is empty is dropped from the
-  written matrix entirely, so it stays unknown to the detector instead of flagging everything.
+  unresolved and never written, per aircraft and per file. An aircraft whose resolved set is
+  empty is dropped from the written matrix entirely, so it stays unknown to the detector
+  instead of flagging everything.
+* A generation with unresolved CLSID references logs one WARNING naming the total, the top
+  files and the skipped files.
 * Every aircraft type that resolves to at least one weapon is written; there is no flyable
   filter (a dedicated server install does not carry the stock flyable module entries).
 * A general generation with 0 aircraft is a failure: its result is never written and never
@@ -38,8 +46,9 @@ Two maps are built and cached separately under the bot root's ``.cache/anticheat
 The effective matrix for a server is the general map updated with the mod map: a mod typeName
 wins for its own aircraft type. Shipped entries missing from the general map fill the gaps.
 Each cache stores ``{"fingerprint": ..., "aircraft": {...}}``; a fingerprint covers every
-generation input file (path, size and mtime), the roots themselves and, for the general map,
-``Scripts/Database/wsTypes.lua``. The fingerprint is stat-only: it never reads file content.
+generation input file (path, size and mtime), the roots themselves, the general map's
+MissionEditor preset directory and ``Scripts/Database/wsTypes.lua``. The fingerprint is
+stat-only: it never reads file content.
 """
 from __future__ import annotations
 
@@ -68,7 +77,15 @@ PREFIX_BY_WS_TYPE = {
 CACHE_FILENAME = "allowed_weapons.json"
 GENERAL_CACHE_SUBDIR = ("general",)
 MODS_CACHE_SUBDIR = ("mods",)
+STOCK_PRESET_SUBDIR = ("MissionEditor", "data", "scripts", "UnitPayloads")
+# Aircraft types whose stock rearm presets are called out in the generation report.
+FC_TYPES = ("Su-27", "Su-33", "F-15C", "MiG-29S", "J-11A")
 BOT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def stock_presets_root(dcs_path: str) -> Path:
+    """The stock MissionEditor UnitPayloads directory of one DCS installation."""
+    return Path(dcs_path).joinpath(*STOCK_PRESET_SUBDIR)
 
 
 def default_cache_root() -> Path:
@@ -181,6 +198,23 @@ Get_LGU_GUISettings_Preset = function() return {} end
 Get_Attack_GUISettings_Preset = function() return {} end
 Get_Bomb_GUISettings_Preset = function() return {} end
 declare_sensor = function() end
+function copyTable(target, src)
+  if type(target) ~= 'table' or type(src) ~= 'table' then return target end
+  for k, v in pairs(src) do
+    if type(v) == 'table' then
+      target[k] = {}
+      copyTable(target[k], v)
+    else
+      target[k] = v
+    end
+  end
+  return target
+end
+function createTableCopy(source)
+  local target = {}
+  copyTable(target, source)
+  return target
+end
 function copy_recursive(a, b, seen)
   seen = seen or {}
   for k, v in pairs(b) do
@@ -246,21 +280,22 @@ function joinTbl(orig, to, from)
   for _, v in ipairs(from or {}) do to[#to + 1] = v end
   return to
 end
-function copy_recursive(a, b, seen)
-  seen = seen or {}
-  for k, v in pairs(b) do
+function copyTable(target, src)
+  if type(target) ~= 'table' or type(src) ~= 'table' then return target end
+  for k, v in pairs(src) do
     if type(v) == 'table' then
-      if not seen[v] then
-        seen[v] = {}
-        local t = (type(a[k]) == 'table') and a[k] or {}
-        a[k] = t
-        copy_recursive(t, v, seen)
-      end
+      target[k] = {}
+      copyTable(target[k], v)
     else
-      a[k] = v
+      target[k] = v
     end
   end
-  return a
+  return target
+end
+function createTableCopy(source)
+  local target = {}
+  copyTable(target, source)
+  return target
 end
 function applyRewriteSettings(src, dst)
   if type(src) == 'table' and type(dst) == 'table' then
@@ -280,27 +315,30 @@ dofile = __safe_dofile
 """
 
 LUA_PRESET_CAPTURE = r"""
-function __preset_clsids(source, name)
+function __preset_data(source, name)
   local fn = loadstring(source, name)
-  if not fn then return {} end
+  if not fn then return nil, {} end
   local ok, result = pcall(fn)
-  if not ok or type(result) ~= 'table' then return {} end
+  if not ok or type(result) ~= 'table' then return nil, {} end
+  local unit = result.unitType
+  if type(unit) ~= 'string' or unit == '' then unit = nil end
   local found = {}
   local payloads = result.payloads
-  if type(payloads) ~= 'table' then return found end
-  for _, payload in pairs(payloads) do
-    if type(payload) == 'table' and type(payload.pylons) == 'table' then
-      for _, station in pairs(payload.pylons) do
-        if type(station) == 'table' then
-          local clsid = station.CLSID
-          if type(clsid) == 'string' and clsid ~= '' then
-            found[#found + 1] = clsid
+  if type(payloads) == 'table' then
+    for _, payload in pairs(payloads) do
+      if type(payload) == 'table' and type(payload.pylons) == 'table' then
+        for _, station in pairs(payload.pylons) do
+          if type(station) == 'table' then
+            local clsid = station.CLSID
+            if type(clsid) == 'string' and clsid ~= '' then
+              found[#found + 1] = clsid
+            end
           end
         end
       end
     end
   end
-  return found
+  return unit, found
 end
 """
 
@@ -479,26 +517,43 @@ def _lua_open_for_aircraft():
     return runtime, runtime.globals()
 
 
-def _scan_preset_file(path: Path) -> set[str]:
-    """Execute one ``UnitPayloads/<Type>.lua`` preset file and return its station CLSIDs."""
+def _scan_preset_file(path: Path) -> tuple[str, set[str]]:
+    """Execute one payload preset file and return its (unitType, station CLSIDs).
+
+    A file whose table has no ``unitType`` falls back to its filename stem.
+    """
     runtime, g = _lua_open_for_aircraft()
     runtime.execute(LUA_PRESET_CAPTURE)
     source = path.read_text(encoding="utf-8", errors="replace")
-    found = g["__preset_clsids"](source, path.name)
-    return {str(clsid) for clsid in found.values()}
+    unit_type, found = g["__preset_data"](source, path.name)
+    name = str(unit_type) if unit_type else path.stem
+    return name, {str(clsid) for clsid in found.values()}
 
 
-def _scan_root(root: Path, dcs_path: str, resolve, skipped: list[dict]
-               ) -> tuple[dict[str, set[str]], int]:
+class _UnresolvedTracker:
+    """Unresolved CLSID references of one generation, per aircraft and per source file."""
+
+    def __init__(self) -> None:
+        self.total = 0
+        self.by_aircraft: dict[str, set[str]] = {}
+        self.by_file: dict[str, set[str]] = {}
+
+    def add(self, aircraft: str, clsid: str, source_file: str) -> None:
+        self.total += 1
+        self.by_aircraft.setdefault(aircraft, set()).add(clsid)
+        self.by_file.setdefault(source_file, set()).add(clsid)
+
+
+def _scan_root(root: Path, dcs_path: str, resolve, skipped: list[dict],
+               unresolved: _UnresolvedTracker) -> dict[str, set[str]]:
     found_aircraft: dict[str, set[str]] = {}
-    unresolved = 0
     station_modules = [
         child for child in sorted(root.iterdir())
         if child.is_dir() and child.name != "AircraftWeaponPack"
     ] if root.is_dir() else []
 
-    def collect_aircraft(found: dict[str, set[str]], module_root: Path) -> None:
-        nonlocal unresolved
+    def collect_aircraft(found: dict[str, set[str]], module_root: Path,
+                         source_file: str) -> None:
         for name, clsids in found.items():
             allowed = found_aircraft.setdefault(name, set())
             for clsid in clsids:
@@ -506,12 +561,12 @@ def _scan_root(root: Path, dcs_path: str, resolve, skipped: list[dict]
                 if type_name:
                     allowed.add(type_name)
                 else:
-                    unresolved += 1
+                    unresolved.add(name, clsid, source_file)
             preset = module_root / "UnitPayloads" / f"{name}.lua"
             if not preset.is_file():
                 continue
             try:
-                preset_clsids = _scan_preset_file(preset)
+                _preset_type, preset_clsids = _scan_preset_file(preset)
             except Exception as exc:  # noqa: BLE001 - a preset that does not evaluate is skipped
                 skipped.append({"file": _rel(preset, dcs_path),
                                 "reason": str(exc).splitlines()[0][:200]})
@@ -521,7 +576,7 @@ def _scan_root(root: Path, dcs_path: str, resolve, skipped: list[dict]
                 if type_name:
                     allowed.add(type_name)
                 else:
-                    unresolved += 1
+                    unresolved.add(name, clsid, _rel(preset, dcs_path))
 
     for module_root in station_modules:
         entry = module_root / "entry.lua"
@@ -534,7 +589,7 @@ def _scan_root(root: Path, dcs_path: str, resolve, skipped: list[dict]
                                 "reason": str(exc).splitlines()[0][:200]})
                 found = {}
             if found:
-                collect_aircraft(found, module_root)
+                collect_aircraft(found, module_root, _rel(entry, dcs_path))
                 scanned = True
         if scanned:
             continue
@@ -555,18 +610,50 @@ def _scan_root(root: Path, dcs_path: str, resolve, skipped: list[dict]
                                 "reason": str(exc).splitlines()[0][:200]})
                 continue
             if found:
-                collect_aircraft(found, module_root)
+                collect_aircraft(found, module_root, _rel(path, dcs_path))
             else:
                 skipped.append({"file": _rel(path, dcs_path),
                                 "reason": "no add_aircraft name"})
-    return found_aircraft, unresolved
+    return found_aircraft
 
 
-def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path]
+def _scan_stock_presets(dcs_path: str, result: dict[str, set[str]], resolve,
+                        skipped: list[dict], unresolved: _UnresolvedTracker) -> None:
+    """Fill aircraft types from ``<dcs>/MissionEditor/data/scripts/UnitPayloads/*.lua``.
+
+    A type that module data already resolved keeps its module set; the stock preset only
+    adds a type with no module-derived weapons or replaces an empty module entry.
+    """
+    root = stock_presets_root(dcs_path)
+    if not root.is_dir():
+        return
+    for path in sorted(root.glob("*.lua")):
+        rel = _rel(path, dcs_path)
+        try:
+            type_name, preset_clsids = _scan_preset_file(path)
+        except Exception as exc:  # noqa: BLE001 - a preset that does not evaluate is skipped
+            skipped.append({"file": rel, "reason": str(exc).splitlines()[0][:200]})
+            continue
+        if result.get(type_name):
+            continue
+        resolved: set[str] = set()
+        for clsid in preset_clsids:
+            type_name_resolved = resolve(clsid)
+            if type_name_resolved:
+                resolved.add(type_name_resolved)
+            else:
+                unresolved.add(type_name, clsid, rel)
+        result[type_name] = resolved
+
+
+def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
+              *, stock_presets: bool = False
               ) -> tuple[dict[str, list[str]], dict]:
     """Run the Lua generation over *loadout_roots* and scan aircraft in *scan_roots*.
 
-    An aircraft whose resolved allowed set is empty is dropped from the result.
+    With *stock_presets* the install's MissionEditor UnitPayloads directory also fills aircraft
+    types that the module roots did not resolve. An aircraft whose resolved allowed set is
+    empty is dropped from the result.
     """
     dcs_path = str(Path(dcs_path))
     skipped: list[dict] = []
@@ -595,14 +682,15 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path]
         return g["__resolve_token"](clsid)
 
     result: dict[str, set[str]] = {}
-    unresolved = 0
+    unresolved = _UnresolvedTracker()
     mod_aircraft = 0
     for root in scan_roots:
-        root_aircraft, root_unresolved = _scan_root(root, dcs_path, resolve, skipped)
-        unresolved += root_unresolved
+        root_aircraft = _scan_root(root, dcs_path, resolve, skipped, unresolved)
         result.update(root_aircraft)
         if root != core_root:
             mod_aircraft += len(root_aircraft)
+    if stock_presets:
+        _scan_stock_presets(dcs_path, result, resolve, skipped, unresolved)
 
     empty_dropped = sorted(name for name, weapons in result.items() if not weapons)
     if empty_dropped:
@@ -613,12 +701,28 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path]
         "mod_aircraft": mod_aircraft,
         "weapons_total": sum(len(weapons) for weapons in allowlist.values()),
         "loadouts": len(loadouts),
-        "unresolved_clsids": unresolved,
+        "unresolved_clsids": unresolved.total,
+        "unresolved_per_aircraft": {
+            name: len(clsids) for name, clsids in sorted(unresolved.by_aircraft.items())},
+        "unresolved_clsids_by_aircraft": {
+            name: sorted(clsids) for name, clsids in sorted(unresolved.by_aircraft.items())},
+        "unresolved_by_file": {
+            name: len(clsids) for name, clsids in sorted(unresolved.by_file.items())},
         "empty_dropped": len(empty_dropped),
         "empty_dropped_aircraft": empty_dropped,
         "per_aircraft": {name: len(weapons) for name, weapons in allowlist.items()},
         "skipped": sorted(skipped, key=lambda item: item["file"]),
     }
+    if unresolved.total > 0:
+        top_files = sorted(unresolved.by_file.items(),
+                           key=lambda item: (-len(item[1]), item[0]))[:5]
+        top_text = ", ".join(f"{name} ({len(clsids)})" for name, clsids in top_files)
+        skipped_text = (", ".join(item["file"] for item in report["skipped"])
+                        or "none")
+        logging.getLogger(__name__).warning(
+            "Anticheat: allowed-weapons generation left %d CLSID reference(s) unresolved "
+            "for %s; top files: %s; skipped files: %s",
+            unresolved.total, dcs_path, top_text or "none", skipped_text)
     return allowlist, report
 
 
@@ -627,10 +731,11 @@ def build_allowlist(dcs_path: str, extra_roots: list[str | Path] | None = None
     """Execute the DCS and extra-root luas and return (allowlist, report).
 
     Extra roots are scanned after the DCS install root; a later root replaces an earlier
-    root's entry for the same aircraft typeName.
+    root's entry for the same aircraft typeName. Stock MissionEditor payload presets fill
+    aircraft types without module-derived weapons.
     """
     roots = aircraft_roots(dcs_path, extra_roots)
-    return _generate(dcs_path, roots, roots)
+    return _generate(dcs_path, roots, roots, stock_presets=True)
 
 
 def build_mod_allowlist(dcs_path: str, mods_root: str | Path
@@ -638,7 +743,7 @@ def build_mod_allowlist(dcs_path: str, mods_root: str | Path
     """Execute one instance's ``Mods/aircraft`` luas and return its mod-only allowlist.
 
     The DCS installation's weapon pack and wsTypes database still resolve CLSIDs; aircraft
-    entries come from *mods_root* only.
+    entries come from *mods_root* only (no stock MissionEditor presets).
     """
     core = Path(dcs_path) / "CoreMods" / "aircraft"
     mods = Path(mods_root)
@@ -690,10 +795,14 @@ def _digest_root(digest, root: Path) -> None:
 
 
 def compute_fingerprint(dcs_path: str, extra_roots: list[str | Path] | None = None) -> str:
-    """SHA-256 over every general input: the DCS aircraft root, each Lua file and wsTypes.lua."""
+    """SHA-256 over every general input: the aircraft roots, each Lua file, the stock
+    MissionEditor preset directory and wsTypes.lua."""
     digest = hashlib.sha256()
     for root in aircraft_roots(dcs_path, extra_roots):
         _digest_root(digest, root)
+    stock = stock_presets_root(dcs_path)
+    digest.update(b"stock_presets\0")
+    _digest_root(digest, stock)
     ws_types = Path(dcs_path) / "Scripts" / "Database" / "wsTypes.lua"
     digest.update(b"wsTypes\0")
     try:

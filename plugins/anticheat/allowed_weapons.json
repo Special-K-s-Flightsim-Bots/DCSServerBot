@@ -132,6 +132,22 @@
   "weapons.nurs.HYDRA_70_MK5",
   "weapons.nurs.Zuni_127"
  ],
+ "AH-1W": [
+  "weapons.missiles.AGM_114K",
+  "weapons.nurs.HYDRA_70_M151",
+  "weapons.nurs.HYDRA_70_M156",
+  "weapons.nurs.HYDRA_70_MK5"
+ ],
+ "AH-64A": [
+  "weapons.missiles.AGM_114K",
+  "weapons.nurs.HYDRA_70_M151",
+  "weapons.nurs.HYDRA_70_M156"
+ ],
+ "AH-64D": [
+  "weapons.missiles.AGM_114K",
+  "weapons.nurs.HYDRA_70_M151",
+  "weapons.nurs.HYDRA_70_M156"
+ ],
  "AH-64D_BLK_II": [
   "weapons.missiles.AGM_114",
   "weapons.missiles.AGM_114K",
@@ -261,6 +277,10 @@
   "weapons.nurs.FFAR M156 WP",
   "weapons.nurs.FFAR Mk1 HE",
   "weapons.nurs.Zuni_127"
+ ],
+ "F-14A": [
+  "weapons.missiles.AIM_7",
+  "weapons.missiles.AIM_9"
  ],
  "F-14A-135-GR": [
   "weapons.bombs.BDU_33",
@@ -423,6 +443,28 @@
   "weapons.missiles.CATM_9M",
   "weapons.nurs.Zuni_127"
  ],
+ "F-15C": [
+  "weapons.missiles.AIM_120",
+  "weapons.missiles.AIM_120C",
+  "weapons.missiles.AIM_7",
+  "weapons.missiles.AIM_9"
+ ],
+ "F-15E": [
+  "weapons.bombs.CBU_103",
+  "weapons.bombs.CBU_87",
+  "weapons.bombs.GBU_31",
+  "weapons.bombs.GBU_31_V_3B",
+  "weapons.bombs.GBU_38",
+  "weapons.bombs.LUU_2B",
+  "weapons.bombs.MK_82AIR",
+  "weapons.missiles.AGM_65D",
+  "weapons.missiles.AGM_65H",
+  "weapons.missiles.AGM_65K",
+  "weapons.missiles.AIM_120",
+  "weapons.missiles.AIM_120C",
+  "weapons.missiles.AIM_7",
+  "weapons.missiles.AIM_9"
+ ],
  "F-15ESE": [
   "weapons.bombs.BDU_50HD",
   "weapons.bombs.BDU_50LD",
@@ -454,6 +496,43 @@
   "weapons.missiles.AIM_7",
   "weapons.missiles.AIM_9",
   "weapons.missiles.CATM_9M"
+ ],
+ "F-16A": [
+  "weapons.containers.LAU_105_1_AIM_9M_R",
+  "weapons.missiles.AGM_65D",
+  "weapons.missiles.AGM_65K",
+  "weapons.missiles.AIM_120",
+  "weapons.missiles.AIM_9"
+ ],
+ "F-16A MLU": [
+  "weapons.missiles.AGM_65D",
+  "weapons.missiles.AGM_65K",
+  "weapons.missiles.AIM_120",
+  "weapons.missiles.AIM_9"
+ ],
+ "F-16C bl.50": [
+  "weapons.bombs.CBU_87",
+  "weapons.bombs.GBU_31",
+  "weapons.bombs.GBU_31_V_3B",
+  "weapons.missiles.AGM_65D",
+  "weapons.missiles.AGM_65G",
+  "weapons.missiles.AIM_120",
+  "weapons.missiles.AIM_120C",
+  "weapons.missiles.AIM_9"
+ ],
+ "F-16C bl.52d": [
+  "weapons.bombs.CBU_87",
+  "weapons.bombs.GBU_31",
+  "weapons.bombs.GBU_31_V_3B",
+  "weapons.bombs.GBU_38",
+  "weapons.containers.LAU_105_1_AIM_9M_R",
+  "weapons.missiles.AGM_65D",
+  "weapons.missiles.AGM_65G",
+  "weapons.missiles.AGM_65K",
+  "weapons.missiles.AIM-9P",
+  "weapons.missiles.AIM_120",
+  "weapons.missiles.AIM_120C",
+  "weapons.missiles.AIM_9"
  ],
  "F-16C_50": [
   "weapons.bombs.BDU_33",
@@ -494,6 +573,13 @@
   "weapons.nurs.HYDRA_70_MK5",
   "weapons.nurs.HYDRA_70_MK61",
   "weapons.nurs.HYDRA_70_WTU1B"
+ ],
+ "F-4E": [
+  "weapons.missiles.AGM_45B",
+  "weapons.missiles.AGM_65D",
+  "weapons.missiles.AGM_65K",
+  "weapons.missiles.AIM_7",
+  "weapons.missiles.AIM_9"
  ],
  "F-4E-45MC": [
   "weapons.bombs.AGM_62",
@@ -734,6 +820,8 @@
   "weapons.missiles.HJ-12"
  ],
  "H-6J": [
+  "weapons.bombs.250-2",
+  "weapons.bombs.250-3",
   "weapons.missiles.KD_20",
   "weapons.missiles.KD_63",
   "weapons.missiles.KD_63B",
@@ -747,6 +835,7 @@
  ],
  "J-11A": [
   "weapons.bombs.FAB_250",
+  "weapons.bombs.FAB_500",
   "weapons.bombs.RBK_250_275_AO_1SCH",
   "weapons.bombs.RBK_500U_OAB_2_5RT",
   "weapons.bombs.SAB_100MN",
@@ -757,8 +846,13 @@
   "weapons.nurs.C_8OFP2"
  ],
  "JF-17": [
+  "weapons.bombs.GBU_10",
+  "weapons.bombs.GBU_12",
+  "weapons.bombs.GBU_16",
   "weapons.bombs.LS_6_100",
   "weapons.bombs.MK_82SNAKEYE",
+  "weapons.bombs.Mk_82",
+  "weapons.bombs.ROCKEYE",
   "weapons.bombs.Type_200A",
   "weapons.containers.SmokeGeneratorAIM_white",
   "weapons.containers.SmokeGeneratorAIM_yellow",
@@ -774,6 +868,8 @@
   "weapons.missiles.LS_6",
   "weapons.missiles.LS_6_500",
   "weapons.missiles.PL-5EII",
+  "weapons.missiles.SD-10",
+  "weapons.nurs.HYDRA_70_MK5",
   "weapons.nurs.Rkt_90-1_HE"
  ],
  "Ka-50": [
@@ -799,6 +895,13 @@
   "weapons.nurs.C_8CM",
   "weapons.nurs.C_8OFP2",
   "weapons.nurs.C_8OM"
+ ],
+ "Ka-52": [
+  "weapons.bombs.BKF_AO2_5RT",
+  "weapons.missiles.Vikhr_M",
+  "weapons.missiles.X_25ML",
+  "weapons.nurs.C_13",
+  "weapons.nurs.C_8"
  ],
  "L-39C": [
   "weapons.bombs.P-50T",
@@ -877,6 +980,19 @@
   "weapons.nurs.S_5KP",
   "weapons.nurs.S_5M"
  ],
+ "Mi-24V": [
+  "weapons.bombs.BKF_AO2_5RT",
+  "weapons.missiles.AT_6",
+  "weapons.nurs.C_13",
+  "weapons.nurs.C_5",
+  "weapons.nurs.C_8",
+  "weapons.nurs.C_8CM"
+ ],
+ "Mi-8MT": [
+  "weapons.nurs.C_8",
+  "weapons.nurs.GUV_VOG",
+  "weapons.nurs.GUV_YakB_GSHP"
+ ],
  "MiG-15bis": [
   "weapons.bombs.FAB_100M",
   "weapons.bombs.FAB_50"
@@ -901,6 +1017,28 @@
   "weapons.missiles.R-3S",
   "weapons.missiles.R-60"
  ],
+ "MiG-23MLD": [
+  "weapons.missiles.P_60",
+  "weapons.nurs.C_5",
+  "weapons.nurs.C_8"
+ ],
+ "MiG-25PD": [
+  "weapons.missiles.P_60"
+ ],
+ "MiG-25RBT": [
+  "weapons.missiles.P_60",
+  "weapons.missiles.R-60"
+ ],
+ "MiG-27K": [
+  "weapons.missiles.P_60",
+  "weapons.missiles.X_25ML",
+  "weapons.missiles.X_25MP",
+  "weapons.missiles.X_25MR",
+  "weapons.missiles.X_29L",
+  "weapons.missiles.X_29T",
+  "weapons.nurs.C_5",
+  "weapons.nurs.C_8"
+ ],
  "MiG-29 Fulcrum": [
   "weapons.bombs.BKF_AO2_5RT",
   "weapons.bombs.BKF_PTAB2_5KO",
@@ -922,6 +1060,26 @@
   "weapons.nurs.C_8",
   "weapons.nurs.C_8CM",
   "weapons.nurs.C_8OFP2"
+ ],
+ "MiG-29A": [
+  "weapons.missiles.P_60",
+  "weapons.nurs.C_24",
+  "weapons.nurs.C_8"
+ ],
+ "MiG-29G": [
+  "weapons.missiles.P_60"
+ ],
+ "MiG-29S": [
+  "weapons.missiles.P_60",
+  "weapons.nurs.C_24",
+  "weapons.nurs.C_8"
+ ],
+ "MiG-31": [
+  "weapons.missiles.P_60"
+ ],
+ "Mirage 2000-5": [
+  "weapons.missiles.R_550",
+  "weapons.missiles.Super_530D"
  ],
  "Mirage-F1B": [
   "weapons.bombs.Durandal",
@@ -949,6 +1107,11 @@
   "weapons.nurs.SNEB_TYPE253_F1B",
   "weapons.nurs.SNEB_TYPE256_F1B"
  ],
+ "OH-58D": [
+  "weapons.nurs.HYDRA_70_M156",
+  "weapons.nurs.HYDRA_70_MK5",
+  "weapons.nurs.OH_58_BRAUNING"
+ ],
  "OH58D": [
   "weapons.bombs.OH58D_Blue_Smoke_Grenade",
   "weapons.bombs.OH58D_Green_Smoke_Grenade",
@@ -966,6 +1129,14 @@
   "weapons.nurs.HYDRA_70_M259",
   "weapons.nurs.HYDRA_70_M274"
  ],
+ "RQ-1A Predator": [
+  "weapons.missiles.AGM_114K"
+ ],
+ "S-3B": [
+  "weapons.missiles.AGM_65D",
+  "weapons.missiles.AGM_65K",
+  "weapons.nurs.Zuni_127"
+ ],
  "SA342L": [
   "weapons.missiles.HOT3_MBDA",
   "weapons.nurs.SNEB_TYPE250_F1B",
@@ -981,6 +1152,34 @@
  ],
  "SA342M": [
   "weapons.missiles.HOT3_MBDA"
+ ],
+ "Su-17M4": [
+  "weapons.missiles.P_60",
+  "weapons.missiles.X_25ML",
+  "weapons.missiles.X_25MP",
+  "weapons.missiles.X_25MR",
+  "weapons.missiles.X_29L",
+  "weapons.missiles.X_29T",
+  "weapons.nurs.C_24",
+  "weapons.nurs.C_5",
+  "weapons.nurs.C_8"
+ ],
+ "Su-24M": [
+  "weapons.missiles.P_60",
+  "weapons.missiles.X_25ML",
+  "weapons.missiles.X_25MP",
+  "weapons.missiles.X_25MR",
+  "weapons.missiles.X_29L",
+  "weapons.missiles.X_29T",
+  "weapons.missiles.X_59M",
+  "weapons.nurs.C_13",
+  "weapons.nurs.C_24",
+  "weapons.nurs.C_25",
+  "weapons.nurs.C_5",
+  "weapons.nurs.C_8"
+ ],
+ "Su-24MR": [
+  "weapons.missiles.P_60"
  ],
  "Su-25": [
   "weapons.bombs.BKF_AO2_5RT",
@@ -1006,6 +1205,56 @@
   "weapons.nurs.S_5KP",
   "weapons.nurs.S_5M"
  ],
+ "Su-25T": [
+  "weapons.bombs.BKF_AO2_5RT",
+  "weapons.bombs.BKF_PTAB2_5KO",
+  "weapons.bombs.SAB_100MN",
+  "weapons.missiles.P_60",
+  "weapons.missiles.Vikhr_M",
+  "weapons.missiles.X_25ML",
+  "weapons.missiles.X_25MP",
+  "weapons.missiles.X_29L",
+  "weapons.missiles.X_29T",
+  "weapons.nurs.C_13",
+  "weapons.nurs.C_25",
+  "weapons.nurs.C_5",
+  "weapons.nurs.C_8"
+ ],
+ "Su-25TM": [
+  "weapons.bombs.SAB_100MN",
+  "weapons.missiles.P_60",
+  "weapons.missiles.Vikhr_M",
+  "weapons.missiles.X_25ML",
+  "weapons.missiles.X_25MP",
+  "weapons.missiles.X_29L",
+  "weapons.missiles.X_29T",
+  "weapons.nurs.C_13",
+  "weapons.nurs.C_25",
+  "weapons.nurs.C_5"
+ ],
+ "Su-27": [
+  "weapons.bombs.BKF_AO2_5RT",
+  "weapons.bombs.BKF_PTAB2_5KO",
+  "weapons.bombs.FAB_250",
+  "weapons.nurs.C_13",
+  "weapons.nurs.C_25",
+  "weapons.nurs.C_8",
+  "weapons.nurs.C_8OFP2"
+ ],
+ "Su-30": [
+  "weapons.missiles.X_29L",
+  "weapons.missiles.X_29T",
+  "weapons.missiles.X_59M",
+  "weapons.nurs.C_13",
+  "weapons.nurs.C_25",
+  "weapons.nurs.C_8"
+ ],
+ "Su-33": [
+  "weapons.nurs.C_13",
+  "weapons.nurs.C_25",
+  "weapons.nurs.C_8",
+  "weapons.nurs.C_8OFP2"
+ ],
  "Su-34": [
   "weapons.bombs.BKF_AO2_5RT",
   "weapons.bombs.BKF_PTAB2_5KO",
@@ -1026,6 +1275,17 @@
   "weapons.nurs.C_25",
   "weapons.nurs.C_8",
   "weapons.nurs.S-25-O"
+ ],
+ "Tornado GR4": [
+  "weapons.missiles.AIM_9"
+ ],
+ "Tornado IDS": [
+  "weapons.missiles.AIM_9"
+ ],
+ "UH-1H": [
+  "weapons.nurs.HYDRA_70_MK5",
+  "weapons.nurs.M134_L",
+  "weapons.nurs.M134_R"
  ],
  "WingLoong-I": [
   "weapons.missiles.AKD-10"
