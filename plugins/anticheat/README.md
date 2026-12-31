@@ -19,6 +19,8 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 | `hit_without_shot` | critical | a missile, rocket or bomb hit with no launch of that weapon in the window |
 | `injected_spawn` | critical | `S_EVENT_BIRTH` events with no initiator at all, or a weapon whose owner byte differs from its initiator's owner byte on `S_EVENT_SHOT`, `S_EVENT_HIT` or `S_EVENT_KILL`: objects created outside the mission |
 | `unlimited_weapons` | critical | an ammo count that rises in the air above the takeoff baseline, or more shot events of a weapon than the loadout carried |
+| `immortal` | statistical | `min_hits` landed hits within `window_s` whose damage-meter drop was less than `min_damage` each (defaults: 1 hit, 1 % of initial hit points) |
+| `allowed_weapons` | statistical | a carried or fired weapon typeName that the aircraft type's own DCS loadout data does not allow and the owner has not exempted for that aircraft type |
 
 Guns are excluded from the hit-without-shot rule on purpose: a burst does not raise one shot
 event per round, so an unmatched gun hit is normal. Gun reach is covered by its own rule.
@@ -60,6 +62,190 @@ finding to critical: see Escalation below.
 Both rules are recorded as findings whose detail and `measured`/`expected` fields name the speed
 or load factor, the limit source, the sample count and the aircraft type, so a consistently fast
 aircraft is caught even when its position jumps stay consistent with its reported speed.
+
+### Immortal
+
+The immortal detector looks for hits on a player aircraft that do not move its damage meter.
+The mission sampler ships `unit:getLife0()` once per aircraft type alongside the descriptor
+limits, and the bot computes the damage fraction of every sample as `1 - getLife() / getLife0()`.
+A type whose `getLife0()` is missing or not positive is never evaluated: no damage fraction, no
+immortal finding.
+
+Every `S_EVENT_HIT` whose target unit id matches a tracked player aircraft is recorded with its
+mission time, the damage fraction of the last sample before the hit and the highest damage
+fraction seen during the following `detectors.immortal.settle_s` (default 3 s, sampled at 5 Hz).
+The hit counts as doing nothing when that rise is below `detectors.immortal.min_damage` (default
+0.01, i.e. 1 % of the aircraft's initial hit points). `detectors.immortal.min_hits` (default 1) such
+hits inside `detectors.immortal.window_s` (default 120 s) raise one statistical finding; a single
+landed hit that does no measurable damage is therefore enough. The counted hits are consumed by
+that finding, so the repetition escalation needs a fresh set of hits for the next one. A burst of
+no-damage hits is merged by the detector cooldown into one finding; lower `min_damage` further if
+a gun round can legitimately settle below 1 % on your aircraft.
+
+Hits are ignored when the target is not a tracked player aircraft (ground vehicles included), when
+the shooter is the same player (own-weapon hits), when the aircraft is not in the air, or when
+`life0` is unknown. Gun hits count like missile hits: the hit payload does not carry a warhead
+size or damage value, so per-hit damage cannot be normalised by weapon. The hit record is cleared
+when the aircraft changes (unit id change) or dies (`S_EVENT_DEAD` and the other lifecycle
+events), and the mission-wide `immortal` option and the per-unit immortal list exempt the
+affected aircraft.
+
+### Allowed weapons
+
+Every aircraft type in DCS declares which weapons its pylons accept. The detector checks the
+weapon typeNames in each ammo snapshot and in every `S_EVENT_SHOT` against the allowlist of the
+aircraft type the player is flying (`acSamples` frame type). A weapon whose typeName the
+aircraft's own data does not contain — and that the server owner has not exempted — raises one
+statistical finding. It is statistical, never alerts on its own, and escalates on repetition
+like the other statistical detectors (see Escalation); a finding for the same
+`(player, aircraft, weapon)` tuple is reported only once per connection session, and the
+memory resets when the player's aircraft type changes.
+
+Conservative rules, so a data gap is never a false accusation:
+
+- An aircraft type not present in the data file is never evaluated, and an aircraft entry with
+  an empty allowlist is treated as unknown rather than allowing nothing.
+- An empty weapon name, or a weapon typeName that appears in no aircraft's allowlist at all, is
+  treated as unknown and never produces a finding.
+- A weapon entry with a zero count is ignored, and a snapshot check only runs on an aircraft
+  whose allowlist is loaded.
+
+Two maps are built separately and merged per server. The general map is generated from the
+installed DCS World files only: the generator executes the DCS Lua modules in a sandboxed Lua
+5.1 runtime (`lupa`), captures `declare_weapon` / `declare_loadout` calls in
+`CoreMods/aircraft/AircraftWeaponPack` and the per-module weapon files to map each station
+CLSID to a weapon typeName, and reads every `add_aircraft` station table (`pylon`/`Pylons`) for
+the aircraft type names. The `pylon` stub returns a station table with a `Launchers` list, so
+modules that assemble their station tables in code (helpers appending `pylon_loadout` entries)
+are captured too. Each aircraft type also takes every `payloads[].pylons[].CLSID` from its
+module's `UnitPayloads/<Type>.lua` rearm-menu preset file, resolved through the same loadout
+map; the allowed set is the union of the station CLSIDs and the preset CLSIDs. Lua modules are
+executed from `CoreMods/aircraft` and the install's `Mods/aircraft`; a
+`make_flyable('<Type>', ...)` call records a flyable type name, and only aircraft whose typeName
+is in that set are written. When no `make_flyable` call is found at all the filter is skipped
+and every aircraft is kept. An aircraft whose resolved allowed set is empty is dropped from the
+written matrix entirely (it stays unknown to the detector instead of flagging every weapon).
+The general map is cached at
+`<bot root>/.cache/anticheat/general/<install hash>/allowed_weapons.json`, shared by every
+instance on the node; `<install hash>` is the first 16 hex digits of the SHA-256 of the
+installation path, so two installations never collide. The mod map is generated
+from one instance's `Saved Games/<instance>/Mods/aircraft` only, with the DCS installation's
+weapon pack and `wsTypes` database still resolving CLSIDs, and is cached at
+`<bot root>/.cache/anticheat/mods/<instance>/allowed_weapons.json`. An instance without that
+directory or with no Lua files in it caches an empty map. A Lua module that does not evaluate
+is skipped and listed in the report; unresolved station and preset CLSIDs are not written.
+
+The effective matrix for a server is the general map updated with the mod map: a mod typeName
+wins for its own aircraft type. Shipped entries missing from the general map fill the gaps.
+At plugin load the general map is resolved for the node's DCS installation
+(`nodes.<node>.locals.DCS.installation`, expanded) in one background task, without waiting for
+a server: a cache hit logs one INFO line, a miss regenerates and logs the elapsed seconds. A
+node config without that key logs one WARNING at startup naming `DCS.installation`. A server
+registration or mission load during that startup task waits for it instead of starting a second
+generation for the same installation; once it finished, the general map is a cache hit.
+The bot resolves both parts once per mission load (and on registering a running server) off the
+event loop from the DCS install directory (`nodes.<node>.locals.DCS.installation`); the mod map
+uses the instance's Saved Games home (`instance.home`). Resolution runs as a background task:
+server registration and mission loads never wait for it. Sampling starts immediately with the
+matrix already available (the previous matrix, the cached files without a fingerprint pass, or
+the shipped file), and the background task swaps the matrix in when it finishes. A mission load
+cancels and supersedes any still-running resolve; a superseded generation never writes either
+cache. Each cache file holds its map and a stat-only fingerprint of its own inputs: the roots,
+every Lua source file's path, size and mtime, and for the general map the installation path and
+`Scripts/Database/wsTypes.lua` (file content is never read for hashing). When the general
+fingerprint matches, the general cache is used and nothing is regenerated; after a DCS update or
+a mod change the affected map is regenerated with `lupa` and its cache is replaced atomically.
+The per-cache-path write lock serializes concurrent writes. The general fingerprint is computed
+once per installation path and shared by every server in the process for its lifetime, so a DCS
+update is picked up on the next bot restart or when the general cache file is deleted (a missing
+cache forces a fresh walk and regeneration); the mod fingerprint is recomputed on every resolve
+and is tiny. Log lines name each part (general cache hit or
+regeneration per installation path, mod map hit or regeneration per instance, including zero mod
+aircraft) plus the merged counts, with elapsed seconds. A failed part keeps its previous cache
+(even when stale) or the shipped map (general) / an empty map (mod), logs one warning and never
+blocks the bot.
+
+The shipped `plugins/anticheat/allowed_weapons.json` (a flat JSON object mapping aircraft
+typeName to the sorted list of allowed weapon typeNames) is the fallback for the general map
+when it cannot be built or read, for the whole map or for entries missing from it; it lists
+every aircraft type with DCS payload data, while a generated per-install map is filtered to
+flyable types. Set `detectors.allowed_weapons.data_file` to a JSON path to run a
+server against that fixed local allowlist instead (the mod map is not merged into a configured
+data file).
+
+### How to verify
+
+The matrix is resolved when a server registers as running and on every mission load, and each
+resolve logs one line per part plus the merged result:
+
+| Source | Log line |
+|---|---|
+| startup, no DCS installation path | `Anticheat: node config has no DCS.installation path; general allowed-weapons map not built at startup` (WARNING, once at plugin load) |
+| startup general map | the general cache hit / general regenerated lines below, with the node name as `<server>` |
+| configured data file | `Anticheat: allowed-weapons data file for <server>: <N> aircraft, <M> weapons (<path>)` (INFO) |
+| general cache hit | `Anticheat: allowed-weapons general cache hit for <server> (<dcs_path>) (fingerprint <T> s): <N> aircraft, <W> weapons` (INFO) |
+| general regenerated | `Anticheat: allowed-weapons general regenerated for <server> (<dcs_path>) in <T> s: <N> aircraft, <W> weapons` (INFO) |
+| mod map cache hit | `Anticheat: allowed-weapons mod map cache hit for <server> (<instance_home>) (fingerprint <T> s): <N> mod aircraft` (INFO) |
+| mod map regenerated | `Anticheat: allowed-weapons mod map regenerated for <server> (<instance_home>) in <T> s: <N> mod aircraft` (INFO, plus ` (no Mods/aircraft files)` when empty) |
+| merged matrix | `Anticheat: allowed-weapons merged for <server> in <T> s: <N> aircraft (<M> mod), <W> weapons` (INFO) |
+| shipped fills gaps | `Anticheat: shipped matrix filled <N> aircraft missing from the general map for <server>` (INFO) |
+| initial load, general cache present | `Anticheat: allowed-weapons general cached matrix for <server> (<dcs_path>): <N> aircraft, <W> weapons` (INFO) |
+| initial load, general cache missing | `Anticheat: allowed-weapons general cache missing for <server> (<dcs_path>); using shipped matrix: <N> aircraft` (INFO) |
+| initial load, mod cache present | `Anticheat: allowed-weapons mod map cached matrix for <server> (<instance_home>): <N> mod aircraft` (INFO) |
+| initial load, mod cache missing | `Anticheat: allowed-weapons mod map cache missing for <server> (<instance_home>); using 0 mod aircraft` (INFO) |
+| no DCS install path | `Anticheat: node configures no DCS installation path for <server>; using shipped matrix: <N> aircraft` (WARNING, once per server, then INFO) |
+| no instance home | `Anticheat: instance home unavailable for <server>; using shipped matrix: <N> aircraft` (WARNING, once per server, then INFO) |
+| background resolve failure | `Anticheat: allowed-weapons refresh failed on <server>: <error>` (WARNING, once per server, then DEBUG; previous matrix kept) |
+
+A generation failure logs its warning plus `Anticheat: using shipped matrix for <server>: <N>
+aircraft` (INFO, general) or `Anticheat: using empty mod map for <server>` (INFO, mod) when no
+previous cache exists, or `Anticheat: using previous general allowed-weapons cache for <server>
+(<dcs_path>)` / `Anticheat: using previous mod allowed-weapons cache for <server>
+(<instance_home>)` (WARNING) when one does.
+
+The cache files are `<bot root>/.cache/anticheat/general/<install hash>/allowed_weapons.json`
+for the general map and `<bot root>/.cache/anticheat/mods/<instance>/allowed_weapons.json` for
+the mod map; each holds its aircraft map and source fingerprint. `<bot root>` is the repository
+root derived from the plugin file path, like the radar cache under `.cache/radar`. Delete a file
+to force its regeneration on the next mission load.
+
+The generator is also a CLI for the same function:
+
+```
+./venv/bin/python plugins/anticheat/scripts/build_allowlist.py \
+    --dcs-path "/path/to/DCS World Server" \
+    [--mods-root "/path/to/Saved Games/<instance>/Mods/aircraft"] \
+    [--all-aircraft]
+```
+
+It prints the aircraft count, per-aircraft weapon count, total resolved weapons, the flyable
+type count and the dropped non-flyable aircraft, the dropped empty aircraft, and the skipped
+modules, and writes `plugins/anticheat/allowed_weapons.json` by default (`--output` overrides
+the target). `--all-aircraft` skips the flyable filter and is how the shipped fallback is
+built.
+
+Exemptions are the server owner's decision and are granted per aircraft type.
+`detectors.allowed_weapons.exemptions` maps an aircraft typeName (the same typeName the
+detector matches, e.g. `F-16C_50`, `FA-18C_hornet`, `Su-27`, `Su-33` or a mod type name) to a
+list of weapon typeName patterns. Each pattern is matched case-sensitively against the full
+weapon typeName with shell globbing (`fnmatchcase`): a plain typeName is an exact match, and
+`*` (any run), `?` (one character) and `[seq]` (character set) are patterns. An aircraft type
+that is not listed gets no exemption; there is no global wildcard key. In this example the
+Su-27 and Su-33 may carry the PL-12 while an F/A-18C carrying a PL-12 is still flagged:
+
+```
+detectors:
+  allowed_weapons:
+    exemptions:
+      Su-27:
+        - weapons.missiles.PL_12      # exact typeName, exempted on the Su-27 only
+      Su-33:
+        - weapons.missiles.R_27ER*    # pattern: R_27ER, R_27ER_ET, ...
+```
+
+A config that still holds the retired flat list form (`exemptions: [weapons.missiles...]`)
+logs one warning per server explaining the per-aircraft shape and applies no exemption from
+it.
 
 ### Escalation
 
@@ -123,6 +309,21 @@ unit id first appears. While it runs, no count-rise finding is reported, so an a
 first sample catches an empty or partial loadout before DCS populates it is not flagged. Shot
 counts are never gated by the warmup: a shot is a real event. Setting `warmup_s` to `0`
 disables the grace.
+
+### Mission exemptions
+
+The mission sampler reads `env.mission` once per sampling start and ships an `acExemptions`
+payload carrying the mission-wide flags from `forcedOptions` (`immortal`, `fuel` as
+`unlimited_fuel`, `weapons` as `unlimited_weapons`) and `immortal_units`, the names of every
+group and unit whose task or route chain carries a `SetImmortal` action with `value = true`.
+Trigger actions stored as Mission Editor Lua strings are not parsed; anything that cannot be read
+is skipped silently. The listener resets the stored exemptions on every mission load.
+
+Mission-wide `unlimited_fuel` suppresses `fuel` and `fuel_flatline` findings for the mission;
+mission-wide `unlimited_weapons` suppresses `unlimited_weapons` findings; mission-wide
+`immortal` and the per-unit `immortal_units` list exempt the aircraft from the immortal detector.
+One INFO notice per mission and option records that the exemption is active. Mission exemptions
+are always respected; there is no config switch to disable them.
 
 ### Injected spawns
 
@@ -261,6 +462,26 @@ DEFAULT:
       screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       warmup_s: 10.0             # Seconds after a new aircraft first appears during which a rise in the air is not reported while DCS populates the loadout; shot counts are never gated. 0 disables the warmup.
+    immortal:                    # Hits on a player aircraft that do not reduce its damage meter.
+      enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
+      alert: false               # Send the admin alert for a finding of this detector; it is statistical, so it never alerts.
+      screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
+      cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      min_damage: 0.01           # Damage fraction (1 - life / life0) a hit has to raise by at least this much to count as real damage; a smaller rise counts as doing nothing.
+      min_hits: 1                # Hits that each raised the damage meter by less than min_damage inside window_s that raise a statistical finding.
+      window_s: 120.0            # Window over which the under-damaging hits have to land to count as one statistical finding.
+      settle_s: 3.0              # Seconds after a hit during which the highest damage reading is taken as the damage the hit caused.
+    allowed_weapons:             # Weapons carried or fired that the aircraft type's own DCS data does not allow.
+      enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
+      alert: false               # Send the admin alert for a finding of this detector; it is statistical, so it never alerts.
+      screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
+      cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      exemptions: {}             # Per-aircraft exemptions keyed by aircraft typeName; each value lists weapon typeNames, exact or case-sensitive shell patterns (*, ?, [seq]) over the full typeName. Aircraft not listed get no exemption; a flat list is ignored with one warning.
+#       Su-27:                    # Example: the Su-27 and Su-33 may carry PL-12; an F/A-18C carrying PL-12 is still flagged.
+#         - weapons.missiles.PL_12
+#       Su-33:
+#         - weapons.missiles.PL_12
+      data_file: ""              # Path to an allowed-weapons JSON file used directly instead of generating one; empty generates the matrix from the DCS installation and the instance's mods (the shipped allowed_weapons.json is only the fallback when generation is impossible).
 
 # optional, one section per instance; merged over DEFAULT
 # Gotland:                       # instance name, as in nodes.yaml
@@ -273,10 +494,11 @@ DEFAULT:
 `DEFAULT` applies to every instance, and an instance section merges over it. Every key is
 optional: a missing key keeps the built-in default shown in this sample.
 
-Each of the eight detector blocks has an `enabled` switch; every block except `fuel_flatline`
-also has `alert`, which defaults to `true` there. Every block except `injected_spawn` has
-`screenshot` (default `evidence` for `fuel`, `fuel_flatline` and `unlimited_weapons`, `none` for
-the others), which selects what a finding of that detector does: `none` no capture,
+Each of the ten detector blocks has an `enabled` switch; every block except `fuel_flatline`
+also has `alert`, which defaults to `true` except on the statistical `fuel_flatline`, `immortal`
+and `allowed_weapons` blocks. Every block except `injected_spawn` has
+`screenshot` (default `evidence` for `fuel`, `fuel_flatline`, `immortal`, `allowed_weapons` and
+`unlimited_weapons`, `none` for the others), which selects what a finding of that detector does: `none` no capture,
 `evidence` stores the screenshot on the node with an `ac_screenshots` row, `alert` sends it with
 the alert, `both` does both. `injected_spawn` has no `screenshot` key: its finding is a burst,
 not a single player. The other keys are the tunables of that rule. The full key list with ranges
@@ -307,9 +529,9 @@ screenshots and all normal detector alerts keep using the top-level `channel`.
   never reaches the alert layer, while an emitted finding still alerts unless
   `alerts.cooldown_s` says otherwise.
 
-Only critical findings raise an alert. `fuel_flatline` is statistical and never alerts, whatever
-its `alert` key is set to; an escalated statistical finding is critical and alerts like any
-other critical finding. A burst of injected spawns is suppressed by
+Only critical findings raise an alert. `fuel_flatline`, `immortal` and `allowed_weapons` are
+statistical and never alert on their own, whatever their `alert` key is set to; an escalated
+statistical finding is critical and alerts like any other critical finding. A burst of injected spawns is suppressed by
 `detectors.injected_spawn.cooldown_s`, which counts from the last birth of the previous burst and
 is separate from `alerts.cooldown_s`. The same cooldown spaces weapon-owner incidents.
 
@@ -349,8 +571,9 @@ a server-side capture that could not be delivered is kept rather than deleted.
 ### Detector screenshots
 
 Each detector block except `injected_spawn` has its own `screenshot` setting (`none`, `evidence`,
-`alert` or `both`; default `evidence` for `fuel`, `fuel_flatline` and `unlimited_weapons`, `none`
-for the other detectors). When a finding of that detector fires, critical or statistical, the
+`alert` or `both`; default `evidence` for `fuel`, `fuel_flatline`, `immortal`, `allowed_weapons`
+and `unlimited_weapons`, `none` for the other detectors). When a finding of that detector fires,
+critical or statistical, the
 plugin captures a screenshot of the player once per connection session per detector: a
 disconnect and reconnect
 resets it, so the next finding of that detector is captured again. Per-detector captures are

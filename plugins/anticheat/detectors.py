@@ -6,7 +6,10 @@ on its own, which is what the detector pins run against.
 """
 from __future__ import annotations
 
+import fnmatch
+import json
 import math
+import os
 import time
 
 from collections import deque
@@ -38,8 +41,9 @@ SCAN_DEFAULTS = {
 
 # Per-detector blocks. Every key is optional in the plugin config; a missing key keeps the
 # default here. ``enabled`` defaults to true, ``alert`` to true except for the statistical
-# fuel_flatline detector. ``screenshot`` defaults to evidence for fuel, fuel_flatline and
-# unlimited_weapons and to none for every other detector; injected_spawn has no screenshot key.
+# fuel_flatline, immortal and allowed_weapons detectors. ``screenshot`` defaults to evidence
+# for fuel, fuel_flatline, immortal, allowed_weapons and unlimited_weapons and to none for
+# every other detector; injected_spawn has no screenshot key.
 DETECTOR_DEFAULTS: dict[str, dict] = {
     "fuel": {
         "enabled": True,
@@ -106,7 +110,30 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
         "cooldown_s": 30.0,
         "warmup_s": 10.0,
     },
+    "immortal": {
+        "enabled": True,
+        "alert": False,
+        "screenshot": "evidence",
+        "cooldown_s": 30.0,
+        "min_damage": 0.01,
+        "min_hits": 1,
+        "window_s": 120.0,
+        "settle_s": 3.0,
+    },
+    "allowed_weapons": {
+        "enabled": True,
+        "alert": False,
+        "screenshot": "evidence",
+        "cooldown_s": 30.0,
+        "exemptions": {},
+        "data_file": "",
+    },
 }
+
+DEFAULT_ALLOWLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                      "allowed_weapons.json")
+# A malformed or hostile data file cannot exhaust memory or parse for minutes.
+MAX_ALLOWLIST_BYTES = 4 * 1024 * 1024
 
 SCREENSHOT_MODES = ("none", "evidence", "alert", "both")
 
@@ -147,10 +174,29 @@ class Frame:
     uid: int = 0             # unit id: changes on respawn, slot change or air-start
     in_air: bool = True      # False while parked, taxiing or on the runway
     on_tanker: bool = False  # within 100 m of a unit carrying the Tankers attribute
+    life0: float = 0.0       # initial hit points of the aircraft type (unit:getLife0())
 
     @property
     def speed(self) -> float:
         return math.sqrt(self.vel[0] ** 2 + self.vel[1] ** 2 + self.vel[2] ** 2)
+
+
+def damage_fraction(frame: Frame) -> float | None:
+    """Damage meter reading of one frame: 1 - life / life0, or None when life0 is unusable."""
+    life0 = frame.life0
+    if isinstance(life0, bool) or not isinstance(life0, (int, float)) or life0 <= 0:
+        return None
+    return 1.0 - frame.life / life0
+
+
+@dataclass(slots=True)
+class _ImmortalHit:
+    """One landed hit waiting for its damage rise to settle."""
+    t: float
+    pre_damage: float
+    weapon: str = ""
+    peak: float | None = None
+    damage_gain: float = 0.0
 
 
 @dataclass(slots=True)
@@ -196,10 +242,18 @@ class PlayerTrack:
         self._fuel_uid: int | None = None
         self._fuel_min: float | None = None
         self._fuel_rise_since: float | None = None
+        self._immortal_pending: list[_ImmortalHit] = []
+        self._immortal_zero: deque[_ImmortalHit] = deque()
 
     def reset(self) -> None:
         self.frames.clear()
         self._fuel_reset()
+        self._immortal_reset()
+
+    def _immortal_reset(self) -> None:
+        """Forget every pending and counted hit: only a new aircraft does this."""
+        self._immortal_pending.clear()
+        self._immortal_zero.clear()
 
     def _fuel_reset(self) -> None:
         """Forget the fuel baseline: only a legal fuel rise or a new aircraft does this."""
@@ -240,6 +294,7 @@ class PlayerTrack:
                 # a new unit id is another aircraft (respawn, slot change, air-start)
                 self.frames.clear()
                 self._fuel_reset()
+                self._immortal_reset()
             elif self._discontinuous(previous, frame):
                 # a gap, a type change or a restored life is not a continuous flight
                 self.reset()
@@ -248,8 +303,85 @@ class PlayerTrack:
         findings.extend(self._check_displacement(frame))
         self.frames.append(frame)
         findings.extend(self._check_envelope(frame, limits))
+        findings.extend(self._check_immortal(frame))
         self._trim()
         return findings
+
+    def record_hit(self, t: float, uid: int, shooter: str, weapon: str) -> None:
+        """Remember one landed hit on a tracked player aircraft at mission time *t*.
+
+        A hit is measured only against a sampled aircraft of the same unit id that is in the
+        air, has a usable initial hit-point value and was not fired by the player who flies it.
+        """
+        block = self.blocks["immortal"]
+        if not block["enabled"] or not self.frames:
+            return
+        frame = self.frames[-1]
+        if frame.uid != uid or not frame.in_air:
+            return
+        if shooter and shooter == frame.name:
+            return
+        damage = damage_fraction(frame)
+        if damage is None:
+            return
+        if self._immortal_pending and t < self._immortal_pending[-1].t:
+            self._immortal_pending.clear()
+        if self._immortal_zero and t < self._immortal_zero[-1].t:
+            self._immortal_zero.clear()
+        self._immortal_pending.append(_ImmortalHit(t=t, pre_damage=damage, weapon=weapon or ""))
+
+    def _check_immortal(self, frame: Frame) -> list[Finding]:
+        """Settle pending hits against the following samples and count those that did nothing.
+
+        A hit settles once a sample at least ``settle_s`` after it has landed; the highest
+        damage fraction in between is the damage the hit caused. A hit whose damage rise is
+        below ``min_damage`` is counted, and ``min_hits`` counted hits inside ``window_s``
+        raise one statistical finding. Counted hits are consumed by that finding, so the
+        repetition escalation needs a fresh set of hits for the next one.
+        """
+        block = self.blocks["immortal"]
+        if not block["enabled"]:
+            return []
+        damage = damage_fraction(frame)
+        if damage is None:
+            self._immortal_pending.clear()
+            return []
+        settle_s = float(block["settle_s"])
+        min_damage = float(block["min_damage"])
+        remaining: list[_ImmortalHit] = []
+        for hit in self._immortal_pending:
+            if frame.t <= hit.t:
+                remaining.append(hit)
+                continue
+            if hit.peak is None or damage > hit.peak:
+                hit.peak = damage
+            if frame.t - hit.t < settle_s - SPAN_EPSILON_S:
+                remaining.append(hit)
+                continue
+            hit.damage_gain = hit.peak - hit.pre_damage
+            if hit.damage_gain < min_damage:
+                self._immortal_zero.append(hit)
+        self._immortal_pending = remaining
+        window = float(block["window_s"])
+        horizon = frame.t - window
+        while self._immortal_zero and self._immortal_zero[0].t < horizon:
+            self._immortal_zero.popleft()
+        min_hits = int(block["min_hits"])
+        if len(self._immortal_zero) < min_hits:
+            return []
+        hits = list(self._immortal_zero)
+        self._immortal_zero.clear()
+        weapons = sorted({hit.weapon for hit in hits if hit.weapon})
+        return [Finding(
+            detector="immortal",
+            severity="statistical",
+            detail=(f"{len(hits)} hit{'s' if len(hits) != 1 else ''} in {window:.0f} s "
+                    f"raised the damage meter by less than {min_damage:.0%}"),
+            measured={"hits": len(hits), "window_s": window,
+                      "damage_gains": [round(hit.damage_gain, 4) for hit in hits],
+                      "weapons": weapons, "uid": frame.uid, "type": frame.type},
+            expected={"min_hits": min_hits, "min_damage": min_damage},
+        )]
 
     # -- D-01 -------------------------------------------------------------------------------
     def _check_fuel(self, frame: Frame) -> list[Finding]:
@@ -469,6 +601,23 @@ class DetectorSet:
         track = self.tracks.pop(name, None)
         if track is not None:
             track.reset()
+
+    def player_for_uid(self, uid: int) -> str | None:
+        """Player name whose latest sampled aircraft carries unit id *uid*, or None."""
+        if isinstance(uid, bool) or not isinstance(uid, int) or uid <= 0:
+            return None
+        for name, track in self.tracks.items():
+            if track.frames and track.frames[-1].uid == uid:
+                return name
+        return None
+
+    def record_hit(self, t: float, uid: int, shooter: str, weapon: str) -> bool:
+        """Route one landed hit to the tracked player aircraft with unit id *uid*."""
+        name = self.player_for_uid(uid)
+        if name is None:
+            return False
+        self.tracks[name].record_hit(t, uid, shooter, weapon)
+        return True
 
     def clear_session(self, name: str | None = None) -> None:
         """Forget statistical finding counts for one connection session, or all players."""
@@ -1073,3 +1222,201 @@ class SpawnWatch:
             measured={"events": count, "window_s": window},
             expected={"min_events": threshold},
         )
+
+
+def load_weapon_allowlist(path: str | None = None) -> dict[str, frozenset[str]]:
+    """Load the allowed-weapons data file: aircraft typeName -> set of allowed weapon typeNames.
+
+    An absent path argument selects the file shipped with the plugin. The file may be the flat
+    mapping or wrap it under an ``"aircraft"`` object. Non-string keys and non-string or empty
+    weapon entries are dropped; an oversized file or invalid JSON raises.
+    """
+    target = path or DEFAULT_ALLOWLIST_FILE
+    if not os.path.isfile(target):
+        raise FileNotFoundError(f"allowed-weapons data file not found: {target}")
+    size = os.path.getsize(target)
+    if size > MAX_ALLOWLIST_BYTES:
+        raise ValueError(f"allowed-weapons data file is {size} bytes, above {MAX_ALLOWLIST_BYTES}")
+    with open(target, encoding="utf-8") as handle:
+        raw = json.load(handle)
+    if isinstance(raw, dict) and isinstance(raw.get("aircraft"), dict):
+        raw = raw["aircraft"]
+    if not isinstance(raw, dict):
+        raise ValueError("allowed-weapons data file root must be a JSON object")
+    result: dict[str, frozenset[str]] = {}
+    for aircraft, weapons in raw.items():
+        if not isinstance(aircraft, str) or not aircraft.strip():
+            continue
+        if not isinstance(weapons, (list, tuple)):
+            continue
+        names = {weapon for weapon in weapons if isinstance(weapon, str) and weapon}
+        result[aircraft.strip()] = frozenset(names)
+    return result
+
+
+def parse_weapon_exemptions(raw) -> tuple[dict[str, tuple[str, ...]], bool]:
+    """Per-aircraft weapon exemption patterns from the configured value.
+
+    Returns ``(exemptions, legacy)``: ``exemptions`` maps an aircraft typeName to the tuple of
+    shell-style weapon patterns of that aircraft only; ``legacy`` is True when *raw* is the
+    retired flat list form, which grants no exemption. A non-mapping value and malformed
+    entries (non-string aircraft key, non-list value, non-string or empty pattern) are dropped.
+    """
+    if isinstance(raw, (list, tuple)):
+        return {}, True
+    if not isinstance(raw, dict):
+        return {}, False
+    result: dict[str, tuple[str, ...]] = {}
+    for aircraft, patterns in raw.items():
+        if not isinstance(aircraft, str) or not aircraft.strip():
+            continue
+        if not isinstance(patterns, (list, tuple)):
+            continue
+        clean = tuple(pattern for pattern in patterns if isinstance(pattern, str) and pattern)
+        if clean:
+            result[aircraft.strip()] = clean
+    return result, False
+
+
+class AllowedWeaponsWatch:
+    """Weapons a carried loadout or a shot uses that the aircraft type does not allow.
+
+    The allowlist maps an aircraft typeName to the set of weapon typeNames its DCS module
+    declares. A weapon that appears in the ammo snapshot or in an S_EVENT_SHOT and is neither
+    allowed for the aircraft nor exempted raises a statistical finding. An aircraft type
+    missing from the allowlist, an aircraft type whose allowlist is empty, an empty weapon
+    name and a weapon unknown to the whole data file never raise a finding. The same
+    (player, aircraft, weapon) tuple is reported once per connection session; an
+    aircraft-type change resets that memory.
+
+    ``exemptions`` maps an aircraft typeName to the shell-style patterns (``*``, ``?``,
+    ``[seq]``) exempted on that aircraft only, matched case-sensitively against the full weapon
+    typeName with ``fnmatch.fnmatchcase``; a plain weapon typeName is an exact match. An
+    aircraft not listed gets no exemption. Exemptions are the server owner's decision.
+    """
+
+    def __init__(self, detectors: dict | None = None,
+                 allowlist: dict[str, Iterable[str]] | None = None):
+        self.config = detectors or {}
+        self.block = detector_settings(self.config, "allowed_weapons")
+        self.allowlist: dict[str, frozenset[str]] = {}
+        for aircraft, weapons in (allowlist or {}).items():
+            if isinstance(aircraft, str) and isinstance(weapons, (list, tuple, set, frozenset)):
+                self.allowlist[aircraft.strip()] = frozenset(
+                    weapon for weapon in weapons if isinstance(weapon, str) and weapon)
+        self.known = frozenset(
+            weapon for weapons in self.allowlist.values() for weapon in weapons)
+        self.exemptions, _legacy = parse_weapon_exemptions(self.block.get("exemptions"))
+        self._seen: dict[str, tuple[str, set[str]]] = {}
+        self._statistical: dict[str, int] = {}
+        self._last_finding: dict[tuple[str, str], float] = {}
+
+    def settings(self, name: str) -> dict:
+        return detector_settings(self.config, name)
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.block["enabled"])
+
+    @property
+    def alert(self) -> bool:
+        return bool(self.block["alert"])
+
+    def reset(self) -> None:
+        self._seen.clear()
+        self._statistical.clear()
+        self._last_finding.clear()
+
+    def clear_session(self, player: str | None = None) -> None:
+        """Forget the connection-session memory for one player, or for every player."""
+        if player is None:
+            self.reset()
+            return
+        self._seen.pop(player, None)
+        self._statistical.pop(player, None)
+        for key in [key for key in self._last_finding if key[0] == player]:
+            del self._last_finding[key]
+
+    def exempt(self, aircraft: str, weapon: str) -> bool:
+        patterns = self.exemptions.get(aircraft)
+        if not patterns:
+            return False
+        return any(fnmatch.fnmatchcase(weapon, pattern) for pattern in patterns)
+
+    def _cooled(self, player: str, finding: Finding, t: float) -> bool:
+        cooldown = float(self.block.get("cooldown_s", 30.0))
+        key = (player, finding.detector)
+        last = self._last_finding.get(key)
+        if last is not None and last <= t and t - last < cooldown:
+            return False
+        self._last_finding[key] = t
+        return True
+
+    def _escalate(self, player: str, finding: Finding) -> Finding:
+        count = self._statistical.get(player, 0) + 1
+        self._statistical[player] = count
+        if count >= REPETITION_ESCALATION:
+            finding.severity = "critical"
+            finding.detail = (f"repeated {REPETITION_ESCALATION}x in this session: "
+                              f"{finding.detail}")
+        return finding
+
+    def _check(self, t: float, player: str, aircraft_type: str,
+               weapons: Iterable[str], source: str) -> list[Finding]:
+        if not self.enabled:
+            return []
+        aircraft = (aircraft_type or "").strip() if isinstance(aircraft_type, str) else ""
+        if not aircraft:
+            return []
+        allowed = self.allowlist.get(aircraft)
+        if not allowed:
+            return []
+        state = self._seen.get(player)
+        if state is None or state[0] != aircraft:
+            state = self._seen[player] = (aircraft, set())
+        seen = state[1]
+        findings: list[Finding] = []
+        for weapon in weapons:
+            if not isinstance(weapon, str) or not weapon:
+                continue
+            if weapon in seen or weapon in allowed:
+                continue
+            if weapon not in self.known:
+                continue
+            if self.exempt(aircraft, weapon):
+                continue
+            seen.add(weapon)
+            finding = Finding(
+                detector="allowed_weapons",
+                severity="statistical",
+                detail=f"{aircraft} carried or fired {weapon}, which its DCS loadout does not "
+                       f"allow",
+                measured={"aircraft": aircraft, "weapon": weapon, "source": source},
+                expected={"allowlist": "weapon not listed for this aircraft"},
+            )
+            if self._cooled(player, finding, t):
+                findings.append(self._escalate(player, finding))
+        return findings
+
+    def ammo_snapshot(self, t: float, player: str, aircraft_type: str,
+                      entries: Iterable[dict]) -> list[Finding]:
+        """Check a player's carried ammo snapshot against the aircraft allowlist."""
+        weapons: list[str] = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            weapon = entry.get("typeName")
+            if not isinstance(weapon, str) or not weapon:
+                continue
+            try:
+                count = int(entry.get("count", 0))
+            except (TypeError, ValueError):
+                continue
+            if count > 0:
+                weapons.append(weapon)
+        return self._check(t, player, aircraft_type, weapons, "ammo")
+
+    def record_shot(self, t: float, player: str, aircraft_type: str,
+                    weapon: str) -> list[Finding]:
+        """Check one fired weapon name against the aircraft allowlist."""
+        return self._check(t, player, aircraft_type, [weapon], "shot")

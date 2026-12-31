@@ -75,6 +75,26 @@ DEFAULT:
       screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       warmup_s: 10.0             # Seconds after a new aircraft first appears during which a rise in the air is not reported while DCS populates the loadout; shot counts are never gated. 0 disables the warmup.
+    immortal:                    # Hits on a player aircraft that do not reduce its damage meter.
+      enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
+      alert: false               # Send the admin alert for a finding of this detector; it is statistical, so it never alerts.
+      screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
+      cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      min_damage: 0.01           # Damage fraction (1 - life / life0) a hit has to raise by at least this much to count as real damage; a smaller rise counts as doing nothing.
+      min_hits: 1                # Hits that each raised the damage meter by less than min_damage inside window_s that raise a statistical finding.
+      window_s: 120.0            # Window over which the under-damaging hits have to land to count as one statistical finding.
+      settle_s: 3.0              # Seconds after a hit during which the highest damage reading is taken as the damage the hit caused.
+    allowed_weapons:             # Weapons carried or fired that the aircraft type's own DCS data does not allow.
+      enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
+      alert: false               # Send the admin alert for a finding of this detector; it is statistical, so it never alerts.
+      screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
+      cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
+      exemptions: {}             # Per-aircraft exemptions keyed by aircraft typeName; each value lists weapon typeNames, exact or case-sensitive shell patterns (*, ?, [seq]) over the full typeName. Aircraft not listed get no exemption; a flat list is ignored with one warning.
+#       Su-27:                    # Example: the Su-27 and Su-33 may carry PL-12; an F/A-18C carrying PL-12 is still flagged.
+#         - weapons.missiles.PL_12
+#       Su-33:
+#         - weapons.missiles.PL_12
+      data_file: ""              # Path to an allowed-weapons JSON file used directly instead of generating one; empty generates the matrix from the DCS installation and the instance's mods (the shipped allowed_weapons.json is only the fallback when generation is impossible).
 
 # optional, one section per instance; merged over DEFAULT
 # Gotland:                       # instance name, as in nodes.yaml

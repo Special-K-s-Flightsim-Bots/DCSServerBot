@@ -155,7 +155,14 @@ def lua_list(table) -> list:
 
 
 def messages(runtime) -> list:
-    return lua_list(runtime.eval("__messages"))
+    """acSamples messages only; acExemptions is the separate mission exemption notice."""
+    return [msg for msg in lua_list(runtime.eval("__messages"))
+            if msg["command"] == "acSamples"]
+
+
+def exemption_messages(runtime) -> list:
+    return [msg for msg in lua_list(runtime.eval("__messages"))
+            if msg["command"] == "acExemptions"]
 
 
 def message_rows(message) -> dict[str, list]:
@@ -636,3 +643,113 @@ def test_a_unit_whose_get_desc_fails_is_guarded_without_a_limits_entry():
     limits = msgs[0]["limits"]
     assert limits["F-16C_50"] is None
     assert limits["FA-18C_hornet"]["NyMax"] == 5.9
+
+
+# --------------------------------------------------------------- initial hit points (life0)
+
+LIFE0_OVERRIDES = """
+__life0_calls = 0
+function __player1.getLife0(self)
+    __life0_calls = __life0_calls + 1
+    return 50.25
+end
+function __player2.getLife0(self) return 20 end
+function __player3.getLife0(self) error('boom') end
+"""
+
+
+def test_life0_is_shipped_once_per_type_and_a_failing_call_is_omitted():
+    runtime = _run_custom(LIFE0_OVERRIDES)
+    msgs = messages(runtime)
+    life0 = msgs[0]["life0"]
+    assert life0["FA-18C_hornet"] == 50.25
+    assert life0["Su-27"] == 20
+    assert life0["F-16C_50"] is None
+    assert msgs[1]["life0"] is None
+    assert runtime.eval("__life0_calls") == 1
+
+
+def test_missing_get_life0_ships_no_life0_key():
+    runtime = run_sampler(steps=11)
+    assert messages(runtime)[0]["life0"] is None
+
+
+# --------------------------------------------------------------- mission exemptions
+
+EXEMPTIONS_PRELUDE = """
+env.mission = {
+    forcedOptions = { immortal = true, fuel = true, weapons = true, easyFlight = true },
+    coalition = {
+        blue = { country = { { plane = { group = {
+            { name = 'Hornet-1',
+              units = { { name = 'Hornet-1-1' }, { name = 'Hornet-1-2' } },
+              route = { points = {
+                { task = { id = 'ComboTask', params = { tasks = {
+                    { id = 'WrappedAction', params = { action = {
+                        id = 'SetImmortal', params = { value = true } } } },
+                } } } },
+              } } },
+            { name = 'Viper-1',
+              units = { { name = 'Viper-1-1' } },
+              route = { points = {
+                { task = { id = 'ComboTask', params = { tasks = {
+                    { id = 'WrappedAction', params = { action = {
+                        id = 'SetImmortal', params = { value = false } } } },
+                } } } },
+              } } },
+        } } } } },
+        red = { country = { { helicopter = { group = {
+            { name = 'Hind-1',
+              units = { { name = 'Hind-1-1' } },
+              task = { id = 'WrappedAction', params = { action = {
+                  id = 'SetImmortal', params = { value = true } } } } },
+        } } } } },
+    },
+}
+"""
+
+
+def test_mission_exemptions_report_forced_options_and_immortal_units():
+    runtime = new_runtime(EXEMPTIONS_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1 })")
+    msgs = exemption_messages(runtime)
+    assert len(msgs) == 1
+    msg = msgs[0]
+    assert msg["immortal"] is True
+    assert msg["unlimited_fuel"] is True
+    assert msg["unlimited_weapons"] is True
+    assert set(lua_list(msg["immortal_units"])) == {
+        "Hornet-1", "Hornet-1-1", "Hornet-1-2", "Hind-1", "Hind-1-1"}
+
+
+def test_mission_without_options_sends_default_exemptions():
+    runtime = new_runtime()
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1 })")
+    msgs = exemption_messages(runtime)
+    assert len(msgs) == 1
+    msg = msgs[0]
+    assert msg["immortal"] is False
+    assert msg["unlimited_fuel"] is False
+    assert msg["unlimited_weapons"] is False
+    assert lua_list(msg["immortal_units"]) == []
+    assert lua_list(runtime.eval("__warnings")) == []
+
+
+def test_malformed_mission_table_is_skipped_silently():
+    runtime = new_runtime("env.mission = 'garbage'")
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1 })")
+    msgs = exemption_messages(runtime)
+    assert len(msgs) == 1
+    assert msgs[0]["immortal"] is False
+    assert lua_list(msgs[0]["immortal_units"]) == []
+    assert lua_list(runtime.eval("__warnings")) == []
+
+
+def test_exemptions_are_sent_once_per_sampling_start():
+    runtime = new_runtime(EXEMPTIONS_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 2 })")
+    for step in range(11):
+        runtime.execute(f"__now = {step * 0.2}")
+        runtime.execute("if __scheduled then __scheduled() end")
+    assert len(exemption_messages(runtime)) == 1
+    assert len(messages(runtime)) == 1

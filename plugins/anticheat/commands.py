@@ -24,6 +24,17 @@ class Anticheat(Plugin[AnticheatEventListener]):
 
     anticheat = Group(name="anticheat", description=_("Anti-cheat findings for this server"))
 
+    async def cog_load(self) -> None:
+        await super().cog_load()
+        if self.eventlistener:
+            self.eventlistener.start_general_allowlist()
+
+    async def cog_unload(self) -> None:
+        task = getattr(self.eventlistener, 'general_startup_task', None)
+        if task is not None and not task.done():
+            task.cancel()
+        await super().cog_unload()
+
     @anticheat.command(description=_("List the open anti-cheat findings of a server"))
     @app_commands.guild_only()
     @utils.app_has_role('DCS Admin')

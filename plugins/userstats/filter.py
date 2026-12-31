@@ -55,6 +55,7 @@ class StatisticsFilter(ABC):
 
 
 class PeriodFilter(StatisticsFilter):
+    _UNIT_PATTERN = re.compile(r'^\d+\s+(year|month|week|day|hour|minute|quarter|halfyear)s?$')
 
     @staticmethod
     def list(bot: DCSServerBot) -> list[str]:
@@ -79,13 +80,25 @@ class PeriodFilter(StatisticsFilter):
         A period is supported if:
         • it starts with 'period:'  (custom range syntax)
         • it is one of the names in .list()
-        • it contains a hyphen and the hyphen syntax is valid
+        • it contains a hyphen and the start-end split filter() performs would not raise
         """
-        return (
-            (period and period.startswith('period:')) or
-            period in PeriodFilter.list(bot) or
-            '-' in period
-        )
+        if not period:
+            return False
+        if period.startswith('period:') or period in PeriodFilter.list(bot):
+            return True
+        if '-' not in period:
+            return False
+        start, end = [p.strip() for p in period.split('-', 1)]
+        if PeriodFilter._UNIT_PATTERN.match(end):
+            return True
+        try:
+            if start:
+                PeriodFilter.parse_date(start)
+            if end:
+                PeriodFilter.parse_date(end)
+        except ValueError:
+            return False
+        return True
 
     @staticmethod
     def parse_date(date_str: str) -> datetime:
@@ -152,8 +165,7 @@ class PeriodFilter(StatisticsFilter):
             start, end = [p.strip() for p in period.split('-', 1)]
 
             # Pattern for “X unit” (e.g. “2 week”, “5 days”)
-            pattern = re.compile(r'^\d+\s+(year|month|week|day|hour|minute|quarter|halfyear)s?$')
-            if pattern.match(end):
+            if PeriodFilter._UNIT_PATTERN.match(end):
                 return f"s.hop_on > ((now() AT TIME ZONE 'utc') - interval '{end}')"
 
             # Otherwise treat both sides as dates

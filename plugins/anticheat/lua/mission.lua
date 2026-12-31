@@ -26,6 +26,9 @@ local sampling = {
     -- type; only types not yet sent are queued in limits_pending for the next flush.
     aircraft_limits   = {},
     limits_pending    = {},
+    -- Initial hit points (unit:getLife0()) cached once per type and shipped in life0_pending.
+    aircraft_life0    = {},
+    life0_pending     = {},
     -- Diagnostic ammo probe: sampled at most once per ammo_interval and shipped only on change.
     -- Unlimited-weapons ammo snapshots: sampled every ammo_sample_s and shipped as a top-level
     -- ammo array carrying the full loadout of every sampled player.
@@ -216,6 +219,23 @@ local function read_limits(unit, type_name)
     end
 end
 
+-- Reads the unit's initial hit points once per type name; a failing getLife0 is cached as 0
+-- and never shipped, so the bot skips damage computation for that type.
+local function read_life0(unit, type_name)
+    if type_name == nil or type_name == '' or sampling.aircraft_life0[type_name] ~= nil then
+        return
+    end
+    local value = 0
+    local ok, life0 = pcall(function() return unit:getLife0() end)
+    if ok and type(life0) == 'number' and life0 > 0 then
+        value = life0
+    end
+    sampling.aircraft_life0[type_name] = value
+    if value > 0 then
+        sampling.life0_pending[type_name] = round(value, 3)
+    end
+end
+
 local function read_ammo(unit)
     local ok, ammo = pcall(function() return unit:getAmmo() end)
     if not ok or not ammo then
@@ -284,6 +304,7 @@ local function collect(now)
                 local uid = unit:getID()
                 local type_name = unit:getTypeName()
                 read_limits(unit, type_name)
+                read_life0(unit, type_name)
                 local row = {
                     player_name,
                     type_name,
@@ -343,6 +364,10 @@ local function flush(now)
         message.limits = sampling.limits_pending
         sampling.limits_pending = {}
     end
+    if next(sampling.life0_pending) ~= nil then
+        message.life0 = sampling.life0_pending
+        sampling.life0_pending = {}
+    end
     dcsbot.sendBotTable(message)
     sampling.rows = {}
     sampling.ammo_pending = {}
@@ -358,6 +383,93 @@ local function log_timing(now)
     tm.last_log = now
     tm.tick_max, tm.tick_sum, tm.tick_count = 0, 0, 0
     tm.flush_max, tm.flush_sum, tm.flush_count = 0, 0, 0
+end
+
+-- True when any task/action nested under *node* is SetImmortal with value = true.
+local function has_immortal_action(node, depth, seen)
+    if type(node) ~= 'table' or depth > 32 or seen[node] then
+        return false
+    end
+    seen[node] = true
+    if node.id == 'SetImmortal' then
+        return type(node.params) == 'table' and node.params.value == true
+    end
+    for _, value in pairs(node) do
+        if type(value) == 'table' and has_immortal_action(value, depth + 1, seen) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Mission exemptions from the mission table: forcedOptions switches and the names of every
+-- group and unit carrying a SetImmortal action. Unreadable parts are skipped silently.
+local function collect_exemptions()
+    local exemptions = {
+        immortal = false,
+        unlimited_fuel = false,
+        unlimited_weapons = false,
+        immortal_units = {}
+    }
+    local mission = env.mission
+    if type(mission) ~= 'table' then
+        return exemptions
+    end
+    local forced = mission.forcedOptions
+    if type(forced) == 'table' then
+        exemptions.immortal = forced.immortal == true
+        exemptions.unlimited_fuel = forced.fuel == true
+        exemptions.unlimited_weapons = forced.weapons == true
+    end
+    local listed = {}
+    local function add(name)
+        if type(name) == 'string' and name ~= '' and not listed[name] then
+            listed[name] = true
+            exemptions.immortal_units[#exemptions.immortal_units + 1] = name
+        end
+    end
+    local coalition = mission.coalition
+    if type(coalition) ~= 'table' then
+        return exemptions
+    end
+    for _, coa in pairs(coalition) do
+        local countries = type(coa) == 'table' and coa.country or nil
+        if type(countries) == 'table' then
+            for _, country in pairs(countries) do
+                if type(country) == 'table' then
+                    for _, category in ipairs({ 'plane', 'helicopter', 'vehicle', 'ship' }) do
+                        local bucket = country[category]
+                        local groups = type(bucket) == 'table' and bucket.group or nil
+                        if type(groups) == 'table' then
+                            for _, group in pairs(groups) do
+                                if type(group) == 'table'
+                                        and has_immortal_action(group, 0, {}) then
+                                    add(group.name)
+                                    if type(group.units) == 'table' then
+                                        for _, unit in pairs(group.units) do
+                                            if type(unit) == 'table' then
+                                                add(unit.name)
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return exemptions
+end
+
+local function send_exemptions()
+    local ok, exemptions = pcall(collect_exemptions)
+    if not ok or type(exemptions) ~= 'table' then
+        return
+    end
+    exemptions.command = 'acExemptions'
+    pcall(dcsbot.sendBotTable, exemptions)
 end
 
 local function tick()
@@ -464,10 +576,13 @@ function dcsbot.startSampling(json)
     sampling.last_player_scan = nil
     sampling.aircraft_limits  = {}
     sampling.limits_pending   = {}
+    sampling.aircraft_life0   = {}
+    sampling.life0_pending    = {}
     if sampling.timer_id then
         timer.removeFunction(sampling.timer_id)
     end
     sampling.timer_id = timer.scheduleFunction(tick, {}, timer.getTime() + 1 / sampling.hz)
+    send_exemptions()
     env.info('DCSServerBot - Anticheat: sampling started at ' .. tostring(sampling.hz) .. ' Hz')
 end
 
@@ -483,6 +598,8 @@ function dcsbot.stopSampling()
     sampling.last_player_scan = nil
     sampling.aircraft_limits  = {}
     sampling.limits_pending   = {}
+    sampling.aircraft_life0   = {}
+    sampling.life0_pending    = {}
     sampling.ammo_sig = {}
     sampling.ammo_pending = {}
     env.info('DCSServerBot - Anticheat: sampling stopped')

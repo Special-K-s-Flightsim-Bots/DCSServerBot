@@ -16,9 +16,10 @@ from core.services.registry import ServiceRegistry
 from services.bot import BotService
 
 from . import discord_buttons, writes
+from .allowlist import resolve_allowlist, resolve_general_allowlist
 from .detectors import (
-    DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, WeaponOwnerWatch, WeaponWatch,
-    detector_settings,
+    AllowedWeaponsWatch, DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, WeaponOwnerWatch,
+    WeaponWatch, detector_settings, parse_weapon_exemptions,
 )
 
 if TYPE_CHECKING:
@@ -32,6 +33,9 @@ SCREENSHOT_MODES = ('none',) + SCREENSHOT_DELIVERY_MODES
 LEGACY_SCREENSHOTS_WARNING = (
     "screenshots.on_takeoff / screenshots.deliver are no longer read; "
     "use screenshots.takeoff (none|evidence|alert|both)")
+LEGACY_WEAPON_EXEMPTIONS_WARNING = (
+    "allowed_weapons.exemptions is a flat list and is ignored; exempt per aircraft typeName "
+    "instead, e.g. exemptions: {Su-27: [weapons.missiles.PL_12], Su-33: [weapons.missiles.PL_12]}")
 CANDIDATE_TEXT_LIMIT = 1400
 IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp')
 
@@ -46,6 +50,16 @@ def screenshot_attachment_name(key: str) -> str:
     return name
 
 
+def node_dcs_path(node) -> str | None:
+    """The DCS installation directory the node configures, expanded; None when absent."""
+    node_locals = getattr(node, 'locals', None)
+    if not isinstance(node_locals, dict):
+        return None
+    dcs = node_locals.get('DCS')
+    installation = dcs.get('installation') if isinstance(dcs, dict) else None
+    return os.path.expandvars(str(installation)) if installation else None
+
+
 def birth_object_id(initiator: dict) -> int | None:
     """The object internal id of an event initiator: initiator.unit.id_, else initiator.object_id."""
     unit = initiator.get('unit')
@@ -55,6 +69,52 @@ def birth_object_id(initiator: dict) -> int | None:
         if isinstance(value, int) and not isinstance(value, bool):
             return value
     return None
+
+
+@dataclass
+class MissionExemptions:
+    """Detection exemptions the mission itself configures, from the sampler's acExemptions payload."""
+    immortal: bool = False
+    unlimited_fuel: bool = False
+    unlimited_weapons: bool = False
+    immortal_units: set[str] = field(default_factory=set)
+
+    def exempts_detector(self, detector: str) -> bool:
+        if detector in ('fuel', 'fuel_flatline'):
+            return self.unlimited_fuel
+        if detector == 'unlimited_weapons':
+            return self.unlimited_weapons
+        if detector == 'immortal':
+            return self.immortal
+        return False
+
+    def exempts_unit(self, name: str) -> bool:
+        return name in self.immortal_units
+
+
+EXEMPTION_NOTICES = (
+    ('unlimited_fuel', 'mission unlimited fuel exempts the fuel and fuel_flatline detectors'),
+    ('unlimited_weapons', 'mission unlimited weapons exempts the unlimited_weapons detector'),
+    ('immortal', 'mission immortal exempts the immortal detector'),
+)
+
+
+def parse_exemptions(data: dict) -> MissionExemptions:
+    """Mission exemptions from an acExemptions payload; malformed entries are dropped."""
+    if not isinstance(data, dict):
+        return MissionExemptions()
+    units: set[str] = set()
+    raw_units = data.get('immortal_units')
+    if isinstance(raw_units, (list, tuple)):
+        for name in raw_units:
+            if isinstance(name, str) and name.strip():
+                units.add(name.strip())
+    return MissionExemptions(
+        immortal=data.get('immortal') is True,
+        unlimited_fuel=data.get('unlimited_fuel') is True,
+        unlimited_weapons=data.get('unlimited_weapons') is True,
+        immortal_units=units,
+    )
 
 
 @dataclass
@@ -81,6 +141,7 @@ class ServerState:
     spawn: SpawnWatch
     weapons: WeaponWatch
     weapon_owner: WeaponOwnerWatch
+    allowed_weapons: AllowedWeaponsWatch | None = None
     mission: str | None = None
     sessions: dict[str, int] = field(default_factory=dict)     # ucid -> session id
     samples: dict[str, int] = field(default_factory=dict)     # ucid -> frames seen
@@ -88,6 +149,7 @@ class ServerState:
     ammo: dict[str, dict] = field(default_factory=dict)       # player name -> uid/in_air/counts
     types: dict[str, str] = field(default_factory=dict)       # player name -> aircraft type
     limits: dict[str, dict] = field(default_factory=dict)     # aircraft type -> DCS descriptor limits
+    life0: dict[str, float] = field(default_factory=dict)     # aircraft type -> initial hit points
     sampling_sent: bool = False                               # startSampling requested this state
     ammo_resync_until: float = 0.0                            # monotonic deadline for pre-resync ammo
     alerted: dict[tuple[str, str], float] = field(default_factory=dict)
@@ -101,6 +163,20 @@ class ServerState:
     screenshot_legacy_logged: bool = False
     screenshot_invalid_logged: bool = False
     screenshot_channel_invalid_logged: bool = False
+    exemptions_legacy_logged: bool = False
+    exemptions: MissionExemptions = field(default_factory=MissionExemptions)
+    exemption_logged: set[str] = field(default_factory=set)
+    allowed_weapons_warned: set[str] = field(default_factory=set)
+    allowed_weapons_task: asyncio.Task | None = None
+    allowed_weapons_generation: int = 0
+
+    def cancel_allowed_weapons(self) -> None:
+        """Cancel the background matrix resolve and invalidate any in-flight token."""
+        self.allowed_weapons_generation += 1
+        task = self.allowed_weapons_task
+        self.allowed_weapons_task = None
+        if task is not None and not task.done():
+            task.cancel()
 
     def cancel_captures(self) -> None:
         for task in list(self.capture_tasks.values()):
@@ -123,6 +199,55 @@ class AnticheatEventListener(EventListener["Anticheat"]):
     def __init__(self, plugin: "Anticheat"):
         super().__init__(plugin)
         self.states: dict[str, ServerState] = {}
+        self.general_startup_task: asyncio.Task | None = None
+        self.general_startup_key: str | None = None
+
+    # -- startup general map ---------------------------------------------------------------
+    def start_general_allowlist(self) -> asyncio.Task | None:
+        """Start the one background general-map resolve for the node's DCS installation."""
+        if self.general_startup_task is not None and not self.general_startup_task.done():
+            return self.general_startup_task
+        node = self.plugin.node
+        dcs_path = node_dcs_path(node)
+        if not dcs_path:
+            self.log.warning(
+                "Anticheat: node config has no DCS.installation path; "
+                "general allowed-weapons map not built at startup")
+            return None
+        self.general_startup_key = dcs_path
+        task = asyncio.create_task(self._resolve_general_startup(dcs_path))
+        self.general_startup_task = task
+        return task
+
+    async def _resolve_general_startup(self, dcs_path: str) -> None:
+        """Resolve the node general map off the event loop; never raises."""
+        label = getattr(self.plugin.node, 'name', None) or 'node'
+        try:
+            await asyncio.to_thread(
+                resolve_general_allowlist, dcs_path,
+                label=label, log=self.log)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - startup resolution never breaks the plugin
+            self.log.warning(
+                "Anticheat: general allowed-weapons startup resolution failed for %s (%s): %s",
+                label, dcs_path, exc)
+
+    async def _await_general_startup(self, server: Server) -> None:
+        """Wait for a still-running startup resolve of the same installation before refreshing."""
+        task = getattr(self, 'general_startup_task', None)
+        if task is None or task.done():
+            return
+        if getattr(self, 'general_startup_key', None) != self._dcs_path(server):
+            return
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if task.cancelled():
+                return
+            raise
+        except Exception:  # noqa: BLE001 - a failed startup resolve is retried by the refresh
+            pass
 
     # -- state -----------------------------------------------------------------------------
     def _state(self, server: Server) -> ServerState:
@@ -136,7 +261,109 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 weapons=WeaponWatch(detectors),
                 weapon_owner=WeaponOwnerWatch(detectors),
             )
+            state.allowed_weapons = self._allowed_weapons(server, detectors, state)
+            self._warn_legacy_weapon_exemptions(server, state, detectors)
         return state
+
+    def _warn_legacy_weapon_exemptions(self, server: Server, state: ServerState,
+                                       detectors: dict) -> None:
+        """Log one warning per server when the retired flat exemptions list is configured."""
+        if state.exemptions_legacy_logged:
+            return
+        block = detector_settings(detectors, 'allowed_weapons')
+        _exemptions, legacy = parse_weapon_exemptions(block.get('exemptions'))
+        if not legacy:
+            return
+        state.exemptions_legacy_logged = True
+        self.log.warning("Anticheat: %s: %s", server.name, LEGACY_WEAPON_EXEMPTIONS_WARNING)
+
+    @staticmethod
+    def _dcs_path(server: Server) -> str | None:
+        """The DCS installation directory the node configures, expanded; None when absent."""
+        return node_dcs_path(getattr(server, 'node', None))
+
+    @staticmethod
+    def _instance_home(server: Server) -> str | None:
+        """The instance's Saved Games home, expanded; None when absent."""
+        instance = getattr(server, 'instance', None)
+        home = getattr(instance, 'home', None) if instance else None
+        return os.path.expandvars(str(home)) if home else None
+
+    @staticmethod
+    def _instance_name(server: Server) -> str | None:
+        """The instance name of one server; None when absent."""
+        instance = getattr(server, 'instance', None)
+        name = getattr(instance, 'name', None) if instance else None
+        return str(name) if name else None
+
+    def _allowed_weapons(self, server: Server, detectors: dict,
+                         state: ServerState) -> AllowedWeaponsWatch:
+        block = detector_settings(detectors, 'allowed_weapons')
+        configured = block.get('data_file') or None
+        path = configured if isinstance(configured, str) and configured else None
+        try:
+            allowlist = resolve_allowlist(
+                self._dcs_path(server), self._instance_home(server),
+                instance_name=self._instance_name(server), data_file=path,
+                generate=False, label=server.name, log=self.log,
+                warned=state.allowed_weapons_warned)
+        except (OSError, ValueError) as exc:
+            self.log.warning("Anticheat: allowed_weapons data could not be loaded: %s", exc)
+            allowlist = {}
+        return AllowedWeaponsWatch(detectors, allowlist)
+
+    def _schedule_allowed_weapons_refresh(self, server: Server, state: ServerState) -> None:
+        """Resolve the matrix in the background; a new schedule supersedes the running one."""
+        state.cancel_allowed_weapons()
+        state.allowed_weapons_generation += 1
+        token = state.allowed_weapons_generation
+        task = asyncio.create_task(self._refresh_allowed_weapons(server, state, token))
+        state.allowed_weapons_task = task
+
+        def _done(finished: asyncio.Task, current: ServerState = state) -> None:
+            if current.allowed_weapons_task is finished:
+                current.allowed_weapons_task = None
+
+        task.add_done_callback(_done)
+
+    def _warn_refresh_failure(self, server: Server, state: ServerState, exc: Exception) -> None:
+        """Log a background refresh failure once per server; later failures stay at DEBUG."""
+        key = 'refresh_failed'
+        if key in state.allowed_weapons_warned:
+            self.log.debug("Anticheat: allowed-weapons refresh failed on %s: %s",
+                           server.name, exc)
+            return
+        state.allowed_weapons_warned.add(key)
+        self.log.warning("Anticheat: allowed-weapons refresh failed on %s: %s",
+                         server.name, exc)
+
+    async def _refresh_allowed_weapons(self, server: Server, state: ServerState,
+                                       token: int | None = None) -> None:
+        """Resolve the instance matrix off the event loop: cache hit, regenerate or fallback."""
+        detectors = self.get_config(server).get('detectors') or {}
+        self._warn_legacy_weapon_exemptions(server, state, detectors)
+        block = detector_settings(detectors, 'allowed_weapons')
+        configured = block.get('data_file') or None
+        data_file = configured if isinstance(configured, str) and configured else None
+
+        def superseded() -> bool:
+            return token is not None and state.allowed_weapons_generation != token
+
+        await self._await_general_startup(server)
+        try:
+            allowlist = await asyncio.to_thread(
+                resolve_allowlist, self._dcs_path(server), self._instance_home(server),
+                instance_name=self._instance_name(server), data_file=data_file,
+                label=server.name, log=self.log,
+                warned=state.allowed_weapons_warned, cancelled=superseded)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a refresh failure never breaks the listener
+            self._warn_refresh_failure(server, state, exc)
+            return
+        if superseded():
+            return
+        state.allowed_weapons = AllowedWeaponsWatch(detectors, allowlist)
 
     def _enabled(self, server: Server) -> bool:
         return bool(self.get_config(server).get('enabled', True))
@@ -205,6 +432,14 @@ class AnticheatEventListener(EventListener["Anticheat"]):
     def _probe(self, server: Server) -> tuple[bool, bool]:
         block = self.get_config(server).get('probe') or {}
         return bool(block.get('ammo', False)), bool(block.get('shots', False))
+
+    def _detector_exempt(self, server: Server, state: ServerState, detector: str) -> bool:
+        """True when the mission config exempts *detector* for this mission."""
+        return state.exemptions.exempts_detector(detector)
+
+    def _immortal_exempt(self, server: Server, state: ServerState, name: str) -> bool:
+        """True when the mission marks this unit/group immortal or enables mission-wide immortal."""
+        return state.exemptions.immortal or state.exemptions.exempts_unit(name)
 
     @staticmethod
     def _screenshot_url(server: Server, key: str) -> str:
@@ -718,6 +953,28 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                                          payload["shooter_ucid"])
         await self._deliver_weapon_alert(server, state)
 
+    def _record_immortal_hit(self, server: Server, state: ServerState, data: dict,
+                             shooter: str, target: dict, weapon: str) -> None:
+        """Record one S_EVENT_HIT on a tracked player aircraft for the immortal detector."""
+        if not state.detectors.enabled("immortal"):
+            return
+        target_uid = birth_object_id(target)
+        if target_uid is None or target_uid <= 0:
+            return
+        player_name = state.detectors.player_for_uid(target_uid)
+        if player_name is None:
+            return
+        target_name = target.get("unit_name") or target.get("name")
+        if self._immortal_exempt(server, state, player_name):
+            return
+        if isinstance(target_name, str) and target_name \
+                and self._immortal_exempt(server, state, target_name):
+            return
+        mission_time = self._event_time(data)
+        if mission_time is None:
+            return
+        state.detectors.record_hit(mission_time, target_uid, shooter, weapon)
+
     # -- events ----------------------------------------------------------------------------
     @event(name="onPlayerConnect")
     async def onPlayerConnect(self, server: Server, data: dict) -> None:
@@ -735,6 +992,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if name:
             state.ucids[name] = ucid
             state.detectors.clear_session(name)
+            if state.allowed_weapons is not None:
+                state.allowed_weapons.clear_session(name)
         state.detectors.reset_player(name)
         session_id = await writes.open_session(self.apool, server.name, ucid, state.mission,
                                                name=name)
@@ -763,6 +1022,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if name:
             state.detectors.reset_player(name)
             state.detectors.clear_session(name)
+            if state.allowed_weapons is not None:
+                state.allowed_weapons.clear_session(name)
         session_id = state.sessions.pop(ucid, None)
         state.captured.discard(ucid)
         state.detector_captured = {key for key in state.detector_captured if key[0] != ucid}
@@ -775,20 +1036,26 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if not self._enabled(server):
             return
         if server.status == Status.RUNNING:
+            state = self._state(server)
+            self._schedule_allowed_weapons_refresh(server, state)
             await self._start_sampling(server)
 
     @event(name="onMissionLoadEnd")
     async def onMissionLoadEnd(self, server: Server, data: dict) -> None:
         state = self._state(server)
+        state.cancel_allowed_weapons()
         state.cancel_captures()
         state.detectors.reset()
         state.ledger.reset()
         state.spawn.reset()
         state.weapon_owner.reset()
         state.weapons.reset()
+        if state.allowed_weapons is not None:
+            state.allowed_weapons.reset()
         state.ammo.clear()
         state.types.clear()
         state.limits.clear()
+        state.life0.clear()
         state.spawn_alert = None
         state.weapon_alert = None
         state.sessions.clear()
@@ -797,9 +1064,12 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.alerted.clear()
         state.captured.clear()
         state.detector_captured.clear()
+        state.exemptions = MissionExemptions()
+        state.exemption_logged.clear()
         mission = getattr(server, 'current_mission', None)
         state.mission = getattr(mission, 'name', None)
         if self._enabled(server):
+            self._schedule_allowed_weapons_refresh(server, state)
             await self._start_sampling(server)
 
     async def _start_sampling(self, server: Server) -> None:
@@ -819,6 +1089,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         await server.send_to_dcs(message)
         state.ammo.clear()
         state.weapons.reset()
+        if state.allowed_weapons is not None:
+            state.allowed_weapons.reset()
         state.sampling_sent = True
         state.ammo_resync_until = time.monotonic() + AMMO_RESYNC_GRACE_S
 
@@ -830,15 +1102,19 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             if session_id is not None:
                 await writes.update_samples(self.apool, session_id, samples)
         await writes.close_sessions(self.apool, server.name)
+        state.cancel_allowed_weapons()
         state.cancel_captures()
         state.detectors.reset()
         state.ledger.reset()
         state.spawn.reset()
         state.weapon_owner.reset()
         state.weapons.reset()
+        if state.allowed_weapons is not None:
+            state.allowed_weapons.reset()
         state.ammo.clear()
         state.types.clear()
         state.limits.clear()
+        state.life0.clear()
         state.spawn_alert = None
         state.weapon_alert = None
         state.sessions.clear()
@@ -846,6 +1122,19 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.ucids.clear()
         state.captured.clear()
         state.detector_captured.clear()
+        state.exemptions = MissionExemptions()
+        state.exemption_logged.clear()
+
+    @event(name="acExemptions")
+    async def acExemptions(self, server: Server, data: dict) -> None:
+        if not self._enabled(server):
+            return
+        state = self._state(server)
+        state.exemptions = parse_exemptions(data)
+        for option, notice in EXEMPTION_NOTICES:
+            if getattr(state.exemptions, option) and option not in state.exemption_logged:
+                state.exemption_logged.add(option)
+                self.log.info("Anticheat: %s: %s for this mission", server.name, notice)
 
     @event(name="acSamples")
     async def acSamples(self, server: Server, data: dict) -> None:
@@ -861,14 +1150,21 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             await self._start_sampling(server)
         mission_time = float(data.get('t') or 0.0) or None
         state.limits.update(self._parse_limits(data.get('limits')))
+        state.life0.update(self._parse_life0(data.get('life0')))
         frames = self._parse(data)
+        for frame in frames:
+            frame.life0 = state.life0.get(frame.type, 0.0)
         for frame in frames:
             state.samples[frame.name] = state.samples.get(frame.name, 0) + 1
             state.types[frame.name] = frame.type
         for name, finding in state.detectors.feed(frames, state.limits):
+            if self._detector_exempt(server, state, finding.detector):
+                continue
             await self._report(server, name, finding, mission_time)
         if frames:
             for name, finding in state.detectors.flatlines():
+                if self._detector_exempt(server, state, finding.detector):
+                    continue
                 await self._report(server, name, finding, mission_time)
         now = time.monotonic()
         if now < state.ammo_resync_until:
@@ -876,7 +1172,28 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         for name, uid, in_air, entries, aircraft_type in self._ammo_snapshots(state, data):
             findings = state.weapons.ammo_snapshot(now, name, uid, in_air, entries, aircraft_type)
             for finding in findings:
+                if self._detector_exempt(server, state, finding.detector):
+                    continue
                 await self._report(server, name, finding, mission_time)
+            if state.allowed_weapons is not None:
+                for finding in state.allowed_weapons.ammo_snapshot(
+                        now, name, aircraft_type, entries):
+                    if self._detector_exempt(server, state, finding.detector):
+                        continue
+                    await self._report(server, name, finding, mission_time)
+
+    @staticmethod
+    def _parse_life0(raw) -> dict[str, float]:
+        """Initial hit points per aircraft type from acSamples; positive numbers only."""
+        if not isinstance(raw, dict):
+            return {}
+        result: dict[str, float] = {}
+        for type_name, value in raw.items():
+            if not isinstance(type_name, str) or not type_name or isinstance(value, bool):
+                continue
+            if isinstance(value, (int, float)) and value > 0:
+                result[type_name] = float(value)
+        return result
 
     @staticmethod
     def _parse_limits(raw) -> dict[str, dict]:
@@ -1032,11 +1349,21 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if event_name == 'S_EVENT_HIT':
             if not isinstance(target, dict) or target.get('type') != 'UNIT':
                 return
+            self._record_immortal_hit(server, state, data, initiator, target, weapon)
         now = time.monotonic()
         if event_name == 'S_EVENT_SHOT':
             state.ledger.record_shot(now, initiator, weapon, weapon_id)
             for finding in state.weapons.record_shot(now, initiator, weapon):
+                if self._detector_exempt(server, state, finding.detector):
+                    continue
                 await self._report(server, initiator, finding, self._event_time(data))
+            if state.allowed_weapons is not None:
+                aircraft_type = state.types.get(initiator, '')
+                for finding in state.allowed_weapons.record_shot(
+                        now, initiator, aircraft_type, weapon):
+                    if self._detector_exempt(server, state, finding.detector):
+                        continue
+                    await self._report(server, initiator, finding, self._event_time(data))
             return
         findings = state.ledger.check_hit(
             now, initiator, weapon, float(data.get('distance') or 0.0),

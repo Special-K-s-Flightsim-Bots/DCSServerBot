@@ -42,7 +42,7 @@ def test_detector_blocks_merge_over_defaults_and_expose_alert():
     assert defaults.alert("fuel") is True
     assert defaults.alert("fuel_flatline") is False
     assert DetectorSet({"fuel": {"alert": False}}).alert("fuel") is False
-    evidence = {"fuel", "fuel_flatline", "unlimited_weapons"}
+    evidence = {"fuel", "fuel_flatline", "immortal", "allowed_weapons", "unlimited_weapons"}
     for name in DETECTOR_DEFAULTS:
         if name == "injected_spawn":
             assert "screenshot" not in defaults.settings(name)
@@ -64,6 +64,18 @@ def test_detector_blocks_merge_over_defaults_and_expose_alert():
     assert defaults.settings("injected_spawn")["cooldown_s"] == 120.0
     assert defaults.settings("unlimited_weapons")["cooldown_s"] == 30.0
     assert defaults.settings("unlimited_weapons")["warmup_s"] == 10.0
+    assert defaults.settings("immortal")["cooldown_s"] == 30.0
+    assert defaults.settings("immortal")["alert"] is False
+    assert defaults.settings("immortal")["min_damage"] == 0.01
+    assert defaults.settings("immortal")["min_hits"] == 1
+    assert defaults.settings("immortal")["window_s"] == 120.0
+    assert defaults.settings("immortal")["settle_s"] == 3.0
+    assert defaults.settings("allowed_weapons")["cooldown_s"] == 30.0
+    assert defaults.settings("allowed_weapons")["alert"] is False
+    assert defaults.settings("allowed_weapons")["exemptions"] == {}
+    assert defaults.settings("allowed_weapons")["data_file"] == ""
+    assert defaults.enabled("allowed_weapons") is True
+    assert defaults.alert("allowed_weapons") is False
     assert defaults.enabled("unlimited_weapons") is True
     assert defaults.alert("unlimited_weapons") is True
 
@@ -350,7 +362,7 @@ def test_the_schema_declares_the_screenshot_key_on_every_detector():
     schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
     detectors = schema["schema;element_schema"]["mapping"]["detectors"]["mapping"]
     assert set(detectors) == DETECTOR_NAMES
-    evidence = {"fuel", "fuel_flatline", "unlimited_weapons"}
+    evidence = {"fuel", "fuel_flatline", "immortal", "allowed_weapons", "unlimited_weapons"}
     assert "screenshot" not in detectors["injected_spawn"]["mapping"]
     for name in DETECTOR_NAMES - {"injected_spawn"}:
         block = detectors[name]["mapping"]["screenshot"]
@@ -678,6 +690,7 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     assert set(detectors) == {
         "fuel", "fuel_flatline", "envelope", "displacement",
         "gun_range", "hit_without_shot", "injected_spawn", "unlimited_weapons",
+        "immortal", "allowed_weapons",
     }
     assert set(detectors["fuel"]["mapping"]) == {"enabled", "alert", "screenshot", "cooldown_s", "gauge_floor", "give_up_s"}
     assert set(detectors["fuel_flatline"]["mapping"]) == {"enabled", "alert", "screenshot", "cooldown_s", "window_s"}
@@ -698,11 +711,26 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     assert set(detectors["unlimited_weapons"]["mapping"]) == {
         "enabled", "alert", "screenshot", "cooldown_s", "warmup_s",
     }
+    assert set(detectors["immortal"]["mapping"]) == {
+        "enabled", "alert", "screenshot", "cooldown_s", "min_damage", "min_hits",
+        "window_s", "settle_s",
+    }
+    assert set(detectors["allowed_weapons"]["mapping"]) == {
+        "enabled", "alert", "screenshot", "cooldown_s", "exemptions", "data_file",
+    }
+    exemptions = detectors["allowed_weapons"]["mapping"]["exemptions"]
+    assert exemptions["type"] == "map"
+    assert exemptions["allowempty"] is True
+    exemption_entry = exemptions["mapping"]["regex;(.+)"]
+    assert exemption_entry["type"] == "seq"
+    assert exemption_entry["sequence"] == [{"type": "str", "nullable": False}]
+    assert detectors["allowed_weapons"]["mapping"]["data_file"]["type"] == "str"
     warmup = detectors["unlimited_weapons"]["mapping"]["warmup_s"]
     assert warmup["type"] == "float"
     assert warmup["range"] == {"min": 0, "max": 120}
     assert warmup["example"] == "10"
-    for name in ("fuel", "fuel_flatline", "envelope", "displacement", "gun_range", "hit_without_shot"):
+    for name in ("fuel", "fuel_flatline", "envelope", "displacement", "gun_range",
+                 "hit_without_shot", "immortal", "allowed_weapons"):
         cooldown = detectors[name]["mapping"]["cooldown_s"]
         assert cooldown["type"] == "float"
         assert cooldown["range"] == {"min": 1, "max": 600}
@@ -1007,6 +1035,7 @@ ANTICHEAT_SCHEMA = REPO_ROOT / "plugins/anticheat/schemas/anticheat_schema.yaml"
 DETECTOR_NAMES = {
     "fuel", "fuel_flatline", "envelope", "displacement",
     "gun_range", "hit_without_shot", "injected_spawn", "unlimited_weapons",
+    "immortal", "allowed_weapons",
 }
 
 
@@ -1021,13 +1050,28 @@ def _schema_element_mapping() -> dict:
 
 
 def _assert_same_shape(sample: dict, schema: dict) -> None:
-    """Every schema map key is present in the sample block, and no other key is."""
+    """Every schema map key is present in the sample block, and no other key is.
+
+    A schema block whose mapping only declares ``regex;(.+)`` accepts any key: each sample
+    entry is checked against that regex block's own mapping when it declares one.
+    """
     for key, block in schema.items():
         assert key in sample, f"sample is missing {key}"
         mapping = block.get("mapping")
         if mapping is None:
             continue
         assert isinstance(sample[key], dict), f"{key} must be a block"
+        if all(str(name).startswith("regex;") for name in mapping):
+            nested = next(iter(mapping.values())).get("mapping")
+            if nested is not None:
+                for entry in sample[key].values():
+                    assert isinstance(entry, dict), f"{key} entries must be blocks"
+                    assert set(entry) == set(nested), (
+                        f"{key} entry keys differ: "
+                        f"missing {sorted(set(nested) - set(entry))}, "
+                        f"unknown {sorted(set(entry) - set(nested))}")
+                    _assert_same_shape(entry, nested)
+            continue
         assert set(sample[key]) == set(mapping), (
             f"sample {key} keys differ: "
             f"missing {sorted(set(mapping) - set(sample[key]))}, "
@@ -1161,7 +1205,7 @@ def test_the_sample_comments_a_per_instance_override_example():
 
 
 def test_screenshot_defaults_agree_across_code_sample_and_schema():
-    evidence = {"fuel", "fuel_flatline", "unlimited_weapons"}
+    evidence = {"fuel", "fuel_flatline", "immortal", "allowed_weapons", "unlimited_weapons"}
     sample = _load_yaml(ANTICHEAT_SAMPLE)["DEFAULT"]
     schema = _schema_element_mapping()
     for name in DETECTOR_NAMES:

@@ -1128,7 +1128,8 @@ async def test_detector_screenshot_missing_player_logs_one_warning_and_spawns_no
         await listener._maybe_capture_detector(
             server, UCID, "Ghost", _finding("fuel"), 120.0, 1)
     messages = [record.getMessage() for record in caplog.records
-                if record.levelno == logging.WARNING]
+                if record.levelno == logging.WARNING
+                and "screenshot of Ghost" in record.getMessage()]
     assert messages == [
         f"Anticheat: fuel screenshot of Ghost ({UCID}) on {server.name} skipped: player not found"
     ]

@@ -441,6 +441,111 @@ schema;element_schema:
               range: {min: 0, max: 120}
               desc: Seconds after a new aircraft first appears during which a rise in the air is not reported while DCS populates the loadout; shot counts are never gated. 0 disables the warmup.
               example: "10"
+        immortal:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Hits on a player aircraft that do not reduce its damage meter.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a finding of this detector; it is statistical, so it never alerts.
+              example: "false"
+            screenshot:
+              type: str
+              nullable: false
+              enum: ['none', 'evidence', 'alert', 'both']
+              default: evidence
+              desc: "What a critical finding of this detector does: none no capture; evidence stores the screenshot on the node with an ac_screenshots row; alert sends it with the alert; both does both."
+              example: "evidence"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
+            min_damage:
+              type: float
+              nullable: false
+              range: {min: 0.001, max: 0.5}
+              desc: Damage fraction, 1 - life / life0, a hit has to raise by at least this much to count as real damage; a smaller rise counts as doing nothing.
+              example: "0.01"
+            min_hits:
+              type: int
+              nullable: false
+              range: {min: 1, max: 50}
+              desc: Hits that each raised the damage meter by less than min_damage inside window_s that raise a statistical finding.
+              example: "1"
+            window_s:
+              type: float
+              nullable: false
+              range: {min: 10, max: 900}
+              desc: Window over which the under-damaging hits have to land to count as one statistical finding.
+              example: "120"
+            settle_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 30}
+              desc: Seconds after a hit during which the highest damage reading is taken as the damage the hit caused.
+              example: "3.0"
+        allowed_weapons:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Weapons carried or fired that the aircraft type's own DCS data does not allow; a finding is statistical and escalates on repetition.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a finding of this detector; it is statistical, so it never alerts.
+              example: "false"
+            screenshot:
+              type: str
+              nullable: false
+              enum: ['none', 'evidence', 'alert', 'both']
+              default: evidence
+              desc: "What a critical finding of this detector does: none no capture; evidence stores the screenshot on the node with an ac_screenshots row; alert sends it with the alert; both does both."
+              example: "evidence"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
+            exemptions:
+              type: map
+              nullable: false
+              allowempty: true
+              desc: "Per-aircraft weapon exemptions keyed by aircraft typeName (the detector's typeName): each value lists weapon typeNames exempted on that aircraft only, exact or case-sensitive shell pattern (*, ?, [seq]) matched against the full typeName. An aircraft not listed gets no exemption. The retired flat list form is ignored with one warning."
+              example: |
+                Su-27:
+                  - weapons.missiles.PL_12
+                Su-33:
+                  - weapons.missiles.PL_12
+              mapping:
+                regex;(.+):
+                  type: seq
+                  nullable: false
+                  desc: Weapon typeName patterns exempted for this aircraft type only.
+                  sequence:
+                    - type: str
+                      nullable: false
+            data_file:
+              type: str
+              nullable: false
+              desc: "Path to an allowed-weapons JSON file used directly instead of generating one; empty generates the matrix from the DCS installation and the instance's mods (the shipped allowed_weapons.json is only the fallback when generation is impossible)."
+              example: ""
 
 type: map
 func: check_main_structure
