@@ -130,7 +130,13 @@ including the dedicated server): each file yields its `unitType` and its
 `payloads[].pylons[].CLSID` list; a type the module roots already resolved (non-empty) keeps the
 module set, while the stock preset fills an empty type or adds a type with no module Lua at all
 (the Flaming Cliffs aircraft Su-27, Su-33, F-15C, MiG-29S have no module Lua on a server
-install). Lua modules are
+install). A preset-only type whose resolved weapon set is largely contained in one
+module-derived type's set (at least 80 % of its resolved weapons already allowed there, subset
+included) is a MissionEditor display-name alias of that type and is dropped instead of written
+as a second key. The Flaming Cliffs flyable types whose presets are their only allowlist source
+(Su-27, Su-33, Su-25T, F-15C, MiG-29A/G/S, Mi-8MT, UH-1H) are kept even when another module
+type shares their weapons, because their `unitType` is the player-reported internal typeName.
+Lua modules are
 executed from `CoreMods/aircraft` and the install's `Mods/aircraft`; every aircraft type that
 resolves to at least one weapon is written (there is no flyable filter — a dedicated server
 installation does not carry the stock flyable module entries). An aircraft whose resolved
@@ -144,13 +150,43 @@ from one instance's `Saved Games/<instance>/Mods/aircraft` only, with the DCS in
 weapon pack and `wsTypes` database still resolving CLSIDs, and is cached at
 `<bot root>/.cache/anticheat/mods/<instance>/allowed_weapons.json`. An instance without that
 directory or with no Lua files in it caches an empty map. A Lua module that does not evaluate
-is skipped and listed in the report; unresolved station and preset CLSIDs are not written.
-A generation with unresolved CLSID references logs one WARNING naming the total, the top files
-by unresolved count and the skipped files; the report carries the unresolved count per aircraft
-and the unresolved CLSID list per aircraft. Deprecated CLSID aliases are followed: a loaded
+is skipped and listed in the report; a module that evaluates without declaring an aircraft is
+not a skip, and an `add_aircraft` mention inside a Lua comment does not make a file an aircraft
+declaration (the C-130J declaration file keeps its `-- add_aircraft(C130J_30)` commented and is
+registered by its `entry.lua`). Unresolved station and preset CLSIDs are not written.
+A generation with unresolved CLSID references logs one WARNING naming the count, the top files
+by unresolved count and the skipped files; CLSIDs DCS's runtime API explicitly reported without
+a wsType are treated as known non-weapons: they stay in the raw unresolved list and cache but
+are excluded from the warning count and top-file math, and the line names how many non-weapon
+references were ignored (when only known non-weapons remain, an INFO line is logged instead).
+The report carries the unresolved count per aircraft and the unresolved CLSID list per aircraft.
+Deprecated CLSID aliases are followed: a loaded
 module file's `local Name = "value"` string constants referenced from `["{old}"] = Name` table
 entries give old -> new CLSID edges, followed transitively and cycle-safely, so a loadout
 declared under the modern CLSID also resolves a legacy station reference.
+
+Unresolved CLSIDs are not guessed: the generator report carries the full unique list
+(`unresolved`) and each cache file stores it next to its fingerprint. After a mission's
+allowlist resolve the bot asks DCS for those CLSIDs through the anticheat hook command
+environment: `acResolveClsids` receives batches of up to 250 unique CLSIDs (at most 4000 per
+mission), calls `get_weapon_and_count_from_launcher(clsid)` once per CLSID per mission
+(pcall-guarded) and sends the numeric wsType tuple back with `acClsidWeapons`. Each batch
+request carries a `batch_id` that the answer echoes; all batches of one resolution round are
+collected until every batch answered or the round timeout passed, then their maps are merged
+once and the general map is regenerated at most once for that round (a round that adds no new
+mapping and no new non-weapon entry triggers no regeneration and no new request). The bot maps
+the tuple's category prefix and name code through the same `Scripts/Database/wsTypes.lua`
+section map the generator uses (`{4,5,36,36}` -> `weapons.bombs.GBU_10`, `{4,4,7,19}` ->
+`weapons.missiles.P_77`) and persists the CLSID -> typeName map at
+`<bot root>/.cache/anticheat/dcs_clsid_weapons.json`, keyed by the general installation
+fingerprint so a DCS update asks DCS again. CLSIDs a round answered without a usable wsType are
+persisted at `<bot root>/.cache/anticheat/dcs_clsid_nonweapons.json` (same fingerprint key):
+they are not requested again for that fingerprint, are reported in the cache/report as known
+non-weapons, and stay in each cache's `unresolved` list. A regenerated generation applies the
+runtime map as an extra resolve step before the empty guard; when the runtime map or the
+non-weapon set changes for cached unresolved CLSIDs the general and mod caches are regenerated,
+and every source log line and the generator report carries the `runtime resolved <R> CLSIDs`
+and `known non-weapons` counts.
 
 The effective matrix for a server is the general map updated with the mod map: a mod typeName
 wins for its own aircraft type. Shipped entries missing from the general map fill the gaps.
@@ -205,17 +241,19 @@ resolve logs one line per part plus the merged result:
 | startup, no DCS installation path | `Anticheat: node config has no DCS.installation path; general allowed-weapons map not built at startup` (WARNING, once at plugin load) |
 | startup general map | the general cache hit / general regenerated lines below, with the node name as `<server>` |
 | configured data file | `Anticheat: allowed-weapons data file for <server>: <N> aircraft, <M> weapons (<path>)` (INFO) |
-| general cache hit | `Anticheat: allowed-weapons general cache hit for <server> (<dcs_path>) (fingerprint <T> s): <N> aircraft, <W> weapons` (INFO) |
-| general regenerated | `Anticheat: allowed-weapons general regenerated for <server> (<dcs_path>) in <T> s: <N> aircraft, <W> weapons` (INFO) |
-| mod map cache hit | `Anticheat: allowed-weapons mod map cache hit for <server> (<instance_home>) (fingerprint <T> s): <N> mod aircraft` (INFO) |
-| mod map regenerated | `Anticheat: allowed-weapons mod map regenerated for <server> (<instance_home>) in <T> s: <N> mod aircraft` (INFO, plus ` (no Mods/aircraft files)` when empty) |
-| merged matrix | `Anticheat: allowed-weapons merged for <server> in <T> s: <N> aircraft (<M> mod), <W> weapons` (INFO) |
+| general cache hit | `Anticheat: allowed-weapons general cache hit for <server> (<dcs_path>) (fingerprint <T> s): <N> aircraft, <W> weapons, runtime resolved <R> CLSIDs` (INFO) |
+| general regenerated | `Anticheat: allowed-weapons general regenerated for <server> (<dcs_path>) in <T> s: <N> aircraft, <W> weapons, runtime resolved <R> CLSIDs` (INFO) |
+| mod map cache hit | `Anticheat: allowed-weapons mod map cache hit for <server> (<instance_home>) (fingerprint <T> s): <N> mod aircraft, runtime resolved <R> CLSIDs` (INFO) |
+| mod map regenerated | `Anticheat: allowed-weapons mod map regenerated for <server> (<instance_home>) in <T> s: <N> mod aircraft, runtime resolved <R> CLSIDs` (INFO, plus ` (no Mods/aircraft files)` when empty) |
+| merged matrix | `Anticheat: allowed-weapons merged for <server> in <T> s: <N> aircraft (<M> mod), <W> weapons, runtime resolved <R> CLSIDs` (INFO) |
+| runtime map gained entries | `Anticheat: runtime CLSID map gained <K> entries for <server> (<dcs_path>); regenerating general map` (INFO) |
+| runtime CLSIDs mapped | `Anticheat runtime CLSIDs on <server>: <M> CLSIDs mapped to a typeName, <K> new (fingerprint <hex>)` (INFO) |
 | empty merged matrix | `Anticheat: allowed-weapons matrix for <server> is empty; every weapon stays unknown` (WARNING, once per server, then INFO) |
 | empty general cache | `Anticheat: general allowed-weapons cache <path> is empty; regenerating` (WARNING) |
 | shipped fills gaps | `Anticheat: shipped matrix filled <N> aircraft missing from the general map for <server>` (INFO) |
-| initial load, general cache present | `Anticheat: allowed-weapons general cached matrix for <server> (<dcs_path>): <N> aircraft, <W> weapons` (INFO) |
+| initial load, general cache present | `Anticheat: allowed-weapons general cached matrix for <server> (<dcs_path>): <N> aircraft, <W> weapons, runtime resolved <R> CLSIDs` (INFO) |
 | initial load, general cache missing | `Anticheat: allowed-weapons general cache missing for <server> (<dcs_path>); using shipped matrix: <N> aircraft` (INFO) |
-| initial load, mod cache present | `Anticheat: allowed-weapons mod map cached matrix for <server> (<instance_home>): <N> mod aircraft` (INFO) |
+| initial load, mod cache present | `Anticheat: allowed-weapons mod map cached matrix for <server> (<instance_home>): <N> mod aircraft, runtime resolved <R> CLSIDs` (INFO) |
 | initial load, mod cache missing | `Anticheat: allowed-weapons mod map cache missing for <server> (<instance_home>); using 0 mod aircraft` (INFO) |
 | no DCS install path | `Anticheat: node configures no DCS installation path for <server>; using shipped matrix: <N> aircraft` (WARNING, once per server, then INFO) |
 | no instance home | `Anticheat: instance home unavailable for <server>; using shipped matrix: <N> aircraft` (WARNING, once per server, then INFO) |
@@ -228,8 +266,11 @@ previous cache exists, or `Anticheat: using previous general allowed-weapons cac
 (<instance_home>)` (WARNING) when one does.
 
 The cache files are `<bot root>/.cache/anticheat/general/<install hash>/allowed_weapons.json`
-for the general map and `<bot root>/.cache/anticheat/mods/<instance>/allowed_weapons.json` for
-the mod map; each holds its aircraft map and source fingerprint. `<bot root>` is the repository
+for the general map, `<bot root>/.cache/anticheat/mods/<instance>/allowed_weapons.json` for
+the mod map and `<bot root>/.cache/anticheat/dcs_clsid_weapons.json` for the runtime
+CLSID -> typeName map (keyed by the general installation fingerprint). Each allowlist cache
+holds its aircraft map, its source fingerprint, the unique `unresolved` CLSID list and the
+`runtime_clsids` it applied. `<bot root>` is the repository
 root derived from the plugin file path, like the radar cache under `.cache/radar`. Delete a file
 to force its regeneration on the next mission load.
 
@@ -326,13 +367,16 @@ The ammo loadout is sampled every `ammo_sample_seconds`. A snapshot on the groun
 baseline and clears the shot counters; the first snapshot in the air after a ground sample is
 the takeoff baseline, so a rearm finished just before wheels-up is never reported as a rise.
 After that the airborne baseline stays fixed: a weapon count above it is a finding, and more
-`S_EVENT_SHOT` events of a weapon than the baseline carried is a finding.
+`S_EVENT_SHOT` events of a weapon than the baseline carried is a finding. Every finding carries
+the baseline snapshot in `measured.baseline_entries`, a sorted list of `{weapon, count}`.
 
-`detectors.unlimited_weapons.warmup_s` (default 10) is a grace period after a new aircraft
-unit id first appears. While it runs, no count-rise finding is reported, so an air start whose
-first sample catches an empty or partial loadout before DCS populates it is not flagged. Shot
-counts are never gated by the warmup: a shot is a real event. Setting `warmup_s` to `0`
-disables the grace.
+`detectors.unlimited_weapons.warmup_s` (default 10) is a grace period after an air start (a
+player whose first snapshot is taken in the air). While it runs, growth is adopted into the
+baseline: the baseline rises to the highest count seen and a drop never lowers it, and no rise
+or shot finding is reported. An AH-64D still populating its loadout (8 AGM-114 before both
+M299 racks register 16) is therefore not flagged. Shots fired during the warmup are counted and
+checked once the adopted baseline is known, on the first snapshot or shot after the warmup
+ends. A ground or takeoff baseline has no warmup. Setting `warmup_s` to `0` disables it.
 
 ### Mission exemptions
 
@@ -403,6 +447,14 @@ payload as a candidate. Treat both as a starting point for a human, never as pro
 The mission side needs `mission` in the DCS setting `allow_dostring_in` (the same prerequisite
 the MissionStats plugin already relies on). `lua/commands.lua` and `lua/callbacks.lua` are
 installed into the DCS installation automatically on plugin load.
+
+Once per mission start the anticheat hook command handler (`lua/commands.lua`, the same DCS hook
+environment the mission plugin's `getWarehouseResources` runs in) runs a diagnostic probe. It
+logs the global table keys, the `get_all_available_resource_for_warehouse()` weapon summary, the
+two CLSID weapon lookups and the availability of weapon/launcher/loadout functions to the DCS
+log at INFO, and ships the full weapons list (wsType → wsTypeStr) to the bot, which writes it to
+`<bot root>/.cache/anticheat/dcs_weapons.json` and logs the counts. The probe is read-only and
+pcall-guarded; a failure is logged once and sampling continues.
 
 ## Configuration
 
@@ -485,7 +537,7 @@ DEFAULT:
       alert: true                # Send the admin alert for a critical finding of this detector.
       screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
-      warmup_s: 10.0             # Seconds after a new aircraft first appears during which a rise in the air is not reported while DCS populates the loadout; shot counts are never gated. 0 disables the warmup.
+      warmup_s: 10.0             # Seconds after an air start during which a growing loadout is adopted into the baseline without a finding and shots are deferred until the warmup ends; a drop never lowers the baseline. 0 disables the warmup.
     immortal:                    # Hits on a player aircraft that do not reduce its damage meter.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: false               # Send the admin alert for a finding of this detector; it is statistical, so it never alerts.

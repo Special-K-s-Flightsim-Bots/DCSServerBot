@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import tempfile
 import time
 
 from dataclasses import dataclass, field
 from io import BytesIO
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import discord
@@ -16,7 +18,11 @@ from core.services.registry import ServiceRegistry
 from services.bot import BotService
 
 from . import discord_buttons, writes
-from .allowlist import resolve_allowlist, resolve_general_allowlist
+from .allowlist import (
+    batch_runtime_clsids, default_cache_root, general_fingerprint, merge_non_weapon_clsids,
+    merge_runtime_weapons, resolve_allowlist, resolve_general_allowlist, resolve_ws_types,
+    unresolved_clsids,
+)
 from .detectors import (
     AllowedWeaponsWatch, DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, WeaponOwnerWatch,
     WeaponWatch, detector_settings, parse_weapon_exemptions,
@@ -27,6 +33,8 @@ if TYPE_CHECKING:
 
 AMMO_RESYNC_GRACE_S = 3.0
 DEFAULT_ALERT_COOLDOWN_S = 300.0
+# Seconds a CLSID resolution round waits for every sent acResolveClsids batch to answer.
+CLSID_ROUND_TIMEOUT_S = 10.0
 TAKEOFF_SCREENSHOT_TIMEOUT = 10
 SCREENSHOT_DELIVERY_MODES = ('evidence', 'alert', 'both')
 SCREENSHOT_MODES = ('none',) + SCREENSHOT_DELIVERY_MODES
@@ -117,6 +125,64 @@ def parse_exemptions(data: dict) -> MissionExemptions:
     )
 
 
+DCS_WEAPONS_FILENAME = 'dcs_weapons.json'
+DCS_WEAPONS_PATH = default_cache_root() / DCS_WEAPONS_FILENAME
+
+
+def dcs_string_list(value) -> list[str]:
+    """Strings from a Lua list payload; non-scalar entries are dropped."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [str(item) for item in value
+            if isinstance(item, (str, int, float)) and not isinstance(item, bool)]
+
+
+def dcs_weapon_map(value) -> dict[str, str]:
+    """The wsType -> wsTypeStr map from an acDcsWeapons payload; malformed entries dropped."""
+    if not isinstance(value, dict):
+        return {}
+    return {str(key): item.strip() for key, item in value.items()
+            if isinstance(key, (str, int)) and not isinstance(key, bool)
+            and isinstance(item, str) and item.strip()}
+
+
+def dcs_int(value) -> int:
+    """Non-boolean integer payload field; anything else is 0."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    return int(value)
+
+
+def write_dcs_weapons(payload: dict, path: Path | None = None) -> Path:
+    """Write the DCS warehouse weapons dump to the anticheat cache atomically."""
+    target = Path(path) if path is not None else DCS_WEAPONS_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(target.parent), suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            json.dump(payload, handle, indent=2, sort_keys=True)
+            handle.write('\n')
+        os.replace(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return target
+
+
+@dataclass
+class ClsidResolutionRound:
+    """One acResolveClsids round: every sent batch, its answers and the merged result."""
+    round_id: str
+    batches: dict[str, list[str]] = field(default_factory=dict)   # batch id -> requested clsids
+    pending: set[str] = field(default_factory=set)                # batch ids still answered-none
+    mapping: dict[str, str] = field(default_factory=dict)         # clsid -> typeName
+    no_ws_type: set[str] = field(default_factory=set)             # clsids without a wsType
+    timer: asyncio.Task | None = None
+
+
 @dataclass
 class SpawnAlert:
     """A burst finding whose alert has not reached the admins yet."""
@@ -201,6 +267,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         self.states: dict[str, ServerState] = {}
         self.general_startup_task: asyncio.Task | None = None
         self.general_startup_key: str | None = None
+        self.clsid_rounds: dict[str, ClsidResolutionRound] = {}
+        self.clsid_round_counter = 0
 
     # -- startup general map ---------------------------------------------------------------
     def start_general_allowlist(self) -> asyncio.Task | None:
@@ -364,6 +432,120 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if superseded():
             return
         state.allowed_weapons = AllowedWeaponsWatch(detectors, allowlist)
+        await self._request_clsid_resolution(server)
+
+    def _rounds(self) -> dict[str, ClsidResolutionRound]:
+        """The per-server CLSID resolution rounds, created lazily for partially built instances."""
+        rounds = getattr(self, 'clsid_rounds', None)
+        if rounds is None:
+            rounds = self.clsid_rounds = {}
+        return rounds
+
+    @staticmethod
+    def _cancel_round_timer(round_state: ClsidResolutionRound) -> None:
+        task = round_state.timer
+        round_state.timer = None
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+
+    async def _request_clsid_resolution(self, server: Server) -> None:
+        """Ask DCS for the wsType of every unresolved CLSID in one timed round of batches."""
+        dcs_path = self._dcs_path(server)
+        if not dcs_path:
+            return
+        try:
+            clsids = await asyncio.to_thread(
+                unresolved_clsids, dcs_path, self._instance_name(server))
+        except Exception as exc:  # noqa: BLE001 - a failed request never breaks the listener
+            self.log.debug("Anticheat: unresolved CLSID lookup failed on %s: %s",
+                           server.name, exc)
+            return
+        batches = batch_runtime_clsids(clsids)
+        if not batches:
+            return
+        rounds = self._rounds()
+        previous = rounds.pop(server.name, None)
+        if previous is not None:
+            self._cancel_round_timer(previous)
+        counter = getattr(self, 'clsid_round_counter', 0) + 1
+        self.clsid_round_counter = counter
+        current = ClsidResolutionRound(round_id=str(counter))
+        for index, batch in enumerate(batches):
+            batch_id = f'{counter}:{index}'
+            current.batches[batch_id] = list(batch)
+            current.pending.add(batch_id)
+        for batch_id, batch in current.batches.items():
+            try:
+                await server.send_to_dcs({'command': 'acResolveClsids', 'clsids': batch,
+                                          'batch_id': batch_id})
+            except Exception as exc:  # noqa: BLE001 - a failed send never breaks the listener
+                self.log.debug("Anticheat: CLSID resolution request failed on %s: %s",
+                               server.name, exc)
+                current.pending.discard(batch_id)
+        if not current.pending:
+            return
+        rounds[server.name] = current
+        current.timer = asyncio.get_running_loop().create_task(
+            self._expire_clsid_round(server, current.round_id))
+
+    async def _expire_clsid_round(self, server: Server, round_id: str) -> None:
+        """Merge a round once its timeout passes without every batch answering."""
+        try:
+            await asyncio.sleep(CLSID_ROUND_TIMEOUT_S)
+        except asyncio.CancelledError:
+            return
+        current = self._rounds().get(server.name)
+        if current is None or current.round_id != round_id:
+            return
+        current.timer = None
+        self.log.warning(
+            "Anticheat runtime CLSIDs on %s: %d of %d batch(es) timed out; "
+            "merging the %d answered CLSID(s)",
+            server.name, len(current.pending), len(current.batches),
+            len(current.mapping))
+        await self._finish_clsid_round(server, current)
+
+    async def _finish_clsid_round(self, server: Server,
+                                  current: ClsidResolutionRound) -> None:
+        """Merge one finished round into the runtime map and schedule one regeneration."""
+        rounds = self._rounds()
+        if rounds.get(server.name) is current:
+            rounds.pop(server.name, None)
+        self._cancel_round_timer(current)
+        dcs_path = self._dcs_path(server)
+        if not dcs_path:
+            self.log.warning("Anticheat runtime CLSIDs on %s: no DCS installation path; "
+                             "nothing stored", server.name)
+            return
+        try:
+            fingerprint = general_fingerprint(dcs_path)
+            added = merge_runtime_weapons(fingerprint, current.mapping) \
+                if current.mapping else 0
+            known_added = merge_non_weapon_clsids(fingerprint, current.no_ws_type) \
+                if current.no_ws_type else 0
+        except (OSError, ValueError) as exc:
+            self.log.warning("Anticheat runtime CLSIDs on %s: could not store the map: %s",
+                             server.name, exc)
+            return
+        if current.mapping:
+            self.log.info(
+                "Anticheat runtime CLSIDs on %s: %d CLSIDs mapped to a typeName, %d new "
+                "(fingerprint %s)",
+                server.name, len(current.mapping), added, fingerprint[:16])
+        if current.no_ws_type:
+            self.log.info(
+                "Anticheat runtime CLSIDs on %s: %d CLSID(s) reported without a wsType, "
+                "%d new non-weapon(s) (fingerprint %s)",
+                server.name, len(current.no_ws_type), known_added, fingerprint[:16])
+        if not current.mapping:
+            requested_total = sum(len(batch) for batch in current.batches.values())
+            self.log.info(
+                "Anticheat runtime CLSIDs on %s: 0 of %d CLSID(s) mapped to a wsType",
+                server.name, requested_total)
+        if added or known_added:
+            state = self.states.get(server.name)
+            if state is not None and self._enabled(server):
+                self._schedule_allowed_weapons_refresh(server, state)
 
     def _enabled(self, server: Server) -> bool:
         return bool(self.get_config(server).get('enabled', True))
@@ -1135,6 +1317,82 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             if getattr(state.exemptions, option) and option not in state.exemption_logged:
                 state.exemption_logged.add(option)
                 self.log.info("Anticheat: %s: %s for this mission", server.name, notice)
+
+    @event(name="acDcsWeapons")
+    async def acDcsWeapons(self, server: Server, data: dict) -> None:
+        if not self._enabled(server):
+            return
+        weapons = dcs_weapon_map(data.get('weapons'))
+        payload = {
+            'server': server.name,
+            'probe_env': str(data.get('probe_env') or ''),
+            'weapon_count': len(weapons),
+            'aircraft_count': dcs_int(data.get('aircraft_count')),
+            'aircraft_with_type': dcs_int(data.get('aircraft_with_type')),
+            'samples': dcs_string_list(data.get('samples')),
+            'aircraft_samples': dcs_string_list(data.get('aircraft_samples')),
+            'base_index': str(data.get('base_index') or ''),
+            'base_keys': dcs_string_list(data.get('base_keys')),
+            'clsid_probe': dcs_string_list(data.get('clsid_probe')),
+            'weapon_probe': dcs_string_list(data.get('weapon_probe')),
+            'weapons': weapons,
+        }
+        try:
+            path = write_dcs_weapons(payload)
+        except OSError as exc:
+            self.log.warning("Anticheat probe: could not write %s on %s: %s",
+                             DCS_WEAPONS_PATH, server.name, exc)
+            return
+        self.log.info(
+            "Anticheat probe DCS weapons on %s: %d weapons, %d aircraft (%d with type), "
+            "%d clsid results -> %s",
+            server.name, len(weapons), payload['aircraft_count'],
+            payload['aircraft_with_type'], len(payload['clsid_probe']), path)
+
+    @event(name="acClsidWeapons")
+    async def acClsidWeapons(self, server: Server, data: dict) -> None:
+        if not self._enabled(server):
+            return
+        dcs_path = self._dcs_path(server)
+        if not dcs_path:
+            self.log.warning("Anticheat runtime CLSIDs on %s: no DCS installation path; "
+                             "nothing stored", server.name)
+            return
+        mapping = resolve_ws_types(dcs_path, data.get('ws_types'))
+        batch_id = data.get('batch_id')
+        if not isinstance(batch_id, str) or not batch_id:
+            if not mapping:
+                self.log.info("Anticheat runtime CLSIDs on %s: 0 of %s CLSID(s) mapped to a "
+                              "wsType", server.name, dcs_int(data.get('requested')))
+                return
+            try:
+                fingerprint = general_fingerprint(dcs_path)
+                added = merge_runtime_weapons(fingerprint, mapping)
+            except (OSError, ValueError) as exc:
+                self.log.warning("Anticheat runtime CLSIDs on %s: could not store the map: %s",
+                                 server.name, exc)
+                return
+            self.log.info(
+                "Anticheat runtime CLSIDs on %s: %d CLSIDs mapped to a typeName, %d new "
+                "(fingerprint %s)",
+                server.name, len(mapping), added, fingerprint[:16])
+            if added:
+                state = self.states.get(server.name)
+                if state is not None and self._enabled(server):
+                    self._schedule_allowed_weapons_refresh(server, state)
+            return
+        current = self._rounds().get(server.name)
+        if current is None or batch_id not in current.batches:
+            self.log.debug("Anticheat runtime CLSIDs on %s: ignoring answer for stale batch %s",
+                           server.name, batch_id)
+            return
+        requested = current.batches[batch_id]
+        current.mapping.update(mapping)
+        current.no_ws_type.update(clsid for clsid in requested if clsid not in mapping)
+        current.pending.discard(batch_id)
+        if current.pending:
+            return
+        await self._finish_clsid_round(server, current)
 
     @event(name="acSamples")
     async def acSamples(self, server: Server, data: dict) -> None:

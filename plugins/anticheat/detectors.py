@@ -838,9 +838,11 @@ class WeaponWatch:
     first airborne snapshot after a ground sample is the takeoff baseline, so a rearm completed
     just before wheels-up is not a rise. In the air the baseline never changes: a weapon count
     that rises above it is a finding, and more shot events of a weapon than the baseline carried
-    is a finding. No rise is reported during the first ``warmup_s`` seconds of a new aircraft, so
-    a loadout DCS is still populating at an air start is not a finding; shot counts are never
-    gated by the warmup.
+    is a finding. An air start (a player whose first snapshot is airborne) has a ``warmup_s``
+    second grace period: while it runs, growth is adopted into the baseline (the baseline rises
+    to the highest count seen and never drops) and no rise or shot finding is reported. Shots
+    fired during the warmup are counted and checked once the adopted baseline is known, on the
+    first snapshot or shot after the warmup ends.
 
     A gun shell (category 0) whose baseline count is 0 is an uninitialized gun, not a loadout:
     the type is tracked as unknown, and its first non-zero snapshot silently becomes the
@@ -934,17 +936,25 @@ class WeaponWatch:
                 gun_types.add(type_name)
         in_air = bool(in_air)
         if not in_air or not state.has_baseline or state.last_in_air is False:
+            first_snapshot = not state.has_baseline
             state.baseline = counts
             state.baseline_gun = gun_shells
             state.gun_unknown = {name for name in gun_types if counts[name] == 0}
             state.has_baseline = True
             state.shots.clear()
             state.last_in_air = in_air
+            # Only an air start (a first snapshot taken in the air) warms up; a ground or
+            # takeoff baseline is a complete loadout sample.
+            state.air_start = in_air and first_snapshot
             return []
         state.last_in_air = in_air
         warmup_s = float(self.settings("unlimited_weapons").get("warmup_s", 0.0))
-        if t - state.started < warmup_s:
+        if state.air_start and t - state.started < warmup_s:
+            self._adopt_growth(state, counts, gun_types)
             return []
+        warmup_ended = state.air_start
+        if warmup_ended:
+            state.air_start = False
         findings: list[Finding] = []
         for type_name, count in counts.items():
             baseline = state.baseline.get(type_name, 0)
@@ -964,12 +974,67 @@ class WeaponWatch:
                 severity="critical",
                 detail=f"ammo count of {type_name} rose from {baseline} to {count} in the air",
                 measured={"weapon": type_name, "count": count, "baseline": baseline,
-                          "type": state.aircraft_type},
+                          "type": state.aircraft_type,
+                          "baseline_entries": self._baseline_entries(state)},
                 expected={"max_count": baseline},
             )
             if self._cooled(player, finding, t):
                 findings.append(finding)
+        if warmup_ended:
+            findings.extend(self._warmup_shot_findings(state, player, t))
         return findings
+
+    @staticmethod
+    def _baseline_entries(state: "_WeaponState") -> list[dict]:
+        """The carried baseline as a compact sorted list of ``{weapon, count}`` dicts."""
+        return [{"weapon": name, "count": count}
+                for name, count in sorted(state.baseline.items())]
+
+    @staticmethod
+    def _adopt_growth(state: "_WeaponState", counts: dict[str, int],
+                      gun_types: set[str]) -> None:
+        """Raise the baseline to the highest count seen during an air-start warmup.
+
+        A lower count never lowers the baseline: the pilot may already be firing while DCS
+        finishes populating the loadout.
+        """
+        for type_name, count in counts.items():
+            previous = state.baseline.get(type_name, 0)
+            if count <= previous:
+                continue
+            state.baseline[type_name] = count
+            if type_name in gun_types:
+                state.gun_unknown.discard(type_name)
+                state.baseline_gun += count - previous
+
+    def _warmup_shot_findings(self, state: "_WeaponState", shooter: str,
+                              t: float) -> list[Finding]:
+        """Check shots counted during the warmup against the adopted baseline."""
+        findings: list[Finding] = []
+        for key, shots in state.shots.items():
+            if key == "gun":
+                label, carried = "Gun", state.baseline_gun
+            elif key in state.baseline:
+                label, carried = key, state.baseline[key]
+            else:
+                label, carried = key, 0
+            if shots <= carried:
+                continue
+            finding = self._shot_finding(state, label, carried, shots)
+            if self._cooled(shooter, finding, t):
+                findings.append(finding)
+        return findings
+
+    def _shot_finding(self, state: "_WeaponState", label: str, carried: int,
+                      shots: int) -> Finding:
+        return Finding(
+            detector="unlimited_weapons",
+            severity="critical",
+            detail=f"fired {shots} rounds of {label}; loadout held {carried}",
+            measured={"weapon": label, "shots": shots, "carried": carried,
+                      "baseline_entries": self._baseline_entries(state)},
+            expected={"max_shots": carried},
+        )
 
     def record_shot(self, t: float, shooter: str, weapon: str) -> list[Finding]:
         """One S_EVENT_SHOT for a player; a finding when shots exceed the carried loadout."""
@@ -996,15 +1061,14 @@ class WeaponWatch:
                 key = label
         state.shots[key] = state.shots.get(key, 0) + 1
         shots = state.shots[key]
+        if state.air_start and state.last_in_air:
+            warmup_s = float(self.settings("unlimited_weapons").get("warmup_s", 0.0))
+            if t - state.started < warmup_s:
+                # Counted, but not checked against a baseline that is still being adopted.
+                return []
         if shots <= carried:
             return []
-        finding = Finding(
-            detector="unlimited_weapons",
-            severity="critical",
-            detail=f"fired {shots} rounds of {label}; loadout held {carried}",
-            measured={"weapon": label, "shots": shots, "carried": carried},
-            expected={"max_shots": carried},
-        )
+        finding = self._shot_finding(state, label, carried, shots)
         if self._cooled(shooter, finding, t):
             return [finding]
         return []
@@ -1020,6 +1084,7 @@ class _WeaponState:
     shots: dict[str, int] = field(default_factory=dict)
     aircraft_type: str = ""
     last_in_air: bool | None = None
+    air_start: bool = False
     started: float = 0.0
 
 

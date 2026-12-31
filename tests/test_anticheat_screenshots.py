@@ -1560,6 +1560,7 @@ async def test_a_shot_beyond_the_carry_raises_a_recorded_weapons_finding():
     assert weapons[0][0] == PLAYER
     assert weapons[0][1].measured == {
         "weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2,
+        "baseline_entries": [{"weapon": "weapons.missiles.AIM_9X", "count": 2}],
     }
     assert weapons[0][2] == 7.0
 

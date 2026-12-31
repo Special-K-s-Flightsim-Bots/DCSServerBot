@@ -327,6 +327,9 @@ def test_missing_mods_dir_caches_an_empty_mod_map_and_logs_it(tmp_path, caplog):
     assert read_cache(mods) == {
         "fingerprint": compute_mod_fingerprint(instance_home / "Mods" / "aircraft"),
         "aircraft": {},
+        "unresolved": [],
+        "runtime_clsids": [],
+        "non_weapon_clsids": [],
     }
     assert "Anticheat: allowed-weapons mod map regenerated" in caplog.text
     assert "0 mod aircraft (no Mods/aircraft files)" in caplog.text

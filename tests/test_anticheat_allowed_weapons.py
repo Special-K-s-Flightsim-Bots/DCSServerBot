@@ -251,9 +251,14 @@ def test_shipped_data_is_a_valid_sorted_allowlist():
     assert "F-16C_50" in loaded
     assert MK82 in loaded["F-16C_50"]
     assert AIM120 in loaded["F-16C_50"]
-    assert len(loaded) >= 40
+    assert "weapons.bombs.GBU_10" in loaded["F-16C_50"]
+    assert "weapons.missiles.P_77" in loaded["J-11A"]
+    assert len(loaded) == 77
     raw = json.loads(SHIPPED_DATA.read_text(encoding="utf-8"))
+    assert list(raw) == sorted(raw), "aircraft keys are not sorted"
+    assert len(raw) == 77
     for aircraft, weapons in raw.items():
+        assert weapons, f"{aircraft} has an empty weapon list"
         assert weapons == sorted(weapons), f"{aircraft} weapon list is not sorted"
         assert all(weapon.startswith("weapons.") for weapon in weapons)
 

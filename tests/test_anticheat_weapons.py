@@ -29,7 +29,10 @@ def test_three_shots_beyond_two_carried_raise_one_finding():
     assert finding.detector == "unlimited_weapons"
     assert finding.severity == "critical"
     assert finding.detail == "fired 3 rounds of weapons.missiles.AIM_9X; loadout held 2"
-    assert finding.measured == {"weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2}
+    assert finding.measured == {
+        "weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2,
+        "baseline_entries": [{"weapon": "weapons.missiles.AIM_9X", "count": 2}],
+    }
     assert finding.expected == {"max_shots": 2}
 
 
@@ -65,7 +68,10 @@ def test_ground_rearm_clears_shot_counters_and_rebaselines():
     # the new baseline has no AIM-9X anymore: the first shot exceeds the absent loadout
     findings = watch.record_shot(81.0, "Pilot", "weapons.missiles.AIM_9X")
     assert len(findings) == 1
-    assert findings[0].measured == {"weapon": "weapons.missiles.AIM_9X", "shots": 1, "carried": 0}
+    assert findings[0].measured == {
+        "weapon": "weapons.missiles.AIM_9X", "shots": 1, "carried": 0,
+        "baseline_entries": [{"weapon": "weapons.missiles.AIM_120C", "count": 4}],
+    }
 
 
 def test_in_air_count_rise_is_a_critical_finding():
@@ -82,6 +88,7 @@ def test_in_air_count_rise_is_a_critical_finding():
     assert finding.measured == {
         "weapon": "weapons.missiles.AIM_9X", "count": 3, "baseline": 2,
         "type": "FA-18C_hornet",
+        "baseline_entries": [{"weapon": "weapons.missiles.AIM_9X", "count": 2}],
     }
     assert finding.expected == {"max_count": 2}
 
@@ -97,15 +104,19 @@ def test_rearm_before_takeoff_is_the_takeoff_baseline_not_a_rise():
         "ammo count of weapons.missiles.AIM_120C rose from 2 to 3 in the air")
 
 
-def test_air_start_empty_first_snapshot_waits_for_the_warmup_before_a_rise_flags():
+def test_air_start_empty_first_snapshot_adopts_the_loadout_populated_during_warmup():
     watch = WeaponWatch({})
     assert airborne(watch, [], t=1.0) == []  # first snapshot: baseline {}
-    # DCS populates the loadout 2 s later, inside the warmup
+    # DCS populates the loadout 2 s later, inside the warmup: adopted as the baseline
     assert airborne(watch, [dict(AIM120, count=2)], t=3.0) == []
-    findings = airborne(watch, [dict(AIM120, count=2)], t=1.0 + 10.0 + 1.0)
+    assert watch.players["Pilot"].baseline == {"weapons.missiles.AIM_120C": 2}
+    # the same count after the warmup is not a rise
+    assert airborne(watch, [dict(AIM120, count=2)], t=12.0) == []
+    # a genuine rise after the warmup still flags against the adopted baseline
+    findings = airborne(watch, [dict(AIM120, count=3)], t=20.0)
     assert len(findings) == 1
     assert findings[0].detail == (
-        "ammo count of weapons.missiles.AIM_120C rose from 0 to 2 in the air")
+        "ammo count of weapons.missiles.AIM_120C rose from 2 to 3 in the air")
 
 
 def test_warmup_zero_flags_an_air_start_rise_immediately():
@@ -135,24 +146,29 @@ def test_uid_change_resets_the_baseline_and_counters():
     # uid 12 is another aircraft: its first snapshot is a fresh baseline, the two shots of
     # the old aircraft do not count against it
     assert airborne(watch, [AIM9X], t=3.0, uid=12) == []
-    assert watch.record_shot(4.0, "Pilot", "weapons.missiles.AIM_9X") == []
-    assert watch.record_shot(5.0, "Pilot", "weapons.missiles.AIM_9X") == []
-    findings = watch.record_shot(6.0, "Pilot", "weapons.missiles.AIM_9X")
+    assert watch.record_shot(14.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    assert watch.record_shot(15.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    findings = watch.record_shot(16.0, "Pilot", "weapons.missiles.AIM_9X")
     assert len(findings) == 1
 
 
-def test_air_start_first_snapshot_baselines_and_three_shots_raise_one_finding():
+def test_air_start_shots_during_warmup_are_checked_once_the_baseline_is_known():
     watch = WeaponWatch({})
     assert airborne(watch, [AIM9X], t=1.0) == []
+    # shots inside the warmup are counted but not judged against the still-adopted baseline
     assert watch.record_shot(2.0, "Pilot", "weapons.missiles.AIM_9X") == []
     assert watch.record_shot(3.0, "Pilot", "weapons.missiles.AIM_9X") == []
-    findings = watch.record_shot(4.0, "Pilot", "weapons.missiles.AIM_9X")
+    assert watch.record_shot(4.0, "Pilot", "weapons.missiles.AIM_9X") == []
+    findings = airborne(watch, [dict(AIM9X, count=0)], t=12.0)
     assert len(findings) == 1
     finding = findings[0]
     assert finding.detector == "unlimited_weapons"
     assert finding.severity == "critical"
     assert finding.detail == "fired 3 rounds of weapons.missiles.AIM_9X; loadout held 2"
-    assert finding.measured == {"weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2}
+    assert finding.measured == {
+        "weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2,
+        "baseline_entries": [{"weapon": "weapons.missiles.AIM_9X", "count": 2}],
+    }
     assert finding.expected == {"max_shots": 2}
 
 
@@ -288,7 +304,10 @@ def test_zero_gun_baseline_suppresses_gun_shots_until_the_gun_is_armed():
         assert watch.record_shot(13.0 + index, "Pilot", "Gun") == []
     findings = watch.record_shot(700.0, "Pilot", "Gun")
     assert len(findings) == 1
-    assert findings[0].measured == {"weapon": "Gun", "shots": 587, "carried": 586}
+    assert findings[0].measured == {
+        "weapon": "Gun", "shots": 587, "carried": 586,
+        "baseline_entries": [{"weapon": "weapons.shells.M61_20_HE", "count": 586}],
+    }
 
 
 def test_ground_to_air_rebaseline_with_armed_gun_still_flags_a_rise():
@@ -437,7 +456,9 @@ def test_seventeen_shots_from_a_2x8_hellfire_loadout_raise_a_finding():
         fired.extend(watch.record_shot(1.0 + index, "Pilot", "weapons.missiles.AGM_114"))
     assert len(fired) == 1
     assert fired[0].measured == {
-        "weapon": "weapons.missiles.AGM_114", "shots": 17, "carried": 16}
+        "weapon": "weapons.missiles.AGM_114", "shots": 17, "carried": 16,
+        "baseline_entries": [{"weapon": "weapons.missiles.AGM_114", "count": 16}],
+    }
     assert fired[0].detail == "fired 17 rounds of weapons.missiles.AGM_114; loadout held 16"
 
 
@@ -452,7 +473,10 @@ def test_duplicate_shell_entries_sum_into_gun_shells():
         assert watch.record_shot(1.0 + index, "Pilot", "Gun") == []
     findings = watch.record_shot(700.0, "Pilot", "Gun")
     assert len(findings) == 1
-    assert findings[0].measured == {"weapon": "Gun", "shots": 601, "carried": 600}
+    assert findings[0].measured == {
+        "weapon": "Gun", "shots": 601, "carried": 600,
+        "baseline_entries": [{"weapon": "weapons.shells.M61_20_HE", "count": 600}],
+    }
 
 
 def test_first_non_negative_category_is_kept_when_duplicate_entries_disagree():
@@ -462,3 +486,87 @@ def test_first_non_negative_category_is_kept_when_duplicate_entries_disagree():
     state = watch.players["Pilot"]
     assert state.baseline == {"weapons.shells.M61_20_HE": 700}
     assert state.baseline_gun == 700
+
+
+# ------------------------------------------------- air-start warmup adopts a growing loadout
+
+HELLFIRE = {"typeName": "weapons.missiles.AGM_114", "category": 4}
+EIGHT_HELLFIRES = [dict(HELLFIRE, count=8)]
+SIXTEEN_HELLFIRES = [dict(HELLFIRE, count=8), dict(HELLFIRE, count=8)]
+
+
+def test_apache_air_start_loadout_8_to_16_during_warmup_then_9th_shot_is_silent():
+    watch = WeaponWatch({})
+    assert airborne(watch, EIGHT_HELLFIRES, t=1.0, aircraft_type="AH-64D_BLK_II") == []
+    assert airborne(watch, SIXTEEN_HELLFIRES, t=3.0,
+                    aircraft_type="AH-64D_BLK_II") == []
+    state = watch.players["Pilot"]
+    assert state.baseline == {"weapons.missiles.AGM_114": 16}
+    fired = []
+    for index in range(9):
+        fired.extend(watch.record_shot(
+            4.0 + index, "Pilot", "weapons.missiles.AGM_114"))
+    assert fired == []
+    # the first sample after the warmup keeps the adopted 16-round baseline
+    assert airborne(watch, [dict(HELLFIRE, count=7)], t=20.0,
+                    aircraft_type="AH-64D_BLK_II") == []
+    for index in range(10):
+        fired.extend(watch.record_shot(
+            21.0 + index, "Pilot", "weapons.missiles.AGM_114"))
+    assert len(fired) == 1
+    assert fired[0].measured["carried"] == 16
+    assert fired[0].measured["shots"] == 17
+
+
+def test_air_start_rise_during_warmup_is_adopted_not_flagged():
+    watch = WeaponWatch({})
+    assert airborne(watch, [AIM9X], t=1.0) == []
+    assert airborne(watch, [dict(AIM9X, count=3)], t=5.0) == []
+    assert watch.players["Pilot"].baseline == {"weapons.missiles.AIM_9X": 3}
+
+
+def test_air_start_drop_during_warmup_does_not_lower_the_baseline():
+    watch = WeaponWatch({})
+    assert airborne(watch, [dict(AIM9X, count=4)], t=1.0) == []
+    assert airborne(watch, [dict(AIM9X, count=2)], t=4.0) == []  # a shot while warming up
+    assert watch.players["Pilot"].baseline == {"weapons.missiles.AIM_9X": 4}
+    # a later snapshot below the baseline is not a rise either
+    assert airborne(watch, [dict(AIM9X, count=2)], t=12.0) == []
+
+
+def test_post_warmup_rise_above_the_adopted_baseline_flags():
+    watch = WeaponWatch({})
+    assert airborne(watch, EIGHT_HELLFIRES, t=1.0) == []
+    assert airborne(watch, SIXTEEN_HELLFIRES, t=3.0) == []
+    findings = airborne(watch, [dict(HELLFIRE, count=17)], t=15.0)
+    assert len(findings) == 1
+    assert findings[0].detail == (
+        "ammo count of weapons.missiles.AGM_114 rose from 16 to 17 in the air")
+    assert findings[0].measured["baseline_entries"] == [
+        {"weapon": "weapons.missiles.AGM_114", "count": 16}]
+
+
+def test_post_warmup_9th_shot_over_an_8_round_loadout_flags():
+    watch = WeaponWatch({})
+    assert airborne(watch, EIGHT_HELLFIRES, t=1.0) == []
+    fired = []
+    for index in range(9):
+        fired.extend(watch.record_shot(12.0 + index, "Pilot", "weapons.missiles.AGM_114"))
+    assert len(fired) == 1
+    assert fired[0].detail == "fired 9 rounds of weapons.missiles.AGM_114; loadout held 8"
+    assert fired[0].measured == {
+        "weapon": "weapons.missiles.AGM_114", "shots": 9, "carried": 8,
+        "baseline_entries": [{"weapon": "weapons.missiles.AGM_114", "count": 8}],
+    }
+
+
+def test_shots_above_the_adopted_baseline_during_warmup_flag_when_warmup_ends():
+    watch = WeaponWatch({})
+    assert airborne(watch, EIGHT_HELLFIRES, t=1.0) == []
+    for index in range(9):
+        assert watch.record_shot(2.0 + index, "Pilot", "weapons.missiles.AGM_114") == []
+    findings = airborne(watch, [dict(HELLFIRE, count=0)], t=12.0)
+    assert len(findings) == 1
+    assert findings[0].detail == "fired 9 rounds of weapons.missiles.AGM_114; loadout held 8"
+    assert findings[0].measured["baseline_entries"] == [
+        {"weapon": "weapons.missiles.AGM_114", "count": 8}]
