@@ -13,6 +13,8 @@ import discord
 from core import get_translation
 from core.actions import ActionContext, call_action
 
+from .actions import STALE_REFUSAL
+
 _ = get_translation(__name__.split('.')[1])
 log = logging.getLogger(__name__)
 
@@ -90,13 +92,41 @@ async def _clear_buttons(interaction: discord.Interaction) -> None:
     message = getattr(interaction, "message", None)
     if message is None:
         return
+    components = getattr(message, "components", None)
+    if components is not None and not components:
+        return
     try:
         await message.edit(view=None)
     except Exception:
         log.exception("Anticheat: could not remove the action buttons from the alert")
 
 
+async def _acknowledge(interaction: discord.Interaction) -> None:
+    """Acknowledge an unanswered interaction without sending any reply."""
+    response = getattr(interaction, "response", None)
+    if response is None or response.is_done():
+        return
+    try:
+        await response.defer()
+    except Exception:
+        log.exception("Anticheat: could not acknowledge the alert interaction")
+
+
+async def remove_alert_buttons(interaction: discord.Interaction) -> None:
+    """Settle a click on an alert whose finding is no longer open: no reply, buttons gone."""
+    await _acknowledge(interaction)
+    await _clear_buttons(interaction)
+
+
+def _is_stale(result) -> bool:
+    data = getattr(result, "data", None)
+    return isinstance(data, dict) and data.get("reason") == STALE_REFUSAL
+
+
 async def _reply(interaction: discord.Interaction, result) -> None:
+    if not getattr(result, "success", False) and _is_stale(result):
+        await remove_alert_buttons(interaction)
+        return
     message = getattr(result, "message", "") or _("The decision could not be recorded.")
     await interaction.response.send_message(message, ephemeral=True)
     if getattr(result, "success", False):

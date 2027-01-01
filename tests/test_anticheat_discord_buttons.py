@@ -147,6 +147,7 @@ class _Response:
         self.messages: list[tuple] = []
         self.modal = None
         self.done = False
+        self.deferred = False
 
     async def send_message(self, content=None, ephemeral=False, **kwargs):
         self.messages.append((content, ephemeral))
@@ -156,13 +157,19 @@ class _Response:
         self.modal = modal
         self.done = True
 
+    async def defer(self):
+        self.deferred = True
+        self.done = True
+
     def is_done(self):
         return self.done
 
 
 class _Message:
-    def __init__(self):
+    def __init__(self, components=None):
         self.edits: list[dict] = []
+        if components is not None:
+            self.components = components
 
     async def edit(self, **kwargs):
         self.edits.append(kwargs)
@@ -180,9 +187,51 @@ class _Interaction:
         self.message = message
 
 
-def _cog(roles: dict):
-    cog = types.SimpleNamespace(bot=types.SimpleNamespace(roles=roles))
+class _StatusCursor:
+    def __init__(self, pool):
+        self.pool = pool
+        self.last = ""
+
+    async def execute(self, sql, params=None):
+        self.last = " ".join(str(sql).split())
+
+    async def fetchone(self):
+        if self.last.startswith("SELECT status FROM ac_flags"):
+            return {"status": self.pool.status} if self.pool.status else None
+        return None
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _StatusPool:
+    def __init__(self, status="open"):
+        self.status = status
+
+    def connection(self):
+        pool = self
+
+        class _Conn:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+            def cursor(self, row_factory=None):
+                return _StatusCursor(pool)
+
+        return _Conn()
+
+
+def _cog(roles: dict, status="open"):
+    cog = types.SimpleNamespace(bot=types.SimpleNamespace(roles=roles),
+                                apool=_StatusPool(status))
     cog._can_decide = types.MethodType(commands_mod.Anticheat._can_decide, cog)
+    cog._finding_open = types.MethodType(commands_mod.Anticheat._finding_open, cog)
     cog.on_interaction = types.MethodType(commands_mod.Anticheat.on_interaction, cog)
     return cog
 
@@ -294,15 +343,92 @@ async def test_dismiss_submit_records_the_decision_with_the_note_and_removes_but
 @pytest.mark.asyncio
 async def test_a_refused_decision_replies_with_the_action_text_and_keeps_the_buttons(monkeypatch):
     _patch_action(monkeypatch, types.SimpleNamespace(
-        success=False, message="Finding 77 is already dismiss."))
+        success=False, message="Watch needs a reason: the finding or a note.",
+        data={}))
     modal = discord_buttons.DismissModal(FLAG_ID)
     message = _Message()
     interaction = _Interaction(None, message=message, interaction_type=discord.InteractionType.modal_submit)
 
     await modal.on_submit(interaction)
 
-    assert interaction.response.messages == [("Finding 77 is already dismiss.", True)]
+    assert interaction.response.messages == [
+        ("Watch needs a reason: the finding or a note.", True)]
     assert message.edits == []
+
+
+@pytest.mark.asyncio
+async def test_a_dismiss_press_on_an_already_dismissed_finding_removes_the_buttons(monkeypatch):
+    wired = _cog({"Admin": ["Admin"], "DCS Admin": ["DCS Admin"]}, status="dismiss")
+    monkeypatch.setattr(discord_buttons, "decide_role_names",
+                        lambda: ("Admin", "DCS Admin"))
+    monkeypatch.setattr(
+        commands_mod.utils, "check_roles",
+        lambda roles, member=None: member is not None and bool(set(roles) & member.roles))
+    message = _Message(components=[object()])
+    interaction = _Interaction(discord_buttons.dismiss_id(FLAG_ID), roles=("DCS Admin",),
+                               message=message)
+
+    await wired.on_interaction(interaction)
+
+    assert interaction.response.modal is None
+    assert interaction.response.messages == []
+    assert interaction.response.deferred is True
+    assert message.edits == [{"view": None}]
+
+
+@pytest.mark.asyncio
+async def test_a_watch_press_after_confirm_removes_the_buttons(monkeypatch):
+    wired = _cog({"Admin": ["Admin"], "DCS Admin": ["DCS Admin"]}, status="confirm")
+    monkeypatch.setattr(discord_buttons, "decide_role_names",
+                        lambda: ("Admin", "DCS Admin"))
+    monkeypatch.setattr(
+        commands_mod.utils, "check_roles",
+        lambda roles, member=None: member is not None and bool(set(roles) & member.roles))
+    message = _Message(components=[object()])
+    interaction = _Interaction(discord_buttons.watch_id(FLAG_ID, UCID), roles=("Admin",),
+                               message=message)
+
+    await wired.on_interaction(interaction)
+
+    assert interaction.response.modal is None
+    assert interaction.response.messages == []
+    assert interaction.response.deferred is True
+    assert message.edits == [{"view": None}]
+
+
+@pytest.mark.asyncio
+async def test_a_press_on_an_alert_without_a_view_leaves_the_message_untouched(monkeypatch):
+    wired = _cog({"Admin": ["Admin"], "DCS Admin": ["DCS Admin"]}, status="dismiss")
+    monkeypatch.setattr(discord_buttons, "decide_role_names",
+                        lambda: ("Admin", "DCS Admin"))
+    monkeypatch.setattr(
+        commands_mod.utils, "check_roles",
+        lambda roles, member=None: member is not None and bool(set(roles) & member.roles))
+    message = _Message(components=[])
+    interaction = _Interaction(discord_buttons.dismiss_id(FLAG_ID), roles=("DCS Admin",),
+                               message=message)
+
+    await wired.on_interaction(interaction)
+
+    assert interaction.response.modal is None
+    assert interaction.response.messages == []
+    assert message.edits == []
+
+
+@pytest.mark.asyncio
+async def test_a_modal_submit_on_a_finding_decided_meanwhile_removes_buttons_silently(monkeypatch):
+    _patch_action(monkeypatch, types.SimpleNamespace(
+        success=False, message="Finding 77 is already dismiss.",
+        data={"reason": "not_open", "status": "dismiss"}))
+    modal = discord_buttons.DismissModal(FLAG_ID)
+    message = _Message(components=[object()])
+    interaction = _Interaction(None, message=message, interaction_type=discord.InteractionType.modal_submit)
+
+    await modal.on_submit(interaction)
+
+    assert interaction.response.messages == []
+    assert interaction.response.deferred is True
+    assert message.edits == [{"view": None}]
 
 
 @pytest.mark.asyncio

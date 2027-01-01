@@ -10,6 +10,7 @@ from discord.ext import commands
 from typing import Type
 
 from . import discord_buttons, writes
+from .actions import anticheat_flag_status
 from .listener import AnticheatEventListener
 
 _ = get_translation(__name__.split('.')[1])
@@ -66,6 +67,18 @@ class Anticheat(Plugin[AnticheatEventListener]):
             allowed.update(self.bot.roles.get(role_name, ()))
         return bool(allowed) and utils.check_roles(allowed, user)
 
+    async def _finding_open(self, flag_id: int) -> bool:
+        """True when the finding is still open or its state could not be read."""
+        pool = getattr(self, "apool", None)
+        if pool is None:
+            return True
+        try:
+            status = await anticheat_flag_status(pool, flag_id)
+        except Exception:
+            log.exception("Anticheat: reading the state of finding %s failed", flag_id)
+            return True
+        return status == "open"
+
     @commands.Cog.listener()
     async def on_interaction(self, interaction: discord.Interaction):
         if interaction.type is not discord.InteractionType.component:
@@ -78,6 +91,9 @@ class Anticheat(Plugin[AnticheatEventListener]):
                 _("You are not allowed to decide anti-cheat findings."), ephemeral=True)
             return
         action, flag_id, ucid = parsed
+        if not await self._finding_open(flag_id):
+            await discord_buttons.remove_alert_buttons(interaction)
+            return
         try:
             if action == "dismiss":
                 await interaction.response.send_modal(discord_buttons.DismissModal(flag_id))

@@ -27,6 +27,7 @@ from plugins.anticheat import clips
 log = logging.getLogger(__name__)
 
 DECISIONS = ("dismiss", "watch", "confirm")
+STALE_REFUSAL = "not_open"
 SEVERITIES = ("critical", "statistical")
 STATUSES = ("open", "dismiss", "watch", "confirm")
 ORDERS = ("score", "player", "severity", "server", "mission", "opened", "screenshots",
@@ -507,9 +508,12 @@ async def anticheat_decide(ctx: Any, flag_id: int, decision: str, note: str = ""
         return await audit_action(ctx, ActionResult(success=False, message=message,
                                                     code=NOT_FOUND),
                                   message=f"refused ({message})")
-    if _text(flag.get("status")) != "open":
-        message = f"Finding {key} is already {_text(flag.get('status'))}."
-        return await audit_action(ctx, ActionResult(success=False, message=message),
+    status = _text(flag.get("status"))
+    if status != "open":
+        message = f"Finding {key} is already {status}."
+        return await audit_action(ctx, ActionResult(success=False, message=message,
+                                                    data={"reason": STALE_REFUSAL,
+                                                          "status": status}),
                                   message=f"refused ({message})")
     ucid = _text(flag.get("ucid"))
     watch_reason = ""
@@ -559,7 +563,8 @@ async def anticheat_decide(ctx: Any, flag_id: int, decision: str, note: str = ""
                                   message=f"failed ({ex})")
     if updated is None:
         message = f"Finding {key} is already decided."
-        return await audit_action(ctx, ActionResult(success=False, message=message),
+        return await audit_action(ctx, ActionResult(success=False, message=message,
+                                                    data={"reason": STALE_REFUSAL}),
                                   message=f"refused ({message})")
     if wanted == "confirm":
         try:
@@ -572,3 +577,19 @@ async def anticheat_decide(ctx: Any, flag_id: int, decision: str, note: str = ""
                       data={"flag_id": key, "decision": wanted, "status": wanted,
                             "reviewer": reviewer, "watchlist_added": watchlist_added}),
         message=f"{wanted} finding #{key} ({ucid}) review_note={review_note or '-'}")
+
+
+async def anticheat_flag_status(pool: Any, flag_id: Any) -> str | None:
+    """Current status of one finding, or ``None`` when no finding has that id.
+
+    Not an action: this is the state read a button press makes before opening a control.
+    Database errors propagate to the caller.
+    """
+    key = _ident(flag_id)
+    if key is None or pool is None:
+        return None
+    async with pool.connection() as conn:
+        async with conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute("SELECT status FROM ac_flags WHERE id = %s", (key,))
+            row = await cur.fetchone()
+    return _text(row.get("status")) if row else None

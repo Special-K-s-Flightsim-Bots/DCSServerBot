@@ -1346,9 +1346,10 @@ async def _forward(request: Request) -> RedirectResponse:
 # ── the registration ──────────────────────────────────────────────────────
 
 def declare() -> None:
-    """Declare the page's pair: both scope-granted, so a `managed_by` holder reaches their queue."""
-    permissions.declare_capability(CAPABILITY_VIEW, STAFF_ROLES, scope_grants=True)
-    permissions.declare_capability(CAPABILITY_CLOSE, STAFF_ROLES, scope_grants=True)
+    """Declare each capability not yet declared; an installed override is left untouched."""
+    for capability in (CAPABILITY_VIEW, CAPABILITY_CLOSE):
+        if permissions.base_declaration(capability) is None:
+            permissions.declare_capability(capability, STAFF_ROLES, scope_grants=True)
 
 
 def capabilities() -> dict[str, str]:

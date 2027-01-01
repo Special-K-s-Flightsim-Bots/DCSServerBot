@@ -1219,8 +1219,10 @@ def _script(request: Request) -> FileResponse:
 # ── the registration ─────────────────────────────────────────────────────
 
 def declare() -> None:
-    permissions.declare_capability(CAPABILITY_VIEW, PAGE_ROLES)
-    permissions.declare_capability(CAPABILITY_DECIDE, PAGE_ROLES)
+    """Declare each capability not yet declared; an installed override is left untouched."""
+    for capability in (CAPABILITY_VIEW, CAPABILITY_DECIDE):
+        if permissions.base_declaration(capability) is None:
+            permissions.declare_capability(capability, PAGE_ROLES)
 
 
 def capabilities() -> dict[str, str]:

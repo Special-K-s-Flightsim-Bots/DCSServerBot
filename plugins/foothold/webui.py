@@ -3257,8 +3257,10 @@ def _query_quote(value: str) -> str:
 # ── routes ───────────────────────────────────────────────────────────────
 
 def declare() -> None:
-    permissions.declare_capability(CAPABILITY_VIEW, PAGE_ROLES, scope_grants=True)
-    permissions.declare_capability(CAPABILITY_WRITE, PAGE_ROLES, scope_grants=True)
+    """Declare each capability not yet declared; an installed override is left untouched."""
+    for capability in (CAPABILITY_VIEW, CAPABILITY_WRITE):
+        if permissions.base_declaration(capability) is None:
+            permissions.declare_capability(capability, PAGE_ROLES, scope_grants=True)
 
 
 def capabilities() -> dict[str, str]:
