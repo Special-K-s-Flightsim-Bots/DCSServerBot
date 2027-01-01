@@ -812,3 +812,107 @@ def test_far_gun_hit_beyond_the_fallback_sanity_bound_is_ignored():
     assert ledger.check_hit(t=10.0, shooter="Pilot1", weapon="Gun", distance=45000.0) == []
     findings = ledger.check_hit(t=10.0, shooter="Pilot1", weapon="Gun", distance=12000.0)
     assert [f.detector for f in findings] == ["gun_range"]
+
+
+# -- D-01 (flatline half): engine-out awareness --------------------------------------------
+ENGINE_UID = 4242
+
+
+def _constant_run(start: float, count: int = 301, fuel: float = 0.30,
+                  uid: int = ENGINE_UID) -> list[Frame]:
+    """Constant residual fuel above the glide floor at 5 Hz from mission time *start*."""
+    frames = []
+    for index in range(count):
+        t = round(start + index * 0.2, 3)
+        frames.append(frame(t=t, fuel=fuel, pos=(250.0 * t, 5000.0, 0.0), uid=uid))
+    return frames
+
+
+def test_engine_out_in_air_suppresses_a_residual_fuel_flatline():
+    """A flamed-out jet gliding on 30 % trapped fuel must not flag, and must not escalate."""
+    detections = DetectorSet({})
+    detections.engine_shutdown(ENGINE_UID, 10.0)
+    detections.feed(_constant_run(0.0))
+    for _ in range(4):
+        assert detections.flatlines() == []
+
+
+def test_relight_needs_a_fresh_full_window_before_the_flatline_fires():
+    detections = DetectorSet({})
+    detections.engine_shutdown(ENGINE_UID, 10.0)
+    detections.feed(_constant_run(0.0))                      # 0..60 s glide
+    assert detections.flatlines() == []
+    detections.engine_startup(ENGINE_UID, 60.0)
+    # 60.2..90 s still has glide frames inside its 60 s window: skipped
+    detections.feed(_constant_run(60.2, count=150))
+    assert detections.flatlines() == []
+    # a full window entirely after the relight flags again
+    detections.feed(_constant_run(90.4, count=302))
+    findings = detections.flatlines()
+    assert [f.detector for _, f in findings] == ["fuel_flatline"]
+    assert findings[0][1].measured["engine_out"] is False
+
+
+def test_multi_engine_one_shutdown_marks_out_and_any_startup_clears_it():
+    detections = DetectorSet({})
+    detections.engine_shutdown(ENGINE_UID, 10.0)
+    detections.engine_shutdown(ENGINE_UID, 12.0)   # second engine: folded into the open span
+    assert detections._engine_glide[ENGINE_UID] == [(10.0, None)]
+    detections.feed(_constant_run(0.0))
+    assert detections.flatlines() == []
+    detections.engine_startup(ENGINE_UID, 60.0)    # one engine relit: the out state clears
+    assert detections._engine_glide[ENGINE_UID] == [(10.0, 60.0)]
+    detections.feed(_constant_run(60.2, count=301))
+    assert [f.detector for _, f in detections.flatlines()] == ["fuel_flatline"]
+
+
+def test_a_repeated_shutdown_after_relight_opens_a_second_span():
+    detections = DetectorSet({})
+    detections.engine_shutdown(ENGINE_UID, 10.0)
+    detections.engine_startup(ENGINE_UID, 20.0)
+    detections.engine_shutdown(ENGINE_UID, 30.0)
+    assert detections._engine_glide[ENGINE_UID] == [(10.0, 20.0), (30.0, None)]
+    detections.feed(_constant_run(0.0))
+    assert detections.flatlines() == []
+
+
+def test_uid_change_clears_engine_out():
+    """A respawn or slot change is a new aircraft whose engines are running again."""
+    detections = DetectorSet({})
+    detections.engine_shutdown(ENGINE_UID, 10.0)
+    detections.feed(_constant_run(0.0, count=10, uid=ENGINE_UID))
+    detections.feed(_constant_run(2.0, uid=ENGINE_UID + 1))
+    assert ENGINE_UID not in detections._engine_glide
+    assert [f.detector for _, f in detections.flatlines()] == ["fuel_flatline"]
+
+
+def test_mission_reset_clears_engine_out():
+    detections = DetectorSet({})
+    detections.engine_shutdown(ENGINE_UID, 10.0)
+    detections.feed(_constant_run(0.0))
+    assert detections.flatlines() == []
+    detections.reset()
+    assert detections._engine_glide == {}
+    detections.feed(_constant_run(0.0))
+    assert [f.detector for _, f in detections.flatlines()] == ["fuel_flatline"]
+
+
+def test_constant_fuel_without_engine_events_still_flags_fixed_wing_and_helicopter():
+    fixed_wing = DetectorSet({})
+    fixed_wing.feed(_constant_run(0.0, uid=11))
+    findings = fixed_wing.flatlines()
+    assert [f.detector for _, f in findings] == ["fuel_flatline"]
+    assert findings[0][1].measured["engine_out"] is False
+    helicopter = DetectorSet({})
+    helicopter.feed([_heli(float(i)) for i in range(61)])
+    assert [f.detector for _, f in helicopter.flatlines()] == ["fuel_flatline"]
+
+
+def test_engine_out_does_not_suppress_a_fuel_rise_finding():
+    detections = DetectorSet({})
+    detections.engine_shutdown(ENGINE_UID, 0.0)
+    frames = [frame(t=round(i * 0.2, 3), fuel=0.50 if i * 0.2 < 0.4 else 0.55,
+                    pos=(250.0 * i * 0.2, 5000.0, 0.0), uid=ENGINE_UID)
+              for i in range(60)]
+    findings = detections.feed(frames)
+    assert [f.detector for _, f in findings] == ["fuel"]

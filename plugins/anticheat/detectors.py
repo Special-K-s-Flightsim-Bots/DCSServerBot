@@ -599,6 +599,9 @@ class DetectorSet:
         self.tracks: dict[str, PlayerTrack] = {}
         self._last_finding: dict[tuple[str, str], float] = {}
         self._statistical: dict[tuple[str, str], int] = {}
+        # unit id -> engine-out spans (shutdown mission time, startup mission time or None
+        # while the engines are still out)
+        self._engine_glide: dict[int, list[tuple[float, float | None]]] = {}
 
     def settings(self, name: str) -> dict:
         return detector_settings(self.config, name)
@@ -613,6 +616,7 @@ class DetectorSet:
         self.tracks.clear()
         self._last_finding.clear()
         self._statistical.clear()
+        self._engine_glide.clear()
 
     def reset_player(self, name: str) -> None:
         """Forget one player's track: the next frame starts a fresh flight.
@@ -621,7 +625,48 @@ class DetectorSet:
         """
         track = self.tracks.pop(name, None)
         if track is not None:
+            if track.frames:
+                self.clear_engine(track.frames[-1].uid)
             track.reset()
+
+    def _latest_uid_time(self, uid: int) -> float:
+        """Latest sampled mission time of *uid*, or 0.0 when no track holds that aircraft."""
+        latest = 0.0
+        for track in self.tracks.values():
+            if track.frames and track.frames[-1].uid == uid:
+                latest = max(latest, track.frames[-1].t)
+        return latest
+
+    def engine_shutdown(self, uid: int, t: float | None = None) -> None:
+        """Mark one unit id engine-out from mission time *t* until an engine startup.
+
+        Multi-engine simplification: one shutdown marks the aircraft engine-out, so a second
+        shutdown of the same unit while it is already out is folded into the open span; any
+        startup of that unit closes the span again. A missing *t* falls back to the latest
+        sampled mission time of the unit.
+        """
+        if isinstance(uid, bool) or not isinstance(uid, int) or uid <= 0:
+            return
+        spans = self._engine_glide.setdefault(uid, [])
+        if spans and spans[-1][1] is None:
+            return
+        started = self._latest_uid_time(uid) if t is None else float(t)
+        spans.append((started, None))
+
+    def engine_startup(self, uid: int, t: float | None = None) -> None:
+        """Clear engine-out for one unit id: any startup of the aircraft ends its glide."""
+        if isinstance(uid, bool) or not isinstance(uid, int) or uid <= 0:
+            return
+        spans = self._engine_glide.get(uid)
+        if not spans or spans[-1][1] is not None:
+            return
+        started, _ = spans[-1]
+        ended = self._latest_uid_time(uid) if t is None else float(t)
+        spans[-1] = (started, max(started, ended))
+
+    def clear_engine(self, uid: int) -> None:
+        """Drop every engine-out span of one unit id."""
+        self._engine_glide.pop(uid, None)
 
     def player_for_uid(self, uid: int) -> str | None:
         """Player name whose latest sampled aircraft carries unit id *uid*, or None."""
@@ -678,6 +723,15 @@ class DetectorSet:
             track = self.tracks.get(frame.name)
             if track is None:
                 track = self.tracks[frame.name] = PlayerTrack(self.config)
+            if track.frames:
+                previous = track.frames[-1]
+                if frame.t < previous.t:
+                    # mission clock went backwards: a new mission, a reload or a slot change
+                    self._engine_glide.clear()
+                elif frame.uid != previous.uid:
+                    # a new unit id is another aircraft (respawn, slot change, air-start)
+                    self.clear_engine(previous.uid)
+                    self.clear_engine(frame.uid)
             frame_limits = limits.get(frame.type) if limits else None
             for finding in track.feed(frame, frame_limits):
                 if self._cooled(frame.name, finding, frame.t):
@@ -699,6 +753,10 @@ class DetectorSet:
         parked, taxiing or shut-down aircraft never flags. A landing does not break the evidence
         by itself: the fuel must stay identical through the ground stop too, so a ground refuel
         that changes the level breaks the window while a constant level carries across it.
+
+        Engine-out samples glide on residual fuel without burning it: a unit whose engines are
+        still out (no startup event yet) is skipped, and a window whose span overlaps any
+        engine-out span is skipped too, so after a relight a fresh full window is required.
         """
         block = self.settings("fuel_flatline")
         if not block["enabled"]:
@@ -719,6 +777,14 @@ class DetectorSet:
             if frames[-1].t - frames[0].t < window - SPAN_EPSILON_S:
                 # less than a full window of history: a short track cannot be a flatline
                 continue
+            spans = self._engine_glide.get(track.frames[-1].uid)
+            if spans and any(
+                    startup is None
+                    or (shutdown <= frames[-1].t and startup >= frames[0].t)
+                    for shutdown, startup in spans):
+                # engine-out glide: skipped while out, and a fresh window is required after a
+                # relight because the window must not span the glide
+                continue
             airborne_s = sum(b.t - a.t for a, b in zip(frames, frames[1:])
                              if a.in_air and b.in_air)
             if airborne_s < min_airborne - SPAN_EPSILON_S:
@@ -734,7 +800,8 @@ class DetectorSet:
                 severity="statistical",
                 detail=f"fuel constant at {fuels[0]:.4f} over {window:.0f} s while flying",
                 measured={"fuel": round(fuels[0], 4), "samples": len(frames),
-                          "airborne_s": round(airborne_s, 1), "type": frames[-1].type},
+                          "airborne_s": round(airborne_s, 1), "type": frames[-1].type,
+                          "engine_out": False},
                 expected={"max_delta": SCAN_DEFAULTS["flatline_epsilon"],
                           "min_airborne_s": min_airborne},
             )

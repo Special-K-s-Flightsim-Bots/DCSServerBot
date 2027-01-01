@@ -12,7 +12,7 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 | Detector | Severity | Rule |
 |---|---|---|
 | `fuel` | critical | fuel rises in the air by more than the gauge's resolution with no tanker contact, ground refuel or new aircraft to explain it |
-| `fuel_flatline` | statistical | fuel does not move at all while the aircraft is flying, above the 5 % glide floor |
+| `fuel_flatline` | statistical | fuel does not move at all while the aircraft is flying, above the 5 % glide floor, unless its engines are shut down |
 | `envelope` | critical / statistical | a turn rate implying a load factor above the DCS airframe limit, sustained, or a true airspeed above the DCS airframe speed limit; a marginal overspeed is statistical and escalates on repetition |
 | `displacement` | critical | a position jump larger than the sample interval can plausibly cover |
 | `gun_range` | critical | a gun hit beyond the configured maximum range |
@@ -413,6 +413,18 @@ window, while an unchanged level carries across the stop. A reading at or below 
 of `0.05` (5 % of a full tank) is legal and never a finding: an empty tank has nothing to burn,
 and a jet with flamed-out engines gliding on residual fuel keeps its last reading. The floor is a
 built-in constant, not a config key.
+
+Engine state comes from the `S_EVENT_ENGINE_SHUTDOWN` and `S_EVENT_ENGINE_STARTUP` mission events,
+tracked per server and per unit id (`initiator.unit.id_`). A shutdown marks that aircraft engine-out
+and a startup closes the span again; a second shutdown of an already engine-out unit is folded into
+the open span, and any startup of that unit clears the out state (multi-engine simplification: one
+shutdown marks the whole aircraft out, one relight ends it). While a unit is engine-out every
+`fuel_flatline` window is skipped, and after a relight a window whose span overlaps the engine-out
+span is skipped too, so a fresh full window is required before the detector evaluates that aircraft
+again. The engine-out state is cleared when the unit dies or leaves the unit (`S_EVENT_DEAD`,
+`S_EVENT_PILOT_DEAD`, `S_EVENT_PLAYER_LEAVE_UNIT`), when the unit id changes (respawn, slot change,
+`S_EVENT_BIRTH`) and on mission load; a `fuel_flatline` finding records `measured.engine_out` as
+`false`. The `fuel` rise detector is not affected by engine-out: a rise in the air is still evidence.
 
 ### Displacement
 

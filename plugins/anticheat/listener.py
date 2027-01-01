@@ -1729,6 +1729,19 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if event_name == 'S_EVENT_TAKEOFF':
             await self._on_takeoff(server, data)
             return
+        if event_name in ('S_EVENT_ENGINE_SHUTDOWN', 'S_EVENT_ENGINE_STARTUP'):
+            initiator_data = data.get('initiator')
+            if not isinstance(initiator_data, dict):
+                initiator_data = {}
+            uid = birth_object_id(initiator_data)
+            if uid is not None:
+                state = self._state(server)
+                event_time = self._event_time(data)
+                if event_name == 'S_EVENT_ENGINE_SHUTDOWN':
+                    state.detectors.engine_shutdown(uid, event_time)
+                else:
+                    state.detectors.engine_startup(uid, event_time)
+            return
         if event_name in ('S_EVENT_BIRTH', 'S_EVENT_DEAD', 'S_EVENT_PILOT_DEAD',
                           'S_EVENT_PLAYER_ENTER_UNIT', 'S_EVENT_PLAYER_LEAVE_UNIT'):
             initiator_data = data.get('initiator')
@@ -1750,6 +1763,12 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 # aircraft lifecycle event: the next sample starts a fresh flight
                 state = self.states.get(server.name)
                 if state is not None:
+                    uid = birth_object_id(initiator_data)
+                    if uid is not None and event_name in (
+                            'S_EVENT_BIRTH', 'S_EVENT_DEAD', 'S_EVENT_PILOT_DEAD',
+                            'S_EVENT_PLAYER_LEAVE_UNIT'):
+                        # respawn, unit loss or leaving the unit ends any engine-out state
+                        state.detectors.clear_engine(uid)
                     state.detectors.reset_player(initiator)
             return
         if event_name not in ('S_EVENT_SHOT', 'S_EVENT_HIT', 'S_EVENT_KILL'):
