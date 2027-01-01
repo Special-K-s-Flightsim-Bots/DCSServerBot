@@ -2391,14 +2391,50 @@ msgstr "(nó)"
 msgid "window ends {time} · a sample every minute"
 msgstr "janela termina {time} · uma amostra por minuto"
 
+msgid "Free connections"
+msgstr ""
+
 msgid "No load samples were written in this window yet."
 msgstr "Nenhuma amostra de carga foi gravada nesta janela ainda."
+
+msgid "No pool samples were written in this window yet."
+msgstr ""
+
+msgid "Players / CPU"
+msgstr ""
+
+msgid "Pools"
+msgstr ""
+
+msgid "Queued requests"
+msgstr ""
 
 msgid "Server load"
 msgstr "Carga do servidor"
 
 msgid "all servers, summed · last {window} · {bucket} buckets"
 msgstr "todos os servidores, somados · últimos {window} · {bucket} intervalos"
+
+msgid "free"
+msgstr ""
+
+msgid "free and queued, summed across the pools"
+msgstr ""
+
+msgid "pool"
+msgstr ""
+
+msgid "queued"
+msgstr ""
+
+msgid "shown above"
+msgstr ""
+
+msgid "summed across the pools"
+msgstr ""
+
+msgid "wait"
+msgstr ""
 
 msgid "{node}, summed · last {window} · {bucket} buckets"
 msgstr "{node}, somado · últimos {window} · {bucket} intervalos"
@@ -2424,23 +2460,11 @@ msgstr "média entre instâncias"
 msgid "average"
 msgstr "média"
 
-msgid "pool, queues and wait-time · now"
-msgstr "pool, filas e tempo de espera · agora"
-
-msgid "Queued"
-msgstr "Na fila"
-
-msgid "Wait"
-msgstr "Espera"
-
 msgid "DCS queue"
 msgstr "Fila do DCS"
 
 msgid "asyncio queue"
 msgstr "Fila do asyncio"
-
-msgid "Last hour"
-msgstr "Última hora"
 
 msgid "Memory"
 msgstr "Memória"
@@ -9897,10 +9921,6 @@ msgstr "Plugin"
 msgid "Plugins"
 msgstr "Plugins"
 
-#: services/webservice/pages/dashboard.py:700
-msgid "Pool"
-msgstr "Pool"
-
 #: services/webservice/pages/actions.py:1315
 #: services/webservice/pages/actions.py:1794
 #: services/webservice/pages/player_detail.py:115
@@ -13001,3 +13021,18 @@ msgstr "Não foi possível verificar os armazéns. Tente novamente ou use os arm
 #: plugins/foothold/webui.py
 msgid "Warehouse source changed or is incompatible. Review the download again."
 msgstr "A origem dos armazéns mudou ou é incompatível. Revise o download novamente."
+
+msgid "Collect clip"
+msgstr "Coletar clipe"
+
+msgid "A Tacview clip is being collected for this finding."
+msgstr "Um clipe do Tacview está sendo coletado para este achado."
+
+msgid "No Tacview clip is stored yet. Collect one to analyse the event before deciding."
+msgstr "Nenhum clipe do Tacview foi armazenado ainda. Colete um para analisar o evento antes de decidir."
+
+msgid "collecting"
+msgstr "coletando"
+
+msgid "The Tacview clip could not be requested."
+msgstr "Não foi possível solicitar o clipe do Tacview."

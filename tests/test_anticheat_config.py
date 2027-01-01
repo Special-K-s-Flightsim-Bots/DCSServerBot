@@ -115,13 +115,13 @@ def test_flatline_block_reads_window_and_honours_enabled():
 def test_shot_ledger_reads_its_blocks_and_honours_enabled():
     ledger = ShotLedger({
         "gun_range": {"max_range_m": 5000},
-        "hit_without_shot": {"window_s": 10},
+        "hit_without_shot": {"cooldown_s": 10},
     })
     assert [f.detector for f in ledger.check_hit(1.0, "Pilot", "gun", 6000.0)] == ["gun_range"]
     assert ledger.alert("gun_range") is True
     assert ledger.alert("hit_without_shot") is True
     assert ledger.settings("gun_range")["max_range_m"] == 5000
-    assert ledger.settings("hit_without_shot")["window_s"] == 10
+    assert ledger.settings("hit_without_shot")["cooldown_s"] == 10
     assert ShotLedger({}).settings("gun_range")["max_range_m"] == 10000.0
 
     gun_off = ShotLedger({"gun_range": {"enabled": False}})
@@ -413,7 +413,7 @@ def test_the_schema_declares_the_restart_grace_key():
     assert block["type"] == "float"
     assert block["range"] == {"min": 0, "max": 900}
     assert block["example"] == "180"
-    assert "window_s" in block["desc"]
+    assert "shot event" in block["desc"]
 
 
 def test_displacement_max_gap_defaults_to_5():
@@ -493,22 +493,21 @@ def test_hit_without_shot_restart_grace_defaults_to_180():
     assert DETECTOR_DEFAULTS["hit_without_shot"]["restart_grace_s"] == 180.0
 
 
-def test_hit_without_shot_window_defaults_to_180():
-    assert DETECTOR_DEFAULTS["hit_without_shot"]["window_s"] == 180.0
+def test_hit_without_shot_has_no_window_key():
+    assert "window_s" not in DETECTOR_DEFAULTS["hit_without_shot"]
 
 
-def test_the_schema_declares_the_hit_without_shot_window_key():
+def test_the_schema_declares_no_hit_without_shot_window_key():
     from pathlib import Path
     from ruamel.yaml import YAML
 
     schema_path = Path(__file__).resolve().parent.parent / "plugins/anticheat/schemas/anticheat_schema.yaml"
     schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
     block = schema["schema;element_schema"]["mapping"]["detectors"]["mapping"][
-        "hit_without_shot"]["mapping"]["window_s"]
-    assert block["type"] == "float"
-    assert block["range"] == {"min": 5, "max": 900}
-    assert block["example"] == "180"
-    assert "longest guided weapon" in block["desc"]
+        "hit_without_shot"]["mapping"]
+    assert "window_s" not in block
+    assert "shot event" in schema["schema;element_schema"]["mapping"]["detectors"]["mapping"][
+        "hit_without_shot"]["desc"]
 
 
 def test_hit_inside_the_restart_grace_is_not_a_finding():
@@ -706,7 +705,7 @@ def test_the_schema_declares_the_alerts_and_detector_blocks():
     }
     assert set(detectors["gun_range"]["mapping"]) == {"enabled", "alert", "screenshot", "cooldown_s", "max_range_m"}
     assert set(detectors["hit_without_shot"]["mapping"]) == {
-        "enabled", "alert", "screenshot", "cooldown_s", "window_s", "restart_grace_s",
+        "enabled", "alert", "screenshot", "cooldown_s", "restart_grace_s",
     }
     assert set(detectors["injected_spawn"]["mapping"]) == {
         "enabled", "alert", "window_s", "min_events", "cooldown_s",

@@ -263,6 +263,8 @@ class FakeServer:
 
 
 class FakeCtx:
+    audit_actor = "tester"
+
     def __init__(self, pool: FakePool, server: FakeServer | None):
         self.read_pool = pool
         self._server = server
@@ -430,6 +432,87 @@ async def test_an_empty_player_name_matches_no_aircraft():
     assert store.clips == []
     assert node.window_calls == []
     assert node.write_calls == []
+
+
+@pytest.mark.asyncio
+async def test_request_clip_schedules_the_findings_collect_with_its_ids(monkeypatch):
+    store = FakeStore()
+    ctx = FakeCtx(FakePool(store), None)
+    calls: list[tuple] = []
+
+    class _Task:
+        def done(self):
+            return False
+
+    def fake_schedule(ctx_arg, flag_id, session_id, ucid):
+        calls.append((flag_id, session_id, ucid))
+        return _Task()
+
+    monkeypatch.setattr(clips, "schedule", fake_schedule)
+
+    result = await clips.request_clip(ctx, 10, 1, "ucid-1")
+
+    assert result.success
+    assert result.data["scheduled"] is True
+    assert calls == [(10, 1, "ucid-1")]
+
+
+@pytest.mark.asyncio
+async def test_request_clip_is_a_noop_when_the_finding_already_has_a_clip(monkeypatch):
+    store = FakeStore()
+    store.clips.append({"id": 1, "flag_id": 10, "session_id": 1, "ucid": "ucid-1",
+                        "recording_id": 7, "path": f"{HOME}/Tacview/evidence/ac-10-7.acmi",
+                        "start_s": 15.0, "end_s": 85.0, "created": NOW})
+    ctx = FakeCtx(FakePool(store), None)
+    started: list[tuple] = []
+    monkeypatch.setattr(clips, "schedule", lambda *args: started.append(args))
+
+    result = await clips.request_clip(ctx, 10, 1, "ucid-1")
+
+    assert result.success
+    assert result.data["scheduled"] is False
+    assert result.data["exists"] is True
+    assert started == []
+    assert len(store.clips) == 1
+
+
+@pytest.mark.asyncio
+async def test_request_clip_reports_a_running_collection_without_starting_another(monkeypatch):
+    store = FakeStore()
+    ctx = FakeCtx(FakePool(store), None)
+    running = types.SimpleNamespace(done=lambda: False)
+    started: list[tuple] = []
+    monkeypatch.setattr(clips, "task_for", lambda flag_id: running)
+    monkeypatch.setattr(clips, "schedule", lambda *args: started.append(args))
+
+    result = await clips.request_clip(ctx, 10, 1, "ucid-1")
+
+    assert result.success
+    assert result.data["scheduled"] is False
+    assert result.data["running"] is True
+    assert started == []
+    assert result.message == "The Tacview clip of finding 10 is already being collected."
+
+
+@pytest.mark.asyncio
+async def test_request_clip_writes_an_audit_entry(monkeypatch):
+    store = FakeStore()
+    ctx = FakeCtx(FakePool(store), None)
+    entries: list[tuple] = []
+
+    class _Bot:
+        async def audit(self, event, server=None, actor=None):
+            entries.append((event, server, actor))
+
+    monkeypatch.setattr("core.actions._resolve_bot", lambda ctx_arg: _Bot())
+    monkeypatch.setattr(clips, "schedule", lambda *args: types.SimpleNamespace(done=lambda: False))
+
+    result = await clips.request_clip(ctx, 10, 1, "ucid-1")
+
+    assert result.success
+    assert result.data["audit"] == "recorded"
+    assert entries and "collect clip" in entries[0][0]
+    assert entries[0][2] == "tester"
 
 
 def test_the_match_sql_guards_the_pilot_name_fallback_with_a_non_empty_name():

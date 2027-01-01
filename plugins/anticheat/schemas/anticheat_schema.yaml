@@ -335,7 +335,7 @@ schema;element_schema:
           type: map
           nullable: false
           allowempty: true
-          desc: Missile, rocket or bomb hits with no matching launch in the window; a hit matches by the weapon object id when DCS provides it, then by normalised weapon name.
+          desc: Missile, rocket or bomb hits by a player who has no shot event at all in the session; any prior shot clears the hit regardless of weapon name, weapon id or age. Gun hits are excluded and checked by range instead.
           mapping:
             enabled:
               type: bool
@@ -360,17 +360,11 @@ schema;element_schema:
               range: {min: 1, max: 600}
               desc: Minimum seconds between two findings of this detector for one player.
               example: "30"
-            window_s:
-              type: float
-              nullable: false
-              range: {min: 5, max: 900}
-              desc: Seconds a launch stays correlated with the impact that follows it; must exceed the flight time of the longest guided weapon in play.
-              example: "180"
             restart_grace_s:
               type: float
               nullable: false
               range: {min: 0, max: 900}
-              desc: Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; should not be shorter than window_s, since a weapon launched before a restart can still be in flight; gun hits are never gated by it.
+              desc: Seconds after ledger start or reset during which a non-gun hit with no shot event is not reported; a bot restarted mid-sortie starts with an empty ledger, so weapons launched before the restart have no recorded shot; gun hits are never gated by it.
               example: "180"
         injected_spawn:
           type: map

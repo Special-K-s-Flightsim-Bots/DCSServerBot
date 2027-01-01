@@ -1553,45 +1553,33 @@ async def test_unit_hit_passes_the_weapon_ids_to_the_finding():
     reports = _record_reports(listener)
     server = FakeServer()
     await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
-        "S_EVENT_SHOT", "AIM-120C", None, weapon_id=101))
-    await _callback(listener, "onMissionEvent")(listener, server, _hit_event(
         "S_EVENT_HIT", "AIM-9X", {"type": "UNIT", "name": "Target"}, weapon_id=202))
     assert [finding.detector for _, finding, _ in reports] == ["hit_without_shot"]
     finding = reports[0][1]
     assert finding.measured["weapon_id"] == 202
-    assert finding.measured["shot_weapon_ids"] == [101]
+    assert finding.measured["shot_weapon_ids"] == []
+    assert finding.measured["shots_in_window"] == []
 
 
 @pytest.mark.asyncio
-async def test_hit_without_shot_evidence_carries_last_shot_and_hit_event(monkeypatch):
-    import json
-
+async def test_shot_five_minutes_before_the_hit_is_silent(monkeypatch):
     clock = {"now": 1000.0}
     monkeypatch.setattr(listener_mod.time, "monotonic", lambda: clock["now"])
     monkeypatch.setattr("plugins.anticheat.detectors.time.monotonic", lambda: clock["now"])
     listener = _make_listener({"detectors": {"hit_without_shot": {"restart_grace_s": 0}}})
     reports = _record_reports(listener)
     server = FakeServer()
-    shot = _hit_event("S_EVENT_SHOT", "AIM-120C", None, weapon_id=101)
+    shot = _hit_event("S_EVENT_SHOT", "AIM-54C", None, weapon_id=101)
     shot["time"] = 10.0
-    shot["initiator"]["position"] = {"lat": 40.0, "lon": -70.0, "alt": 3000.0}
     await _callback(listener, "onMissionEvent")(listener, server, shot)
 
-    clock["now"] = 1200.0
-    hit = _hit_event("S_EVENT_HIT", "AIM-9X", {"type": "UNIT", "name": "Target"},
+    clock["now"] = 1300.0
+    hit = _hit_event("S_EVENT_HIT", "AIM-54C", {"type": "UNIT", "name": "Target"},
                      distance=2500.0, weapon_id=202)
-    hit["time"] = 210.0
+    hit["time"] = 310.0
     await _callback(listener, "onMissionEvent")(listener, server, hit)
 
-    assert [finding.detector for _, finding, _ in reports] == ["hit_without_shot"]
-    measured = reports[0][1].measured
-    assert measured["shots_in_window"] == []
-    assert measured["last_shot"] == {"age_s": 200.0, "payload": shot}
-    assert measured["hit_event"] == hit
-    assert measured["hit_event"]["weapon"]["name"] == "AIM-9X"
-    assert measured["hit_event"]["distance"] == 2500.0
-    assert measured["hit_event"]["target"]["name"] == "Target"
-    json.dumps(measured, allow_nan=False)
+    assert reports == []
 
 
 @pytest.mark.asyncio

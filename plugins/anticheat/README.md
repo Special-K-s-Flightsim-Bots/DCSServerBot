@@ -16,7 +16,7 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 | `envelope` | critical / statistical | a turn rate implying a load factor above the DCS airframe limit, sustained, or a true airspeed above the DCS airframe speed limit; a marginal overspeed is statistical and escalates on repetition |
 | `displacement` | critical | a position jump larger than the sample interval can plausibly cover |
 | `gun_range` | critical | a gun hit beyond the configured maximum range |
-| `hit_without_shot` | critical | a missile, rocket or bomb hit with no launch of that weapon in the window |
+| `hit_without_shot` | critical | a missile, rocket or bomb hit by a player with no `S_EVENT_SHOT` event at all in the session |
 | `injected_spawn` | critical | `S_EVENT_BIRTH` events with no initiator at all, or a weapon whose owner byte differs from its initiator's owner byte on `S_EVENT_SHOT`, `S_EVENT_HIT` or `S_EVENT_KILL`: objects created outside the mission |
 | `unlimited_weapons` | critical | an ammo count that rises in the air above the takeoff baseline, or more shot events of a weapon than the loadout carried |
 | `immortal` | statistical | `min_hits` landed hits within `window_s` whose damage-meter drop was less than `min_damage` each (defaults: 1 hit, 1 % of initial hit points) |
@@ -469,30 +469,24 @@ connect or a disconnect resets that player's track as well.
 
 ### Hit without shot
 
-A hit matches a launch by the weapon object id DCS puts in the event payload when it is present
-in multiplayer (it is sometimes nil there). When the ids differ or either side has no id, matching
-falls back to the weapon name, punctuation-insensitively: both names are lowercased and every
-character outside `a-z0-9` is dropped, so `AIM-9X` matches `AIM_9X`. An empty name on either side
-counts as a match: an unknown hit weapon is never a finding.
+A non-gun hit is a finding only when the shooter has no `S_EVENT_SHOT` event at all in the
+session. Every shot of a shooter is recorded for the whole session with no timer: any shot — of
+any weapon name, with any weapon object id, and however long before the impact (a Phoenix launch
+can be minutes older than its impact) — clears every later hit of that shooter. There is no
+correlation window and no weapon-name matching. A gun hit is excluded from this rule and checked
+by range instead.
 
-`detectors.hit_without_shot.window_s` (default 180) is the correlation window: a launch stays
-paired with the impact that follows it for the whole window. Set it above the flight time of the
-longest guided weapon in play — an AIM-120, AIM-54 or glide bomb can fly for well over a minute,
-and a shorter window turns every late impact into a finding.
-
-A `hit_without_shot` finding carries the triggering `S_EVENT_HIT` payload as `measured.hit_event`
-and the suspect's most recent `S_EVENT_SHOT` payload as `measured.last_shot`, a `{age_s, payload}`
-record where `age_s` is the seconds between that launch and the hit. The ledger keeps each
-shooter's last shot beyond the window until the ledger is reset on a mission load or simulation
-stop; `last_shot` is `None` when no shot has been seen from the suspect in the session. Both
-payloads are plain JSON-safe copies of the event data.
+A `hit_without_shot` finding carries the triggering `S_EVENT_HIT` payload as `measured.hit_event`.
+A finding is only raised when the shooter has no shot event, so `measured.last_shot` is `None`
+and the recorded-shot evidence lists (`measured.shots_in_window` and
+`measured.shot_weapon_ids`) are empty. `measured.hit_event` is a plain JSON-safe copy of the
+event data.
 
 `detectors.hit_without_shot.restart_grace_s` (default 180) is a grace period after the ledger is
-created or reset. Inside it, a non-gun hit without a matching shot is not reported: a bot
+created or reset. Inside it, a non-gun hit with no recorded shot is not reported: a bot
 restarted mid-sortie starts with an empty ledger, so launches that happened before the restart
-are missing. Keep it at least as long as `window_s`: a weapon launched before the restart can
-still be in flight when the bot is back, and the grace is what covers its impact. A gun hit is
-never gated by the grace; it is still checked by range.
+are missing. The grace is independent of the shot record. A gun hit is never gated by the grace;
+it is still checked by range.
 
 ### Unlimited weapons
 
@@ -666,13 +660,12 @@ DEFAULT:
       screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       max_range_m: 10000         # Distance beyond which a gun hit is reported as a finding.
-    hit_without_shot:            # Missile, rocket or bomb hits with no matching launch; weapon id first, normalised name as fallback.
+    hit_without_shot:            # Missile, rocket or bomb hits by a player with no shot event at all in the session; any prior shot clears the hit.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
       screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
-      window_s: 180.0            # Seconds a launch stays correlated with the impact that follows it; keep it above the longest guided-weapon flight time.
-      restart_grace_s: 180.0     # Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; keep it at least window_s (a weapon launched before a restart can still be in flight); gun hits are never gated by it.
+      restart_grace_s: 180.0     # Seconds after ledger start or reset during which a non-gun hit with no shot event is not reported; a bot restarted mid-sortie starts with an empty ledger; gun hits are never gated by it.
     injected_spawn:              # Un-attributed births and weapons whose owner byte differs from their initiator's.
       enabled: true              # Evaluate this detector; false produces no incident row or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.

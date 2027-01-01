@@ -56,13 +56,12 @@ DEFAULT:
       screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       max_range_m: 10000         # Distance beyond which a gun hit is reported as a finding.
-    hit_without_shot:            # Missile, rocket or bomb hits with no matching launch; weapon id first, normalised name as fallback.
+    hit_without_shot:            # Missile, rocket or bomb hits by a player with no shot event at all in the session; any prior shot clears the hit.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
       screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
-      window_s: 180.0            # Seconds a launch stays correlated with the impact that follows it; keep it above the longest guided-weapon flight time.
-      restart_grace_s: 180.0     # Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; keep it at least window_s (a weapon launched before a restart can still be in flight); gun hits are never gated by it.
+      restart_grace_s: 180.0     # Seconds after ledger start or reset during which a non-gun hit with no shot event is not reported; a bot restarted mid-sortie starts with an empty ledger; gun hits are never gated by it.
     injected_spawn:              # Un-attributed births and weapons whose owner byte differs from their initiator's.
       enabled: true              # Evaluate this detector; false produces no incident row or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.

@@ -2,7 +2,7 @@
 {% import "_icons.html" as icons %}
 {% import "anticheat/_ac_macros.html" as ac %}
 {% block title %}{{ player_name }} — {{ _("Anti-cheat review") }} — DCSServerBot{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ style_url }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ style_url }}">{% if clip_collecting %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block content %}
 
 <div class="page-head">
@@ -143,6 +143,28 @@
     </div>
     {% elif no_clip_confirmed %}
     <p class="sub" style="margin-top: 10px">{{ no_clip_confirmed }}</p>
+    {% elif is_open %}
+    <div class="card" style="margin-top: 14px">
+      <div class="hd">
+        <h3>{{ _("Tacview") }}</h3>
+        <div class="spacer"></div>
+        <span class="tag ac-shots-tag">{{ icons.act('view') }} {% if clip_collecting %}{{ _("collecting") }}{% else %}{{ _("none stored") }}{% endif %}</span>
+      </div>
+      <div class="bd">
+        {% if clip_collecting %}
+        <p class="sub">{{ _("A Tacview clip is being collected for this finding.") }}</p>
+        {% else %}
+        <p class="sub">{{ _("No Tacview clip is stored yet. Collect one to analyse the event before deciding.") }}</p>
+        <form method="post" action="{{ clip_collect_url }}">
+          <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+          <div class="ac-dec-foot">
+            <p class="sub">{{ _("Recorded as your signed-in account.") }}</p>
+            <button class="btn" type="submit">{{ _("Collect clip") }}</button>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
     {% endif %}
 
     <div class="card" style="margin-top: 14px">

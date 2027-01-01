@@ -10359,8 +10359,8 @@ msgstr "FPS"
 msgid "FPS / Ping"
 msgstr "FPS / Ping"
 
-msgid "Last hour"
-msgstr "Son bir saat"
+msgid "Free connections"
+msgstr ""
 
 msgid "Memory"
 msgstr "Bellek"
@@ -10371,23 +10371,26 @@ msgstr "Ağ"
 msgid "No load samples were written in this window yet."
 msgstr "Bu zaman aralığında henüz yük örneği yazılmadı."
 
+msgid "No pool samples were written in this window yet."
+msgstr ""
+
 msgid "Ping"
 msgstr "Ping"
+
+msgid "Players / CPU"
+msgstr ""
 
 msgid "Players now"
 msgstr "Şu anki oyuncular"
 
-msgid "Pool"
-msgstr "Havuz"
+msgid "Pools"
+msgstr ""
 
-msgid "Queued"
-msgstr "Kuyrukta"
+msgid "Queued requests"
+msgstr ""
 
 msgid "Server load"
 msgstr "Sunucu yükü"
-
-msgid "Wait"
-msgstr "Bekleme"
 
 msgid "all servers, summed · last {window} · {bucket} buckets"
 msgstr "tüm sunucular, toplam · son {window} · {bucket} dilim"
@@ -10401,6 +10404,12 @@ msgstr "ortalama"
 msgid "average across instances"
 msgstr "örnekler arası ortalama"
 
+msgid "free"
+msgstr ""
+
+msgid "free and queued, summed across the pools"
+msgstr ""
+
 msgid "last hour, average"
 msgstr "son bir saat, ortalama"
 
@@ -10413,8 +10422,20 @@ msgstr "şimdi"
 msgid "peak {peak} in this window"
 msgstr "bu aralıkta zirve {peak}"
 
-msgid "pool, queues and wait-time · now"
-msgstr "havuz, kuyruklar ve bekleme süresi · şimdi"
+msgid "pool"
+msgstr ""
+
+msgid "queued"
+msgstr ""
+
+msgid "shown above"
+msgstr ""
+
+msgid "summed across the pools"
+msgstr ""
+
+msgid "wait"
+msgstr ""
 
 msgid "window ends {time} · a sample every minute"
 msgstr "aralık sonu {time} · dakikada bir örnek"
@@ -18069,3 +18090,18 @@ msgstr "Depolar kontrol edilemedi. Tekrar deneyin veya indirilen depoları kulla
 #: plugins/foothold/webui.py
 msgid "Warehouse source changed or is incompatible. Review the download again."
 msgstr "Depo kaynağı değişti veya uyumsuz. İndirmeyi tekrar gözden geçirin."
+
+msgid "Collect clip"
+msgstr "Klibi topla"
+
+msgid "A Tacview clip is being collected for this finding."
+msgstr "Bu bulgu için bir Tacview klibi toplanıyor."
+
+msgid "No Tacview clip is stored yet. Collect one to analyse the event before deciding."
+msgstr "Henüz kayıtlı bir Tacview klibi yok. Karar vermeden önce olayı analiz etmek için bir klip toplayın."
+
+msgid "collecting"
+msgstr "toplanıyor"
+
+msgid "The Tacview clip could not be requested."
+msgstr "Tacview klibi istenemedi."

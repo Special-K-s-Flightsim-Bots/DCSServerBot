@@ -11326,8 +11326,8 @@ msgstr "FPS"
 msgid "FPS / Ping"
 msgstr "FPS / Ping"
 
-msgid "Last hour"
-msgstr "Letzte Stunde"
+msgid "Free connections"
+msgstr ""
 
 msgid "Memory"
 msgstr "Speicher"
@@ -11338,23 +11338,26 @@ msgstr "Netzwerk"
 msgid "No load samples were written in this window yet."
 msgstr "In diesem Zeitfenster wurden noch keine Lastwerte geschrieben."
 
+msgid "No pool samples were written in this window yet."
+msgstr ""
+
 msgid "Ping"
 msgstr "Ping"
+
+msgid "Players / CPU"
+msgstr ""
 
 msgid "Players now"
 msgstr "Spieler jetzt"
 
-msgid "Pool"
-msgstr "Pool"
+msgid "Pools"
+msgstr ""
 
-msgid "Queued"
-msgstr "Wartend"
+msgid "Queued requests"
+msgstr ""
 
 msgid "Server load"
 msgstr "Serverlast"
-
-msgid "Wait"
-msgstr "Wartezeit"
 
 msgid "all servers, summed · last {window} · {bucket} buckets"
 msgstr "alle Server, summiert · letzte {window} · {bucket}-Eimer"
@@ -11368,6 +11371,12 @@ msgstr "Durchschnitt"
 msgid "average across instances"
 msgstr "Durchschnitt über alle Instanzen"
 
+msgid "free"
+msgstr ""
+
+msgid "free and queued, summed across the pools"
+msgstr ""
+
 msgid "last hour, average"
 msgstr "letzte Stunde, Durchschnitt"
 
@@ -11380,8 +11389,20 @@ msgstr "jetzt"
 msgid "peak {peak} in this window"
 msgstr "Spitze {peak} in diesem Zeitfenster"
 
-msgid "pool, queues and wait-time · now"
-msgstr "Pool, Warteschlangen und Wartezeit · jetzt"
+msgid "pool"
+msgstr ""
+
+msgid "queued"
+msgstr ""
+
+msgid "shown above"
+msgstr ""
+
+msgid "summed across the pools"
+msgstr ""
+
+msgid "wait"
+msgstr ""
 
 msgid "window ends {time} · a sample every minute"
 msgstr "Fenster endet {time} · ein Wert pro Minute"
@@ -17952,3 +17973,18 @@ msgstr "Die Lager konnten nicht geprüft werden. Versuche es erneut oder verwend
 #: plugins/foothold/webui.py
 msgid "Warehouse source changed or is incompatible. Review the download again."
 msgstr "Die Lagerquelle hat sich geändert oder ist inkompatibel. Überprüfe den Download erneut."
+
+msgid "Collect clip"
+msgstr "Clip sammeln"
+
+msgid "A Tacview clip is being collected for this finding."
+msgstr "Für diesen Fund wird gerade ein Tacview-Clip gesammelt."
+
+msgid "No Tacview clip is stored yet. Collect one to analyse the event before deciding."
+msgstr "Es ist noch kein Tacview-Clip gespeichert. Sammle einen, um das Ereignis vor der Entscheidung zu analysieren."
+
+msgid "collecting"
+msgstr "wird gesammelt"
+
+msgid "The Tacview clip could not be requested."
+msgstr "Der Tacview-Clip konnte nicht angefordert werden."

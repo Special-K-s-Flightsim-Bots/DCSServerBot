@@ -102,7 +102,6 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
         "alert": True,
         "screenshot": "none",
         "cooldown_s": 30.0,
-        "window_s": 180.0,
         "restart_grace_s": 180.0,
     },
     "injected_spawn": {
@@ -860,23 +859,22 @@ class ShotLedger:
     Guns are deliberately outside the correlation rule: a burst does not raise one shot event
     per round, so an unmatched gun hit is normal. Gun reach is checked on its own by range.
 
-    Every shot records the weapon name and the weapon object id from the event payload. A shot
-    stays correlated for the whole ``hit_without_shot.window_s`` (180 s default), which must
-    exceed the flight time of the longest guided weapon in play. A hit matches a shot in the
-    window when both carry the same non-None weapon id (the identity of the missile); otherwise
-    matching falls back to the normalised weapon name, where an empty name on either side counts
-    as a match.
+    Every shot event of a shooter is recorded for the session, with its weapon name, weapon
+    object id and event payload, and no timer expires it. A non-gun hit is a finding only when
+    the shooter has no shot event at all in the session: any launch clears the hit, regardless
+    of weapon name, weapon id or how long before the impact it happened (a Phoenix launch can
+    be minutes older than its impact). A gun hit is excluded from this rule and checked by range
+    instead.
 
     ``started`` is the monotonic time the ledger was created or last reset. For
-    ``hit_without_shot.restart_grace_s`` seconds after that, a non-gun hit with no matching shot
-    is not reported: a bot restarted mid-sortie starts with an empty ledger, so the shots of
-    already-flying weapons are gone. The grace should not be shorter than ``window_s``: a weapon
-    launched before the restart can still be in flight when the bot is back. A gun hit is never
-    gated by the grace.
+    ``hit_without_shot.restart_grace_s`` seconds after that, a non-gun hit with no recorded shot
+    is not reported: a bot restarted mid-sortie starts with an empty ledger, so the launches of
+    already-flying weapons are gone. The grace is independent of the shot record. A gun hit is
+    never gated by the grace.
 
-    The last shot of every shooter is kept beyond the window in ``last_shot`` until the ledger
-    is reset, so a finding can carry the suspect's most recent launch even when it is older
-    than ``window_s``.
+    The last shot of every shooter is kept in ``last_shot`` until the ledger is reset, so a
+    finding can carry the suspect's most recent launch. A finding is only raised when the
+    shooter has no shot event at all, so ``last_shot`` is ``None`` there.
     """
 
     def __init__(self, detectors: dict | None = None):
@@ -913,24 +911,14 @@ class ShotLedger:
 
     def record_shot(self, t: float, shooter: str, weapon: str,
                     weapon_id: int | None = None, event: dict | None = None) -> None:
+        """Record one shot event of *shooter* for the whole session (no expiry)."""
         self.shots.setdefault(shooter, deque()).append((t, weapon, weapon_id))
         self.last_shot[shooter] = {"t": t, "payload": json_safe(event if event is not None else {})}
-        horizon = t - self.settings("hit_without_shot")["window_s"]
-        while self.shots[shooter] and self.shots[shooter][0][0] < horizon:
-            self.shots[shooter].popleft()
 
     @staticmethod
     def _normalise_weapon(name: str) -> str:
         """Lowercase and drop every character outside a-z0-9 (``AIM-9X`` == ``AIM_9X``)."""
         return "".join(ch for ch in (name or "").lower() if "a" <= ch <= "z" or "0" <= ch <= "9")
-
-    @classmethod
-    def _matches(cls, hit_weapon: str, shot_weapon: str) -> bool:
-        a = cls._normalise_weapon(hit_weapon)
-        b = cls._normalise_weapon(shot_weapon)
-        if not a or not b:
-            return True
-        return a == b or a.startswith(b) or b.startswith(a)
 
     def check_hit(self, t: float, shooter: str, weapon: str, distance: float,
                   target: str | None = None, weapon_id: int | None = None,
@@ -956,14 +944,8 @@ class ShotLedger:
         block = self.settings("hit_without_shot")
         if not block["enabled"]:
             return findings
-        window = block["window_s"]
-        shots = [entry for entry in self.shots.get(shooter, ()) if t - entry[0] <= window]
-        matched = any(
-            (weapon_id is not None and shot_id is not None and shot_id == weapon_id)
-            or self._matches(weapon, shot_weapon)
-            for _, shot_weapon, shot_id in shots
-        )
-        if matched:
+        if self.shots.get(shooter):
+            # any shot event of this shooter in the session clears the hit
             return findings
         grace = float(block.get("restart_grace_s", 180.0))
         if 0 <= t - self.started < grace:
@@ -975,15 +957,15 @@ class ShotLedger:
         finding = Finding(
             detector="hit_without_shot",
             severity="critical",
-            detail=f"hit with {weapon or 'unknown weapon'} and no matching launch in "
-                   f"{window:.0f} s",
+            detail=f"hit with {weapon or 'unknown weapon'} and no shot event from the shooter "
+                   f"in this session",
             measured={"weapon": weapon, "weapon_id": weapon_id,
                       "distance_m": round(distance or 0, 1), "target": target,
-                      "shots_in_window": [w for _, w, _ in shots],
-                      "shot_weapon_ids": [i for _, _, i in shots],
+                      "shots_in_window": [],
+                      "shot_weapon_ids": [],
                       "last_shot": last_shot,
                       "hit_event": json_safe(hit_event) if hit_event is not None else None},
-            expected={"launch_event": "S_EVENT_SHOT for the same weapon before the hit"},
+            expected={"launch_event": "S_EVENT_SHOT from the shooter earlier in this session"},
         )
         if self._cooled(shooter, finding, t):
             findings.append(finding)

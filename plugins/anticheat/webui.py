@@ -13,6 +13,9 @@ Routes (all mounted by the console registrar, all built through ``mount.url``):
   plugin's ``anticheat_decide`` action and return to the finding with a one-shot notice.
 * ``/anticheat/screenshot/{screenshot_id}`` — one stored screenshot, resolved from the row by the
   plugin's ``anticheat_screenshot`` action; the path always comes from the row, never the client.
+* ``/anticheat/finding/{flag_id}/clip`` (POST) — schedule the finding's Tacview clip on demand
+  through the plugin's ``clips.request_clip`` helper, before any decision is recorded, audited
+  through ``core.actions.audit_action`` and gated by ``anticheat.decide``.
 * ``/anticheat/finding/{flag_id}/clip/{clip_id}`` — one stored Tacview clip, resolved from the
   finding's ``clips`` list by the plugin's ``anticheat_finding`` action and read from the server's
   node at the row's path; the path always comes from the row, never the client.
@@ -45,9 +48,12 @@ from services.webservice.pages import actions as actions_page
 from services.webservice.pages import dashboard as dashboard_page
 from services.webservice.registry import NavItem
 
+from plugins.anticheat import clips
+
 __all__ = [
     "OWNER", "TEMPLATE_DIR", "STATIC_DIR", "QUEUE_PATH", "FINDING_PATH", "INCIDENTS_PATH",
-    "INCIDENT_PATH", "DECIDE_PATH", "SCREENSHOT_PATH", "CLIP_PATH", "STYLE_PATH", "SCRIPT_PATH", "QUEUE_TEMPLATE",
+    "INCIDENT_PATH", "DECIDE_PATH", "SCREENSHOT_PATH", "CLIP_PATH", "CLIP_COLLECT_PATH",
+    "STYLE_PATH", "SCRIPT_PATH", "QUEUE_TEMPLATE",
     "FINDING_TEMPLATE", "INCIDENTS_TEMPLATE", "INCIDENT_TEMPLATE", "CAPABILITY_VIEW",
     "CAPABILITY_DECIDE", "PAGE_ROLES", "NAV_GROUP",
     "NAV_GLYPH", "NAV_LABEL", "DECISION_FIELD", "NOTE_FIELD", "SERVER_PARAM", "SEVERITY_PARAM",
@@ -71,6 +77,7 @@ INCIDENT_PATH = "/anticheat/incidents/{incident_id}"
 DECIDE_PATH = "/anticheat/finding/{flag_id}/decision"
 SCREENSHOT_PATH = "/anticheat/screenshot/{screenshot_id}"
 CLIP_PATH = "/anticheat/finding/{flag_id}/clip/{clip_id}"
+CLIP_COLLECT_PATH = "/anticheat/finding/{flag_id}/clip"
 STYLE_PATH = "/anticheat/review.css"
 SCRIPT_PATH = "/anticheat/review.js"
 
@@ -194,6 +201,7 @@ ALREADY_DECIDED = i18n._("This finding is already %(status)s.")
 CLIP_RECORDING = i18n._("Recording %(recording)s")
 CLIP_WINDOW = i18n._("%(start)s → %(end)s")
 NO_CLIP_CONFIRMED = i18n._("No Tacview clip is stored for this finding.")
+CLIP_REQUEST_FAILED = i18n._("The Tacview clip could not be requested.")
 STATUS_WORDS = {
     "open": i18n._("Open"),
     "watch": i18n._("Watch"),
@@ -883,6 +891,8 @@ async def finding_context(request: Request) -> dict[str, Any]:
                     and not isinstance(samples, bool) else "—")
 
     status_word = i18n.translate(request, STATUS_WORDS.get(status, STATUS_WORDS["open"]))
+    task = clips.task_for(flag_id)
+    clip_collecting = task is not None and not task.done()
     fact_connection = connection or "—"
     sub_line = i18n.translate(request, FINDING_SUB, flag=flag_id,
                               session=session_id if session_id else "—", server=server or "—")
@@ -920,6 +930,9 @@ async def finding_context(request: Request) -> dict[str, Any]:
         "shot": selected_view,
         "clips": clip_rows,
         "clip_count": len(clip_rows),
+        "clip_collecting": clip_collecting,
+        "clip_collect_url": mount.url(CLIP_COLLECT_PATH.format(flag_id=flag_id),
+                                      app=request.app),
         "no_clip_confirmed": (i18n.translate(request, NO_CLIP_CONFIRMED)
                               if status == "confirm" and not clip_rows else ""),
         "is_open": is_open,
@@ -1057,6 +1070,35 @@ async def _decide(request: Request) -> RedirectResponse:
                             status_code=303)
 
 
+async def _collect_clip(request: Request) -> RedirectResponse:
+    """Schedule the finding's Tacview clip on demand and return to the finding with a notice."""
+    key = _int(request.path_params.get("flag_id"))
+    if key is None:
+        raise _finding_404(request)
+    ctx = _write_context(request)
+    result = await read_action(FINDING_ACTION, ctx, flag_id=key)
+    if not getattr(result, "success", False):
+        code = getattr(result, "code", None)
+        if code == NOT_FOUND:
+            raise _finding_404(request)
+        message = _text(getattr(result, "message", "")) or i18n.translate(request, READ_FAILED)
+        store_notice(request, message, ok=False, refusal=False, audit=_audit(result))
+        return RedirectResponse(mount.url(FINDING_PATH.format(flag_id=key), app=request.app),
+                                status_code=303)
+    data = getattr(result, "data", None) or {}
+    flag = data.get("flag") if isinstance(data.get("flag"), dict) else {}
+    session_row = data.get("session") if isinstance(data.get("session"), dict) else {}
+    ucid = _text(flag.get("ucid") or session_row.get("ucid"))
+    session_id = _int(flag.get("session_id") or session_row.get("id")) or 0
+    outcome = await clips.request_clip(ctx, key, session_id, ucid)
+    ok = bool(getattr(outcome, "success", False))
+    message = (_text(getattr(outcome, "message", ""))
+               or i18n.translate(request, CLIP_REQUEST_FAILED))
+    store_notice(request, message, ok=ok, refusal=False, audit=_audit(outcome))
+    return RedirectResponse(mount.url(FINDING_PATH.format(flag_id=key), app=request.app),
+                            status_code=303)
+
+
 async def _screenshot(request: Request) -> StreamingResponse:
     key = _int(request.path_params.get("screenshot_id"))
     if key is None or not _ready(SCREENSHOT_ACTION):
@@ -1189,6 +1231,7 @@ def capabilities() -> dict[str, str]:
         INCIDENTS_PATH: CAPABILITY_VIEW,
         INCIDENT_PATH: CAPABILITY_VIEW,
         DECIDE_PATH: CAPABILITY_DECIDE,
+        CLIP_COLLECT_PATH: CAPABILITY_DECIDE,
         SCREENSHOT_PATH: CAPABILITY_VIEW,
         STYLE_PATH: CAPABILITY_VIEW,
         SCRIPT_PATH: CAPABILITY_VIEW,
@@ -1236,6 +1279,11 @@ def add_routes(router: APIRouter) -> APIRouter:
     @router.get(SCREENSHOT_PATH, name="anticheat-screenshot")
     async def _get_screenshot(request: Request):
         return await _screenshot(request)
+
+    @router.post(CLIP_COLLECT_PATH, dependencies=[Depends(session.csrf_protect)],
+                 name="anticheat-clip-collect")
+    async def _post_collect_clip(request: Request):
+        return await _collect_clip(request)
 
     @router.get(CLIP_PATH, name="anticheat-clip")
     async def _get_clip(request: Request):

@@ -345,113 +345,46 @@ def test_ground_rebaseline_clears_the_gun_unknown_state():
     assert len(findings) == 1
 
 
-# ------------------------------------------------- shot-ledger weapon-name matching
+# ------------------------------------------------- shot-ledger: any prior shot clears
 
-def test_punctuation_variant_weapon_names_match():
-    ledger = ShotLedger({"hit_without_shot": {"restart_grace_s": 0}})
-    ledger.record_shot(10.0, "Pilot", "AIM_9X")
-    assert ledger.check_hit(20.0, "Pilot", "AIM-9X", 1000.0) == []
+def test_shot_five_minutes_before_the_hit_clears_it():
+    ledger = _ledger()
+    ledger.record_shot(10.0, "Pilot", "AIM-54C")
+    assert ledger.check_hit(310.0, "Pilot", "AIM-54C", 20000.0) == []
 
 
-def test_different_weapon_names_do_not_match():
-    ledger = ShotLedger({"hit_without_shot": {"restart_grace_s": 0}})
+def test_different_weapon_name_just_before_the_hit_clears_it():
+    ledger = _ledger()
     ledger.record_shot(10.0, "Pilot", "AIM-120")
-    findings = ledger.check_hit(20.0, "Pilot", "AIM-9X", 1000.0)
-    assert [f.detector for f in findings] == ["hit_without_shot"]
+    assert ledger.check_hit(11.0, "Pilot", "AIM-9X", 1000.0) == []
 
 
 def test_empty_hit_weapon_still_suppresses_the_finding():
-    ledger = ShotLedger({"hit_without_shot": {"restart_grace_s": 0}})
+    ledger = _ledger()
     ledger.record_shot(10.0, "Pilot", "AIM-9X")
     assert ledger.check_hit(20.0, "Pilot", "", 1000.0) == []
-    ledger.record_shot(10.0, "Pilot", "")
-    assert ledger.check_hit(20.0, "Pilot", "AIM-9X", 1000.0) == []
+    ledger.record_shot(30.0, "Pilot", "")
+    assert ledger.check_hit(40.0, "Pilot", "AIM-9X", 1000.0) == []
 
 
-# ------------------------------------------------- shot-ledger weapon-id matching
-
-def _ledger() -> ShotLedger:
-    return ShotLedger({"hit_without_shot": {"restart_grace_s": 0}})
-
-
-def test_hit_matches_a_shot_by_weapon_id_even_when_names_differ():
+def test_prior_shot_clears_a_hit_with_a_different_weapon_id():
     ledger = _ledger()
     ledger.record_shot(10.0, "Pilot", "AIM_120C", 101)
     assert ledger.check_hit(20.0, "Pilot", "SomethingElse", 1000.0, weapon_id=101) == []
+    assert ledger.check_hit(30.0, "Pilot", "AIM-9X", 1000.0, weapon_id=202) == []
 
 
-def test_hit_with_matching_weapon_id_and_empty_name_is_silent():
+def test_gun_hit_is_still_checked_by_range_after_a_prior_shot():
     ledger = _ledger()
-    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101)
-    assert ledger.check_hit(20.0, "Pilot", "", 1000.0, weapon_id=101) == []
-
-
-def test_differing_weapon_ids_fall_back_to_the_name_match():
-    ledger = _ledger()
-    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101)
-    assert ledger.check_hit(20.0, "Pilot", "AIM-120C", 1000.0, weapon_id=202) == []
-
-
-def test_differing_weapon_ids_and_names_raise_a_finding_with_the_ids():
-    ledger = _ledger()
-    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101)
-    findings = ledger.check_hit(20.0, "Pilot", "AIM-9X", 1000.0, weapon_id=202)
-    assert [f.detector for f in findings] == ["hit_without_shot"]
-    assert findings[0].measured["weapon_id"] == 202
-    assert findings[0].measured["shot_weapon_ids"] == [101]
-    assert findings[0].measured["shots_in_window"] == ["AIM-120C"]
-
-
-def test_hit_without_id_needs_a_name_match():
-    ledger = _ledger()
-    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101)
-    findings = ledger.check_hit(20.0, "Pilot", "AIM-9X", 1000.0)
-    assert [f.detector for f in findings] == ["hit_without_shot"]
-    assert findings[0].measured["weapon_id"] is None
-
-
-def test_hit_without_id_and_matching_name_is_silent():
-    ledger = _ledger()
-    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101)
-    assert ledger.check_hit(20.0, "Pilot", "AIM-120C", 1000.0) == []
-
-
-# ------------------------------------------------- shot-ledger correlation window
-
-def test_default_window_correlates_a_hit_150_s_after_the_shot():
-    ledger = _ledger()
-    ledger.record_shot(0.0, "Pilot", "AIM-120C", 101)
-    assert ledger.check_hit(150.0, "Pilot", "AIM-120C", 20000.0, weapon_id=101) == []
-
-
-def test_default_window_reports_a_hit_200_s_after_the_shot():
-    ledger = _ledger()
-    ledger.record_shot(0.0, "Pilot", "AIM-120C", 101)
-    findings = ledger.check_hit(200.0, "Pilot", "AIM-120C", 20000.0, weapon_id=101)
-    assert [f.detector for f in findings] == ["hit_without_shot"]
+    ledger.record_shot(10.0, "Pilot", "AIM-120C")
+    findings = ledger.check_hit(20.0, "Pilot", "Gun", 15000.0)
+    assert [f.detector for f in findings] == ["gun_range"]
 
 
 # ------------------------------------------------- shot-ledger hit evidence
 
-def test_hit_after_an_old_shot_carries_the_last_shot_and_hit_event():
-    ledger = _ledger()
-    shot = {"eventName": "S_EVENT_SHOT", "time": 10.0,
-            "initiator": {"name": "Pilot"}, "weapon": {"name": "AIM-120C", "id": 101}}
-    hit = {"eventName": "S_EVENT_HIT", "time": 400.0,
-           "initiator": {"name": "Pilot"}, "target": {"type": "UNIT", "name": "Target"},
-           "weapon": {"name": "AIM-9X", "id": 202}, "distance": 2500.0}
-    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101, event=shot)
-    findings = ledger.check_hit(400.0, "Pilot", "AIM-9X", 2500.0, target="Target",
-                                weapon_id=202, hit_event=hit)
-    assert [f.detector for f in findings] == ["hit_without_shot"]
-    measured = findings[0].measured
-    assert measured["shots_in_window"] == []
-    assert measured["shot_weapon_ids"] == []
-    assert measured["last_shot"] == {"age_s": 390.0, "payload": shot}
-    assert measured["hit_event"] == hit
-    assert measured["hit_event"]["weapon"]["name"] == "AIM-9X"
-    assert measured["hit_event"]["distance"] == 2500.0
-    assert measured["hit_event"]["target"]["name"] == "Target"
+def _ledger() -> ShotLedger:
+    return ShotLedger({"hit_without_shot": {"restart_grace_s": 0}})
 
 
 def test_hit_with_no_previous_shot_has_a_null_last_shot():
@@ -462,8 +395,14 @@ def test_hit_with_no_previous_shot_has_a_null_last_shot():
     findings = ledger.check_hit(20.0, "Pilot", "AIM-9X", 900.0, target="Target",
                                 hit_event=hit)
     assert [f.detector for f in findings] == ["hit_without_shot"]
-    assert findings[0].measured["last_shot"] is None
-    assert findings[0].measured["hit_event"] == hit
+    measured = findings[0].measured
+    assert measured["last_shot"] is None
+    assert measured["shots_in_window"] == []
+    assert measured["shot_weapon_ids"] == []
+    assert measured["hit_event"] == hit
+    assert measured["hit_event"]["weapon"]["name"] == "AIM-9X"
+    assert measured["hit_event"]["distance"] == 900.0
+    assert measured["hit_event"]["target"]["name"] == "Target"
 
 
 def test_hit_evidence_is_json_serialisable_and_sanitised():
@@ -478,13 +417,16 @@ def test_hit_evidence_is_json_serialisable_and_sanitised():
             "pos": (1.0, 2.0, 3.0), "opaque": Opaque()}
     hit = {"eventName": "S_EVENT_HIT", "flags": {"x"}, "distance": float("nan")}
     ledger.record_shot(10.0, "Pilot", "AIM-120C", event=shot)
-    findings = ledger.check_hit(20.0, "Pilot", "AIM-9X", 100.0, hit_event=hit)
+    stored = ledger.last_shot["Pilot"]["payload"]
+    assert stored["flags"] == ["a", "b"]
+    assert stored["pos"] == [1.0, 2.0, 3.0]
+    assert stored["opaque"] == "opaque"
+    # a prior shot clears the hit, so the finding only carries the hit event
+    assert ledger.check_hit(20.0, "Pilot", "AIM-9X", 100.0, hit_event=hit) == []
+    findings = _ledger().check_hit(20.0, "Pilot", "AIM-9X", 100.0, hit_event=hit)
     measured = findings[0].measured
     payload = json.dumps(measured, allow_nan=False)
-    assert '"last_shot"' in payload
-    assert measured["last_shot"]["payload"]["flags"] == ["a", "b"]
-    assert measured["last_shot"]["payload"]["pos"] == [1.0, 2.0, 3.0]
-    assert measured["last_shot"]["payload"]["opaque"] == "opaque"
+    assert '"last_shot": null' in payload
     assert measured["hit_event"]["flags"] == ["x"]
     assert measured["hit_event"]["distance"] is None
 

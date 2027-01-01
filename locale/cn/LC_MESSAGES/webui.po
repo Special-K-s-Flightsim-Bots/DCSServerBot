@@ -8507,8 +8507,8 @@ msgstr "FPS"
 msgid "FPS / Ping"
 msgstr "FPS / Ping"
 
-msgid "Last hour"
-msgstr "最近一小时"
+msgid "Free connections"
+msgstr ""
 
 msgid "Memory"
 msgstr "内存"
@@ -8519,23 +8519,26 @@ msgstr "网络"
 msgid "No load samples were written in this window yet."
 msgstr "此时间窗口内尚未写入负载采样。"
 
+msgid "No pool samples were written in this window yet."
+msgstr ""
+
 msgid "Ping"
 msgstr "Ping"
+
+msgid "Players / CPU"
+msgstr ""
 
 msgid "Players now"
 msgstr "当前玩家"
 
-msgid "Pool"
-msgstr "连接池"
+msgid "Pools"
+msgstr ""
 
-msgid "Queued"
-msgstr "排队"
+msgid "Queued requests"
+msgstr ""
 
 msgid "Server load"
 msgstr "服务器负载"
-
-msgid "Wait"
-msgstr "等待"
 
 msgid "all servers, summed · last {window} · {bucket} buckets"
 msgstr "所有服务器，累加 · 最近 {window} · {bucket} 间隔"
@@ -8549,6 +8552,12 @@ msgstr "平均"
 msgid "average across instances"
 msgstr "各实例平均"
 
+msgid "free"
+msgstr ""
+
+msgid "free and queued, summed across the pools"
+msgstr ""
+
 msgid "last hour, average"
 msgstr "最近一小时平均"
 
@@ -8561,8 +8570,20 @@ msgstr "现在"
 msgid "peak {peak} in this window"
 msgstr "本窗口峰值 {peak}"
 
-msgid "pool, queues and wait-time · now"
-msgstr "连接池、队列与等待时间 · 现在"
+msgid "pool"
+msgstr ""
+
+msgid "queued"
+msgstr ""
+
+msgid "shown above"
+msgstr ""
+
+msgid "summed across the pools"
+msgstr ""
+
+msgid "wait"
+msgstr ""
 
 msgid "window ends {time} · a sample every minute"
 msgstr "窗口结束于 {time} · 每分钟一个采样"
@@ -15820,3 +15841,18 @@ msgstr "无法检查仓库。请重试或使用下载的仓库。"
 #: plugins/foothold/webui.py
 msgid "Warehouse source changed or is incompatible. Review the download again."
 msgstr "仓库来源已更改或不兼容。请重新检查下载设置。"
+
+msgid "Collect clip"
+msgstr "收集片段"
+
+msgid "A Tacview clip is being collected for this finding."
+msgstr "正在为此发现收集 Tacview 片段。"
+
+msgid "No Tacview clip is stored yet. Collect one to analyse the event before deciding."
+msgstr "尚未保存 Tacview 片段。收集一个片段以便在决定前分析事件。"
+
+msgid "collecting"
+msgstr "收集中"
+
+msgid "The Tacview clip could not be requested."
+msgstr "无法请求 Tacview 片段。"

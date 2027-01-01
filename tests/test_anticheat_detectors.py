@@ -905,27 +905,25 @@ def test_missile_hit_without_launch_is_critical():
     assert findings[0].severity == "critical"
 
 
-def test_launch_outside_the_window_does_not_cover_the_hit():
-    ledger = ShotLedger({"hit_without_shot": {"window_s": 30.0}})
-    ledger.record_shot(t=10.0, shooter="Pilot1", weapon="AIM-120C")
-    findings = ledger.check_hit(t=90.0, shooter="Pilot1", weapon="AIM-120C", distance=20000.0)
-    assert [f.detector for f in findings] == ["hit_without_shot"]
-
-
-def test_missile_name_variants_still_match():
+def test_shot_five_minutes_before_the_hit_still_clears_it():
     ledger = ShotLedger()
-    ledger.record_shot(t=10.0, shooter="Pilot1", weapon="AIM-120C-7")
-    assert ledger.check_hit(t=20.0, shooter="Pilot1", weapon="AIM-120C", distance=1000.0) == []
+    ledger.record_shot(t=10.0, shooter="Pilot1", weapon="AIM-54C")
+    assert ledger.check_hit(t=310.0, shooter="Pilot1", weapon="AIM-54C", distance=20000.0) == []
 
 
-def test_one_shot_authorises_many_same_weapon_hits():
+def test_any_prior_shot_weapon_name_clears_the_hit():
+    ledger = ShotLedger()
+    ledger.record_shot(t=10.0, shooter="Pilot1", weapon="AIM-120C")
+    assert ledger.check_hit(t=20.0, shooter="Pilot1", weapon="AIM-9X", distance=1000.0) == []
+
+
+def test_one_shot_authorises_many_hits_of_any_weapon():
     ledger = ShotLedger()
     ledger.record_shot(t=10.0, shooter="Pilot1", weapon="AIM-120C")
     for hit_time in (12.0, 18.0, 24.0, 30.0):
         assert ledger.check_hit(t=hit_time, shooter="Pilot1", weapon="AIM-120C",
                                 distance=20000.0) == []
-    findings = ledger.check_hit(t=31.0, shooter="Pilot1", weapon="AIM-9X", distance=20000.0)
-    assert [f.detector for f in findings] == ["hit_without_shot"]
+    assert ledger.check_hit(t=31.0, shooter="Pilot1", weapon="AIM-9X", distance=20000.0) == []
 
 
 def test_far_gun_hit_beyond_the_fallback_sanity_bound_is_ignored():

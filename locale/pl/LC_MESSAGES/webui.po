@@ -2438,14 +2438,50 @@ msgstr "(węzeł)"
 msgid "window ends {time} · a sample every minute"
 msgstr "okno kończy się {time} · próbka co minutę"
 
+msgid "Free connections"
+msgstr ""
+
 msgid "No load samples were written in this window yet."
 msgstr "W tym oknie nie zapisano jeszcze próbek obciążenia."
+
+msgid "No pool samples were written in this window yet."
+msgstr ""
+
+msgid "Players / CPU"
+msgstr ""
+
+msgid "Pools"
+msgstr ""
+
+msgid "Queued requests"
+msgstr ""
 
 msgid "Server load"
 msgstr "Obciążenie serwera"
 
 msgid "all servers, summed · last {window} · {bucket} buckets"
 msgstr "wszystkie serwery, suma · ostatnie {window} · kubełki: {bucket}"
+
+msgid "free"
+msgstr ""
+
+msgid "free and queued, summed across the pools"
+msgstr ""
+
+msgid "pool"
+msgstr ""
+
+msgid "queued"
+msgstr ""
+
+msgid "shown above"
+msgstr ""
+
+msgid "summed across the pools"
+msgstr ""
+
+msgid "wait"
+msgstr ""
 
 msgid "{node}, summed · last {window} · {bucket} buckets"
 msgstr "{node}, suma · ostatnie {window} · kubełki: {bucket}"
@@ -2477,29 +2513,14 @@ msgstr "średnia"
 msgid "Nodes"
 msgstr "Węzły"
 
-msgid "pool, queues and wait-time · now"
-msgstr "pula, kolejki i czas oczekiwania · teraz"
-
 msgid "State"
 msgstr "Stan"
-
-msgid "Pool"
-msgstr "Pula"
-
-msgid "Queued"
-msgstr "W kolejce"
-
-msgid "Wait"
-msgstr "Oczekiwanie"
 
 msgid "DCS queue"
 msgstr "Kolejka DCS"
 
 msgid "asyncio queue"
 msgstr "Kolejka asyncio"
-
-msgid "Last hour"
-msgstr "Ostatnia godzina"
 
 msgid "Memory"
 msgstr "Pamięć"
@@ -12980,3 +13001,18 @@ msgstr "Nie udało się sprawdzić magazynów. Spróbuj ponownie lub użyj pobra
 #: plugins/foothold/webui.py
 msgid "Warehouse source changed or is incompatible. Review the download again."
 msgstr "Źródło magazynów zmieniło się lub jest niezgodne. Ponownie sprawdź ustawienia pobierania."
+
+msgid "Collect clip"
+msgstr "Zbierz klip"
+
+msgid "A Tacview clip is being collected for this finding."
+msgstr "Trwa zbieranie klipu Tacview dla tego ustalenia."
+
+msgid "No Tacview clip is stored yet. Collect one to analyse the event before deciding."
+msgstr "Żaden klip Tacview nie jest jeszcze zapisany. Zbierz klip, aby przeanalizować zdarzenie przed podjęciem decyzji."
+
+msgid "collecting"
+msgstr "zbieranie"
+
+msgid "The Tacview clip could not be requested."
+msgstr "Nie udało się poprosić o klip Tacview."

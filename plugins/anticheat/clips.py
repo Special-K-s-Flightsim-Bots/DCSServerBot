@@ -1,8 +1,9 @@
-"""Storing the Tacview clip of a confirmed anticheat finding.
+"""Storing the Tacview clip of an anticheat finding.
 
 A clip is the player's whole flight in one recording, trimmed through ``core.tacview`` into a
 local temp file and copied onto the server's node beside the takeoff screenshots. Collection runs
-as a detached task after the confirm commits; no failure here changes the review decision.
+as a detached task after the confirm commits or after an on-demand request; no failure here
+changes a review decision.
 """
 from __future__ import annotations
 
@@ -16,6 +17,8 @@ from typing import Any
 from psycopg.rows import dict_row
 
 from core import UploadStatus
+from core.action_results import ActionResult
+from core.actions import audit_action
 from core.tacview.acmi import trim_stream
 from core.tacview.transfer import (
     ACMI_POOL, DOWNLOAD_CHUNK, SEED_HEAD_BYTES, _NodeChunks, _resume_from, checkpoint_seed,
@@ -318,6 +321,57 @@ def schedule(ctx: Any, flag_id: int, session_id: int, ucid: str) -> asyncio.Task
 
     task.add_done_callback(_done)
     return task
+
+
+CLIP_REQUESTED = "Collecting the Tacview clip of finding {}."
+CLIP_EXISTS = "Finding {} already has a Tacview clip."
+CLIP_RUNNING = "The Tacview clip of finding {} is already being collected."
+CLIP_UNAVAILABLE = "The Tacview clip of finding {} could not be started."
+
+
+async def request_clip(ctx: Any, flag_id: int, session_id: int, ucid: str) -> ActionResult:
+    """Schedule the finding's Tacview clip on demand and audit the request.
+
+    A finding that already has a clip row is a no-op, and a collection task still running for
+    the finding is reported as running rather than started twice; a stored clip is never
+    changed or removed.
+    """
+    key = int(flag_id)
+    pool = getattr(ctx, "read_pool", None)
+    exists = False
+    if pool is not None:
+        try:
+            exists = await _fetch_one(pool, _CLIP_EXISTS_SQL, (key,)) is not None
+        except Exception:
+            log.debug("Anticheat clip: existence check for finding %s failed", key, exc_info=True)
+    if exists:
+        return await audit_action(
+            ctx,
+            ActionResult(success=True, message=CLIP_EXISTS.format(key),
+                         data={"flag_id": key, "scheduled": False, "exists": True}),
+            message=f"clip already stored for finding #{key} ({ucid})")
+    current = task_for(key)
+    if current is not None and not current.done():
+        return await audit_action(
+            ctx,
+            ActionResult(success=True, message=CLIP_RUNNING.format(key),
+                         data={"flag_id": key, "scheduled": False, "exists": False,
+                               "running": True}),
+            message=f"clip already collecting for finding #{key} ({ucid})")
+    try:
+        task = schedule(ctx, key, int(session_id), ucid)
+    except Exception:
+        log.exception("Anticheat clip: scheduling finding %s failed", key)
+        task = None
+    if task is None:
+        message = CLIP_UNAVAILABLE.format(key)
+        return await audit_action(
+            ctx, ActionResult(success=False, message=message), message=f"refused ({message})")
+    return await audit_action(
+        ctx,
+        ActionResult(success=True, message=CLIP_REQUESTED.format(key),
+                     data={"flag_id": key, "scheduled": True, "exists": False, "running": True}),
+        message=f"collect clip for finding #{key} ({ucid})")
 
 
 def task_for(flag_id: int) -> asyncio.Task | None:

@@ -882,14 +882,93 @@ async def test_a_finding_with_a_clip_renders_the_tacview_card_and_its_download_l
 
 @pytest.mark.asyncio
 async def test_a_finding_without_a_clip_renders_no_empty_tacview_card(config_dir, clean_registry):
+    """An open finding without a clip offers the on-demand Tacview clip request in place."""
     app = _app(config_dir, _Stub())
     async with client(app) as http:
         await sign_in(http, "specialk")
         response = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
     body = html.unescape(response.text)
-    assert "Tacview" not in body
+    assert response.status_code == 200
+    assert "<h3>Tacview</h3>" in body
+    assert "No Tacview clip is stored yet. Collect one to analyse the event before deciding." in body
+    assert ('<form method="post" action="/anticheat/finding/1042/clip">' in body)
+    assert 'name="_csrf_token"' in body
+    assert '<button class="btn" type="submit">Collect clip</button>' in body
+    assert "No Tacview clip is stored for this finding." not in body
     assert "/clip/" not in body
-    assert "No Tacview clip is stored" not in body
+
+
+@pytest.mark.asyncio
+async def test_an_open_finding_collect_clip_post_schedules_the_finding_clip(
+        config_dir, clean_registry, monkeypatch):
+    stub = _Stub()
+    app = _app(config_dir, stub)
+    scheduled: list[tuple] = []
+
+    def fake_schedule(ctx, flag_id, session_id, ucid):
+        scheduled.append((flag_id, session_id, ucid))
+        return types.SimpleNamespace(done=lambda: False)
+
+    monkeypatch.setattr(anticheat_page.clips, "schedule", fake_schedule)
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        page = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
+        response = await http.post(
+            anticheat_page.CLIP_COLLECT_PATH.format(flag_id=1042),
+            data={"_csrf_token": token_of(page.text)})
+        assert response.status_code == 303
+        assert response.headers["location"] == "/anticheat/finding/1042"
+        landed = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
+    assert scheduled == [(1042, 9481, FALCON)]
+    body = html.unescape(landed.text)
+    assert "Collecting the Tacview clip of finding 1042." in body
+    assert 'class="notice ok"' in body
+
+
+@pytest.mark.asyncio
+async def test_the_collect_clip_post_requires_the_decide_capability_and_csrf(
+        config_dir, clean_registry, monkeypatch):
+    assert anticheat_page.capabilities()[anticheat_page.CLIP_COLLECT_PATH] == (
+        anticheat_page.CAPABILITY_DECIDE)
+    stub = _Stub()
+    app = _app(config_dir, stub)
+    scheduled: list[tuple] = []
+    monkeypatch.setattr(anticheat_page.clips, "schedule",
+                        lambda *args: scheduled.append(args))
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        tokenless = await http.post(
+            anticheat_page.CLIP_COLLECT_PATH.format(flag_id=1042), data={})
+    assert tokenless.status_code == 403
+    assert scheduled == []
+    permissions.CAPABILITIES[anticheat_page.CAPABILITY_DECIDE] = ("Admin",)
+    async with client(app) as http:
+        await sign_in(http, "mod1")                 # DCS Admin: holds anticheat.view only
+        page = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
+        refused = await http.post(
+            anticheat_page.CLIP_COLLECT_PATH.format(flag_id=1042),
+            data={"_csrf_token": token_of(page.text)})
+    assert refused.status_code == 403
+    assert scheduled == []
+
+
+@pytest.mark.asyncio
+async def test_a_finding_whose_clip_is_collecting_shows_the_running_state(
+        config_dir, clean_registry, monkeypatch):
+    app = _app(config_dir, _Stub())
+    running = types.SimpleNamespace(done=lambda: False)
+    monkeypatch.setattr(anticheat_page.clips, "task_for",
+                        lambda flag_id: running if int(flag_id) == 1042 else None)
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
+    body = html.unescape(response.text)
+    assert response.status_code == 200
+    assert "A Tacview clip is being collected for this finding." in body
+    assert "collecting" in body
+    assert '<meta http-equiv="refresh" content="5">' in body
+    assert "Collect clip" not in body
+    assert 'action="/anticheat/finding/1042/clip"' not in body
 
 
 @pytest.mark.asyncio
