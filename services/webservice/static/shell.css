@@ -834,12 +834,14 @@ input.field:focus-visible, textarea.field:focus-visible, select.field:focus-visi
 .dlg-back { display: grid; place-items: start center; padding: 20px 0 0; }
 /* THE SCREENSHOT MODAL: the same card, opened OVER the page the glyph was pressed on (the confirm
  * dialog is a page of its own, this one is not), so the wrapper is fixed to the viewport and the page
- * stays behind it. The card may be wider than a confirm dialog: a screenshot is read, not skimmed. */
+ * stays behind it. The card sizes to the image, and the image shows at its natural size up to the
+ * viewport (96vw x 96vh minus the header and footer bars): a screenshot is read, not skimmed. */
 .shot-back { position: fixed; inset: 0; z-index: 40; padding: 18px; overflow: auto;
   display: grid; place-items: center; background: var(--scrim); }
-.shot-back .dlg { width: min(760px, 100%); }
-.shot-back .dlg > .bd { padding: 10px; }
-.shot-back .dlg > .bd img { display: block; width: 100%; height: auto; border-radius: var(--radius-s);
+.shot-back .dlg { width: auto; max-width: 96vw; max-height: 96vh; }
+.shot-back .dlg > .bd { padding: 10px; display: flex; justify-content: center; }
+.shot-back .dlg > .bd img { display: block; width: auto; height: auto; max-width: 100%;
+  max-height: calc(96vh - 130px); object-fit: contain; border-radius: var(--radius-s);
   border: 1px solid var(--line); background: var(--ground-2); }
 .dlg { width: min(520px, 100%); background: var(--panel); border: 1px solid var(--line-2);
   border-radius: var(--radius); box-shadow: 0 24px 60px var(--elev); overflow: hidden; }

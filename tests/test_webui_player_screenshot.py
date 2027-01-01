@@ -14,8 +14,12 @@ words rather than shown as a photo). Driven through the real app against the rea
 from __future__ import annotations
 
 import importlib
+import json
 import re
+import shutil
+import subprocess
 import types
+from pathlib import Path
 
 import pytest
 
@@ -388,3 +392,118 @@ async def test_the_new_capture_is_chosen_by_the_list_difference_not_by_position(
     assert seen[-1].endswith("/screenshots/" + fresh), (
         f"the console read {seen[-1]!r} — the LAST entry of the list, i.e. the stale capture from an "
         f"earlier request, not the one that just appeared")
+
+
+# ---------------------------------------------------------------- 5. the enlarged viewer
+
+TESTS_DIR = Path(__file__).resolve().parent
+SHELL_CSS = TESTS_DIR.parent / "services" / "webservice" / "static" / "shell.css"
+SHOT_JS = TESTS_DIR.parent / "services" / "webservice" / "static" / "shot.js"
+SHOT_HARNESS = TESTS_DIR / "shot_harness.js"
+
+
+def requires_node(func):
+    return pytest.mark.skipif(shutil.which("node") is None,
+                              reason="node is not installed: no DOM to drive the shipped asset with")(func)
+
+
+async def _capture_and_open(http, page_path: str) -> str:
+    """Take a capture for the signed-in session, then render *page_path* with the modal on it."""
+    token = token_of((await http.get(ROSTER)).text)
+    reply = await http.post(SHOT, data={"server": "SRS-1", "ucid": UCID, "_csrf_token": token})
+    assert reply.status_code == 303, reply.text
+    response = await http.get(page_path)
+    assert response.status_code == 200, response.text
+    return response.text
+
+
+def assert_viewer_markup(html: str, *, back: str):
+    """The shared modal's markup: full-size image container, title, Close link, viewer script."""
+    from services.webservice import templating
+    modal = modal_of(html)
+    assert modal, f"the page rendered no screenshot modal:\n{html[:2000]}"
+    assert 'role="dialog" aria-modal="true" aria-labelledby="shot-title"' in html
+    assert '<h3 id="shot-title">Screenshot of Fragmagnet on SRS-1</h3>' in html
+    assert re.search(r'<img src="/players/screenshot/[^"]+\.png" alt="">', modal), modal
+    close = re.search(r'<a class="btn" href="([^"]+)" autofocus title="[^"]+"', modal)
+    assert close, f"the modal has no Close link:\n{modal}"
+    assert close.group(1) == back.replace("&", "&amp;"), close.group(1)
+    script = re.search(r'<script src="/static/shot\.js\?v=([^"]+)" defer></script>', html)
+    assert script, "the viewer script is not linked with an asset version"
+    assert script.group(1) == templating.asset_version(), "the viewer script states a stale version"
+
+
+@pytest.mark.asyncio
+async def test_the_dashboard_modal_is_the_enlarged_viewer(config_dir):
+    """The capture the dashboard's glyph brought back renders the same viewer markup."""
+    cluster, _srv, _player = fleet()
+    app = build(config_dir, cluster)
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await _capture_and_open(http, ROSTER)
+        served = await http.get("/static/shot.js")
+    assert_viewer_markup(html, back=ROSTER)
+    assert served.status_code == 200, "the shell's asset owner must serve the viewer script"
+    assert served.text == SHOT_JS.read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_the_players_list_modal_is_the_enlarged_viewer(config_dir):
+    """The shared modal rides every page render, so the player list gets the same viewer."""
+    cluster, _srv, _player = fleet()
+    app = build(config_dir, cluster)
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await _capture_and_open(http, players_page.PLAYERS_PATH)
+    assert_viewer_markup(html, back=players_page.PLAYERS_PATH)
+
+
+@pytest.mark.asyncio
+async def test_the_viewer_works_with_javascript_off(config_dir):
+    """With JS off the image is server-rendered and Close is a real link back to the page."""
+    cluster, _srv, _player = fleet()
+    app = build(config_dir, cluster)
+    async with client(app) as http:
+        await sign_in(http, "mod1")
+        html = await _capture_and_open(http, ROSTER)
+        url = image_url_of(html)
+        fetched = await http.get(url)
+    assert fetched.status_code == 200 and fetched.content == PNG
+    modal = modal_of(html)
+    assert 'href="' + ROSTER + '"' in modal, "Close must be a plain link, not a JS button"
+    assert 'type="button"' not in modal, "no scripted-only control in the modal"
+
+
+def test_the_viewer_styles_show_the_image_at_natural_size_up_to_the_viewport():
+    css = SHELL_CSS.read_text(encoding="utf-8")
+    assert ".shot-back .dlg { width: auto; max-width: 96vw; max-height: 96vh; }" in css
+    img = re.search(r"\.shot-back \.dlg > \.bd img \{([^}]*)\}", css)
+    assert img, "the viewer image rule is missing"
+    rules = img.group(1)
+    assert "width: auto" in rules and "height: auto" in rules, rules
+    assert "max-height: calc(96vh - 130px)" in rules, rules
+    assert "max-width: 100%" in rules, rules
+    assert "object-fit: contain" in rules, rules
+    assert not re.search(r"(?<!max-)width:\s*100%", rules), \
+        f"the image must not be squeezed to the card width: {rules}"
+
+
+def test_the_viewer_script_is_served_where_the_page_asks_for_it():
+    assert SHOT_JS.is_file(), "/static/shot.js is referenced but not shipped"
+    assert "Escape" in SHOT_JS.read_text(encoding="utf-8")
+
+
+@requires_node
+def test_the_viewer_script_closes_on_escape_and_backdrop_and_leaves_the_close_link():
+    done = subprocess.run(["node", str(SHOT_HARNESS), str(SHOT_JS)],
+                          capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == 0, done.stderr
+    results = json.loads(done.stdout)
+    assert results["escape"]["removed"] is True, "Escape must close the viewer"
+    assert results["esc"]["removed"] is True, "the legacy Esc key name must close it too"
+    assert results["other_key"]["removed"] is False, "any other key must leave the viewer open"
+    assert results["backdrop"]["removed"] is True, "a press on the backdrop must close it"
+    assert results["close_link"]["removed"] is False, \
+        "a press on the Close link must let the link navigate"
+    assert results["absent"]["state"]["docListeners"] == [], \
+        "a page with no modal must get no listeners"
