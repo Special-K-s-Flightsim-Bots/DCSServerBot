@@ -41,6 +41,9 @@ local sampling = {
     last_ammo_sample = 0,
     ammo_pending  = {},
     ammo_pending_index = {},
+    -- DCS Group.Category per unit type name (false when the descriptor does not answer); the
+    -- ammo snapshot carries it so the bot can exempt ground units from the ammo check.
+    unit_category = {},
     timing        = {
         last_log    = 0,
         tick_max    = 0, tick_sum = 0, tick_count = 0,
@@ -276,6 +279,31 @@ local function read_ammo(unit)
     return list
 end
 
+-- DCS Group.Category of a unit type (0 airplane, 1 helicopter, anything else is a ground, ship
+-- or train unit), cached per type name; nil when the descriptor does not answer.
+local function read_unit_category(unit, type_name)
+    if type_name == nil or type_name == '' then
+        return nil
+    end
+    local known = sampling.unit_category[type_name]
+    if known ~= nil then
+        if known == false then
+            return nil
+        end
+        return known
+    end
+    local value = false
+    local ok, desc = pcall(function() return unit:getDesc() end)
+    if ok and type(desc) == 'table' and type(desc.category) == 'number' then
+        value = desc.category
+    end
+    sampling.unit_category[type_name] = value
+    if value == false then
+        return nil
+    end
+    return value
+end
+
 local function ammo_signature(list)
     local parts = {}
     for _, item in ipairs(list) do
@@ -358,6 +386,10 @@ local function collect(now)
                         in_air = in_air,
                         list   = ammo_snapshot_list(ammo)
                     }
+                    local category = read_unit_category(unit, type_name)
+                    if category ~= nil then
+                        entry.unit_category = category
+                    end
                     local index = sampling.ammo_pending_index[ammo_key]
                     if index then
                         sampling.ammo_pending[index] = entry
@@ -610,6 +642,7 @@ function dcsbot.startSampling(json)
     sampling.limits_pending   = {}
     sampling.aircraft_life0   = {}
     sampling.life0_pending    = {}
+    sampling.unit_category    = {}
     if sampling.timer_id then
         timer.removeFunction(sampling.timer_id)
     end

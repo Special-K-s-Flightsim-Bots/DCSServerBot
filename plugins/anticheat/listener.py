@@ -25,7 +25,7 @@ from .allowlist import (
 )
 from .detectors import (
     AllowedWeaponsWatch, DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, WeaponOwnerWatch,
-    WeaponWatch, detector_settings, parse_weapon_exemptions,
+    WeaponWatch, detector_settings, owner_byte, parse_weapon_exemptions,
 )
 
 if TYPE_CHECKING:
@@ -71,13 +71,66 @@ def node_dcs_path(node) -> str | None:
 
 
 def birth_object_id(initiator: dict) -> int | None:
-    """The object internal id of an event initiator: initiator.unit.id_, else initiator.object_id."""
+    """The object internal id of an event initiator: initiator.unit.id_, object_id, id_."""
     unit = initiator.get('unit')
     values = (unit.get('id_') if isinstance(unit, dict) else None,
-              initiator.get('object_id'))
+              initiator.get('object_id'), initiator.get('id_'))
     for value in values:
         if isinstance(value, int) and not isinstance(value, bool):
             return value
+    return None
+
+
+def event_player_name(initiator: dict) -> str:
+    """Player named by an event initiator: name, player, then the initiator unit's player."""
+    if not isinstance(initiator, dict):
+        return ''
+    for key in ('name', 'player'):
+        value = initiator.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    unit = initiator.get('unit')
+    if isinstance(unit, dict):
+        value = unit.get('player')
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ''
+
+
+def active_players(server) -> list:
+    """Active players of a server, or an empty list when the server double has none."""
+    getter = getattr(server, 'get_active_players', None)
+    if getter is None:
+        return []
+    try:
+        return list(getter())
+    except TypeError:
+        return []
+
+
+def unit_player(players: list, initiator: dict, player_name: str):
+    """The active player in the event's unit: by player name, then by the unit's object id."""
+    if player_name:
+        for player in players:
+            if getattr(player, 'name', None) == player_name:
+                return player
+    unit_id = birth_object_id(initiator)
+    if unit_id is not None:
+        for player in players:
+            if getattr(player, 'unit_id', None) == unit_id:
+                return player
+    return None
+
+
+def owner_player(players: list, weapon_id):
+    """The active player whose DCS net id equals the weapon's owner byte, or None."""
+    owner = owner_byte(weapon_id)
+    if owner is None:
+        return None
+    for player in players:
+        player_id = getattr(player, 'id', None)
+        if isinstance(player_id, int) and not isinstance(player_id, bool) and player_id == owner:
+            return player
     return None
 
 
@@ -1243,7 +1296,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
     async def _check_weapon_owner(self, server: Server, state: ServerState, data: dict,
                                   initiator_data: dict, initiator: str, weapon: str,
                                   weapon_id) -> None:
-        """Check one weapon object id against its initiator's owner byte."""
+        """Check one weapon object id against the owner of the player in the firing unit."""
         watch = state.weapon_owner
         if not watch.enabled:
             return
@@ -1257,8 +1310,26 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             self.log.debug("weapon event with no mission time on %s: owner not checked",
                            server.name)
             return
-        finding = watch.check(mission_time, weapon_id, initiator, initiator_id, weapon)
+        players = active_players(server)
+        seated = unit_player(players, initiator_data, initiator)
+        weapon_owner = owner_player(players, weapon_id)
+        seated_id = getattr(seated, 'id', None) if seated is not None else None
+        if not (isinstance(seated_id, int) and not isinstance(seated_id, bool)):
+            seated_id = None
+        seated_name = getattr(seated, 'name', '') if seated is not None else ''
+        finding = watch.check(
+            mission_time, weapon_id, initiator, initiator_id, weapon,
+            unit_player_id=seated_id, unit_player_name=seated_name or '')
         if finding is None:
+            return
+        attributed = weapon_owner or seated
+        if attributed is not None:
+            # the event belongs to the resolved player: a finding on that player, not an incident
+            name = getattr(attributed, 'name', None) or ''
+            if name:
+                finding.measured['attributed_player'] = name
+                await self._report(server, name, finding, mission_time)
+            watch.confirm()
             return
         payload = {
             "mission_time": mission_time,
@@ -1269,7 +1340,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             "initiator_object_id": finding.measured["initiator_object_id"],
             "initiator_owner_byte": finding.measured["initiator_owner_byte"],
             "shooter": initiator,
-            "shooter_ucid": self._ucid(server, initiator),
+            "shooter_ucid": self._ucid(server, initiator) if initiator else None,
         }
         try:
             await writes.record_incident(self.apool, server.name, finding, mission_time, payload)
@@ -1688,8 +1759,10 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         now = time.monotonic()
         if now < state.ammo_resync_until:
             return
-        for name, uid, in_air, entries, aircraft_type in self._ammo_snapshots(state, data):
-            findings = state.weapons.ammo_snapshot(now, name, uid, in_air, entries, aircraft_type)
+        for name, uid, in_air, entries, aircraft_type, unit_category \
+                in self._ammo_snapshots(state, data):
+            findings = state.weapons.ammo_snapshot(
+                now, name, uid, in_air, entries, aircraft_type, unit_category)
             for finding in findings:
                 if self._detector_exempt(server, state, finding.detector):
                     continue
@@ -1783,7 +1856,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                  'count': payload['count']}
                 for type_name, payload in counts.items()
             ]
-            snapshots.append((name, uid, in_air, full, state.types.get(name, '')))
+            snapshots.append((name, uid, in_air, full, state.types.get(name, ''),
+                              item.get('unit_category')))
         return snapshots
 
     @staticmethod
@@ -1880,18 +1954,19 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         initiator_data = data.get('initiator')
         if not isinstance(initiator_data, dict):
             initiator_data = {}
-        initiator = initiator_data.get('name')
-        if not initiator:
-            return
+        initiator = event_player_name(initiator_data)
         state = self._state(server)
         weapon_data = data.get('weapon') or {}
         if not isinstance(weapon_data, dict):
             weapon_data = {}
-        weapon = weapon_data.get('name') or ''
-        weapon_id = weapon_data.get('id')
+        weapon = (weapon_data.get('name') or data.get('weapon_name')
+                  or weapon_data.get('unit_type') or '')
+        weapon_id = weapon_data.get('id') if 'id' in weapon_data else weapon_data.get('id_')
         await self._check_weapon_owner(server, state, data, initiator_data, initiator,
                                        weapon, weapon_id)
         if event_name == 'S_EVENT_KILL':
+            return
+        if not initiator:
             return
         target = data.get('target')
         if event_name == 'S_EVENT_HIT':
@@ -1901,7 +1976,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         now = time.monotonic()
         if event_name == 'S_EVENT_SHOT':
             state.ledger.record_shot(now, initiator, weapon, weapon_id, event=data)
-            for finding in state.weapons.record_shot(now, initiator, weapon):
+            unit_category = initiator_data.get('category')
+            for finding in state.weapons.record_shot(now, initiator, weapon, unit_category):
                 if self._detector_exempt(server, state, finding.detector):
                     continue
                 await self._report(server, initiator, finding, self._event_time(data))

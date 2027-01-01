@@ -1,7 +1,9 @@
 """Pins for the unlimited-weapons detector (ammo snapshots + S_EVENT_SHOT)."""
 from __future__ import annotations
 
-from plugins.anticheat.detectors import ShotLedger, WeaponWatch
+import pytest
+
+from plugins.anticheat.detectors import ShotLedger, WeaponWatch, is_aircraft_unit
 
 AIM9X = {"typeName": "weapons.missiles.AIM_9X", "category": 4, "count": 2}
 AIM120 = {"typeName": "weapons.missiles.AIM_120C", "category": 4, "count": 4}
@@ -662,3 +664,74 @@ def test_variant_rise_that_keeps_the_family_total_is_silent():
     # the base drops while the variant rises: the family total is unchanged
     shifted = [dict(AGM114, count=6), dict(AGM114K, count=9)]
     assert airborne(watch, shifted, t=20.0) == []
+
+
+# ------------------------------------------------- ground units are exempt (Combined Arms)
+
+AIRPLANE_CATEGORY = 0
+HELICOPTER_CATEGORY = 1
+GROUND_CATEGORY = 2
+
+
+def test_aircraft_unit_category_is_airplane_or_helicopter_only():
+    assert is_aircraft_unit(AIRPLANE_CATEGORY) is True
+    assert is_aircraft_unit(HELICOPTER_CATEGORY) is True
+    assert is_aircraft_unit(GROUND_CATEGORY) is False
+    assert is_aircraft_unit(3) is False          # ship
+    assert is_aircraft_unit(4) is False          # train
+    assert is_aircraft_unit(None) is None
+    assert is_aircraft_unit(True) is None
+    assert is_aircraft_unit("0") is None
+
+
+def test_ground_ammo_snapshot_drops_the_baseline_and_returns_nothing():
+    watch = WeaponWatch({})
+    assert watch.ammo_snapshot(0.0, "Pilot", 11, False, [AIM9X],
+                               unit_category=AIRPLANE_CATEGORY) == []
+    assert "Pilot" in watch.players
+    risen = [dict(AIM9X, count=5)]
+    assert watch.ammo_snapshot(2.0, "Pilot", 21, True, risen,
+                               unit_category=GROUND_CATEGORY) == []
+    assert "Pilot" not in watch.players, "a ground unit keeps no ammo baseline"
+
+
+def test_ground_shots_are_never_flagged_even_with_a_stale_baseline():
+    watch = WeaponWatch({})
+    ground(watch, [AIM9X])
+    for index in range(5):
+        assert watch.record_shot(1.0 + index, "Pilot", "weapons.missiles.AIM_9X",
+                                 unit_category=GROUND_CATEGORY) == []
+    assert "Pilot" not in watch.players
+
+
+def test_ground_shot_against_a_fresh_shell_name_is_silent():
+    watch = WeaponWatch({})
+    watch.ammo_snapshot(0.0, "Pilot", 11, False, [SHELLS], unit_category=GROUND_CATEGORY)
+    for index in range(12):
+        assert watch.record_shot(1.0 + index, "Pilot", "weapons.shells.2A46M_125_AP",
+                                 unit_category=GROUND_CATEGORY) == []
+
+
+@pytest.mark.parametrize("category", [AIRPLANE_CATEGORY, HELICOPTER_CATEGORY])
+def test_aircraft_and_helicopter_units_stay_covered(category):
+    watch = WeaponWatch({})
+    assert watch.ammo_snapshot(0.0, "Pilot", 11, False, [AIM9X], unit_category=category) == []
+    assert watch.ammo_snapshot(2.0, "Pilot", 11, True, [AIM9X],
+                               aircraft_type="FA-18C_hornet", unit_category=category) == []
+    findings = watch.ammo_snapshot(20.0, "Pilot", 11, True, [dict(AIM9X, count=3)],
+                                   aircraft_type="FA-18C_hornet", unit_category=category)
+    assert len(findings) == 1
+    fired = []
+    for index in range(3):
+        fired.extend(watch.record_shot(100.0 + index, "Pilot", "weapons.missiles.AIM_9X",
+                                       unit_category=category))
+    assert len(fired) == 1
+
+
+def test_missing_unit_category_keeps_the_aircraft_rule():
+    watch = WeaponWatch({})
+    ground(watch, [AIM9X])
+    assert len(watch.record_shot(1.0, "Pilot", "weapons.missiles.AIM_9X")) == 0
+    assert len(watch.record_shot(2.0, "Pilot", "weapons.missiles.AIM_9X")) == 0
+    findings = watch.record_shot(3.0, "Pilot", "weapons.missiles.AIM_9X")
+    assert len(findings) == 1
