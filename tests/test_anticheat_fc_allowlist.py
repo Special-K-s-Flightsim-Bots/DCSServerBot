@@ -116,14 +116,15 @@ def test_stock_missioneditor_presets_add_a_type_without_module_lua(tmp_path):
     assert report["skipped"] == []
 
 
-def test_module_station_data_wins_over_the_stock_preset(tmp_path):
+def test_module_station_data_keeps_its_set_and_joins_the_stock_preset(tmp_path):
     dcs = _dcs(tmp_path)
     _aircraft(dcs, "Su27", "Su-27", ["{R73}"])
     _stock_preset(dcs)
     allowlist, report = al.build_allowlist(str(dcs))
-    assert allowlist["Su-27"] == [R73]
+    assert allowlist["Su-27"] == [R27ER, R73]
     assert report["unresolved_clsids"] == 0
     assert report["loadouts"] == 2
+    assert report["coverage"]["gap_count"] == 0
 
 
 def test_stock_preset_fills_an_empty_module_entry(tmp_path):

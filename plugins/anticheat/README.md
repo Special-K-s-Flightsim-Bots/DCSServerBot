@@ -127,8 +127,10 @@ resolved through the same loadout map; the allowed set is the union of the stati
 the preset CLSIDs. The general map additionally scans the stock MissionEditor payload presets
 under `<dcs>/MissionEditor/data/scripts/UnitPayloads/*.lua` (present on every DCS install,
 including the dedicated server): each file yields its `unitType` and its
-`payloads[].pylons[].CLSID` list; a type the module roots already resolved (non-empty) keeps the
-module set, while the stock preset fills an empty type or adds a type with no module Lua at all
+`payloads[].pylons[].CLSID` list; a type the module roots already resolved (non-empty) keeps
+its module set and also joins the stock preset's CLSIDs (the preset is shipped for the same
+aircraft by the same installation, so a store it lists is allowed on the module type too),
+and the stock preset fills an empty type or adds a type with no module Lua at all
 (the Flaming Cliffs aircraft Su-27, Su-33, F-15C, MiG-29S have no module Lua on a server
 install). A preset-only type whose resolved weapon set is largely contained in one
 module-derived type's set (at least 80 % of its resolved weapons already allowed there, subset
@@ -147,6 +149,14 @@ The general map also reads the MissionGenerator's shared `pylons` table from
 loadout per aircraft). Those CLSIDs are unioned into the aircraft's allowed set (resolved like
 any other CLSID, so unresolved ones are requested from the runtime API); this covers ClSIDs no
 rearm preset lists, e.g. the UH-1H `M261_MK151` launcher (M151 rockets) and the MiG-29S R-27ET.
+The general map also unions the DCS unit database's per-aircraft station table read at runtime
+from the hook's `db` global: every `db.Units.*.*[..]` entry whose `type` is a string and whose
+`Pylons` is a table contributes each `Pylons[].Launchers[].CLSID` to that aircraft type. This
+is the engine's own allowlist — the stock presets are rearm menus only and can omit a station a
+player can still load (e.g. the Su-33 unit database lists the `{S_25_O}` and `{TWIN_S25_O}`
+stations, so `weapons.nurs.S-25-O` is allowed on the Su-33 even though no Su-33 preset carries
+it). The station CLSIDs resolve through the same loadout and runtime maps as any other
+reference (unresolved ones are requested from the runtime API).
 `declare_weapon` tables whose wsType name code is the engine placeholder (`WSTYPE_PLACEHOLDER`,
 not numeric) are bound to a legacy wsTypes identifier code when no weapon declared that numeric
 code, exactly one placeholder weapon name extends the identifier, and either the weapon name
@@ -162,6 +172,18 @@ resolves to at least one weapon is written (there is no flyable filter — a ded
 installation does not carry the stock flyable module entries). An aircraft whose resolved
 allowed set is empty is dropped from the written matrix entirely (it stays unknown to the
 detector instead of flagging every weapon).
+
+The generator report carries a coverage sweep over every declared `(aircraft, CLSID)`
+reference from all its sources (module station tables and module presets, stock presets,
+MissionGenerator `pylons`, the runtime station table): `report["coverage"]` holds
+`declared_references`, `resolved_references`, `dropped_aircraft_references`, `gap_count` with
+`gap_examples` (a reference that resolves to a weapon typeName but is missing from the
+aircraft's allowed set, or whose aircraft is absent from the matrix without being a deliberate
+drop) and `unknown_count` with `unknown_examples` (a reference whose CLSID resolves to no
+typeName and that DCS did not report as a known non-weapon). `scripts/sweep_allowlist.py
+--dcs-path <install> [--stations <cache>] [--runtime <cache>]` runs the sweep read-only,
+prints the counts and examples and exits non-zero on any gap; `scripts/build_allowlist.py`
+prints the same summary lines when it writes the shipped file.
 The general map is cached at
 `<bot root>/.cache/anticheat/general/<install hash>/allowed_weapons.json`, shared by every
 instance on the node; `<install hash>` is the first 16 hex digits of the SHA-256 of the
@@ -207,6 +229,25 @@ runtime map as an extra resolve step before the empty guard; when the runtime ma
 non-weapon set changes for cached unresolved CLSIDs the general and mod caches are regenerated,
 and every source log line and the generator report carries the `runtime resolved <R> CLSIDs`
 and `known non-weapons` counts.
+
+The DCS unit-database station table travels the same hook: when no station map is cached for
+the installation's general fingerprint the bot sends `acReadStations` (one command per round,
+never while a round is pending); the hook reads `db.Units.*.*[..]` once per DCS process and
+answers with `acAircraftStations` chunks (`aircraft` = `{typeName: [CLSID, ...]}`,
+`chunk_index`/`chunk_count`/`total_aircraft`; at most 600 CLSIDs per chunk, so a message fits
+one bot payload). The bot reassembles the chunks, stores the map at
+`<bot root>/.cache/anticheat/dcs_aircraft_stations.json` keyed by the general installation
+fingerprint (one map per fingerprint, replaced atomically, written only when the map changed)
+and schedules one regeneration when it changed. A hook with no unit database answers one
+`acAircraftStations` with `chunk_count: 0` and an `error`; the bot logs one WARNING per server
+(`Anticheat runtime stations on <server>: unit database unavailable`) and stores nothing. A
+round whose chunks do not all arrive within 10 s is dropped with one WARNING naming the
+received chunk count. The general allowlist cache document carries a `station_map_digest`
+(SHA-256 over the normalized station map); when the stored digest differs from the cached one
+the general map is regenerated (`Anticheat: runtime station table for <server> (<dcs_path>)
+changed; regenerating general map`). Every cache hit/regeneration line names the station
+aircraft count, and the generator report carries `station_aircraft` (station-map types that
+resolved at least one weapon) and `station_clsids` (station CLSID references read).
 
 The effective matrix for a server is the general map updated with the mod map: a mod typeName
 wins for its own aircraft type. Shipped entries missing from the general map fill the gaps.
@@ -277,6 +318,10 @@ resolve logs one line per part plus the merged result:
 | merged matrix | `Anticheat: allowed-weapons merged for <server> in <T> s: <N> aircraft (<M> mod), <W> weapons, runtime resolved <R> CLSIDs` (INFO) |
 | runtime map gained entries | `Anticheat: runtime CLSID map gained <K> entries for <server> (<dcs_path>); regenerating general map` (INFO) |
 | runtime CLSIDs mapped | `Anticheat runtime CLSIDs on <server>: <M> CLSIDs mapped to a typeName, <K> new (fingerprint <hex>)` (INFO) |
+| runtime stations stored | `Anticheat runtime stations on <server>: <N> aircraft (<K> changed), <C> station CLSIDs (fingerprint <hex>)` (INFO) |
+| runtime stations unavailable | `Anticheat runtime stations on <server>: unit database unavailable` (WARNING, once per server, then DEBUG) |
+| runtime stations timed out | `Anticheat runtime stations on <server>: timed out with <R> of <C> chunk(s) received` (WARNING) |
+| runtime station table changed | `Anticheat: runtime station table for <server> (<dcs_path>) changed; regenerating general map` (INFO) |
 | empty merged matrix | `Anticheat: allowed-weapons matrix for <server> is empty; every weapon stays unknown` (WARNING, once per server, then INFO) |
 | empty general cache | `Anticheat: general allowed-weapons cache <path> is empty; regenerating` (WARNING) |
 | shipped fills gaps | `Anticheat: shipped matrix filled <N> aircraft missing from the general map for <server>` (INFO) |
@@ -296,10 +341,12 @@ previous cache exists, or `Anticheat: using previous general allowed-weapons cac
 
 The cache files are `<bot root>/.cache/anticheat/general/<install hash>/allowed_weapons.json`
 for the general map, `<bot root>/.cache/anticheat/mods/<instance>/allowed_weapons.json` for
-the mod map and `<bot root>/.cache/anticheat/dcs_clsid_weapons.json` for the runtime
-CLSID -> typeName map (keyed by the general installation fingerprint). Each allowlist cache
-holds its aircraft map, its source fingerprint, the unique `unresolved` CLSID list and the
-`runtime_clsids` it applied. `<bot root>` is the repository
+the mod map, `<bot root>/.cache/anticheat/dcs_clsid_weapons.json` for the runtime
+CLSID -> typeName map and `<bot root>/.cache/anticheat/dcs_aircraft_stations.json` for the
+runtime unit-database station map (both keyed by the general installation fingerprint). Each
+allowlist cache holds its aircraft map, its source fingerprint, the unique `unresolved` CLSID
+list, the `runtime_clsids` it applied and the `station_map_digest` it was built with.
+`<bot root>` is the repository
 root derived from the plugin file path, like the radar cache under `.cache/radar`. Delete a file
 to force its regeneration on the next mission load.
 
@@ -313,10 +360,13 @@ The generator is also a CLI for the same function:
 
 It prints the aircraft count, per-aircraft weapon count, total resolved weapons, the dropped
 empty aircraft, the unresolved count per aircraft, the unresolved CLSIDs of the Flaming Cliffs
-types (Su-27, Su-33, F-15C, MiG-29S, J-11A) and the skipped modules, and writes
-`plugins/anticheat/allowed_weapons.json`
-by default (`--output` overrides the target). A result with 0 aircraft exits non-zero and does
-not write the output.
+types (Su-27, Su-33, F-15C, MiG-29S, J-11A), the runtime station counts, the coverage sweep
+counts and examples and the skipped modules, and writes
+`plugins/anticheat/allowed_weapons.json` by default (`--output` overrides the target). A result
+with 0 aircraft exits non-zero and does not write the output. The read-only sweep check is
+`plugins/anticheat/scripts/sweep_allowlist.py --dcs-path <install> [--stations <cache>]
+[--runtime <cache>]`; it exits non-zero when a resolved DCS-declared pair is missing from the
+generated matrix.
 
 Exemptions are the server owner's decision and are granted per aircraft type.
 `detectors.allowed_weapons.exemptions` maps an aircraft typeName (the same typeName the
@@ -353,11 +403,16 @@ are never counted or demoted.
 ### Fuel flatline
 
 A fuel reading that does not change by more than `1e-6` over
-`detectors.fuel_flatline.window_s` (default 60 s) while the aircraft is airborne above 60 m/s is
-a statistical finding. A reading at or below the glide floor of `0.05` (5 % of a full tank) is
-legal and never a finding: an empty tank has nothing to burn, and a jet with flamed-out engines
-gliding on residual fuel keeps its last reading. The floor is a built-in constant, not a config
-key.
+`detectors.fuel_flatline.window_s` (default 60 s) while the aircraft is airborne is a statistical
+finding. There is no airspeed gate: a helicopter at 30 m/s or in a hover is evaluated like a
+fixed-wing aircraft. The last sample must be airborne and at least 15 s of the window must be
+airborne samples (a shorter configured window requires its whole span), so a parked, taxiing or
+shut-down aircraft never flags. A landing does not break the evidence when the fuel stays
+identical through the ground stop: a ground refuel that changes the level breaks the constant-fuel
+window, while an unchanged level carries across the stop. A reading at or below the glide floor
+of `0.05` (5 % of a full tank) is legal and never a finding: an empty tank has nothing to burn,
+and a jet with flamed-out engines gliding on residual fuel keeps its last reading. The floor is a
+built-in constant, not a config key.
 
 ### Displacement
 

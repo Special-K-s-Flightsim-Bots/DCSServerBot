@@ -28,7 +28,8 @@ what they declare instead of parsing them by hand:
   ``<dcs>/MissionEditor/data/scripts/UnitPayloads/*.lua`` (shipped by every DCS installation,
   including the dedicated server): each file yields its ``unitType`` and its
   ``payloads[].pylons[].CLSID`` list. A type already resolved from module data keeps the module
-  set (module data wins); the presets fill a gap or add a type that has no module Lua at all.
+  set and joins the stock preset's CLSIDs (the preset is shipped for the same aircraft by the
+  same installation); the presets fill a gap or add a type that has no module Lua at all.
   The MissionGenerator ``pylons`` table and the weapon encyclopedia directory are also part of
   the general fingerprint.
 * A preset-only type whose name extends a module-derived type by a short variant suffix
@@ -36,6 +37,17 @@ what they declare instead of parsing them by hand:
   shares the airframe's station table with every flyable variant, so a weapon the base module
   declares (``weapons.nurs.S-25-O`` from the Su-25 ``{S_25_O}`` station) is allowed on the
   variant even when no variant preset lists it; the variant is kept as its own type.
+* A DCS unit-database station table read at runtime from the hook's ``db`` global supplies every
+  aircraft type's complete station allowed list (``db.Units.*.*[..].Pylons[].Launchers[].CLSID``):
+  the stock presets are rearm menus only and can omit a station a player can still load (e.g.
+  ``{S_25_O}`` on the Su-33), while the unit database is the engine's own allowlist. The runtime
+  map is persisted per general fingerprint and unioned into each aircraft's allowed set; its
+  CLSIDs resolve through the same loadout and runtime maps as any other reference.
+* A coverage sweep compares every DCS-declared (aircraft, CLSID) reference from all sources
+  (module station tables, module and stock presets, MissionGenerator ``pylons``, the runtime
+  station map) against the generated matrix: a pair that resolves to a weapon typeName but is
+  missing from the matrix is a ``gap`` (reported, never guessed), and an unresolved CLSID that
+  DCS did not report as a known non-weapon is ``unknown``.
 * A preset-only type is a MissionEditor display-name alias when at least 80 % of its resolved
   weapon set is already allowed on a module-derived type (subset included); such an alias is
   dropped instead of written as a second key. The Flaming Cliffs flyable types whose presets are
@@ -116,9 +128,14 @@ PREFIX_BY_WS_TYPE = {
 CACHE_FILENAME = "allowed_weapons.json"
 RUNTIME_WEAPONS_FILENAME = "dcs_clsid_weapons.json"
 RUNTIME_NONWEAPON_FILENAME = "dcs_clsid_nonweapons.json"
+AIRCRAFT_STATIONS_FILENAME = "dcs_aircraft_stations.json"
 # CLSIDs requested from DCS per acResolveClsids command and per mission at most.
 RUNTIME_CLSID_BATCH_SIZE = 250
 RUNTIME_CLSID_LIMIT = 4000
+# Source label for station CLSIDs that came from the runtime DCS unit database.
+STATION_SOURCE = "dcs-unitdb"
+# Examples carried by the generation coverage report per gap and unknown class.
+COVERAGE_EXAMPLES = 20
 GENERAL_CACHE_SUBDIR = ("general",)
 MODS_CACHE_SUBDIR = ("mods",)
 STOCK_PRESET_SUBDIR = ("MissionEditor", "data", "scripts", "UnitPayloads")
@@ -778,18 +795,25 @@ def _has_active_add_aircraft(source: str) -> bool:
 
 
 def _scan_root(root: Path, dcs_path: str, resolve, static_resolve, skipped: list[dict],
-               unresolved: _UnresolvedTracker) -> dict[str, set[str]]:
+               unresolved: _UnresolvedTracker,
+               declared: dict[str, dict[str, str]] | None = None) -> dict[str, set[str]]:
     found_aircraft: dict[str, set[str]] = {}
     station_modules = [
         child for child in sorted(root.iterdir())
         if child.is_dir() and child.name != "AircraftWeaponPack"
     ] if root.is_dir() else []
 
+    def record(aircraft: str, clsid: str, source_file: str) -> None:
+        if declared is None:
+            return
+        declared.setdefault(aircraft, {}).setdefault(clsid, source_file)
+
     def collect_aircraft(found: dict[str, set[str]], module_root: Path,
                          source_file: str) -> None:
         for name, clsids in found.items():
             allowed = found_aircraft.setdefault(name, set())
             for clsid in clsids:
+                record(name, clsid, source_file)
                 type_name = resolve(clsid)
                 if type_name:
                     allowed.add(type_name)
@@ -805,6 +829,7 @@ def _scan_root(root: Path, dcs_path: str, resolve, static_resolve, skipped: list
                                 "reason": str(exc).splitlines()[0][:200]})
                 continue
             for clsid in preset_clsids:
+                record(name, clsid, _rel(preset, dcs_path))
                 type_name = resolve(clsid)
                 if type_name:
                     allowed.add(type_name)
@@ -874,11 +899,14 @@ def _variant_base(type_name: str, module_sets: dict[str, set[str]]) -> str | Non
 def _scan_stock_presets(dcs_path: str, result: dict[str, set[str]], resolve,
                         static_resolve, skipped: list[dict],
                         unresolved: _UnresolvedTracker,
-                        module_types: set[str]) -> tuple[list[str], dict[str, str]]:
+                        module_types: set[str],
+                        declared: dict[str, dict[str, str]] | None = None
+                        ) -> tuple[list[str], dict[str, str]]:
     """Fill aircraft types from ``<dcs>/MissionEditor/data/scripts/UnitPayloads/*.lua``.
 
-    A type that module data already resolved keeps its module set; the stock preset only
-    adds a type with no module-derived weapons or replaces an empty module entry. A preset-only
+    A type that module data already resolved keeps its module set and gains the stock preset's
+    stores (the preset is shipped for the same aircraft by the same installation); a type with
+    no module-derived weapons takes the preset set. A preset-only
     variant of a module-derived type (a short suffix after the base name) also inherits the
     base type's module station weapons and is kept as a type of its own (not a display-name
     alias). A new preset-only type whose resolved weapons are largely contained in a
@@ -899,16 +927,24 @@ def _scan_stock_presets(dcs_path: str, result: dict[str, set[str]], resolve,
         except Exception as exc:  # noqa: BLE001 - a preset that does not evaluate is skipped
             skipped.append({"file": rel, "reason": str(exc).splitlines()[0][:200]})
             continue
-        if result.get(type_name):
-            continue
         resolved: set[str] = set()
         unresolved_clsids: list[str] = []
         for clsid in preset_clsids:
+            if declared is not None:
+                declared.setdefault(type_name, {}).setdefault(clsid, rel)
             type_name_resolved = resolve(clsid)
             if type_name_resolved:
                 resolved.add(type_name_resolved)
             elif static_resolve(clsid) is None:
                 unresolved_clsids.append(clsid)
+        if result.get(type_name):
+            # A module-derived type keeps its module set and also gains the stock preset's
+            # stores: the preset is shipped for the same aircraft by the same installation, so
+            # a store it lists is allowed on the module type too.
+            result[type_name].update(resolved)
+            for clsid in unresolved_clsids:
+                unresolved.add(type_name, clsid, rel)
+            continue
         base_name = _variant_base(type_name, module_sets)
         if base_name:
             resolved.update(module_sets[base_name])
@@ -965,11 +1001,14 @@ def _scan_generator_pylons(dcs_path: str, skipped: list[dict]) -> dict[str, dict
 
 def _merge_generator_pylons(dcs_path: str, result: dict[str, set[str]], resolve,
                             static_resolve, skipped: list[dict],
-                            unresolved: _UnresolvedTracker) -> None:
+                            unresolved: _UnresolvedTracker,
+                            declared: dict[str, dict[str, str]] | None = None) -> None:
     """Union the MissionGenerator ``pylons`` CLSIDs into every aircraft's allowed set."""
     for aircraft, clsids in sorted(_scan_generator_pylons(dcs_path, skipped).items()):
         allowed = result.setdefault(aircraft, set())
         for clsid, source_file in sorted(clsids.items()):
+            if declared is not None:
+                declared.setdefault(aircraft, {}).setdefault(clsid, source_file)
             type_name = resolve(clsid)
             if type_name:
                 allowed.add(type_name)
@@ -977,9 +1016,94 @@ def _merge_generator_pylons(dcs_path: str, result: dict[str, set[str]], resolve,
                 unresolved.add(aircraft, clsid, source_file)
 
 
+def _merge_aircraft_stations(station_map: dict[str, list[str]] | None,
+                             result: dict[str, set[str]], resolve, static_resolve,
+                             unresolved: _UnresolvedTracker,
+                             declared: dict[str, dict[str, str]] | None = None
+                             ) -> int:
+    """Union the DCS unit-database station CLSIDs into every listed aircraft's allowed set.
+
+    Returns the number of aircraft types that received at least one resolved station weapon.
+    """
+    if not isinstance(station_map, dict):
+        return 0
+    merged = 0
+    for aircraft in sorted(station_map):
+        clsids = station_map.get(aircraft)
+        if not isinstance(aircraft, str) or not aircraft or not isinstance(clsids, (list, tuple)):
+            continue
+        allowed = result.setdefault(aircraft, set())
+        had_weapon = False
+        for clsid in clsids:
+            if not isinstance(clsid, str) or not clsid:
+                continue
+            if declared is not None:
+                declared.setdefault(aircraft, {}).setdefault(clsid, STATION_SOURCE)
+            type_name = resolve(clsid)
+            if type_name:
+                allowed.add(type_name)
+                had_weapon = True
+            if static_resolve(clsid) is None:
+                unresolved.add(aircraft, clsid, STATION_SOURCE)
+        if had_weapon:
+            merged += 1
+    return merged
+
+
+def _coverage_report(declared: dict[str, dict[str, str]], allowlist: dict[str, list[str]],
+                     resolve, non_weapon_clsids: set[str], dropped_aircraft: set[str]
+                     ) -> dict:
+    """Compare every declared (aircraft, CLSID) reference against the generated matrix.
+
+    A reference whose CLSID resolves to a weapon typeName but is absent from its aircraft's
+    allowed set (or whose aircraft is absent from the matrix without being a deliberate drop) is
+    a coverage ``gap``. A reference whose CLSID resolves to no typeName and is not a known
+    non-weapon at runtime is ``unknown``.
+    """
+    declared_refs = 0
+    resolved_refs = 0
+    gaps: list[dict] = []
+    unknown: list[dict] = []
+    dropped_refs = 0
+    for aircraft in sorted(declared):
+        clsids = declared[aircraft]
+        allowed = set(allowlist.get(aircraft, ()))
+        for clsid in sorted(clsids):
+            declared_refs += 1
+            weapon = resolve(clsid)
+            if not weapon:
+                if clsid not in non_weapon_clsids:
+                    unknown.append({"aircraft": aircraft, "clsid": clsid,
+                                    "source": clsids[clsid]})
+                continue
+            resolved_refs += 1
+            if aircraft in dropped_aircraft:
+                dropped_refs += 1
+                continue
+            if aircraft not in allowlist:
+                gaps.append({"aircraft": aircraft, "clsid": clsid, "weapon": weapon,
+                             "source": clsids[clsid], "reason": "aircraft missing from matrix"})
+                continue
+            if weapon not in allowed:
+                gaps.append({"aircraft": aircraft, "clsid": clsid, "weapon": weapon,
+                             "source": clsids[clsid], "reason": "weapon missing for aircraft"})
+    return {
+        "declared_references": declared_refs,
+        "resolved_references": resolved_refs,
+        "dropped_aircraft_references": dropped_refs,
+        "gaps": len(gaps),
+        "gap_count": len(gaps),
+        "gap_examples": gaps[:COVERAGE_EXAMPLES],
+        "unknown": len(unknown),
+        "unknown_count": len(unknown),
+        "unknown_examples": unknown[:COVERAGE_EXAMPLES],
+    }
+
+
 def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
               *, stock_presets: bool = False, runtime_map: dict[str, str] | None = None,
-              non_weapon_clsids: set[str] | None = None
+              non_weapon_clsids: set[str] | None = None,
+              station_map: dict[str, list[str]] | None = None
               ) -> tuple[dict[str, list[str]], dict]:
     """Run the Lua generation over *loadout_roots* and scan aircraft in *scan_roots*.
 
@@ -989,9 +1113,12 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
     API) is consulted for every CLSID the offline data leaves unresolved before the empty
     guard. *non_weapon_clsids* are CLSIDs DCS reports without a wsType: they stay in the raw
     unresolved list and cached map, but are excluded from the unresolved warning count.
+    *station_map* is the DCS unit-database station table (aircraft typeName -> allowed CLSIDs)
+    reported by the runtime hook; every CLSID is unioned into that aircraft's allowed set.
     """
     dcs_path = str(Path(dcs_path))
     skipped: list[dict] = []
+    declared: dict[str, dict[str, str]] = {}
     core_root = Path(dcs_path) / "CoreMods" / "aircraft"
 
     runtime, g = _lua_open(dcs_path)
@@ -1061,17 +1188,26 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
     unresolved = _UnresolvedTracker()
     mod_aircraft = 0
     for root in scan_roots:
-        root_aircraft = _scan_root(root, dcs_path, resolve, static_resolve, skipped, unresolved)
+        root_aircraft = _scan_root(root, dcs_path, resolve, static_resolve, skipped, unresolved,
+                                   declared)
         result.update(root_aircraft)
         if root != core_root:
             mod_aircraft += len(root_aircraft)
     preset_dropped: list[str] = []
     inherited_variants: dict[str, str] = {}
+    station_aircraft = 0
+    station_clsids = 0
     if stock_presets:
         preset_dropped, inherited_variants = _scan_stock_presets(
-            dcs_path, result, resolve, static_resolve, skipped, unresolved, set(result))
+            dcs_path, result, resolve, static_resolve, skipped, unresolved, set(result),
+            declared)
         _merge_generator_pylons(dcs_path, result, resolve, static_resolve, skipped,
-                                unresolved)
+                                unresolved, declared)
+        if isinstance(station_map, dict):
+            station_clsids = sum(len(clsids) for clsids in station_map.values()
+                                 if isinstance(clsids, (list, tuple)))
+            station_aircraft = _merge_aircraft_stations(station_map, result, resolve,
+                                                        static_resolve, unresolved, declared)
 
     empty_dropped = sorted(name for name, weapons in result.items() if not weapons)
     if empty_dropped:
@@ -1090,6 +1226,8 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
     non_weapon_reference_count = sum(count for clsid, count
                                      in unresolved.clsid_counts.items()
                                      if clsid in ignored_non_weapon)
+    coverage = _coverage_report(declared, allowlist, resolve, non_weapon_lookup,
+                                set(preset_dropped) | set(empty_dropped))
     report = {
         "aircraft": len(allowlist),
         "mod_aircraft": mod_aircraft,
@@ -1114,6 +1252,9 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
         "preset_dropped": len(preset_dropped),
         "preset_dropped_aircraft": preset_dropped,
         "variant_inherited": dict(sorted(inherited_variants.items())),
+        "station_aircraft": station_aircraft,
+        "station_clsids": station_clsids,
+        "coverage": coverage,
         "per_aircraft": {name: len(weapons) for name, weapons in allowlist.items()},
         "skipped": sorted(skipped, key=lambda item: item["file"]),
     }
@@ -1142,7 +1283,8 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
 
 def build_allowlist(dcs_path: str, extra_roots: list[str | Path] | None = None,
                     *, runtime_map: dict[str, str] | None = None,
-                    non_weapon_clsids: set[str] | None = None
+                    non_weapon_clsids: set[str] | None = None,
+                    station_map: dict[str, list[str]] | None = None
                     ) -> tuple[dict[str, list[str]], dict]:
     """Execute the DCS and extra-root luas and return (allowlist, report).
 
@@ -1151,10 +1293,12 @@ def build_allowlist(dcs_path: str, extra_roots: list[str | Path] | None = None,
     aircraft types without module-derived weapons. *runtime_map* resolves CLSIDs left
     unresolved by the offline data (DCS runtime API results). *non_weapon_clsids* are
     CLSIDs DCS reported without a wsType and are excluded from the warning count only.
+    *station_map* is the DCS unit-database per-aircraft station table (aircraft typeName ->
+    allowed CLSIDs) reported by the runtime hook and unioned into every aircraft's allowed set.
     """
     roots = aircraft_roots(dcs_path, extra_roots)
     return _generate(dcs_path, roots, roots, stock_presets=True, runtime_map=runtime_map,
-                     non_weapon_clsids=non_weapon_clsids)
+                     non_weapon_clsids=non_weapon_clsids, station_map=station_map)
 
 
 def build_mod_allowlist(dcs_path: str, mods_root: str | Path,
@@ -1383,6 +1527,101 @@ def merge_runtime_weapons(fingerprint: str, updates: dict[str, str],
     return changed
 
 
+def aircraft_stations_path() -> Path:
+    """The runtime per-aircraft station CLSID map cache file under the bot cache root."""
+    return CACHE_ROOT / AIRCRAFT_STATIONS_FILENAME
+
+
+def _normalize_station_map(raw) -> dict[str, list[str]]:
+    """Aircraft typeName -> sorted unique station CLSIDs; malformed entries dropped."""
+    if not isinstance(raw, dict):
+        return {}
+    result: dict[str, list[str]] = {}
+    for aircraft, clsids in raw.items():
+        if not isinstance(aircraft, str) or not aircraft.strip():
+            continue
+        if not isinstance(clsids, (list, tuple, set, frozenset)):
+            continue
+        cleaned = sorted({clsid.strip() for clsid in clsids
+                          if isinstance(clsid, str) and clsid.strip()})
+        if cleaned:
+            result[aircraft.strip()] = cleaned
+    return result
+
+
+def station_map_digest(station_map) -> str:
+    """Stable SHA-256 over a normalized station map (empty string for an empty map)."""
+    normalized = _normalize_station_map(station_map)
+    if not normalized:
+        return ""
+    digest = hashlib.sha256()
+    for aircraft in sorted(normalized):
+        digest.update(b"aircraft\0")
+        digest.update(aircraft.encode("utf-8"))
+        digest.update(b"\0")
+        for clsid in normalized[aircraft]:
+            digest.update(b"clsid\0")
+            digest.update(clsid.encode("utf-8"))
+            digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def load_aircraft_stations(fingerprint: str, path: str | Path | None = None
+                           ) -> dict[str, list[str]]:
+    """The DCS unit-database station map stored for one DCS installation fingerprint."""
+    target = Path(path) if path is not None else aircraft_stations_path()
+    try:
+        if target.stat().st_size > MAX_ALLOWLIST_BYTES:
+            return {}
+        raw = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return _normalize_station_map(raw.get(str(fingerprint)))
+
+
+def store_aircraft_stations(fingerprint: str, stations,
+                            path: str | Path | None = None) -> int:
+    """Replace the fingerprint's station map atomically; returns the changed aircraft count.
+
+    0 means the stored map is unchanged and no write happens.
+    """
+    mapping = _normalize_station_map(stations)
+    if not mapping:
+        return 0
+    target = Path(path) if path is not None else aircraft_stations_path()
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    existing = _normalize_station_map(raw.get(str(fingerprint)))
+    if existing == mapping:
+        return 0
+    changed = sum(1 for aircraft in set(existing) | set(mapping)
+                  if existing.get(aircraft) != mapping.get(aircraft))
+    raw[str(fingerprint)] = mapping
+    target.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(raw, indent=1, sort_keys=True) + "\n"
+    fd, temp_name = tempfile.mkstemp(prefix=".dcs_aircraft_stations.", suffix=".tmp",
+                                     dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_name, target)
+    except Exception:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+        raise
+    return changed
+
+
 def runtime_nonweapons_path() -> Path:
     """The runtime no-wsType CLSID cache file under the bot cache root."""
     return CACHE_ROOT / RUNTIME_NONWEAPON_FILENAME
@@ -1572,6 +1811,8 @@ def read_cache(path: str | Path) -> dict | None:
         "unresolved": _normalize_clsid_list(raw.get("unresolved")),
         "runtime_clsids": _normalize_clsid_list(raw.get("runtime_clsids")),
         "non_weapon_clsids": _normalize_clsid_list(raw.get("non_weapon_clsids")),
+        "station_map_digest": (raw.get("station_map_digest")
+                               if isinstance(raw.get("station_map_digest"), str) else ""),
     }
 
 
@@ -1600,7 +1841,8 @@ def _cache_write_lock(path: Path) -> threading.Lock:
 def write_cache_atomic(path: str | Path, fingerprint: str, aircraft: dict, *,
                        unresolved: list[str] | None = None,
                        runtime_clsids: list[str] | None = None,
-                       non_weapon_clsids: list[str] | None = None) -> None:
+                       non_weapon_clsids: list[str] | None = None,
+                       station_map_digest: str | None = None) -> None:
     """Write the cache beside its final name and replace it atomically."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1610,6 +1852,7 @@ def write_cache_atomic(path: str | Path, fingerprint: str, aircraft: dict, *,
         "unresolved": _normalize_clsid_list(unresolved or []),
         "runtime_clsids": _normalize_clsid_list(runtime_clsids or []),
         "non_weapon_clsids": _normalize_clsid_list(non_weapon_clsids or []),
+        "station_map_digest": str(station_map_digest or ""),
     }
     text = json.dumps(payload, indent=1, sort_keys=True) + "\n"
     fd, temp_name = tempfile.mkstemp(prefix=".allowed_weapons.", suffix=".tmp",
@@ -1648,8 +1891,9 @@ def _log_source(logger: logging.Logger, warned: set[str] | None, key: str,
 
 
 def _call_generator(generator, *args, runtime_map: dict[str, str] | None = None,
-                    non_weapon_clsids: set[str] | None = None):
-    """Call *generator* with runtime_map/non_weapon_clsids when its signature accepts them."""
+                    non_weapon_clsids: set[str] | None = None,
+                    station_map: dict[str, list[str]] | None = None):
+    """Call *generator* with the runtime inputs its signature accepts."""
     try:
         parameters = inspect.signature(generator).parameters
     except (TypeError, ValueError):
@@ -1659,6 +1903,8 @@ def _call_generator(generator, *args, runtime_map: dict[str, str] | None = None,
         kwargs["runtime_map"] = runtime_map
     if "non_weapon_clsids" in parameters:
         kwargs["non_weapon_clsids"] = non_weapon_clsids or set()
+    if "station_map" in parameters:
+        kwargs["station_map"] = station_map or {}
     return generator(*args, **kwargs)
 
 
@@ -1684,11 +1930,14 @@ def _report_clsid_lists(report, runtime_map: dict[str, str],
 
 
 def _cache_runtime_matches(cached: dict, runtime_map: dict[str, str],
-                           non_weapon_clsids: set[str] | None = None) -> bool:
+                           non_weapon_clsids: set[str] | None = None,
+                           station_digest: str = "") -> bool:
     """True when the cached map already applied every runtime entry for its unresolved CLSIDs."""
     unresolved = cached.get("unresolved", [])
     applied = sorted(clsid for clsid in unresolved if clsid in runtime_map)
     if applied != sorted(cached.get("runtime_clsids", [])):
+        return False
+    if str(cached.get("station_map_digest", "")) != str(station_digest or ""):
         return False
     known_scope = non_weapon_clsids or set()
     known = sorted(clsid for clsid in unresolved if clsid in known_scope)
@@ -1699,7 +1948,8 @@ def _write_generation(path: Path, fingerprint: str, entry: dict, cancelled,
                       logger: logging.Logger, label: str, part: str,
                       *, unresolved: list[str] | None = None,
                       runtime_clsids: list[str] | None = None,
-                      non_weapon_clsids: list[str] | None = None) -> bool:
+                      non_weapon_clsids: list[str] | None = None,
+                      station_map_digest: str | None = None) -> bool:
     """Write *entry* to *path* unless superseded; returns False when the write was skipped."""
     with _cache_write_lock(path):
         if cancelled is not None and cancelled():
@@ -1708,7 +1958,8 @@ def _write_generation(path: Path, fingerprint: str, entry: dict, cancelled,
             return False
         write_cache_atomic(path, fingerprint, entry, unresolved=unresolved,
                            runtime_clsids=runtime_clsids,
-                           non_weapon_clsids=non_weapon_clsids)
+                           non_weapon_clsids=non_weapon_clsids,
+                           station_map_digest=station_map_digest)
         return True
 
 
@@ -1744,14 +1995,21 @@ def _resolve_general_map(dcs_path: str, *,
     fingerprint_s = time.perf_counter() - fingerprint_started
     runtime_map = load_runtime_weapons(fingerprint)
     non_weapon_clsids = load_non_weapon_clsids(fingerprint)
+    station_map = load_aircraft_stations(fingerprint)
+    station_digest = station_map_digest(station_map)
     cached_unresolved = general_cached.get("unresolved", []) if general_cached else []
     applied_now = sorted(clsid for clsid in cached_unresolved if clsid in runtime_map)
     known_now = sorted(clsid for clsid in cached_unresolved
                        if clsid in non_weapon_clsids and clsid not in runtime_map)
     cache_hit = (general_cached is not None
                  and general_cached["fingerprint"] == fingerprint)
+    if cache_hit and str(general_cached.get("station_map_digest", "")) != station_digest:
+        logger.info(
+            "Anticheat: runtime station table for %s (%s) changed; regenerating general map",
+            label, dcs_path)
+        cache_hit = False
     if cache_hit and not _cache_runtime_matches(general_cached, runtime_map,
-                                                non_weapon_clsids):
+                                                non_weapon_clsids, station_digest):
         logger.info(
             "Anticheat: runtime CLSID map gained %d entries and %d known non-weapons for "
             "%s (%s); regenerating general map",
@@ -1764,10 +2022,10 @@ def _resolve_general_map(dcs_path: str, *,
         logger.info(
             "Anticheat: allowed-weapons general cache hit for %s (%s) "
             "(fingerprint %.1f s): %d aircraft, %d weapons, runtime resolved %d CLSIDs, "
-            "%d known non-weapons",
+            "%d known non-weapons, %d station aircraft",
             label, dcs_path, fingerprint_s, len(general),
             sum(len(weapons) for weapons in general.values()), len(applied_now),
-            len(known_now))
+            len(known_now), len(station_map))
     elif general_cache.exists() and general_cached is None:
         logger.warning("Anticheat: general allowed-weapons cache %s is unreadable; "
                        "regenerating", general_cache)
@@ -1776,7 +2034,8 @@ def _resolve_general_map(dcs_path: str, *,
         try:
             allowlist, report = _call_generator(run_general, dcs_path,
                                                 runtime_map=runtime_map,
-                                                non_weapon_clsids=non_weapon_clsids)
+                                                non_weapon_clsids=non_weapon_clsids,
+                                                station_map=station_map)
             if not allowlist:
                 raise RuntimeError("generation returned 0 aircraft")
             unresolved_list, applied, known_applied = _report_clsid_lists(
@@ -1786,15 +2045,17 @@ def _resolve_general_map(dcs_path: str, *,
                                         logger, label, "general",
                                         unresolved=unresolved_list,
                                         runtime_clsids=applied,
-                                        non_weapon_clsids=known_applied)
+                                        non_weapon_clsids=known_applied,
+                                        station_map_digest=station_digest)
             general = _normalize_aircraft(entry)
             if written:
                 logger.info(
                     "Anticheat: allowed-weapons general regenerated for %s (%s) in %.1f s: "
-                    "%d aircraft, %d weapons, runtime resolved %d CLSIDs, %d known non-weapons",
+                    "%d aircraft, %d weapons, runtime resolved %d CLSIDs, %d known non-weapons, "
+                    "%d station aircraft",
                     label, dcs_path, time.perf_counter() - started, len(entry),
                     sum(len(weapons) for weapons in entry.values()), len(applied),
-                    len(known_applied))
+                    len(known_applied), len(station_map))
         except Exception as exc:  # noqa: BLE001 - generation failure never raises
             logger.warning("Anticheat: general allowed-weapons regeneration failed for %s "
                            "(%s): %s", label, dcs_path, exc)

@@ -330,6 +330,7 @@ def test_missing_mods_dir_caches_an_empty_mod_map_and_logs_it(tmp_path, caplog):
         "unresolved": [],
         "runtime_clsids": [],
         "non_weapon_clsids": [],
+        "station_map_digest": "",
     }
     assert "Anticheat: allowed-weapons mod map regenerated" in caplog.text
     assert "0 mod aircraft (no Mods/aircraft files)" in caplog.text
@@ -1044,7 +1045,8 @@ def test_server_register_during_a_running_startup_task_does_not_generate_twice(
         await refresh
         await startup
         assert calls == [str(dcs)]
-        assert [message["command"] for message in server.sent] == ["startSampling"]
+        assert [message["command"] for message in server.sent] == ["startSampling",
+                                                                    "acReadStations"]
 
     asyncio.run(scenario())
     shared = general_cache_path(dcs)

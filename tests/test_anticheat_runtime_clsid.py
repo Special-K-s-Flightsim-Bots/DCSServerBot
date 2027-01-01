@@ -318,6 +318,7 @@ def test_unresolved_and_runtime_clsids_persist_in_cache(tmp_path):
         "unresolved": sorted([CLSID_GBU10, CLSID_R77]),
         "runtime_clsids": [CLSID_GBU10],
         "non_weapon_clsids": [CLSID_NOPE],
+        "station_map_digest": "",
     }
 
 

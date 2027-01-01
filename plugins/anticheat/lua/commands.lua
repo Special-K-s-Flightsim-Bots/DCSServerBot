@@ -428,6 +428,166 @@ function dcsbot.acResolveClsids(json)
         resolved_count, requested))
 end
 
+-- --------------------------------------------------------------
+-- Station allowed CLSIDs from the DCS unit database
+-- The hook globals expose the engine's own unit database (db.Units.<class>.<group>[..]),
+-- whose Pylons[].Launchers[].CLSID lists every store each station accepts. That list is the
+-- complete per-aircraft allowlist; the MissionEditor presets are rearm menus only.
+-- Read once per DCS process and answered in chunks that fit one bot message.
+-- --------------------------------------------------------------
+local STATION_CHUNK_CLSIDS = 600
+local station_cache = nil
+
+local function station_db()
+    local ok, db = pcall(function() return rawget(_G, 'db') end)
+    if ok and type(db) == 'table' then
+        return db
+    end
+    local base = probe_base_table()
+    if type(base) == 'table' then
+        local ok_base, found = pcall(function() return base.db end)
+        if ok_base and type(found) == 'table' then
+            return found
+        end
+    end
+    return nil
+end
+
+local function add_station_clsids(entry, found)
+    pcall(function()
+        for _, station in pairs(entry.Pylons) do
+            if type(station) == 'table' and type(station.Launchers) == 'table' then
+                for _, launcher in pairs(station.Launchers) do
+                    if type(launcher) == 'table' then
+                        local clsid = launcher.CLSID
+                        if type(clsid) == 'string' and clsid ~= '' then
+                            found[clsid] = true
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end
+
+local function read_station_map()
+    if station_cache ~= nil then
+        return station_cache
+    end
+    local db = station_db()
+    if db == nil then
+        return nil
+    end
+    local found = {}
+    local ok = pcall(function()
+        local units = db.Units
+        if type(units) ~= 'table' then
+            return
+        end
+        for _, category in pairs(units) do
+            if type(category) == 'table' then
+                for _, group in pairs(category) do
+                    if type(group) == 'table' then
+                        for _, entry in pairs(group) do
+                            if type(entry) == 'table' and type(entry.type) == 'string'
+                                    and entry.type ~= '' and type(entry.Pylons) == 'table' then
+                                local clsids = found[entry.type]
+                                if clsids == nil then
+                                    clsids = {}
+                                    found[entry.type] = clsids
+                                end
+                                add_station_clsids(entry, clsids)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    if not ok then
+        return nil
+    end
+    local result, count = {}, 0
+    for name, clsids in pairs(found) do
+        local list = {}
+        for clsid in pairs(clsids) do
+            list[#list + 1] = clsid
+        end
+        table.sort(list)
+        if #list > 0 then
+            result[name] = list
+            count = count + 1
+        end
+    end
+    if count == 0 then
+        return nil
+    end
+    station_cache = result
+    return result
+end
+
+local function station_chunks(map)
+    local names = {}
+    for name in pairs(map) do
+        names[#names + 1] = name
+    end
+    table.sort(names)
+    local chunks, current, count = {}, {}, 0
+    for _, name in ipairs(names) do
+        local clsids = map[name]
+        if count > 0 and count + #clsids > STATION_CHUNK_CLSIDS then
+            chunks[#chunks + 1] = current
+            current, count = {}, 0
+        end
+        current[name] = clsids
+        count = count + #clsids
+    end
+    if count > 0 then
+        chunks[#chunks + 1] = current
+    end
+    return chunks, #names
+end
+
+function dcsbot.acReadStations(json)
+    local batch_id = type(json) == 'table' and json.batch_id or nil
+    local ok, map = pcall(read_station_map)
+    if not ok or type(map) ~= 'table' then
+        probe_log('DCSServerBot - Anticheat runtime stations: DCS unit database unavailable')
+        pcall(utils.sendBotTable, {
+            command = 'acAircraftStations',
+            probe_env = 'hook',
+            aircraft = {},
+            chunk_index = 0,
+            chunk_count = 0,
+            total_aircraft = 0,
+            batch_id = batch_id,
+            error = 'unit database unavailable'
+        })
+        return
+    end
+    local chunks, total = station_chunks(map)
+    for index, chunk in ipairs(chunks) do
+        local message = {
+            command = 'acAircraftStations',
+            probe_env = 'hook',
+            aircraft = chunk,
+            chunk_index = index - 1,
+            chunk_count = #chunks,
+            total_aircraft = total,
+            batch_id = batch_id
+        }
+        local send_ok, send_err = pcall(utils.sendBotTable, message)
+        if not send_ok then
+            probe_log('DCSServerBot - Anticheat runtime stations send failed: '
+                .. tostring(send_err))
+            break
+        end
+    end
+    probe_log(string.format(
+        'DCSServerBot - Anticheat runtime stations: %d aircraft in %d chunk(s)',
+        total, #chunks))
+end
+
 function dcsbot.startSampling(json)
     log.write('DCSServerBot', log.DEBUG, 'Anticheat: startSampling()')
     pcall(probe_once)

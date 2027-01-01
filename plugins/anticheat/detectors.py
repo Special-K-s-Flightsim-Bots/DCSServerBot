@@ -31,7 +31,9 @@ REPETITION_ESCALATION = 3
 # Tunables that are not part of the per-detector configuration blocks.
 SCAN_DEFAULTS = {
     "history_s": 90.0,
-    "flatline_speed": 60.0,
+    # Airborne sample time a constant-fuel window must contain; an all-ground window is a
+    # parked or taxiing aircraft, never a flatline. A shorter configured window needs all of it.
+    "flatline_airborne_s": 15.0,
     "flatline_epsilon": 1e-6,
     "flatline_floor": 0.05,
     "g_min_speed": 60.0,
@@ -690,14 +692,25 @@ class DetectorSet:
         reset or connect) is skipped, never flagged. A reading at or below ``flatline_floor`` is
         legal and never a flatline: an empty tank and the residual fuel of flamed-out engines both
         glide without burning.
+
+        The speed of the aircraft is not part of the rule: a flying helicopter and a hover are
+        evaluated like a fixed-wing aircraft. The finding needs an airborne last sample and at
+        least ``flatline_airborne_s`` seconds of airborne samples inside the window, so a
+        parked, taxiing or shut-down aircraft never flags. A landing does not break the evidence
+        by itself: the fuel must stay identical through the ground stop too, so a ground refuel
+        that changes the level breaks the window while a constant level carries across it.
         """
         block = self.settings("fuel_flatline")
         if not block["enabled"]:
             return []
         result: list[tuple[str, Finding]] = []
-        window = block["window_s"]
+        window = float(block["window_s"])
+        min_airborne = min(window, SCAN_DEFAULTS["flatline_airborne_s"])
         for name, track in self.tracks.items():
             if not track.frames:
+                continue
+            if not track.frames[-1].in_air:
+                # a grounded last sample is never a finding: refuelling on the ground is legal
                 continue
             fence = track.frames[-1].t - window - SPAN_EPSILON_S
             frames = [f for f in track.frames if f.t >= fence]
@@ -706,12 +719,14 @@ class DetectorSet:
             if frames[-1].t - frames[0].t < window - SPAN_EPSILON_S:
                 # less than a full window of history: a short track cannot be a flatline
                 continue
-            if min(f.speed for f in frames) < SCAN_DEFAULTS["flatline_speed"]:
+            airborne_s = sum(b.t - a.t for a, b in zip(frames, frames[1:])
+                             if a.in_air and b.in_air)
+            if airborne_s < min_airborne - SPAN_EPSILON_S:
                 continue
             fuels = [f.fuel for f in frames]
             if max(fuels) - min(fuels) > SCAN_DEFAULTS["flatline_epsilon"]:
                 continue
-            if fuels[0] <= SCAN_DEFAULTS["flatline_floor"]:
+            if max(fuels) <= SCAN_DEFAULTS["flatline_floor"]:
                 # an empty tank or flamed-out engines gliding on residual fuel are legal
                 continue
             finding = Finding(
@@ -719,8 +734,9 @@ class DetectorSet:
                 severity="statistical",
                 detail=f"fuel constant at {fuels[0]:.4f} over {window:.0f} s while flying",
                 measured={"fuel": round(fuels[0], 4), "samples": len(frames),
-                          "type": frames[-1].type},
-                expected={"max_delta": SCAN_DEFAULTS["flatline_epsilon"]},
+                          "airborne_s": round(airborne_s, 1), "type": frames[-1].type},
+                expected={"max_delta": SCAN_DEFAULTS["flatline_epsilon"],
+                          "min_airborne_s": min_airborne},
             )
             if self._cooled(name, finding, frames[-1].t):
                 result.append((name, self._escalate(name, finding)))

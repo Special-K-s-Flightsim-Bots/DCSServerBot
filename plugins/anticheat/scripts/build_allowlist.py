@@ -59,6 +59,18 @@ def main(argv: list[str] | None = None) -> int:
     print(f"dropped empty: {report.get('empty_dropped', 0)}")
     for name in report.get("empty_dropped_aircraft", []):
         print(f"  dropped empty: {name}")
+    print(f"runtime station aircraft: {report.get('station_aircraft', 0)} "
+          f"({report.get('station_clsids', 0)} CLSIDs)")
+    coverage = report.get("coverage", {})
+    print(f"coverage declared references: {coverage.get('declared_references', 0)} "
+          f"(resolved {coverage.get('resolved_references', 0)})")
+    print(f"coverage gaps: {coverage.get('gap_count', 0)}")
+    for gap in coverage.get("gap_examples", []):
+        print(f"  gap: {gap['aircraft']} lacks {gap['weapon']} "
+              f"({gap['clsid']} from {gap['source']})")
+    print(f"unknown declared references: {coverage.get('unknown_count', 0)}")
+    for item in coverage.get("unknown_examples", []):
+        print(f"  unknown: {item['aircraft']} {item['clsid']} (from {item['source']})")
     for name in sorted(report["per_aircraft"]):
         print(f"  {name}: {report['per_aircraft'][name]}")
     print(f"skipped modules: {len(report['skipped'])}")

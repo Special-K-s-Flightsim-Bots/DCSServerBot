@@ -241,6 +241,96 @@ def test_burning_fuel_is_never_a_flatline():
     assert detections.flatlines() == []
 
 
+# -- D-01 (flatline half): rotary-wing and low speed ---------------------------------------
+HELI_FUEL = 0.28823289275169   # the SA342L reading from the field excerpt
+HELI_TYPE = "SA342L"
+HELI_UID = 16791318
+
+
+def _heli(t: float, fuel: float = HELI_FUEL, *, in_air: bool = True,
+          speed: float = 30.0, uid: int = HELI_UID, utype: str = HELI_TYPE) -> Frame:
+    """One SA342L-style frame: a helicopter flying far below the old 60 m/s gate."""
+    return frame(t=t, fuel=fuel, pos=(speed * t, 100.0, 0.0),
+                 vel=(speed if in_air else 0.0, 0.0, 0.0),
+                 utype=utype, uid=uid, in_air=in_air)
+
+
+def test_fuel_flatline_covers_a_flying_helicopter():
+    """A Gazelle at ~30 m/s with bit-identical fuel over the window is a flatline."""
+    frames = [_heli(float(i)) for i in range(61)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    findings = detections.flatlines()
+    assert [f.detector for _, f in findings] == ["fuel_flatline"]
+    assert findings[0][1].measured["airborne_s"] == 60.0
+    assert findings[0][1].measured["type"] == HELI_TYPE
+
+
+def test_fuel_flatline_survives_a_landing_when_the_fuel_stays_identical():
+    """The field excerpt: 42 s airborne, 30 s on the ground, 18 s airborne, same fuel."""
+    frames = [_heli(float(t), in_air=(t <= 42 or t >= 72)) for t in range(91)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    findings = detections.flatlines()
+    assert [f.detector for _, f in findings] == ["fuel_flatline"]
+    assert findings[0][1].measured["airborne_s"] == 30.0
+
+
+def test_hovering_helicopter_at_zero_speed_is_still_evaluated():
+    """A hover burns fuel too: the old speed gate must not exclude it."""
+    frames = [_heli(float(i), speed=0.0) for i in range(61)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    assert [f.detector for _, f in detections.flatlines()] == ["fuel_flatline"]
+
+
+def test_helicopter_taxiing_on_the_ground_is_never_a_flatline():
+    frames = [_heli(float(i), in_air=False, speed=5.0) for i in range(61)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    assert detections.flatlines() == []
+
+
+def test_grounded_last_sample_never_flags_a_constant_fuel_helicopter():
+    frames = [_heli(float(i)) for i in range(61)]
+    frames.append(_heli(61.0, in_air=False, speed=0.0))
+    detections = DetectorSet({})
+    detections.feed(frames)
+    assert detections.flatlines() == []
+
+
+def test_ground_refuel_that_changes_the_level_breaks_the_flatline():
+    """A ground refuel raises the fuel: the window is not constant, so nothing flags."""
+    frames = [_heli(float(i), fuel=0.30) for i in range(40)]
+    for i in range(40, 60):
+        fuel = 0.30 + 0.30 * (i - 40) / 20.0
+        frames.append(_heli(float(i), fuel=fuel, in_air=False, speed=0.0))
+    frames += [_heli(float(i), fuel=0.60) for i in range(60, 101)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    assert detections.flatlines() == []
+
+    # Once the refuel ages out of the window, stationary fuel in the air flags again.
+    detections.feed([_heli(float(i), fuel=0.60) for i in range(101, 161)])
+    assert [f.detector for _, f in detections.flatlines()] == ["fuel_flatline"]
+
+
+def test_short_airborne_span_below_the_minimum_is_not_a_flatline():
+    """55 s ground plus 5 s of air is below the 15 s airborne minimum."""
+    frames = [_heli(float(t), in_air=(t >= 55), speed=30.0 if t >= 55 else 0.0)
+              for t in range(61)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    assert detections.flatlines() == []
+
+
+def test_low_speed_empty_glider_is_still_never_a_flatline():
+    frames = [_heli(float(i), fuel=0.0, speed=20.0) for i in range(61)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    assert detections.flatlines() == []
+
+
 # -- D-03 displacement ----------------------------------------------------------------------
 def test_teleport_is_a_critical_finding():
     detections = DetectorSet()

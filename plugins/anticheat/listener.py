@@ -19,9 +19,9 @@ from services.bot import BotService
 
 from . import discord_buttons, writes
 from .allowlist import (
-    batch_runtime_clsids, default_cache_root, general_fingerprint, merge_non_weapon_clsids,
-    merge_runtime_weapons, resolve_allowlist, resolve_general_allowlist, resolve_ws_types,
-    unresolved_clsids,
+    batch_runtime_clsids, default_cache_root, general_fingerprint, load_aircraft_stations,
+    merge_non_weapon_clsids, merge_runtime_weapons, resolve_allowlist, resolve_general_allowlist,
+    resolve_ws_types, store_aircraft_stations, unresolved_clsids,
 )
 from .detectors import (
     AllowedWeaponsWatch, DetectorSet, Finding, Frame, ShotLedger, SpawnWatch, WeaponOwnerWatch,
@@ -35,6 +35,8 @@ AMMO_RESYNC_GRACE_S = 3.0
 DEFAULT_ALERT_COOLDOWN_S = 300.0
 # Seconds a CLSID resolution round waits for every sent acResolveClsids batch to answer.
 CLSID_ROUND_TIMEOUT_S = 10.0
+# Seconds a station round waits for every acAircraftStations chunk to arrive.
+STATION_ROUND_TIMEOUT_S = 10.0
 TAKEOFF_SCREENSHOT_TIMEOUT = 10
 SCREENSHOT_DELIVERY_MODES = ('evidence', 'alert', 'both')
 SCREENSHOT_MODES = ('none',) + SCREENSHOT_DELIVERY_MODES
@@ -180,6 +182,16 @@ class ClsidResolutionRound:
     pending: set[str] = field(default_factory=set)                # batch ids still answered-none
     mapping: dict[str, str] = field(default_factory=dict)         # clsid -> typeName
     no_ws_type: set[str] = field(default_factory=set)             # clsids without a wsType
+    timer: asyncio.Task | None = None
+
+
+@dataclass
+class StationRound:
+    """One acReadStations round: the chunk count, received chunks and reassembled aircraft."""
+    round_id: str
+    chunk_count: int | None = None
+    chunks: dict[int, dict] = field(default_factory=dict)   # chunk index -> aircraft map
+    total_aircraft: int = 0
     timer: asyncio.Task | None = None
 
 
@@ -444,6 +456,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         else:
             state.allowed_weapons.set_allowlist(allowlist)
         await self._request_clsid_resolution(server)
+        await self._request_station_dump(server)
 
     def _rounds(self) -> dict[str, ClsidResolutionRound]:
         """The per-server CLSID resolution rounds, created lazily for partially built instances."""
@@ -451,6 +464,65 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if rounds is None:
             rounds = self.clsid_rounds = {}
         return rounds
+
+    def _station_rounds(self) -> dict[str, StationRound]:
+        """The per-server station rounds, created lazily for partially built instances."""
+        rounds = getattr(self, 'station_rounds', None)
+        if rounds is None:
+            rounds = self.station_rounds = {}
+        return rounds
+
+    @staticmethod
+    def _cancel_station_timer(round_state: StationRound) -> None:
+        task = round_state.timer
+        round_state.timer = None
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+
+    async def _request_station_dump(self, server: Server) -> None:
+        """Ask DCS for the unit-database station table when none is cached for this install."""
+        dcs_path = self._dcs_path(server)
+        if not dcs_path:
+            return
+        if self._station_rounds().get(server.name) is not None:
+            return
+        try:
+            fingerprint = await asyncio.to_thread(general_fingerprint, dcs_path)
+            station_map = await asyncio.to_thread(load_aircraft_stations, fingerprint)
+        except Exception as exc:  # noqa: BLE001 - a failed lookup never breaks the listener
+            self.log.debug("Anticheat: station cache lookup failed on %s: %s",
+                           server.name, exc)
+            return
+        if station_map:
+            return
+        counter = getattr(self, 'station_round_counter', 0) + 1
+        self.station_round_counter = counter
+        current = StationRound(round_id=str(counter))
+        self._station_rounds()[server.name] = current
+        try:
+            await server.send_to_dcs({'command': 'acReadStations',
+                                      'round_id': current.round_id})
+        except Exception as exc:  # noqa: BLE001 - a failed send never breaks the listener
+            self._station_rounds().pop(server.name, None)
+            self.log.debug("Anticheat: station request failed on %s: %s", server.name, exc)
+            return
+        current.timer = asyncio.get_running_loop().create_task(
+            self._expire_station_round(server, current.round_id))
+
+    async def _expire_station_round(self, server: Server, round_id: str) -> None:
+        """Drop a station round whose chunks did not all arrive before the timeout."""
+        try:
+            await asyncio.sleep(STATION_ROUND_TIMEOUT_S)
+        except asyncio.CancelledError:
+            return
+        current = self._station_rounds().get(server.name)
+        if current is None or current.round_id != round_id:
+            return
+        current.timer = None
+        self._station_rounds().pop(server.name, None)
+        self.log.warning(
+            "Anticheat runtime stations on %s: timed out with %d of %s chunk(s) received",
+            server.name, len(current.chunks), current.chunk_count)
 
     @staticmethod
     def _cancel_round_timer(round_state: ClsidResolutionRound) -> None:
@@ -1404,6 +1476,90 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if current.pending:
             return
         await self._finish_clsid_round(server, current)
+
+    @event(name="acAircraftStations")
+    async def acAircraftStations(self, server: Server, data: dict) -> None:
+        """Collect the unit-database station chunks of one acReadStations round."""
+        if not self._enabled(server):
+            return
+        rounds = self._station_rounds()
+        current = rounds.get(server.name)
+        if current is None:
+            self.log.debug("Anticheat runtime stations on %s: ignoring an unsolicited answer",
+                           server.name)
+            return
+        round_id = data.get('round_id')
+        if isinstance(round_id, str) and round_id and round_id != current.round_id:
+            self.log.debug("Anticheat runtime stations on %s: ignoring answer for stale round %s",
+                           server.name, round_id)
+            return
+        chunk_count = dcs_int(data.get('chunk_count'))
+        if chunk_count <= 0:
+            rounds.pop(server.name, None)
+            self._cancel_station_timer(current)
+            message = data.get('error') or 'no station data'
+            state = getattr(self, 'states', {}).get(server.name)
+            key = 'stations_unavailable'
+            if state is not None and key in state.allowed_weapons_warned:
+                self.log.debug("Anticheat runtime stations on %s: %s", server.name, message)
+            else:
+                if state is not None:
+                    state.allowed_weapons_warned.add(key)
+                self.log.warning("Anticheat runtime stations on %s: %s", server.name, message)
+            return
+        if current.chunk_count is None:
+            current.chunk_count = chunk_count
+        chunk = data.get('aircraft')
+        index = dcs_int(data.get('chunk_index'))
+        if isinstance(chunk, dict):
+            current.chunks[index] = chunk
+        current.total_aircraft = max(current.total_aircraft, dcs_int(data.get('total_aircraft')))
+        if current.chunk_count != chunk_count:
+            # a newer dump supersedes the partial chunks of this round
+            current.chunk_count = chunk_count
+            current.chunks = {index: chunk} if isinstance(chunk, dict) else {}
+        if len(current.chunks) < current.chunk_count:
+            return
+        rounds.pop(server.name, None)
+        self._cancel_station_timer(current)
+        stations: dict[str, list[str]] = {}
+        for chunk_index in sorted(current.chunks):
+            for aircraft, clsids in current.chunks[chunk_index].items():
+                if not isinstance(aircraft, str) or not aircraft.strip():
+                    continue
+                values = stations.setdefault(aircraft.strip(), [])
+                if isinstance(clsids, (list, tuple)):
+                    values.extend(str(clsid) for clsid in clsids
+                                  if isinstance(clsid, str) and clsid.strip())
+        if not stations:
+            self.log.info("Anticheat runtime stations on %s: 0 aircraft reported", server.name)
+            return
+        await self._finish_station_round(server, stations)
+
+    async def _finish_station_round(self, server: Server,
+                                    stations: dict[str, list[str]]) -> None:
+        """Store the reassembled station map and schedule one regeneration when it changed."""
+        dcs_path = self._dcs_path(server)
+        if not dcs_path:
+            self.log.warning("Anticheat runtime stations on %s: no DCS installation path; "
+                             "nothing stored", server.name)
+            return
+        try:
+            fingerprint = await asyncio.to_thread(general_fingerprint, dcs_path)
+            changed = await asyncio.to_thread(store_aircraft_stations, fingerprint, stations)
+        except (OSError, ValueError) as exc:
+            self.log.warning("Anticheat runtime stations on %s: could not store the map: %s",
+                             server.name, exc)
+            return
+        self.log.info(
+            "Anticheat runtime stations on %s: %d aircraft (%d changed), %d station CLSIDs "
+            "(fingerprint %s)",
+            server.name, len(stations), changed,
+            sum(len(clsids) for clsids in stations.values()), fingerprint[:16])
+        if changed:
+            state = getattr(self, 'states', {}).get(server.name)
+            if state is not None and self._enabled(server):
+                self._schedule_allowed_weapons_refresh(server, state)
 
     @event(name="acSamples")
     async def acSamples(self, server: Server, data: dict) -> None:
