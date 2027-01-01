@@ -62,7 +62,9 @@ class CleanupService(Service):
         tasks = []
         for pattern in patterns:
             search_pattern = f"**/{pattern}" if recursive else pattern
-            for file_path in directory.glob(search_pattern):
+            # The scan runs on a worker thread so a slow or hung path cannot stall the event loop.
+            matches = await asyncio.to_thread(lambda: list(directory.glob(search_pattern)))
+            for file_path in matches:
                 tasks.append(check_and_delete(file_path))
         await utils.run_parallel_nofail(*tasks)
 
