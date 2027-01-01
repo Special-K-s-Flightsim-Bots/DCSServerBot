@@ -62,6 +62,10 @@ def async_error_log_path(node: str) -> str:
     return os.path.join('logs', f'async_errors-{node}.log')
 
 
+def fault_log_path(node: str) -> str:
+    return os.path.join('logs', f'fault-{node}.log')
+
+
 class Main:
 
     def __init__(self, node: NodeImpl, no_autoupdate: bool) -> None:
@@ -433,7 +437,7 @@ if __name__ == "__main__":
         else:
             print("")
 
-    fault_log = open(os.path.join('logs', 'fault.log'), 'w')
+    fault_log = open(fault_log_path(args.node), 'w')
     try:
         # enable faulthandler
         faulthandler.enable(file=fault_log, all_threads=True)
