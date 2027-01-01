@@ -268,8 +268,16 @@ replaces only each server's allowlist in place; the detector's session memory (r
 pending (server registration, mission load, or a runtime CLSID round that added entries) the
 `allowed_weapons` detector is suspended: a finding is never raised against a matrix that is
 already known to be superseded, and weapons seen during that window are not remembered, so a
-still-disallowed weapon is reported after the swap. A failed refresh re-enables the previous
-matrix. A mission load
+still-disallowed weapon is reported after the swap. A swap also stays suspended until the
+runtime station table for the installation fingerprint is resolved: when no station map is
+cached the bot sends `acReadStations` and keeps the detector suspended while that round is
+pending (the stored map schedules a regeneration that swaps the matrix in and resumes; an
+unavailable unit database, a failed send or the 10 s timeout resumes the current matrix). The
+sampling-start reset preserves that suspension while a refresh or station round is pending. A
+restart with a valid general cache therefore starts from the cached map, never the shipped
+file, and raises no finding before the cached/generated matrix and its runtime station data are
+in place. A failed refresh keeps the previous matrix and only moves the station gate the same
+way. A mission load
 cancels and supersedes any still-running resolve; a superseded generation never writes either
 cache. Each cache file holds its map and a stat-only fingerprint of its own inputs: the roots,
 every Lua source file's path, size and mtime, and for the general map the installation path,
@@ -295,8 +303,9 @@ matrix logs one warning per server (`every weapon stays unknown`).
 
 The shipped `plugins/anticheat/allowed_weapons.json` (a flat JSON object mapping aircraft
 typeName to the sorted list of allowed weapon typeNames) is the fallback for the general map
-when it cannot be built or read, for the whole map or for entries missing from it; it lists
-every aircraft type with DCS payload data, the same set a generated per-install map covers.
+when it cannot be built or read, for the whole map or for entries missing from it. It carries
+87 flyable aircraft types and 1683 weapon entries; AI-only types are excluded, while the
+generated per-install map covers every aircraft type with DCS payload data.
 Set `detectors.allowed_weapons.data_file` to a JSON path to run a
 server against that fixed local allowlist instead (the mod map is not merged into a configured
 data file).

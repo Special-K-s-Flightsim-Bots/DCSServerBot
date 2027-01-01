@@ -762,7 +762,8 @@ def test_sampling_starts_before_the_background_generator_returns(tmp_path, monke
         assert state.allowed_weapons.allowlist["Other_Plane"] == frozenset({MK82})
         findings = state.allowed_weapons.ammo_snapshot(
             1.0, "Pilot", "Initial_Plane", [{"typeName": MK82, "count": 1}])
-        assert len(findings) == 1, "detector must be active before the generator returns"
+        assert findings == [], "checks stay suspended while the refresh is pending"
+        assert state.allowed_weapons.suspended is True
         assert not release.is_set()
         assert await asyncio.to_thread(started.wait, 5)
         release.set()
@@ -770,6 +771,12 @@ def test_sampling_starts_before_the_background_generator_returns(tmp_path, monke
         assert task is not None
         await task
         assert state.allowed_weapons.allowlist == {"F-16C_50": frozenset({MK82})}
+        assert [message["command"] for message in server.sent] == ["startSampling",
+                                                                    "acReadStations"]
+        assert state.allowed_weapons.suspended is True
+        await AnticheatEventListener.acAircraftStations.callback(
+            listener, server, {"chunk_count": 0, "error": "unit database unavailable"})
+        assert state.allowed_weapons.suspended is False
 
     asyncio.run(scenario())
 

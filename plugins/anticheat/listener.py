@@ -448,7 +448,10 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         except Exception as exc:  # noqa: BLE001 - a refresh failure never breaks the listener
             self._warn_refresh_failure(server, state, exc)
             if state.allowed_weapons is not None:
-                state.allowed_weapons.resume()
+                if not data_file and await self._request_station_dump(server):
+                    state.allowed_weapons.suspend()
+                else:
+                    state.allowed_weapons.resume()
             return
         if superseded():
             return
@@ -456,8 +459,14 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             state.allowed_weapons = AllowedWeaponsWatch(detectors, allowlist)
         else:
             state.allowed_weapons.set_allowlist(allowlist)
+        # Hold checks until the runtime station table is resolved: the matrix just swapped in
+        # lacks the unit-database weapons while no station map is cached for this fingerprint.
+        state.allowed_weapons.suspend()
+        if not data_file and await self._request_station_dump(server):
+            state.allowed_weapons.suspend()
+        else:
+            state.allowed_weapons.resume()
         await self._request_clsid_resolution(server)
-        await self._request_station_dump(server)
 
     def _rounds(self) -> dict[str, ClsidResolutionRound]:
         """The per-server CLSID resolution rounds, created lazily for partially built instances."""
@@ -480,22 +489,26 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if task is not None and not task.done() and task is not asyncio.current_task():
             task.cancel()
 
-    async def _request_station_dump(self, server: Server) -> None:
-        """Ask DCS for the unit-database station table when none is cached for this install."""
+    async def _request_station_dump(self, server: Server) -> bool:
+        """Ask DCS for the unit-database station table when none is cached for this install.
+
+        Returns True while the runtime station table for the server is unresolved after this
+        call (a station round is pending).
+        """
         dcs_path = self._dcs_path(server)
         if not dcs_path:
-            return
+            return False
         if self._station_rounds().get(server.name) is not None:
-            return
+            return True
         try:
             fingerprint = await asyncio.to_thread(general_fingerprint, dcs_path)
             station_map = await asyncio.to_thread(load_aircraft_stations, fingerprint)
         except Exception as exc:  # noqa: BLE001 - a failed lookup never breaks the listener
             self.log.debug("Anticheat: station cache lookup failed on %s: %s",
                            server.name, exc)
-            return
+            return False
         if station_map:
-            return
+            return False
         counter = getattr(self, 'station_round_counter', 0) + 1
         self.station_round_counter = counter
         current = StationRound(round_id=str(counter))
@@ -506,9 +519,29 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         except Exception as exc:  # noqa: BLE001 - a failed send never breaks the listener
             self._station_rounds().pop(server.name, None)
             self.log.debug("Anticheat: station request failed on %s: %s", server.name, exc)
-            return
+            return False
         current.timer = asyncio.get_running_loop().create_task(
             self._expire_station_round(server, current.round_id))
+        return True
+
+    def _sync_allowed_weapons_suspension(self, server: Server, state: ServerState) -> None:
+        """Suspend the detector while a refresh or station round is pending, else resume it."""
+        watch = getattr(state, 'allowed_weapons', None)
+        if watch is None:
+            return
+        task = getattr(state, 'allowed_weapons_task', None)
+        pending = (task is not None and not task.done()) \
+            or self._station_rounds().get(server.name) is not None
+        if pending:
+            watch.suspend()
+        else:
+            watch.resume()
+
+    def _resume_after_station_round(self, server: Server) -> None:
+        """Re-enable the detector when a station round ended and no refresh is pending."""
+        state = getattr(self, 'states', {}).get(server.name)
+        if state is not None:
+            self._sync_allowed_weapons_suspension(server, state)
 
     async def _expire_station_round(self, server: Server, round_id: str) -> None:
         """Drop a station round whose chunks did not all arrive before the timeout."""
@@ -524,6 +557,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         self.log.warning(
             "Anticheat runtime stations on %s: timed out with %d of %s chunk(s) received",
             server.name, len(current.chunks), current.chunk_count)
+        self._resume_after_station_round(server)
 
     @staticmethod
     def _cancel_round_timer(round_state: ClsidResolutionRound) -> None:
@@ -1399,6 +1433,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.weapons.reset()
         if state.allowed_weapons is not None:
             state.allowed_weapons.reset()
+            self._sync_allowed_weapons_suspension(server, state)
         state.sampling_sent = True
         state.ammo_resync_until = time.monotonic() + AMMO_RESYNC_GRACE_S
 
@@ -1550,6 +1585,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 if state is not None:
                     state.allowed_weapons_warned.add(key)
                 self.log.warning("Anticheat runtime stations on %s: %s", server.name, message)
+            self._resume_after_station_round(server)
             return
         if current.chunk_count is None:
             current.chunk_count = chunk_count
@@ -1604,6 +1640,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             state = getattr(self, 'states', {}).get(server.name)
             if state is not None and self._enabled(server):
                 self._schedule_allowed_weapons_refresh(server, state)
+        self._resume_after_station_round(server)
 
     @event(name="acSamples")
     async def acSamples(self, server: Server, data: dict) -> None:

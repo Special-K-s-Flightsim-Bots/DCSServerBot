@@ -246,6 +246,23 @@ def test_load_weapon_allowlist_rejects_an_oversized_file(tmp_path, monkeypatch):
         load_weapon_allowlist(str(path))
 
 
+SHIPPED_FLYABLE_ADDED = (
+    "P-47D-30", "P-47D-30bl1", "P-47D-40",
+    "P-51D", "P-51D-30-NA",
+    "Mirage-F1BE", "Mirage-F1CE", "Mirage-F1EE", "Mirage-F1M-CE", "Mirage-F1M-EE",
+)
+SHIPPED_AI_ONLY_ADDED = (
+    "A-20G", "AH-64A", "AH-64D", "B-17G", "B-52H",
+    "F-14A", "F-15E", "F-16C bl.50", "F-16C bl.52d", "F-4E",
+    "Mi-24V", "Mi-28N", "MiG-23MLD", "MiG-25PD", "MiG-25RBT", "MiG-29", "MiG-31",
+    "Mirage-F1AD", "Mirage-F1AZ", "Mirage-F1BD", "Mirage-F1BQ", "Mirage-F1C-200",
+    "Mirage-F1CG", "Mirage-F1CH", "Mirage-F1CJ", "Mirage-F1CK", "Mirage-F1CR",
+    "Mirage-F1CT", "Mirage-F1CZ", "Mirage-F1DDA", "Mirage-F1ED", "Mirage-F1EDA",
+    "Mirage-F1EH", "Mirage-F1EQ", "Mirage-F1JA",
+    "RQ-1A Predator", "S-3B", "Su-24MR", "Su-30", "Tornado IDS", "Tu-142", "Tu-95MS",
+)
+
+
 def test_shipped_data_is_a_valid_sorted_allowlist():
     loaded = load_weapon_allowlist()
     assert "F-16C_50" in loaded
@@ -253,14 +270,24 @@ def test_shipped_data_is_a_valid_sorted_allowlist():
     assert AIM120 in loaded["F-16C_50"]
     assert "weapons.bombs.GBU_10" in loaded["F-16C_50"]
     assert "weapons.missiles.P_77" in loaded["J-11A"]
-    assert len(loaded) == 77
+    assert "weapons.missiles.AIM-7MH" in loaded["F-15C"]
+    assert len(loaded) == 87
     raw = json.loads(SHIPPED_DATA.read_text(encoding="utf-8"))
     assert list(raw) == sorted(raw), "aircraft keys are not sorted"
-    assert len(raw) == 77
+    assert len(raw) == 87
     for aircraft, weapons in raw.items():
         assert weapons, f"{aircraft} has an empty weapon list"
         assert weapons == sorted(weapons), f"{aircraft} weapon list is not sorted"
         assert all(weapon.startswith("weapons.") for weapon in weapons)
+    assert sum(len(weapons) for weapons in raw.values()) == 1683
+
+
+def test_shipped_data_keeps_flyable_aircraft_and_drops_ai_only_types():
+    raw = json.loads(SHIPPED_DATA.read_text(encoding="utf-8"))
+    for aircraft in SHIPPED_FLYABLE_ADDED:
+        assert aircraft in raw, f"flyable {aircraft} missing from the shipped matrix"
+    for aircraft in SHIPPED_AI_ONLY_ADDED:
+        assert aircraft not in raw, f"non-flyable {aircraft} shipped in the matrix"
 
 
 # --------------------------------------------------------------- generator pins

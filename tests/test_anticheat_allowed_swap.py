@@ -141,6 +141,11 @@ def test_running_mission_refresh_swaps_the_matrix_and_keeps_session_state(
     fingerprint = general_fingerprint(str(dcs))
     assert merge_runtime_weapons(fingerprint, {CLSID_GBU10: GBU10}) == 1
     asyncio.run(AnticheatEventListener._refresh_allowed_weapons(listener, server, state))
+    # the runtime station table is not cached yet: checks stay suspended after the swap
+    assert watch.suspended is True
+    asyncio.run(AnticheatEventListener.acAircraftStations.callback(
+        listener, server, {"chunk_count": 0, "error": "unit database unavailable"}))
+    assert watch.suspended is False
 
     assert state.allowed_weapons is watch, "the refresh swaps the allowlist, not the detector"
     assert GBU10 in watch.allowlist["F-16C_50"]
@@ -161,9 +166,12 @@ def test_a_scheduled_refresh_suspends_checks_until_the_swap(tmp_path, isolated_c
         assert watch.suspended is True
         assert watch.ammo_snapshot(1.0, "Pilot", "F-16C_50", [_entry(GBU10)]) == []
         await state.allowed_weapons_task
+        assert watch.suspended is True, "checks wait for the runtime station round too"
+        await AnticheatEventListener.acAircraftStations.callback(
+            listener, server, {"chunk_count": 0, "error": "unit database unavailable"})
+        assert watch.suspended is False
 
     asyncio.run(run())
-    assert watch.suspended is False
     assert state.allowed_weapons is watch
     # the refresh was a cache hit with the same matrix: the weapon ignored while suspended is
     # not remembered and is reported once checks resume
