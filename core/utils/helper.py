@@ -708,9 +708,11 @@ def async_cache(func: Callable):
                     try:
                         result = await func(*args, **kwargs)
                         cache[key] = result
-                        fut.set_result(result)
+                        if not fut.done():
+                            fut.set_result(result)
                     except Exception as e:
-                        fut.set_exception(e)
+                        if not fut.done():
+                            fut.set_exception(e)
                     finally:
                         _ = pending.pop(key, None)
 
@@ -807,9 +809,11 @@ def cache_with_expiration(expiration: int, maxsize: int | None = None):
                         try:
                             result = await func(*args, **kwargs)
                             update_cache(cache_key, result)
-                            fut.set_result(result)
+                            if not fut.done():
+                                fut.set_result(result)
                         except Exception as e:
-                            fut.set_exception(e)
+                            if not fut.done():
+                                fut.set_exception(e)
                         finally:
                             _ = pending.pop(cache_key, None)
 

@@ -12,8 +12,8 @@ keeps the rest of the process running.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
-from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
@@ -62,8 +62,8 @@ class MCPService(Service):
         super().__init__(node)
         #: the level → ``MCPServer`` map, one instance per level (a tool list is per session)
         self._servers: dict[str, MCPServer] = {}
-        #: the per-level session managers' lifetimes; a mounted app's own lifespan never runs
-        self._exit_stack: AsyncExitStack | None = None
+        #: per level: the task that owns its session manager's lifetime and its stop event
+        self._managers: dict[str, tuple[asyncio.Task, asyncio.Event]] = {}
         #: the mount this service appended, so a stop removes exactly it
         self._mount: Any = None
         #: the application it was appended to
@@ -133,7 +133,6 @@ class MCPService(Service):
         registry = action_registry()
         apps: dict[str, Any] = {}
         self._counts = {}
-        stack = AsyncExitStack()
         try:
             for level in LEVELS:
                 if not any(key.level == level for key in keys):
@@ -147,22 +146,68 @@ class MCPService(Service):
                 self._servers[level] = server
                 self._counts[level] = count
                 apps[level] = streamable_app(server, transport)
-                # a mounted app's lifespan never runs, so the session manager is entered here
-                await stack.enter_async_context(server.session_manager.run())
+                await self._start_manager(level, server)
             if not apps:
                 raise McpConfigError("MCP is enabled and configured but serves no level: no tool "
                                      "is visible to any configured key.")
             self._mount = mount(app, apps, McpVerifier(keys))
         except BaseException:
-            # an abort must close what was already entered: a session manager left running has no
-            # owner and keeps answering, and the stack is only published on success
+            # an abort must close what was already started: a session manager left running has no
+            # owner and keeps answering
             self._servers.clear()
             self._counts = {}
             self._mount = None
-            await stack.aclose()
+            await self._close_managers()
             raise
-        self._exit_stack = stack
         self._app = app
+
+    async def _start_manager(self, level: str, server: MCPServer) -> None:
+        """Start one level's session manager in its own task and wait until it is entered."""
+        ready = asyncio.Event()
+        stop = asyncio.Event()
+        outcome: list[BaseException] = []
+        task = asyncio.create_task(self._serve_manager(server, ready, stop, outcome))
+        self._managers[level] = (task, stop)
+        await ready.wait()
+        if outcome:
+            raise outcome[0]
+
+    @staticmethod
+    async def _serve_manager(server: MCPServer, ready: asyncio.Event, stop: asyncio.Event,
+                             outcome: list[BaseException]) -> None:
+        """Enter the session manager, mark *ready*, hold it until *stop* is set, then exit.
+
+        Enter and exit both happen in this task, so the manager's cancel scope is always exited
+        by the task that entered it, whichever task called ``start()`` or ``stop()``.
+        """
+        try:
+            async with server.session_manager.run():
+                ready.set()
+                await stop.wait()
+        except asyncio.CancelledError:
+            ready.set()
+            raise
+        except BaseException as exc:
+            outcome.append(exc)
+            ready.set()
+
+    async def _close_managers(self, timeout: float = 10.0) -> None:
+        """Signal every session-manager task to stop, wait for them, then cancel any straggler."""
+        managers, self._managers = self._managers, {}
+        if not managers:
+            return
+        for _task, stop in managers.values():
+            stop.set()
+        tasks = [task for task, _stop in managers.values()]
+        done, pending = await asyncio.wait(tasks, timeout=timeout)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        for task in done:
+            if not task.cancelled() and task.exception() is not None:
+                self.log.warning("MCP: a session manager exited with an error: %s",
+                                 task.exception())
 
     # ── lifecycle ───────────────────────────────────────────────────────────
 
@@ -175,11 +220,7 @@ class MCPService(Service):
                     unmount(candidate, self._mount)
             self._mount = None
             self.log.info("MCP: unmounted /mcp.")
-        if self._exit_stack is not None:
-            try:
-                await self._exit_stack.aclose()
-            finally:
-                self._exit_stack = None
+        await self._close_managers()
         self._servers.clear()
         self._counts = {}
         await super().stop()

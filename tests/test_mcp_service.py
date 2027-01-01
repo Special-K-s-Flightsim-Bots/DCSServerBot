@@ -758,7 +758,85 @@ async def test_a_failed_build_closes_the_session_managers_it_already_started(row
     assert events == ["enter", "exit"], f"the first level's session manager was not closed: {events}"
     assert service._servers == {}
     assert service._counts == {}
-    assert service._exit_stack is None
+    assert service._managers == {}
+    assert not [task for task in asyncio.all_tasks() if not task.done() and task is not asyncio.current_task()], \
+        "a session-manager task is still running after the failed build"
+
+
+# ── 6b. the session manager's cancel scope is entered and exited in the same task ──
+
+def _service_with_app(service_config, monkeypatch):
+    """A started-able ``MCPService`` wired to a fresh FastAPI app."""
+    from core.services.registry import ServiceRegistry
+    from services.mcpservice.service import MCPService
+    from services.webservice.service import WebService
+
+    node, _config_dir = service_config
+    app = FastAPI()
+    real_get = ServiceRegistry.get.__func__
+
+    def fake_get(cls, wanted):
+        if wanted is WebService:
+            return types.SimpleNamespace(app=app)
+        return real_get(cls, wanted)
+
+    monkeypatch.setattr(ServiceRegistry, "get", classmethod(fake_get))
+    service = MCPService(node)
+    service._in_registry_cascade = True
+    return service, app
+
+
+@pytest.mark.asyncio
+async def test_stop_through_asyncio_gather_exits_the_session_manager_in_its_own_task(
+        rows, seam, service_config, monkeypatch):
+    """The crash shape: ``asyncio.gather(svc.stop())`` runs stop in a NEW task.
+
+    The session manager's anyio cancel scope is entered by the manager task and must be exited by
+    that same task, whatever task calls ``stop()``.
+    """
+    service, app = _service_with_app(service_config, monkeypatch)
+    await service.start()
+    assert service.mounted_on(app)
+    tasks = [task for task, _stop in service._managers.values()]
+    assert tasks and all(not task.done() for task in tasks)
+
+    await asyncio.gather(service.stop())
+
+    assert not service.mounted_on(app)
+    assert mcp_server.find_mount(app, "/mcp") is None
+    assert service.tool_counts == {}
+    assert service._managers == {}
+    assert all(task.done() for task in tasks), "a session-manager task outlived stop()"
+
+
+@pytest.mark.asyncio
+async def test_stop_from_a_created_task_exits_the_session_manager_in_its_own_task(
+        rows, seam, service_config, monkeypatch):
+    service, app = _service_with_app(service_config, monkeypatch)
+    await service.start()
+    tasks = [task for task, _stop in service._managers.values()]
+
+    await asyncio.create_task(service.stop())
+
+    assert mcp_server.find_mount(app, "/mcp") is None
+    assert service._managers == {}
+    assert all(task.done() for task in tasks)
+
+
+@pytest.mark.asyncio
+async def test_start_through_asyncio_gather_then_stop_from_the_main_task(
+        rows, seam, service_config, monkeypatch):
+    """The takeover path: ``start()`` runs in a gather child, ``stop()`` in the main task."""
+    service, app = _service_with_app(service_config, monkeypatch)
+
+    await asyncio.gather(service.start())
+    assert service.mounted_on(app)
+
+    await service.stop()
+
+    assert mcp_server.find_mount(app, "/mcp") is None
+    assert service._managers == {}
+    assert service.tool_counts == {}
 
 
 # ── 7. the actor: one sanitiser, one construction path ────────────────────
