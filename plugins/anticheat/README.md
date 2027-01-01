@@ -409,6 +409,21 @@ one after it — is raised as critical instead, its detail prefixed `repeated 3x
 respawn, because the lifecycle track reset is not a new connection session. Critical findings
 are never counted or demoted.
 
+### Fuel rise
+
+Fuel in the air may not rise above the baseline seen since the last re-baseline unless a tanker
+contact or a new aircraft explains it; grounded samples and tanker contact re-baseline too. A
+rise larger than `detectors.fuel.gauge_floor` (default 0.001 of capacity) that persists for
+`detectors.fuel.give_up_s` (default 8 s) is a critical finding; a shorter one is treated as a
+gauge or script glitch. The baseline is the lowest credible level since the last re-baseline, so
+a slow drip is caught like a step. A reading at or below the 5 % glide floor (`flatline_floor`,
+a built-in constant) is empty or not yet initialised — a spawn or air start before the loadout
+applies — and is never a baseline: the detector waits for the first credible level, and an empty
+reading later in the flight never lowers an existing baseline. An empty reading also starts a
+2 s settle (built-in constant) in which credible levels re-baseline freely with no rise armed,
+so a spawn, air start or bot restart that reports 0 and then a partial level before the true
+level cannot anchor a finding.
+
 ### Fuel flatline
 
 A fuel reading that does not change by more than `1e-6` over

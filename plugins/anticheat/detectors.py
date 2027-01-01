@@ -36,6 +36,10 @@ SCAN_DEFAULTS = {
     "flatline_airborne_s": 15.0,
     "flatline_epsilon": 1e-6,
     "flatline_floor": 0.05,
+    # Seconds after an empty (at or below ``flatline_floor``) fuel reading during which
+    # credible readings re-baseline freely: a spawn, air start or a bot restart can report 0
+    # or a partial level before the true fuel state arrives.
+    "fuel_settle_s": 2.0,
     # Total airborne path a constant-fuel window must cover; a frozen ghost can jitter a metre
     # or two as its client stalls, while any flown aircraft covers hundreds of metres or more.
     "flatline_motion_m": 50.0,
@@ -266,6 +270,7 @@ class PlayerTrack:
         self._fuel_uid: int | None = None
         self._fuel_min: float | None = None
         self._fuel_rise_since: float | None = None
+        self._fuel_settle_until: float | None = None
         self._immortal_pending: list[_ImmortalHit] = []
         self._immortal_zero: deque[_ImmortalHit] = deque()
 
@@ -284,6 +289,7 @@ class PlayerTrack:
         self._fuel_uid = None
         self._fuel_min = None
         self._fuel_rise_since = None
+        self._fuel_settle_until = None
 
     def _trim(self) -> None:
         if not self.frames:
@@ -415,7 +421,12 @@ class PlayerTrack:
         caught as surely as a step. A rise that falls back within ``fuel_give_up_s`` is a
         gauge or script glitch and is dropped, the same way missionstats rejects a one-off
         spawn jump. Grounded samples and tanker contact re-baseline instead of comparing:
-        both are legal places for fuel to increase.
+        both are legal places for fuel to increase. A reading at or below the glide floor
+        (``flatline_floor``) is empty or not yet initialised (spawn, air start, bot restart,
+        loadout not applied) and is never a baseline for a rise: the detector waits for the
+        first credible level, and a later empty sample never lowers an existing baseline.
+        An empty reading starts a short settle (``fuel_settle_s``) in which credible levels
+        re-baseline freely, so a partial first reading after a restart cannot anchor a rise.
         """
         block = self.blocks["fuel"]
         if not block["enabled"]:
@@ -423,9 +434,31 @@ class PlayerTrack:
         if not frame.in_air or frame.on_tanker:
             self._fuel_reset()
             return []
+        floor = SCAN_DEFAULTS["flatline_floor"]
+        if self._fuel_uid != frame.uid:
+            self._fuel_uid = frame.uid
+            self._fuel_min = None
+            self._fuel_rise_since = None
+            self._fuel_settle_until = None
+        settle_until = self._fuel_settle_until
+        if settle_until is not None and frame.t < settle_until:
+            # post-empty settle: credible levels re-baseline freely, no rise is armed yet
+            if frame.fuel > floor:
+                self._fuel_min = frame.fuel
+            self._fuel_rise_since = None
+            return []
+        self._fuel_settle_until = None
         baseline = self._fuel_min
-        if baseline is None or self._fuel_uid != frame.uid:
-            self._fuel_uid, self._fuel_min, self._fuel_rise_since = frame.uid, frame.fuel, None
+        if baseline is None:
+            self._fuel_rise_since = None
+            if frame.fuel <= floor:
+                self._fuel_settle_until = frame.t + SCAN_DEFAULTS["fuel_settle_s"]
+            else:
+                self._fuel_min = frame.fuel
+            return []
+        if frame.fuel <= floor:
+            # an empty reading is not a credible level and never lowers the baseline
+            self._fuel_rise_since = None
             return []
         if frame.fuel < baseline:
             self._fuel_min, self._fuel_rise_since = frame.fuel, None

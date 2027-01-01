@@ -152,6 +152,69 @@ def test_one_off_gauge_glitch_is_dropped():
     assert DetectorSet().feed(frames) == []
 
 
+def test_an_empty_spawn_reading_is_not_a_baseline():
+    """Ka-50_3 spawn reports fuel 0.0 before the loadout is initialised, then the real level."""
+    detections = DetectorSet()
+    frames = fuel_run(0.0, 3, lambda t: 0.0, utype="Ka-50_3")
+    frames += fuel_run(0.6, 60, lambda t: 0.8309, utype="Ka-50_3")
+    assert detections.feed(frames) == []
+    assert detections.tracks["Pilot1"]._fuel_min == 0.8309
+
+
+def test_a_real_rise_after_a_credible_baseline_still_fires():
+    """An empty spawn frame ahead of the real level does not hide a later in-air rise."""
+    detections = DetectorSet()
+    frames = fuel_run(0.0, 3, lambda t: 0.0)
+    frames += fuel_run(2.2, 5, lambda t: 0.30)          # settled, credible baseline
+    frames += fuel_run(3.2, 60, lambda t: 0.80)
+    findings = [f for _, f in detections.feed(frames)]
+    assert [f.detector for f in findings] == ["fuel"]
+    assert findings[0].measured["baseline"] == 0.3
+    assert findings[0].measured["rise"] == 0.5
+
+
+def test_empty_reading_then_real_level_then_burn_is_silent():
+    """0.0 -> 0.83 -> 0.30: the burn lowers the baseline from the credible level, no finding."""
+    detections = DetectorSet()
+    frames = fuel_run(0.0, 3, lambda t: 0.0)
+    frames += fuel_run(0.6, 5, lambda t: 0.83)
+    frames += fuel_run(1.6, 40, lambda t: 0.30)
+    assert detections.feed(frames) == []
+    assert detections.tracks["Pilot1"]._fuel_min == 0.30
+
+
+def test_a_partial_reading_after_an_empty_first_sample_settles():
+    """A bot restart mid-flight can report 0, then a partial level, then the true one."""
+    detections = DetectorSet()
+    frames = fuel_run(0.0, 2, lambda t: 0.0)
+    frames += fuel_run(0.4, 1, lambda t: 0.20)
+    frames += fuel_run(0.6, 60, lambda t: 0.8309)
+    assert detections.feed(frames) == []
+    assert detections.tracks["Pilot1"]._fuel_min == 0.8309
+
+
+def test_a_rise_after_the_post_restart_settle_still_fires():
+    detections = DetectorSet()
+    frames = fuel_run(0.0, 2, lambda t: 0.0)
+    frames += fuel_run(0.4, 10, lambda t: 0.83)          # inside the 2 s settle
+    frames += fuel_run(2.4, 60, lambda t: 1.00)          # after settle: a real rise
+    findings = [f for _, f in detections.feed(frames)]
+    assert [f.detector for f in findings] == ["fuel"]
+    assert findings[0].measured["baseline"] == 0.83
+    assert findings[0].measured["rise"] == 0.17
+
+
+def test_an_empty_reading_never_lowers_a_credible_baseline():
+    """A mid-flight 0.0 sample is not a credible level; the real baseline survives it."""
+    detections = DetectorSet()
+    frames = fuel_run(0.0, 5, lambda t: 0.30)
+    frames += fuel_run(1.0, 3, lambda t: 0.0)
+    frames += fuel_run(1.6, 60, lambda t: 0.80)
+    findings = [f for _, f in detections.feed(frames)]
+    assert [f.detector for f in findings] == ["fuel"]
+    assert findings[0].measured["baseline"] == 0.3
+
+
 def test_slow_drip_below_the_per_sample_gate_is_still_caught():
     # 0.02 %/s: no single sample clears the gauge floor, but the baseline comparison does
     frames = fuel_run(0.0, 200, lambda t: 0.60 + 0.0002 * t)
