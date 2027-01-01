@@ -249,6 +249,38 @@ def test_frozen_aircraft_with_constant_fuel_is_never_a_flatline():
     assert detections.flatlines() == []
 
 
+def test_drifting_ghost_with_constant_fuel_is_never_a_flatline():
+    """A stalled client's ghost drifts 1.1-1.5 m over the 60 s window: below the 50 m floor."""
+    for total_m in (1.1, 1.5):
+        # linear drift spread over the window: ~0.02 m per 1 s sample
+        step = total_m / 60.0
+        frames = [frame(t=float(i), fuel=0.5292, pos=(100.0 + step * i, 5000.0, 0.0))
+                  for i in range(61)]
+        detections = DetectorSet({})
+        detections.feed(frames)
+        assert detections.flatlines() == [], f"{total_m} m drift over 60 s must not flag"
+
+
+def test_just_under_the_motion_floor_is_never_a_flatline():
+    """49 m summed path over the window stays under the built-in 50 m face."""
+    step = 49.0 / 60.0
+    frames = [frame(t=float(i), fuel=0.5, pos=(step * i, 5000.0, 0.0)) for i in range(61)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    assert detections.flatlines() == []
+
+
+def test_just_above_the_motion_floor_is_still_a_flatline():
+    """51 m summed path over the window clears the floor and is a finding."""
+    step = 51.0 / 60.0
+    frames = [frame(t=float(i), fuel=0.5, pos=(step * i, 5000.0, 0.0)) for i in range(61)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    findings = detections.flatlines()
+    assert [f.detector for _, f in findings] == ["fuel_flatline"]
+    assert findings[0][1].measured["path_m"] == 51.0
+
+
 def test_moving_aircraft_with_constant_fuel_is_still_a_flatline():
     """The original constant-fuel cheat keeps moving and is still found."""
     frames = [frame(t=float(i), fuel=0.5, pos=(250.0 * i, 5000.0, 0.0)) for i in range(61)]

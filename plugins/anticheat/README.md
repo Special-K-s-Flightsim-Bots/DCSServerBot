@@ -417,11 +417,12 @@ finding. There is no airspeed gate: a helicopter at 30 m/s or in a hover is eval
 fixed-wing aircraft. The last sample must be airborne and at least 15 s of the window must be
 airborne samples (a shorter configured window requires its whole span), so a parked, taxiing or
 shut-down aircraft never flags. The aircraft must also move: the summed airborne path over the
-window must reach 1 m (the built-in motion floor). A unit frozen in place — a ghost the server
-still lists after its client dropped — is therefore never a flatline even with constant fuel,
-while a flying fixed-wing aircraft or helicopter clears the floor easily and a hovering
-helicopter burns fuel, so it never holds the constant-fuel window anyway. A finding records the
-measured path in `measured.path_m`. A landing does not break the evidence when the fuel stays
+window must reach 50 m (the built-in motion floor). A unit frozen in place — a ghost the server
+still lists after its client dropped, which can jitter a metre or two — is therefore never a
+flatline even with constant fuel, while a flying fixed-wing aircraft or helicopter clears the
+floor easily and a hovering helicopter burns fuel, so it never holds the constant-fuel window
+anyway. A finding records the measured path in `measured.path_m`. A landing does not break the
+evidence when the fuel stays
 identical through the ground stop: a ground refuel that changes the level breaks the constant-fuel
 window, while an unchanged level carries across the stop. A reading at or below the glide floor
 of `0.05` (5 % of a full tank) is legal and never a finding: an empty tank has nothing to burn,

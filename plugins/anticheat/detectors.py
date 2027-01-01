@@ -36,9 +36,9 @@ SCAN_DEFAULTS = {
     "flatline_airborne_s": 15.0,
     "flatline_epsilon": 1e-6,
     "flatline_floor": 0.05,
-    # Total airborne path a constant-fuel window must cover; a unit frozen in place has no
-    # client behind it and is never a flatline.
-    "flatline_motion_m": 1.0,
+    # Total airborne path a constant-fuel window must cover; a frozen ghost can jitter a metre
+    # or two as its client stalls, while any flown aircraft covers hundreds of metres or more.
+    "flatline_motion_m": 50.0,
     "g_min_speed": 60.0,
     "displacement_min_dt": 0.05,
     "displacement_slack_m": 25.0,
