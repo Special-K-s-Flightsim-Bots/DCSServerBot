@@ -42,11 +42,22 @@ _last_asset: releases.ReleaseAsset | None = None
 _last_good: tuple[str, ...] = ()
 _SearchRow = tuple[list[str], list[str]] | tuple[list[str], list[str], dict[str, list[str]]]
 _last_search: dict[str, _SearchRow] = {}
+_last_mods: tuple[str, ...] | None = None
 _pending: asyncio.Task[tuple[str, ...]] | None = None
 
 
 def search_metadata() -> dict[str, _SearchRow]:
     return _last_search or _local_search()
+
+
+def mod_weapon_ids() -> tuple[str, ...]:
+    return _last_mods if _last_mods is not None else _embedded_mod_weapon_ids()
+
+
+@lru_cache(maxsize=1)
+def _embedded_mod_weapon_ids() -> tuple[str, ...]:
+    """Fallback for older catalogs and stores outside the release's stock list."""
+    return tuple(Path(__file__).with_name("WarehouseWeaponMods.txt").read_text(encoding="utf-8").splitlines())
 
 
 @lru_cache(maxsize=1)
@@ -65,15 +76,18 @@ def _local_search() -> dict[str, _SearchRow]:
     return {key: (labels.get(key, []), aircraft.get(key, [])) for key in labels.keys() | aircraft.keys()}
 
 
-def _editor_catalog(data: Mapping, ids: tuple[str, ...]) -> tuple[tuple[str, ...], dict[str, _SearchRow]]:
+def _editor_catalog(data: Mapping, ids: tuple[str, ...]) -> tuple[
+    tuple[str, ...], dict[str, _SearchRow], tuple[str, ...] | None
+]:
     """Include verified adapters and optional stores as suggestions only."""
     metadata = data.get("metadata", {})
     extra = data.get("supplemental", {})
     mounts = data.get("mounts", {})
     if not all(isinstance(part, dict) for part in (metadata, extra, mounts)):
         raise ValueError("Invalid weapon search data.")
-    if not (metadata or extra or mounts):
-        return ids, {}
+    groups = data.get("modWeapons")
+    if not (metadata or extra or mounts) and groups is None:
+        return ids, {}, None
     choices = dict.fromkeys(ids)
     if len(choices.keys() | metadata.keys() | extra.keys()) > MAX_IDS or extra.keys() & (choices.keys() | metadata.keys()):
         raise ValueError("Invalid supplemental stores.")
@@ -106,7 +120,21 @@ def _editor_catalog(data: Mapping, ids: tuple[str, ...]) -> tuple[tuple[str, ...
             if not re.fullmatch("[a-z]+", family) or not set(names(carriers)).issubset(aircraft):
                 raise ValueError("Invalid adapter aircraft.")
         search[key] = (labels, aircraft, families)
-    return tuple(choices), search
+    if groups is None:
+        return tuple(choices), search, None
+    if not isinstance(groups, dict):
+        raise ValueError("Invalid mod weapon list.")
+    mods = set()
+    for family, stores in groups.items():
+        if not re.fullmatch("[a-z]+", family) or not isinstance(stores, list):
+            raise ValueError("Invalid mod weapon family.")
+        for name in stores:
+            key = f"weapons.{family}.{name}"
+            if not isinstance(name, str) or key not in choices or key in mods:
+                raise ValueError("Invalid mod weapon ID.")
+            mods.add(key)
+    mods.update(set(_embedded_mod_weapon_ids()).difference(ids))
+    return tuple(choices), search, tuple(sorted(mods))
 
 
 class BodyTooLarge(Exception):
@@ -115,7 +143,7 @@ class BodyTooLarge(Exception):
 
 def clear_cache() -> None:
     """Drop every cached catalog result."""
-    global _last_asset, _last_good, _last_search, _pending
+    global _last_asset, _last_good, _last_search, _last_mods, _pending
     if _pending is not None:
         _pending.cancel()
         _pending = None
@@ -123,6 +151,7 @@ def clear_cache() -> None:
     _last_asset = None
     _last_good = ()
     _last_search = {}
+    _last_mods = None
 
 
 def _cache_get(tag: str) -> tuple[bool, tuple[str, ...]]:
@@ -214,8 +243,27 @@ async def load_latest() -> tuple[str, ...]:
     return await asyncio.shield(_pending)
 
 
+async def editor_snapshot(known_digest: str | None) -> tuple[
+    tuple[str, ...], str, dict[str, _SearchRow] | None, tuple[str, ...] | None
+]:
+    """Only send the search index and badges when the browser needs a new copy."""
+    ids = await load_latest()
+    while True:
+        asset = _last_asset
+        digest = asset.digest if asset else "embedded"
+        if known_digest == digest:
+            return ids, digest, None, None
+        if _last_search and _last_mods is not None:
+            return ids, digest, search_metadata(), mod_weapon_ids()
+        # Older catalogs can require disk reads. Only retry if a refresh overtook them.
+        search, mods = await asyncio.to_thread(lambda: (search_metadata(), mod_weapon_ids()))
+        if asset is _last_asset:
+            return ids, digest, search, mods
+        ids = _last_good
+
+
 async def _refresh_latest() -> tuple[str, ...]:
-    global _last_asset, _last_good, _last_search, _pending
+    global _last_asset, _last_good, _last_search, _last_mods, _pending
     retry_key = "latest"
     try:
         async with asyncio.timeout(TIMEOUT_SECONDS):
@@ -231,7 +279,7 @@ async def _refresh_latest() -> tuple[str, ...]:
             data = json.loads(body.decode("utf-8"))
             ids = parse(data, release.tag)
             if ids:
-                _last_good, _last_search = await asyncio.to_thread(_editor_catalog, data, ids)
+                _last_good, _last_search, _last_mods = await asyncio.to_thread(_editor_catalog, data, ids)
                 _last_asset = asset
             else:
                 _cache_put(retry_key, ())
