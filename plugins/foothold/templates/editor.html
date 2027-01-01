@@ -140,9 +140,13 @@
   #foothold-form [data-aircraft-list] { --hit:light-dark(#007570,#51ddd1); }
   #foothold-form [data-weapon] [data-list-filter] { flex:1 1 15rem; min-width:0; }
   #foothold-form [data-weapon-type] { width:auto; }
+  #foothold-form .cfg-weapon-mods { display:flex; align-items:center; gap:.4rem; font-size:.85rem; padding:.35rem; }
+  #foothold-form .cfg-weapon-mods input { margin:0; accent-color:var(--accent); }
+  #foothold-form [data-mod-badge] { font-size:.68rem; flex:none; margin-inline-start:.3rem; }
   #foothold-form [data-weapon-nav]:not([hidden]) { display:flex; gap:.3rem; align-items:center; color:var(--hit); }
   #foothold-form [data-weapon-hit] .cfg-list-pick { background:#0a4b50; color:#fff; border-radius:var(--radius-s); }
   #foothold-form [data-weapon-current] .cfg-list-pick { background:#0e8b93; color:#031012; }
+  #foothold-form [data-weapon] [data-weapon-current] .cfg-list-pick { background:#0a4b50; color:#fff; box-shadow:inset 0 0 0 1px #45d5df; }
   #foothold-form [data-aircraft-list] [data-list="active"] [data-weapon-hit] :is(.cfg-list-id,[data-required-by]) { color:inherit; }
   #foothold-form [data-weapon-hit] .cfg-list-pick::after {
     content:""; flex:none; margin-left:auto; width:.95rem; height:.95rem; background:currentColor;
@@ -181,10 +185,16 @@
 {% endif %}
 {% block content %}
 {% from "foothold/_messages.html" import messages, translate, load_notice with context %}
+{% macro weapon_filters() %}
+  <select class="cfg-input" data-weapon-type aria-label="{{ translate('allTypes', 'All types') }}"></select>
+  <label class="cfg-weapon-mods"><input type="checkbox" data-weapon-mods>
+    {{ translate('showModdedWeapons', 'Show modded weapons') }}</label>
+  <span class="cfg-hint" data-mod-count role="status" hidden></span>
+{% endmacro %}
 {% if not form_only|default(false) %}
 {{ messages('editor') }}
-{% if weapon_search is defined and weapon_search %}
-<span hidden id="fh-weapon-search" data-index='{{ weapon_search | tojson }}'></span>
+{% if weapon_search is defined %}
+<span hidden id="fh-weapon-search" data-index='{{ weapon_search | tojson }}' data-mods='{{ weapon_mods | default([]) | tojson }}'></span>
 {% endif %}
 <div class="page-head">
   <h1 id="fh-editor-title" tabindex="-1">{{ _(page_title) }}</h1>
@@ -786,7 +796,7 @@
                   <div class="cfg-switches">
                     <input class="cfg-input mono" data-location-weapon autocomplete="off"
                            aria-label="{{ _('DCS weapon ID') }}" placeholder="{{ translate('weaponSearch', 'Search by weapon, aircraft, or DCS ID') }}">
-                    <select class="cfg-input" data-weapon-type aria-label="{{ translate('allTypes', 'All types') }}"></select>
+                    {{ weapon_filters() }}
                     <datalist id="location-weapons">
                       {% for weapon in field.weapons %}
                       <option value="{{ weapon }}"></option>
@@ -833,13 +843,16 @@
                            placeholder="{{ id_label }}" aria-label="{{ id_label }}">
                     <button type="button" class="btn" data-list-op="add" disabled>{{ _(text.bucket_add) }}</button>
                     <span class="cfg-hint" data-aircraft-error role="status"></span>
-                    {% if field.weapon %}<div data-weapon-suggestions hidden></div>{% endif %}
+                    {% if field.weapon %}
+                    <span class="cfg-hint" data-mod-count role="status" hidden></span>
+                    <div data-weapon-suggestions hidden></div>
+                    {% endif %}
                   </div>
                   {% if field.weapon %}<div class="cfg-switches">{% endif %}
                   <input type="search" class="cfg-input" data-list-filter autocomplete="off" spellcheck="false"
                          placeholder="{{ translate('weaponSearch', 'Search by weapon, aircraft, or DCS ID') if field.weapon else _('Search available aircraft by name or DCS ID') }}" aria-label="{{ translate('weaponSearch', 'Search by weapon, aircraft, or DCS ID') if field.weapon else _('Search available aircraft') }}">
                   {% if field.weapon %}
-                    <select class="cfg-input" data-weapon-type aria-label="{{ translate('allTypes', 'All types') }}"></select>
+                    {{ weapon_filters() }}
                   </div>
                   {% endif %}
                   {% set available = translate('weaponList', 'Available weapons') if field.weapon else translate('aircraftList', 'Available aircraft') %}

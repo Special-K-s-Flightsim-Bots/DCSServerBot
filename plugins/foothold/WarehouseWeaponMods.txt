@@ -1,0 +1,730 @@
+weapons.adapters.A4E_SUU-7
+weapons.adapters.ACH_47F_GL
+weapons.adapters.ACH_47F_Left
+weapons.adapters.ACH_47F_Left_ATAS
+weapons.adapters.ACH_47F_Left_Outboard
+weapons.adapters.ACH_47F_Right
+weapons.adapters.ACH_47F_Right_ATAS
+weapons.adapters.ACH_47F_Right_Outboard
+weapons.adapters.AMBER
+weapons.adapters.ANDR0ID_JAYHAWK
+weapons.adapters.ANDR0ID_MH60K
+weapons.adapters.ANDR0ID_MH60M_NewLong
+weapons.adapters.ANDR0ID_MH60M_NewShort
+weapons.adapters.ANDR0ID_MH60M_RADAR
+weapons.adapters.ANDR0ID_MH60_SOAR_OldShort
+weapons.adapters.ANDR0ID_MK58_Launcher_ACH47
+weapons.adapters.ANDR0ID_Pavehawk_New
+weapons.adapters.ANDR0ID_Pavehawk_Old
+weapons.adapters.ANDR0ID_SH60R
+weapons.adapters.ANDR0ID_SH60R_Console
+weapons.adapters.ANDR0ID_SH60R_Launcher
+weapons.adapters.ANDR0ID_SH60S_NOPYLON
+weapons.adapters.ANDR0ID_SH60S_PYLON
+weapons.adapters.ANDR0ID_STD_ESSS
+weapons.adapters.BRU_33AA
+weapons.adapters.DAGR_Launcher
+weapons.adapters.EX_Pylon
+weapons.adapters.EX_Pylon_Single
+weapons.adapters.F16V_gbu_sdb_BRU61
+weapons.adapters.F22_IRST
+weapons.adapters.Hercules_Ammo_Pallet
+weapons.adapters.LWL_12
+weapons.adapters.Lau_33_A
+weapons.adapters.M272
+weapons.adapters.Mi28NE_305E_dual_pylon
+weapons.adapters.Mi28NE_305E_pylon
+weapons.adapters.Mi28NE_BL13L
+weapons.adapters.Mi28_9K114_Shturm
+weapons.adapters.Mi28_9K114_Shturm_g
+weapons.adapters.OH-6_XM158
+weapons.adapters.PAMC
+weapons.adapters.STA02_SUU80+SUU79+SUU79_OFFSET_RACK
+weapons.adapters.STA03_SUU80+SUU79+SUU79_OFFSET_RACK
+weapons.adapters.STA09_SUU80+SUU79+SUU79_OFFSET_RACK
+weapons.adapters.STA10_SUU80+SUU79+SUU79_OFFSET_RACK
+weapons.adapters.SYN_BRIM_LAUNCHER
+weapons.adapters.Su30_Brahmos_pylon
+weapons.adapters.Su30_DUAL_77
+weapons.adapters.Su30_SAAW_POD
+weapons.adapters.T45_PMBR
+weapons.adapters.TLAU_127
+weapons.adapters.TWP_35
+weapons.adapters.WingLauncher
+weapons.adapters.aku-58
+weapons.adapters.cargo_oh6_ammo
+weapons.adapters.cargo_oh6_animals
+weapons.adapters.cargo_oh6_fbi
+weapons.adapters.cargo_oh6_fuel
+weapons.adapters.cargo_oh6_mixed
+weapons.adapters.cargo_oh6_mre
+weapons.adapters.cargo_oh6_pax
+weapons.adapters.f-15ex_pylon1
+weapons.adapters.jas39_PylonM71
+weapons.adapters.jas39_arakm70b
+weapons.adapters.jas39_brimstone_triple_rack
+weapons.adapters.jas39_bru_61
+weapons.adapters.jas39_spear_triple_rack
+weapons.adapters.jf39_bru_61
+weapons.adapters.lau-131
+weapons.adapters.lau-61
+weapons.adapters.lau-68
+weapons.adapters.mer_a4e
+weapons.adapters.modernf15e_bru61
+weapons.adapters.null
+weapons.adapters.oh6_cargo_ammo
+weapons.adapters.oh6_cargo_animals
+weapons.adapters.oh6_cargo_crates
+weapons.adapters.oh6_cargo_jerrycans
+weapons.adapters.oh6_cargo_operator
+weapons.adapters.oh6_cargo_pax
+weapons.adapters.oh6_cargo_pigs
+weapons.adapters.oh6_cargo_soldiers
+weapons.adapters.placeholder
+weapons.adapters.tinytim
+weapons.adapters.uh60l_lwl12
+weapons.adapters.vap_ammo_box_wood_small
+weapons.bombs.AAA Vulcan M163 Air [21666lb]
+weapons.bombs.AAA Vulcan M163 Skid [21577lb]
+weapons.bombs.AAA ZSU-23-4 Shilka [32912lb]
+weapons.bombs.AH6_SMOKE_BLUE
+weapons.bombs.AH6_SMOKE_GREEN
+weapons.bombs.AH6_SMOKE_RED
+weapons.bombs.AH6_SMOKE_YELLOW
+weapons.bombs.AN-M66A2
+weapons.bombs.AN-M81
+weapons.bombs.AN-M88
+weapons.bombs.APC BTR-80 Air [23936lb]
+weapons.bombs.APC BTR-80 Skid [23826lb]
+weapons.bombs.APC BTR-82A Air [24998lb]
+weapons.bombs.APC BTR-82A Skid [24888lb]
+weapons.bombs.APC Cobra Air [10912lb]
+weapons.bombs.APC LAV-25 Air [22520lb]
+weapons.bombs.APC M1043 HMMWV Armament Air [7023lb]
+weapons.bombs.APC M1043 HMMWV Armament Skid [6912lb]
+weapons.bombs.APC M113 Air [21624lb]
+weapons.bombs.APC MTLB Air [26400lb]
+weapons.bombs.APC MTLB Skid [26290lb]
+weapons.bombs.ART 2S9 NONA Air [19140lb]
+weapons.bombs.ART 2S9 NONA Skid [19030lb]
+weapons.bombs.ART GVOZDIKA [34720lb]
+weapons.bombs.ARV BRDM-2 Air [12320lb]
+weapons.bombs.ARV BRDM-2 Skid [12210lb]
+weapons.bombs.ATGM M1045 HMMWV TOW Air [7183lb]
+weapons.bombs.ATGM M1045 HMMWV TOW Skid [7073lb]
+weapons.bombs.ATGM M1134 Stryker [30337lb]
+weapons.bombs.BLU-3B_OLD
+weapons.bombs.BLU-4B_OLD
+weapons.bombs.BLU_3B_GROUP
+weapons.bombs.BLU_4B_GROUP
+weapons.bombs.EWR SBORKA Air [21624lb]
+weapons.bombs.EWR SBORKA Skid [21624lb]
+weapons.bombs.F16V_GBU39
+weapons.bombs.F16V_GBU53
+weapons.bombs.FAB-500M62NV
+weapons.bombs.FLASH_CARTRIDGE
+weapons.bombs.GBU-43/B(MOAB)
+weapons.bombs.GBU-48
+weapons.bombs.GBU-48I
+weapons.bombs.Generic Crate [20000lb]
+weapons.bombs.HEMTT TFFT [34400lb]
+weapons.bombs.IFV BMD-1 Air [18040lb]
+weapons.bombs.IFV BMD-1 Skid [17930lb]
+weapons.bombs.IFV BMP-1 [23232lb]
+weapons.bombs.IFV BMP-2 [25168lb]
+weapons.bombs.IFV BTR-D Air [18040lb]
+weapons.bombs.IFV BTR-D Skid [17930lb]
+weapons.bombs.IFV M2A2 Bradley [34720lb]
+weapons.bombs.IFV MARDER [34720lb]
+weapons.bombs.IFV MCV-80 [34720lb]
+weapons.bombs.IFV TPZ FUCH [33440lb]
+weapons.bombs.KAB-1500LG
+weapons.bombs.KAB-500S
+weapons.bombs.M1025 HMMWV Air [6160lb]
+weapons.bombs.M1025 HMMWV Skid [6050lb]
+weapons.bombs.M71HD
+weapons.bombs.M71LD
+weapons.bombs.MK-81SE
+weapons.bombs.MK77mod0-WPN
+weapons.bombs.MK77mod1-WPN
+weapons.bombs.Mk-82 500 lb GP Bomb
+weapons.bombs.Mk-83 1000 lb GP Bomb
+weapons.bombs.Mk-84 2000 lb GP Bomb
+weapons.bombs.OH6_FRAG
+weapons.bombs.OH6_SMOKE_BLUE
+weapons.bombs.OH6_SMOKE_GREEN
+weapons.bombs.OH6_SMOKE_RED
+weapons.bombs.OH6_SMOKE_YELLOW
+weapons.bombs.POBIT_F16V_AGM154C
+weapons.bombs.POBIT_F16V_GBU54
+weapons.bombs.POBIT_F16V_LJDAM_ER
+weapons.bombs.SAM Avenger M1097 Air [7200lb]
+weapons.bombs.SAM Avenger M1097 Skid [7090lb]
+weapons.bombs.SAM CHAPARRAL Air [21624lb]
+weapons.bombs.SAM CHAPARRAL Skid [21516lb]
+weapons.bombs.SAM LINEBACKER [34720lb]
+weapons.bombs.SAM ROLAND ADS [34720lb]
+weapons.bombs.SAM ROLAND LN [34720b]
+weapons.bombs.SAM SA-13 STRELA [21624lb]
+weapons.bombs.SAM SA-19 Tunguska 2S6 [34720lb]
+weapons.bombs.SONOBUOY
+weapons.bombs.SPG M1128 Stryker MGS [33036lb]
+weapons.bombs.SU30-KAB-1500T
+weapons.bombs.SU30_244N
+weapons.bombs.SU30_GBU-38
+weapons.bombs.SYN_BOMB_PROBE
+weapons.bombs.SYN_PAVEWAY_IV
+weapons.bombs.S_8OM_FLARE_BLUE
+weapons.bombs.S_8OM_FLARE_COPY
+weapons.bombs.S_8OM_FLARE_RED
+weapons.bombs.Squad 30 x Soldier [7950lb]
+weapons.bombs.Su30_FAB250M62
+weapons.bombs.Su30_FAB500M54
+weapons.bombs.Su30_FAB500M62
+weapons.bombs.Su30_OFAB100
+weapons.bombs.Su30_OFAB250
+weapons.bombs.Tanker M978 HEMTT [34000lb]
+weapons.bombs.Transport M818 [16000lb]
+weapons.bombs.Transport Tigr Air [15900lb]
+weapons.bombs.Transport Tigr Skid [15730lb]
+weapons.bombs.Transport UAZ-469 Air [3747lb]
+weapons.bombs.Transport URAL-375 [14815lb]
+weapons.bombs.f111_gbu-28
+weapons.bombs.f111_gbu_10
+weapons.bombs.f111_gbu_12
+weapons.bombs.f111_gbu_16
+weapons.bombs.f111_gbu_24
+weapons.bombs.f111c_gbu_15_v1b
+weapons.bombs.jas39_gbu-10
+weapons.bombs.jas39_gbu-12
+weapons.bombs.jas39_gbu-16
+weapons.bombs.jas_gbu-31
+weapons.bombs.jas_gbu-31_blu109
+weapons.bombs.jas_gbu-32
+weapons.bombs.jas_gbu-38
+weapons.bombs.jas_gbu-49
+weapons.bombs.jas_sdb
+weapons.bombs.m2000d_gbu-10
+weapons.bombs.m2000d_gbu-12
+weapons.bombs.m2000d_gbu-16
+weapons.bombs.m2000d_gbu-24
+weapons.bombs.p4
+weapons.bombs.toilet_bomb
+weapons.containers.22_RBF.edm
+weapons.containers.A29B_SMOKE-POD
+weapons.containers.A4E_SUU-7
+weapons.containers.ACH_47F_GL
+weapons.containers.ACH_47F_Left
+weapons.containers.ACH_47F_Right
+weapons.containers.AH6LMX15D_Chin
+weapons.containers.ALQ-167
+weapons.containers.AN/ASG-34 Legion IRST Pod (Cosmetic)
+weapons.containers.AN/ASW-55
+weapons.containers.AN/AXQ-14
+weapons.containers.ANDR0ID_JAYHAWK
+weapons.containers.ANDR0ID_MH60K
+weapons.containers.ANDR0ID_MH60M_NewLong
+weapons.containers.ANDR0ID_MH60M_NewShort
+weapons.containers.ANDR0ID_MH60M_RADAR
+weapons.containers.ANDR0ID_MH60_SOAR_OldShort
+weapons.containers.ANDR0ID_Pavehawk_New
+weapons.containers.ANDR0ID_Pavehawk_Old
+weapons.containers.ANDR0ID_SH60R
+weapons.containers.ANDR0ID_SH60R_Console
+weapons.containers.ANDR0ID_SH60S_NOPYLON
+weapons.containers.ANDR0ID_SH60S_PYLON
+weapons.containers.ANDR0ID_STD_ESSS
+weapons.containers.AN_AAQ16D
+weapons.containers.BA_58
+weapons.containers.BLACK
+weapons.containers.BLUE
+weapons.containers.BMP-3
+weapons.containers.BRU_42A
+weapons.containers.Bell47-Floats
+weapons.containers.C17_TROOPS
+weapons.containers.Damocles Targeting Pod
+weapons.containers.ECLAIR-M Pod
+weapons.containers.Elta EL/L 8222
+weapons.containers.F-111C Ground Service Equipment
+weapons.containers.F16V_aaq13_pod_5L
+weapons.containers.F16V_aux_pod
+weapons.containers.F16V_cft_aux_aux_02
+weapons.containers.F16V_pids_plus_POBIT_F16V_PIDS_FIT_0001
+weapons.containers.F22_IRST_PAIR
+weapons.containers.F22_Sensor_Pod
+weapons.containers.FLIR-STAR-SAFIRE
+weapons.containers.GRAY
+weapons.containers.GREEN
+weapons.containers.Gepard
+weapons.containers.Hercules_Battle_Station
+weapons.containers.Hercules_Battle_Station_TGP
+weapons.containers.Hercules_JATO
+weapons.containers.HookBell47
+weapons.containers.L-370_Left.edm
+weapons.containers.L-370_Right.edm
+weapons.containers.Legion Pod
+weapons.containers.Litening III Targeting Pod
+weapons.containers.M1126
+weapons.containers.MV22_ALE47
+weapons.containers.ORANGE
+weapons.containers.OV-10A_Paratrooper
+weapons.containers.Otokar_Cobra
+weapons.containers.POBIT_F16V_AUX_Type2
+weapons.containers.POBIT_F16V_AUX_Type3
+weapons.containers.POBIT_F16V_AWW13
+weapons.containers.RED
+weapons.containers.SU30_SAP518_L1
+weapons.containers.SU30_SAP518_R1
+weapons.containers.SYN_ASRAAM_CAPTIVE
+weapons.containers.SYN_LITENING_III
+weapons.containers.Su30SM_T220
+weapons.containers.Su30SM_T2201
+weapons.containers.Su30_APK_9
+weapons.containers.Su30_DAMOCLES
+weapons.containers.Su30_ELM2060
+weapons.containers.Su30_R73U_BLACK
+weapons.containers.TLAU_127
+weapons.containers.WHITE
+weapons.containers.YELLOW
+weapons.containers.ab-212_cable
+weapons.containers.aero-3b
+weapons.containers.agrarspray
+weapons.containers.fpr_ef
+weapons.containers.fullCargoSeats
+weapons.containers.lav-25
+weapons.containers.leftSeat
+weapons.containers.m-113
+weapons.containers.null
+weapons.containers.rearCargoSeats
+weapons.containers.rightSeat
+weapons.containers.sh2f_mad
+weapons.containers.stretchers_bell47
+weapons.containers.uaz-469
+weapons.containers.{5d5aa063-a002-4de8-8a89-6eda1e80ee7b}
+weapons.containers.{A7E_EMPTY_LAUNCH_RAIL}
+weapons.containers.{A7E_EMPTY_PYLON}
+weapons.containers.{ACH_47_M230_Combat_Mix}
+weapons.containers.{ACH_47_M230_NoTracers}
+weapons.containers.{AH-6_DOORS}
+weapons.containers.{AH-6_Door}
+weapons.containers.{AH-6_FN_HMP400}
+weapons.containers.{AH-6_Gunners}
+weapons.containers.{AH6LGAU-19}
+weapons.containers.{AH6L_FN_HMP400_100}
+weapons.containers.{AH6L_FN_HMP400_200}
+weapons.containers.{AH6L_FN_HMP400}
+weapons.containers.{AH6L_GIAT_M621_APHE}
+weapons.containers.{AH6L_GIAT_M621_AP}
+weapons.containers.{AH6L_GIAT_M621_HEAP}
+weapons.containers.{AH6L_GIAT_M621_HE}
+weapons.containers.{AH6L_GIAT_M621_SAPHEI}
+weapons.containers.{AH6L_M134}
+weapons.containers.{AH6_M134L}
+weapons.containers.{AH6_M134R}
+weapons.containers.{ANDR0ID_M134}
+weapons.containers.{ANDR0ID_M240_TWIN_AFT}
+weapons.containers.{ANDR0ID_M2HB_AFT}
+weapons.containers.{ANDR0ID_M2HB_DUAL_PORT}
+weapons.containers.{ANDR0ID_M2HB_DUAL_STBD}
+weapons.containers.{ANDR0ID_M2HB_PORT}
+weapons.containers.{ANDR0ID_M2HB_STBD}
+weapons.containers.{ANDR0ID_MH47_DUAL_PORT}
+weapons.containers.{ANDR0ID_MH47_DUAL_STBD}
+weapons.containers.{ANDR0ID_MK19}
+weapons.containers.{ANDR0ID_XM197}
+weapons.containers.{CANON PUCA LEFT}
+weapons.containers.{CANON PUCA RIGHT}
+weapons.containers.{C_A4E_CBU-1A}
+weapons.containers.{C_A4E_CBU-2A}
+weapons.containers.{C_A4E_CBU-2BA}
+weapons.containers.{DAP_6_A29B}
+weapons.containers.{F111C_ELINT}
+weapons.containers.{F111C_FLIR}
+weapons.containers.{FN_HMP400_100_A29B}
+weapons.containers.{FN_HMP400_200_A29B}
+weapons.containers.{FN_HMP400_A29B}
+weapons.containers.{GIAT_NC621_APHE_A29B}
+weapons.containers.{GIAT_NC621_AP_A29B}
+weapons.containers.{GIAT_NC621_HEAP_A29B}
+weapons.containers.{GIAT_NC621_HE_A29B}
+weapons.containers.{GIAT_NC621_SAPHEI_A29B}
+weapons.containers.{GSh_30_1}
+weapons.containers.{Herc_105mm_Howitzer}
+weapons.containers.{Herc_GAU_23A_Chain_Gun}
+weapons.containers.{Herc_M61_Vulcan_Rotary_Cannon}
+weapons.containers.{JAS39_EWS39}
+weapons.containers.{Lenoxbk27mauser2}
+weapons.containers.{Lenoxbk27mauser}
+weapons.containers.{M134 SittingMinigun}
+weapons.containers.{MH60_GAU-21}
+weapons.containers.{MH60_M240}
+weapons.containers.{MK4_Mod0_OV10}
+weapons.containers.{Mk4 HIPEG}
+weapons.containers.{OH-58_M134P_3000}
+weapons.containers.{OH-6_M129}
+weapons.containers.{OH-6_M134_Door}
+weapons.containers.{OH-6_M134_Minigun10}
+weapons.containers.{OH-6_M134_Minigun11}
+weapons.containers.{OH-6_M134_Minigun12}
+weapons.containers.{OH-6_M134_Minigun13}
+weapons.containers.{OH-6_M134_Minigun14}
+weapons.containers.{OH-6_M134_Minigun1}
+weapons.containers.{OH-6_M134_Minigun2}
+weapons.containers.{OH-6_M134_Minigun3}
+weapons.containers.{OH-6_M134_Minigun4}
+weapons.containers.{OH-6_M134_Minigun5}
+weapons.containers.{OH-6_M134_Minigun6}
+weapons.containers.{OH-6_M134_Minigun7}
+weapons.containers.{OH-6_M134_Minigun8}
+weapons.containers.{OH-6_M134_Minigun9}
+weapons.containers.{OH-6_M60_Door}
+weapons.containers.{OH58_GAU-19}
+weapons.containers.{OH6_Browning_M3P_1}
+weapons.containers.{OH6_Browning_M3P_2}
+weapons.containers.{OH6_Browning_M3P_3}
+weapons.containers.{OH6_FN_HMP_1}
+weapons.containers.{OH6_FN_HMP_2}
+weapons.containers.{OH6_FN_HMP_3}
+weapons.containers.{OH6_GIAT_M261_1}
+weapons.containers.{OH6_GIAT_M261_2}
+weapons.containers.{OH6_GIAT_M261_3}
+weapons.containers.{OV10_SMOKE}
+weapons.containers.{SPRAYER_F}
+weapons.containers.{SPRAYER_H}
+weapons.containers.{SPRAYER_P}
+weapons.containers.{SPRAY_F}
+weapons.containers.{SPRAY_H}
+weapons.containers.{SPRAY_P}
+weapons.containers.{UH60L_M134_GUNNER}
+weapons.containers.{UH60L_M2_GUNNER}
+weapons.containers.{UH60L_M60_GUNNER}
+weapons.containers.{UH60_GAU19_LEFT}
+weapons.containers.{UH60_GAU19_RIGHT}
+weapons.containers.{UH60_M134_LEFT}
+weapons.containers.{UH60_M134_RIGHT}
+weapons.containers.{UH60_M230_LEFT}
+weapons.containers.{UH60_M230_RIGHT}
+weapons.containers.{nolauncher}
+weapons.droptanks.A-29B TANK
+weapons.droptanks.AA42R
+weapons.droptanks.AH-6Lempty
+weapons.droptanks.Bidon
+weapons.droptanks.CFT
+weapons.droptanks.DFT_150_GAL_A4E
+weapons.droptanks.DFT_300_GAL_A4E
+weapons.droptanks.DFT_300_GAL_A4E_LR
+weapons.droptanks.DFT_400_GAL_A4E
+weapons.droptanks.DUMMY_STORE
+weapons.droptanks.Drop Tank 1000 Litre
+weapons.droptanks.Drop Tank 2000 Litre
+weapons.droptanks.Drop tank 1100 litre
+weapons.droptanks.EF_CENTRAL_TANK
+weapons.droptanks.EF_FuelTank_1000L
+weapons.droptanks.F-15EX Mods
+weapons.droptanks.F16V_cft_aux_cft_03
+weapons.droptanks.F16V_cft_tank
+weapons.droptanks.F22_600gal
+weapons.droptanks.F22_LDTP
+weapons.droptanks.FPU_12_FUEL_TANK
+weapons.droptanks.FPU_12_FUEL_TANKHighVis
+weapons.droptanks.Hercules_ExtFuelTank
+weapons.droptanks.JAYHAWK_120_Fuel_Tank
+weapons.droptanks.JAYHAWK_80gal_Fuel_Tank
+weapons.droptanks.MV22_MATS
+weapons.droptanks.PUCARA TANK
+weapons.droptanks.SEAHAWK_120_Fuel_Tank
+weapons.droptanks.Su-25sm3_PTB-800.edm
+weapons.droptanks.ah6_auxtank
+weapons.droptanks.dragonfly_fuel_tanks
+weapons.droptanks.fueltank200
+weapons.droptanks.fueltank230
+weapons.droptanks.fueltank450
+weapons.droptanks.mh_tank
+weapons.droptanks.null
+weapons.droptanks.sh2f_tank_l
+weapons.droptanks.sh2f_tank_r
+weapons.droptanks.uh60l_iafts
+weapons.gunmounts.ACH_47_M230
+weapons.gunmounts.ACH_47_M230_NT
+weapons.gunmounts.AH-6_Door_Gun
+weapons.gunmounts.AH-6_HMP400
+weapons.gunmounts.AH-6_M134L
+weapons.gunmounts.AH-6_M134R
+weapons.gunmounts.Akan M/55 30mm
+weapons.gunmounts.DroneBombMount
+weapons.gunmounts.M230
+weapons.gunmounts.MG_20
+weapons.gunmounts.M_60
+weapons.gunmounts.Mk11mod0
+weapons.gunmounts.OH-6_M134
+weapons.gunmounts.OH-6_M134_Door
+weapons.gunmounts.OH-6_M60_Door
+weapons.gunmounts.UH-60L GAU-19
+weapons.gunmounts.UH60L_M134
+weapons.gunmounts.UH60_M134
+weapons.gunmounts.bk_27
+weapons.gunmounts.coltMK12
+weapons.gunmounts.sppu_gun
+weapons.gunmounts.{22_SPPU_reversed}
+weapons.gunmounts.{22_SPPU}
+weapons.gunmounts.{ACH_47_M230_Combat_Mix}
+weapons.gunmounts.{ACH_47_M230_NoTracers}
+weapons.gunmounts.{DroneBomb}
+weapons.gunmounts.{MK4_Mod0_OV10}
+weapons.gunmounts.{Mk4 HIPEG}
+weapons.gunmounts.{OH-6_M134_Door}
+weapons.gunmounts.{OH-6_M134_Minigun10}
+weapons.gunmounts.{OH-6_M134_Minigun11}
+weapons.gunmounts.{OH-6_M134_Minigun12}
+weapons.gunmounts.{OH-6_M134_Minigun13}
+weapons.gunmounts.{OH-6_M134_Minigun14}
+weapons.gunmounts.{OH-6_M134_Minigun1}
+weapons.gunmounts.{OH-6_M134_Minigun2}
+weapons.gunmounts.{OH-6_M134_Minigun3}
+weapons.gunmounts.{OH-6_M134_Minigun4}
+weapons.gunmounts.{OH-6_M134_Minigun5}
+weapons.gunmounts.{OH-6_M134_Minigun6}
+weapons.gunmounts.{OH-6_M134_Minigun7}
+weapons.gunmounts.{OH-6_M134_Minigun8}
+weapons.gunmounts.{OH-6_M134_Minigun9}
+weapons.gunmounts.{OH-6_M60_Door}
+weapons.gunmounts.{UH60L_M134_GUNNER}
+weapons.gunmounts.{UH60L_M2_GUNNER}
+weapons.gunmounts.{UH60L_M60_GUNNER}
+weapons.gunmounts.{UH60_GAU19_LEFT}
+weapons.gunmounts.{UH60_GAU19_RIGHT}
+weapons.gunmounts.{UH60_M134_LEFT}
+weapons.gunmounts.{UH60_M134_RIGHT}
+weapons.gunmounts.{UH60_M230_LEFT}
+weapons.gunmounts.{UH60_M230_RIGHT}
+weapons.missiles.A-Darter IR AAM
+weapons.missiles.A7E_SW_AIM_9D
+weapons.missiles.A7E_SW_AIM_9G
+weapons.missiles.AGM-114AS (Anti-Ship)
+weapons.missiles.AGM-114L
+weapons.missiles.AGM-114L (Anti-Radiation)
+weapons.missiles.AGM-142 Popeye
+weapons.missiles.AGM-154A
+weapons.missiles.AGM-88F HCSM
+weapons.missiles.AGM-88G AARGM-ER
+weapons.missiles.AGM_114N
+weapons.missiles.AGM_131C_SRAM
+weapons.missiles.AGM_88G_ARM
+weapons.missiles.AGM_88G_N_ARM
+weapons.missiles.AGR_20_M282_REDUX
+weapons.missiles.AIM-120B AMRAAM Active Rdr AAM
+weapons.missiles.AIM-120C-5 AMRAAM - Active Rdr AAM
+weapons.missiles.AIM-120C-5 AMRAAM Active Rdr AAM
+weapons.missiles.AIM-120C-6
+weapons.missiles.AIM-120C-7
+weapons.missiles.AIM-120C-7 AMRAAM - Active Rdr AAM
+weapons.missiles.AIM-120C-7 AMRAAM Active Rdr AAM
+weapons.missiles.AIM-120C-8
+weapons.missiles.AIM-120D
+weapons.missiles.AIM-120D AMRAAM - Active Radar AAM
+weapons.missiles.AIM-120D-3
+weapons.missiles.AIM-120E
+weapons.missiles.AIM-132 ASRAAM IR AAM
+weapons.missiles.AIM-174B
+weapons.missiles.AIM-200A Peregrine Active Radar AAM
+weapons.missiles.AIM-200A Peregrine Active Rdr AAM
+weapons.missiles.AIM-260A
+weapons.missiles.AIM-260A JATM - Active Radar AAM
+weapons.missiles.AIM-260B
+weapons.missiles.AIM-92C
+weapons.missiles.AIM-92E
+weapons.missiles.AIM-92J
+weapons.missiles.AIM-9C
+weapons.missiles.AIM-9D
+weapons.missiles.AIM-9L Sidewinder IR AAM
+weapons.missiles.AIM-9M Sidewinder IR AAM
+weapons.missiles.AIM-9X Blk II+ Sidewinder IR AAM
+weapons.missiles.AIM-9X Sidewinder IR AAM
+weapons.missiles.AIM9X_BLKII
+weapons.missiles.AIM_120C7
+weapons.missiles.AIM_120C8
+weapons.missiles.AIM_120D3
+weapons.missiles.AIM_2000
+weapons.missiles.AIM_200A
+weapons.missiles.AIM_260A
+weapons.missiles.AIM_272A
+weapons.missiles.AIM_74A
+weapons.missiles.AIM_74B
+weapons.missiles.AIM_9X2
+weapons.missiles.AIM_9X3
+weapons.missiles.APKWS-II-IR
+weapons.missiles.A_29B_APKWS_M282
+weapons.missiles.Aim_132
+weapons.missiles.Ammo
+weapons.missiles.B61_11_A
+weapons.missiles.B61_11_B
+weapons.missiles.B61_11_C
+weapons.missiles.B61_11_D
+weapons.missiles.Barrel
+weapons.missiles.Beer
+weapons.missiles.Brimstone Laser Guided Missile
+weapons.missiles.CATM-Python-5
+weapons.missiles.CATM_120C
+weapons.missiles.CATM_9X
+weapons.missiles.CF-ASTRA-MK-1
+weapons.missiles.CF-I-DERBY-ER
+weapons.missiles.CF-R-27EA
+weapons.missiles.CF-R-27EP
+weapons.missiles.CF-R-27ER
+weapons.missiles.CF-R-27ET1
+weapons.missiles.CF-R-27P
+weapons.missiles.CF-R-27R
+weapons.missiles.CF-R-27T1
+weapons.missiles.CF-R-37M
+weapons.missiles.CF-R-73L
+weapons.missiles.CF-R-74M
+weapons.missiles.CF-R-74M2
+weapons.missiles.CF-R-77
+weapons.missiles.CF-R-77-1
+weapons.missiles.CF-R-77M
+weapons.missiles.CF-R-77PD
+weapons.missiles.CF-RVV-AE
+weapons.missiles.CF-RVV-MD2
+weapons.missiles.CF-RVV-SD
+weapons.missiles.EF2000_BOGUS_120
+weapons.missiles.EF2000_CATM_2000
+weapons.missiles.EF2000_CATM_2000_BOGUS
+weapons.missiles.EF2000_FPR
+weapons.missiles.F111C_AGM12B_VIKHR_TEST
+weapons.missiles.F111_AGM_84D
+weapons.missiles.F16V_GBU39
+weapons.missiles.F16V_GBU53
+weapons.missiles.Fuel
+weapons.missiles.GBU32_JDAM
+weapons.missiles.GBU_32
+weapons.missiles.I-Derby ER BVRAAM Active Rdr AAM
+weapons.missiles.IRIS-T IR AAM
+weapons.missiles.IrisT
+weapons.missiles.JAS39_RBS15_MK4
+weapons.missiles.KH-31P (AS-17 Krypton)
+weapons.missiles.MAKO_A2A_C
+weapons.missiles.MAKO_A2A_N
+weapons.missiles.MAKO_A2G_C
+weapons.missiles.MAKO_A2G_N
+weapons.missiles.MICA IR AAM
+weapons.missiles.MICA NG RF
+weapons.missiles.MICA_IR
+weapons.missiles.MK83
+weapons.missiles.Meteor
+weapons.missiles.Meteor BVRAAM Active Rdr AAM
+weapons.missiles.Meteor-N
+weapons.missiles.Mi28NE_305E
+weapons.missiles.Mi28NE_9M120
+weapons.missiles.Mi28NE_9M120F
+weapons.missiles.Mi28NE_9M120M
+weapons.missiles.Mi28NE_9M220
+weapons.missiles.OH_6_FIM_92
+weapons.missiles.OKC_RIM8_Talos
+weapons.missiles.POBIT_F16V_AGM154C
+weapons.missiles.POBIT_F16V_AGM158
+weapons.missiles.POBIT_F16V_AGM84H
+weapons.missiles.POBIT_F16V_AGM84K
+weapons.missiles.POBIT_F16V_AGM88E
+weapons.missiles.POBIT_F16V_AGM88F
+weapons.missiles.POBIT_F16V_AIM120C7
+weapons.missiles.POBIT_F16V_AIM120D
+weapons.missiles.POBIT_F16V_AIM2000
+weapons.missiles.POBIT_F16V_APKWS_M151_ROUND
+weapons.missiles.POBIT_F16V_APKWS_M282_ROUND
+weapons.missiles.POBIT_F16V_SIAW
+weapons.missiles.PYTHON 5 AAM
+weapons.missiles.Personal
+weapons.missiles.Python-5 IR AAM
+weapons.missiles.Python_AA
+weapons.missiles.R-33
+weapons.missiles.R-33S
+weapons.missiles.R-37
+weapons.missiles.R-37M
+weapons.missiles.R-73L
+weapons.missiles.R-77M
+weapons.missiles.RBS-15 Mk4 AShM
+weapons.missiles.RVV-BD
+weapons.missiles.SCALP-EG
+weapons.missiles.SPEAR-3 Anti-Radiation Missile
+weapons.missiles.SPEAR-EW Decoy
+weapons.missiles.SP_AIM_120C7
+weapons.missiles.SP_AIM_120C8
+weapons.missiles.SP_AIM_120D3
+weapons.missiles.SP_AIM_260A
+weapons.missiles.SP_MAKO_A2G_C
+weapons.missiles.SU30_KH31A
+weapons.missiles.SYN_ASRAAM
+weapons.missiles.SYN_BRIMSTONE2
+weapons.missiles.SYN_BRIMSTONE_L
+weapons.missiles.SYN_IRIST
+weapons.missiles.SYN_METEOR
+weapons.missiles.SYN_STORM_SHADOW
+weapons.missiles.Su30_BRAHMOS_S
+weapons.missiles.Su30_BRAHMOS_SEAD
+weapons.missiles.Su30_CMII
+weapons.missiles.Su30_FAB500UMPK
+weapons.missiles.Su30_KH-29TE
+weapons.missiles.Su30_KH-38MTE
+weapons.missiles.Su30_KH-59M
+weapons.missiles.Su30_KH29L
+weapons.missiles.Su30_KH31AD
+weapons.missiles.Su30_KH31P
+weapons.missiles.Su30_KH31PD
+weapons.missiles.Su30_KH35A
+weapons.missiles.Su30_KH35UE
+weapons.missiles.Su30_KH36
+weapons.missiles.Su30_KH38MAE
+weapons.missiles.Su30_KH38MLE
+weapons.missiles.Su30_KH_59MK
+weapons.missiles.Su30_KH_59MK2
+weapons.missiles.Su30_Rudra-M1
+weapons.missiles.Su30_SAAW
+weapons.missiles.V1
+weapons.missiles.adarter_AA
+weapons.missiles.asraam_AA
+weapons.missiles.f111_agm_130
+weapons.missiles.f111_agm_65b
+weapons.missiles.f111_agm_65d
+weapons.missiles.f111c_agm_130
+weapons.missiles.jas39_kepd350_arm
+weapons.missiles.jas39_stormshadow_arm
+weapons.missiles.jas_agm_65h
+weapons.missiles.jas_agm_65k
+weapons.missiles.jas_dws39_arm
+weapons.missiles.jas_dws39_tv
+weapons.missiles.m2000d_aasm_250
+weapons.missiles.mar1
+weapons.nurs.ANDR0ID_SONO_IL
+weapons.nurs.ANDR0ID_SONO_IL2
+weapons.nurs.LWL_MPP
+weapons.nurs.LWL_RP
+weapons.nurs.M282_MPP_REDO
+weapons.nurs.M49PSRAK145HEAT
+weapons.nurs.M56ARAK135HE
+weapons.nurs.Mi28NE_BL13L
+weapons.nurs.OH6Rocket FFAR
+weapons.nurs.jas_m70bap
+weapons.nurs.jas_m70bhe
+weapons.shells.20x110mm AP-I
+weapons.shells.20x110mm AP-T
+weapons.shells.20x110mm HE-I
+weapons.shells.7.62x51mm
+weapons.shells.AH-6 7.62x51mm M61
+weapons.shells.AH-6 7.62x51mm M62
+weapons.shells.AH-6 7.62x51mm M80
+weapons.shells.BK_27_AP
+weapons.shells.BK_27_APHE
+weapons.shells.BK_27_HE
+weapons.shells.BK_27_PELE
+weapons.shells.BK_27_PELET
+weapons.shells.DroneBombShell
+weapons.shells.EB_US_5_56
+weapons.shells.MG_20x64_APT
+weapons.shells.MG_20x64_HEI
+weapons.shells.Mauser7.92x57_S.m.K._L
+weapons.shells.OH-6 7.62x51mm HE-I
+weapons.shells.OH-6 7.62x51mm M61
+weapons.shells.OH-6 7.62x51mm M62
+weapons.shells.OH-6 7.62x51mm M80
+weapons.torpedoes.MK54 REXTORP
+weapons.torpedoes.MK54 Torpedo

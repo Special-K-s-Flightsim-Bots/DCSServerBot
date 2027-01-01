@@ -1894,6 +1894,7 @@ async def _editor_form_context(request, context, server, mission, target, *, met
         catalog = await weaponcatalog.load_latest() if has_weapons else ()
         if not context.get("form_only") and (has_weapons or _LOCATION_RULES in doc):
             context["weapon_search"] = await asyncio.to_thread(weaponcatalog.search_metadata)
+            context["weapon_mods"] = await asyncio.to_thread(weaponcatalog.mod_weapon_ids)
         if metadata is None:
             metadata = await _read_display_metadata(server.node, target.path)
         sections, total = _build_sections(request, doc, catalog=catalog, **metadata)

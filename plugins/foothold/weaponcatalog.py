@@ -50,6 +50,14 @@ def search_metadata() -> dict[str, _SearchRow]:
 
 
 @lru_cache(maxsize=1)
+def mod_weapon_ids() -> tuple[str, ...]:
+    """Display-only IDs from the Foothold catalogs absent from a stock DCS 2.9.34.31370
+    Warehouse.getResourceMap(). Both regular and supplemental stores include mods.
+    """
+    return tuple(Path(__file__).with_name("WarehouseWeaponMods.txt").read_text(encoding="utf-8").splitlines())
+
+
+@lru_cache(maxsize=1)
 def _local_search() -> dict[str, _SearchRow]:
     """Desktop Manager labels, role aliases and carriers, keyed by exact DCS ID.
 

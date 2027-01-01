@@ -520,6 +520,12 @@
       if (old.getAttribute('aria-expanded') !== toggle.getAttribute('aria-expanded')) toggle.click();
     });
     pair('details:not(.cfg-cat)', function (old, details) { details.open = old.open; });
+    var oldMods = form.querySelector('[data-weapon-mods]');
+    var newMods = next.querySelector('[data-weapon-mods]');
+    if (oldMods && newMods && oldMods.checked !== newMods.checked) {
+      newMods.checked = oldMods.checked;
+      newMods.dispatchEvent(new Event('change'));
+    }
     pair('[data-location-mission], [data-weapon-type], [data-location-weapon], [data-list-filter], ' +
          '[data-template-search], [data-settings-search]', function (old, filter) {
       if (filter.value === old.value) return;
@@ -763,7 +769,7 @@
         if (ctrl.checked !== (ctrl.getAttribute('data-saved-checked') === 'true')) return true;
         continue;
       }
-      if (ctrl.matches('input[name^="rm."], [data-select-all], [data-pick-server], [data-list-pick], [data-list-all], [data-list-add], [data-list-filter], [data-weapon-type], [data-template-search], [name="era_defaults"], [name="untick_table"]')) continue;
+      if (ctrl.matches('input[name^="rm."], [data-select-all], [data-pick-server], [data-list-pick], [data-list-all], [data-list-add], [data-list-filter], [data-weapon-type], [data-weapon-mods], [data-template-search], [name="era_defaults"], [name="untick_table"]')) continue;
       if (ctrl.type === 'hidden') {
         if (ctrl.getAttribute('data-bucket-op') === '1') return true;
         if (ctrl.name.startsWith('add.') && ctrl.name.endsWith('.aircraft')) return true;
@@ -1540,6 +1546,23 @@
   var equipmentNav = form.querySelector('[data-equipment-nav]');
   var refreshEquipment = equipmentNav && equipmentTabs(equipmentNav);
 
+  // Share one display preference until the era, Allow Mods or the Config changes.
+  var modSwitches = form.querySelectorAll('[data-weapon-mods]');
+  var allowMods = form.querySelector('[name="f.AllowMods"]:not([type=hidden])');
+  var modDefault, showMods, modRefresh = [];
+  function setShowMods(show) {
+    modSwitches.forEach(function (box) { box.checked = show; });
+    if (showMods === show) return;
+    showMods = show;
+    modRefresh.forEach(function (refresh) { refresh(); });
+  }
+  modSwitches.forEach(function (box) {
+    box.addEventListener('change', function (event) {
+      event.stopPropagation();
+      setShowMods(box.checked);
+    });
+  });
+
   function refreshLiveRules(reset) {
     if (reset) {
       liveBooleanChoices.forEach(function (value, input) {
@@ -1581,16 +1604,24 @@
         || states.some(function (state) { return state.locked; });
     });
     if (refreshEquipment) refreshEquipment();
+    if (modSwitches.length) {
+      var allowed = modeLiteral(allowMods) === 'true' && !allowMods.matches(':disabled');
+      if (reset || modDefault !== allowed) {
+        modDefault = allowed;
+        setShowMods(allowed);
+      }
+    }
     aircraftLists.forEach(function (refresh) { refresh(); });
     if (refreshEscorts) refreshEscorts(reset);
   }
 
-  if (refreshEquipment || liveFields.length || liveRows.length || rowLockNotes.size || liveCells.length || timePreviews.length) {
+  if (refreshEquipment || modSwitches.length || liveFields.length || liveRows.length || rowLockNotes.size || liveCells.length || timePreviews.length) {
     refreshLiveRules(false);
     form.addEventListener('change', function (event) {
       var input = event.target;
       if (liveBooleanChoices.has(input)) liveBooleanChoices.set(input, input.checked);
-      if (ruleSourceControls.has(input)) refreshLiveRules(false);
+      if (input === modeEra) modDefault = undefined;
+      if (input === allowMods || input === modeEra || ruleSourceControls.has(input)) refreshLiveRules(false);
     });
   }
 
@@ -1679,6 +1710,19 @@
   // remains the membership key and is the only value used for edits.
   var metadata = form.ownerDocument.getElementById('fh-weapon-search');
   var weaponData = metadata ? JSON.parse(metadata.dataset.index) : {};
+  var modIds = new Set(metadata && metadata.dataset.mods ? JSON.parse(metadata.dataset.mods) : []);
+  function markMod(parent, id) {
+    if (!modIds.has(id)) return;
+    var badge = document.createElement('span');
+    badge.className = 'cfg-badge warn';
+    badge.setAttribute('data-mod-badge', '');
+    badge.textContent = labels.modBadge;
+    parent.appendChild(badge);
+  }
+  function showHiddenMods(note, count) {
+    note.hidden = !count;
+    note.textContent = count ? message('hiddenMods', {n: count}) : '';
+  }
   var weaponIndex = new Map();
   function normalizedWeapon(text) {
     return text.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -1803,6 +1847,7 @@
   function weaponSuggestions(input, container, type, choose) {
     var results = container.querySelector('[data-weapon-suggestions]');
     var add = container.querySelector('[data-location-add]');
+    var hiddenMods = input.parentElement.querySelector('[data-mod-count]');
     function refresh() {
       hide();
       var value = input.value.trim();
@@ -1814,27 +1859,35 @@
         });
         weaponChoices = Array.from(ids).sort(weaponOrder);
       }
+      if (!showMods && modIds.has(value)) {
+        showHiddenMods(hiddenMods, 1);
+        return;
+      }
       if (weaponChoices.includes(value)) {
         if (add) add.disabled = false;
         return;
       }
       var matches = weaponQuery(value, '');
-      var found = false;
+      var found = false, hidden = 0;
       weaponChoices.forEach(function (id) {
         if (!matches(id)) return;
         found = true;
         if (type && type.value && !weaponEntry(id).id.startsWith(type.value)) return;
+        if (!showMods && modIds.has(id)) { hidden++; return; }
         var option = document.createElement('button');
         option.type = 'button';
         option.className = 'btn';
         option.value = id;
         option.textContent = weaponEntry(id).label + ' · ' + id;
+        markMod(option, id);
         results.appendChild(option);
       });
+      showHiddenMods(hiddenMods, hidden);
       results.hidden = !results.childElementCount;
       if (add) add.disabled = !value || found;
     }
     function hide() {
+      showHiddenMods(hiddenMods, 0);
       results.hidden = true;
       results.replaceChildren();
       if (add) add.disabled = true;
@@ -1858,6 +1911,9 @@
       }
     });
     input.addEventListener('input', refresh);
+    modRefresh.push(function () {
+      if (input.value || type?.value) input.dispatchEvent(new Event('input'));
+    });
     if (type) type.addEventListener('change', refresh);
     input.addEventListener('keydown', function (event) {
       if (results.hidden) return;
@@ -2250,11 +2306,15 @@
     var type = list.querySelector('[data-weapon-type]');
     var nav = list.querySelector('[data-weapon-nav]');
     var hits = [], currentHit = null, savedScroll = null;
+    var modCount = weapon && type.parentElement.querySelector('[data-mod-count]');
+    var hiddenActive = 0, hiddenAvailable = 0;
+    var noneSelected = weapon && ap.querySelector('[data-list-none]').textContent;
     if (weapon) {
       [ap, cp].forEach(function (p) {
         var choices = rowEls(p);
         choices.forEach(function (row) {
           row.querySelector('.cfg-list-id').textContent = weaponEntry(row.dataset.value).label;
+          markMod(row.querySelector('.cfg-list-pick'), row.dataset.value);
         });
         choices.sort(function (a, b) { return weaponOrder(a.dataset.value, b.dataset.value); });
         p.querySelector('[data-list-rows]').replaceChildren(...choices, p.querySelector('[data-list-none]'));
@@ -2348,21 +2408,30 @@
         return id.includes(term) || !!normalized && row.dataset.terms.includes(normalized);
       }
       var count = rows.length;
+      var hidden = 0;
+      function hideRow(row) {
+        var hide = filtering && !match(row);
+        if (!hide && weapon && !showMods && modIds.has(row.dataset.value)) {
+          hidden++;
+          hide = true;
+        }
+        if (row.hidden !== hide) row.hidden = hide;
+        if (hide) count--;
+        return hide;
+      }
       if (p === cp) {
-        rows.forEach(function (row) {
-          var hide = filtering && !match(row);
-          if (row.hidden !== hide) row.hidden = hide;
-          if (hide) count--;
-        });
+        rows.forEach(hideRow);
+        hiddenAvailable = hidden;
       } else {
         var scroller = p.querySelector('[data-list-rows]');
         if (filtering && savedScroll === null) savedScroll = scroller.scrollTop;
         var previous = hits.indexOf(currentHit);
         hits = rows.filter(function (row) {
-          var hit = filtering && match(row);
+          var hit = weapon ? !hideRow(row) && filtering : filtering && match(row);
           row.toggleAttribute('data-weapon-hit', hit);
           return hit;
         });
+        hiddenActive = hidden;
         var index = hits.indexOf(currentHit);
         showHit(index >= 0 ? index : Math.max(0, Math.min(previous, hits.length - 1)), reveal);
         if (!filtering && savedScroll !== null) {
@@ -2371,6 +2440,13 @@
         }
       }
       p.querySelector('[data-list-n]').textContent = p === cp ? message('matches', {n: count}) : count;
+      if (weapon) {
+        showHiddenMods(modCount, hiddenAvailable + hiddenActive);
+        if (p === ap) {
+          if (count !== rows.length) p.querySelector('[data-list-n]').textContent = count + ' / ' + rows.length;
+          p.querySelector('[data-list-none]').textContent = rows.length ? labels.noMatches : noneSelected;
+        }
+      }
       p.querySelector('[data-list-none]').hidden = count !== 0;
       var empty = cp.querySelector('[data-list-none]');
       empty.textContent = hits.length ? '→ ' + ap.getAttribute('aria-label') + ' · ' + message('matches', {n: hits.length}) : labels.noMatches;
@@ -2439,6 +2515,7 @@
       id.title = value;
       id.textContent = weapon ? weaponEntry(value).label : value;
       label.appendChild(id);
+      if (weapon) markMod(label, value);
       if (aircraft && check.checked !== (original[value] === 'active')) {
         var change = document.createElement('span');
         change.className = check.checked ? 'cfg-badge' : 'cfg-badge warn';
@@ -2704,8 +2781,10 @@
       }
       var error = active.includes(value) ? txt.noteIn.replace('{value}', function () { return value; })
         : available.includes(value) ? (weapon ? labels.availableWeapon : labels.availableAircraft) : '';
+      var hidden = weapon && !list.querySelector('[data-aircraft-add] [data-mod-count]').hidden;
+      if (hidden && modIds.has(value)) error = '';
       list.querySelector('[data-aircraft-error]').textContent = error;
-      addBtn.disabled = locked || !value || !!error ||
+      addBtn.disabled = locked || !value || !!error || hidden ||
         (weapon && !list.querySelector('[data-weapon-suggestions]').hidden);
     }
 
@@ -2729,6 +2808,7 @@
           checkCustomId();
         });
         type.addEventListener('change', searchEquipment);
+        modRefresh.push(searchEquipment);
       }
       search.addEventListener('input', searchEquipment);
       search.addEventListener('keydown', function (event) {
