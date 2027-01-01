@@ -193,9 +193,6 @@
 {% endmacro %}
 {% if not form_only|default(false) %}
 {{ messages('editor') }}
-{% if weapon_search is defined %}
-<span hidden id="fh-weapon-search" data-index='{{ weapon_search | tojson }}' data-mods='{{ weapon_mods | default([]) | tojson }}'></span>
-{% endif %}
 <div class="page-head">
   <h1 id="fh-editor-title" tabindex="-1">{{ _(page_title) }}</h1>
   <div class="sub">{{ _(lead) }}
@@ -282,6 +279,10 @@
       data-unsaved-pattern="{{ _(text.unsaved_changes) }}"
       data-unsaved-word="{{ _(text.unsaved) }}">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  {% if weapon_search is defined %}
+  <span hidden id="fh-weapon-search" data-digest="{{ weapon_digest }}"
+        data-index='{{ weapon_search | tojson }}' data-mods='{{ weapon_mods | tojson }}'></span>
+  {% endif %}
   <input type="hidden" name="config_revision" value="{{ target.revision }}">
   <input type="hidden" name="{{ server_param }}" value="{{ server_value }}">
   <input type="hidden" name="{{ mission_param }}" value="{{ mission_value }}">

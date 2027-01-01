@@ -942,8 +942,24 @@ async def test_weapon_catalog_search_follows_verified_latest_asset(monkeypatch):
             body = json.dumps(data | invalid).encode()
             assert await weaponcatalog.load_latest() == (bomb, rack, extra)
             assert weaponcatalog.search_metadata() is search
+        legacy_mods = weaponcatalog.mod_weapon_ids()
+        for mods, expected in (({"missiles": ["EXTRA"]}, (extra,)), ({"bombs": ["GBU_38"]}, (bomb,)), ({}, ())):
+            body = json.dumps(data | {"modWeapons": mods}).encode()
+            assert await weaponcatalog.load_latest() == (bomb, rack, extra)
+            assert set(weaponcatalog.mod_weapon_ids()) == set(legacy_mods).union(expected)
+        for mods in ({"missiles": ["unknown"]}, {"bombs": ["GBU_38", "GBU_38"]}, {"bombs": "GBU_38"}, []):
+            body = json.dumps(data | {"modWeapons": mods, "metadata": {rack: data["metadata"][rack]}}).encode()
+            assert await weaponcatalog.load_latest() == (bomb, rack, extra)
+            assert weaponcatalog.search_metadata()[bomb] == search[bomb]
+            assert set(weaponcatalog.mod_weapon_ids()) == set(legacy_mods)
+        # A store moved back into ordinary stock must lose its offline badge.
+        moved = "weapons.missiles.AIM_9X2"
+        body = json.dumps(data | {"weaponIds": [moved, bomb], "modWeapons": {}}).encode()
+        assert await weaponcatalog.load_latest() == (moved, bomb, rack, extra)
+        assert set(weaponcatalog.mod_weapon_ids()) == set(legacy_mods) - {moved}
         body = _catalog_body([bomb]).encode()
         assert await weaponcatalog.load_latest() == (bomb,)
+        assert weaponcatalog.mod_weapon_ids() == legacy_mods
         assert weaponcatalog.search_metadata()[bomb] != search[bomb]
     finally:
         weaponcatalog.clear_cache()
@@ -1404,6 +1420,21 @@ def test_mod_filter_follows_allow_mods_and_era_locks(config_dir, monkeypatch):
         assert toggle.is_checked() and allow.is_checked()
 
 
+def test_location_mod_catalog_without_weapon_buckets(config_dir, monkeypatch):
+    import asyncio
+
+    sample = FIXTURE.split('-- @gui label="Forbidden Weapons All Eras"')[0] + '''
+allowedPlanes = { "F-16C_50" }
+WarehouseWeaponsAllowedAtAirbases = { ["Test"] = { ["weapons.bombs.RN-24"] = { "One" } } }
+WarehouseWeaponLocationAirbases = { ["Test"] = { "One", "Two" } }
+'''
+    missile = "weapons.missiles.NEW_STORE"
+    response = asyncio.run(_render(config_dir, monkeypatch, sample, catalog=(missile,)))
+    assert 'id="location-weapons"' in response.text
+    choices = response.text.split('id="location-weapons"', 1)[1].split('</datalist>', 1)[0]
+    assert f'value="{missile}"' in choices
+
+
 def test_weapon_search_both_panes_and_locations(config_dir, monkeypatch):
     import asyncio
 
@@ -1733,6 +1764,78 @@ async def test_inline_save_keeps_the_view_and_resets_discard_to_the_written_conf
         await page.wait_for_url("**/foothold/editor?server=Nevada%20Poker%20Night&config=WW2")
         await page.add_script_tag(path=str(Path(foothold_page.__file__).parent / "static" / "foothold.js"))
         assert await opened.evaluate_all("els => els.map(el => el.parentElement.id)") == ["sec-mission-options"]
+        await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_inline_save_refreshes_weapon_badges_only_when_catalog_changes(config_dir, monkeypatch, request):
+    import hashlib
+    import json
+
+    ensure_playwright_browser()
+    from playwright.async_api import async_playwright
+
+    weaponcatalog.clear_cache()
+    request.addfinalizer(weaponcatalog.clear_cache)
+    item = "weapons.missiles.AIM_120"
+    data = dict(schema=1, releaseTag="v6.7.2", weaponIds=[item], modWeapons={})
+    body = json.dumps(data).encode()
+
+    async def latest():
+        return releases.parse_release(_release_body(size=len(body), digest=hashlib.sha256(body).hexdigest()))
+
+    async def fetch(url, limit):
+        assert url == _catalog_url() and limit == len(body)
+        return body
+
+    monkeypatch.setattr(releases, "latest", latest)
+    monkeypatch.setattr(releases, "_fetch", fetch)
+    seam = Seam().install(monkeypatch)
+    seam.text = FIXTURE
+    server, other = _cluster()
+    app = _app(config_dir, [server, other])
+    async with asgi_client(app) as http, async_playwright() as driver:
+        await sign_in(http, "hoster")
+        editor = await http.get(foothold_page.EDITOR_PATH, params=dict(server=server.name, config="Normal"))
+        markup = re.sub(r"<script\b.*?</script>|<link\b[^>]*>", "", editor.text, flags=re.S)
+        markup = markup.replace("</head>", "<style>" + _shipped_css() + "</style></head>")
+        browser = await driver.chromium.launch()
+        page = await browser.new_page()
+        updates = []
+
+        async def submit(route):
+            post = route.request
+            headers = {key: value for key, value in post.headers.items()
+                       if key in ("accept", "content-type", "x-foothold-weapon-catalog")}
+            response = await http.post(foothold_page.SAVE_PATH, content=post.post_data_buffer, headers=headers)
+            updates.append("fh-weapon-search" in response.json()["form"])
+            await route.fulfill(status=response.status_code, content_type="application/json", body=response.content)
+
+        await page.route("**/*", lambda route: route.abort())
+        await page.route("**/foothold/save", submit)
+        await page.set_content(markup.replace("<head>", '<head><base href="https://test/">'))
+        await page.add_script_tag(path=str(Path(foothold_page.__file__).parent / "static" / "foothold.js"))
+        await page.locator("#sec-aircraft-weapons > details > summary").click()
+        search = page.locator('[data-weapon="Forbidden"] [data-list-filter]')
+        await search.fill("AIM-120")
+        row = page.locator(f'li[data-value="{item}"]')
+        mods = page.locator("[data-weapon-mods]")
+        assert await row.is_visible() and not await mods.is_checked()
+
+        # Only the MOD classification changes under the same release tag.
+        body = json.dumps(data | {"modWeapons": {"missiles": ["AIM_120"]}}).encode()
+        for changed in (True, False):
+            await row.locator("input").click()
+            await page.locator(".cfg-save").click()
+            await page.locator('[data-state="saved"]').wait_for()
+            assert await row.locator("[data-mod-badge]").count() == 1
+            assert await row.is_hidden() == changed
+            assert await row.locator("input").is_checked() == changed
+            assert await search.input_value() == "AIM-120"
+            await mods.check()
+            assert await row.is_visible()
+        assert updates == [True, False]
+        assert len(seam.writes) == 2
         await browser.close()
 
 

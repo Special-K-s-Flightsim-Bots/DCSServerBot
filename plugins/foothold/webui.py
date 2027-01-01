@@ -1662,7 +1662,7 @@ _LOCATION_RULES = "WarehouseWeaponsAllowedAtAirbases"
 _LOCATION_CATALOG = "WarehouseWeaponLocationAirbases"
 
 
-def _equipment_tabs(fields, doc, values, locations: bool) -> list[str]:
+def _equipment_tabs(fields, doc, values, locations: bool, catalog: tuple[str, ...]) -> list[str]:
     tabs = ("Aircraft", "Inventory caps", "Restrictions", "Locations")
     weapons = set()
     for field in fields:
@@ -1688,7 +1688,7 @@ def _equipment_tabs(fields, doc, values, locations: bool) -> list[str]:
             "key": _LOCATION_RULES, "kind": "locations", "equipment": "Locations",
             "label": "Allowed warehouses", "help": None, "hint": None, "disabled": False,
             "warehouses": doc.warehouse_catalog(),
-            "rules": doc.setting(_LOCATION_RULES).value, "weapons": sorted(weapons),
+            "rules": doc.setting(_LOCATION_RULES).value, "weapons": sorted(weapons or catalog),
             "rule": configrules.editor_rule(lock, values), "rule_hidden": False,
             "rule_locked": values.get("PvP", "").casefold() == "true",
         })
@@ -1779,7 +1779,7 @@ def _build_sections(request: Request, doc, *, catalog: tuple[str, ...] = (),
         roles = _section_roles(section.name, fields, doc, label_overrides)
         equipment = []
         if section.name == "Aircraft / Weapons":
-            equipment = _equipment_tabs(fields, doc, values, locations)
+            equipment = _equipment_tabs(fields, doc, values, locations, catalog)
             total += int(locations)
         else:
             _section_headings(section.name, fields)
@@ -1890,11 +1890,13 @@ async def _editor_form_context(request, context, server, mission, target, *, met
     )
     if target.present:
         doc = configdoc.parse(target.text)
-        has_weapons = any(key in doc for key in _WEAPON_LISTS)
-        catalog = await weaponcatalog.load_latest() if has_weapons else ()
-        if not context.get("form_only") and (has_weapons or _LOCATION_RULES in doc):
-            context["weapon_search"] = await asyncio.to_thread(weaponcatalog.search_metadata)
-            context["weapon_mods"] = await asyncio.to_thread(weaponcatalog.mod_weapon_ids)
+        has_weapons = any(key in doc for key in _WEAPON_LISTS) or _LOCATION_RULES in doc
+        catalog = ()
+        if has_weapons:
+            known = request.headers.get("x-foothold-weapon-catalog") if context.get("form_only") else None
+            catalog, digest, search, mods = await weaponcatalog.editor_snapshot(known)
+            if search is not None:
+                context.update(weapon_digest=digest, weapon_search=search, weapon_mods=mods)
         if metadata is None:
             metadata = await _read_display_metadata(server.node, target.path)
         sections, total = _build_sections(request, doc, catalog=catalog, **metadata)

@@ -548,6 +548,7 @@
   var signal = lifetime.signal;
   var scrollPanel = form.closest('main.wrap');
 
+  var metadata = form.querySelector('#fh-weapon-search');
   var saveButton = form.querySelector('.cfg-save');
   var reviewedButton = form.querySelector('[name="review_additions"]');
   var validateButton = form.querySelector('[data-validate]');
@@ -611,8 +612,10 @@
       saveButton.disabled = true;
       showSaveStatus(saveStatus, 'saving');
       try {
+        var headers = {Accept:'application/json'};
+        if (metadata) headers['X-Foothold-Weapon-Catalog'] = metadata.dataset.digest;
         var response = await fetch(saveButton.formAction, {
-          method:'POST', headers:{Accept:'application/json'}, body:draft, redirect:'error'
+          method:'POST', headers:headers, body:draft, redirect:'error'
         });
         if (!response.ok) throw new Error();
         var result = await response.json();
@@ -624,6 +627,8 @@
         template.innerHTML = result.form;
         var next = template.content.querySelector('#foothold-form');
         if (!next || !next.querySelector('[name="config_revision"]').value) throw new Error();
+        // The server omits the index only when the verified catalog is unchanged.
+        if (metadata && !next.querySelector('#fh-weapon-search')) next.prepend(metadata);
         lifetime.abort();
         replaceEditor(form, next, scroller, bindEditor);
         showSaveStatus(next.querySelector('[data-save-status]'), 'saved');
@@ -1708,7 +1713,6 @@
 
   // Build one searchable entry for each actual choice. The original DCS ID
   // remains the membership key and is the only value used for edits.
-  var metadata = form.ownerDocument.getElementById('fh-weapon-search');
   var weaponData = metadata ? JSON.parse(metadata.dataset.index) : {};
   var modIds = new Set(metadata && metadata.dataset.mods ? JSON.parse(metadata.dataset.mods) : []);
   function markMod(parent, id) {
