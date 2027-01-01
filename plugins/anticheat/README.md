@@ -133,7 +133,12 @@ module set, while the stock preset fills an empty type or adds a type with no mo
 install). A preset-only type whose resolved weapon set is largely contained in one
 module-derived type's set (at least 80 % of its resolved weapons already allowed there, subset
 included) is a MissionEditor display-name alias of that type and is dropped instead of written
-as a second key. The Flaming Cliffs flyable types whose presets are their only allowlist source
+as a second key. A preset-only type whose name extends a module-derived type by a short variant
+suffix (Su-25T, Su-25TM over Su-25) inherits that base type's module station weapons: DCS shares
+an airframe's station table across its flyable variants, so a weapon the base module declares
+(`weapons.nurs.S-25-O` from the Su-25 `{S_25_O}` station) is allowed on the variant even when no
+variant preset lists it; the variant is kept as its own type, never dropped as a display-name
+alias. The Flaming Cliffs flyable types whose presets are their only allowlist source
 (Su-27, Su-33, Su-25T, F-15C, MiG-29A/G/S, Mi-8MT, UH-1H) are kept even when another module
 type shares their weapons, because their `unitType` is the player-reported internal typeName.
 The general map also reads the MissionGenerator's shared `pylons` table from

@@ -258,3 +258,83 @@ declare_loadout({ CLSID = "M261_MK151", attribute = m151.wsTypeOfWeapon })
     assert any(item["file"].endswith("GeneratorData/others.lua")
                for item in report["skipped"])
     assert broken.is_file()
+
+
+S25_O = "weapons.nurs.S-25-O"
+C25 = "weapons.nurs.C_25"
+S25O_CLSID = "{S_25_O}"
+S25OFM_CLSID = "{A0648264-4BC0-4EE8-A543-D119F6BA4257}"
+
+S25_WEAPON_PACK = f"""
+local s25o = {{ name = "S-25-O", wsTypeOfWeapon = {{4, 7, 3, 11}} }}
+local c25 = {{ name = "C_25", wsTypeOfWeapon = {{4, 7, 3, 35}} }}
+declare_weapon(s25o)
+declare_weapon(c25)
+declare_loadout({{ CLSID = "{S25O_CLSID}", attribute = s25o.wsTypeOfWeapon }})
+declare_loadout({{ CLSID = "{S25OFM_CLSID}", attribute = c25.wsTypeOfWeapon }})
+"""
+
+
+def _aircraft_module(dcs: Path, module: str, name: str, clsids: list[str]) -> None:
+    stations = ", ".join(f'{{ CLSID = "{clsid}" }}' for clsid in clsids)
+    _write(dcs / "CoreMods" / "aircraft" / module / f"{module}.lua", f'''
+local plane = {{
+    Name = "{name}",
+    Pylons = {{ pylon(1, 0, 0, 0, 0, {{}}, {{ {stations} }}, 1) }},
+}}
+add_aircraft(plane)
+''')
+
+
+def test_su_25t_and_su_25tm_inherit_the_su_25_station_s_25_o(tmp_path):
+    dcs = _dcs(tmp_path, "")
+    _weapon_pack(dcs, S25_WEAPON_PACK)
+    _aircraft_module(dcs, "Su25", "Su-25", [S25O_CLSID, S25OFM_CLSID])
+    _stock_preset(dcs, "Su-25T", [S25OFM_CLSID])
+    _stock_preset(dcs, "Su-25TM", [S25OFM_CLSID])
+    allowlist, report = al.build_allowlist(str(dcs))
+    assert S25_O in allowlist["Su-25"]
+    assert S25_O in allowlist["Su-25T"]
+    assert S25_O in allowlist["Su-25TM"]
+    assert C25 in allowlist["Su-25T"]
+    assert C25 in allowlist["Su-25TM"]
+    assert report["variant_inherited"] == {"Su-25T": "Su-25", "Su-25TM": "Su-25"}
+    assert report["skipped"] == []
+    assert report["unresolved_clsids"] == 0
+
+
+def test_preset_only_variant_inherits_a_module_base_without_the_keep_list(tmp_path):
+    dcs = _dcs(tmp_path, "")
+    _weapon_pack(dcs, """
+local r73 = { name = "R_73", wsTypeOfWeapon = {4, 4, 7, 1} }
+local r27 = { name = "R_27ER", wsTypeOfWeapon = {4, 4, 7, 2} }
+declare_weapon(r73)
+declare_weapon(r27)
+declare_loadout({ CLSID = "{R73}", attribute = r73.wsTypeOfWeapon })
+declare_loadout({ CLSID = "{R27ER}", attribute = r27.wsTypeOfWeapon })
+""")
+    _aircraft_module(dcs, "TestPlane", "Test_Plane", ["{R73}"])
+    _stock_preset(dcs, "Test_PlaneB", ["{R73}", "{R27ER}"])
+    allowlist, report = al.build_allowlist(str(dcs))
+    assert allowlist["Test_PlaneB"] == ["weapons.missiles.R_27ER", "weapons.missiles.R_73"]
+    assert report["variant_inherited"] == {"Test_PlaneB": "Test_Plane"}
+    assert report["preset_dropped"] == 0
+
+
+def test_a_non_variant_preset_only_type_does_not_inherit(tmp_path):
+    dcs = _dcs(tmp_path, "")
+    _weapon_pack(dcs, """
+local r73 = { name = "R_73", wsTypeOfWeapon = {4, 4, 7, 1} }
+local r27 = { name = "R_27ER", wsTypeOfWeapon = {4, 4, 7, 2} }
+declare_weapon(r73)
+declare_weapon(r27)
+declare_loadout({ CLSID = "{R73}", attribute = r73.wsTypeOfWeapon })
+declare_loadout({ CLSID = "{R27ER}", attribute = r27.wsTypeOfWeapon })
+""")
+    _aircraft_module(dcs, "TestPlane", "Test_Plane", ["{R73}"])
+    _stock_preset(dcs, "Different_Aircraft", ["{R27ER}"])
+    _stock_preset(dcs, "Test_Plane_Trainer", ["{R27ER}"])
+    allowlist, report = al.build_allowlist(str(dcs))
+    assert allowlist["Different_Aircraft"] == ["weapons.missiles.R_27ER"]
+    assert allowlist["Test_Plane_Trainer"] == ["weapons.missiles.R_27ER"]
+    assert report["variant_inherited"] == {}

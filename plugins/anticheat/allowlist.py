@@ -31,6 +31,11 @@ what they declare instead of parsing them by hand:
   set (module data wins); the presets fill a gap or add a type that has no module Lua at all.
   The MissionGenerator ``pylons`` table and the weapon encyclopedia directory are also part of
   the general fingerprint.
+* A preset-only type whose name extends a module-derived type by a short variant suffix
+  (``Su-25T``/``Su-25TM`` over ``Su-25``) inherits the base type's module station weapons: DCS
+  shares the airframe's station table with every flyable variant, so a weapon the base module
+  declares (``weapons.nurs.S-25-O`` from the Su-25 ``{S_25_O}`` station) is allowed on the
+  variant even when no variant preset lists it; the variant is kept as its own type.
 * A preset-only type is a MissionEditor display-name alias when at least 80 % of its resolved
   weapon set is already allowed on a module-derived type (subset included); such an alias is
   dropped instead of written as a second key. The Flaming Cliffs flyable types whose presets are
@@ -132,6 +137,9 @@ PRESET_ONLY_KEEP = frozenset({
 # Minimum share of a preset-only type's resolved weapons that must already be allowed on one
 # module-derived type for the preset to count as a display-name duplicate.
 PRESET_DUPLICATE_SHARE = 0.8
+# A variant suffix after a module-derived type name (Su-25T, Su-25TM); longer names are not
+# treated as airframe variants.
+_VARIANT_SUFFIX_RE = re.compile(r"^[A-Za-z0-9]{1,4}$")
 BOT_ROOT = Path(__file__).resolve().parents[2]
 # Maximum deprecated-CLSID alias hops followed for one station reference.
 MAX_ALIAS_HOPS = 16
@@ -850,23 +858,40 @@ def _preset_duplicates_module_type(resolved: set[str],
     return False
 
 
+def _variant_base(type_name: str, module_sets: dict[str, set[str]]) -> str | None:
+    """The longest module-derived type whose name *type_name* extends by a short variant suffix."""
+    best: str | None = None
+    for base in module_sets:
+        if type_name == base or not type_name.startswith(base):
+            continue
+        if not _VARIANT_SUFFIX_RE.match(type_name[len(base):]):
+            continue
+        if best is None or len(base) > len(best):
+            best = base
+    return best
+
+
 def _scan_stock_presets(dcs_path: str, result: dict[str, set[str]], resolve,
                         static_resolve, skipped: list[dict],
                         unresolved: _UnresolvedTracker,
-                        module_types: set[str]) -> list[str]:
+                        module_types: set[str]) -> tuple[list[str], dict[str, str]]:
     """Fill aircraft types from ``<dcs>/MissionEditor/data/scripts/UnitPayloads/*.lua``.
 
     A type that module data already resolved keeps its module set; the stock preset only
-    adds a type with no module-derived weapons or replaces an empty module entry. A new
-    preset-only type whose resolved weapons are largely contained in a module-derived type's
-    set is treated as a display-name alias and dropped; returns the dropped type names.
+    adds a type with no module-derived weapons or replaces an empty module entry. A preset-only
+    variant of a module-derived type (a short suffix after the base name) also inherits the
+    base type's module station weapons and is kept as a type of its own (not a display-name
+    alias). A new preset-only type whose resolved weapons are largely contained in a
+    module-derived type's set is treated as a display-name alias and dropped; returns the dropped
+    type names and the inherited ``{type: base}`` map.
     """
     root = stock_presets_root(dcs_path)
     if not root.is_dir():
-        return []
+        return [], {}
     module_sets = {name: set(weapons) for name, weapons in result.items()
                    if name in module_types and weapons}
     dropped: list[str] = []
+    inherited: dict[str, str] = {}
     for path in sorted(root.glob("*.lua")):
         rel = _rel(path, dcs_path)
         try:
@@ -884,14 +909,19 @@ def _scan_stock_presets(dcs_path: str, result: dict[str, set[str]], resolve,
                 resolved.add(type_name_resolved)
             elif static_resolve(clsid) is None:
                 unresolved_clsids.append(clsid)
-        if (type_name not in PRESET_ONLY_KEEP
+        base_name = _variant_base(type_name, module_sets)
+        if base_name:
+            resolved.update(module_sets[base_name])
+            inherited[type_name] = base_name
+        if (type_name not in PRESET_ONLY_KEEP and base_name is None
                 and _preset_duplicates_module_type(resolved, module_sets)):
             dropped.append(type_name)
+            inherited.pop(type_name, None)
             continue
         for clsid in unresolved_clsids:
             unresolved.add(type_name, clsid, rel)
         result[type_name] = resolved
-    return sorted(dropped)
+    return sorted(dropped), inherited
 
 
 def _scan_generator_pylons(dcs_path: str, skipped: list[dict]) -> dict[str, dict[str, str]]:
@@ -1036,9 +1066,10 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
         if root != core_root:
             mod_aircraft += len(root_aircraft)
     preset_dropped: list[str] = []
+    inherited_variants: dict[str, str] = {}
     if stock_presets:
-        preset_dropped = _scan_stock_presets(dcs_path, result, resolve, static_resolve,
-                                             skipped, unresolved, set(result))
+        preset_dropped, inherited_variants = _scan_stock_presets(
+            dcs_path, result, resolve, static_resolve, skipped, unresolved, set(result))
         _merge_generator_pylons(dcs_path, result, resolve, static_resolve, skipped,
                                 unresolved)
 
@@ -1082,6 +1113,7 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
         "empty_dropped_aircraft": empty_dropped,
         "preset_dropped": len(preset_dropped),
         "preset_dropped_aircraft": preset_dropped,
+        "variant_inherited": dict(sorted(inherited_variants.items())),
         "per_aircraft": {name: len(weapons) for name, weapons in allowlist.items()},
         "skipped": sorted(skipped, key=lambda item: item["file"]),
     }
