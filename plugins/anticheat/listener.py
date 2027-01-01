@@ -1372,6 +1372,19 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         if state is not None and name:
             state.detectors.reset_player(name)
 
+    @event(name="onPlayerChangeSlot")
+    async def onPlayerChangeSlot(self, server: Server, data: dict) -> None:
+        """Drop the player's track on a slot change: the next aircraft starts fresh."""
+        if not self._enabled(server):
+            return
+        state = self.states.get(server.name)
+        name = data.get('name')
+        if not name and data.get('ucid'):
+            player = server.get_player(ucid=data.get('ucid'))
+            name = getattr(player, 'name', None) if player else None
+        if state is not None and name:
+            state.detectors.reset_player(name)
+
     @event(name="registerDCSServer")
     async def registerDCSServer(self, server: Server, data: dict) -> None:
         if not self._enabled(server):
@@ -1823,8 +1836,17 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 else:
                     state.detectors.engine_startup(uid, event_time)
             return
+        if event_name in ('S_EVENT_REFUELING', 'S_EVENT_REFUELING_COMPLETE'):
+            initiator_data = data.get('initiator')
+            if isinstance(initiator_data, dict):
+                initiator = initiator_data.get('name')
+                state = self.states.get(server.name)
+                if initiator and state is not None:
+                    state.detectors.refuel_player(initiator, self._event_time(data))
+            return
         if event_name in ('S_EVENT_BIRTH', 'S_EVENT_DEAD', 'S_EVENT_PILOT_DEAD',
-                          'S_EVENT_PLAYER_ENTER_UNIT', 'S_EVENT_PLAYER_LEAVE_UNIT'):
+                          'S_EVENT_PLAYER_ENTER_UNIT', 'S_EVENT_PLAYER_LEAVE_UNIT',
+                          'S_EVENT_PLAYER_ENTER_AIRCRAFT'):
             initiator_data = data.get('initiator')
             if not isinstance(initiator_data, dict):
                 initiator_data = {}
@@ -1847,7 +1869,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                     uid = birth_object_id(initiator_data)
                     if uid is not None and event_name in (
                             'S_EVENT_BIRTH', 'S_EVENT_DEAD', 'S_EVENT_PILOT_DEAD',
-                            'S_EVENT_PLAYER_LEAVE_UNIT'):
+                            'S_EVENT_PLAYER_LEAVE_UNIT',
+                            'S_EVENT_PLAYER_ENTER_AIRCRAFT'):
                         # respawn, unit loss or leaving the unit ends any engine-out state
                         state.detectors.clear_engine(uid)
                     state.detectors.reset_player(initiator)

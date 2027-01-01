@@ -290,6 +290,21 @@ class PlayerTrack:
         self._fuel_rise_since = None
         self._fuel_settle_until = None
 
+    def fuel_refuel(self, t: float | None = None) -> None:
+        """Re-baseline fuel after a refuelling event: the level may legally rise from *t* on.
+
+        With a mission time the following ``fuel_settle_s`` is a settle window, so rows of a
+        frame batch sampled before the event cannot anchor the baseline against the new level.
+        """
+        self._fuel_min = None
+        self._fuel_rise_since = None
+        if t is None:
+            self._fuel_settle_until = None
+            return
+        until = t + SCAN_DEFAULTS["fuel_settle_s"]
+        if self._fuel_settle_until is None or until > self._fuel_settle_until:
+            self._fuel_settle_until = until
+
     def _trim(self) -> None:
         if not self.frames:
             return
@@ -637,6 +652,8 @@ class DetectorSet:
         # unit id -> engine-out spans (shutdown mission time, startup mission time or None
         # while the engines are still out)
         self._engine_glide: dict[int, list[tuple[float, float | None]]] = {}
+        # player name -> mission time of the latest refuelling event not yet seen by a frame
+        self._fuel_refuel_at: dict[str, float] = {}
 
     def settings(self, name: str) -> dict:
         return detector_settings(self.config, name)
@@ -652,17 +669,37 @@ class DetectorSet:
         self._last_finding.clear()
         self._statistical.clear()
         self._engine_glide.clear()
+        self._fuel_refuel_at.clear()
 
     def reset_player(self, name: str) -> None:
         """Forget one player's track: the next frame starts a fresh flight.
 
         A respawn resets the track only; the connection-session statistical count survives.
         """
+        self._fuel_refuel_at.pop(name, None)
         track = self.tracks.pop(name, None)
         if track is not None:
             if track.frames:
                 self.clear_engine(track.frames[-1].uid)
             track.reset()
+
+    def refuel_player(self, name: str, t: float | None = None) -> None:
+        """Record a refuelling event for one player: the fuel level may legally rise from *t* on.
+
+        The settle window is kept per player until a frame inside it is fed, so a batch sampled
+        just before the event cannot anchor the old level after a track was just created.
+        """
+        track = self.tracks.get(name)
+        if t is None:
+            if track is not None:
+                track.fuel_refuel(None)
+            self._fuel_refuel_at.pop(name, None)
+            return
+        previous = self._fuel_refuel_at.get(name)
+        if previous is None or t > previous:
+            self._fuel_refuel_at[name] = t
+        if track is not None:
+            track.fuel_refuel(t)
 
     def _latest_uid_time(self, uid: int) -> float:
         """Latest sampled mission time of *uid*, or 0.0 when no track holds that aircraft."""
@@ -767,6 +804,12 @@ class DetectorSet:
                     # a new unit id is another aircraft (respawn, slot change, air-start)
                     self.clear_engine(previous.uid)
                     self.clear_engine(frame.uid)
+            mark = self._fuel_refuel_at.get(frame.name)
+            if mark is not None:
+                if frame.t <= mark + SCAN_DEFAULTS["fuel_settle_s"]:
+                    track.fuel_refuel(mark)
+                else:
+                    del self._fuel_refuel_at[frame.name]
             frame_limits = limits.get(frame.type) if limits else None
             for finding in track.feed(frame, frame_limits):
                 if self._cooled(frame.name, finding, frame.t):

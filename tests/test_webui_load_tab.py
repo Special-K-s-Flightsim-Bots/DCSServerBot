@@ -80,7 +80,19 @@ def series(values: tuple[float | None, ...], *, field: str = "players") -> list[
     return rows
 
 
-def payload(rows: list[dict], *, scale: str = "24h", nodes=None) -> dict:
+def pools(rows: list[dict], *, node: str = "dcs-master-01") -> list[dict]:
+    """Per-bucket pool rows for the fixture: AsyncPool and SyncPool on every bucket."""
+    out = []
+    for index, row in enumerate(rows):
+        for name, free, queued, wait in (("AsyncPool", 10 + index, 2, 5),
+                                         ("SyncPool", 3, 1, 0)):
+            out.append({"time": row["time"], "node": node, "pool": name,
+                        "pool_available": free, "requests_queued": queued,
+                        "requests_wait_ms": wait, "dcs_queue": 2, "asyncio_queue": 3})
+    return out
+
+
+def payload(rows: list[dict], *, scale: str = "24h", nodes=None, pool_rows=None) -> dict:
     return {
         "scale": scale,
         "window": {"start": "2026-10-30T00:00:00", "end": "2026-10-31T21:50:00",
@@ -96,6 +108,7 @@ def payload(rows: list[dict], *, scale: str = "24h", nodes=None) -> dict:
             {"node": "dcs-offline", "pool_available": None, "requests_queued": None,
              "requests_wait_ms": None, "dcs_queue": None, "asyncio_queue": None, "spark": []},
         ],
+        "pools": pools(rows) if pool_rows is None else pool_rows,
     }
 
 
@@ -155,20 +168,21 @@ async def test_the_four_table_tabs_still_carry_their_badges(app, monkeypatch):
 # ------------------------------------------------------------------- the route renders the panel
 
 @pytest.mark.asyncio
-async def test_the_route_renders_the_chart_and_the_node_table(app, monkeypatch):
+async def test_the_route_renders_the_chart_and_the_six_graph_cards(app, monkeypatch):
     stub_read(monkeypatch, payload(series((3, 8, 5))))
     response = await fetch(app, f"/?tab={page.LOAD_TAB}")
 
     assert response.status_code == 200
     body = response.text
     assert 'class="ld-svg"' in body, "no chart"
-    assert 'role="table"' in body, "no node table"
-    assert "dcs-master-01" in body and "dcs-a-01" in body
+    assert 'role="table"' not in body, "the Nodes card is gone"
+    assert "ld-row-off" not in body
+    assert len(re.findall(r'class="ld-card ld-pick(?: on)?"', body)) == 6, "six cards, 3 x 2"
     assert body.count("<polyline") >= 1, "the players line is missing"
     assert 'stroke="' in body or 'class="ld-cpu"' in body, "the CPU series is missing"
     assert 'class="ld-now"' in body, "the now edge mark is missing"
-    for value in ("17", "61 ms", "6", "3"):
-        assert value in body, f"the node table lost {value}"
+    for title in ("Players / CPU", "FPS / Ping", "Memory", "Disk", "Network", "Pools"):
+        assert title in body, f"the {title} card is missing"
 
 
 @pytest.mark.asyncio
@@ -304,30 +318,96 @@ async def test_the_chart_is_one_more_target_on_the_live_fragment_path(app, monke
     assert "load-panel" not in other.json(), "the chart is rendered on a tab that does not show it"
 
 
-# ------------------------------------------------------------------- an offline node shows dashes
+# ------------------------------------------------------------------- the Pools graph and its roster
 
 @pytest.mark.asyncio
-async def test_an_offline_node_renders_dashes_and_never_zeroes(app, monkeypatch):
+async def test_the_pools_graph_draws_two_summed_lines_and_the_per_pool_readout(app, monkeypatch):
+    """The Pools graph is a normal two-line chart; its hover carries the per-pool table and the
+    node's queue pair at the bucket under the pointer. The node chips carry the roster."""
+    rows = series((1, 2, 3))
+    stub_read(monkeypatch, payload(rows))
+    body = (await fetch(app, f"/?tab={page.LOAD_TAB}&{page.LOAD_GRAPH_PARAM}=pools")).text
+
+    assert 'class="ld-free"' in body and 'class="ld-queued' in body, "the two Pools lines are missing"
+    assert 'ld-tip-pool' in body and 'data-p="AsyncPool"' in body and 'data-p="SyncPool"' in body
+    assert 'class="ld-nodes"' in body, "the node chips are missing"
+    assert "dcs-offline" in body and "ld-state off" in body, "the offline node is not marked"
+    assert f'name="{page.LOAD_GRAPH_PARAM}" value="pools"' in body
+
+    carried = re.search(r'data-load-hover="([^"]*)"', body)
+    assert carried, "the Pools chart shipped no readout data"
+    data = json.loads(html_lib.unescape(carried.group(1)))
+    assert len(data["rows"]) == 3, data
+    # AsyncPool then SyncPool (POOL_ORDER), each row free · queued · wait, then the queue pair
+    assert data["rows"][0]["p"] == [["10", "2", "5 ms"], ["3", "1", "0 ms"]]
+    assert data["rows"][1]["p"] == [["11", "2", "5 ms"], ["3", "1", "0 ms"]]
+    assert data["rows"][0]["a"] == "3" and data["rows"][0]["d"] == "2"
+    # the summed lines follow the pools: 10 + 3 free, 2 + 1 queued in the first bucket
+    assert float(data["rows"][0]["x"]) == page.LOAD_CHART_LEFT
+
+
+def test_a_bucket_with_no_pool_row_is_a_gap_never_zero():
+    rows = series((1, 2, 3))
+    partial = [row for row in pools(rows) if row["time"] != rows[1]["time"]]
+    data = payload(rows, pool_rows=partial)
+    view = page.load_view(data, scale="24h",
+                          scope={"token": "", "kind": "cluster", "node": None, "server": None},
+                          groups=[], masters=set(), graph="pools")
+    hover = view["chart"]["hover"]["rows"]
+    assert hover[1]["p"] == [[page.NO_VALUE, page.NO_VALUE, page.NO_VALUE],
+                             [page.NO_VALUE, page.NO_VALUE, page.NO_VALUE]]
+    assert hover[1]["ya"] is None and hover[1]["yb"] is None, "an empty bucket drew a dot"
+
+
+def test_the_pools_card_states_its_empty_sentence_when_the_window_has_no_pool_rows():
+    data = payload(series((1, 2, 3)), pool_rows=[])
+    view = page.load_view(data, scale="24h",
+                          scope={"token": "node:dcs-master-01", "kind": "node",
+                                 "node": "dcs-master-01", "server": None},
+                          groups=[], masters=set(), graph="pools")
+    assert view["chart"] is None
+    card = next(card for card in view["minis"] if card["name"] == "pools")
+    assert card["chart"] is None and card["empty"] == page.POOL_EMPTY
+    assert view["pool"]["empty"] == page.POOL_EMPTY
+
+
+@pytest.mark.asyncio
+async def test_the_pools_card_is_not_offered_in_server_scope(app, monkeypatch):
+    """The pool figures are node-level: a server scope hides the card and refuses the param."""
     stub_read(monkeypatch, payload(series((1, 2, 3))))
-    body = (await fetch(app, f"/?tab={page.LOAD_TAB}")).text
+    body = (await fetch(
+        app, f"/?tab={page.LOAD_TAB}&{page.LOAD_SCOPE_PARAM}=server:SRS-1&"
+             f"{page.LOAD_GRAPH_PARAM}=pools")).text
 
-    start = body.index("ld-row-off")
-    row = body[start:body.index("</article>", start)]
-    assert str(page.STATE_OFFLINE) in row, row
-    cells = re.findall(r'<span role="cell" class="num">(.*?)</span>', row)
-    assert cells and all(cell.strip() == page.NO_VALUE for cell in cells), cells
-    assert ">0<" not in row, "an offline node was reported as zero"
+    assert len(re.findall(r'class="ld-card ld-pick(?: on)?"', body)) == 5, \
+        "the server scope offered the Pools card"
+    assert 'aria-label="Pools"' not in body
+    assert f'name="{page.LOAD_GRAPH_PARAM}" value="players"' in body, \
+        "graph=pools on a server scope did not fall back to players"
+    assert "ld-free" not in body and "ld-tip-pool" not in body
 
 
-def test_a_node_with_no_rows_is_offline_even_when_the_window_has_data():
-    """The row's state is the DATA's, not the cluster's: all-``None`` figures say offline."""
-    rows = page.load_node_rows([{"node": "dcs-offline", "pool_available": None,
-                                 "requests_queued": None, "requests_wait_ms": None,
-                                 "dcs_queue": None, "asyncio_queue": None, "spark": []}],
-                               {"kind": "cluster"})
-    assert rows[0]["online"] is False
-    assert rows[0]["state"] == page.STATE_OFFLINE
-    assert rows[0]["pool"] == page.NO_VALUE and rows[0]["wait"] == page.NO_VALUE
+def test_the_pools_graph_is_present_in_node_scope():
+    scope = {"token": "node:dcs-master-01", "kind": "node", "node": "dcs-master-01",
+             "server": None}
+    view = page.load_view(payload(series((1, 2, 3))), scale="24h", scope=scope,
+                          groups=[], masters={"dcs-master-01"}, graph="pools")
+    shown = [card["name"] for card in view["minis"]]
+    assert "pools" in shown and len(shown) == 6
+    assert view["graph"] == "pools" and view["chart"] is not None
+    assert [node["master"] for node in view["pool"]["nodes"] if node["name"] == "dcs-master-01"] \
+        == [True]
+
+
+def test_an_offline_node_is_marked_offline_in_the_pools_roster():
+    scope = {"token": "", "kind": "cluster", "node": None, "server": None}
+    view = page.load_view(payload(series((1, 2, 3))), scale="24h", scope=scope,
+                          groups=[], masters=set(), graph="pools")
+    chips = {chip["name"]: chip for chip in view["pool"]["nodes"]}
+    assert chips["dcs-offline"]["online"] is False
+    assert chips["dcs-offline"]["state"] == page.STATE_OFFLINE
+    assert chips["dcs-master-01"]["online"] is True
+    assert chips["dcs-master-01"]["state"] == page.STATE_ONLINE
 
 
 # ------------------------------------------------------------------- the scope bound, fail closed
@@ -632,17 +712,18 @@ def test_every_bucket_carries_its_hover_readout():
 
 
 @pytest.mark.asyncio
-async def test_picking_a_card_swaps_the_graphs_instead_of_hiding_one(app, monkeypatch):
-    """The pair leaving the big chart lands in the card just picked: the five graphs stay reachable."""
+async def test_picking_a_card_selects_it_as_the_big_chart(app, monkeypatch):
+    """A card is always its own graph: picking one marks it `on` + aria-current and flags it
+    `shown above`, while every other card keeps drawing its own graph."""
     stub_read(monkeypatch, payload(series((1, 2, 3))))
     body = (await fetch(app, f"/?tab={page.LOAD_TAB}&{page.LOAD_GRAPH_PARAM}=memory")).text
 
-    cards = re.findall(r'class="ld-card ld-pick" href="([^"]+)"', body)
-    assert len(cards) == 4, cards
-    # the memory slot now offers the default pair back, and no card offers the shown graph
-    assert not any("graph=memory" in href for href in cards), "the big chart's graph is in a card too"
-    back = [href for href in cards if f"{page.LOAD_GRAPH_PARAM}=" not in href]
-    assert len(back) == 1, f"no card puts the default pair back: {cards}"
+    cards = re.findall(r'<a class="ld-card ld-pick( on)?" href="([^"]+)"', body)
+    assert len(cards) == 6, cards
+    assert any(f"{page.LOAD_GRAPH_PARAM}=memory" in href for _on, href in cards)
+    marked = re.findall(r'class="ld-card ld-pick on" href="([^"]+)"[^>]*aria-current="true"', body)
+    assert len(marked) == 1 and f"{page.LOAD_GRAPH_PARAM}=memory" in marked[0], marked
+    assert body.count("shown above") == 1, "exactly the picked card carries the shown-above tag"
 
     form = body[body.index('class="ld-scope"'):body.index("</form>")]
     assert f'name="{page.LOAD_GRAPH_PARAM}" value="memory"' in form, (
@@ -728,8 +809,9 @@ def test_the_scope_token_is_sized_for_a_name_and_not_for_a_sort_column():
     assert page.MAX_SCOPE_TOKEN > longest + len(page.LOAD_SCOPE_SERVER)
 
 
-def test_the_five_graphs_appear_once_across_the_chart_and_the_cards():
-    """A swap, not a one-way trip: whichever pair is big, the other four are on the cards."""
+def test_every_graph_has_its_own_card_and_the_picked_one_is_marked():
+    """All six cards are always present in cluster scope, each drawing its own graph, and the card
+    the big chart is drawing is the only one marked active."""
     scope = {"token": "", "kind": "cluster", "node": None, "server": None}
     data = payload(series((1, 2, 3)))
     every = set(page.LOAD_GRAPHS)
@@ -737,11 +819,10 @@ def test_the_five_graphs_appear_once_across_the_chart_and_the_cards():
     for graph in every:
         view = page.load_view(data, scale="24h", scope=scope, groups=[], masters=set(), graph=graph)
         shown = [card["name"] for card in view["minis"]]
-        assert len(shown) == 4, shown
-        assert set(shown) == every - {graph}, (graph, shown)
-        if graph != page.LOAD_GRAPH_DEFAULT:
-            assert shown[page.LOAD_MINI_SLOTS.index(graph)] == page.LOAD_GRAPH_DEFAULT, (
-                "the pair that left the big chart did not land in the card that was picked")
+        assert shown == list(page.LOAD_MINI_SLOTS), shown
+        assert set(shown) == every, (graph, shown)
+        assert [card["name"] for card in view["minis"] if card["active"]] == [graph]
+        assert all(card["chart"] is not None for card in view["minis"]), graph
 
 
 @pytest.mark.asyncio
@@ -796,8 +877,17 @@ def test_a_card_is_the_big_chart_drawn_smaller():
         other = "players" if graph != "players" else "fps"
         view = page.load_view(data, scale="24h", scope=scope, groups=[], masters=set(), graph=other)
         card = next(entry for entry in view["minis"] if entry["name"] == graph)["chart"]
-        big = page._chart(page.LOAD_GRAPHS[graph], rows,
-                          {"bucket_seconds": 300}, page.LOAD_BOX_BIG)
+        if graph == page.POOL_GRAPH:
+            # the Pools graph reads the summed pool rows, not a series[] row
+            times = [row["time"] for row in rows]
+            names = page.pool_names(data["pools"])
+            table, _a, _d = page.pool_table(times, data["pools"], names)
+            source = page.summed_rows(times, table, names)
+            big = page._dash_second(page._chart(page.LOAD_GRAPHS[graph], source,
+                                                {"bucket_seconds": 300}, page.LOAD_BOX_BIG))
+        else:
+            big = page._chart(page.LOAD_GRAPHS[graph], rows,
+                              {"bucket_seconds": 300}, page.LOAD_BOX_BIG)
 
         assert [s["colour"] for s in card["series"]] == [s["colour"] for s in big["series"]] == \
             list(page.LOAD_GRAPHS[graph]["colours"]), f"{graph}: the card recoloured its pair"

@@ -68,6 +68,17 @@
 .ld-green { stroke: #3fb950; stroke-width: 1.5; fill: none; }
 .ld-blue { stroke: #58a6ff; stroke-width: 1.5; fill: none; }
 .ld-dash { stroke-dasharray: 4 3; }
+/* The Pools graph's pair: Okabe-Ito blue and vermillion; the second line also carries `.ld-dash`,
+   so the pair reads with no colour perception at all. */
+.ld-free { stroke: #0072B2; stroke-width: 1.6; fill: none; }
+.ld-queued { stroke: #D55E00; stroke-width: 1.6; fill: none; }
+/* A legend key is a line SAMPLE, so a dashed second series shows its dash in the key too. */
+.ld-key { width: 22px; height: 8px; flex: none; display: block; }
+.ld-key line { stroke-width: 2; }
+/* The node roster beside the Pools graph: name, master tag and online state. */
+.ld-nodes { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
+.ld-node { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.ld-node b { font-weight: 600; }
 .ld-now { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 3; }
 .ld-spark { display: block; width: 118px; height: 26px; }
 
@@ -92,6 +103,19 @@
 .ld-tip-v i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 .ld-tip-v.a i { background: var(--ld-a, #58a6ff); }
 .ld-tip-v.b i { background: var(--ld-b, #e8a33d); }
+/* THE POOL READOUT: one row per pool (free · queued · wait) over the node's queue pair, at the
+   bucket under the pointer. Fixed columns so the figures line up. */
+.ld-tip-pool { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px 7px; }
+.ld-tip-h, .ld-tip-r { display: grid; grid-template-columns: minmax(96px, 1fr) 34px 50px 54px;
+                       gap: 0 8px; align-items: center; }
+.ld-tip-h em { font-style: normal; font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
+               color: var(--text-3); text-align: right; }
+.ld-tip-r em { font-style: normal; color: var(--text-1); text-align: right; }
+.ld-tip-r b, .ld-tip-h b { font-weight: 500; color: var(--text-2); }
+.ld-tip-q { display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; padding-top: 4px;
+            border-top: 1px solid var(--line); font-size: 11px; color: var(--text-2); }
+.ld-tip-q em { font-style: normal; color: var(--text-1); margin-right: 4px; }
+.ld-empty-mini { margin: 2px 0 6px; }
 .ld-none { color: var(--text-3); }
 
 /* ------------------------------------------------------------------ the node table
@@ -117,15 +141,19 @@
 .ld-state.off i { background: #f85149; }
 
 /* ------------------------------------------------------------------ the mini charts */
-.ld-minis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ld-minis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .ld-minis .ld-card { margin: 0; }
-/* A mini card is a LINK: it redraws the big chart as its own pair of series. The card keeps its
-   look and gains only the affordances a control needs — a pointer, a hover edge and a marked
-   state for the pair the big chart is showing. */
+/* A mini card is a LINK: it picks the graph the big chart draws. The card keeps its look and
+   gains only the affordances a control needs — a pointer, a hover edge and a marked state for
+   the graph the big chart is showing (the accent edge, a "shown above" tag and aria-current). */
 .ld-pick { display: block; color: inherit; text-decoration: none; }
 .ld-pick article { display: block; }
 .ld-pick:hover, .ld-pick:focus-visible { border-color: var(--line-2); }
 .ld-pick:hover h3, .ld-pick:focus-visible h3 { color: var(--accent); }
+/* the card the big chart is drawing */
+.ld-pick.on { border-color: var(--accent); }
+.ld-pick.on h3 { color: var(--text-1); }
+.ld-tag-on { border-color: var(--accent); color: var(--text-1); }
 .ld-back { font-size: 11.5px; color: var(--text-3); margin-left: 6px; }
 .ld-back:hover { color: var(--accent); }
 .ld-empty { margin: 18px 0; font-size: 12.5px; color: var(--text-3); }

@@ -867,6 +867,10 @@ async def load_series(pool: Any, *, node: str | None = None, server_name: str | 
     ``nodes`` is the node roster of the ``nodestats`` table, each with its mean figures over the
     same window and ``spark``: its players per minute over the last
     :data:`LOAD_SPARK_POINTS` minutes, ``None`` where nothing was written.
+
+    ``pools`` is the per-bucket pool series: one row per (bucket, node, pool) the window wrote,
+    each carrying the five ``nodestats`` figures bucketed on the same grid as ``series``. A bucket
+    a pool did not write has no row; the reader turns the missing bucket into a gap.
     """
     resolved, seconds, points = load_scale(scale)
     end = _utc_floor(seconds)
@@ -989,6 +993,22 @@ async def load_series(pool: Any, *, node: str | None = None, server_name: str | 
         LEFT JOIN per_minute pm ON pm.m = mi.m AND pm.node = r.node
         ORDER BY r.node, mi.m
     """
+    pools_sql = f"""
+        SELECT {_bucket('time')} AS time,
+               node,
+               pool,
+               AVG(pool_available) AS pool_available,
+               AVG(requests_queued) AS requests_queued,
+               AVG(requests_wait_ms) AS requests_wait_ms,
+               AVG(dcs_queue) AS dcs_queue,
+               AVG(asyncio_queue) AS asyncio_queue
+        FROM nodestats
+        WHERE time >= %(start)s
+        AND time < %(end)s + make_interval(secs => %(bucket_seconds)s)
+        {node_filter}
+        GROUP BY 1, 2, 3
+        ORDER BY 1, 2, 3
+    """
     spark_seconds = 60
     spark_params = dict(params, bucket_seconds=spark_seconds,
                         spark_span=spark_seconds * (LOAD_SPARK_POINTS - 1))
@@ -996,6 +1016,7 @@ async def load_series(pool: Any, *, node: str | None = None, server_name: str | 
     series = await _rows(pool, series_sql, params)
     nodes = await _rows(pool, nodes_sql, params)
     sparks = await _rows(pool, spark_sql, spark_params)
+    pool_rows = await _rows(pool, pools_sql, params)
 
     spark_by_node: dict[Any, list] = {}
     for row in sparks:
@@ -1024,4 +1045,12 @@ async def load_series(pool: Any, *, node: str | None = None, server_name: str | 
                    "dcs_queue": row.get("dcs_queue"),
                    "asyncio_queue": row.get("asyncio_queue"),
                    "spark": spark_by_node.get(row.get("node"), [])} for row in nodes],
+        "pools": [{"time": row.get("time"),
+                   "node": row.get("node"),
+                   "pool": row.get("pool"),
+                   "pool_available": row.get("pool_available"),
+                   "requests_queued": row.get("requests_queued"),
+                   "requests_wait_ms": row.get("requests_wait_ms"),
+                   "dcs_queue": row.get("dcs_queue"),
+                   "asyncio_queue": row.get("asyncio_queue")} for row in pool_rows],
     }

@@ -422,7 +422,13 @@ applies — and is never a baseline: the detector waits for the first credible l
 reading later in the flight never lowers an existing baseline. An empty reading also starts a
 2 s settle (built-in constant) in which credible levels re-baseline freely with no rise armed,
 so a spawn, air start or bot restart that reports 0 and then a partial level before the true
-level cannot anchor a finding.
+level cannot anchor a finding. A DCS `S_EVENT_REFUELING` (or `S_EVENT_REFUELING_COMPLETE`) for
+the player re-baselines the fuel level with the same 2 s settle window, so a refuel the engine
+reports — including one fired on an aircraft after its pilot died — never becomes a finding, while
+rows of the frame batch sampled before the event cannot anchor the old level. The baseline is
+also reset whenever the player's aircraft changes: a unit id change, an aircraft type change, a
+death or birth lifecycle event, entering an aircraft (`S_EVENT_PLAYER_ENTER_AIRCRAFT`), a slot
+change (`onPlayerChangeSlot`) and a player stop.
 
 ### Fuel flatline
 
@@ -452,9 +458,12 @@ shutdown marks the whole aircraft out, one relight ends it). While a unit is eng
 `fuel_flatline` window is skipped, and after a relight a window whose span overlaps the engine-out
 span is skipped too, so a fresh full window is required before the detector evaluates that aircraft
 again. The engine-out state is cleared when the unit dies or leaves the unit (`S_EVENT_DEAD`,
-`S_EVENT_PILOT_DEAD`, `S_EVENT_PLAYER_LEAVE_UNIT`), when the unit id changes (respawn, slot change,
-`S_EVENT_BIRTH`) and on mission load; a `fuel_flatline` finding records `measured.engine_out` as
-`false`. The `fuel` rise detector is not affected by engine-out: a rise in the air is still evidence.
+`S_EVENT_PILOT_DEAD`, `S_EVENT_PLAYER_LEAVE_UNIT`, `S_EVENT_PLAYER_ENTER_AIRCRAFT`), when the
+unit id changes (respawn, slot change, `S_EVENT_BIRTH`) and on mission load; a `fuel_flatline`
+finding records `measured.engine_out` as `false`. A track is reset on the lifecycle events, on
+`onPlayerChangeSlot`, on a unit id or aircraft type change, and when the life meter rises (a dead
+airframe alive again). The `fuel` rise detector is not affected by engine-out: a rise in the air
+is still evidence.
 
 ### Displacement
 
@@ -464,8 +473,9 @@ same flight: the same unit id, the same
 aircraft type, a living airframe and a gap no longer than `detectors.displacement.max_gap_s`
 (default 5 s). A longer gap, a type change or a restored life (a dead airframe alive again)
 resets the track and the frame starts a fresh baseline, so a respawn, a new aircraft or a
-sampling gap never becomes a displacement finding. An `S_EVENT_BIRTH` for a player, a
-connect or a disconnect resets that player's track as well.
+sampling gap never becomes a displacement finding. A lifecycle event for a player
+(`S_EVENT_BIRTH`, `S_EVENT_DEAD`, `S_EVENT_PILOT_DEAD`, entering or leaving a unit or aircraft), a
+slot change (`onPlayerChangeSlot`), a connect or a disconnect resets that player's track as well.
 
 ### Hit without shot
 

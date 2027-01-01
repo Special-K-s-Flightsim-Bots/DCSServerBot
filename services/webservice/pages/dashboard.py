@@ -65,7 +65,8 @@ __all__ = [
     "LOAD_GRAPH_PARAM", "LOAD_GRAPH_DEFAULT", "LOAD_GRAPHS",
     "load_scale_from", "load_graph_from", "load_scope", "load_scope_groups", "load_chips",
     "load_payload",
-    "load_chart", "load_mini", "load_minis", "load_node_rows", "load_kpis", "load_view",
+    "load_chart", "load_mini", "load_minis", "pool_names", "pool_table", "summed_rows",
+    "pools_mini", "pools_chart", "load_kpis", "load_view",
     "load_context", "load_tab_available", "MAX_SCOPE_TOKEN", "LOAD_MINI_SLOTS",
     "reset_load_cache",
     "TONE_CALM", "TONE_ALERT", "TONE_ADVISORY", "ADVISORY_KINDS",
@@ -722,8 +723,6 @@ LOAD_MINI_LEFT = 40
 LOAD_MINI_RIGHT = 484
 LOAD_MINI_TOP = 12
 LOAD_MINI_BOTTOM = 102
-LOAD_SPARK_WIDTH = 118
-LOAD_SPARK_HEIGHT = 26
 
 #: THE ONE DRAWING AT TWO SIZES. A card is the big chart drawn smaller and coarser, never a
 #: different picture: the box decides the pixels, the gridline count and the number of time labels,
@@ -741,7 +740,7 @@ LOAD_BOX_CARD: dict[str, float] = {
 #: The hex behind each series colour name: the line, the area under it and the hover dot all read
 #: it from here, so one graph cannot draw its pair in two different blues.
 LOAD_COLOURS: dict[str, str] = {"blue": "#58a6ff", "orange": "#e8a33d", "red": "#f85149",
-                                "green": "#3fb950"}
+                                "green": "#3fb950", "free": "#0072B2", "queued": "#D55E00"}
 
 NO_VALUE = "\u2014"
 
@@ -772,6 +771,32 @@ LOAD_LEGEND_SENT = i18n._("Sent (KB/s)")
 LOAD_LEGEND_RECV = i18n._("Recv (KB/s)")
 LOAD_NOW = i18n._("now")
 
+POOL_GRAPH = "pools"
+POOL_TITLE = i18n._("Pools")
+#: the big chart's meta note after the scope sentence
+POOL_SERIES_NOTE = i18n._("free and queued, summed across the pools")
+#: the Pools card's meta note
+POOL_CARD_META = i18n._("summed across the pools")
+POOL_EMPTY = i18n._("No pool samples were written in this window yet.")
+MINI_PLAYERS = i18n._("Players / CPU")
+LOAD_LEGEND_FREE = i18n._("Free connections")
+LOAD_LEGEND_QUEUED = i18n._("Queued requests")
+#: the pool readout's column words, in the per-pool row's order
+TIP_HEAD: tuple[str, ...] = (i18n._("free"), i18n._("queued"), i18n._("wait"))
+#: the pools in palette order — the nodestats report's own POOL_ORDER
+POOL_ORDER: tuple[str, ...] = ("AsyncPool", "SyncPool", "ClusterPool", "WebServicePool")
+#: the pools graph's two series: the row key each summed column lands on
+POOL_FREE = "free"
+POOL_QUEUED = "queued"
+#: the per-pool columns the readout carries, in row order
+POOL_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("pool_available", "available"),
+    ("requests_queued", "queued"),
+    ("requests_wait_ms", "wait"),
+)
+#: the one title a card carries instead of its big chart's own
+LOAD_CARD_TITLES: dict[str, str] = {"players": MINI_PLAYERS}
+
 KPI_PLAYERS = i18n._("Players now")
 KPI_CPU = i18n._("CPU")
 KPI_FPS = i18n._("FPS")
@@ -781,16 +806,8 @@ NOTE_LAST_HOUR = i18n._("last hour, average")
 NOTE_INSTANCES = i18n._("average across instances")
 NOTE_AVERAGE = i18n._("average")
 
-NODES_CARD = i18n._("Nodes")
-NODES_META = i18n._("pool, queues and wait-time \u00b7 now")
-COL_NODE = i18n._("Node")
-COL_STATE = i18n._("State")
-COL_POOL = i18n._("Pool")
-COL_QUEUED = i18n._("Queued")
-COL_WAIT = i18n._("Wait")
 COL_DCS_QUEUE = i18n._("DCS queue")
 COL_ASYNCIO_QUEUE = i18n._("asyncio queue")
-COL_LAST_HOUR = i18n._("Last hour")
 STATE_ONLINE = i18n._("online")
 STATE_OFFLINE = i18n._("offline")
 MASTER_TAG = i18n._("master")
@@ -844,14 +861,15 @@ LOAD_GRAPHS: dict[str, dict] = {
     "network": {"title": MINI_NETWORK, "meta": MINI_NETWORK_META,
                 "legend": (LOAD_LEGEND_SENT, LOAD_LEGEND_RECV),
                 "series": (("sent", 1 / 1024), ("recv", 1 / 1024)), "colours": ("blue", "green")},
+    "pools": {"title": POOL_TITLE, "meta": POOL_CARD_META,
+              "legend": (LOAD_LEGEND_FREE, LOAD_LEGEND_QUEUED),
+              "series": ((POOL_FREE, 1.0), (POOL_QUEUED, 1.0)), "colours": ("free", "queued")},
 }
 
-#: The four mini cards, in render order. A card shows ITS OWN graph, except the card whose graph is
-#: the one the big chart is drawing — that card shows the default (players/CPU) pair instead. The
-#: five graphs therefore appear exactly once across the big chart and the cards, and picking a card
-#: is a SWAP: the pair that leaves the big chart lands in the card just picked, so nothing is lost
-#: and nothing needs a reload to be brought back.
-LOAD_MINI_SLOTS: tuple[str, ...] = ("fps", "memory", "disk", "network")
+#: The six cards, in grid order: the server trio first, then the node trio. Each card shows ITS
+#: OWN graph, always; the one the big chart is drawing carries ``active``. Picking is a selection,
+#: never a swap.
+LOAD_MINI_SLOTS: tuple[str, ...] = ("players", "fps", "memory", "disk", "network", POOL_GRAPH)
 
 
 def load_scale_from(value) -> str:
@@ -860,10 +878,18 @@ def load_scale_from(value) -> str:
     return wanted if wanted in {name for name, _label in LOAD_SCALES} else LOAD_DEFAULT_SCALE
 
 
-def load_graph_from(value) -> str:
-    """The graph a request names, or :data:`LOAD_GRAPH_DEFAULT` for anything the page does not draw."""
+def load_graph_from(value, scope: dict | None = None) -> str:
+    """The graph a request names, or :data:`LOAD_GRAPH_DEFAULT` for anything the page does not draw.
+
+    The Pools graph is node-level: a ``server:`` scope (and an empty one) is not offered it and
+    falls back to the default graph, because ``nodestats`` has no server column.
+    """
     wanted = _clean_word(value).lower()
-    return wanted if wanted in LOAD_GRAPHS else LOAD_GRAPH_DEFAULT
+    if wanted not in LOAD_GRAPHS:
+        return LOAD_GRAPH_DEFAULT
+    if wanted == POOL_GRAPH and scope and scope.get("kind") in ("server", "none"):
+        return LOAD_GRAPH_DEFAULT
+    return wanted
 
 
 def _visible_names(entries) -> list[str]:
@@ -1363,51 +1389,121 @@ def load_mini(rows: list[Mapping], window: Mapping, key: str, *, graph: str) -> 
     return chart
 
 
-def _spark(values, *, width: float = LOAD_SPARK_WIDTH, height: float = LOAD_SPARK_HEIGHT) -> list[str]:
-    """A node's last-hour sparkline as drawn runs (a missing minute is a gap)."""
-    runs = _segments(values, left=0.0, right=width, top=3.0, bottom=height - 9.0,
-                     maximum=_nice_maximum(values, minimum=1.0))
-    return [_points(run) for run in runs]
+def pool_names(pool_rows) -> list[str]:
+    """The pools the window wrote, palette order first, unknown names after in first-seen order."""
+    seen: list[str] = []
+    for row in pool_rows:
+        name = str(row.get("pool") or "")
+        if name and name not in seen:
+            seen.append(name)
+    return [name for name in POOL_ORDER if name in seen] + [n for n in seen if n not in POOL_ORDER]
 
 
-def load_node_rows(payload_nodes, scope: dict) -> list[dict]:
-    """The per-node table: one row per (node, pool) in the payload, DASHES and "offline" when a
-    node has no rows.
+def pool_table(times, pool_rows, names):
+    """Per pool per column one value per bucket, and the two node-level queue series.
 
-    A node that wrote several database pools gets one row per pool: the node's name and the pool's
-    name on each row, that pool's figures in the columns. A node that wrote one pool — or whose
-    payload predates the pool column — gets a single row with no pool label. The sparkline is the
-    node's, so it is drawn on the node's first row only. A node with no rows in the window has
-    ``None`` in every figure — never ``0``. Printing zeros would read as an idle node; the row says
-    ``offline`` and shows dashes instead.
+    Every figure is SUMMED across the rows in scope: the pools of a node, and across nodes when the
+    scope is the cluster. ``pool_available`` summed is the free-connection total the graph draws;
+    the two queue columns repeat on every pool row of a node, so they are the MAXIMUM of the rows
+    that wrote, read once per bucket. A bucket with no row stays ``None`` — a gap, never 0.
     """
+    index = {time: i for i, time in enumerate(times)}
+    count = len(times)
+    table = {name: {key: [None] * count for _column, key in POOL_COLUMNS} for name in names}
+    asyncio_series: list[float | None] = [None] * count
+    dcs_series: list[float | None] = [None] * count
+    for row in pool_rows:
+        at = index.get(row.get("time"))
+        if at is None:
+            continue
+        name = str(row.get("pool") or "")
+        if name in table:
+            for column, key in POOL_COLUMNS:
+                value = _value(row.get(column))
+                if value is None:
+                    continue
+                current = table[name][key][at]
+                table[name][key][at] = value if current is None else current + value
+        for field, series in (("asyncio_queue", asyncio_series), ("dcs_queue", dcs_series)):
+            value = _value(row.get(field))
+            if value is not None and (series[at] is None or value > series[at]):
+                series[at] = value
+    return table, asyncio_series, dcs_series
+
+
+def summed_rows(times, table, names) -> list[dict]:
+    """The graph's own rows: one per bucket, both series summed across the pools in scope."""
     rows = []
-    lead_nodes: set[str] = set()
+    for index, stamp in enumerate(times):
+        row: dict[str, Any] = {"time": stamp}
+        for key in ("available", "queued"):
+            values = [table[name][key][index] for name in names
+                      if table[name][key][index] is not None]
+            row[POOL_FREE if key == "available" else POOL_QUEUED] = sum(values) if values else None
+        rows.append(row)
+    return rows
+
+
+def _dash_second(chart: dict) -> dict:
+    """The second line is dashed — the sheet's rule for the pair's second series."""
+    chart["series"][1]["dash"] = True
+    return chart
+
+
+def pools_mini(rows, window, key) -> dict:
+    """The Pools card: the same two lines in the card's box."""
+    return _dash_second(load_mini(rows, window, key, graph=POOL_GRAPH))
+
+
+def pools_chart(rows, times, table, names, asyncio_series, dcs_series, window, key) -> dict:
+    """The big chart: the same pair, with the per-pool figures added to every hover row.
+
+    ``p`` is one ``[free, queued, wait]`` triple per pool in the legend's order; ``a``/``d`` are
+    the node-level queue pair. The readout's rows are rendered in that same order, so the script
+    pairs them by index.
+    """
+    chart = _dash_second(load_chart(rows, window, key, POOL_GRAPH))
+    count = len(times)
+    for index in range(count):
+        row = chart["hover"]["rows"][index]
+        row["p"] = [[_hover_number(table[name]["available"][index]),
+                     _hover_number(table[name]["queued"][index]),
+                     _hover_number(table[name]["wait"][index], "ms")]
+                    for name in names]
+        row["a"] = _hover_number(asyncio_series[index])
+        row["d"] = _hover_number(dcs_series[index])
+    return chart
+
+
+def _node_chips(payload_nodes, masters) -> list[dict]:
+    """One chip per node — name, master tag and online state — from the payload's node rows."""
+    chips: dict[str, dict] = {}
     for entry in payload_nodes or ():
         if not isinstance(entry, Mapping):
             continue
-        figures = {gauge: entry.get(gauge) for gauge in
-                   ("pool_available", "requests_queued", "requests_wait_ms", "dcs_queue",
-                    "asyncio_queue")}
-        online = any(_value(value) is not None for value in figures.values())
         name = readmodels.text(entry.get("node"))
-        lead = name not in lead_nodes
-        lead_nodes.add(name)
-        rows.append({
-            "name": name,
-            "pool_name": readmodels.text(entry.get("pool")),
-            "lead": lead,
-            "online": online,
-            "state": STATE_ONLINE if online else STATE_OFFLINE,
-            "pool": _load_number(figures["pool_available"]),
-            "queued": _load_number(figures["requests_queued"]),
-            "wait": (NO_VALUE if _value(figures["requests_wait_ms"]) is None
-                     else f"{_load_number(figures['requests_wait_ms'])} ms"),
-            "dcs_queue": _load_number(figures["dcs_queue"]),
-            "asyncio_queue": _load_number(figures["asyncio_queue"]),
-            "spark": _spark(entry.get("spark") or []) if lead else [],
-        })
-    return rows
+        if not name:
+            continue
+        online = any(_value(entry.get(gauge)) is not None for gauge in
+                     ("pool_available", "requests_queued", "requests_wait_ms", "dcs_queue",
+                      "asyncio_queue"))
+        if name not in chips:
+            chips[name] = {"name": name, "master": name in masters, "online": False,
+                           "state": STATE_OFFLINE}
+        if online:
+            chips[name]["online"] = True
+            chips[name]["state"] = STATE_ONLINE
+    return list(chips.values())
+
+
+def _legend_classes(chart: dict | None) -> None:
+    """Give each legend item the series' own class, so a key is a line sample and its dash shows."""
+    if not chart:
+        return
+    for index, item in enumerate(chart.get("legend") or []):
+        series = chart["series"][index] if index < len(chart["series"]) else {}
+        cls = f"ld-{series.get('colour', 'blue')}"
+        item["cls"] = cls + (" ld-dash" if series.get("dash") else "")
 
 
 def load_kpis(rows: list[Mapping], window: Mapping) -> list[dict]:
@@ -1454,45 +1550,86 @@ def _graph_url(scope: dict, window: Mapping, graph: str) -> str:
     return f"{_dash()}?{urlencode(query)}"
 
 
-def load_minis(rows: list[Mapping], window: Mapping, key: str, scope: dict,
-               graph: str) -> list[dict]:
-    """The four cards: each shows its own graph, except the one the big chart is drawing — that
-    card shows the default pair, which makes picking a card a SWAP rather than a one-way trip.
+def load_minis(series_rows: list[Mapping], pool_rows: list[Mapping], window: Mapping, key: str,
+               scope: dict, graph: str) -> list[dict]:
+    """The six cards. Each card shows ITS OWN graph, always; the one the big chart is drawing
+    carries ``active``. Picking is a selection, never a swap.
 
-    Each card's link names the graph the card is SHOWING, so clicking it puts exactly that pair in
-    the big chart and hands this card the pair that just left it.
+    The Pools card is not offered for a server scope (the pool figures are node-level). When the
+    scope has nodes but no pool row in the window the card stays and carries the empty sentence,
+    because a card that disappeared would read as "this graph is not offered".
     """
+    pool_offered = scope.get("kind") not in ("server", "none")
     cards = []
-    for slot in LOAD_MINI_SLOTS:
-        shown = LOAD_GRAPH_DEFAULT if slot == graph else slot
-        spec = LOAD_GRAPHS[shown]
-        cards.append({"name": shown, "title": spec["title"], "meta": spec["meta"],
-                      "url": _graph_url(scope, window, shown),
-                      "chart": load_mini(rows, window, key, graph=shown)})
+    for name in LOAD_MINI_SLOTS:
+        if name == POOL_GRAPH and not pool_offered:
+            continue
+        spec = LOAD_GRAPHS[name]
+        card: dict[str, Any] = {
+            "name": name,
+            "title": LOAD_CARD_TITLES.get(name, spec["title"]),
+            "meta": spec.get("meta"),
+            "active": name == graph,
+            "url": _graph_url(scope, window, name),
+            "chart": None,
+            "empty": None,
+        }
+        if name == POOL_GRAPH:
+            if pool_rows:
+                card["chart"] = pools_mini(pool_rows, window, key)
+            else:
+                card["empty"] = POOL_EMPTY
+        else:
+            card["chart"] = load_mini(series_rows, window, key, graph=name)
+        cards.append(card)
     return cards
 
 
 def load_view(payload: Mapping | None, *, scale: str, scope: dict, groups: list[dict],
               masters: set[str], graph: str = LOAD_GRAPH_DEFAULT) -> dict:
-    """Everything ``_load_panel.html`` reads: chips, selector, KPIs, charts and node table.
+    """Everything ``_load_panel.html`` reads: chips, selector, KPIs, charts and the six cards.
 
     A missing payload renders ONE sentence and no chart: a chart with no series is the "designed
     but nothing feeds it" shape, and reading it as "an idle cluster" would be a lie.
 
-    *graph* is which pair the big chart draws. The default (players/CPU) keeps the card's own title
-    and the two-legend; any other graph wears the mini card's title and colour note, because it is
-    the same pair of series at a larger size.
+    *graph* is the picked graph: the big chart draws it and its card carries ``active``. The Pools
+    graph is never offered for a ``server:`` scope — the pool figures are node-level and the
+    payload's node rows ignore a server filter — so that scope falls back to the default graph.
     """
     window = dict((payload or {}).get("window") or {})
-    rows = [row for row in ((payload or {}).get("series") or []) if isinstance(row, Mapping)]
+    series_rows = [row for row in ((payload or {}).get("series") or [])
+                   if isinstance(row, Mapping)]
     window["scale"] = (payload or {}).get("scale") or scale
     bucket_seconds = int(window.get("bucket_seconds") or 60)
-    has_data = any(_value(row.get("players")) is not None for row in rows)
+    has_data = any(_value(row.get("players")) is not None for row in series_rows)
+    graph = load_graph_from(graph, scope)
     spec = LOAD_GRAPHS.get(graph) or LOAD_GRAPHS[LOAD_GRAPH_DEFAULT]
     key = f"{scope['token']}|{window['scale']}|{graph}"
-    nodes = load_node_rows((payload or {}).get("nodes"), scope)
-    for row in nodes:
-        row["master"] = row["lead"] and row["name"] in masters
+
+    times = [row.get("time") for row in series_rows]
+    raw_pools = [row for row in ((payload or {}).get("pools") or []) if isinstance(row, Mapping)]
+    names = pool_names(raw_pools) if times and raw_pools else []
+    if names:
+        table, asyncio_series, dcs_series = pool_table(times, raw_pools, names)
+        pool_rows = summed_rows(times, table, names)
+    else:
+        table, asyncio_series, dcs_series, pool_rows = {}, [], [], []
+    nodes = _node_chips((payload or {}).get("nodes"), masters)
+
+    chart = None
+    card = {"title": spec["title"], "meta": _meta_sentence(scope, window),
+            "series": spec.get("meta")}
+    if graph == POOL_GRAPH:
+        card["title"] = POOL_TITLE
+        card["series"] = POOL_SERIES_NOTE
+        if pool_rows:
+            chart = pools_chart(pool_rows, times, table, names, asyncio_series, dcs_series,
+                                window, key)
+    elif series_rows:
+        chart = load_chart(series_rows, window, key, graph)
+    _legend_classes(chart)
+
+    pool_offered = scope.get("kind") not in ("server", "none")
     return {
         "scale": scale,
         "path": _dash(),
@@ -1508,19 +1645,17 @@ def load_view(payload: Mapping | None, *, scale: str, scope: dict, groups: list[
         "labels": {"scope": LOAD_SCOPE_LABEL, "apply": SCOPE_APPLY},
         "live": {"msgid": LOAD_LIVE,
                  "params": {"time": _clock(window.get("end"), 0) or NO_VALUE}},
-        "card": {"title": spec["title"], "meta": _meta_sentence(scope, window),
-                 "series": spec.get("meta")},
+        "card": card,
         "legend": {"now": LOAD_NOW},
-        "kpis": load_kpis(rows, window) if rows else [],
-        "chart": load_chart(rows, window, key, graph) if rows else None,
-        "nodes": nodes,
-        "nodes_card": {"title": NODES_CARD, "meta": NODES_META, "master": MASTER_TAG},
-        "node_labels": {"node": COL_NODE, "state": COL_STATE, "pool": COL_POOL,
-                        "queued": COL_QUEUED, "wait": COL_WAIT, "dcs_queue": COL_DCS_QUEUE,
-                        "asyncio_queue": COL_ASYNCIO_QUEUE, "last_hour": COL_LAST_HOUR},
+        "kpis": load_kpis(series_rows, window) if series_rows else [],
+        "chart": chart,
+        "pool": {"nodes": nodes, "names": names if pool_offered else [], "head": TIP_HEAD,
+                 "queues": (COL_ASYNCIO_QUEUE, COL_DCS_QUEUE), "empty": POOL_EMPTY,
+                 "has_data": bool(pool_rows)},
+        "nodes_card": {"master": MASTER_TAG},
         "no_value": NO_VALUE,
-        "minis": (load_minis(rows, window, key, scope, graph)
-                  if has_data and rows else []),
+        "minis": (load_minis(series_rows, pool_rows if pool_offered else [], window, key, scope,
+                             graph) if has_data and series_rows else []),
         "empty": LOAD_EMPTY,
         "has_data": has_data,
         "bucket_seconds": bucket_seconds,
@@ -1531,8 +1666,8 @@ def load_view(payload: Mapping | None, *, scale: str, scope: dict, groups: list[
 async def load_context(request: Request, state: readmodels.Overview) -> dict:
     """The Load tab's whole state for THIS request: the scope it may read and the read's payload."""
     scale = load_scale_from(request.query_params.get(LOAD_SCALE_PARAM))
-    graph = load_graph_from(request.query_params.get(LOAD_GRAPH_PARAM))
     scope = load_scope(request, state)
+    graph = load_graph_from(request.query_params.get(LOAD_GRAPH_PARAM), scope)
     # THE STATE THE LIVE STREAM MUST CARRY. The stream (and the polling fallback) fetches its
     # fragments from a SEPARATE request, so a URL that does not state the scale, the scope and the
     # graph re-renders the panel at their defaults — the reader's choice reverts one tick later.

@@ -1,5 +1,6 @@
 {#-
-  THE LOAD TAB — the operational view: a live window, node health and the technical series.
+  THE LOAD TAB — the operational view: a live window, and six cards under the big chart that pick
+  which graph it draws.
 
   A partial because the same markup is rendered by the initial page (via `_state.html`) and by the
   live stream's `load-panel` target (`pages/live.py`). EVERY VALUE comes from `load` — the page
@@ -10,7 +11,8 @@
   THE CONTROLS ARE PLAIN LINKS (scale chips, graph cards) AND ONE GET FORM (the scope selector). The
   chips and cards navigate by themselves; the selector applies on `change` through `load-scope.js`,
   and its submit button exists only inside `<noscript>` — a browser without that file keeps a way to
-  apply the choice, and nobody else sees a button that does nothing.
+  apply the choice, and nobody else sees a button that does nothing. A card is always its own graph;
+  the card the big chart is drawing carries `on`, `aria-current` and a "shown above" tag.
 -#}
 <div class="ld-bar">
   <span class="ld-chips">
@@ -54,16 +56,16 @@
 <article class="ld-card">
   <div class="ld-hd"><h3>{{ _(load.card.title) }}</h3>{% if load.graph != 'players' %}<a class="ld-back" href="{{ load.players_url }}">&larr; {{ _(load.back) }}</a>{% endif %}<span class="ld-meta">{{ say(load.card.meta) }}{% if load.card.series %} · {{ _(load.card.series) }}{% endif %}</span>
     <span class="spacer"></span>
-    {% if load.chart %}<span class="ld-legend">{% for item in load.chart.legend %}<span class="ld-legend-i"><i class="ld-sw" style="background: {{ item.hex }}"></i>{{ _(item.name) }}</span>{% endfor %}</span>{% endif %}
+    {#- The node roster the Nodes card carried, beside the graph that names the node. #}
+    {% if load.graph == 'pools' and load.pool.nodes %}<span class="ld-nodes">{% for node in load.pool.nodes %}<span class="ld-node"><b>{{ node.name }}</b>{% if node.master %} <span class="ld-tag">{{ _(load.nodes_card.master) }}</span>{% endif %}<span class="ld-state {{ 'on' if node.online else 'off' }}"><i></i>{{ _(node.state) }}</span></span>{% endfor %}</span>{% endif %}
+    {% if load.chart %}<span class="ld-legend">{% for item in load.chart.legend %}<span class="ld-legend-i"><svg class="ld-key" viewBox="0 0 24 8" aria-hidden="true" focusable="false"><line x1="1" y1="4" x2="23" y2="4" class="{{ item.cls }}"></line></svg>{{ _(item.name) }}</span>{% endfor %}</span>{% endif %}
   </div>
-  {#- THE HOVER READOUT. Every number it prints is computed by `load_chart` (the bucket's x, each
-      series' y, the two figures already formatted in the card's own unit) and shipped ON the chart
-      element as one JSON attribute, so the script positions a crosshair and writes nothing of its
-      own. The rows carry the series' NAMES only where the graph has two different quantities to
-      name; a one-unit graph shows the two figures in the order its meta line lists them, each
-      beside its line's colour. A data attribute rather than an inline <script> block: the console
-      ships no inline script, and `forceescape` is what makes the JSON safe inside the quotes the
-      browser then hands back verbatim. Without the script the chart is exactly as before. #}
+  {#- THE HOVER READOUT. Every number it prints is computed by the page module and shipped ON the
+      chart element as one JSON attribute, so the script positions a crosshair and writes nothing
+      of its own. A graph whose two series are one quantity prints the two figures in the meta
+      line's own colour order; the Pools graph prints the per-pool table instead, at the bucket
+      under the pointer. Without the script the chart is exactly as before. #}
+  {% if load.chart %}
   <div class="ld-bd">
     {#- The two `--ld-a`/`--ld-b` properties are the graph's OWN colours, so the readout's dots and
         swatches wear the same colours as the lines they describe; the rules that read them are in
@@ -96,59 +98,42 @@
         <circle class="ld-dot b" r="3.2" hidden></circle>
       </g>
     </svg>
+    {% if load.graph == 'pools' %}
+    {#- THE POOL READOUT: the Nodes card's per-pool table at the bucket under the pointer —
+        one row per pool (free · queued · wait), then the node's queue pair. No swatches: the
+        graph draws the two summed lines, so a per-pool colour would name a line that is not
+        there. #}
+    <div class="ld-tip ld-tip-pool" hidden aria-hidden="true"><b class="ld-tip-t"></b>
+      <span class="ld-tip-h"><b>{{ _('pool') }}</b>{% for word in load.pool.head %}<em>{{ _(word) }}</em>{% endfor %}</span>
+      {% for name in load.pool.names %}<span class="ld-tip-r" data-p="{{ name }}"><b>{{ name }}</b><em></em><em></em><em></em></span>
+      {% endfor %}
+      <span class="ld-tip-q">{{ _(load.pool.queues[0]) }} <em></em> · {{ _(load.pool.queues[1]) }} <em></em></span>
+    </div>
+    {% else %}
     <div class="ld-tip" hidden aria-hidden="true"><b class="ld-tip-t"></b>
       <span class="ld-tip-v a"><i></i>{% if load.chart.hover.labels %}{{ _(load.chart.hover.labels[0]) }} {% endif %}<em></em></span>
       <span class="ld-tip-v b"><i></i>{% if load.chart.hover.labels %}{{ _(load.chart.hover.labels[1]) }} {% endif %}<em></em></span>
     </div>
+    {% endif %}
     </div>
   </div>
-</article>
-{% endif %}
-
-{% if load.nodes %}
-<article class="ld-card">
-  <div class="ld-hd"><h3>{{ _(load.nodes_card.title) }}</h3><span class="ld-meta">{{ _(load.nodes_card.meta) }}</span></div>
-  <div class="ld-bd">
-    {#- An ARIA grid rather than a `<table>`: the console's ONE table markup is `_table.html`, and
-        this card is a fixed health board (no sort links, no pager), so it states its own roles. #}
-    <div class="ld-tbl" role="table" aria-label="{{ _(load.nodes_card.title) }}">
-      <div class="ld-tr ld-th" role="row">
-        <span role="columnheader">{{ _(load.node_labels.node) }}</span>
-        <span role="columnheader">{{ _(load.node_labels.state) }}</span>
-        <span role="columnheader" class="num">{{ _(load.node_labels.pool) }}</span>
-        <span role="columnheader" class="num">{{ _(load.node_labels.queued) }}</span>
-        <span role="columnheader" class="num">{{ _(load.node_labels.wait) }}</span>
-        <span role="columnheader" class="num">{{ _(load.node_labels.dcs_queue) }}</span>
-        <span role="columnheader" class="num">{{ _(load.node_labels.asyncio_queue) }}</span>
-        <span role="columnheader">{{ _(load.node_labels.last_hour) }}</span>
-      </div>
-      {% for node in load.nodes %}
-      <div class="ld-tr{{ ' ld-row-on' if node.online else ' ld-row-off' }}" role="row">
-        <span role="cell"><b>{{ node.name }}</b>{% if node.master %} <span class="ld-tag">{{ _(load.nodes_card.master) }}</span>{% endif %}{% if node.pool_name %} <span class="ld-tag">{{ node.pool_name }}</span>{% endif %}</span>
-        <span role="cell"><span class="ld-state {{ 'on' if node.online else 'off' }}"><i></i>{{ _(node.state) }}</span></span>
-        <span role="cell" class="num">{{ node.pool }}</span>
-        <span role="cell" class="num">{{ node.queued }}</span>
-        <span role="cell" class="num">{{ node.wait }}</span>
-        <span role="cell" class="num">{{ node.dcs_queue }}</span>
-        <span role="cell" class="num">{{ node.asyncio_queue }}</span>
-        <span role="cell">{% if node.lead %}{% if node.spark %}<svg class="ld-spark" viewBox="0 0 118 26" aria-hidden="true" focusable="false">{% for line in node.spark %}<polyline points="{{ line }}" fill="none" class="ld-total"></polyline>{% endfor %}</svg>{% else %}<span class="ld-none">{{ load.no_value }}</span>{% endif %}{% endif %}</span>
-      </div>
-      {% endfor %}
-    </div>
-  </div>
+  {% elif load.pool %}
+  <div class="ld-bd"><p class="ld-empty">{{ _(load.pool.empty) }}</p></div>
+  {% endif %}
 </article>
 {% endif %}
 
 {% if load.minis %}
 <div class="ld-minis">
   {% for mini in load.minis %}
-  <a class="ld-card ld-pick" href="{{ mini.url }}" aria-label="{{ _(mini.title) }}">
+  <a class="ld-card ld-pick{{ ' on' if mini.active else '' }}" href="{{ mini.url }}" aria-label="{{ _(mini.title) }}"{% if mini.active %} aria-current="true"{% endif %}>
   <article>
-    <div class="ld-hd"><h3>{{ _(mini.title) }}</h3>{% if mini.meta %}<span class="ld-meta">{{ _(mini.meta) }}</span>{% endif %}</div>
+    <div class="ld-hd"><h3>{{ _(mini.title) }}</h3>{% if mini.active %}<span class="ld-tag ld-tag-on">{{ _('shown above') }}</span>{% endif %}{% if mini.meta %}<span class="ld-meta">{{ _(mini.meta) }}</span>{% endif %}</div>
     <div class="ld-bd">
       {#- A card is the big chart drawn smaller: the same box structure, the same grid and axis
           loops, the same series loop — only the box's pixels, gridline count and time-label count
           differ, so a pair cannot change colour, scale or shape when it is enlarged. #}
+      {% if mini.chart %}
       <svg class="ld-svg" viewBox="0 0 {{ mini.chart.width }} {{ mini.chart.height }}" role="img" aria-label="{{ _(mini.title) }}">
         <defs><linearGradient id="{{ mini.chart.gradient }}" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="{{ mini.chart.series[0].hex }}" stop-opacity=".45"></stop>
@@ -168,6 +153,9 @@
         {% for label in mini.chart.x_labels %}<text x="{{ label.x }}" y="{{ label.y }}" class="ld-axis" text-anchor="middle">{{ label.label }}</text>
         {% endfor %}
       </svg>
+      {% else %}
+      <p class="ld-empty ld-empty-mini">{{ _(mini.empty) }}</p>
+      {% endif %}
     </div>
   </article>
   </a>
