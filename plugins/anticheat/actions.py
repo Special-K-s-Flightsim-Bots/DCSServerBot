@@ -106,6 +106,32 @@ def _ident(value: Any) -> int | None:
         return None
 
 
+def _scoped(ctx: Any):
+    """``visible(server_name) -> bool`` applying the caller's per-server scope, ONE rule for every read.
+
+    A caller with no scope (root/admin and every non-web transport) sees every server. A restricted
+    scope keeps only servers :func:`services.webservice.scope.server_in_scope` allows, resolved
+    through the context's own server registry; a server that does not resolve is not visible. The
+    answer is memoised per call so a list read resolves each server name once.
+    """
+    scope = getattr(ctx, "_scope", None)
+    if scope is None or bool(getattr(scope, "unrestricted", False)):
+        return lambda server_name: True
+    from services.webservice.scope import server_in_scope
+
+    cache: dict[str, bool] = {}
+
+    def visible(server_name: Any) -> bool:
+        name = _text(server_name).strip()
+        if name not in cache:
+            resolver = getattr(ctx, "resolve_server", None)
+            server = resolver(name) if name and callable(resolver) else None
+            cache[name] = server is not None and server_in_scope(scope, server)
+        return cache[name]
+
+    return visible
+
+
 def _flag_row(row: Any) -> dict:
     """One queue row as plain data: detectors as a list, screenshots as an int."""
     data = dict(row)
@@ -208,8 +234,10 @@ async def anticheat_queue(ctx: Any, server: str = "", severity: str = "", status
     except Exception:
         log.exception("anticheat_queue failed")
         return ActionResult(success=False, message=DB_UNAVAILABLE)
+    visible = _scoped(ctx)
     return ActionResult(success=True, message="", data={
-        "flags": [_flag_row(row) for row in rows or ()],
+        "flags": [_flag_row(row) for row in rows or ()
+                  if visible(row.get("server_name"))],
         "server": server_name or None,
         "severity": sev or None,
         "status": state_filter or None,
@@ -254,6 +282,9 @@ async def anticheat_finding(ctx: Any, flag_id: int) -> ActionResult:
                       FROM ac_sessions WHERE id = %s
                 """, (session_id,))
                 session = await cur.fetchone()
+                if session is not None and not _scoped(ctx)(session.get("server_name")):
+                    return ActionResult(success=False, message=f"No finding with id {key}.",
+                                        code=NOT_FOUND)
                 await cur.execute("SELECT ucid, name FROM players WHERE ucid = %s",
                                   (flag["ucid"],))
                 player = await cur.fetchone()
@@ -321,8 +352,11 @@ async def anticheat_incidents(ctx: Any, server: str = "") -> ActionResult:
     except Exception:
         log.exception("anticheat_incidents failed")
         return ActionResult(success=False, message=DB_UNAVAILABLE)
+    visible = _scoped(ctx)
     incidents: list[dict] = []
     for row in rows or ():
+        if not visible(row.get("server_name")):
+            continue
         data = dict(row)
         payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
         data["payload"] = payload
@@ -361,7 +395,7 @@ async def anticheat_incident(ctx: Any, id: int) -> ActionResult:
     except Exception:
         log.exception("anticheat_incident failed")
         return ActionResult(success=False, message=DB_UNAVAILABLE)
-    if row is None:
+    if row is None or not _scoped(ctx)(row.get("server_name")):
         return ActionResult(success=False, message=f"No incident with id {key}.",
                             code=NOT_FOUND)
     data = dict(row)
@@ -392,7 +426,9 @@ async def anticheat_servers(ctx: Any) -> ActionResult:
     except Exception:
         log.exception("anticheat_servers failed")
         return ActionResult(success=False, message=DB_UNAVAILABLE)
-    servers = [str(row["server_name"]) for row in rows or () if row.get("server_name")]
+    visible = _scoped(ctx)
+    servers = [str(row["server_name"]) for row in rows or ()
+               if row.get("server_name") and visible(row.get("server_name"))]
     return ActionResult(success=True, message="", data={"servers": servers})
 
 
@@ -426,7 +462,7 @@ async def anticheat_screenshot(ctx: Any, screenshot_id: int) -> AnticheatScreens
         log.exception("anticheat_screenshot failed")
         return AnticheatScreenshotResult(success=False, message=DB_UNAVAILABLE,
                                          screenshot_id=key)
-    if row is None:
+    if row is None or not _scoped(ctx)(row.get("server_name")):
         return AnticheatScreenshotResult(success=False, message=f"No screenshot with id {key}.",
                                          code=NOT_FOUND, screenshot_id=key)
     path = _text(row.get("path")).strip()
@@ -496,14 +532,18 @@ async def anticheat_decide(ctx: Any, flag_id: int, decision: str, note: str = ""
     try:
         async with pool.connection() as conn:
             async with conn.cursor(row_factory=dict_row) as cur:
-                await cur.execute("SELECT id, ucid, session_id, status, note FROM ac_flags WHERE id = %s",
-                                  (key,))
+                await cur.execute("""
+                    SELECT f.id, f.ucid, f.session_id, f.status, f.note, s.server_name
+                      FROM ac_flags f
+                      JOIN ac_sessions s ON s.id = f.session_id
+                     WHERE f.id = %s
+                """, (key,))
                 flag = await cur.fetchone()
     except Exception as ex:
         log.exception("anticheat_decide failed")
         return await audit_action(ctx, ActionResult(success=False, message=DB_UNAVAILABLE),
                                   message=f"failed ({ex})")
-    if flag is None:
+    if flag is None or not _scoped(ctx)(flag.get("server_name")):
         message = f"No finding with id {key}."
         return await audit_action(ctx, ActionResult(success=False, message=message,
                                                     code=NOT_FOUND),

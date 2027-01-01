@@ -286,13 +286,16 @@ class _Store:
     def read(self, statement: str, params: tuple) -> list[dict]:
         if statement.startswith("SELECT f.id, f.ucid, p.name AS player_name"):
             return self.queue_rows(statement, params)
-        if statement.startswith("SELECT id, ucid, session_id, status, note FROM ac_flags WHERE id = %s"):
+        if statement.startswith(
+                "SELECT f.id, f.ucid, f.session_id, f.status, f.note, s.server_name"):
             flag = self.flags.get(int(params[0]))
             if flag is None:
                 return []
+            session = self.sessions.get(flag["session_id"])
             return [{"id": flag["id"], "ucid": flag["ucid"],
                      "session_id": flag["session_id"], "status": flag["status"],
-                     "note": flag["note"]}]
+                     "note": flag["note"],
+                     "server_name": session["server_name"] if session else None}]
         if statement.startswith("SELECT id, ucid, session_id, severity, score, status, opened"):
             flag = self.flags.get(int(params[0]))
             return [dict(flag)] if flag else []
