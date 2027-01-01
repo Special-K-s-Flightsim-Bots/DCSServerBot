@@ -36,6 +36,9 @@ SCAN_DEFAULTS = {
     "flatline_airborne_s": 15.0,
     "flatline_epsilon": 1e-6,
     "flatline_floor": 0.05,
+    # Total airborne path a constant-fuel window must cover; a unit frozen in place has no
+    # client behind it and is never a flatline.
+    "flatline_motion_m": 1.0,
     "g_min_speed": 60.0,
     "displacement_min_dt": 0.05,
     "displacement_slack_m": 25.0,
@@ -752,7 +755,10 @@ class DetectorSet:
         least ``flatline_airborne_s`` seconds of airborne samples inside the window, so a
         parked, taxiing or shut-down aircraft never flags. A landing does not break the evidence
         by itself: the fuel must stay identical through the ground stop too, so a ground refuel
-        that changes the level breaks the window while a constant level carries across it.
+        that changes the level breaks the window while a constant level carries across it. The
+        aircraft must also move over the airborne window: a unit frozen in place has lost its
+        client (a ghost the server still lists) and is skipped, while a flying or hovering
+        helicopter burns fuel and cannot hold a constant level anyway.
 
         Engine-out samples glide on residual fuel without burning it: a unit whose engines are
         still out (no startup event yet) is skipped, and a window whose span overlaps any
@@ -789,6 +795,11 @@ class DetectorSet:
                              if a.in_air and b.in_air)
             if airborne_s < min_airborne - SPAN_EPSILON_S:
                 continue
+            path_m = sum(math.dist(a.pos, b.pos) for a, b in zip(frames, frames[1:])
+                         if a.in_air and b.in_air)
+            if path_m < SCAN_DEFAULTS["flatline_motion_m"]:
+                # the aircraft never moved: a frozen unit with no client behind it, not a flight
+                continue
             fuels = [f.fuel for f in frames]
             if max(fuels) - min(fuels) > SCAN_DEFAULTS["flatline_epsilon"]:
                 continue
@@ -800,8 +811,8 @@ class DetectorSet:
                 severity="statistical",
                 detail=f"fuel constant at {fuels[0]:.4f} over {window:.0f} s while flying",
                 measured={"fuel": round(fuels[0], 4), "samples": len(frames),
-                          "airborne_s": round(airborne_s, 1), "type": frames[-1].type,
-                          "engine_out": False},
+                          "airborne_s": round(airborne_s, 1), "path_m": round(path_m, 1),
+                          "type": frames[-1].type, "engine_out": False},
                 expected={"max_delta": SCAN_DEFAULTS["flatline_epsilon"],
                           "min_airborne_s": min_airborne},
             )

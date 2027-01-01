@@ -98,7 +98,8 @@ def test_disabled_detector_produces_no_findings():
 
 
 def test_flatline_block_reads_window_and_honours_enabled():
-    frames = [_frame(float(t), fuel=0.5, vel=(0.0, 0.0, 200.0)) for t in range(11)]
+    frames = [_frame(float(t), pos=(0.0, 0.0, 200.0 * t), fuel=0.5, vel=(0.0, 0.0, 200.0))
+              for t in range(11)]
     detectors = DetectorSet({"fuel_flatline": {"window_s": 10}})
     detectors.feed(frames)
     findings = detectors.flatlines()

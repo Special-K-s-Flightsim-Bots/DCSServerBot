@@ -653,7 +653,7 @@ async def test_failed_directory_creation_skips_the_write_and_the_row(wiring):
 # ------------------------------------------------------------------------- timeout retry
 
 @pytest.mark.asyncio
-async def test_timeout_logs_a_warning_and_does_not_mark_the_session(wiring, caplog):
+async def test_timeout_marks_the_connection_unresponsive_and_logs_once(wiring, caplog):
     listener = _make_listener(_config("evidence"))
     server = FakeServer()
     server.player.shot = None
@@ -665,12 +665,61 @@ async def test_timeout_logs_a_warning_and_does_not_mark_the_session(wiring, capl
     assert wiring["screenshots"] == []
     assert server.player.deleted == []
     assert UCID not in listener._state(server).captured
+    assert UCID in listener._state(server).unresponsive
     assert any("timed out" in record.getMessage() for record in caplog.records)
 
     server.player.shot = KEY
     await _takeoff(listener, server)
-    assert server.player.take_calls == [10, 10], "a later takeoff in the same session retries"
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10], "an unresponsive connection is never retried"
+    assert wiring["screenshots"] == []
+    timeout_logs = [record for record in caplog.records if "timed out" in record.getMessage()]
+    assert len(timeout_logs) == 1, "the timeout is logged once per connection"
+
+    await _disconnect(listener, server)
+    await _connect(listener, server)
+    assert UCID not in listener._state(server).unresponsive
+    await _takeoff(listener, server)
+    assert server.player.take_calls == [10, 10], "a new connection may answer again"
     assert len(wiring["screenshots"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_detector_capture_timeout_marks_unresponsive_and_is_not_retried(wiring, caplog):
+    listener = _make_listener(_detector_config(fuel_flatline="evidence"))
+    server = FakeServer()
+    server.player.shot = None
+    await _connect(listener, server)
+
+    with caplog.at_level(logging.WARNING, logger="tests.anticheat_screenshots"):
+        await _report_finding(listener, server,
+                              _finding("fuel_flatline", "fuel never moved", severity="statistical"))
+    assert server.player.take_calls == [10]
+    assert UCID in listener._state(server).unresponsive
+    timeout_logs = [record for record in caplog.records if "timed out" in record.getMessage()]
+    assert len(timeout_logs) == 1
+
+    server.player.shot = KEY
+    await _report_finding(listener, server,
+                          _finding("fuel_flatline", "fuel never moved", severity="statistical"))
+    assert server.player.take_calls == [10], "the unresponsive connection is not retried"
+    assert wiring["screenshots"] == []
+    timeout_logs = [record for record in caplog.records if "timed out" in record.getMessage()]
+    assert len(timeout_logs) == 1, "the timeout is logged once per connection"
+
+
+@pytest.mark.asyncio
+async def test_capture_is_skipped_when_the_player_is_not_active(wiring):
+    listener = _make_listener(_detector_config(fuel_flatline="evidence"))
+    server = FakeServer()
+    await _connect(listener, server)
+    server.player.active = False
+
+    await _report_finding(listener, server,
+                          _finding("fuel_flatline", "fuel never moved", severity="statistical"))
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+    assert listener._state(server).unresponsive == set()
 
 
 # ------------------------------------------------------------------ failed delivery retries

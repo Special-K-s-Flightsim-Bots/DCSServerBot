@@ -407,7 +407,12 @@ A fuel reading that does not change by more than `1e-6` over
 finding. There is no airspeed gate: a helicopter at 30 m/s or in a hover is evaluated like a
 fixed-wing aircraft. The last sample must be airborne and at least 15 s of the window must be
 airborne samples (a shorter configured window requires its whole span), so a parked, taxiing or
-shut-down aircraft never flags. A landing does not break the evidence when the fuel stays
+shut-down aircraft never flags. The aircraft must also move: the summed airborne path over the
+window must reach 1 m (the built-in motion floor). A unit frozen in place — a ghost the server
+still lists after its client dropped — is therefore never a flatline even with constant fuel,
+while a flying fixed-wing aircraft or helicopter clears the floor easily and a hovering
+helicopter burns fuel, so it never holds the constant-fuel window anyway. A finding records the
+measured path in `measured.path_m`. A landing does not break the evidence when the fuel stays
 identical through the ground stop: a ground refuel that changes the level breaks the constant-fuel
 window, while an unchanged level carries across the stop. A reading at or below the glide floor
 of `0.05` (5 % of a full tank) is legal and never a finding: an empty tank has nothing to burn,
@@ -759,8 +764,12 @@ under the server's home directory on its node, and one `ac_screenshots` row reco
 session, player and mission time. Screenshot delivery is independent of `alerts.enabled`:
 `alert` and `both` still send the image when detector alerts are switched off.
 
-The capture has a 10-second timeout. A failed capture, read or store is logged and leaves no row;
-a server-side capture that could not be delivered is kept rather than deleted.
+The capture has a 10-second timeout. A timeout marks that player's connection unresponsive for the
+rest of the connection session: no further takeoff or detector capture is attempted for that
+account until it reconnects, and the timeout is logged once per connection. A capture is skipped
+for a player the server does not list as an active player in a slot. A failed capture, read or
+store is logged and leaves no row; a server-side capture that could not be delivered is kept
+rather than deleted.
 
 ### Detector screenshots
 
@@ -775,7 +784,10 @@ independent of each other and of the takeoff screenshot, so a `fuel` evidence ca
 `envelope` alert capture in the same session both happen.
 
 The screenshot uses the same `server_can_screenshot` gate as the takeoff screenshot and the
-same alert channel and `alerts.mention` handling. Delivery is independent of `alerts.enabled`
+same alert channel and `alerts.mention` handling. A capture is skipped for a player the server
+does not list as active in a slot, and a timed-out capture marks that connection unresponsive,
+so no further detector or takeoff capture is attempted until the player reconnects. Delivery is
+independent of `alerts.enabled`
 and of the detector's `alert` flag: `evidence` stores the image on the server's node with an
 `ac_screenshots` row, `alert` sends it to the admins as an attachment, and `both` does both.
 The screenshot alert is titled `Anti-cheat: <detector> screenshot` and its plain-text body

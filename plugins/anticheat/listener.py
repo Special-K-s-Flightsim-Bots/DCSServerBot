@@ -235,6 +235,7 @@ class ServerState:
     weapon_alert: WeaponAlert | None = None
     captured: set[str] = field(default_factory=set)           # ucids captured this session
     detector_captured: set[tuple[str, str]] = field(default_factory=set)  # (ucid, detector) pairs
+    unresponsive: set[str] = field(default_factory=set)       # ucids whose capture timed out
     capture_tasks: dict[object, asyncio.Task] = field(default_factory=dict)  # ucid or (ucid, detector)
     no_screenshot_logged: bool = False
     missing_player_logged: set[tuple[str, str]] = field(default_factory=set)  # (ucid, detector)
@@ -710,6 +711,34 @@ class AnticheatEventListener(EventListener["Anticheat"]):
     def _screenshot_url(server: Server, key: str) -> str:
         return f"http://127.0.0.1:{server.instance.webgui_port}{key}"
 
+    @staticmethod
+    def _find_active_player(server: Server, name: str):
+        """The connected player currently occupying a slot under *name*, or None."""
+        try:
+            return server.get_player(name=name, active=True)
+        except TypeError:
+            # server doubles that accept only the name keyword
+            player = server.get_player(name=name)
+            if player is None or getattr(player, 'active', True) is False:
+                return None
+            return player
+
+    @classmethod
+    def _is_active_player(cls, server: Server, name: str) -> bool:
+        """True when *name* belongs to a connected client that is in a slot."""
+        return cls._find_active_player(server, name) is not None
+
+    def _mark_unresponsive(self, state: ServerState, context: str, name: str, ucid: str,
+                           server: Server) -> None:
+        """Mark one connection as unable to answer a screenshot request; log once."""
+        if ucid in state.unresponsive:
+            return
+        state.unresponsive.add(ucid)
+        self.log.warning(
+            "Anticheat: %s screenshot of %s (%s) on %s timed out; skipping further screenshots "
+            "for this connection",
+            context, name, ucid, server.name)
+
     def _ucid(self, server: Server, name: str) -> str | None:
         state = self._state(server)
         if name in state.ucids:
@@ -735,12 +764,12 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         name = (data.get('initiator') or {}).get('name')
         if not name:
             return
-        player = server.get_player(name=name)
+        player = self._find_active_player(server, name)
         if not player:
             return
         ucid = player.ucid
         state.ucids[name] = ucid
-        if ucid in state.captured or ucid in state.capture_tasks:
+        if ucid in state.unresponsive or ucid in state.captured or ucid in state.capture_tasks:
             return
         session_id = await self._session(server, ucid)
         if session_id is None:
@@ -762,9 +791,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         try:
             key = await player.take_screenshot(timeout=TAKEOFF_SCREENSHOT_TIMEOUT)
             if not key:
-                self.log.warning(
-                    "Anticheat: takeoff screenshot of %s (%s) on %s timed out",
-                    player.name, ucid, server.name)
+                self._mark_unresponsive(state, 'takeoff', player.name, ucid, server)
                 return
             if state.sessions.get(ucid) != session_id:
                 return
@@ -889,13 +916,15 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         key = (ucid, finding.detector)
         if key in state.detector_captured or key in state.capture_tasks:
             return
+        if ucid in state.unresponsive:
+            return
         if not (server.settings.get('advanced') or {}).get('server_can_screenshot'):
             if not state.no_screenshot_logged:
                 state.no_screenshot_logged = True
                 self.log.debug("%s screenshots skipped on %s: server_can_screenshot is off",
                                finding.detector, server.name)
             return
-        player = server.get_player(name=name)
+        player = self._find_active_player(server, name)
         if not player:
             if key not in state.missing_player_logged:
                 state.missing_player_logged.add(key)
@@ -923,9 +952,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         try:
             screenshot_key = await player.take_screenshot(timeout=TAKEOFF_SCREENSHOT_TIMEOUT)
             if not screenshot_key:
-                self.log.warning(
-                    "Anticheat: %s screenshot of %s (%s) on %s timed out",
-                    finding.detector, player.name, ucid, server.name)
+                self._mark_unresponsive(state, finding.detector, player.name, ucid, server)
                 return
             if state.sessions.get(ucid) != session_id:
                 return
@@ -1251,6 +1278,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state = self._state(server)
         state.sessions.pop(ucid, None)
         state.captured.discard(ucid)
+        state.unresponsive.discard(ucid)
         state.detector_captured = {key for key in state.detector_captured if key[0] != ucid}
         state.cancel_player_captures(ucid)
         name = data.get('name')
@@ -1291,10 +1319,24 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 state.allowed_weapons.clear_session(name)
         session_id = state.sessions.pop(ucid, None)
         state.captured.discard(ucid)
+        state.unresponsive.discard(ucid)
         state.detector_captured = {key for key in state.detector_captured if key[0] != ucid}
         state.cancel_player_captures(ucid)
         if session_id is not None:
             await writes.close_session(self.apool, session_id)
+
+    @event(name="onPlayerStop")
+    async def onPlayerStop(self, server: Server, data: dict) -> None:
+        """Drop the player's track when the slot empties; the next flight starts fresh."""
+        if not self._enabled(server):
+            return
+        state = self.states.get(server.name)
+        name = data.get('name')
+        if not name and data.get('ucid'):
+            player = server.get_player(ucid=data.get('ucid'))
+            name = getattr(player, 'name', None) if player else None
+        if state is not None and name:
+            state.detectors.reset_player(name)
 
     @event(name="registerDCSServer")
     async def registerDCSServer(self, server: Server, data: dict) -> None:
@@ -1328,6 +1370,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.ucids.clear()
         state.alerted.clear()
         state.captured.clear()
+        state.unresponsive.clear()
         state.detector_captured.clear()
         state.exemptions = MissionExemptions()
         state.exemption_logged.clear()
@@ -1386,6 +1429,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.samples.clear()
         state.ucids.clear()
         state.captured.clear()
+        state.unresponsive.clear()
         state.detector_captured.clear()
         state.exemptions = MissionExemptions()
         state.exemption_logged.clear()

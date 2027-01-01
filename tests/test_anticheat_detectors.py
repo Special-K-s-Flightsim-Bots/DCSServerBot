@@ -241,6 +241,24 @@ def test_burning_fuel_is_never_a_flatline():
     assert detections.flatlines() == []
 
 
+def test_frozen_aircraft_with_constant_fuel_is_never_a_flatline():
+    """A ghost unit left by a dropped client: fuel constant AND position frozen."""
+    frames = [frame(t=float(i), fuel=0.5, pos=(100.0, 5000.0, 0.0)) for i in range(61)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    assert detections.flatlines() == []
+
+
+def test_moving_aircraft_with_constant_fuel_is_still_a_flatline():
+    """The original constant-fuel cheat keeps moving and is still found."""
+    frames = [frame(t=float(i), fuel=0.5, pos=(250.0 * i, 5000.0, 0.0)) for i in range(61)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    findings = detections.flatlines()
+    assert [f.detector for _, f in findings] == ["fuel_flatline"]
+    assert findings[0][1].measured["path_m"] == 15000.0
+
+
 # -- D-01 (flatline half): rotary-wing and low speed ---------------------------------------
 HELI_FUEL = 0.28823289275169   # the SA342L reading from the field excerpt
 HELI_TYPE = "SA342L"
@@ -276,9 +294,17 @@ def test_fuel_flatline_survives_a_landing_when_the_fuel_stays_identical():
     assert findings[0][1].measured["airborne_s"] == 30.0
 
 
-def test_hovering_helicopter_at_zero_speed_is_still_evaluated():
-    """A hover burns fuel too: the old speed gate must not exclude it."""
+def test_zero_speed_constant_fuel_is_a_frozen_ghost_not_a_flatline():
+    """A unit frozen in place has lost its client; only a moving aircraft can flatline."""
     frames = [_heli(float(i), speed=0.0) for i in range(61)]
+    detections = DetectorSet({})
+    detections.feed(frames)
+    assert detections.flatlines() == []
+
+
+def test_slow_moving_helicopter_with_constant_fuel_is_still_a_flatline():
+    """A helicopter inching along (30 m/s) still moves far past the motion floor."""
+    frames = [_heli(float(i), speed=30.0) for i in range(61)]
     detections = DetectorSet({})
     detections.feed(frames)
     assert [f.detector for _, f in detections.flatlines()] == ["fuel_flatline"]
