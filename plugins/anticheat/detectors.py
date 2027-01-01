@@ -144,6 +144,9 @@ DEFAULT_ALLOWLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__))
 MAX_ALLOWLIST_BYTES = 4 * 1024 * 1024
 
 SCREENSHOT_MODES = ("none", "evidence", "alert", "both")
+# DCS Group.Category values of aircraft units; every other category (ground, ship, train) is a
+# Combined Arms vehicle and sits outside the unlimited-weapons check.
+AIRCRAFT_UNIT_CATEGORIES = frozenset({0, 1})
 
 
 def detector_settings(detectors: dict | None, name: str) -> dict:
@@ -289,6 +292,21 @@ class PlayerTrack:
         self._fuel_min = None
         self._fuel_rise_since = None
         self._fuel_settle_until = None
+
+    def fuel_refuel(self, t: float | None = None) -> None:
+        """Re-baseline fuel after a refuelling event: the level may legally rise from *t* on.
+
+        With a mission time the following ``fuel_settle_s`` is a settle window, so rows of a
+        frame batch sampled before the event cannot anchor the baseline against the new level.
+        """
+        self._fuel_min = None
+        self._fuel_rise_since = None
+        if t is None:
+            self._fuel_settle_until = None
+            return
+        until = t + SCAN_DEFAULTS["fuel_settle_s"]
+        if self._fuel_settle_until is None or until > self._fuel_settle_until:
+            self._fuel_settle_until = until
 
     def _trim(self) -> None:
         if not self.frames:
@@ -637,6 +655,8 @@ class DetectorSet:
         # unit id -> engine-out spans (shutdown mission time, startup mission time or None
         # while the engines are still out)
         self._engine_glide: dict[int, list[tuple[float, float | None]]] = {}
+        # player name -> mission time of the latest refuelling event not yet seen by a frame
+        self._fuel_refuel_at: dict[str, float] = {}
 
     def settings(self, name: str) -> dict:
         return detector_settings(self.config, name)
@@ -652,17 +672,37 @@ class DetectorSet:
         self._last_finding.clear()
         self._statistical.clear()
         self._engine_glide.clear()
+        self._fuel_refuel_at.clear()
 
     def reset_player(self, name: str) -> None:
         """Forget one player's track: the next frame starts a fresh flight.
 
         A respawn resets the track only; the connection-session statistical count survives.
         """
+        self._fuel_refuel_at.pop(name, None)
         track = self.tracks.pop(name, None)
         if track is not None:
             if track.frames:
                 self.clear_engine(track.frames[-1].uid)
             track.reset()
+
+    def refuel_player(self, name: str, t: float | None = None) -> None:
+        """Record a refuelling event for one player: the fuel level may legally rise from *t* on.
+
+        The settle window is kept per player until a frame inside it is fed, so a batch sampled
+        just before the event cannot anchor the old level after a track was just created.
+        """
+        track = self.tracks.get(name)
+        if t is None:
+            if track is not None:
+                track.fuel_refuel(None)
+            self._fuel_refuel_at.pop(name, None)
+            return
+        previous = self._fuel_refuel_at.get(name)
+        if previous is None or t > previous:
+            self._fuel_refuel_at[name] = t
+        if track is not None:
+            track.fuel_refuel(t)
 
     def _latest_uid_time(self, uid: int) -> float:
         """Latest sampled mission time of *uid*, or 0.0 when no track holds that aircraft."""
@@ -767,6 +807,12 @@ class DetectorSet:
                     # a new unit id is another aircraft (respawn, slot change, air-start)
                     self.clear_engine(previous.uid)
                     self.clear_engine(frame.uid)
+            mark = self._fuel_refuel_at.get(frame.name)
+            if mark is not None:
+                if frame.t <= mark + SCAN_DEFAULTS["fuel_settle_s"]:
+                    track.fuel_refuel(mark)
+                else:
+                    del self._fuel_refuel_at[frame.name]
             frame_limits = limits.get(frame.type) if limits else None
             for finding in track.feed(frame, frame_limits):
                 if self._cooled(frame.name, finding, frame.t):
@@ -972,6 +1018,21 @@ class ShotLedger:
         return findings
 
 
+def aircraft_category(value) -> int | None:
+    """A DCS Group.Category value as an int, or None when absent or malformed."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return int(value)
+
+
+def is_aircraft_unit(value) -> bool | None:
+    """True for aircraft/helicopter units, False for ground/ship/train, None when unknown."""
+    category = aircraft_category(value)
+    if category is None:
+        return None
+    return category in AIRCRAFT_UNIT_CATEGORIES
+
+
 class WeaponWatch:
     """Unlimited-weapons detector: ammo snapshots and S_EVENT_SHOT per player.
 
@@ -985,6 +1046,10 @@ class WeaponWatch:
     to the highest count seen and never drops) and no rise or shot finding is reported. Shots
     fired during the warmup are counted and checked once the adopted baseline is known, on the
     first snapshot or shot after the warmup ends.
+
+    Only aircraft and helicopter units are checked: a ground, ship or train unit (a player in a
+    Combined Arms vehicle) has its baseline dropped and neither its snapshots nor its shots are
+    judged; an absent category (an older sampler) keeps the aircraft rule.
 
     A gun shell (category 0) whose baseline count is 0 is an uninitialized gun, not a loadout:
     the type is tracked as unknown, and its first non-zero snapshot silently becomes the
@@ -1084,13 +1149,18 @@ class WeaponWatch:
         return root
 
     def ammo_snapshot(self, t: float, player: str, uid: int, in_air: bool,
-                      entries: Iterable[dict], aircraft_type: str = "") -> list[Finding]:
+                      entries: Iterable[dict], aircraft_type: str = "",
+                      unit_category=None) -> list[Finding]:
         """One full ammo snapshot for a player unit.
 
         Entries sharing a typeName are summed into one count; the first non-negative
-        category seen is kept for gun-shell detection.
+        category seen is kept for gun-shell detection. A non-aircraft unit category drops the
+        player's baseline and returns nothing.
         """
         if not self.enabled("unlimited_weapons"):
+            return []
+        if is_aircraft_unit(unit_category) is False:
+            self.players.pop(player, None)
             return []
         state = self.players.get(player)
         if state is None or (state.uid is not None and state.uid != uid):
@@ -1239,9 +1309,16 @@ class WeaponWatch:
             expected={"max_shots": carried},
         )
 
-    def record_shot(self, t: float, shooter: str, weapon: str) -> list[Finding]:
-        """One S_EVENT_SHOT for a player; a finding when shots exceed the carried loadout."""
+    def record_shot(self, t: float, shooter: str, weapon: str,
+                    unit_category=None) -> list[Finding]:
+        """One S_EVENT_SHOT for a player; a finding when shots exceed the carried loadout.
+
+        A non-aircraft unit category drops the player's baseline and returns nothing.
+        """
         if not self.enabled("unlimited_weapons"):
+            return []
+        if is_aircraft_unit(unit_category) is False:
+            self.players.pop(shooter, None)
             return []
         state = self.players.get(shooter)
         if state is None or not state.has_baseline:
@@ -1361,11 +1438,14 @@ class WeaponOwnerWatch:
             self._seen_ids.discard(self._seen.popleft())
 
     def check(self, t: float, weapon_id: object, shooter: str,
-              initiator_id: object, weapon: str = "") -> Finding | None:
-        """Check one weapon object id against its initiator's object id at mission time *t*.
+              initiator_id: object, weapon: str = "", *,
+              unit_player_id: object = None, unit_player_name: str = "") -> Finding | None:
+        """Check one weapon object id against the owner the firing unit expects at time *t*.
 
         ``initiator_id`` is the initiator's internal object id (``initiator.unit.id_``, fallback
-        ``initiator.object_id``); its low byte is the owner the weapon must carry.
+        ``initiator.object_id``); its low byte is the owner the weapon must carry. When
+        ``unit_player_id`` names the active player sitting in that unit (a Combined Arms player
+        in a server-spawned vehicle), the weapon must carry that player's id instead.
         """
         if not self.enabled or self._pending is not None:
             return None
@@ -1373,7 +1453,12 @@ class WeaponOwnerWatch:
         initiator_owner = owner_byte(initiator_id)
         if weapon_owner is None or initiator_owner is None:
             return None
-        if weapon_owner == initiator_owner:
+        player_owner = None
+        if (isinstance(unit_player_id, int) and not isinstance(unit_player_id, bool)
+                and unit_player_id > 0):
+            player_owner = unit_player_id
+        expected_owner = player_owner if player_owner is not None else initiator_owner
+        if weapon_owner == expected_owner:
             return None
         if weapon_id in self._seen_ids:
             return None
@@ -1385,17 +1470,25 @@ class WeaponOwnerWatch:
             elif t - self._last_finding < cooldown:
                 return None
         self._pending_at = t
+        measured = {"weapon": weapon, "weapon_id": weapon_id,
+                    "weapon_owner_byte": weapon_owner,
+                    "initiator_object_id": initiator_id,
+                    "initiator_owner_byte": initiator_owner,
+                    "shooter": shooter}
+        if player_owner is not None:
+            measured["unit_player"] = unit_player_name
+            measured["unit_player_id"] = player_owner
+            detail = (f"weapon {weapon or 'unknown'} object id {weapon_id} has owner "
+                      f"{weapon_owner} but the player in the unit has owner {expected_owner}")
+        else:
+            detail = (f"weapon {weapon or 'unknown'} object id {weapon_id} has owner "
+                      f"{weapon_owner} but the initiator has owner {initiator_owner}")
         self._pending = Finding(
             detector="injected_spawn",
             severity="critical",
-            detail=(f"weapon {weapon or 'unknown'} object id {weapon_id} has owner "
-                    f"{weapon_owner} but the initiator has owner {initiator_owner}"),
-            measured={"weapon": weapon, "weapon_id": weapon_id,
-                      "weapon_owner_byte": weapon_owner,
-                      "initiator_object_id": initiator_id,
-                      "initiator_owner_byte": initiator_owner,
-                      "shooter": shooter},
-            expected={"weapon_owner_byte": initiator_owner},
+            detail=detail,
+            measured=measured,
+            expected={"weapon_owner_byte": expected_owner},
         )
         return self._pending
 

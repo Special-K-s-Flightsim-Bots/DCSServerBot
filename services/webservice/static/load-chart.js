@@ -33,12 +33,22 @@
     return spec;
   }
 
+  /* HIDING BY ATTRIBUTE, NOT BY PROPERTY: `.ld-hover` is an SVG <g>, and `element.hidden` is an
+     HTMLElement property — assigning it on an SVG element sets a JS expando and leaves the
+     attribute in place, so the CSS rule `.ld-hover[hidden]{display:none}` never lifts. Every
+     node here (the group, its dots, the tip) is toggled through the attribute. */
+  function setShown(node, shown) {
+    if (!node) return;
+    if (shown) node.removeAttribute('hidden');
+    else node.setAttribute('hidden', '');
+  }
+
   function hide(plot) {
     if (!plot) return;
     const group = plot.querySelector('.ld-hover');
     const tip = plot.querySelector('.ld-tip');
-    if (group) group.hidden = true;
-    if (tip) tip.hidden = true;
+    setShown(group, false);
+    setShown(tip, false);
   }
 
   function show(plot, spec, row, rect) {
@@ -57,25 +67,40 @@
     [[dotA, row.ya], [dotB, row.yb]].forEach(([dot, y]) => {
       if (!dot) return;
       if (y === null || y === undefined) {
-        dot.hidden = true;
+        setShown(dot, false);
         return;
       }
       dot.setAttribute('cx', row.x);
       dot.setAttribute('cy', y);
-      dot.hidden = false;
+      setShown(dot, true);
     });
-    group.hidden = false;
+    setShown(group, true);
 
     const head = tip.querySelector('.ld-tip-t');
     const first = tip.querySelector('.ld-tip-v.a em');
     const second = tip.querySelector('.ld-tip-v.b em');
     if (head) head.textContent = row.t;
-    if (first) first.textContent = row.a;
-    if (second) second.textContent = row.b;
+    /* THE POOL READOUT. A pool row carries one entry per pool (the bucket's free · queued · wait)
+       and the node-level queue pair; the two-series readout is skipped for it. Same rule as
+       above: the module computed every figure, this file only writes the text. */
+    if (row.p) {
+      tip.querySelectorAll('.ld-tip-r').forEach((line, at) => {
+        const values = row.p[at] || [];
+        line.querySelectorAll('em').forEach((cell, index) => {
+          cell.textContent = values[index] === undefined ? '' : values[index];
+        });
+      });
+      const queues = tip.querySelectorAll('.ld-tip-q em');
+      if (queues[0]) queues[0].textContent = row.a || '';
+      if (queues[1]) queues[1].textContent = row.d || '';
+    } else {
+      if (first) first.textContent = row.a;
+      if (second) second.textContent = row.b;
+    }
 
     /* Placed beside the crosshair, flipped to its left near the right edge so the box never leaves
        the card. Measured AFTER the text is set, so a wide reading ("1,204") still fits. */
-    tip.hidden = false;
+    setShown(tip, true);
     const plotRect = plot.getBoundingClientRect();
     const view = svg.viewBox.baseVal;
     const scale = rect.width ? view.width / rect.width : 1;

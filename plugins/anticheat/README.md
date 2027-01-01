@@ -17,7 +17,7 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 | `displacement` | critical | a position jump larger than the sample interval can plausibly cover |
 | `gun_range` | critical | a gun hit beyond the configured maximum range |
 | `hit_without_shot` | critical | a missile, rocket or bomb hit by a player with no `S_EVENT_SHOT` event at all in the session |
-| `injected_spawn` | critical | `S_EVENT_BIRTH` events with no initiator at all, or a weapon whose owner byte differs from its initiator's owner byte on `S_EVENT_SHOT`, `S_EVENT_HIT` or `S_EVENT_KILL`: objects created outside the mission |
+| `injected_spawn` | critical | `S_EVENT_BIRTH` events with no initiator at all, or a weapon whose owner byte does not match the player in the firing unit on `S_EVENT_SHOT`, `S_EVENT_HIT` or `S_EVENT_KILL`: objects created outside the mission |
 | `unlimited_weapons` | critical | an ammo count that rises in the air above the takeoff baseline, or more shot events of a weapon than the loadout carried |
 | `immortal` | statistical | `min_hits` landed hits within `window_s` whose damage-meter drop was less than `min_damage` each (defaults: 1 hit, 1 % of initial hit points) |
 | `allowed_weapons` | statistical | a carried or fired weapon typeName that the aircraft type's own DCS loadout data does not allow and the owner has not exempted for that aircraft type |
@@ -422,7 +422,13 @@ applies — and is never a baseline: the detector waits for the first credible l
 reading later in the flight never lowers an existing baseline. An empty reading also starts a
 2 s settle (built-in constant) in which credible levels re-baseline freely with no rise armed,
 so a spawn, air start or bot restart that reports 0 and then a partial level before the true
-level cannot anchor a finding.
+level cannot anchor a finding. A DCS `S_EVENT_REFUELING` (or `S_EVENT_REFUELING_COMPLETE`) for
+the player re-baselines the fuel level with the same 2 s settle window, so a refuel the engine
+reports — including one fired on an aircraft after its pilot died — never becomes a finding, while
+rows of the frame batch sampled before the event cannot anchor the old level. The baseline is
+also reset whenever the player's aircraft changes: a unit id change, an aircraft type change, a
+death or birth lifecycle event, entering an aircraft (`S_EVENT_PLAYER_ENTER_AIRCRAFT`), a slot
+change (`onPlayerChangeSlot`) and a player stop.
 
 ### Fuel flatline
 
@@ -452,9 +458,12 @@ shutdown marks the whole aircraft out, one relight ends it). While a unit is eng
 `fuel_flatline` window is skipped, and after a relight a window whose span overlaps the engine-out
 span is skipped too, so a fresh full window is required before the detector evaluates that aircraft
 again. The engine-out state is cleared when the unit dies or leaves the unit (`S_EVENT_DEAD`,
-`S_EVENT_PILOT_DEAD`, `S_EVENT_PLAYER_LEAVE_UNIT`), when the unit id changes (respawn, slot change,
-`S_EVENT_BIRTH`) and on mission load; a `fuel_flatline` finding records `measured.engine_out` as
-`false`. The `fuel` rise detector is not affected by engine-out: a rise in the air is still evidence.
+`S_EVENT_PILOT_DEAD`, `S_EVENT_PLAYER_LEAVE_UNIT`, `S_EVENT_PLAYER_ENTER_AIRCRAFT`), when the
+unit id changes (respawn, slot change, `S_EVENT_BIRTH`) and on mission load; a `fuel_flatline`
+finding records `measured.engine_out` as `false`. A track is reset on the lifecycle events, on
+`onPlayerChangeSlot`, on a unit id or aircraft type change, and when the life meter rises (a dead
+airframe alive again). The `fuel` rise detector is not affected by engine-out: a rise in the air
+is still evidence.
 
 ### Displacement
 
@@ -464,8 +473,9 @@ same flight: the same unit id, the same
 aircraft type, a living airframe and a gap no longer than `detectors.displacement.max_gap_s`
 (default 5 s). A longer gap, a type change or a restored life (a dead airframe alive again)
 resets the track and the frame starts a fresh baseline, so a respawn, a new aircraft or a
-sampling gap never becomes a displacement finding. An `S_EVENT_BIRTH` for a player, a
-connect or a disconnect resets that player's track as well.
+sampling gap never becomes a displacement finding. A lifecycle event for a player
+(`S_EVENT_BIRTH`, `S_EVENT_DEAD`, `S_EVENT_PILOT_DEAD`, entering or leaving a unit or aircraft), a
+slot change (`onPlayerChangeSlot`), a connect or a disconnect resets that player's track as well.
 
 ### Hit without shot
 
@@ -511,6 +521,13 @@ name). A shot reported under a more specific name never borrows a shorter baseli
 the same family total. Every finding lists the entries it used in `measured.carried_by_weapon`,
 a `{weapon, count}` mapping.
 
+Ground units are exempt: a player in a Combined Arms vehicle (a unit whose DCS
+`Group.Category` is not `AIRPLANE` or `HELICOPTER` — ground, ship, train) has no reliable ammo
+model (rearming ground units nearby is legitimate and not sampled), so its baseline is dropped
+and neither its ammo snapshots nor its `S_EVENT_SHOT` events are checked. The sampler ships the
+unit category with every ammo snapshot; a shot event carries it in `initiator.category`. An
+aircraft or helicopter flown by the same player stays checked.
+
 `detectors.unlimited_weapons.warmup_s` (default 10) is a grace period after an air start (a
 player whose first snapshot is taken in the air). While it runs, growth is adopted into the
 baseline: the baseline rises to the highest count seen and a drop never lowers it, and no rise
@@ -555,27 +572,43 @@ The same owner check runs on every `S_EVENT_SHOT`, `S_EVENT_HIT` and `S_EVENT_KI
 number forwarded by missionstats' Lua when DCS provides the weapon object). Its low byte is the
 owner index: `1` for AI, or the player's mission id for a weapon a player's aircraft owns. The
 initiator's owner byte is the low byte of its internal object id (`initiator.unit.id_`, fallback
-`initiator.object_id`). The rule is a direct comparison: the weapon's owner byte must equal the
-initiator's owner byte (`1` for AI on both sides). A weapon with owner byte `1` fired by a
-player initiator is a mismatch, as is a weapon whose owner byte names another owner. A weapon
-whose owner byte differs from its initiator's is recorded as one `ac_incidents` row and raised
-as one alert carrying the weapon name and id, the weapon owner byte, the initiator's object id
-and owner byte, and the firing unit (candidate only, not proof). A weapon id is checked once,
-so the hit or kill that follows its shot does not repeat it.
+`initiator.object_id`), and DCS net player ids are unique per connection (`1` is the server).
+
+The expected owner is the player sitting in the firing unit. The listener resolves that player
+among the active players by the initiator's player name (`initiator.name` / `initiator.player`,
+falling back to `initiator.unit.player`) or by the unit's object id (`player.unit_id`), and
+resolves the player whose DCS net id equals the weapon's owner byte. The weapon's owner byte
+must equal that seated player's net id; without a seated player it must equal the initiator's
+own owner byte (`1` for AI on both sides). A player sitting in a server-spawned (AI-owned) unit
+therefore owns the weapons the unit fires: weapon owner byte `2`, initiator owner byte `1`, and
+active player id `2` in the unit is a match, never a finding, and the event is attributed to
+that player.
+
+A weapon whose owner byte does not match is a mismatch. When it belongs to a resolved active
+player (the weapon's owner, else the seated player), the event is attributed to that player:
+the finding is recorded against their session — an `ac_evidence` row and an `ac_flags` row
+with the weapon name, id and both owner bytes in `measured` — and alerts like any other
+player finding. Only when no player can be resolved (for example an AI unit firing a weapon
+whose owner byte names no active player) is it recorded as one server-scoped `ac_incidents`
+row and raised as one alert carrying the weapon name and id, the weapon owner byte, the
+initiator's object id and owner byte, and the firing unit (candidate only, not proof). A
+weapon id is checked once, so the hit or kill that follows its shot does not repeat it.
 
 The weapon rule is not burst-tolerant: unlike a lone unattributed birth, one such weapon is
 already a contradiction. `detectors.injected_spawn.cooldown_s` is the server-level cooldown
-between two weapon incidents. A payload without a usable integer weapon id or initiator object
-id never produces a finding; an `S_EVENT_KILL` whose weapon object is absent from the event
-carries only the weapon name and is skipped. `S_EVENT_KILL` carries `initiator.object_id` and,
-when DCS provides `event.weapon`, `weapon.id` through the same missionstats forwarding as the
-other events.
+between two server-scoped weapon incidents, and the weapon watch's own cooldown spaces repeated
+checks. A payload without a usable integer weapon id or initiator object id never produces a
+finding; an `S_EVENT_KILL` whose weapon object is absent from the event carries only the weapon
+name and is skipped. `S_EVENT_KILL` carries `initiator.object_id` and, when DCS provides
+`event.weapon`, `weapon.id` through the same missionstats forwarding as the other events.
 
-**Neither incident opens a flag, and neither accuses a player.** The birth evidence is that
-units appeared, not who made them appear; its alert carries the accounts that were connected
-and in no aircraft (`slot == -1`) at that instant: a spectator leaves no slot-log footprint, so
-this is the only handle the logs give. The weapon incident records the firing unit in its
-payload as a candidate. Treat both as a starting point for a human, never as proof.
+**An unattributed birth opens no flag; a weapon mismatch with a resolved player is a player
+finding.** The birth evidence is that units appeared, not who made them appear; its alert
+carries the accounts that were connected and in no aircraft (`slot == -1`) at that instant: a
+spectator leaves no slot-log footprint, so this is the only handle the logs give. A weapon
+mismatch recorded as an `ac_incidents` row pairs the firing unit in its payload as a candidate;
+treat both as a starting point for a human, never as proof. A mismatch attributed to a resolved
+player is stored and alerts like every other finding, and never sanctions the player.
 
 ## Install
 

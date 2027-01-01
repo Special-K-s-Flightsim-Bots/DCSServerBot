@@ -553,6 +553,49 @@ def test_duplicate_units_do_not_multiply_the_ammo_sample_block():
         assert len(uids) == len(set(uids)) == 2
 
 
+# ----------------------------------------- unit category on the ammo snapshot
+
+CATEGORY_PRELUDE = """
+__ammo_list = {
+    { count = 10, desc = { typeName = 'weapons.shells.2A46M_125_AP', category = 0, displayName = 'HE' } }
+}
+__tank = mkunit('Tanker', 'T-72B', 0.0, 1.0, 100, 0, 100, 0, 0, 0, 31, false)
+function __tank.getAmmo(self)
+    return __ammo_list
+end
+function __tank.getDesc(self)
+    return { attributes = {}, category = 2 }
+end
+__extra_players = { __tank }
+"""
+
+
+def test_ammo_snapshot_carries_the_unit_category_of_a_ground_unit():
+    runtime = new_runtime(AMMO_PRELUDE + CATEGORY_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1, ammo_sample_seconds = 2.0 })")
+    _drive(runtime, 0.0, 2.0)
+    entries = _ammo_messages(runtime)[0][1]
+    by_name = {entry["name"]: entry for entry in entries}
+    assert by_name["Tanker"]["unit_category"] == 2
+    assert "unit_category" not in by_name["Pilot1"], "an unknown category is left out"
+    assert by_name["Tanker"]["uid"] == 31
+    weapons = lua_list(by_name["Tanker"]["list"])
+    assert len(weapons) == 1
+    assert weapons[0]["typeName"] == "weapons.shells.2A46M_125_AP"
+    assert weapons[0]["category"] == 0
+    assert weapons[0]["count"] == 10
+
+
+def test_ground_unit_ammo_snapshot_keeps_the_thirteen_field_rows():
+    runtime = new_runtime(AMMO_PRELUDE + CATEGORY_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1, ammo_sample_seconds = 2.0 })")
+    _drive(runtime, 0.0, 1.0)
+    rows = [lua_list(row) for message in messages(runtime)
+            for row in lua_list(message["rows"])]
+    tank_rows = [row for row in rows if row[0] == "Tanker"]
+    assert tank_rows and all(len(row) == 13 for row in tank_rows)
+
+
 def test_cached_player_units_are_deduplicated_between_rescans():
     fallback_dup = """
 coalition.getPlayerUnits = nil

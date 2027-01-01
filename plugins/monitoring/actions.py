@@ -274,11 +274,12 @@ async def get_load_statistics(ctx: Any, scale: str = "24h", node: str | None = N
     to one server, neither reads the whole installation — the caller's scope is the page route's
     business, exactly as for :func:`get_server_statistics`.
 
-    Returns ``{scale, window: {start, end, bucket_seconds, points}, series[], nodes[]}``. Every
-    figure is a JSON number or ``None`` (a bucket nothing was written in), every time an ISO
+    Returns ``{scale, window: {start, end, bucket_seconds, points}, series[], nodes[], pools[]}``.
+    Every figure is a JSON number or ``None`` (a bucket nothing was written in), every time an ISO
     string. ``nodes`` carries one entry per (node, pool) — a node with no rows in the window is one
-    entry with ``pool`` ``None`` and every figure ``None``. No derived figure: the reader takes the
-    last bucket it needs.
+    entry with ``pool`` ``None`` and every figure ``None``. ``pools`` carries the per-bucket pool
+    series: one entry per (bucket, node, pool) the window wrote. No derived figure: the reader takes
+    the last bucket it needs.
     """
     if ctx.transport != TRANSPORT_WEB:
         return ActionResult(success=False, message=STATS_CONSOLE_ONLY)
@@ -310,4 +311,13 @@ async def get_load_statistics(ctx: Any, scale: str = "24h", node: str | None = N
                    "asyncio_queue": _figure(row.get("asyncio_queue")),
                    "spark": [_figure(value) for value in row.get("spark") or []]}
                   for row in data["nodes"]],
+        "pools": [{"time": _stamp(row.get("time")),
+                   "node": row.get("node"),
+                   "pool": row.get("pool"),
+                   "pool_available": _figure(row.get("pool_available")),
+                   "requests_queued": _figure(row.get("requests_queued")),
+                   "requests_wait_ms": _figure(row.get("requests_wait_ms")),
+                   "dcs_queue": _figure(row.get("dcs_queue")),
+                   "asyncio_queue": _figure(row.get("asyncio_queue"))}
+                  for row in data["pools"]],
     })

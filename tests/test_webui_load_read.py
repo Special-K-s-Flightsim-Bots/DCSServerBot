@@ -27,10 +27,11 @@ from core.actions import (
     discover_actions,
 )
 
-#: The three statements this read runs, by a marker each one carries and no sibling does.
+#: The four statements this read runs, by a marker each one carries and no sibling does.
 _SERIES = "AVG(pm.users) AS players"
 _NODES = "LEFT JOIN win w ON w.node = r.node"
 _SPARK = "CROSS JOIN roster r"
+_POOLS = "AVG(requests_wait_ms) AS requests_wait_ms"
 
 #: The published window table: scale → (bucket seconds, bucket count).
 EXPECTED_SCALES = {"1h": (60, 60), "6h": (300, 72), "24h": (300, 288),
@@ -156,6 +157,15 @@ def spark_row(**overrides) -> dict:
     return row
 
 
+def pool_row(**overrides) -> dict:
+    row = {"time": datetime(2026, 10, 31, 5, 20), "node": "n1", "pool": "AsyncPool",
+           "pool_available": Decimal("13"), "requests_queued": Decimal("4"),
+           "requests_wait_ms": Decimal("13"), "dcs_queue": Decimal("1"),
+           "asyncio_queue": Decimal("2")}
+    row.update(overrides)
+    return row
+
+
 # ═══════════════════════════════════════════════ 1. the scale table
 
 
@@ -196,11 +206,12 @@ async def test_an_unpublished_scale_resolves_to_the_24h_window():
 
 
 def full_pool() -> Pool:
-    """A pool answering the three load statements with one populated row each."""
+    """A pool answering the four load statements with one populated row each."""
     return Pool([
         (_SERIES, [series_row()]),
         (_NODES, [node_row(pool="AsyncPool")]),
         (_SPARK, [spark_row(users=3), spark_row(users=None), spark_row(users=5)]),
+        (_POOLS, [pool_row()]),
     ])
 
 
@@ -211,7 +222,7 @@ async def test_the_payload_carries_the_documented_key_set_and_json_safe_values()
     result = await _actions().get_load_statistics(context(full_pool()))
     assert result.success is True
     data = result.data
-    assert set(data) == {"scale", "window", "series", "nodes"}
+    assert set(data) == {"scale", "window", "series", "nodes", "pools"}
     assert set(data["window"]) == {"start", "end", "bucket_seconds", "points"}
     assert len(data["series"]) == 1
     assert set(data["series"][0]) == {"time", "players", "cpu", "mem_ram", "mem_paged", "read",
@@ -226,6 +237,44 @@ async def test_the_payload_carries_the_documented_key_set_and_json_safe_values()
     assert data["nodes"][0]["spark"] == [3, None, 5]
     assert isinstance(data["window"]["start"], str)
     assert isinstance(data["window"]["end"], str)
+
+
+@pytest.mark.asyncio
+async def test_the_pools_block_carries_one_row_per_bucket_node_and_pool():
+    """The per-bucket pool series is a JSON row per (bucket, node, pool) — numbers or None."""
+    result = await _actions().get_load_statistics(context(full_pool()))
+    assert result.success is True
+    pools = result.data["pools"]
+    assert len(pools) == 1
+    assert set(pools[0]) == {"time", "node", "pool", "pool_available", "requests_queued",
+                             "requests_wait_ms", "dcs_queue", "asyncio_queue"}
+    assert pools[0] == {"time": "2026-10-31T05:20:00", "node": "n1", "pool": "AsyncPool",
+                        "pool_available": 13, "requests_queued": 4, "requests_wait_ms": 13,
+                        "dcs_queue": 1, "asyncio_queue": 2}
+    gap = pool_row(time=datetime(2026, 10, 31, 5, 25), pool_available=None,
+                   requests_queued=None, requests_wait_ms=None, dcs_queue=None,
+                   asyncio_queue=None)
+    pool = Pool([(_POOLS, [pool_row(), gap])])
+    rows = (await _actions().get_load_statistics(context(pool))).data["pools"]
+    assert rows[1]["pool_available"] is None and rows[1]["asyncio_queue"] is None
+
+
+@pytest.mark.asyncio
+async def test_the_pools_statement_buckets_nodestats_per_node_and_pool():
+    """One grouped read of nodestats on the series' bucket grid, filtered by node only."""
+    pool = Pool()
+    await _actions().get_load_statistics(context(pool), node="n1")
+    statement, params = pool.statements_matching(_POOLS)[0]
+    assert "FROM nodestats" in statement, statement
+    assert "GROUP BY 1, 2, 3" in statement, statement
+    assert params["node"] == "n1" and params["bucket_seconds"] == 300, params
+    assert "AND node = %(node)s" in statement, statement
+
+    scoped = Pool()
+    await _actions().get_load_statistics(context(scoped), server="SRS-1")
+    statement, params = scoped.statements_matching(_POOLS)[0]
+    assert "server_name" not in statement, "nodestats has no server column"
+    assert params["node"] is None, params
 
 
 @pytest.mark.asyncio
@@ -291,7 +340,7 @@ async def test_a_cluster_call_binds_no_scope_at_all():
     """Neither name given: the statements carry both parameters as ``None`` and no row filter."""
     pool = Pool()
     await _actions().get_load_statistics(context(pool))
-    for marker in (_SERIES, _NODES, _SPARK):
+    for marker in (_SERIES, _NODES, _SPARK, _POOLS):
         statement, params = pool.statements_matching(marker)[0]
         assert params["node"] is None
         assert params["server_name"] is None
@@ -304,7 +353,7 @@ async def test_a_node_call_binds_the_node_and_a_server_call_binds_the_server():
     """The scope reaches the statement as a bound parameter, never spliced into the SQL text."""
     pool = Pool()
     await _actions().get_load_statistics(context(pool), node="n1")
-    for marker in (_SERIES, _NODES, _SPARK):
+    for marker in (_SERIES, _NODES, _SPARK, _POOLS):
         statement, params = pool.statements_matching(marker)[0]
         assert params["node"] == "n1"
         assert "node = %(node)s" in statement

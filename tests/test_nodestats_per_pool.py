@@ -9,8 +9,8 @@ WHAT THIS SUITE PINS
    hop is ``ADD COLUMN IF NOT EXISTS`` (running it twice is safe), the column has a default so a
    pre-hop row reads as one pool, and the hop file is named after the installed version the version
    bump triggers.
-3. READ/RENDER — four pool rows reach the Load panel as four rows through the panel that already
-   exists, each carrying its pool's name; a single pool is one row and no empty row (control).
+3. READ/RENDER — four pool rows reach the Pools graph's hover readout as four named rows, each
+   carrying free · queued · wait; a single pool is one row and no empty row (control).
 4. AGGREGATE CONTROL — the ``/node statistics`` figure still reads one sample per minute from the
    rows: ``pool_available`` is the MINIMUM across the minute's pools (the worst pool). This is green
    before and after the change and is not the new per-pool behaviour.
@@ -299,71 +299,108 @@ def test_the_hop_is_idempotent_and_defaults_a_pre_hop_row_to_one_pool():
 # ══════════════════════════════════════════════════════════════ 3. read / render
 
 
-def pool_entry(node: str, pool: str, available, *, spark=None) -> dict:
-    return {"node": node, "pool": pool, "pool_available": available, "requests_queued": 0,
-            "requests_wait_ms": 0, "dcs_queue": 1, "asyncio_queue": 2,
-            "spark": spark if spark is not None else []}
+def pool_entry(time, pool: str, available, *, queued=0, wait=0, node="dcs-master-01",
+               asyncio_queue=2, dcs_queue=1) -> dict:
+    return {"time": time, "node": node, "pool": pool, "pool_available": available,
+            "requests_queued": queued, "requests_wait_ms": wait,
+            "dcs_queue": dcs_queue, "asyncio_queue": asyncio_queue}
+
+
+# name -> (available, queued, wait) in the Pools readout's palette order
+FOUR_POOLS = {
+    "SyncPool": (7, 1, 12),
+    "AsyncPool": (3, 0, 0),
+    "ClusterPool": (5, 2, 9),
+    "WebServicePool": (6, 4, 100),
+}
+
+
+def cluster_scope() -> dict:
+    return {"token": "", "kind": "cluster", "node": None, "server": None}
+
+
+def four_pool_rows(rows: list[dict]) -> list[dict]:
+    """One entry per pool per bucket, in a scrambled order so ordering is proved, not assumed."""
+    return [pool_entry(row["time"], name, available, queued=queued, wait=wait)
+            for row in rows
+            for name, (available, queued, wait) in FOUR_POOLS.items()]
 
 
 def test_four_pool_rows_become_four_panel_rows():
-    """One row per pool through the panel that already exists, each naming its pool."""
-    entries = [pool_entry("Node-1", name, available)
-               for name, available in (("SyncPool", 7), ("AsyncPool", 3),
-                                       ("ClusterPool", 5), ("WebServicePool", 6))]
+    """Four pools produce four named readout rows, each carrying free · queued · wait."""
+    rows = series((1,))
+    view = page.load_view(payload(rows, pool_rows=four_pool_rows(rows)), scale="24h",
+                          scope=cluster_scope(), groups=[], masters=set(),
+                          graph=page.POOL_GRAPH)
 
-    rows = page.load_node_rows(entries, {"kind": "cluster"})
-
-    assert len(rows) == 4, rows
-    assert [row["pool_name"] for row in rows] == [
-        "SyncPool", "AsyncPool", "ClusterPool", "WebServicePool"], rows
-    assert [row["pool"] for row in rows] == ["7", "3", "5", "6"], rows
-    # the node's sparkline is drawn on its first row only
-    assert [row["lead"] for row in rows] == [True, False, False, False], rows
+    assert view["pool"]["names"] == ["AsyncPool", "SyncPool", "ClusterPool", "WebServicePool"]
+    assert view["pool"]["head"] == page.TIP_HEAD
+    hover = view["chart"]["hover"]["rows"]
+    assert len(hover) == 1, hover
+    p = hover[0]["p"]
+    assert len(p) == 4, p
+    assert p == [["3", "0", "0 ms"], ["7", "1", "12 ms"],
+                 ["5", "2", "9 ms"], ["6", "4", "100 ms"]], p
 
 
 def test_one_pool_row_is_one_row_and_no_empty_row():
-    """CONTROL: a node with a single pool is a single row, never a blank second one."""
-    rows = page.load_node_rows([pool_entry("Node-1", "AsyncPool", 3)], {"kind": "cluster"})
+    """CONTROL: a node with a single pool is a single readout row, never a blank second one."""
+    rows = series((1,))
+    entry = pool_entry(rows[0]["time"], "AsyncPool", 3)
+    view = page.load_view(payload(rows, pool_rows=[entry]), scale="24h",
+                          scope=cluster_scope(), groups=[], masters=set(),
+                          graph=page.POOL_GRAPH)
 
-    assert len(rows) == 1, rows
-    assert rows[0]["pool_name"] == "AsyncPool" and rows[0]["pool"] == "3"
+    assert view["pool"]["names"] == ["AsyncPool"]
+    p = view["chart"]["hover"]["rows"][0]["p"]
+    assert len(p) == 1, p
+    assert p[0] == ["3", "0", "0 ms"], p
 
 
 # ══════════════════════════════════════════════════════════════ 3b. the real panel
 
 
+def pool_readout(body: str) -> str:
+    """The rendered Pools readout block: one row per pool plus its header and queue line."""
+    start = body.index('class="ld-tip ld-tip-pool"')
+    return body[start:body.index("</div>", start)]
+
+
 @pytest.mark.asyncio
 async def test_the_panel_renders_four_pool_rows_and_names_each_pool(app, monkeypatch):
-    """End to end through the page: four pool entries draw four rows in the ONE nodes table."""
+    """End to end through the page: four pools draw four named rows in the Pools readout."""
     page.reset_load_cache()
-    names = ("SyncPool", "AsyncPool", "ClusterPool", "WebServicePool")
-    nodes = [pool_entry("dcs-master-01", name, value, spark=[1, 2, 3])
-             for name, value in zip(names, (7, 3, 5, 6))]
-    stub_read(monkeypatch, payload(series((1, 2, 3)), nodes=nodes))
-    body = (await fetch(app, f"/?tab={page.LOAD_TAB}")).text
+    rows = series((1, 2, 3))
+    stub_read(monkeypatch, payload(rows, pool_rows=four_pool_rows(rows)))
+    body = (await fetch(
+        app, f"/?tab={page.LOAD_TAB}&{page.LOAD_GRAPH_PARAM}={page.POOL_GRAPH}")).text
 
-    table = body[body.index('role="table"'):]
-    table = table[:table.index("</article>")]
-    rows = table.count('role="row"')
-    assert rows == 5, f"4 pool rows + the header expected, got {rows}"  # header + 4
+    tip = pool_readout(body)
+    names = re.findall(r'class="ld-tip-r" data-p="([^"]+)"', tip)
+    assert names == ["AsyncPool", "SyncPool", "ClusterPool", "WebServicePool"], tip
+    assert tip.count('class="ld-tip-r"') == 4, tip
     for name in names:
-        assert f'class="ld-tag">{name}</span>' in table, name
-    # the node's sparkline is drawn once, not once per pool
-    assert table.count('<svg class="ld-spark"') == 1, table
+        assert (f'<span class="ld-tip-r" data-p="{name}"><b>{name}</b>'
+                f'<em></em><em></em><em></em></span>') in tip, name
+    assert 'role="table"' not in body, "the removed Nodes card table is back"
 
 
 @pytest.mark.asyncio
 async def test_the_panel_renders_one_pool_as_one_row(app, monkeypatch):
-    """CONTROL: a single pool is one data row, no empty follow-up row."""
+    """CONTROL: a single pool is one readout row, no empty follow-up row."""
     page.reset_load_cache()
-    nodes = [pool_entry("dcs-master-01", "AsyncPool", 3, spark=[1, 2, 3])]
-    stub_read(monkeypatch, payload(series((1, 2, 3)), nodes=nodes))
-    body = (await fetch(app, f"/?tab={page.LOAD_TAB}")).text
+    rows = series((1, 2, 3))
+    per_pool = [pool_entry(row["time"], "AsyncPool", 3) for row in rows]
+    stub_read(monkeypatch, payload(rows, pool_rows=per_pool))
+    body = (await fetch(
+        app, f"/?tab={page.LOAD_TAB}&{page.LOAD_GRAPH_PARAM}={page.POOL_GRAPH}")).text
 
-    table = body[body.index('role="table"'):]
-    table = table[:table.index("</article>")]
-    assert table.count('role="row"') == 2, table  # header + 1
-    assert 'class="ld-tag">AsyncPool</span>' in table, table
+    tip = pool_readout(body)
+    assert tip.count('class="ld-tip-r"') == 1, tip
+    assert re.findall(r'class="ld-tip-r" data-p="([^"]+)"', tip) == ["AsyncPool"]
+    assert ('<span class="ld-tip-r" data-p="AsyncPool"><b>AsyncPool</b>'
+            '<em></em><em></em><em></em></span>') in tip
+    assert "SyncPool" not in tip
 
 
 # ══════════════════════════════════════════════════════════════ 4. aggregate control
