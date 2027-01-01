@@ -204,9 +204,9 @@ schema;element_schema:
               type: str
               nullable: false
               enum: ['none', 'evidence', 'alert', 'both']
-              default: none
+              default: evidence
               desc: "What a critical finding of this detector does: none no capture; evidence stores the screenshot on the node with an ac_screenshots row; alert sends it with the alert; both does both."
-              example: "none"
+              example: "evidence"
             cooldown_s:
               type: float
               nullable: false

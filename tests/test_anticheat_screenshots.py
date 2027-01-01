@@ -1078,7 +1078,50 @@ async def test_fuel_finding_with_default_config_captures_evidence(wiring):
 
 @pytest.mark.asyncio
 async def test_detector_with_default_none_captures_nothing(wiring):
+    listener = _make_listener({"detectors": {"displacement": {"alert": True}}})
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server, _finding("displacement", "jumped 5 km"))
+    assert server.player.take_calls == []
+    assert wiring["screenshots"] == []
+    assert server.player.deleted == []
+
+
+@pytest.mark.asyncio
+async def test_envelope_finding_with_default_config_captures_evidence(wiring):
     listener = _make_listener({"detectors": {"envelope": {"alert": True}}})
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server, _finding("envelope", "g exceeded"),
+                          mission_time=120.0)
+    assert server.player.take_calls == [10]
+    assert wiring["screenshots"] == [(1, UCID, os.path.join(
+        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-envelope.png"), 120.0)]
+    assert (UCID, "envelope") in listener._state(server).detector_captured
+    assert server.player.deleted == [KEY]
+
+
+@pytest.mark.asyncio
+async def test_envelope_statistical_finding_with_default_config_captures_evidence(wiring):
+    listener = _make_listener({"detectors": {"envelope": {"alert": True}}})
+    server = FakeServer()
+    await _connect(listener, server)
+
+    await _report_finding(listener, server,
+                          _finding("envelope", "speed above the envelope (marginal)",
+                                   severity="statistical"),
+                          mission_time=120.0)
+    assert server.player.take_calls == [10]
+    assert wiring["screenshots"] == [(1, UCID, os.path.join(
+        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-envelope.png"), 120.0)]
+    assert server.player.deleted == [KEY]
+
+
+@pytest.mark.asyncio
+async def test_envelope_screenshot_none_still_disables_capture(wiring):
+    listener = _make_listener({"detectors": {"envelope": {"screenshot": "none", "alert": True}}})
     server = FakeServer()
     await _connect(listener, server)
 

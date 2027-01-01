@@ -35,14 +35,15 @@ def test_detector_blocks_merge_over_defaults_and_expose_alert():
     assert block["window_s"] == 3.0
     assert block["enabled"] is True
     assert block["alert"] is False
-    assert block["screenshot"] == "none"
+    assert block["screenshot"] == "evidence"
 
     defaults = DetectorSet({})
     assert defaults.enabled("fuel") is True
     assert defaults.alert("fuel") is True
     assert defaults.alert("fuel_flatline") is False
     assert DetectorSet({"fuel": {"alert": False}}).alert("fuel") is False
-    evidence = {"fuel", "fuel_flatline", "immortal", "allowed_weapons", "unlimited_weapons"}
+    evidence = {"fuel", "fuel_flatline", "envelope", "immortal", "allowed_weapons",
+                "unlimited_weapons"}
     for name in DETECTOR_DEFAULTS:
         if name == "injected_spawn":
             assert "screenshot" not in defaults.settings(name)
@@ -362,7 +363,8 @@ def test_the_schema_declares_the_screenshot_key_on_every_detector():
     schema = YAML(typ="safe").load(schema_path.read_text(encoding="utf-8"))
     detectors = schema["schema;element_schema"]["mapping"]["detectors"]["mapping"]
     assert set(detectors) == DETECTOR_NAMES
-    evidence = {"fuel", "fuel_flatline", "immortal", "allowed_weapons", "unlimited_weapons"}
+    evidence = {"fuel", "fuel_flatline", "envelope", "immortal", "allowed_weapons",
+                "unlimited_weapons"}
     assert "screenshot" not in detectors["injected_spawn"]["mapping"]
     for name in DETECTOR_NAMES - {"injected_spawn"}:
         block = detectors[name]["mapping"]["screenshot"]
@@ -1205,7 +1207,8 @@ def test_the_sample_comments_a_per_instance_override_example():
 
 
 def test_screenshot_defaults_agree_across_code_sample_and_schema():
-    evidence = {"fuel", "fuel_flatline", "immortal", "allowed_weapons", "unlimited_weapons"}
+    evidence = {"fuel", "fuel_flatline", "envelope", "immortal", "allowed_weapons",
+                "unlimited_weapons"}
     sample = _load_yaml(ANTICHEAT_SAMPLE)["DEFAULT"]
     schema = _schema_element_mapping()
     for name in DETECTOR_NAMES:

@@ -542,7 +542,7 @@ DEFAULT:
     envelope:                    # Turn rate implying a load factor above the DCS airframe NyMax limit, or true airspeed above the DCS speedMax limit.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
       alert: true                # Send the admin alert for a critical finding of this detector.
-      screenshot: none           # What a critical finding of this detector does: one of none/evidence/alert/both.
+      screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
       g_limit_default: 9.0       # Fallback load factor limit in g when the DCS descriptor reports no NyMax for the aircraft type.
       g_margin: 1.25             # Multiplier applied to the airframe limit before a turn rate counts as a finding.
@@ -618,8 +618,9 @@ optional: a missing key keeps the built-in default shown in this sample.
 Each of the ten detector blocks has an `enabled` switch; every block except `fuel_flatline`
 also has `alert`, which defaults to `true` except on the statistical `fuel_flatline`, `immortal`
 and `allowed_weapons` blocks. Every block except `injected_spawn` has
-`screenshot` (default `evidence` for `fuel`, `fuel_flatline`, `immortal`, `allowed_weapons` and
-`unlimited_weapons`, `none` for the others), which selects what a finding of that detector does: `none` no capture,
+`screenshot` (default `evidence` for `fuel`, `fuel_flatline`, `envelope`, `immortal`,
+`allowed_weapons` and `unlimited_weapons`, `none` for the others), which selects what a finding
+of that detector does: `none` no capture,
 `evidence` stores the screenshot on the node with an `ac_screenshots` row, `alert` sends it with
 the alert, `both` does both. `injected_spawn` has no `screenshot` key: its finding is a burst,
 not a single player. The other keys are the tunables of that rule. The full key list with ranges
@@ -692,8 +693,8 @@ a server-side capture that could not be delivered is kept rather than deleted.
 ### Detector screenshots
 
 Each detector block except `injected_spawn` has its own `screenshot` setting (`none`, `evidence`,
-`alert` or `both`; default `evidence` for `fuel`, `fuel_flatline`, `immortal`, `allowed_weapons`
-and `unlimited_weapons`, `none` for the other detectors). When a finding of that detector fires,
+`alert` or `both`; default `evidence` for `fuel`, `fuel_flatline`, `envelope`, `immortal`,
+`allowed_weapons` and `unlimited_weapons`, `none` for the other detectors). When a finding of that detector fires,
 critical or statistical, the
 plugin captures a screenshot of the player once per connection session per detector: a
 disconnect and reconnect

@@ -42,8 +42,8 @@ SCAN_DEFAULTS = {
 # Per-detector blocks. Every key is optional in the plugin config; a missing key keeps the
 # default here. ``enabled`` defaults to true, ``alert`` to true except for the statistical
 # fuel_flatline, immortal and allowed_weapons detectors. ``screenshot`` defaults to evidence
-# for fuel, fuel_flatline, immortal, allowed_weapons and unlimited_weapons and to none for
-# every other detector; injected_spawn has no screenshot key.
+# for fuel, fuel_flatline, envelope, immortal, allowed_weapons and unlimited_weapons and to
+# none for every other detector; injected_spawn has no screenshot key.
 DETECTOR_DEFAULTS: dict[str, dict] = {
     "fuel": {
         "enabled": True,
@@ -63,7 +63,7 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
     "envelope": {
         "enabled": True,
         "alert": True,
-        "screenshot": "none",
+        "screenshot": "evidence",
         "cooldown_s": 30.0,
         "g_limit_default": 9.0,
         "g_margin": 1.25,
