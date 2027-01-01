@@ -83,8 +83,9 @@ edit takes precedence over an Era default. The two-pane weapons lists use
 **Save** validates the Lua 5.1 syntax and checks the revision of the file that the
 editor opened. Updating a Config replaces it without creating a backup.
 When two requests in the same bot process target one Config, the second checks
-its revision again after the first finishes. **Restore defaults**, **Apply preset**, and **Update Config** use
-the same Config writer.
+its revision again after the first finishes. On a non-master node a contended save fails after
+the node's `database.lock_timeout` (default 30 seconds) instead of waiting indefinitely.
+**Restore defaults**, **Apply preset**, and **Update Config** use the same Config writer.
 
 - **Restore defaults** lets you choose settings and supported scalar table rows
   from the embedded Config of the selected mission.

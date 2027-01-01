@@ -101,6 +101,13 @@ mapping:
         nullable: false
         desc: "Maximum number of database connections allowed in the pool. When this block's url points at a different database than the node's (a federated install), this IS the maximum of the federation (ClusterPool) pool that connects to it; the pool does not exist when both urls name the same database."
         example: "10"
+      lock_timeout:
+        type: float
+        nullable: false
+        default: 30.0
+        range: {min: 0.0, max: 300.0}
+        desc: "Seconds a statement may wait for a row lock before PostgreSQL cancels it with LockNotAvailable; 0 disables the wait and a value between 0 and 5 is lifted to 5. This block's value is the fallback for a node that carries no database block of its own: a node's own database block governs all three of its pools (sync, async and cluster, including a federation ClusterPool) and never falls back to this value. Applies never to the heartbeat connections, which wait on pg_advisory_lock."
+        example: "30.0"
       max_reties:
         type: int
         range: {min: 1}

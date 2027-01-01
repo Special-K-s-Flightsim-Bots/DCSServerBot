@@ -10999,6 +10999,8 @@ msgstr "Plik konfiguracji"
 
 msgid "Could not save: {error}"
 msgstr "Nie udało się zapisać: {error}"
+msgid "Another process is writing this Config. Retry in a moment (database.lock_timeout, default 30 s)."
+msgstr "Inny proces zapisuje teraz tę Config. Spróbuj ponownie za chwilę (database.lock_timeout, domyślnie 30 s)."
 
 msgid "Create from the mission's Config"
 msgstr "Utwórz z Config misji"

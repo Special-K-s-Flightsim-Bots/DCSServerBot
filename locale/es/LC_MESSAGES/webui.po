@@ -16713,6 +16713,8 @@ msgstr "Archivo de configuración"
 
 msgid "Could not save: {error}"
 msgstr "No se pudo guardar: {error}"
+msgid "Another process is writing this Config. Retry in a moment (database.lock_timeout, default 30 s)."
+msgstr "Otro proceso está escribiendo esta Config. Inténtalo de nuevo en un momento (database.lock_timeout, por defecto 30 s)."
 
 msgid "Create from the mission's Config"
 msgstr "Crear desde la Config de la misión"

@@ -389,6 +389,46 @@ def pool_timeout(locals_: dict | None) -> float:
     return timeout
 
 
+#: The per-statement row-lock wait for a node's pools, in seconds, when ``database.lock_timeout`` says nothing.
+LOCK_TIMEOUT_DEFAULT = 30.0
+#: The accepted range for a configured ``database.lock_timeout``.
+LOCK_TIMEOUT_MIN = 5.0
+LOCK_TIMEOUT_MAX = 300.0
+#: The value that switches the per-statement lock wait off entirely.
+LOCK_TIMEOUT_DISABLED = 0.0
+
+
+def lock_timeout(database: dict | None) -> float:
+    """The per-statement row-lock wait for a node's *database* block, in seconds.
+
+    ``lock_timeout`` sets it. :data:`LOCK_TIMEOUT_DEFAULT` stands in for an absent or non-numeric
+    value, :data:`LOCK_TIMEOUT_DISABLED` (0) switches the wait off, and every other value is clamped
+    to :data:`LOCK_TIMEOUT_MIN` .. :data:`LOCK_TIMEOUT_MAX`.
+    """
+    database = database or {}
+    try:
+        timeout = float(database.get('lock_timeout', LOCK_TIMEOUT_DEFAULT))
+    except (TypeError, ValueError):
+        timeout = LOCK_TIMEOUT_DEFAULT
+    if not math.isfinite(timeout):
+        timeout = LOCK_TIMEOUT_DEFAULT
+    if timeout == LOCK_TIMEOUT_DISABLED:
+        return LOCK_TIMEOUT_DISABLED
+    return min(max(timeout, LOCK_TIMEOUT_MIN), LOCK_TIMEOUT_MAX)
+
+
+def lock_timeout_options(database: dict | None) -> dict[str, str]:
+    """The psycopg connection kwargs that carry :func:`lock_timeout`; empty when the node disabled it.
+
+    psycopg has no ``lock_timeout`` connect keyword, so it travels as the server GUC in ``options``,
+    in milliseconds. A disabled wait sends no ``options`` kwarg at all.
+    """
+    timeout = lock_timeout(database)
+    if timeout == LOCK_TIMEOUT_DISABLED:
+        return {}
+    return {'options': f"-c lock_timeout={int(round(timeout * 1000))}"}
+
+
 #: The thread-name prefix of the default executor installed when ``executor_threads`` is set, so
 #: its threads are recognisable in a stack dump (``dcssb_0``, not ``asyncio_0``).
 EXECUTOR_THREAD_PREFIX = 'dcssb'
@@ -904,6 +944,7 @@ class NodeImpl(Node):
             # Unchanged default: half the pool's maximum size.
             num_workers = pool_max // 2
         timeout = pool_timeout(self.locals)
+        lock_options = lock_timeout_options(database)
         self.log.debug("- Initializing database pools ...")
         self.pool = ConnectionPool(lpool_url, name="SyncPool", min_size=2, max_size=pool_max_sync,
                                    check=ConnectionPool.check_connection, max_idle=max_idle, timeout=timeout,
@@ -914,7 +955,8 @@ class NodeImpl(Node):
                                        'keepalives': 1,
                                        'keepalives_idle': 30,
                                        'keepalives_interval': 10,
-                                       'keepalives_count': 3}
+                                       'keepalives_count': 3,
+                                       **lock_options}
                                    )
         self.pool.open()
         _sync_pools.append(self.pool)
@@ -929,7 +971,8 @@ class NodeImpl(Node):
                 'keepalives': 1,
                 'keepalives_idle': 30,
                 'keepalives_interval': 10,
-                'keepalives_count': 3
+                'keepalives_count': 3,
+                **lock_options
             }
         )
         await self.apool.open()
@@ -948,7 +991,8 @@ class NodeImpl(Node):
                     'keepalives': 1,
                     'keepalives_idle': 30,
                     'keepalives_interval': 10,
-                    'keepalives_count': 3}
+                    'keepalives_count': 3,
+                    **lock_options}
             )
             await self.cpool.open()
         else:
@@ -1794,6 +1838,8 @@ class NodeImpl(Node):
 
         async def get_master_conn():
             # If we don't have a sticky connection or if it's closed, get a new one
+            # No lock_timeout here: this sticky connection waits on pg_advisory_lock, which the lock_timeout
+            # GUC of the node pools would abort.
             if not self._heartbeat_conn or self._heartbeat_conn.closed:
                 self._heartbeat_conn = await psycopg.AsyncConnection.connect(
                     self.cpool.conninfo,

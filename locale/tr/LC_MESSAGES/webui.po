@@ -16088,6 +16088,8 @@ msgstr "Yapılandırma dosyası"
 
 msgid "Could not save: {error}"
 msgstr "Kaydedilemedi: {error}"
+msgid "Another process is writing this Config. Retry in a moment (database.lock_timeout, default 30 s)."
+msgstr "Başka bir süreç bu Config dosyasına yazıyor. Birazdan tekrar deneyin (database.lock_timeout, varsayılan 30 sn)."
 
 msgid "Create from the mission's Config"
 msgstr "Görevin Config dosyasından oluştur"

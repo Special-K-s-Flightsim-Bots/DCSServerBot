@@ -40,6 +40,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any, Iterable, NamedTuple
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
@@ -320,6 +321,8 @@ VALID_OK = i18n._("Lua syntax is valid.")
 VALID_FAILED = i18n._("Validate found a problem: {error}")
 SAVED_OK = i18n._("Saved — wrote {path}.")
 SAVE_FAILED = i18n._("Could not save: {error}")
+CONFIG_WRITE_LOCKED = i18n._(
+    "Another process is writing this Config. Retry in a moment (database.lock_timeout, default 30 s).")
 CREATED_OK = i18n._("Created {path} from the mission's Config.")
 CREATE_FAILED = i18n._("The Saves config could not be created: {error}")
 ALREADY_PRESENT = i18n._("The Saves config already exists.")
@@ -1662,7 +1665,7 @@ _LOCATION_RULES = "WarehouseWeaponsAllowedAtAirbases"
 _LOCATION_CATALOG = "WarehouseWeaponLocationAirbases"
 
 
-def _equipment_tabs(fields, doc, values, locations: bool, catalog: tuple[str, ...]) -> list[str]:
+def _equipment_tabs(fields, doc, values, locations: bool) -> list[str]:
     tabs = ("Aircraft", "Inventory caps", "Restrictions", "Locations")
     weapons = set()
     for field in fields:
@@ -1688,7 +1691,7 @@ def _equipment_tabs(fields, doc, values, locations: bool, catalog: tuple[str, ..
             "key": _LOCATION_RULES, "kind": "locations", "equipment": "Locations",
             "label": "Allowed warehouses", "help": None, "hint": None, "disabled": False,
             "warehouses": doc.warehouse_catalog(),
-            "rules": doc.setting(_LOCATION_RULES).value, "weapons": sorted(weapons or catalog),
+            "rules": doc.setting(_LOCATION_RULES).value, "weapons": sorted(weapons),
             "rule": configrules.editor_rule(lock, values), "rule_hidden": False,
             "rule_locked": values.get("PvP", "").casefold() == "true",
         })
@@ -1779,7 +1782,7 @@ def _build_sections(request: Request, doc, *, catalog: tuple[str, ...] = (),
         roles = _section_roles(section.name, fields, doc, label_overrides)
         equipment = []
         if section.name == "Aircraft / Weapons":
-            equipment = _equipment_tabs(fields, doc, values, locations, catalog)
+            equipment = _equipment_tabs(fields, doc, values, locations)
             total += int(locations)
         else:
             _section_headings(section.name, fields)
@@ -1890,13 +1893,10 @@ async def _editor_form_context(request, context, server, mission, target, *, met
     )
     if target.present:
         doc = configdoc.parse(target.text)
-        has_weapons = any(key in doc for key in _WEAPON_LISTS) or _LOCATION_RULES in doc
-        catalog = ()
-        if has_weapons:
-            known = request.headers.get("x-foothold-weapon-catalog") if context.get("form_only") else None
-            catalog, digest, search, mods = await weaponcatalog.editor_snapshot(known)
-            if search is not None:
-                context.update(weapon_digest=digest, weapon_search=search, weapon_mods=mods)
+        has_weapons = any(key in doc for key in _WEAPON_LISTS)
+        catalog = await weaponcatalog.load_latest() if has_weapons else ()
+        if not context.get("form_only") and (has_weapons or _LOCATION_RULES in doc):
+            context["weapon_search"] = await asyncio.to_thread(weaponcatalog.search_metadata)
         if metadata is None:
             metadata = await _read_display_metadata(server.node, target.path)
         sections, total = _build_sections(request, doc, catalog=catalog, **metadata)
@@ -3477,7 +3477,11 @@ def add_routes(router: APIRouter) -> APIRouter:
         if target.present:
             _notice(request, i18n.translate(request, ALREADY_PRESENT), ok=True)
             return _redirect_editor(request, server, mission)
-        result = await missions.write_target(server, mission, target.text, create_only=True)
+        try:
+            result = await missions.write_target(server, mission, target.text, create_only=True)
+        except psycopg.errors.LockNotAvailable:
+            _notice(request, i18n.translate(request, CONFIG_WRITE_LOCKED), ok=False)
+            return _redirect_editor(request, server, mission)
         if result.status == "already_present":
             _notice(request, i18n.translate(request, ALREADY_PRESENT), ok=True)
         elif result.ok:
@@ -3534,6 +3538,8 @@ def add_routes(router: APIRouter) -> APIRouter:
             try:
                 fields = set(_form_values(form, "review_key"))
                 reviewed = await missions.mark_reviewed(server, target, fields=fields)
+            except psycopg.errors.LockNotAvailable:
+                return JSONResponse({"ok": False, "message": i18n.translate(request, CONFIG_WRITE_LOCKED)})
             except (OSError, RuntimeError):
                 reviewed = False
             return JSONResponse({"ok": reviewed})
@@ -3554,6 +3560,8 @@ def add_routes(router: APIRouter) -> APIRouter:
             try:
                 if not await missions.mark_reviewed(server, target):
                     _notice(request, STALE_CONFIG, ok=False)
+            except psycopg.errors.LockNotAvailable:
+                _notice(request, i18n.translate(request, CONFIG_WRITE_LOCKED), ok=False)
             except (OSError, RuntimeError) as error:
                 _notice(request, _say_translate(request, SAVE_FAILED, error=str(error)), ok=False)
             return _redirect_editor(request, server, mission)
@@ -3563,7 +3571,10 @@ def add_routes(router: APIRouter) -> APIRouter:
             hidden_categories=metadata.get("hidden_categories", ()))
         if errors:
             return failed(_say_translate(request, SAVE_FAILED, error=errors[0]))
-        result = await missions.write_target(server, mission, text, expected_revision=revision)
+        try:
+            result = await missions.write_target(server, mission, text, expected_revision=revision)
+        except psycopg.errors.LockNotAvailable:
+            return failed(i18n.translate(request, CONFIG_WRITE_LOCKED))
         if result.status == "stale":
             return failed(i18n.translate(request, STALE_CONFIG))
         if not result.ok:
@@ -3641,7 +3652,11 @@ def add_routes(router: APIRouter) -> APIRouter:
         except ValueError as error:
             _notice(request, _say_translate(request, SAVE_FAILED, error=str(error)), ok=False)
             return _redirect_editor(request, server, mission)
-        result = await missions.write_target(server, mission, text, expected_revision=revision)
+        try:
+            result = await missions.write_target(server, mission, text, expected_revision=revision)
+        except psycopg.errors.LockNotAvailable:
+            _notice(request, i18n.translate(request, CONFIG_WRITE_LOCKED), ok=False)
+            return _redirect_editor(request, server, mission)
         if result.status == "stale":
             _notice(request, STALE_CONFIG, ok=False)
         elif result.ok:
@@ -3765,6 +3780,8 @@ def add_routes(router: APIRouter) -> APIRouter:
             await _installation_notice(request, result, config, rotation, upload=True)
             if update and (config is None or config.ok):
                 return _redirect_editor(request, server, missions.ConfigTarget(missions.config_variant(plan.entry)))
+        except psycopg.errors.LockNotAvailable:
+            _notice(request, i18n.translate(request, CONFIG_WRITE_LOCKED), ok=False)
         except (OSError, RuntimeError, ValueError) as error:
             _notice(request, _say_translate(request, "Upload stopped. {error}", error=str(error)), ok=False)
         return RedirectResponse(url, status_code=303)
@@ -3829,6 +3846,9 @@ def add_routes(router: APIRouter) -> APIRouter:
     async def update_batch_config(request, server, target, update):
         try:
             result = await missionbatch.apply_config(server, target, update)
+        except psycopg.errors.LockNotAvailable:
+            update.status = CONFIG_WRITE_LOCKED
+            return
         except Exception:
             update.status = i18n._("Could not update the instance Config.")
             return
@@ -4088,6 +4108,8 @@ def add_routes(router: APIRouter) -> APIRouter:
                     return RedirectResponse(url, status_code=303)
             else:
                 raise ValueError("Choose a mission update action.")
+        except psycopg.errors.LockNotAvailable:
+            _notice(request, i18n.translate(request, CONFIG_WRITE_LOCKED), ok=False)
         except (OSError, RuntimeError, ValueError) as error:
             _notice(request, _say_translate(request, UPDATES_FAILED, error=str(error)), ok=False)
         else:
@@ -4183,6 +4205,8 @@ def add_routes(router: APIRouter) -> APIRouter:
                     raise ValueError("Choose a preset action.")
                 if not result.ok:
                     raise ValueError(STALE_CONFIG if result.status == "stale" else result.error or result.status)
+        except psycopg.errors.LockNotAvailable:
+            _notice(request, i18n.translate(request, CONFIG_WRITE_LOCKED), ok=False)
         except (OSError, RuntimeError, ValueError) as error:
             _notice(request, _say_translate(request, PRESET_FAILED, error=str(error)), ok=False)
         else:
@@ -4438,6 +4462,8 @@ def add_routes(router: APIRouter) -> APIRouter:
                             message = IMPORT_STALE
                         else:
                             message = _say_translate(request, IMPORT_FAILED, error=result.error or result.status)
+            except psycopg.errors.LockNotAvailable:
+                message = i18n.translate(request, CONFIG_WRITE_LOCKED)
             except (OSError, RuntimeError, ValueError) as error:
                 message = _say_translate(request, IMPORT_FAILED, error=str(error))
             edit = _editor_url(request, candidate, missions.ConfigTarget(variant)) if ok else ""

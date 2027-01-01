@@ -13839,6 +13839,8 @@ msgstr "配置文件"
 
 msgid "Could not save: {error}"
 msgstr "无法保存：{error}"
+msgid "Another process is writing this Config. Retry in a moment (database.lock_timeout, default 30 s)."
+msgstr "另一个进程正在写入此 Config。请稍后重试（database.lock_timeout，默认 30 秒）。"
 
 msgid "Create from the mission's Config"
 msgstr "从任务的 Config 创建"

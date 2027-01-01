@@ -18,6 +18,7 @@ import asyncio
 import glob
 import io
 import json
+import logging
 import os
 import posixpath
 import re
@@ -32,7 +33,11 @@ from dataclasses import dataclass
 from hashlib import sha256
 from weakref import WeakValueDictionary
 
+import psycopg
+
 from . import configdoc, configimport, filesupdate, missionoptions, missionweather, releases
+
+log = logging.getLogger(__name__)
 
 __all__ = [
     "CACHE_TTL",
@@ -857,7 +862,12 @@ async def config_additions(server, target: TargetText) -> dict:
 
 @asynccontextmanager
 async def config_write_lock(node, path: str):
-    """Serialize Manager saves, marker changes and auto-updates of the same Saves file."""
+    """Serialize Manager saves, marker changes and auto-updates of the same Saves file.
+
+    On a non-master node the advisory lock over the cluster pool waits at most the pool's
+    ``database.lock_timeout``; a contended lock then raises
+    ``psycopg.errors.LockNotAvailable``.
+    """
     key = (node.name, _posix(path).casefold())
     lock = _CONFIG_WRITE_LOCKS.setdefault(key, asyncio.Lock())
     async with lock:
@@ -868,7 +878,13 @@ async def config_write_lock(node, path: str):
         resource = f"foothold-config:{key[0]}:{key[1]}"
         async with node.cpool.connection() as conn:
             async with conn.transaction():
-                await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (resource,))
+                try:
+                    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                                       (resource,))
+                except psycopg.errors.LockNotAvailable:
+                    log.warning("Foothold: could not write-lock %s within database.lock_timeout",
+                                path)
+                    raise
                 yield
 
 

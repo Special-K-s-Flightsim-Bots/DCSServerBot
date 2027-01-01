@@ -15547,6 +15547,8 @@ msgstr "Файл конфигурации"
 
 msgid "Could not save: {error}"
 msgstr "Не удалось сохранить: {error}"
+msgid "Another process is writing this Config. Retry in a moment (database.lock_timeout, default 30 s)."
+msgstr "Другой процесс сейчас записывает этот Config. Повтори попытку через мгновение (database.lock_timeout, по умолчанию 30 с)."
 
 msgid "Create from the mission's Config"
 msgstr "Создать из Config миссии"
