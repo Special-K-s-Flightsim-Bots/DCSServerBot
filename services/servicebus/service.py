@@ -41,6 +41,42 @@ if TYPE_CHECKING:
 # these synchronous commands will be passed through to the event handler in any case
 PASS_THROUGH_COMMANDS = ['registerDCSServer', 'getMissionUpdate']
 
+# DEBUG payload lines log the full JSON up to this many characters. Periodic anticheat samples are
+# replaced by a compact summary instead, so the sampler cadence never floods the host log.
+DEBUG_JSON_LIMIT = 2000
+_PERIODIC_ANTICHEAT_COMMANDS = {'acSamples'}
+
+
+def _anticheat_payload_summary(data: dict) -> str | None:
+    """Compact DEBUG text for a periodic anticheat payload; None for every other message."""
+    command = data.get('command')
+    if command not in _PERIODIC_ANTICHEAT_COMMANDS:
+        return None
+    rows = data.get('rows') or []
+    ammo = data.get('ammo') or []
+    ammo_entries = sum(len(item.get('list') or []) for item in ammo if isinstance(item, dict))
+    parts = [str(command), f"t={data.get('t')}", f"rows={len(rows)}"]
+    if ammo:
+        parts.append(f"ammo={len(ammo)}")
+        parts.append(f"ammo_entries={ammo_entries}")
+    for key in ('limits', 'life0'):
+        value = data.get(key)
+        if isinstance(value, dict) and value:
+            parts.append(f"{key}={len(value)}")
+    return ' '.join(parts)
+
+
+def debug_payload(data: dict, limit: int = DEBUG_JSON_LIMIT) -> str:
+    """Payload text for a DEBUG line: compact summary for periodic anticheat samples, otherwise
+    the JSON truncated at *limit* characters."""
+    summary = _anticheat_payload_summary(data)
+    if summary is not None:
+        return summary
+    text = json.dumps(data, default=default_serializer)
+    if len(text) > limit:
+        return f"{text[:limit]} (… {len(text)} chars)"
+    return text
+
 
 @ServiceRegistry.register()
 class ServiceBus(Service):
@@ -829,7 +865,7 @@ class ServiceBus(Service):
                 if server_name not in self.udp_server.message_queue:
                     self.log.debug(f"Message received for unregistered server {server_name}, ignoring.")
                 else:
-                    self.log.debug('{}->HOST: {}'.format(server_name, json.dumps(data, default=default_serializer)))
+                    self.log.debug('{}->HOST: {}'.format(server_name, debug_payload(data)))
                     self.udp_server.message_queue[server_name].put_nowait(data)
             else:
                 await self.handle_rpc(data)
@@ -843,7 +879,7 @@ class ServiceBus(Service):
                 await channel.publish({
                     'guild_id': self.node.guild_id, 'node': 'Master', 'data': Json(data)
                 })
-            self.log.debug(f"{self.node.name}->MASTER: {json.dumps(data, default=default_serializer)}")
+            self.log.debug(f"{self.node.name}->MASTER: {debug_payload(data)}")
 
     async def send_to_node_sync(self, message: dict, timeout: int | None = 30.0, *,
                                 node: Node | str | None = None):
@@ -1265,7 +1301,7 @@ class ServiceBus(Service):
                     self.log.warning("Message without server_name received: %s", msg_data)
                     return
 
-                self.log.debug(f"{server_name}->HOST: {json.dumps(msg_data, default=default_serializer)}")
+                self.log.debug(f"{server_name}->HOST: {debug_payload(msg_data)}")
 
                 server = self.servers.get(server_name)
                 if not server:

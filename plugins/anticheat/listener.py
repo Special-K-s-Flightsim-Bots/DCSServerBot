@@ -381,10 +381,16 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         return AllowedWeaponsWatch(detectors, allowlist)
 
     def _schedule_allowed_weapons_refresh(self, server: Server, state: ServerState) -> None:
-        """Resolve the matrix in the background; a new schedule supersedes the running one."""
+        """Resolve the matrix in the background; a new schedule supersedes the running one.
+
+        The detector is suspended from here until the refresh swaps the resolved matrix in,
+        so no finding is raised against a matrix that is already known to be superseded.
+        """
         state.cancel_allowed_weapons()
         state.allowed_weapons_generation += 1
         token = state.allowed_weapons_generation
+        if state.allowed_weapons is not None:
+            state.allowed_weapons.suspend()
         task = asyncio.create_task(self._refresh_allowed_weapons(server, state, token))
         state.allowed_weapons_task = task
 
@@ -428,10 +434,15 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             raise
         except Exception as exc:  # noqa: BLE001 - a refresh failure never breaks the listener
             self._warn_refresh_failure(server, state, exc)
+            if state.allowed_weapons is not None:
+                state.allowed_weapons.resume()
             return
         if superseded():
             return
-        state.allowed_weapons = AllowedWeaponsWatch(detectors, allowlist)
+        if state.allowed_weapons is None:
+            state.allowed_weapons = AllowedWeaponsWatch(detectors, allowlist)
+        else:
+            state.allowed_weapons.set_allowlist(allowlist)
         await self._request_clsid_resolution(server)
 
     def _rounds(self) -> dict[str, ClsidResolutionRound]:
@@ -1610,7 +1621,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             self._record_immortal_hit(server, state, data, initiator, target, weapon)
         now = time.monotonic()
         if event_name == 'S_EVENT_SHOT':
-            state.ledger.record_shot(now, initiator, weapon, weapon_id)
+            state.ledger.record_shot(now, initiator, weapon, weapon_id, event=data)
             for finding in state.weapons.record_shot(now, initiator, weapon):
                 if self._detector_exempt(server, state, finding.detector):
                     continue
@@ -1626,6 +1637,6 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         findings = state.ledger.check_hit(
             now, initiator, weapon, float(data.get('distance') or 0.0),
             target.get('name') if isinstance(target, dict) else None,
-            weapon_id=weapon_id)
+            weapon_id=weapon_id, hit_event=data)
         for finding in findings:
             await self._report(server, initiator, finding, None)

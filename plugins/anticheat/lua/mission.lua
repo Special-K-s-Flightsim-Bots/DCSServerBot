@@ -40,6 +40,7 @@ local sampling = {
     ammo_sample_s = 2.0,
     last_ammo_sample = 0,
     ammo_pending  = {},
+    ammo_pending_index = {},
     timing        = {
         last_log    = 0,
         tick_max    = 0, tick_sum = 0, tick_count = 0,
@@ -123,9 +124,24 @@ local function tanker_points()
     return points
 end
 
+-- Appends *unit* to *list* unless its identity was already seen. Identity is the DCS
+-- unit id, or the unit reference itself when getID is missing or answers 0.
+local function add_player_unit(list, seen, unit)
+    local ok, uid = pcall(unit.getID, unit)
+    local key = unit
+    if ok and uid ~= nil and uid ~= 0 then
+        key = uid
+    end
+    if not seen[key] then
+        seen[key] = true
+        list[#list + 1] = unit
+    end
+end
+
 -- Fallback when getPlayerUnits is missing: scan aircraft groups and keep units with a player name.
 local function scan_player_units(now)
     local list = {}
+    local seen = {}
     for _, side in pairs({ coalition.side.NEUTRAL, coalition.side.RED, coalition.side.BLUE }) do
         for _, category in pairs({ Group.Category.AIRPLANE, Group.Category.HELICOPTER }) do
             local groups = coalition.getGroups(side, category)
@@ -136,7 +152,7 @@ local function scan_player_units(now)
                         for _, unit in pairs(units) do
                             local pname = unit:getPlayerName()
                             if pname and pname ~= '' then
-                                list[#list + 1] = unit
+                                add_player_unit(list, seen, unit)
                             end
                         end
                     end
@@ -149,14 +165,16 @@ local function scan_player_units(now)
 end
 
 -- Player units for this tick: the engine call when available, otherwise the cached group scan.
+-- A unit returned by more than one side query (or listed twice in one) appears once.
 local function player_units(now)
     if HAS_PLAYER_UNITS then
         local list = {}
+        local seen = {}
         for _, side in pairs({ coalition.side.NEUTRAL, coalition.side.RED, coalition.side.BLUE }) do
             local units = coalition.getPlayerUnits(side)
             if units then
                 for _, unit in pairs(units) do
-                    list[#list + 1] = unit
+                    add_player_unit(list, seen, unit)
                 end
             end
         end
@@ -167,9 +185,10 @@ local function player_units(now)
         scan_player_units(now)
     end
     local list = {}
+    local seen = {}
     for _, unit in ipairs(sampling.player_units) do
         if unit:isExist() then
-            list[#list + 1] = unit
+            add_player_unit(list, seen, unit)
         end
     end
     return list
@@ -329,12 +348,23 @@ local function collect(now)
                     end
                 end
                 if sample_ammo_snap and ammo then
-                    sampling.ammo_pending[#sampling.ammo_pending + 1] = {
+                    local ammo_key = uid
+                    if ammo_key == nil or ammo_key == 0 then
+                        ammo_key = player_name .. '#' .. tostring(type_name)
+                    end
+                    local entry = {
                         name   = player_name,
                         uid    = uid,
                         in_air = in_air,
                         list   = ammo_snapshot_list(ammo)
                     }
+                    local index = sampling.ammo_pending_index[ammo_key]
+                    if index then
+                        sampling.ammo_pending[index] = entry
+                    else
+                        sampling.ammo_pending[#sampling.ammo_pending + 1] = entry
+                        sampling.ammo_pending_index[ammo_key] = #sampling.ammo_pending
+                    end
                 end
                 sampling.rows[#sampling.rows + 1] = row
                 added = added + 1
@@ -371,6 +401,7 @@ local function flush(now)
     dcsbot.sendBotTable(message)
     sampling.rows = {}
     sampling.ammo_pending = {}
+    sampling.ammo_pending_index = {}
 end
 
 local function log_timing(now)
@@ -567,6 +598,7 @@ function dcsbot.startSampling(json)
     sampling.ammo_sig   = {}
     sampling.last_ammo  = timer.getTime() - sampling.ammo_interval
     sampling.ammo_pending = {}
+    sampling.ammo_pending_index = {}
     sampling.last_ammo_sample = timer.getTime() - sampling.ammo_sample_s
     sampling.rows    = {}
     sampling.active  = true
@@ -602,5 +634,6 @@ function dcsbot.stopSampling()
     sampling.life0_pending    = {}
     sampling.ammo_sig = {}
     sampling.ammo_pending = {}
+    sampling.ammo_pending_index = {}
     env.info('DCSServerBot - Anticheat: sampling stopped')
 end

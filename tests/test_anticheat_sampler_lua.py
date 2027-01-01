@@ -491,6 +491,89 @@ def test_ammo_snapshots_leave_the_row_shape_unchanged():
             assert len(lua_list(row)) == 13
 
 
+# ----------------------------------------- duplicate player units in one sample
+
+DUP_PRELUDE = """
+-- The same unit can come back from more than one side query and twice in one table.
+function coalition.getPlayerUnits(side)
+    if side == 0 then
+        return { __player1, __player2, __player1 }
+    elseif side == 1 then
+        return { __player1, __player2 }
+    elseif side == 2 then
+        return { __player2 }
+    end
+    return {}
+end
+function __player2.getAmmo(self)
+    return {
+        { count = 1, desc = { typeName = 'weapons.missiles.AIM_7', category = 4, displayName = 'AIM-7' } }
+    }
+end
+"""
+
+
+def test_a_player_unit_returned_by_several_sides_is_sampled_once():
+    runtime = new_runtime(DUP_PRELUDE + AMMO_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1, ammo_sample_seconds = 2.0 })")
+    _drive(runtime, 0.0, 1.0)
+    message = messages(runtime)[0]
+    rows = [lua_list(row) for row in lua_list(message["rows"])]
+    names = [row[0] for row in rows]
+    # six ticks between the start and the first flush, two players each, no duplicates
+    assert names.count("Pilot1") == 6
+    assert names.count("Pilot2") == 6
+    assert len(rows) == 12
+
+    ammo = lua_list(message["ammo"])
+    assert [item["uid"] for item in ammo] == [11, 12]
+    row_uids = {row[0]: row[10] for row in rows}
+    ammo_uids = {item["name"]: item["uid"] for item in ammo}
+    assert ammo_uids == row_uids
+
+
+def test_ammo_block_has_one_entry_per_uid_when_samples_share_a_flush():
+    runtime = new_runtime(DUP_PRELUDE + AMMO_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 2, ammo_sample_seconds = 0.5 })")
+    _drive(runtime, 0.0, 2.0)
+    ammo = lua_list(messages(runtime)[0]["ammo"])
+    assert sorted(item["uid"] for item in ammo) == [11, 12]
+    assert len(ammo) == 2
+
+
+def test_duplicate_units_do_not_multiply_the_ammo_sample_block():
+    runtime = new_runtime(DUP_PRELUDE + AMMO_PRELUDE)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1, ammo_sample_seconds = 2.0 })")
+    _drive(runtime, 0.0, 4.0)
+    for message in messages(runtime):
+        ammo = message["ammo"]
+        if ammo is None:
+            continue
+        uids = [item["uid"] for item in lua_list(ammo)]
+        assert len(uids) == len(set(uids)) == 2
+
+
+def test_cached_player_units_are_deduplicated_between_rescans():
+    fallback_dup = """
+coalition.getPlayerUnits = nil
+function coalition.getGroups(side, category)
+    if category == Group.Category.AIRPLANE then
+        return {
+            { getUnits = function() return { __player1, __player2 } end },
+            { getUnits = function() return { __player1 } end }
+        }
+    end
+    return {}
+end
+"""
+    runtime = new_runtime(fallback_dup)
+    runtime.execute("dcsbot.startSampling({ hz = 5, flush_s = 1 })")
+    _drive(runtime, 0.0, 1.0)
+    row_names = [lua_list(row)[0] for row in lua_list(messages(runtime)[0]["rows"])]
+    assert row_names.count("Pilot1") == 6
+    assert row_names.count("Pilot2") == 6
+
+
 # --------------------------------------------------- missionstats lua initiator id
 
 MISSIONSTATS_LUA = (Path(__file__).resolve().parents[1]

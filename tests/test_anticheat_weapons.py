@@ -31,6 +31,7 @@ def test_three_shots_beyond_two_carried_raise_one_finding():
     assert finding.detail == "fired 3 rounds of weapons.missiles.AIM_9X; loadout held 2"
     assert finding.measured == {
         "weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2,
+        "carried_by_weapon": {"weapons.missiles.AIM_9X": 2},
         "baseline_entries": [{"weapon": "weapons.missiles.AIM_9X", "count": 2}],
     }
     assert finding.expected == {"max_shots": 2}
@@ -70,6 +71,7 @@ def test_ground_rearm_clears_shot_counters_and_rebaselines():
     assert len(findings) == 1
     assert findings[0].measured == {
         "weapon": "weapons.missiles.AIM_9X", "shots": 1, "carried": 0,
+        "carried_by_weapon": {},
         "baseline_entries": [{"weapon": "weapons.missiles.AIM_120C", "count": 4}],
     }
 
@@ -88,6 +90,7 @@ def test_in_air_count_rise_is_a_critical_finding():
     assert finding.measured == {
         "weapon": "weapons.missiles.AIM_9X", "count": 3, "baseline": 2,
         "type": "FA-18C_hornet",
+        "carried_by_weapon": {"weapons.missiles.AIM_9X": 2},
         "baseline_entries": [{"weapon": "weapons.missiles.AIM_9X", "count": 2}],
     }
     assert finding.expected == {"max_count": 2}
@@ -167,6 +170,7 @@ def test_air_start_shots_during_warmup_are_checked_once_the_baseline_is_known():
     assert finding.detail == "fired 3 rounds of weapons.missiles.AIM_9X; loadout held 2"
     assert finding.measured == {
         "weapon": "weapons.missiles.AIM_9X", "shots": 3, "carried": 2,
+        "carried_by_weapon": {"weapons.missiles.AIM_9X": 2},
         "baseline_entries": [{"weapon": "weapons.missiles.AIM_9X", "count": 2}],
     }
     assert finding.expected == {"max_shots": 2}
@@ -306,6 +310,7 @@ def test_zero_gun_baseline_suppresses_gun_shots_until_the_gun_is_armed():
     assert len(findings) == 1
     assert findings[0].measured == {
         "weapon": "Gun", "shots": 587, "carried": 586,
+        "carried_by_weapon": {"Gun": 586},
         "baseline_entries": [{"weapon": "weapons.shells.M61_20_HE", "count": 586}],
     }
 
@@ -426,6 +431,72 @@ def test_default_window_reports_a_hit_200_s_after_the_shot():
     assert [f.detector for f in findings] == ["hit_without_shot"]
 
 
+# ------------------------------------------------- shot-ledger hit evidence
+
+def test_hit_after_an_old_shot_carries_the_last_shot_and_hit_event():
+    ledger = _ledger()
+    shot = {"eventName": "S_EVENT_SHOT", "time": 10.0,
+            "initiator": {"name": "Pilot"}, "weapon": {"name": "AIM-120C", "id": 101}}
+    hit = {"eventName": "S_EVENT_HIT", "time": 400.0,
+           "initiator": {"name": "Pilot"}, "target": {"type": "UNIT", "name": "Target"},
+           "weapon": {"name": "AIM-9X", "id": 202}, "distance": 2500.0}
+    ledger.record_shot(10.0, "Pilot", "AIM-120C", 101, event=shot)
+    findings = ledger.check_hit(400.0, "Pilot", "AIM-9X", 2500.0, target="Target",
+                                weapon_id=202, hit_event=hit)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
+    measured = findings[0].measured
+    assert measured["shots_in_window"] == []
+    assert measured["shot_weapon_ids"] == []
+    assert measured["last_shot"] == {"age_s": 390.0, "payload": shot}
+    assert measured["hit_event"] == hit
+    assert measured["hit_event"]["weapon"]["name"] == "AIM-9X"
+    assert measured["hit_event"]["distance"] == 2500.0
+    assert measured["hit_event"]["target"]["name"] == "Target"
+
+
+def test_hit_with_no_previous_shot_has_a_null_last_shot():
+    ledger = _ledger()
+    hit = {"eventName": "S_EVENT_HIT", "time": 20.0,
+           "initiator": {"name": "Pilot"}, "weapon": {"name": "AIM-9X"},
+           "distance": 900.0, "target": {"type": "UNIT", "name": "Target"}}
+    findings = ledger.check_hit(20.0, "Pilot", "AIM-9X", 900.0, target="Target",
+                                hit_event=hit)
+    assert [f.detector for f in findings] == ["hit_without_shot"]
+    assert findings[0].measured["last_shot"] is None
+    assert findings[0].measured["hit_event"] == hit
+
+
+def test_hit_evidence_is_json_serialisable_and_sanitised():
+    import json
+
+    class Opaque:
+        def __str__(self):
+            return "opaque"
+
+    ledger = _ledger()
+    shot = {"eventName": "S_EVENT_SHOT", "flags": {"a", "b"},
+            "pos": (1.0, 2.0, 3.0), "opaque": Opaque()}
+    hit = {"eventName": "S_EVENT_HIT", "flags": {"x"}, "distance": float("nan")}
+    ledger.record_shot(10.0, "Pilot", "AIM-120C", event=shot)
+    findings = ledger.check_hit(20.0, "Pilot", "AIM-9X", 100.0, hit_event=hit)
+    measured = findings[0].measured
+    payload = json.dumps(measured, allow_nan=False)
+    assert '"last_shot"' in payload
+    assert measured["last_shot"]["payload"]["flags"] == ["a", "b"]
+    assert measured["last_shot"]["payload"]["pos"] == [1.0, 2.0, 3.0]
+    assert measured["last_shot"]["payload"]["opaque"] == "opaque"
+    assert measured["hit_event"]["flags"] == ["x"]
+    assert measured["hit_event"]["distance"] is None
+
+
+def test_last_shot_is_cleared_on_reset():
+    ledger = _ledger()
+    ledger.record_shot(10.0, "Pilot", "AIM-120C")
+    ledger.reset()
+    findings = ledger.check_hit(20.0, "Pilot", "AIM-9X", 1000.0)
+    assert findings[0].measured["last_shot"] is None
+
+
 # ------------------------------------------------- duplicate typeName entries aggregate
 
 AGM114 = {"typeName": "weapons.missiles.AGM_114", "category": 4, "count": 8}
@@ -457,6 +528,7 @@ def test_seventeen_shots_from_a_2x8_hellfire_loadout_raise_a_finding():
     assert len(fired) == 1
     assert fired[0].measured == {
         "weapon": "weapons.missiles.AGM_114", "shots": 17, "carried": 16,
+        "carried_by_weapon": {"weapons.missiles.AGM_114": 16},
         "baseline_entries": [{"weapon": "weapons.missiles.AGM_114", "count": 16}],
     }
     assert fired[0].detail == "fired 17 rounds of weapons.missiles.AGM_114; loadout held 16"
@@ -475,6 +547,7 @@ def test_duplicate_shell_entries_sum_into_gun_shells():
     assert len(findings) == 1
     assert findings[0].measured == {
         "weapon": "Gun", "shots": 601, "carried": 600,
+        "carried_by_weapon": {"Gun": 600},
         "baseline_entries": [{"weapon": "weapons.shells.M61_20_HE", "count": 600}],
     }
 
@@ -556,6 +629,7 @@ def test_post_warmup_9th_shot_over_an_8_round_loadout_flags():
     assert fired[0].detail == "fired 9 rounds of weapons.missiles.AGM_114; loadout held 8"
     assert fired[0].measured == {
         "weapon": "weapons.missiles.AGM_114", "shots": 9, "carried": 8,
+        "carried_by_weapon": {"weapons.missiles.AGM_114": 8},
         "baseline_entries": [{"weapon": "weapons.missiles.AGM_114", "count": 8}],
     }
 
@@ -570,3 +644,79 @@ def test_shots_above_the_adopted_baseline_during_warmup_flag_when_warmup_ends():
     assert findings[0].detail == "fired 9 rounds of weapons.missiles.AGM_114; loadout held 8"
     assert findings[0].measured["baseline_entries"] == [
         {"weapon": "weapons.missiles.AGM_114", "count": 8}]
+
+
+# ------------------------------------------------- weapon family (base name borrows variants)
+
+AGM114K = {"typeName": "weapons.missiles.AGM_114K", "category": 4, "count": 8}
+AIM9 = {"typeName": "weapons.missiles.AIM_9", "category": 4, "count": 2}
+
+
+def test_apache_mixed_hellfire_11_shots_under_base_name_are_silent():
+    watch = WeaponWatch({})
+    ground(watch, [AGM114, AGM114K])
+    fired = []
+    for index in range(11):
+        fired.extend(watch.record_shot(1.0 + index, "Pilot", "weapons.missiles.AGM_114"))
+    assert fired == []
+
+
+def test_apache_mixed_hellfire_17_shots_report_the_family_total():
+    watch = WeaponWatch({})
+    ground(watch, [AGM114, AGM114K])
+    fired = []
+    for index in range(17):
+        fired.extend(watch.record_shot(1.0 + index, "Pilot", "weapons.missiles.AGM_114"))
+    assert len(fired) == 1
+    finding = fired[0]
+    assert finding.detail == "fired 17 rounds of weapons.missiles.AGM_114; loadout held 16"
+    assert finding.measured["carried"] == 16
+    assert finding.measured["carried_by_weapon"] == {
+        "weapons.missiles.AGM_114": 8, "weapons.missiles.AGM_114K": 8}
+
+
+def test_more_specific_shot_does_not_borrow_a_shorter_entry():
+    watch = WeaponWatch({})
+    ground(watch, [AIM9])
+    findings = watch.record_shot(1.0, "Pilot", "weapons.missiles.AIM_9X")
+    assert len(findings) == 1
+    assert findings[0].detail == "fired 1 rounds of weapons.missiles.AIM_9X; loadout held 0"
+    assert findings[0].measured["carried"] == 0
+    assert findings[0].measured["carried_by_weapon"] == {}
+
+
+def test_non_prefix_weapon_names_keep_exact_counting():
+    watch = WeaponWatch({})
+    ground(watch, [AIM120])
+    assert watch.record_shot(1.0, "Pilot", "weapons.missiles.AIM_120C") == []
+    assert watch.record_shot(2.0, "Pilot", "weapons.missiles.AIM_120C") == []
+    assert watch.record_shot(3.0, "Pilot", "weapons.missiles.AIM_120C") == []
+    assert watch.record_shot(4.0, "Pilot", "weapons.missiles.AIM_120C") == []
+    findings = watch.record_shot(5.0, "Pilot", "weapons.missiles.AIM_120C")
+    assert len(findings) == 1
+    assert findings[0].measured["carried"] == 4
+    assert findings[0].measured["carried_by_weapon"] == {
+        "weapons.missiles.AIM_120C": 4}
+
+
+def test_rise_in_a_variant_is_measured_on_the_family_total():
+    watch = WeaponWatch({})
+    ground(watch, [AGM114, AGM114K])
+    airborne(watch, [AGM114, AGM114K], t=2.0)
+    findings = airborne(watch, [AGM114, dict(AGM114K, count=9)], t=20.0)
+    assert len(findings) == 1
+    assert findings[0].detail == (
+        "ammo count of weapons.missiles.AGM_114 rose from 16 to 17 in the air")
+    assert findings[0].measured["count"] == 17
+    assert findings[0].measured["baseline"] == 16
+    assert findings[0].measured["carried_by_weapon"] == {
+        "weapons.missiles.AGM_114": 8, "weapons.missiles.AGM_114K": 8}
+
+
+def test_variant_rise_that_keeps_the_family_total_is_silent():
+    watch = WeaponWatch({})
+    ground(watch, [AGM114, AGM114K])
+    airborne(watch, [AGM114, AGM114K], t=2.0)
+    # the base drops while the variant rises: the family total is unchanged
+    shifted = [dict(AGM114, count=6), dict(AGM114K, count=9)]
+    assert airborne(watch, shifted, t=20.0) == []

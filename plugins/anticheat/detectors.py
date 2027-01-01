@@ -199,6 +199,25 @@ class _ImmortalHit:
     damage_gain: float = 0.0
 
 
+def json_safe(value):
+    """Return a plain JSON-serialisable copy of ``value``.
+
+    Dict keys become strings, tuples and sets become lists and any other object becomes its
+    string form, so an evidence payload never carries a Lua table or an unserialisable value.
+    """
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {str(key): json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(item) for item in value]
+    if isinstance(value, (set, frozenset)):
+        return [json_safe(item) for item in sorted(value, key=str)]
+    return str(value)
+
+
 @dataclass(slots=True)
 class Finding:
     detector: str
@@ -727,11 +746,16 @@ class ShotLedger:
     already-flying weapons are gone. The grace should not be shorter than ``window_s``: a weapon
     launched before the restart can still be in flight when the bot is back. A gun hit is never
     gated by the grace.
+
+    The last shot of every shooter is kept beyond the window in ``last_shot`` until the ledger
+    is reset, so a finding can carry the suspect's most recent launch even when it is older
+    than ``window_s``.
     """
 
     def __init__(self, detectors: dict | None = None):
         self.config = detectors or {}
         self.shots: dict[str, deque[tuple[float, str, int | None]]] = {}
+        self.last_shot: dict[str, dict] = {}
         self._last_finding: dict[tuple[str, str], float] = {}
         self.started = time.monotonic()
 
@@ -746,6 +770,7 @@ class ShotLedger:
 
     def reset(self) -> None:
         self.shots.clear()
+        self.last_shot.clear()
         self._last_finding.clear()
         self.started = time.monotonic()
 
@@ -760,8 +785,9 @@ class ShotLedger:
         return True
 
     def record_shot(self, t: float, shooter: str, weapon: str,
-                    weapon_id: int | None = None) -> None:
+                    weapon_id: int | None = None, event: dict | None = None) -> None:
         self.shots.setdefault(shooter, deque()).append((t, weapon, weapon_id))
+        self.last_shot[shooter] = {"t": t, "payload": json_safe(event if event is not None else {})}
         horizon = t - self.settings("hit_without_shot")["window_s"]
         while self.shots[shooter] and self.shots[shooter][0][0] < horizon:
             self.shots[shooter].popleft()
@@ -780,7 +806,8 @@ class ShotLedger:
         return a == b or a.startswith(b) or b.startswith(a)
 
     def check_hit(self, t: float, shooter: str, weapon: str, distance: float,
-                  target: str | None = None, weapon_id: int | None = None) -> list[Finding]:
+                  target: str | None = None, weapon_id: int | None = None,
+                  hit_event: dict | None = None) -> list[Finding]:
         findings: list[Finding] = []
         weapon = weapon or ""
         if weapon.strip().lower() == "gun":
@@ -814,6 +841,10 @@ class ShotLedger:
         grace = float(block.get("restart_grace_s", 180.0))
         if 0 <= t - self.started < grace:
             return findings
+        last = self.last_shot.get(shooter)
+        last_shot = None
+        if last is not None:
+            last_shot = {"age_s": round(t - last["t"], 3), "payload": last["payload"]}
         finding = Finding(
             detector="hit_without_shot",
             severity="critical",
@@ -822,7 +853,9 @@ class ShotLedger:
             measured={"weapon": weapon, "weapon_id": weapon_id,
                       "distance_m": round(distance or 0, 1), "target": target,
                       "shots_in_window": [w for _, w, _ in shots],
-                      "shot_weapon_ids": [i for _, _, i in shots]},
+                      "shot_weapon_ids": [i for _, _, i in shots],
+                      "last_shot": last_shot,
+                      "hit_event": json_safe(hit_event) if hit_event is not None else None},
             expected={"launch_event": "S_EVENT_SHOT for the same weapon before the hit"},
         )
         if self._cooled(shooter, finding, t):
@@ -880,21 +913,66 @@ class WeaponWatch:
         return True
 
     @staticmethod
-    def _baseline_for(state: "_WeaponState", weapon: str) -> tuple[str, int] | None:
-        """Baseline type name and carried count matching *weapon*, or None when absent."""
+    def _normalise_weapon(name: str) -> str:
+        """Lowercase and drop every character outside a-z0-9 (``AIM-9X`` == ``AIM_9X``)."""
+        return ShotLedger._normalise_weapon(name)
+
+    @staticmethod
+    def _baseline_for(state: "_WeaponState", weapon: str) -> str | None:
+        """Baseline type name matching *weapon* as the same weapon, or None when absent.
+
+        Matching accepts an exact token match and an abbreviated shot name whose token is a
+        suffix of the baseline token (``AIM-9X`` for ``weapons.missiles.AIM_9X``). A shot name
+        that is a more specific extension of a baseline name (``AIM_9X`` against a carried
+        ``AIM_9``) is not a match here: the family rule in ``_family_carried`` decides how much
+        a base name may borrow, and a more specific name never borrows a shorter entry.
+        """
         token = _weapon_token(weapon)
         if not token:
             return None
-        exact: tuple[str, int] | None = None
-        partial: tuple[str, int] | None = None
-        for type_name, count in state.baseline.items():
+        for type_name in state.baseline:
             name_token = _weapon_token(type_name)
-            if name_token == token:
-                exact = (type_name, count)
-                break
-            if partial is None and _weapon_tokens_match(token, name_token):
-                partial = (type_name, count)
-        return exact or partial
+            if name_token == token or name_token.endswith(token):
+                return type_name
+        return None
+
+    @classmethod
+    def _family_carried(cls, baseline: dict[str, int], weapon: str) -> tuple[int, dict[str, int]]:
+        """Effective carried count for *weapon* and the per-entry breakdown it draws on.
+
+        A shot reported under a base name borrows every baseline variant whose normalised name
+        starts with the normalised base name (``AGM_114`` draws on both ``AGM_114`` and
+        ``AGM_114K``). A shot reported under a more specific name never borrows a shorter
+        baseline entry. The breakdown lists every baseline entry used, sorted by name.
+        """
+        norm = cls._normalise_weapon(weapon)
+        used: dict[str, int] = {}
+        if weapon in baseline:
+            used[weapon] = baseline[weapon]
+        if norm:
+            for type_name, count in baseline.items():
+                if type_name == weapon:
+                    continue
+                other = cls._normalise_weapon(type_name)
+                if other and other.startswith(norm):
+                    used[type_name] = count
+        return sum(used.values()), dict(sorted(used.items()))
+
+    @classmethod
+    def _family_root(cls, weapon: str, baseline: dict[str, int]) -> str:
+        """Shortest baseline name whose normalised form prefixes *weapon*, else *weapon*."""
+        norm = cls._normalise_weapon(weapon)
+        root = weapon
+        best: int | None = None
+        if not norm:
+            return root
+        for type_name in baseline:
+            other = cls._normalise_weapon(type_name)
+            if other and norm.startswith(other):
+                if best is None or len(other) < best:
+                    best = len(other)
+                    root = type_name
+        return root
 
     def ammo_snapshot(self, t: float, player: str, uid: int, in_air: bool,
                       entries: Iterable[dict], aircraft_type: str = "") -> list[Finding]:
@@ -956,27 +1034,42 @@ class WeaponWatch:
         if warmup_ended:
             state.air_start = False
         findings: list[Finding] = []
+        # A zero-count gun shell (or one omitted from the baseline) is an uninitialized
+        # gun: the first non-zero count sets the baseline instead of raising a finding.
         for type_name, count in counts.items():
-            baseline = state.baseline.get(type_name, 0)
-            if count <= baseline:
+            if count <= state.baseline.get(type_name, 0):
                 continue
-            # A zero-count gun shell (or one omitted from the baseline) is an uninitialized
-            # gun: the first non-zero count sets the baseline instead of raising a finding.
             if type_name in state.gun_unknown or (type_name in gun_types
                                                   and type_name not in state.baseline):
                 previous = state.baseline.get(type_name, 0)
                 state.baseline[type_name] = count
                 state.gun_unknown.discard(type_name)
                 state.baseline_gun += count - previous
+        baseline_by_root: dict[str, dict[str, int]] = {}
+        for type_name, count in state.baseline.items():
+            root = self._family_root(type_name, state.baseline)
+            baseline_by_root.setdefault(root, {})[type_name] = count
+        current_by_root: dict[str, dict[str, int]] = {}
+        for type_name, count in counts.items():
+            root = self._family_root(type_name, state.baseline)
+            current_by_root.setdefault(root, {})[type_name] = count
+        for root in sorted(current_by_root):
+            current_entries = current_by_root[root]
+            current_total = sum(current_entries.values())
+            family_baseline = baseline_by_root.get(root, {})
+            baseline_total = sum(family_baseline.values())
+            if current_total <= baseline_total:
                 continue
             finding = Finding(
                 detector="unlimited_weapons",
                 severity="critical",
-                detail=f"ammo count of {type_name} rose from {baseline} to {count} in the air",
-                measured={"weapon": type_name, "count": count, "baseline": baseline,
+                detail=(f"ammo count of {root} rose from {baseline_total} to "
+                        f"{current_total} in the air"),
+                measured={"weapon": root, "count": current_total, "baseline": baseline_total,
                           "type": state.aircraft_type,
+                          "carried_by_weapon": dict(sorted(family_baseline.items())),
                           "baseline_entries": self._baseline_entries(state)},
-                expected={"max_count": baseline},
+                expected={"max_count": baseline_total},
             )
             if self._cooled(player, finding, t):
                 findings.append(finding)
@@ -1014,24 +1107,25 @@ class WeaponWatch:
         for key, shots in state.shots.items():
             if key == "gun":
                 label, carried = "Gun", state.baseline_gun
-            elif key in state.baseline:
-                label, carried = key, state.baseline[key]
+                carried_by_weapon = {"Gun": carried} if carried else {}
             else:
-                label, carried = key, 0
+                label = key
+                carried, carried_by_weapon = self._family_carried(state.baseline, key)
             if shots <= carried:
                 continue
-            finding = self._shot_finding(state, label, carried, shots)
+            finding = self._shot_finding(state, label, carried, shots, carried_by_weapon)
             if self._cooled(shooter, finding, t):
                 findings.append(finding)
         return findings
 
     def _shot_finding(self, state: "_WeaponState", label: str, carried: int,
-                      shots: int) -> Finding:
+                      shots: int, carried_by_weapon: dict[str, int]) -> Finding:
         return Finding(
             detector="unlimited_weapons",
             severity="critical",
             detail=f"fired {shots} rounds of {label}; loadout held {carried}",
             measured={"weapon": label, "shots": shots, "carried": carried,
+                      "carried_by_weapon": carried_by_weapon,
                       "baseline_entries": self._baseline_entries(state)},
             expected={"max_shots": carried},
         )
@@ -1050,15 +1144,15 @@ class WeaponWatch:
                 return []
             key = "gun"
             label = "Gun"
+            carried_by_weapon = {"Gun": carried} if carried else {}
         else:
             matched = self._baseline_for(state, raw)
             if matched is None:
                 key = _weapon_token(raw)
                 label = raw
-                carried = 0
             else:
-                label, carried = matched
-                key = label
+                key = label = matched
+            carried, carried_by_weapon = self._family_carried(state.baseline, key)
         state.shots[key] = state.shots.get(key, 0) + 1
         shots = state.shots[key]
         if state.air_start and state.last_in_air:
@@ -1068,7 +1162,7 @@ class WeaponWatch:
                 return []
         if shots <= carried:
             return []
-        finding = self._shot_finding(state, label, carried, shots)
+        finding = self._shot_finding(state, label, carried, shots, carried_by_weapon)
         if self._cooled(shooter, finding, t):
             return [finding]
         return []
@@ -1358,23 +1452,47 @@ class AllowedWeaponsWatch:
     ``[seq]``) exempted on that aircraft only, matched case-sensitively against the full weapon
     typeName with ``fnmatch.fnmatchcase``; a plain weapon typeName is an exact match. An
     aircraft not listed gets no exemption. Exemptions are the server owner's decision.
+
+    ``set_allowlist`` replaces the matrix without touching the session memory: findings
+    already reported stay reported, escalation counts survive and a suspended detector resumes
+    on the swap. ``suspend`` silences checks while a matrix refresh is pending so no finding is
+    raised against a matrix already known to be superseded; weapons seen while suspended are
+    not remembered, so a still-disallowed weapon is reported again after the swap.
     """
 
     def __init__(self, detectors: dict | None = None,
                  allowlist: dict[str, Iterable[str]] | None = None):
         self.config = detectors or {}
         self.block = detector_settings(self.config, "allowed_weapons")
+        self.suspended = False
         self.allowlist: dict[str, frozenset[str]] = {}
-        for aircraft, weapons in (allowlist or {}).items():
-            if isinstance(aircraft, str) and isinstance(weapons, (list, tuple, set, frozenset)):
-                self.allowlist[aircraft.strip()] = frozenset(
-                    weapon for weapon in weapons if isinstance(weapon, str) and weapon)
-        self.known = frozenset(
-            weapon for weapons in self.allowlist.values() for weapon in weapons)
+        self.known: frozenset[str] = frozenset()
+        self.set_allowlist(allowlist)
         self.exemptions, _legacy = parse_weapon_exemptions(self.block.get("exemptions"))
         self._seen: dict[str, tuple[str, set[str]]] = {}
         self._statistical: dict[str, int] = {}
         self._last_finding: dict[tuple[str, str], float] = {}
+
+    def set_allowlist(self, allowlist: dict[str, Iterable[str]] | None) -> None:
+        """Swap the allowlist and its known-weapon set atomically, keeping session memory."""
+        replacement: dict[str, frozenset[str]] = {}
+        for aircraft, weapons in (allowlist or {}).items():
+            if isinstance(aircraft, str) and isinstance(weapons, (list, tuple, set, frozenset)):
+                replacement[aircraft.strip()] = frozenset(
+                    weapon for weapon in weapons if isinstance(weapon, str) and weapon)
+        known = frozenset(
+            weapon for weapons in replacement.values() for weapon in weapons)
+        self.allowlist = replacement
+        self.known = known
+        self.suspended = False
+
+    def suspend(self) -> None:
+        """Ignore checks until the next allowlist swap (a matrix refresh is pending)."""
+        self.suspended = True
+
+    def resume(self) -> None:
+        """Re-enable checks against the current allowlist."""
+        self.suspended = False
 
     def settings(self, name: str) -> dict:
         return detector_settings(self.config, name)
@@ -1391,6 +1509,7 @@ class AllowedWeaponsWatch:
         self._seen.clear()
         self._statistical.clear()
         self._last_finding.clear()
+        self.suspended = False
 
     def clear_session(self, player: str | None = None) -> None:
         """Forget the connection-session memory for one player, or for every player."""
@@ -1428,7 +1547,7 @@ class AllowedWeaponsWatch:
 
     def _check(self, t: float, player: str, aircraft_type: str,
                weapons: Iterable[str], source: str) -> list[Finding]:
-        if not self.enabled:
+        if not self.enabled or self.suspended:
             return []
         aircraft = (aircraft_type or "").strip() if isinstance(aircraft_type, str) else ""
         if not aircraft:

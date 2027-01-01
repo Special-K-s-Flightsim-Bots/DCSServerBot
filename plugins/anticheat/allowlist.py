@@ -15,11 +15,22 @@ what they declare instead of parsing them by hand:
 * Each aircraft type also takes the CLSIDs of its module's ``UnitPayloads/<Type>.lua`` preset
   file (rearm-menu presets). Those files are executed in the Lua sandbox with the permissive
   global fallback for task globals and every ``payloads[].pylons[].CLSID`` is collected.
-* The general map also reads the stock MissionEditor presets under
+* The general map also reads the MissionGenerator's shared ``pylons`` table from
+  ``<dcs>/MissionEditor/data/MissionGenerator/GeneratorData/*.lua``: each aircraft type's
+  standard loadout ``{pylonNumber = CLSID}`` is unioned into its allowed set.
+* A ``declare_weapon`` table whose wsType name code is the engine placeholder
+  (``WSTYPE_PLACEHOLDER``, non-numeric) binds a legacy wsTypes identifier code to that weapon's
+  typeName when no weapon declared the numeric code, exactly one placeholder weapon name
+  extends the identifier, and the weapon name (or its ``display_name_short`` backed by a DCS
+  weapon encyclopedia entry) matches the identifier; a rack loadout borrowing the legacy code
+  then resolves to the live weapon typeName instead of the wsTypes identifier.
+* The general map also generates from the stock MissionEditor presets under
   ``<dcs>/MissionEditor/data/scripts/UnitPayloads/*.lua`` (shipped by every DCS installation,
   including the dedicated server): each file yields its ``unitType`` and its
   ``payloads[].pylons[].CLSID`` list. A type already resolved from module data keeps the module
   set (module data wins); the presets fill a gap or add a type that has no module Lua at all.
+  The MissionGenerator ``pylons`` table and the weapon encyclopedia directory are also part of
+  the general fingerprint.
 * A preset-only type is a MissionEditor display-name alias when at least 80 % of its resolved
   weapon set is already allowed on a module-derived type (subset included); such an alias is
   dropped instead of written as a second key. The Flaming Cliffs flyable types whose presets are
@@ -106,6 +117,10 @@ RUNTIME_CLSID_LIMIT = 4000
 GENERAL_CACHE_SUBDIR = ("general",)
 MODS_CACHE_SUBDIR = ("mods",)
 STOCK_PRESET_SUBDIR = ("MissionEditor", "data", "scripts", "UnitPayloads")
+GENERATOR_DATA_SUBDIR = ("MissionEditor", "data", "MissionGenerator", "GeneratorData")
+ENC_WEAPON_SUBDIR = ("MissionEditor", "data", "scripts", "Enc", "Weapon")
+_PYLONS_ASSIGN_RE = re.compile(r"^\s*pylons\s*=", re.MULTILINE)
+_ENC_LOCALE_RE = re.compile(r"_(ru|cn|cs|de|es|fr|ko)$")
 # Aircraft types whose stock rearm presets are called out in the generation report.
 FC_TYPES = ("Su-27", "Su-33", "F-15C", "MiG-29S", "J-11A")
 # Flaming Cliffs flyable typeNames without module Lua on a dedicated server: their stock preset
@@ -130,6 +145,16 @@ _CLSID_ALIAS_RE = re.compile(
 def stock_presets_root(dcs_path: str) -> Path:
     """The stock MissionEditor UnitPayloads directory of one DCS installation."""
     return Path(dcs_path).joinpath(*STOCK_PRESET_SUBDIR)
+
+
+def generator_data_root(dcs_path: str) -> Path:
+    """The MissionGenerator data directory holding the shared per-aircraft ``pylons`` table."""
+    return Path(dcs_path).joinpath(*GENERATOR_DATA_SUBDIR)
+
+
+def enc_weapon_root(dcs_path: str) -> Path:
+    """The MissionEditor weapon encyclopedia directory; one ``<weapon typeName>.txt`` per weapon."""
+    return Path(dcs_path).joinpath(*ENC_WEAPON_SUBDIR)
 
 
 def default_cache_root() -> Path:
@@ -160,12 +185,16 @@ setmetatable(_G, {__index = function(t, k)
 end})
 print = function() end
 require = function() return __permissive end
+dofile = function() return nil end
 """
 
 LUA_WEAPON_CAPTURE = r"""
 __weapon_map = {}
 __type_by_id = {}
 __loadouts = {}
+__loadout_ws = {}
+__declared_codes = {}
+__placeholder_weapons = {}
 __WS_PREFIX = {[4]='missiles',[5]='bombs',[6]='shells',[7]='nurs',[8]='torpedos',[15]='containers'}
 local function mktype(t)
   local w = t.wsTypeOfWeapon
@@ -186,11 +215,20 @@ __on_weapon = function(t)
   __weapon_map[w] = tn
   local code = (type(w[4]) == 'number') and w[4] or rawget(_G, t.name)
   if type(w[2]) == 'number' and type(w[3]) == 'number' and type(code) == 'number' then
+    __declared_codes[w[2] .. ':' .. code] = true
     local k = w[2] .. ':' .. w[3] .. ':' .. code
     local byid = __type_by_id[k]
     if not byid then byid = {}; __type_by_id[k] = byid end
     if #byid == 0 then byid[1] = tn
     elseif byid[#byid] ~= tn then byid[#byid + 1] = tn end
+  elseif type(w[4]) ~= 'number' and type(w[2]) == 'number' then
+    -- WSTYPE_PLACEHOLDER weapon: record it so a legacy wsTypes identifier can bind to it.
+    __placeholder_weapons[#__placeholder_weapons + 1] = {
+      type_name = tn,
+      name = t.name,
+      short = (type(t.display_name_short) == 'string') and t.display_name_short or '',
+      prefix = w[2]
+    }
   end
 end
 __on_loadout = function(t)
@@ -208,7 +246,20 @@ __on_loadout = function(t)
   end
   if type(attr[2]) == 'number' and type(attr[4]) == 'number' then
     local ws = __type_by_id['ws:' .. attr[2] .. ':' .. attr[4]]
-    if type(ws) == 'string' then __loadouts[clsid] = ws; return end
+    if type(ws) == 'string' then
+      __loadouts[clsid] = ws
+      __loadout_ws[clsid] = attr[2] .. ':' .. attr[4]
+      return
+    end
+  end
+end
+__apply_ws_name_bindings = function(bindings)
+  for clsid, key in pairs(__loadout_ws) do
+    local tn = bindings[key]
+    if tn then __loadouts[clsid] = tn end
+  end
+  for key, tn in pairs(bindings) do
+    __type_by_id['ws:' .. key] = tn
   end
 end
 local function tok_key(s)
@@ -519,9 +570,94 @@ def _collect_clsid_aliases(source: str, aliases: dict[str, str]) -> None:
             aliases[key] = target
 
 
+def _type_name_key(value: str) -> str:
+    """Case- and punctuation-insensitive key for wsTypes identifiers and weapon names."""
+    return re.sub(r"[^a-z0-9]+", "", value.lower())
+
+
+def _enc_weapon_names(dcs_path: str) -> set[str]:
+    """The weapon encyclopedia entry names; one ``<weapon typeName>.txt`` per live DCS weapon."""
+    root = enc_weapon_root(dcs_path)
+    if not root.is_dir():
+        return set()
+    return {path.stem for path in root.glob("*.txt")
+            if not _ENC_LOCALE_RE.search(path.stem)}
+
+
+def _lua_placeholder_weapons(g) -> list[dict]:
+    """The placeholder-code weapon declarations captured by ``LUA_WEAPON_CAPTURE``."""
+    raw = g["__placeholder_weapons"]
+    if raw is None:
+        return []
+    try:
+        count = len(raw)
+    except TypeError:
+        return []
+    result: list[dict] = []
+    for index in range(1, count + 1):
+        item = raw[index]
+        if item is None or item["name"] is None or item["type_name"] is None:
+            continue
+        short = item["short"]
+        result.append({
+            "name": str(item["name"]),
+            "short": str(short) if short is not None else "",
+            "prefix": int(item["prefix"]),
+            "type_name": str(item["type_name"]),
+        })
+    return result
+
+
+def _lua_declared_codes(g) -> set[str]:
+    """The ``<prefix>:<code>`` keys of weapons declared with a numeric wsType name code."""
+    raw = g["__declared_codes"]
+    if raw is None:
+        return set()
+    return {str(key) for key in raw.keys()}
+
+
+def _ws_name_bindings(placeholders: list[dict], declared_codes: set[str],
+                      section_map: dict[tuple[int, int], str],
+                      enc_names: set[str]) -> dict[str, str]:
+    """Legacy wsTypes identifier -> declared weapon typeName bindings.
+
+    A ``WSTYPE_PLACEHOLDER`` weapon has no numeric wsType name code; a rack loadout that
+    borrows the legacy identifier code would otherwise resolve to the wsTypes identifier name
+    instead of the live weapon's typeName. An identifier is bound only when no weapon declared
+    that numeric code, exactly one placeholder weapon name extends the identifier, and either
+    the weapon name equals the identifier or its ``display_name_short`` equals the identifier
+    and DCS's weapon encyclopedia names the weapon by that name.
+    """
+    by_prefix: dict[int, list[dict]] = {}
+    for item in placeholders:
+        by_prefix.setdefault(item["prefix"], []).append(item)
+    bindings: dict[str, str] = {}
+    for (prefix, code), identifier in section_map.items():
+        segment = PREFIX_BY_WS_TYPE.get(prefix)
+        if not segment:
+            continue
+        key = "%d:%d" % (prefix, code)
+        if key in declared_codes:
+            continue
+        identifier_key = _type_name_key(identifier)
+        family = [item for item in by_prefix.get(prefix, [])
+                  if _type_name_key(item["name"]).startswith(identifier_key)]
+        if len(family) != 1:
+            continue
+        weapon = family[0]
+        name_key = _type_name_key(weapon["name"])
+        short_key = _type_name_key(weapon["short"])
+        if (name_key == identifier_key
+                or (short_key == identifier_key and weapon["name"] in enc_names)):
+            bindings[key] = "weapons.%s.%s" % (segment, weapon["name"])
+    return bindings
+
+
 def _build_loadouts(dcs_path: str, roots: list[Path], runtime, g,
                     skipped: list[dict],
-                    aliases: dict[str, str] | None = None) -> dict[str, str]:
+                    aliases: dict[str, str] | None = None,
+                    section_map: dict[tuple[int, int], str] | None = None
+                    ) -> dict[str, str]:
     core = Path(dcs_path) / "CoreMods" / "aircraft"
     primary = core if core in roots or not roots else roots[0]
     weapon_pack = primary / "AircraftWeaponPack"
@@ -566,6 +702,16 @@ def _build_loadouts(dcs_path: str, roots: list[Path], runtime, g,
             rel_parts = path.relative_to(root).parts
             module_root = root / rel_parts[0]
             run(path, module_root)
+    if section_map is None:
+        section_map = _ws_section_map(dcs_path)
+    bindings = _ws_name_bindings(_lua_placeholder_weapons(g), _lua_declared_codes(g),
+                                 section_map, _enc_weapon_names(dcs_path))
+    if bindings:
+        runtime.execute("__ws_name_bindings = {}")
+        target = g["__ws_name_bindings"]
+        for key, type_name in bindings.items():
+            target[key] = type_name
+        g["__apply_ws_name_bindings"](target)
     return {key: value for key, value in g["__loadouts"].items()}
 
 
@@ -748,6 +894,59 @@ def _scan_stock_presets(dcs_path: str, result: dict[str, set[str]], resolve,
     return sorted(dropped)
 
 
+def _scan_generator_pylons(dcs_path: str, skipped: list[dict]) -> dict[str, dict[str, str]]:
+    """Per-aircraft CLSID references from MissionGenerator's shared ``pylons`` table(s).
+
+    Each GeneratorData Lua file that assigns a global ``pylons`` table is executed in the
+    aircraft sandbox; the table maps an aircraft typeName to ``{pylonNumber = CLSID}`` (the
+    mission generator's standard loadout per aircraft). Returns ``{aircraft: {clsid: file}}``.
+    """
+    root = generator_data_root(dcs_path)
+    if not root.is_dir():
+        return {}
+    result: dict[str, dict[str, str]] = {}
+    for path in sorted(root.glob("*.lua")):
+        try:
+            source = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if not _PYLONS_ASSIGN_RE.search(source):
+            continue
+        rel = _rel(path, dcs_path)
+        try:
+            runtime, g = _lua_open_for_aircraft()
+            _load_chunk(runtime, source, path.name)
+            table = g["pylons"]
+            if table is None:
+                continue
+            for aircraft in table.keys():
+                entries = table[aircraft]
+                if not isinstance(aircraft, str) or not aircraft or entries is None:
+                    continue
+                target = result.setdefault(aircraft, {})
+                for pylon in entries.keys():
+                    clsid = entries[pylon]
+                    if isinstance(clsid, str) and clsid:
+                        target.setdefault(clsid, rel)
+        except Exception as exc:  # noqa: BLE001 - a generator file that does not evaluate is skipped
+            skipped.append({"file": rel, "reason": str(exc).splitlines()[0][:200]})
+    return result
+
+
+def _merge_generator_pylons(dcs_path: str, result: dict[str, set[str]], resolve,
+                            static_resolve, skipped: list[dict],
+                            unresolved: _UnresolvedTracker) -> None:
+    """Union the MissionGenerator ``pylons`` CLSIDs into every aircraft's allowed set."""
+    for aircraft, clsids in sorted(_scan_generator_pylons(dcs_path, skipped).items()):
+        allowed = result.setdefault(aircraft, set())
+        for clsid, source_file in sorted(clsids.items()):
+            type_name = resolve(clsid)
+            if type_name:
+                allowed.add(type_name)
+            if static_resolve(clsid) is None:
+                unresolved.add(aircraft, clsid, source_file)
+
+
 def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
               *, stock_presets: bool = False, runtime_map: dict[str, str] | None = None,
               non_weapon_clsids: set[str] | None = None
@@ -781,7 +980,8 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
             g["__type_by_id"]["nm:" + key] = f"weapons.{PREFIX_BY_WS_TYPE[prefix]}.{name}"
 
     aliases: dict[str, str] = {}
-    loadouts = _build_loadouts(dcs_path, loadout_roots, runtime, g, skipped, aliases)
+    loadouts = _build_loadouts(dcs_path, loadout_roots, runtime, g, skipped, aliases,
+                               section_map)
 
     def _direct_resolve(clsid: str) -> str | None:
         found = loadouts.get(clsid)
@@ -839,6 +1039,8 @@ def _generate(dcs_path: str, loadout_roots: list[Path], scan_roots: list[Path],
     if stock_presets:
         preset_dropped = _scan_stock_presets(dcs_path, result, resolve, static_resolve,
                                              skipped, unresolved, set(result))
+        _merge_generator_pylons(dcs_path, result, resolve, static_resolve, skipped,
+                                unresolved)
 
     empty_dropped = sorted(name for name, weapons in result.items() if not weapons)
     if empty_dropped:
@@ -941,8 +1143,9 @@ def build_mod_allowlist(dcs_path: str, mods_root: str | Path,
                      non_weapon_clsids=non_weapon_clsids)
 
 
-def _source_stats(root: Path) -> list[tuple[str, int, int]]:
-    """Relative path, size and mtime_ns of every Lua file below *root*, deterministically."""
+def _source_stats(root: Path, suffixes: tuple[str, ...] = (".lua",)
+                  ) -> list[tuple[str, int, int]]:
+    """Relative path, size and mtime_ns of every matching file below *root*, deterministically."""
     if not root.is_dir():
         return []
     result: list[tuple[str, int, int]] = []
@@ -957,7 +1160,7 @@ def _source_stats(root: Path) -> list[tuple[str, int, int]]:
                 if entry.is_dir(follow_symlinks=False):
                     visit(Path(entry.path), prefix + entry.name + "/")
                     continue
-                if not entry.name.endswith(".lua"):
+                if not entry.name.endswith(suffixes):
                     continue
                 stat = entry.stat(follow_symlinks=False)
             except OSError:
@@ -968,11 +1171,11 @@ def _source_stats(root: Path) -> list[tuple[str, int, int]]:
     return result
 
 
-def _digest_root(digest, root: Path) -> None:
+def _digest_root(digest, root: Path, suffixes: tuple[str, ...] = (".lua",)) -> None:
     digest.update(b"root\0")
     digest.update(str(root).encode("utf-8"))
     digest.update(b"\0")
-    files = _source_stats(root)
+    files = _source_stats(root, suffixes)
     digest.update(b"1\0" if root.is_dir() else b"0\0")
     for rel, size, mtime_ns in files:
         digest.update(b"file\0")
@@ -986,13 +1189,18 @@ def _digest_root(digest, root: Path) -> None:
 
 def compute_fingerprint(dcs_path: str, extra_roots: list[str | Path] | None = None) -> str:
     """SHA-256 over every general input: the aircraft roots, each Lua file, the stock
-    MissionEditor preset directory and wsTypes.lua."""
+    MissionEditor preset directory, the MissionGenerator pylon data, the weapon
+    encyclopedia names and wsTypes.lua."""
     digest = hashlib.sha256()
     for root in aircraft_roots(dcs_path, extra_roots):
         _digest_root(digest, root)
     stock = stock_presets_root(dcs_path)
     digest.update(b"stock_presets\0")
     _digest_root(digest, stock)
+    digest.update(b"generator_pylons\0")
+    _digest_root(digest, generator_data_root(dcs_path))
+    digest.update(b"enc_weapon\0")
+    _digest_root(digest, enc_weapon_root(dcs_path), (".txt",))
     ws_types = Path(dcs_path) / "Scripts" / "Database" / "wsTypes.lua"
     digest.update(b"wsTypes\0")
     try:

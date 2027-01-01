@@ -136,6 +136,21 @@ included) is a MissionEditor display-name alias of that type and is dropped inst
 as a second key. The Flaming Cliffs flyable types whose presets are their only allowlist source
 (Su-27, Su-33, Su-25T, F-15C, MiG-29A/G/S, Mi-8MT, UH-1H) are kept even when another module
 type shares their weapons, because their `unitType` is the player-reported internal typeName.
+The general map also reads the MissionGenerator's shared `pylons` table from
+`<dcs>/MissionEditor/data/MissionGenerator/GeneratorData/*.lua` (each file assigning a global
+`pylons` table; it maps an aircraft typeName to `{pylonNumber = CLSID}`, DCS's standard
+loadout per aircraft). Those CLSIDs are unioned into the aircraft's allowed set (resolved like
+any other CLSID, so unresolved ones are requested from the runtime API); this covers ClSIDs no
+rearm preset lists, e.g. the UH-1H `M261_MK151` launcher (M151 rockets) and the MiG-29S R-27ET.
+`declare_weapon` tables whose wsType name code is the engine placeholder (`WSTYPE_PLACEHOLDER`,
+not numeric) are bound to a legacy wsTypes identifier code when no weapon declared that numeric
+code, exactly one placeholder weapon name extends the identifier, and either the weapon name
+equals the identifier or its `display_name_short` equals the identifier and DCS's weapon
+encyclopedia (`MissionEditor/data/scripts/Enc/Weapon/<typeName>.txt`) names the weapon by that
+name. A rack loadout borrowing the legacy code then resolves to the live weapon's typeName
+instead of the wsTypes identifier (`FAB_250` -> `weapons.bombs.FAB-250-M62`, `AO_2_5RT` ->
+`weapons.bombs.AO-2.5RT`), while ambiguous families such as the Mk-82/Mk-83 variants and
+identifiers DCS names directly are left alone.
 Lua modules are
 executed from `CoreMods/aircraft` and the install's `Mods/aircraft`; every aircraft type that
 resolves to at least one weapon is written (there is no flyable filter — a dedicated server
@@ -201,12 +216,21 @@ event loop from the DCS install directory (`nodes.<node>.locals.DCS.installation
 uses the instance's Saved Games home (`instance.home`). Resolution runs as a background task:
 server registration and mission loads never wait for it. Sampling starts immediately with the
 matrix already available (the previous matrix, the cached files without a fingerprint pass, or
-the shipped file), and the background task swaps the matrix in when it finishes. A mission load
+the shipped file), and the background task swaps the matrix in when it finishes. The swap
+replaces only each server's allowlist in place; the detector's session memory (reported
+(player, aircraft, weapon) tuples and escalation counts) is kept. While a matrix refresh is
+pending (server registration, mission load, or a runtime CLSID round that added entries) the
+`allowed_weapons` detector is suspended: a finding is never raised against a matrix that is
+already known to be superseded, and weapons seen during that window are not remembered, so a
+still-disallowed weapon is reported after the swap. A failed refresh re-enables the previous
+matrix. A mission load
 cancels and supersedes any still-running resolve; a superseded generation never writes either
 cache. Each cache file holds its map and a stat-only fingerprint of its own inputs: the roots,
 every Lua source file's path, size and mtime, and for the general map the installation path,
 the stock MissionEditor payload preset directory
-(`MissionEditor/data/scripts/UnitPayloads`) and
+(`MissionEditor/data/scripts/UnitPayloads`), the MissionGenerator data directory
+(`MissionEditor/data/MissionGenerator/GeneratorData`), the weapon encyclopedia directory
+(`MissionEditor/data/scripts/Enc/Weapon`, `.txt` entries) and
 `Scripts/Database/wsTypes.lua` (file content is never read for hashing). When the general
 fingerprint matches, the general cache is used and nothing is regenerated; after a DCS update or
 a mod change the affected map is regenerated with `lupa` and its cache is replaced atomically.
@@ -354,6 +378,13 @@ paired with the impact that follows it for the whole window. Set it above the fl
 longest guided weapon in play — an AIM-120, AIM-54 or glide bomb can fly for well over a minute,
 and a shorter window turns every late impact into a finding.
 
+A `hit_without_shot` finding carries the triggering `S_EVENT_HIT` payload as `measured.hit_event`
+and the suspect's most recent `S_EVENT_SHOT` payload as `measured.last_shot`, a `{age_s, payload}`
+record where `age_s` is the seconds between that launch and the hit. The ledger keeps each
+shooter's last shot beyond the window until the ledger is reset on a mission load or simulation
+stop; `last_shot` is `None` when no shot has been seen from the suspect in the session. Both
+payloads are plain JSON-safe copies of the event data.
+
 `detectors.hit_without_shot.restart_grace_s` (default 180) is a grace period after the ledger is
 created or reset. Inside it, a non-gun hit without a matching shot is not reported: a bot
 restarted mid-sortie starts with an empty ledger, so launches that happened before the restart
@@ -369,6 +400,20 @@ the takeoff baseline, so a rearm finished just before wheels-up is never reporte
 After that the airborne baseline stays fixed: a weapon count above it is a finding, and more
 `S_EVENT_SHOT` events of a weapon than the baseline carried is a finding. Every finding carries
 the baseline snapshot in `measured.baseline_entries`, a sorted list of `{weapon, count}`.
+
+Each player unit is sampled once per tick: a unit returned by more than one coalition side
+query (or listed twice in one) is deduplicated by its unit id, and the ammo block of one
+message carries at most one entry per unit id. The host DEBUG log prints an `acSamples` message
+as a compact summary (`acSamples t=… rows=… ammo=… ammo_entries=…`) instead of the full JSON;
+the sampling cadence is unchanged.
+
+The shot and rise counts are family-aware: a shot reported under a base name borrows every
+baseline entry whose normalised name extends that base name (`weapons.missiles.AGM_114` counts
+both `AGM_114` and `AGM_114K` together, because DCS reports variant launches under the base
+name). A shot reported under a more specific name never borrows a shorter baseline entry, so an
+`AIM_9X` shot against a carried `AIM_9` is still a finding. Airborne ammo rises are compared on
+the same family total. Every finding lists the entries it used in `measured.carried_by_weapon`,
+a `{weapon, count}` mapping.
 
 `detectors.unlimited_weapons.warmup_s` (default 10) is a grace period after an air start (a
 player whose first snapshot is taken in the air). While it runs, growth is adopted into the
