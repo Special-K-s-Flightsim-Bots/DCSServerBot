@@ -17780,9 +17780,6 @@ msgstr "Incidentes del servidor"
 msgid "Server incidents — not attributed to a player"
 msgstr "Incidentes del servidor — no atribuidos a un jugador"
 
-msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
-msgstr "La configuración del servidor para este hallazgo — qué detectores se ejecutan, sus umbrales y si se envían alertas — está en"
-
 msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
 msgstr "Pone el hallazgo en Vigilar y añade al jugador a la lista de vigilancia del bot, con este hallazgo como motivo. Se avisa a los administradores cuando se conecta un jugador vigilado."
 
@@ -17797,9 +17794,6 @@ msgstr "Estadístico"
 
 msgid "T+%(clock)s · mission time %(seconds)s s"
 msgstr "T+%(clock)s · tiempo de misión %(seconds)s s"
-
-msgid "Takeoff screenshots"
-msgstr "Capturas del despegue"
 
 msgid "The decision could not be recorded."
 msgstr "No se pudo registrar la decisión."
@@ -17931,3 +17925,30 @@ msgstr "recogiendo"
 
 msgid "The Tacview clip could not be requested."
 msgstr "No se pudo solicitar el clip de Tacview."
+
+msgid "%(label)s · mission time %(seconds)s s"
+msgstr "%(label)s · tiempo de misión %(seconds)s s"
+
+msgid "%(label)s — mission time %(seconds)s s"
+msgstr "%(label)s — tiempo de misión %(seconds)s s"
+
+msgid "%(label)s, mission time %(seconds)s s"
+msgstr "%(label)s, tiempo de misión %(seconds)s s"
+
+msgid "Anti-cheat settings — which detectors run, their thresholds and whether alerts are sent — live in the plugin settings, not on the server."
+msgstr "Los ajustes del anticheat — qué detectores se ejecutan, sus umbrales y si se envían alertas — están en los ajustes del plugin, no en el servidor."
+
+msgid "Entry %(index)s"
+msgstr "Entrada %(index)s"
+
+msgid "Open the anti-cheat settings"
+msgstr "Abrir los ajustes del anticheat"
+
+msgid "Takeoff"
+msgstr "Despegue"
+
+msgid "Target"
+msgstr "Objetivo"
+
+msgid "Weapon"
+msgstr "Arma"

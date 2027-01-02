@@ -12939,9 +12939,6 @@ msgstr "Incidenti del server"
 msgid "Server incidents — not attributed to a player"
 msgstr "Incidenti del server — non attribuiti a un giocatore"
 
-msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
-msgstr "Le impostazioni del server per questo riscontro — quali rilevatori girano, le loro soglie e se gli avvisi vengono inviati — si trovano in"
-
 msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
 msgstr "Imposta il riscontro su Osserva e aggiunge il giocatore alla lista di osservazione del bot, con questo riscontro come motivo. Gli amministratori vengono avvisati quando un giocatore osservato si connette."
 
@@ -12956,9 +12953,6 @@ msgstr "Statistico"
 
 msgid "T+%(clock)s · mission time %(seconds)s s"
 msgstr "T+%(clock)s · tempo missione %(seconds)s s"
-
-msgid "Takeoff screenshots"
-msgstr "Screenshot del decollo"
 
 msgid "The decision could not be recorded."
 msgstr "Non è stato possibile registrare la decisione."
@@ -13090,3 +13084,30 @@ msgstr "raccolta in corso"
 
 msgid "The Tacview clip could not be requested."
 msgstr "Non è stato possibile richiedere il clip Tacview."
+
+msgid "%(label)s · mission time %(seconds)s s"
+msgstr "%(label)s · tempo di missione %(seconds)s s"
+
+msgid "%(label)s — mission time %(seconds)s s"
+msgstr "%(label)s — tempo di missione %(seconds)s s"
+
+msgid "%(label)s, mission time %(seconds)s s"
+msgstr "%(label)s, tempo di missione %(seconds)s s"
+
+msgid "Anti-cheat settings — which detectors run, their thresholds and whether alerts are sent — live in the plugin settings, not on the server."
+msgstr "Le impostazioni anti-cheat — quali rilevatori sono attivi, le loro soglie e se vengono inviati avvisi — si trovano nelle impostazioni del plugin, non nel server."
+
+msgid "Entry %(index)s"
+msgstr "Voce %(index)s"
+
+msgid "Open the anti-cheat settings"
+msgstr "Apri le impostazioni anti-cheat"
+
+msgid "Takeoff"
+msgstr "Decollo"
+
+msgid "Target"
+msgstr "Bersaglio"
+
+msgid "Weapon"
+msgstr "Arma"

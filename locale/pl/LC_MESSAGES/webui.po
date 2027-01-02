@@ -12867,9 +12867,6 @@ msgstr "Incydenty serwera"
 msgid "Server incidents — not attributed to a player"
 msgstr "Incydenty serwera — nieprzypisane graczowi"
 
-msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
-msgstr "Ustawienia serwera dla tego ustalenia — które detektory działają, ich progi i czy wysyłane są alerty — znajdują się pod"
-
 msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
 msgstr "Ustawia ustalenie na Obserwuj i dodaje gracza do listy obserwowanych bota, z tym ustaleniem jako powodem. Administratorzy są powiadamiani, gdy obserwowany gracz się połączy."
 
@@ -12884,9 +12881,6 @@ msgstr "Statystyczne"
 
 msgid "T+%(clock)s · mission time %(seconds)s s"
 msgstr "T+%(clock)s · czas misji %(seconds)s s"
-
-msgid "Takeoff screenshots"
-msgstr "Zrzuty startu"
 
 msgid "The decision could not be recorded."
 msgstr "Nie udało się zapisać decyzji."
@@ -13018,3 +13012,30 @@ msgstr "zbieranie"
 
 msgid "The Tacview clip could not be requested."
 msgstr "Nie udało się poprosić o klip Tacview."
+
+msgid "%(label)s · mission time %(seconds)s s"
+msgstr "%(label)s · czas misji %(seconds)s s"
+
+msgid "%(label)s — mission time %(seconds)s s"
+msgstr "%(label)s — czas misji %(seconds)s s"
+
+msgid "%(label)s, mission time %(seconds)s s"
+msgstr "%(label)s, czas misji %(seconds)s s"
+
+msgid "Anti-cheat settings — which detectors run, their thresholds and whether alerts are sent — live in the plugin settings, not on the server."
+msgstr "Ustawienia anti-cheat — które detektory działają, ich progi i czy wysyłane są alerty — znajdują się w ustawieniach pluginu, nie na serwerze."
+
+msgid "Entry %(index)s"
+msgstr "Wpis %(index)s"
+
+msgid "Open the anti-cheat settings"
+msgstr "Otwórz ustawienia anti-cheat"
+
+msgid "Takeoff"
+msgstr "Start"
+
+msgid "Target"
+msgstr "Cel"
+
+msgid "Weapon"
+msgstr "Broń"

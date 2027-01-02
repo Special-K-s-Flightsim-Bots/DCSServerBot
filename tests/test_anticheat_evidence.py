@@ -7,6 +7,7 @@ both halves of that claim, plus the schema examples in step with the code defaul
 from __future__ import annotations
 
 import re
+import sqlite3
 
 from pathlib import Path
 
@@ -149,6 +150,125 @@ def test_every_jsonb_column_of_the_evidence_path_is_declared_jsonb():
     assert re.search(r"\bmeasured JSONB\b", evidence)
     assert re.search(r"\bexpected JSONB\b", evidence)
     assert re.search(r"\bpayload JSONB\b", _table_columns("ac_incidents"))
+
+
+def test_the_screenshot_table_and_migration_carry_the_trigger_columns():
+    columns = _table_columns("ac_screenshots")
+    assert re.search(r"\bkind TEXT\b", columns)
+    assert re.search(r"\bevidence_id INTEGER\b", columns)
+    migration = (ROOT / "plugins" / "anticheat" / "db" / "update_v1.0.sql").read_text(
+        encoding="utf-8")
+    assert "ADD COLUMN IF NOT EXISTS kind TEXT" in migration
+    assert "ADD COLUMN IF NOT EXISTS evidence_id INTEGER" in migration
+
+
+@pytest.mark.asyncio
+async def test_insert_screenshot_binds_the_trigger_kind_and_evidence():
+    store = Store()
+    await writes.insert_screenshot(store, 7, "ucid-1", "/srv/x.png", 42.0,
+                                   kind="detector", evidence_id=13)
+    sql, params = store.calls[0]
+    assert sql.startswith("INSERT INTO ac_screenshots (session_id, ucid, path, mission_time, "
+                          "kind, evidence_id)")
+    assert params == (7, "ucid-1", "/srv/x.png", 42.0, "detector", 13)
+
+
+# ------------------------------------------------------- flag severity follows the evidence
+
+class _SqlitePool:
+    """Runs every statement ``writes`` issues against an in-memory SQLite database."""
+
+    def __init__(self, connection: sqlite3.Connection):
+        self._db = connection
+        self.statements: list[tuple[str, tuple]] = []
+
+    def connection(self):
+        pool = self
+
+        class Cursor:
+            def __init__(self):
+                self._one = None
+
+            async def execute(self, sql, params=None):
+                statement = " ".join(sql.split())
+                pool.statements.append((statement, tuple(params or ())))
+                runnable = statement.replace("%s", "?")
+                runnable = runnable.replace("(now() AT TIME ZONE 'utc')", "CURRENT_TIMESTAMP")
+                self._one = pool._db.execute(runnable, tuple(params or ())).fetchone()
+
+            async def fetchone(self):
+                return self._one
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+        class Conn:
+            def cursor(self):
+                return Cursor()
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+        return Conn()
+
+
+def _flag_db() -> tuple[sqlite3.Connection, _SqlitePool]:
+    connection = sqlite3.connect(":memory:")
+    connection.execute("CREATE TABLE players (ucid TEXT PRIMARY KEY, discord_id INTEGER, "
+                       "name TEXT, last_seen TIMESTAMP)")
+    connection.execute("CREATE TABLE ac_flags (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                       "ucid TEXT, session_id INTEGER, severity TEXT, score REAL, "
+                       "status TEXT DEFAULT 'open', note TEXT)")
+    return connection, _SqlitePool(connection)
+
+
+@pytest.mark.asyncio
+async def test_open_flag_raises_a_statistical_flag_to_critical_on_a_later_critical_finding():
+    connection, pool = _flag_db()
+    await writes.open_flag(pool, "u1", 5, "statistical", 0.25, "first")
+    await writes.open_flag(pool, "u1", 5, "critical", 1.0, "second")
+    row = connection.execute(
+        "SELECT severity, score, note FROM ac_flags WHERE ucid = 'u1'").fetchone()
+    assert row == ("critical", 1.25, "first | second")
+    assert connection.execute("SELECT COUNT(*) FROM ac_flags").fetchone()[0] == 1
+
+
+@pytest.mark.asyncio
+async def test_open_flag_never_lowers_critical_to_statistical():
+    connection, pool = _flag_db()
+    await writes.open_flag(pool, "u1", 5, "critical", 1.0, "first")
+    await writes.open_flag(pool, "u1", 5, "statistical", 0.25, "second")
+    row = connection.execute(
+        "SELECT severity, score, note FROM ac_flags WHERE ucid = 'u1'").fetchone()
+    assert row == ("critical", 1.25, "first | second")
+
+
+@pytest.mark.asyncio
+async def test_open_flag_severity_is_stable_across_repeated_findings():
+    connection, pool = _flag_db()
+    await writes.open_flag(pool, "u1", 5, "statistical", 0.25, "one")
+    await writes.open_flag(pool, "u1", 5, "critical", 1.0, "two")
+    await writes.open_flag(pool, "u1", 5, "critical", 1.0, "three")
+    await writes.open_flag(pool, "u1", 5, "statistical", 0.25, "four")
+    row = connection.execute(
+        "SELECT severity, score, note FROM ac_flags WHERE ucid = 'u1'").fetchone()
+    assert row == ("critical", 2.5, "one | two | three | four")
+
+
+@pytest.mark.asyncio
+async def test_open_flag_inserts_the_incoming_severity_when_no_flag_is_open():
+    connection, pool = _flag_db()
+    flag_id = await writes.open_flag(pool, "u1", 5, "statistical", 0.25, "only")
+    assert flag_id == 1
+    row = connection.execute(
+        "SELECT severity, score, note FROM ac_flags WHERE id = 1").fetchone()
+    assert row == ("statistical", 0.25, "only")
 
 
 # ---------------------------------------------------------------- the defaults

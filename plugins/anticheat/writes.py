@@ -71,14 +71,15 @@ async def close_session(apool: Any, session_id: int) -> None:
 
 
 async def insert_screenshot(apool: Any, session_id: int, ucid: str, path: str,
-                            mission_time: float | None) -> int | None:
+                            mission_time: float | None, kind: str | None = None,
+                            evidence_id: int | None = None) -> int | None:
     async with apool.connection() as conn:
         async with conn.cursor() as cursor:
             await cursor.execute("""
-                INSERT INTO ac_screenshots (session_id, ucid, path, mission_time)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO ac_screenshots (session_id, ucid, path, mission_time, kind, evidence_id)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 RETURNING id
-            """, (session_id, ucid, path, mission_time))
+            """, (session_id, ucid, path, mission_time, kind, evidence_id))
             row = await cursor.fetchone()
             return row[0] if row else None
 
@@ -103,6 +104,10 @@ async def open_flag(apool: Any, ucid: str, session_id: int, severity: str, score
                     note: str) -> int | None:
     """One open flag per player and session; later findings raise its score instead of adding rows.
 
+    The flag's severity is the highest evidence severity of the session: a critical finding raises
+    an open statistical flag to critical, and an incoming statistical finding never lowers a
+    critical flag. The score always adds and the note appends.
+
     Returns the flag row id (the existing row's id on update, the new id on insert), or ``None``
     when the statement yields no row.
     """
@@ -111,11 +116,13 @@ async def open_flag(apool: Any, ucid: str, session_id: int, severity: str, score
             await cursor.execute("""
                 UPDATE ac_flags
                    SET score = score + %s,
+                       severity = CASE WHEN severity = 'critical' OR %s = 'critical'
+                                       THEN 'critical' ELSE severity END,
                        note = CASE WHEN note IS NULL OR note = '' THEN %s
                                    ELSE note || ' | ' || %s END
                  WHERE ucid = %s AND session_id = %s AND status = 'open'
                 RETURNING id
-            """, (score, note, note, ucid, session_id))
+            """, (score, severity, note, note, ucid, session_id))
             row = await cursor.fetchone()
             if row:
                 return int(row[0])

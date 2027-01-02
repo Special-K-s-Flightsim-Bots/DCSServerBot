@@ -17956,9 +17956,6 @@ msgstr "Sunucu olayları"
 msgid "Server incidents — not attributed to a player"
 msgstr "Sunucu olayları — bir oyuncuya atfedilmez"
 
-msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
-msgstr "Bu bulgu için sunucu ayarları — hangi algılayıcıların çalıştığı, eşikleri ve uyarıların gönderilip gönderilmediği — şurada bulunur:"
-
 msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
 msgstr "Bulgunun durumunu İzle yapar ve oyuncuyu bu bulgu gerekçesiyle botun izleme listesine ekler. İzlenen bir oyuncu bağlandığında yöneticilere uyarı gider."
 
@@ -17973,9 +17970,6 @@ msgstr "İstatistiksel"
 
 msgid "T+%(clock)s · mission time %(seconds)s s"
 msgstr "T+%(clock)s · görev süresi %(seconds)s sn"
-
-msgid "Takeoff screenshots"
-msgstr "Kalkış ekran görüntüleri"
 
 msgid "The decision could not be recorded."
 msgstr "Karar kaydedilemedi."
@@ -18107,3 +18101,30 @@ msgstr "toplanıyor"
 
 msgid "The Tacview clip could not be requested."
 msgstr "Tacview klibi istenemedi."
+
+msgid "%(label)s · mission time %(seconds)s s"
+msgstr "%(label)s · görev süresi %(seconds)s sn"
+
+msgid "%(label)s — mission time %(seconds)s s"
+msgstr "%(label)s — görev süresi %(seconds)s sn"
+
+msgid "%(label)s, mission time %(seconds)s s"
+msgstr "%(label)s, görev süresi %(seconds)s sn"
+
+msgid "Anti-cheat settings — which detectors run, their thresholds and whether alerts are sent — live in the plugin settings, not on the server."
+msgstr "Anti-cheat ayarları — hangi dedektörlerin çalıştığı, eşikleri ve uyarıların gönderilip gönderilmediği — sunucuda değil, eklenti ayarlarındadır."
+
+msgid "Entry %(index)s"
+msgstr "Kayıt %(index)s"
+
+msgid "Open the anti-cheat settings"
+msgstr "Anti-cheat ayarlarını aç"
+
+msgid "Takeoff"
+msgstr "Kalkış"
+
+msgid "Target"
+msgstr "Hedef"
+
+msgid "Weapon"
+msgstr "Silah"

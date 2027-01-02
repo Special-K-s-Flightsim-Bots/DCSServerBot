@@ -11,8 +11,8 @@ a finding is a row, an alert and a review flag. The decision is a person's.
 
 | Detector | Severity | Rule |
 |---|---|---|
-| `fuel` | critical | fuel rises in the air by more than the gauge's resolution with no tanker contact, ground refuel or new aircraft to explain it |
-| `fuel_flatline` | statistical | fuel does not move at all while the aircraft is flying, above the 5 % glide floor, unless its engines are shut down |
+| `fuel` | critical | fuel rises in the air by more than the gauge-noise floor (1 % of capacity) with no tanker contact, ground refuel or new aircraft to explain it |
+| `fuel_flatline` | statistical | fuel does not move at all while the aircraft is flying, or fails to decrease by a meaningful amount over 5 min of flight (a sawtooth of sub-floor top-ups), above the 5 % glide floor, unless its engines are shut down |
 | `envelope` | critical / statistical | a turn rate implying a load factor above the DCS airframe limit, sustained, or a true airspeed above the DCS airframe speed limit; a marginal overspeed is statistical and escalates on repetition |
 | `displacement` | critical | a position jump larger than the sample interval can plausibly cover |
 | `gun_range` | critical | a gun hit beyond the configured maximum range |
@@ -413,10 +413,13 @@ are never counted or demoted.
 
 Fuel in the air may not rise above the baseline seen since the last re-baseline unless a tanker
 contact or a new aircraft explains it; grounded samples and tanker contact re-baseline too. A
-rise larger than `detectors.fuel.gauge_floor` (default 0.001 of capacity) that persists for
-`detectors.fuel.give_up_s` (default 8 s) is a critical finding; a shorter one is treated as a
+rise larger than `detectors.fuel.gauge_floor` (default 0.01 of capacity, 1 %; DCS fuel readings
+quantise in steps of about 0.1 %, so smaller rises are gauge noise and never flag) that persists
+for `detectors.fuel.give_up_s` (default 8 s) is a critical finding; a shorter one is treated as a
 gauge or script glitch. The baseline is the lowest credible level since the last re-baseline, so
-a slow drip is caught like a step. A reading at or below the 5 % glide floor (`flatline_floor`,
+a slow drip is caught like a step and successive small increments accumulate: the baseline does
+not follow the level upward, so a steady climb of many 0.1 % steps still crosses the 1 % floor.
+A reading at or below the 5 % glide floor (`flatline_floor`,
 a built-in constant) is empty or not yet initialised — a spawn or air start before the loadout
 applies — and is never a baseline: the detector waits for the first credible level, and an empty
 reading later in the flight never lowers an existing baseline. An empty reading also starts a
@@ -449,6 +452,21 @@ window, while an unchanged level carries across the stop. A reading at or below 
 of `0.05` (5 % of a full tank) is legal and never a finding: an empty tank has nothing to burn,
 and a jet with flamed-out engines gliding on residual fuel keeps its last reading. The floor is a
 built-in constant, not a config key.
+
+The same detector carries a long-window no-burn rule that catches fuel kept constant by
+sub-floor top-ups (a sawtooth that drops and is topped back up by less than the 1 %
+`fuel.gauge_floor`, so it never rises above the baseline and is never exactly constant). Over a
+built-in window of 300 s (`fuel_burn_window_s`) the largest decrease from the running peak of
+the fuel level must reach a built-in floor of 0.5 % of capacity (`fuel_burn_floor`); below that
+it is a statistical `fuel_flatline` finding with the detail `fuel did not decrease over 300 s in
+the air`. It still holds when the fuel holds no upward step at all, but the 60 s flatline
+normally reports that first. Every sample in the window must be airborne and free of tanker
+contact, the level must stay above the 5 % glide floor throughout, the aircraft must move at
+least 50 m over the window (a frozen ghost burns nothing), and the window must not overlap an
+engine-out span or a refuelling event. A window needs the full 300 s of history, so a track just
+created by a spawn, a reset or a restart, and any aircraft that was grounded inside the window,
+is never flagged until a full airborne window has passed. The detector name stays
+`fuel_flatline` so review, exemptions and the console page need no new entry.
 
 Engine state comes from the `S_EVENT_ENGINE_SHUTDOWN` and `S_EVENT_ENGINE_STARTUP` mission events,
 tracked per server and per unit id (`initiator.unit.id_`). A shutdown marks that aircraft engine-out
@@ -660,7 +678,7 @@ DEFAULT:
       alert: true                # Send the admin alert for a critical finding of this detector.
       screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
-      gauge_floor: 0.001         # Rise above the fuel gauge's own resolution, as a fraction of capacity, that counts as a finding.
+      gauge_floor: 0.01          # Rise above the gauge-noise floor (1 % of capacity), as a fraction of capacity, that counts as a finding; the baseline stays the minimum.
       give_up_s: 8.0             # Seconds a rise has to persist before it is evidence; a shorter one is treated as a gauge or script glitch.
     fuel_flatline:               # Fuel that never moves while the aircraft is flying.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.
@@ -812,8 +830,10 @@ on the normal alert channel (top-level `channel`, then admin, then audit).
 
 The evidence file is written to `Screenshots/anticheat/ac-<session_id>-<mission_time>.png`
 under the server's home directory on its node, and one `ac_screenshots` row records the path,
-session, player and mission time. Screenshot delivery is independent of `alerts.enabled`:
-`alert` and `both` still send the image when detector alerts are switched off.
+session, player and mission time, plus its trigger: `kind` is `takeoff` or `detector`, and a
+detector capture stores the `evidence_id` of the evidence entry it belongs to. Screenshot
+delivery is independent of `alerts.enabled`: `alert` and `both` still send the image when
+detector alerts are switched off.
 
 The capture has a 10-second timeout. A timeout marks that player's connection unresponsive for the
 rest of the connection session: no further takeoff or detector capture is attempted for that
@@ -856,8 +876,14 @@ ordered by weight rather than by time.
 The plugin contributes its own admin-console page at `/anticheat` — its review queue, grouped per
 player, with the server incidents card below it. The sidebar entry is **Control > Anti-cheat**
 (glyph `shield`). One finding at `/anticheat/finding/<id>` shows its evidence newest first, the
-takeoff screenshot viewer and the decision form (Dismiss / Watch / Confirm plus an optional note);
-`/anticheat/incidents` lists the server incidents. Nothing there bans, kicks or messages a player.
+screenshot viewer and the decision form (Dismiss / Watch / Confirm plus an optional note);
+evidence entries are numbered and structured event records stored in a detector's `measured`
+block (such as `hit_without_shot`'s hit and shot events) render as a compact Events table
+separate from the measured key/value list. Each screenshot is labelled `Takeoff` or its evidence
+entry (`Entry 2`), with unlabelled legacy rows falling back to frame numbering. The footer links
+to the anti-cheat plugin settings page (`/settings/plugin/anticheat`), not to a server
+Configuration tab. `/anticheat/incidents` lists the server incidents. Nothing there bans, kicks
+or messages a player.
 
 Two capabilities gate the page: `anticheat.view` for the queue, a finding, the incidents, the
 screenshots and the page stylesheet, and `anticheat.decide` for recording a decision. Both are
@@ -884,7 +910,8 @@ Five tables, all prefixed `ac_`:
   severity, mission time, the raw event payload, and the candidate list. It has no ucid on purpose —
   both other stores require one.
 - `ac_screenshots` — one row per stored screenshot: session, ucid, the file `path` on the
-  server's node, and mission time.
+  server's node, mission time, the trigger `kind` (`takeoff` or `detector`) and the
+  `evidence_id` of a detector capture.
 
 Raw samples are not stored per row. 40 players at 5 Hz for a three-hour mission would be 2.2
 million rows; the offline sweep against the server's track file is the place to re-analyse at

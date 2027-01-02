@@ -150,6 +150,8 @@
 .ac-ev.stat { border-left-color: var(--oi-sky); }
 .ac-ev > .ev-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px;
   border-bottom: 1px solid var(--line); }
+.ac-ev > .ev-hd .ac-evnum { font-family: var(--font-mono); font-size: 11px; color: var(--text-3);
+  font-variant-numeric: tabular-nums; }
 .ac-ev > .ev-hd .det { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--text); }
 .ac-ev > .ev-hd .mt { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .ac-ev > .ev-hd .spacer { flex: 1; }
@@ -169,6 +171,18 @@
 .ac-vs dd { margin: 0; font-family: var(--font-mono); font-size: 11px; color: var(--text);
   text-align: right; font-variant-numeric: tabular-nums; }
 .ac-vs .note { margin: 6px 0 0; font-size: 11px; color: var(--text-2); }
+
+/* structured event records stored in a detector's measured block */
+.ac-events { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-s);
+  background: var(--panel); padding: 8px 10px; overflow-x: auto; }
+.ac-events h5 { margin: 0 0 6px; font-size: 10px; text-transform: uppercase; letter-spacing: .07em;
+  color: var(--text-3); font-weight: 600; }
+.ac-events-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.ac-events-table th, .ac-events-table td { text-align: left; padding: 4px 6px;
+  border: 1px solid var(--line); overflow-wrap: anywhere; }
+.ac-events-table th { font-size: 10px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-3); font-weight: 600; }
+.ac-events-table td { font-family: var(--font-mono); color: var(--text); }
 
 .ac-setref { font-size: 11.5px; color: var(--text-3); padding: 9px 12px; border-top: 1px solid var(--line); }
 .ac-setref a { color: var(--link); }
@@ -198,9 +212,12 @@ html:has(dialog.ac-modal[open]) { overflow: hidden; }
   font-size: 11.5px; color: var(--text-2); }
 .ac-viewer figcaption .mono { font-size: 10.5px; color: var(--text-3); }
 .ac-thumbs { display: flex; gap: 8px; margin-top: 10px; }
-.ac-thumb { padding: 0; border: 2px solid transparent; border-radius: var(--radius-s);
+.ac-thumb { position: relative; padding: 0; border: 2px solid transparent; border-radius: var(--radius-s);
   background: none; cursor: pointer; width: 108px; aspect-ratio: 16 / 9; overflow: hidden; display: block; }
 .ac-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ac-thumb-label { position: absolute; left: 0; right: 0; bottom: 0; padding: 1px 4px;
+  font-size: 10px; line-height: 1.3; text-align: center; color: var(--text);
+  background: rgba(0, 0, 0, .68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ac-thumb.on { border-color: var(--accent); }
 .ac-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 

@@ -142,7 +142,7 @@ schema;element_schema:
               nullable: false
               range: {min: 0.0001, max: 0.05}
               desc: Rise above the fuel gauge's own resolution, as a fraction of capacity, that counts as a finding.
-              example: "0.001"
+              example: "0.01"
             give_up_s:
               type: float
               nullable: false

@@ -142,10 +142,12 @@ class _Store:
 
     def add_screenshot(self, screenshot_id: int, session_id: int, ucid: str,
                        path: str | None = SCREENSHOT_PATH,
-                       mission_time: float | None = 42.0) -> None:
+                       mission_time: float | None = 42.0, kind: str | None = None,
+                       evidence_id: int | None = None) -> None:
         self.screenshots[screenshot_id] = {
             "id": screenshot_id, "session_id": session_id, "ucid": ucid, "path": path,
-            "mission_time": mission_time, "created": NOW,
+            "mission_time": mission_time, "created": NOW, "kind": kind,
+            "evidence_id": evidence_id,
         }
 
     def add_recording(self, recording_id: int, *, server_name: str | None = None,
@@ -260,7 +262,11 @@ class _Store:
                 "id": flag["id"], "ucid": flag["ucid"],
                 "player_name": player["name"] if player else None,
                 "server_name": session["server_name"], "mission_name": session["mission_name"],
-                "severity": flag["severity"], "score": flag["score"], "status": flag["status"],
+                "severity": ("critical" if flag["severity"] == "critical" or any(
+                    row["severity"] == "critical"
+                    and row["session_id"] == flag["session_id"] for row in self.evidence)
+                    else flag["severity"]),
+                "score": flag["score"], "status": flag["status"],
                 "opened": flag["opened"], "detectors": detectors, "screenshots": screenshots,
             })
         match = re.search(r"ORDER BY (\S+) (ASC|DESC), f\.id (ASC|DESC)", statement)
@@ -310,7 +316,7 @@ class _Store:
             rows = [dict(row) for row in self.evidence if row["session_id"] == int(params[0])]
             rows.sort(key=lambda row: (row["created"], row["id"]), reverse=True)
             return rows
-        if statement.startswith("SELECT id, path, mission_time, created FROM ac_screenshots"):
+        if statement.startswith("SELECT id, path, mission_time, created, kind, evidence_id FROM ac_screenshots"):
             assert "ORDER BY mission_time ASC NULLS LAST, id ASC" in statement
             rows = [dict(row) for row in self.screenshots.values()
                     if row["session_id"] == int(params[0])]
@@ -929,7 +935,7 @@ def _seed_queue(store: _Store) -> None:
     store.add_evidence(1, "fuel")
     store.add_evidence(1, "envelope")
     store.add_evidence(1, "fuel")
-    store.add_evidence(2, "gun_range")
+    store.add_evidence(2, "gun_range", severity="statistical")
     for shot_id in (1, 2, 3):
         store.add_screenshot(shot_id, 1, "ucid-a", mission_time=float(shot_id))
 
@@ -1333,3 +1339,58 @@ async def test_screenshot_unknown_server_is_not_found(store, pool):
     assert result.success is False
     assert result.code == NOT_FOUND
     assert result.content == b""
+
+
+# ------------------------------------------------- severity follows the highest evidence
+
+@pytest.mark.asyncio
+async def test_queue_severity_reflects_a_session_s_critical_evidence(store, pool):
+    store.add_player("ucid-a", "Falcon-7")
+    store.add_session(1, "ucid-a", "5th Guards | Caucasus")
+    store.add_flag(11, "ucid-a", 1, severity="statistical", score=1.0)
+    store.add_evidence(1, "fuel_flatline", severity="statistical")
+    store.add_evidence(1, "envelope", severity="critical")
+    ctx = make_ctx(pool)
+    result = await anticheat_queue(ctx)
+    assert result.success
+    assert [row["severity"] for row in result.data["flags"]] == ["critical"]
+
+
+@pytest.mark.asyncio
+async def test_queue_severity_stays_statistical_without_critical_evidence(store, pool):
+    store.add_player("ucid-a", "Falcon-7")
+    store.add_session(1, "ucid-a", "5th Guards | Caucasus")
+    store.add_flag(11, "ucid-a", 1, severity="statistical", score=1.0)
+    store.add_evidence(1, "fuel_flatline", severity="statistical")
+    ctx = make_ctx(pool)
+    result = await anticheat_queue(ctx)
+    assert result.success
+    assert [row["severity"] for row in result.data["flags"]] == ["statistical"]
+
+
+@pytest.mark.asyncio
+async def test_finding_flag_severity_reflects_a_session_s_critical_evidence(store, pool):
+    _seed_one_finding(store)
+    store.flags[10]["severity"] = "statistical"
+    store.add_evidence(1, "envelope", severity="critical", mission_time=755.5)
+    ctx = make_ctx(pool)
+    result = await anticheat_finding(ctx, 10)
+    assert result.success
+    assert result.data["flag"]["severity"] == "critical"
+
+
+@pytest.mark.asyncio
+async def test_finding_screenshots_carry_their_kind_and_evidence_id(store, pool):
+    _seed_one_finding(store)
+    evidence_id = None
+    store.add_evidence(1, "fuel", severity="critical", mission_time=742.0)
+    evidence_id = max(row["id"] for row in store.evidence)
+    store.add_screenshot(1, 1, "ucid-1", mission_time=42.0, kind="takeoff")
+    store.add_screenshot(2, 1, "ucid-1", mission_time=742.0, kind="detector",
+                         evidence_id=evidence_id)
+    ctx = make_ctx(pool)
+    result = await anticheat_finding(ctx, 10)
+    assert result.success
+    shots = result.data["screenshots"]
+    assert [(shot["id"], shot["kind"], shot["evidence_id"]) for shot in shots] == [
+        (1, "takeoff", None), (2, "detector", evidence_id)]

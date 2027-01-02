@@ -43,6 +43,12 @@ SCAN_DEFAULTS = {
     # Total airborne path a constant-fuel window must cover; a frozen ghost can jitter a metre
     # or two as its client stalls, while any flown aircraft covers hundreds of metres or more.
     "flatline_motion_m": 50.0,
+    # Long-window no-burn rule: a flying aircraft with its engine running loses far more than
+    # this fraction of capacity over the window, so a level held by micro top-ups (a sawtooth
+    # inside the gauge-noise floor) is a finding. The window is longer than ``history_s`` on
+    # purpose, so the rule keeps its own fuel history in the track.
+    "fuel_burn_window_s": 300.0,
+    "fuel_burn_floor": 0.005,
     "g_min_speed": 60.0,
     "displacement_min_dt": 0.05,
     "displacement_slack_m": 25.0,
@@ -59,7 +65,9 @@ DETECTOR_DEFAULTS: dict[str, dict] = {
         "alert": True,
         "screenshot": "evidence",
         "cooldown_s": 30.0,
-        "gauge_floor": 0.001,
+        # A rise at or below this fraction of capacity is gauge quantisation noise, above the
+        # fuel gauge's own resolution but below any real fuel addition.
+        "gauge_floor": 0.01,
         "give_up_s": 8.0,
     },
     "fuel_flatline": {
@@ -269,6 +277,11 @@ class PlayerTrack:
     def __init__(self, detectors: dict | None = None):
         self.blocks = {name: detector_settings(detectors, name) for name in DETECTOR_DEFAULTS}
         self.frames: deque[Frame] = deque(maxlen=2000)
+        # Long-window fuel history: (t, fuel, in_air, on_tanker, pos) per sample, kept for
+        # ``fuel_burn_window_s`` so the no-burn rule outlives the shorter frame window.
+        self._fuel_history: deque[tuple[float, float, bool, bool,
+                                        tuple[float, float, float]]] = deque()
+        self._fuel_refuel_last: float | None = None
         self._fuel_uid: int | None = None
         self._fuel_min: float | None = None
         self._fuel_rise_since: float | None = None
@@ -278,6 +291,8 @@ class PlayerTrack:
 
     def reset(self) -> None:
         self.frames.clear()
+        self._fuel_history.clear()
+        self._fuel_refuel_last = None
         self._fuel_reset()
         self._immortal_reset()
 
@@ -304,6 +319,7 @@ class PlayerTrack:
         if t is None:
             self._fuel_settle_until = None
             return
+        self._fuel_refuel_last = t
         until = t + SCAN_DEFAULTS["fuel_settle_s"]
         if self._fuel_settle_until is None or until > self._fuel_settle_until:
             self._fuel_settle_until = until
@@ -340,11 +356,18 @@ class PlayerTrack:
             elif frame.uid != previous.uid:
                 # a new unit id is another aircraft (respawn, slot change, air-start)
                 self.frames.clear()
+                self._fuel_history.clear()
+                self._fuel_refuel_last = None
                 self._fuel_reset()
                 self._immortal_reset()
             elif self._discontinuous(previous, frame):
                 # a gap, a type change or a restored life is not a continuous flight
                 self.reset()
+        self._fuel_history.append((frame.t, frame.fuel, frame.in_air,
+                                   frame.on_tanker, frame.pos))
+        horizon = frame.t - SCAN_DEFAULTS["fuel_burn_window_s"] - 1.0
+        while self._fuel_history and self._fuel_history[0][0] < horizon:
+            self._fuel_history.popleft()
         findings: list[Finding] = []
         findings.extend(self._check_fuel(frame))
         findings.extend(self._check_displacement(frame))
@@ -435,9 +458,11 @@ class PlayerTrack:
         """Fuel may never rise in the air unless a tanker or a new aircraft explains it.
 
         The baseline is the lowest fuel seen since the last re-baseline, so a slow gain is
-        caught as surely as a step. A rise that falls back within ``fuel_give_up_s`` is a
-        gauge or script glitch and is dropped, the same way missionstats rejects a one-off
-        spawn jump. Grounded samples and tanker contact re-baseline instead of comparing:
+        caught as surely as a step. A rise at or below ``gauge_floor`` is gauge quantisation
+        noise and never flags; the baseline stays the minimum, so successive small increments
+        add up until the total rise exceeds the floor. A rise that falls back within
+        ``fuel_give_up_s`` is a gauge or script glitch and is dropped, the same way missionstats
+        rejects a one-off spawn jump. Grounded samples and tanker contact re-baseline instead of comparing:
         both are legal places for fuel to increase. A reading at or below the glide floor
         (``flatline_floor``) is empty or not yet initialised (spawn, air start, bot restart,
         loadout not applied) and is never a baseline for a rise: the detector waits for the
@@ -896,7 +921,84 @@ class DetectorSet:
             )
             if self._cooled(name, finding, frames[-1].t):
                 result.append((name, self._escalate(name, finding)))
+        for name, track in self.tracks.items():
+            finding = self._fuel_noburn(name, track)
+            if finding is not None:
+                result.append((name, finding))
         return result
+
+    def _fuel_noburn(self, name: str, track: "PlayerTrack") -> Finding | None:
+        """Long-window fuel rule: flying with the engine running, fuel has to decrease.
+
+        Over ``fuel_burn_window_s`` the largest decrease from the running peak of the level must
+        reach ``fuel_burn_floor`` of capacity. A level held constant by sub-floor top-ups (a
+        sawtooth inside the ``fuel`` gauge-noise floor) never does and is a statistical finding
+        under the ``fuel_flatline`` detector name, like the exact flatline it evades.
+
+        Every sample in the window must be airborne and free of tanker contact, the fuel must
+        stay above the ``flatline_floor`` glide floor throughout, the aircraft must move over
+        the window (a frozen ghost burns nothing) and the window must not overlap an engine-out
+        span or a refuelling event. The observed span must cover the full window, so a track
+        just created by a spawn, a reset or a restart is never flagged.
+        """
+        window = float(SCAN_DEFAULTS["fuel_burn_window_s"])
+        if not track._fuel_history:
+            return None
+        last = track._fuel_history[-1]
+        if not last[2]:
+            return None
+        fence = last[0] - window - SPAN_EPSILON_S
+        history = [item for item in track._fuel_history if item[0] >= fence]
+        if len(history) < 5:
+            return None
+        if history[-1][0] - history[0][0] < window - SPAN_EPSILON_S:
+            return None
+        if any(not item[2] or item[3] for item in history):
+            # grounded or in tanker contact at any point in the window
+            return None
+        last_refuel = track._fuel_refuel_last
+        if (last_refuel is not None
+                and last_refuel >= history[0][0] - SCAN_DEFAULTS["fuel_settle_s"]):
+            return None
+        if track.frames:
+            spans = self._engine_glide.get(track.frames[-1].uid)
+            if spans and any(
+                    startup is None
+                    or (shutdown <= history[-1][0] and startup >= history[0][0])
+                    for shutdown, startup in spans):
+                return None
+        fuels = [item[1] for item in history]
+        if min(fuels) <= SCAN_DEFAULTS["flatline_floor"]:
+            return None
+        path_m = sum(math.dist(a[4], b[4]) for a, b in zip(history, history[1:]))
+        if path_m < SCAN_DEFAULTS["flatline_motion_m"]:
+            return None
+        peak = fuels[0]
+        max_drop = 0.0
+        for fuel in fuels[1:]:
+            if fuel > peak:
+                peak = fuel
+            else:
+                drop = peak - fuel
+                if drop > max_drop:
+                    max_drop = drop
+        if max_drop >= SCAN_DEFAULTS["fuel_burn_floor"]:
+            return None
+        finding = Finding(
+            detector="fuel_flatline",
+            severity="statistical",
+            detail=(f"fuel did not decrease over {window:.0f} s in the air "
+                    f"(max drop {max_drop:.4f} of capacity)"),
+            measured={"fuel": round(fuels[-1], 4), "max_drop": round(max_drop, 4),
+                      "samples": len(history), "path_m": round(path_m, 1),
+                      "type": track.frames[-1].type if track.frames else "",
+                      "engine_out": False},
+            expected={"min_drop": SCAN_DEFAULTS["fuel_burn_floor"],
+                      "window_s": window},
+        )
+        if self._cooled(name, finding, history[-1][0]):
+            return self._escalate(name, finding)
+        return None
 
 
 class ShotLedger:

@@ -73,8 +73,11 @@ CREATE TABLE IF NOT EXISTS ac_screenshots (
     ucid TEXT NOT NULL,
     path TEXT,
     mission_time DOUBLE PRECISION,
+    kind TEXT,
+    evidence_id INTEGER,
     created TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
-    FOREIGN KEY (session_id) REFERENCES ac_sessions(id) ON UPDATE CASCADE ON DELETE CASCADE
+    FOREIGN KEY (session_id) REFERENCES ac_sessions(id) ON UPDATE CASCADE ON DELETE CASCADE,
+    FOREIGN KEY (evidence_id) REFERENCES ac_evidence(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ac_screenshots_session ON ac_screenshots(session_id);
 

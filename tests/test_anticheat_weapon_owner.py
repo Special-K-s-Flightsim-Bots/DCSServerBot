@@ -462,7 +462,7 @@ async def test_owner_mismatch_is_attributed_to_the_player_and_after_a_finding(bo
 
     flags = _flag_writes(listener.apool)
     assert len(flags) == 1, listener.apool.calls
-    assert flags[0][1][3] == "pilot-ucid"
+    assert flags[0][1][4] == "pilot-ucid"
 
     assert len(bot_alert.sent) == 1, bot_alert.sent
     alert = bot_alert.sent[0]
@@ -537,7 +537,7 @@ async def test_a_truly_foreign_weapon_on_a_seated_player_is_a_finding(bot_alert)
     assert measured["attributed_player"] == PLAYER_NAME
     assert "has owner 7 but the player in the unit has owner 2" in evidence[0][1][6]
     flags = _flag_writes(listener.apool)
-    assert len(flags) == 1 and flags[0][1][3] == "specialk-ucid"
+    assert len(flags) == 1 and flags[0][1][4] == "specialk-ucid"
     assert len(bot_alert.sent) == 1
 
 
@@ -553,7 +553,7 @@ async def test_a_weapon_of_another_active_player_is_attributed_to_that_player(bo
     measured = evidence[0][1][4].obj
     assert measured["attributed_player"] == "Other"
     flags = _flag_writes(listener.apool)
-    assert len(flags) == 1 and flags[0][1][3] == "other-ucid"
+    assert len(flags) == 1 and flags[0][1][4] == "other-ucid"
     assert len(bot_alert.sent) == 1
     assert "Player Other (other-ucid)" in bot_alert.sent[0]["message"]
 
@@ -692,7 +692,7 @@ async def test_an_aircraft_player_stays_covered_beside_a_ground_unit(bot_alert):
     assert evidence[0][1][1] == "unlimited_weapons"
     assert PLAYER_NAME not in str(evidence[0][1])
     flags = _flag_writes(listener.apool)
-    assert len(flags) == 1 and flags[0][1][3] == "pilot-ucid"
+    assert len(flags) == 1 and flags[0][1][4] == "pilot-ucid"
 
 
 @pytest.mark.asyncio

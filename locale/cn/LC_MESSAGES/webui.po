@@ -15707,9 +15707,6 @@ msgstr "服务器事件"
 msgid "Server incidents — not attributed to a player"
 msgstr "服务器事件 — 未归因于玩家"
 
-msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
-msgstr "该发现的服务器设置 — 运行哪些检测器、其阈值以及是否发送告警 — 位于"
-
 msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
 msgstr "将发现置为监视，并以该发现为原因将玩家加入机器人的监视列表。被监视玩家连接时管理员会收到告警。"
 
@@ -15724,9 +15721,6 @@ msgstr "统计性"
 
 msgid "T+%(clock)s · mission time %(seconds)s s"
 msgstr "T+%(clock)s · 任务时间 %(seconds)s 秒"
-
-msgid "Takeoff screenshots"
-msgstr "起飞画面"
 
 msgid "The decision could not be recorded."
 msgstr "无法记录该决定。"
@@ -15858,3 +15852,30 @@ msgstr "收集中"
 
 msgid "The Tacview clip could not be requested."
 msgstr "无法请求 Tacview 片段。"
+
+msgid "%(label)s · mission time %(seconds)s s"
+msgstr "%(label)s · 任务时间 %(seconds)s 秒"
+
+msgid "%(label)s — mission time %(seconds)s s"
+msgstr "%(label)s — 任务时间 %(seconds)s 秒"
+
+msgid "%(label)s, mission time %(seconds)s s"
+msgstr "%(label)s, 任务时间 %(seconds)s 秒"
+
+msgid "Anti-cheat settings — which detectors run, their thresholds and whether alerts are sent — live in the plugin settings, not on the server."
+msgstr "反作弊设置——运行哪些检测器、其阈值以及是否发送警报——位于插件设置中，而不是服务器上。"
+
+msgid "Entry %(index)s"
+msgstr "条目 %(index)s"
+
+msgid "Open the anti-cheat settings"
+msgstr "打开反作弊设置"
+
+msgid "Takeoff"
+msgstr "起飞"
+
+msgid "Target"
+msgstr "目标"
+
+msgid "Weapon"
+msgstr "武器"

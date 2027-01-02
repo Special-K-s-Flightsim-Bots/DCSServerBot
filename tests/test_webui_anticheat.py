@@ -604,6 +604,7 @@ async def test_the_finding_renders_evidence_screenshots_and_the_decision_form(
     assert "<dt>load_factor_g</dt><dd>11.4</dd>" in body
     assert "<dt>limit_g</dt><dd>9.0</dd>" in body
     assert "Allowed: ground refuelling, tanker contact or a new aircraft." in body
+    assert "ac-events-table" not in body
     assert "T+12:35 · mission time 755.5 s" in body
     assert "ref ac_samples:9481:755" in body
     assert "5 entries" not in body and "2 entries" in body
@@ -627,7 +628,15 @@ async def test_the_finding_renders_evidence_screenshots_and_the_decision_form(
     assert 'name="note"' in body
     assert "Review decision" in body
     assert 'href="/anticheat/review.css"' in body
-    assert 'href="/fleet/5th%20Guards%20%7C%20Caucasus?tab=configuration"' in body
+    assert "<h3>Screenshots</h3>" in body
+    assert "Takeoff screenshots" not in body
+    # the settings link opens the plugin settings page, never a server Configuration tab
+    assert 'href="/settings/plugin/anticheat"' in body
+    assert ("Anti-cheat settings — which detectors run, their thresholds and whether alerts are "
+            "sent — live in the plugin settings, not on the server.") in body
+    assert "Open the anti-cheat settings" in body
+    assert "Server settings for this finding" not in body
+    assert "Configuration" not in body or "tab=configuration" not in body
 
 
 @pytest.mark.asyncio
@@ -688,6 +697,152 @@ async def test_a_finding_with_no_screenshot_renders_the_alert_only_panel(config_
 
 async def _no_shots_finding(ctx, **kwargs):
     return _ok({**FINDING, "screenshots": []})
+
+
+def _finding_with(**changes):
+    async def read(ctx, **kwargs):
+        if int(kwargs.get("flag_id") or 0) != FINDING["flag"]["id"]:
+            return _fail("No finding with id %s." % kwargs.get("flag_id"), NOT_FOUND)
+        data = dict(FINDING)
+        data.update(changes)
+        return _ok(data)
+    return read
+
+
+def _shot(shot_id: int, kind: str | None = None, evidence_id: int | None = None,
+          mission_time: float = 10.0) -> dict:
+    return {
+        "id": shot_id, "path": f"Screenshots/anticheat/session-9481/ac-{shot_id}.png",
+        "mission_time": mission_time, "created": datetime(2026, 12, 27, 19, 12),
+        "kind": kind, "evidence_id": evidence_id,
+    }
+
+
+async def _finding_body(config_dir, data_update):
+    app = _app(config_dir, _Stub())
+    actions_module._ACTIONS["anticheat_finding"] = _finding_with(**data_update)
+    async with client(app) as http:
+        await sign_in(http, "specialk")
+        response = await _page(http, anticheat_page.FINDING_PATH.format(flag_id=1042))
+    assert response.status_code == 200, response.text[:600]
+    return html.unescape(response.text)
+
+
+@pytest.mark.asyncio
+async def test_a_takeoff_screenshot_is_labelled_takeoff(config_dir, clean_registry):
+    body = await _finding_body(config_dir, {
+        "screenshots": [_shot(61, "takeoff", mission_time=42.0)]})
+    assert 'alt="Takeoff, mission time 42.0 s"' in body
+    assert 'title="Takeoff — mission time 42.0 s"' in body
+    assert "Takeoff · mission time 42.0 s" in body
+    assert '<span class="ac-thumb-label">Takeoff</span>' in body
+    assert "Frame 1, mission time" not in body
+
+
+@pytest.mark.asyncio
+async def test_detector_screenshots_are_labelled_with_their_evidence_entry_number(
+        config_dir, clean_registry):
+    body = await _finding_body(config_dir, {"screenshots": [
+        _shot(71, "detector", evidence_id=1, mission_time=100.0),
+        _shot(72, "detector", evidence_id=2, mission_time=110.0),
+    ]})
+    # EVIDENCE is newest first: id 2 is entry 1, id 1 is entry 2
+    assert '<span class="ac-thumb-label">Entry 1</span>' in body
+    assert '<span class="ac-thumb-label">Entry 2</span>' in body
+    assert 'alt="Entry 1, mission time 110.0 s"' in body
+    assert 'alt="Entry 2, mission time 100.0 s"' in body
+    assert "Entry 2 · mission time 100.0 s" in body
+    assert '<span class="ac-evnum">1.</span>' in body
+    assert '<span class="ac-evnum">2.</span>' in body
+
+
+@pytest.mark.asyncio
+async def test_mixed_takeoff_and_detector_screenshots_carry_their_own_labels(
+        config_dir, clean_registry):
+    body = await _finding_body(config_dir, {"screenshots": [
+        _shot(81, "takeoff", mission_time=42.0),
+        _shot(82, "detector", evidence_id=1, mission_time=100.0),
+    ]})
+    assert '<span class="ac-thumb-label">Takeoff</span>' in body
+    assert '<span class="ac-thumb-label">Entry 2</span>' in body
+    assert 'title="Takeoff — mission time 42.0 s"' in body
+    assert 'title="Entry 2 — mission time 100.0 s"' in body
+    assert body.index("Takeoff · mission time 42.0 s") < body.index(
+        'title="Entry 2 — mission time 100.0 s"')
+
+
+@pytest.mark.asyncio
+async def test_screenshots_without_a_kind_fall_back_to_generic_frame_numbering(
+        config_dir, clean_registry):
+    body = await _finding_body(config_dir, {"screenshots": [
+        {"id": 91, "path": "Screenshots/old.png", "mission_time": 42.0,
+         "created": datetime(2026, 12, 27, 19, 12)},
+    ]})
+    assert 'alt="Frame 1, mission time 42.0 s"' in body
+    assert "Frame 1 of 1 · mission time 42.0 s" in body
+    assert "ac-thumb-label" not in body
+
+
+HIT_EVENT = {
+    "command": "onMissionEvent", "id": 8, "time": 320.0, "eventName": "S_EVENT_HIT",
+    "initiator": {"type": "UNIT", "name": "Hawkeye", "unit_name": "F-16C_50",
+                  "unit_type": "F-16C_50", "category": 0, "object_id": 1234},
+    "target": {"type": "UNIT", "name": "Target", "unit_name": "Target-1",
+               "unit_type": "Su-27"},
+    "weapon": {"name": "AIM-120C", "id": 101},
+    "distance": 1200.0,
+}
+SHOT_EVENT = {
+    "command": "onMissionEvent", "id": 5, "time": 300.0, "eventName": "S_EVENT_SHOT",
+    "initiator": {"name": "Hawkeye", "unit_name": "F-16C_50"},
+    "weapon": {"name": "AIM-120C"},
+}
+HIT_MEASURED = {
+    "weapon": "AIM-120C", "weapon_id": 101, "distance_m": 1200.0, "target": "Target",
+    "shots_in_window": [], "shot_weapon_ids": [],
+    "last_shot": {"age_s": 20.0, "payload": SHOT_EVENT},
+    "hit_event": HIT_EVENT,
+}
+
+
+@pytest.mark.asyncio
+async def test_hit_without_shot_evidence_renders_its_events_as_a_table(
+        config_dir, clean_registry):
+    evidence = [{
+        "id": 5, "detector": "hit_without_shot", "severity": "critical",
+        "mission_time": 320.0, "created": datetime(2026, 12, 27, 19, 42),
+        "measured": HIT_MEASURED,
+        "expected": {"launch_event": "S_EVENT_SHOT from the shooter earlier in this session"},
+        "detail": "hit with AIM-120C and no shot event from the shooter in this session",
+        "evidence_ref": "ev:5",
+    }]
+    body = await _finding_body(config_dir, {"evidence": evidence, "screenshots": []})
+    assert "<h5>Events</h5>" in body
+    assert '<table class="ac-events-table">' in body
+    assert ('<tr><th scope="col">Time</th><th scope="col">Event</th>'
+            '<th scope="col">Actor</th><th scope="col">Weapon</th>'
+            '<th scope="col">Target</th><th scope="col">distance</th></tr>') in body
+    assert ('<tr><td>05:20</td><td>S_EVENT_HIT</td><td>Hawkeye</td><td>AIM-120C</td>'
+            '<td>Target</td><td>1200.0</td></tr>') in body
+    assert ('<tr><td>05:00</td><td>S_EVENT_SHOT</td><td>Hawkeye</td><td>AIM-120C</td>'
+            '<td>—</td><td>—</td></tr>') in body
+    # no event dict is dumped as raw JSON in the measured key/value list
+    assert "eventName" not in body
+    assert "<dt>hit_event</dt>" not in body
+    assert "<dt>last_shot</dt>" not in body
+    assert "<dt>distance_m</dt><dd>1200.0</dd>" in body
+    assert "<dt>last_shot.age_s</dt><dd>20.0</dd>" in body
+    assert "<dt>weapon</dt><dd>AIM-120C</dd>" in body
+
+
+@pytest.mark.asyncio
+async def test_the_finding_severity_chip_shows_critical_when_evidence_is_critical(
+        config_dir, clean_registry):
+    degraded = dict(FINDING["flag"])
+    degraded["severity"] = "statistical"
+    body = await _finding_body(config_dir, {"flag": degraded})
+    assert ('<span class="ac-sev crit"><span class="gl" aria-hidden="true">▲</span>'
+            'Critical</span>') in body
 
 
 @pytest.mark.asyncio

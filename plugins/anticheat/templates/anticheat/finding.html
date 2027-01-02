@@ -44,6 +44,7 @@
         {% for ev in evidence %}
         <div class="ac-ev {{ ev.kind }}">
           <div class="ev-hd">
+            <span class="ac-evnum">{{ ev.number }}.</span>
             <span class="det">{{ ev.detector }}</span>
             {{ ac.sev(ev.kind) }}
             <span class="mt">{{ ev.time_line }}</span>
@@ -69,12 +70,24 @@
                 {% if ev.allowed_line %}<p class="note">{{ ev.allowed_line }}</p>{% endif %}
               </div>
             </div>
+            {% if ev.events %}
+            <div class="ac-events">
+              <h5>{{ _("Events") }}</h5>
+              <table class="ac-events-table">
+                <thead><tr>{% for col in ev.event_columns %}<th scope="col">{{ col.label }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                  {% for row in ev.events %}<tr>{% for col in ev.event_columns %}<td>{{ row[col.key] }}</td>{% endfor %}</tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            {% endif %}
           </div>
         </div>
         {% endfor %}
       </div>
-      <div class="ac-setref">{{ _("Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on") }}
-        {% if server_config_href %}<a href="{{ server_config_href }}">{{ server }} → {{ _("Configuration") }} → {{ _("Anti-cheat") }}</a>{% else %}{{ server }} → {{ _("Configuration") }} → {{ _("Anti-cheat") }}{% endif %}.
+      <div class="ac-setref">{{ settings_lead }}
+        {% if settings_href %}<a href="{{ settings_href }}">{{ settings_link }}</a>{% else %}{{ settings_link }}{% endif %}
         {{ _("They are not edited here.") }}</div>
     </div>
   </div>
@@ -82,7 +95,7 @@
   <div>
     <div class="card">
       <div class="hd">
-        <h3>{{ _("Takeoff screenshots") }}</h3>
+        <h3>{{ _("Screenshots") }}</h3>
         <div class="spacer"></div>
         <span class="tag ac-shots-tag">{{ icons.act('camera') }} {% if shot_count %}{{ shot_count }} {{ _("frame") if shot_count == 1 else _("frames") }}{% else %}{{ _("none stored") }}{% endif %}</span>
       </div>
@@ -104,7 +117,7 @@
         </dialog>
         <div class="ac-thumbs" role="group" aria-label="{{ _("Evidence frames") }}">
           {% for thumb in screenshots %}
-          <a class="ac-thumb{{ ' on' if thumb.on }}" href="{{ thumb.href }}"{% if thumb.on %} aria-current="true"{% endif %} title="{{ thumb.title }}"><img src="{{ thumb.url }}" alt="{{ thumb.alt }}" loading="lazy"></a>
+          <a class="ac-thumb{{ ' on' if thumb.on }}" href="{{ thumb.href }}"{% if thumb.on %} aria-current="true"{% endif %} title="{{ thumb.title }}"><img src="{{ thumb.url }}" alt="{{ thumb.alt }}" loading="lazy">{% if thumb.label %}<span class="ac-thumb-label">{{ thumb.label }}</span>{% endif %}</a>
           {% endfor %}
         </div>
         <p class="sub" style="margin-top: 10px">{{ _("Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer.") }}</p>

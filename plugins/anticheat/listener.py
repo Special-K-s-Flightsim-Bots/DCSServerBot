@@ -888,7 +888,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             stored = True
             if deliver in ('evidence', 'both'):
                 stored = await self._store_screenshot(server, player, ucid, session_id,
-                                                      mission_time, image_data)
+                                                      mission_time, image_data, kind='takeoff')
             alerted = True
             if deliver in ('alert', 'both'):
                 alerted = await self._alert_screenshot(server, player, ucid, session_id, key,
@@ -928,7 +928,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
 
     async def _store_screenshot(self, server: Server, player, ucid: str, session_id: int,
                                 mission_time: float | None, image_data: bytes,
-                                label: str | None = None) -> bool:
+                                label: str | None = None, kind: str | None = None,
+                                evidence_id: int | None = None) -> bool:
         context = label or 'takeoff'
         stamp = f"{mission_time if mission_time is not None else 0:.1f}"
         suffix = f"-{label}" if label else ""
@@ -960,7 +961,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                 context, player.name, ucid, server.name, status)
             return False
         try:
-            await writes.insert_screenshot(self.apool, session_id, ucid, target, mission_time)
+            await writes.insert_screenshot(self.apool, session_id, ucid, target, mission_time,
+                                           kind=kind, evidence_id=evidence_id)
         except Exception:  # noqa: BLE001 - a failed row keeps the server-side file
             self.log.exception(
                 "Anticheat: %s screenshot row for %s (%s) on %s was not written",
@@ -992,7 +994,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
     # -- detector screenshots --------------------------------------------------------------
     async def _maybe_capture_detector(self, server: Server, ucid: str, name: str,
                                       finding: Finding, mission_time: float | None,
-                                      session_id: int, flag_id: int | None = None) -> None:
+                                      session_id: int, flag_id: int | None = None,
+                                      evidence_id: int | None = None) -> None:
         """Spawn one screenshot per player per detector per connection session when configured."""
         state = self._state(server)
         if finding.detector == 'injected_spawn':
@@ -1020,7 +1023,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                     finding.detector, name, ucid, server.name)
             return
         task = asyncio.create_task(self._capture_detector(
-            server, player, ucid, session_id, mission_time, deliver, finding, flag_id))
+            server, player, ucid, session_id, mission_time, deliver, finding, flag_id,
+            evidence_id=evidence_id))
         state.capture_tasks[key] = task
 
         def _done(finished: asyncio.Task, task_key: tuple[str, str] = key,
@@ -1032,7 +1036,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
 
     async def _capture_detector(self, server: Server, player, ucid: str, session_id: int,
                                 mission_time: float | None, deliver: str,
-                                finding: Finding, flag_id: int | None = None) -> None:
+                                finding: Finding, flag_id: int | None = None,
+                                evidence_id: int | None = None) -> None:
         """Capture one detector finding screenshot and deliver it; never raise out of the task."""
         state = self._state(server)
         key = (ucid, finding.detector)
@@ -1051,7 +1056,8 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             if deliver in ('evidence', 'both'):
                 stored = await self._store_screenshot(server, player, ucid, session_id,
                                                       mission_time, image_data,
-                                                      label=finding.detector)
+                                                      label=finding.detector, kind='detector',
+                                                      evidence_id=evidence_id)
             alerted = True
             if deliver in ('alert', 'both'):
                 alerted = await self._alert_detector_screenshot(
@@ -1117,14 +1123,14 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         session_id = await self._session(server, ucid)
         if session_id is None:
             return
-        await writes.record_evidence(self.apool, session_id, finding, mission_time)
+        evidence_id = await writes.record_evidence(self.apool, session_id, finding, mission_time)
         severity = 'critical' if finding.severity == 'critical' else 'statistical'
         score = 1.0 if severity == 'critical' else 0.25
         flag_id = await writes.open_flag(self.apool, ucid, session_id, severity, score, finding.detail)
         if severity == 'critical':
             await self._alert(server, ucid, name, finding, flag_id)
         await self._maybe_capture_detector(server, ucid, name, finding, mission_time, session_id,
-                                           flag_id)
+                                           flag_id, evidence_id=evidence_id)
 
     async def _alert(self, server: Server, ucid: str, name: str, finding: Finding,
                      flag_id: int | None = None) -> None:

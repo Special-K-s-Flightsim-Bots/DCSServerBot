@@ -116,6 +116,35 @@ def test_normal_fuel_burn_is_silent():
     assert DetectorSet().feed(straight_run(count=10)) == []
 
 
+def test_gauge_noise_rise_is_not_a_finding():
+    """0.6497 -> 0.6509 (0.12 % of capacity) is gauge quantisation, not a refuel."""
+    frames = fuel_run(0.0, 60, lambda t: 0.6497 if t < 0.4 else 0.6509, utype="MiG-29S")
+    assert fuel_finding(frames) == []
+
+
+def test_large_in_air_rise_still_is_a_finding():
+    findings = fuel_finding(fuel_run(0.0, 60, lambda t: 0.50 if t < 0.4 else 0.80))
+    assert [f.detector for f in findings] == ["fuel"]
+    assert findings[0].measured["rise"] == 0.3
+
+
+def test_cumulative_small_rises_add_up_past_the_floor():
+    """20 steps of +0.005 end 0.1 above the baseline: the baseline stays the minimum."""
+    frames = fuel_run(0.0, 20, lambda t: 0.50 + 0.005 * int(t), dt=1.0)
+    findings = fuel_finding(frames)
+    assert [f.detector for f in findings] == ["fuel"]
+    assert findings[0].measured["baseline"] == 0.5
+
+
+def test_reading_at_the_glide_floor_is_never_a_rise_baseline():
+    """A reading at or below the 5 % glide floor is not a credible level: 0.05 -> 0.50 is no rise."""
+    detections = DetectorSet()
+    frames = fuel_run(0.0, 3, lambda t: 0.05)
+    frames += fuel_run(0.6, 60, lambda t: 0.50)
+    assert detections.feed(frames) == []
+    assert detections.tracks["Pilot1"]._fuel_min == 0.50
+
+
 def test_fuel_finding_respects_the_cooldown():
     detections = DetectorSet({"fuel": {"cooldown_s": 30.0}})
     first = detections.feed(fuel_run(0.0, 60, lambda t: 0.50 if t < 0.4 else 0.55))
@@ -216,11 +245,11 @@ def test_an_empty_reading_never_lowers_a_credible_baseline():
 
 
 def test_slow_drip_below_the_per_sample_gate_is_still_caught():
-    # 0.02 %/s: no single sample clears the gauge floor, but the baseline comparison does
-    frames = fuel_run(0.0, 200, lambda t: 0.60 + 0.0002 * t)
+    # 0.05 %/s: no single sample clears the 1 % gauge floor, but the baseline comparison does
+    frames = fuel_run(0.0, 200, lambda t: 0.60 + 0.0005 * t)
     findings = fuel_finding(frames)
     assert [f.detector for f in findings] == ["fuel"]
-    assert findings[0].measured["rise"] > 0.001
+    assert findings[0].measured["rise"] > 0.01
 
 
 def test_fuel_flatline_is_statistical_only():

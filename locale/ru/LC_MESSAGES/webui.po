@@ -17415,9 +17415,6 @@ msgstr "Инциденты сервера"
 msgid "Server incidents — not attributed to a player"
 msgstr "Инциденты сервера — без привязки к игроку"
 
-msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
-msgstr "Настройки сервера для этой находки — какие детекторы работают, их пороги и отправка оповещений — находятся на странице"
-
 msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
 msgstr "Ставит находку на «Наблюдать» и добавляет игрока в список наблюдения бота с этой находкой как причиной. Администраторы получают оповещение при подключении наблюдаемого игрока."
 
@@ -17432,9 +17429,6 @@ msgstr "Статистическая"
 
 msgid "T+%(clock)s · mission time %(seconds)s s"
 msgstr "T+%(clock)s · время миссии %(seconds)s с"
-
-msgid "Takeoff screenshots"
-msgstr "Скриншоты взлёта"
 
 msgid "The decision could not be recorded."
 msgstr "Не удалось записать решение."
@@ -17566,3 +17560,30 @@ msgstr "сбор"
 
 msgid "The Tacview clip could not be requested."
 msgstr "Не удалось запросить клип Tacview."
+
+msgid "%(label)s · mission time %(seconds)s s"
+msgstr "%(label)s · время миссии %(seconds)s с"
+
+msgid "%(label)s — mission time %(seconds)s s"
+msgstr "%(label)s — время миссии %(seconds)s с"
+
+msgid "%(label)s, mission time %(seconds)s s"
+msgstr "%(label)s, время миссии %(seconds)s с"
+
+msgid "Anti-cheat settings — which detectors run, their thresholds and whether alerts are sent — live in the plugin settings, not on the server."
+msgstr "Настройки античита — какие детекторы работают, их пороги и отправляются ли оповещения — находятся в настройках плагина, а не на сервере."
+
+msgid "Entry %(index)s"
+msgstr "Запись %(index)s"
+
+msgid "Open the anti-cheat settings"
+msgstr "Открыть настройки античита"
+
+msgid "Takeoff"
+msgstr "Взлёт"
+
+msgid "Target"
+msgstr "Цель"
+
+msgid "Weapon"
+msgstr "Оружие"

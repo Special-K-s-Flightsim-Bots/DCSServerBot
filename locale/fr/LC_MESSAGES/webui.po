@@ -13247,9 +13247,6 @@ msgstr "Incidents du serveur"
 msgid "Server incidents — not attributed to a player"
 msgstr "Incidents du serveur — non attribués à un joueur"
 
-msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
-msgstr "Les réglages du serveur pour ce constat — quels détecteurs s'exécutent, leurs seuils et l'envoi d'alertes — se trouvent sur"
-
 msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
 msgstr "Met le constat sur Surveiller et ajoute le joueur à la liste de surveillance du bot, avec ce constat comme motif. Les administrateurs sont alertés lorsqu'un joueur surveillé se connecte."
 
@@ -13264,9 +13261,6 @@ msgstr "Statistique"
 
 msgid "T+%(clock)s · mission time %(seconds)s s"
 msgstr "T+%(clock)s · temps de mission %(seconds)s s"
-
-msgid "Takeoff screenshots"
-msgstr "Captures du décollage"
 
 msgid "The decision could not be recorded."
 msgstr "La décision n'a pas pu être enregistrée."
@@ -13398,3 +13392,30 @@ msgstr "collecte en cours"
 
 msgid "The Tacview clip could not be requested."
 msgstr "Le clip Tacview n'a pas pu être demandé."
+
+msgid "%(label)s · mission time %(seconds)s s"
+msgstr "%(label)s · temps de mission %(seconds)s s"
+
+msgid "%(label)s — mission time %(seconds)s s"
+msgstr "%(label)s — temps de mission %(seconds)s s"
+
+msgid "%(label)s, mission time %(seconds)s s"
+msgstr "%(label)s, temps de mission %(seconds)s s"
+
+msgid "Anti-cheat settings — which detectors run, their thresholds and whether alerts are sent — live in the plugin settings, not on the server."
+msgstr "Les paramètres anti-triche — quels détecteurs s'exécutent, leurs seuils et l'envoi d'alertes — se trouvent dans les paramètres du plugin, pas sur le serveur."
+
+msgid "Entry %(index)s"
+msgstr "Entrée %(index)s"
+
+msgid "Open the anti-cheat settings"
+msgstr "Ouvrir les paramètres anti-triche"
+
+msgid "Takeoff"
+msgstr "Décollage"
+
+msgid "Target"
+msgstr "Cible"
+
+msgid "Weapon"
+msgstr "Arme"

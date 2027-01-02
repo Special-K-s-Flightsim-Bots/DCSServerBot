@@ -12887,9 +12887,6 @@ msgstr "Incidentes do servidor"
 msgid "Server incidents — not attributed to a player"
 msgstr "Incidentes do servidor — não atribuídos a um jogador"
 
-msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
-msgstr "As definições do servidor para esta deteção — que detetores correm, os seus limiares e se os alertas são enviados — estão em"
-
 msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
 msgstr "Coloca a deteção em Vigiar e adiciona o jogador à lista de vigilância do bot, com esta deteção como motivo. Os administradores são alertados quando um jogador vigiado se liga."
 
@@ -12904,9 +12901,6 @@ msgstr "Estatístico"
 
 msgid "T+%(clock)s · mission time %(seconds)s s"
 msgstr "T+%(clock)s · tempo de missão %(seconds)s s"
-
-msgid "Takeoff screenshots"
-msgstr "Capturas da descolagem"
 
 msgid "The decision could not be recorded."
 msgstr "Não foi possível registar a decisão."
@@ -13038,3 +13032,30 @@ msgstr "coletando"
 
 msgid "The Tacview clip could not be requested."
 msgstr "Não foi possível solicitar o clipe do Tacview."
+
+msgid "%(label)s · mission time %(seconds)s s"
+msgstr "%(label)s · tempo de missão %(seconds)s s"
+
+msgid "%(label)s — mission time %(seconds)s s"
+msgstr "%(label)s — tempo de missão %(seconds)s s"
+
+msgid "%(label)s, mission time %(seconds)s s"
+msgstr "%(label)s, tempo de missão %(seconds)s s"
+
+msgid "Anti-cheat settings — which detectors run, their thresholds and whether alerts are sent — live in the plugin settings, not on the server."
+msgstr "As configurações anti-cheat — quais detetores são executados, os seus limites e se os alertas são enviados — ficam nas configurações do plugin, não no servidor."
+
+msgid "Entry %(index)s"
+msgstr "Entrada %(index)s"
+
+msgid "Open the anti-cheat settings"
+msgstr "Abrir as configurações anti-cheat"
+
+msgid "Takeoff"
+msgstr "Descolagem"
+
+msgid "Target"
+msgstr "Alvo"
+
+msgid "Weapon"
+msgstr "Arma"

@@ -46,6 +46,7 @@ from services.webservice import i18n, mount, permissions, readmodels, session
 from services.webservice.notices import build_notice, store_notice
 from services.webservice.pages import actions as actions_page
 from services.webservice.pages import dashboard as dashboard_page
+from services.webservice.pages import settings as settings_page
 from services.webservice.registry import NavItem
 
 from plugins.anticheat import clips
@@ -112,6 +113,7 @@ DECIDE_ACTION = "anticheat_decide"
 
 PLAYER_PATH = "/players/{ucid}"
 SERVER_CONFIG_PATH = "/fleet/{server}?tab=configuration"
+PLUGIN_SETTINGS_NAME = "anticheat"
 
 STATUS_VALUES = ("open", "dismiss", "watch", "confirm")
 STATUS_ANY = "any"
@@ -188,6 +190,22 @@ EVIDENCE_TIME = i18n._("T+%(clock)s · mission time %(seconds)s s")
 REF_LINE = i18n._("ref %(ref)s")
 ALLOWED_LINE = i18n._("Allowed: %(value)s.")
 CONNECTION_RANGE = i18n._("%(start)s → %(end)s UTC")
+SHOT_TAKEOFF = i18n._("Takeoff")
+SHOT_ENTRY = i18n._("Entry %(index)s")
+SHOT_TITLE = i18n._("%(label)s — mission time %(seconds)s s")
+SHOT_ALT = i18n._("%(label)s, mission time %(seconds)s s")
+SHOT_CAPTION = i18n._("%(label)s · mission time %(seconds)s s")
+SETTINGS_LEAD = i18n._("Anti-cheat settings — which detectors run, their thresholds and whether alerts are sent — live in the plugin settings, not on the server.")
+SETTINGS_LINK = i18n._("Open the anti-cheat settings")
+EVENT_COLUMNS = (
+    ("time", i18n._("Time")),
+    ("event", i18n._("Event")),
+    ("actor", i18n._("Actor")),
+    ("weapon", i18n._("Weapon")),
+    ("target", i18n._("Target")),
+)
+EVENT_PLUMBING = frozenset({"eventName", "event_name", "time", "t", "initiator",
+                            "weapon", "target", "command", "id"})
 FRAME_ONLY = i18n._("Frame %(index)s")
 FRAME_TITLE = i18n._("Frame %(index)s — mission time %(seconds)s s")
 FRAME_ALT = i18n._("Frame %(index)s, mission time %(seconds)s s")
@@ -318,13 +336,6 @@ def _value_text(value: Any) -> str:
     return str(value)
 
 
-def _pairs(raw: Any) -> list[tuple[str, str]]:
-    """One measured/expected block as sorted (key, value) rows."""
-    if not isinstance(raw, dict):
-        return []
-    return [(str(key), _value_text(raw[key])) for key in sorted(raw)]
-
-
 def _expected_pairs(raw: Any) -> tuple[list[tuple[str, str]], str]:
     """Expected rows plus the separate ``allowed`` note value when the detector stored one."""
     if not isinstance(raw, dict):
@@ -334,6 +345,84 @@ def _expected_pairs(raw: Any) -> tuple[list[tuple[str, str]], str]:
     return pairs, allowed
 
 
+def _event_like(value: Any) -> bool:
+    return isinstance(value, dict) and (
+        "eventName" in value or "event_name" in value
+        or ("initiator" in value and "time" in value))
+
+
+def _event_records(value: Any) -> list[dict] | None:
+    """The event dicts a measured value holds, or ``None`` when it holds none."""
+    if _event_like(value):
+        return [value]
+    if isinstance(value, list) and value and all(_event_like(item) for item in value):
+        return list(value)
+    return None
+
+
+def _measurement_parts(raw: Any) -> tuple[list[tuple[str, str]], list[dict], list[str]]:
+    """Split one measured dict into scalar rows, event records and discovered event columns.
+
+    An event-shaped dict (or a list of them, or a wrapper carrying one under ``payload``) becomes
+    an event record instead of a JSON-encoded measured value. Every other key stays a measured row.
+    """
+    if not isinstance(raw, dict):
+        return [], [], []
+    pairs: list[tuple[str, str]] = []
+    events: list[dict] = []
+    for key in sorted(raw):
+        value = raw[key]
+        records = _event_records(value)
+        if records is not None:
+            events.extend(records)
+            continue
+        if isinstance(value, dict):
+            wrapped = _event_records(value.get("payload"))
+            if wrapped is not None:
+                for sub_key, sub_value in value.items():
+                    if sub_key != "payload":
+                        pairs.append((f"{key}.{sub_key}", _value_text(sub_value)))
+                events.extend(wrapped)
+                continue
+        pairs.append((str(key), _value_text(value)))
+    extras = sorted({key for event in events for key in event
+                     if key not in EVENT_PLUMBING and not isinstance(event[key], (dict, list))})
+    return pairs, events, extras
+
+
+def _event_name(value: Any) -> str:
+    if isinstance(value, dict):
+        for key in ("name", "unit_name", "unit_type", "type"):
+            text = _text(value.get(key))
+            if text:
+                return text
+        return ""
+    return _value_text(value)
+
+
+def _event_row(event: dict, extra_keys: list[str]) -> dict[str, str]:
+    """One event dict reduced to the table columns plus any discovered scalar key."""
+    time_value = event.get("time", event.get("t"))
+    seconds = _float(time_value)
+    row = {
+        "time": _clock(time_value) if seconds is not None else _value_text(time_value),
+        "event": _text(event.get("eventName") or event.get("event_name") or event.get("event")),
+        "actor": _event_name(event.get("initiator")),
+        "weapon": _event_name(event.get("weapon")),
+        "target": _event_name(event.get("target")),
+    }
+    for key in extra_keys:
+        row[key] = _value_text(event.get(key))
+    return row
+
+
+def _event_columns(request: Request, extra_keys: list[str]) -> list[dict[str, str]]:
+    columns = [{"key": key, "label": i18n.translate(request, label)}
+               for key, label in EVENT_COLUMNS]
+    columns.extend({"key": key, "label": key} for key in extra_keys)
+    return columns
+
+
 def _player_href(ucid: str, app) -> str | None:
     return mount.url(PLAYER_PATH.format(ucid=quote(ucid, safe="")), app=app) if ucid else None
 
@@ -341,6 +430,12 @@ def _player_href(ucid: str, app) -> str | None:
 def _server_config_href(server: str, app) -> str | None:
     return (mount.url(SERVER_CONFIG_PATH.format(server=quote(server, safe="")), app=app)
             if server else None)
+
+
+def _plugin_settings_href(app) -> str:
+    """The anti-cheat plugin settings page (``/settings/plugin/anticheat``)."""
+    return mount.url(settings_page.SETTINGS_FILE_PATH.format(
+        kind=settings_page.KIND_PLUGIN, name=PLUGIN_SETTINGS_NAME), app=app)
 
 
 def _finding_404(request: Request) -> HTTPException:
@@ -791,10 +886,14 @@ async def finding_context(request: Request) -> dict[str, Any]:
     is_open = status == "open"
 
     evidence_rows: list[dict] = []
+    evidence_numbers: dict[int, int] = {}
     for entry in data.get("evidence") or ():
         if not isinstance(entry, dict):
             continue
-        measured = _pairs(entry.get("measured"))
+        evidence_id = _int(entry.get("id"))
+        if evidence_id is not None:
+            evidence_numbers.setdefault(evidence_id, len(evidence_rows) + 1)
+        measured, events, event_keys = _measurement_parts(entry.get("measured"))
         expected, allowed = _expected_pairs(entry.get("expected"))
         clock = _clock(entry.get("mission_time"))
         secs = _seconds(entry.get("mission_time"))
@@ -802,6 +901,8 @@ async def finding_context(request: Request) -> dict[str, Any]:
                      if clock else "")
         ref = _text(entry.get("evidence_ref"))
         evidence_rows.append({
+            "number": len(evidence_rows) + 1,
+            "evidence_id": evidence_id,
             "detector": _text(entry.get("detector")),
             "kind": _severity_kind(entry.get("severity")),
             "time_line": time_line,
@@ -810,6 +911,8 @@ async def finding_context(request: Request) -> dict[str, Any]:
             "measured": measured,
             "expected": expected,
             "allowed_line": i18n.translate(request, ALLOWED_LINE, value=allowed) if allowed else "",
+            "events": [_event_row(event, event_keys) for event in events],
+            "event_columns": _event_columns(request, event_keys) if events else [],
         })
 
     raw_shots = [shot for shot in (data.get("screenshots") or ()) if isinstance(shot, dict)]
@@ -829,7 +932,22 @@ async def finding_context(request: Request) -> dict[str, Any]:
         url = mount.url(SCREENSHOT_PATH.format(screenshot_id=shot_id), app=request.app)
         secs = _seconds(shot.get("mission_time"))
         on = (index - 1) == selected_index
-        if secs:
+        kind = _text(shot.get("kind")).strip().lower()
+        evidence_id = _int(shot.get("evidence_id"))
+        entry_number = evidence_numbers.get(evidence_id) if evidence_id is not None else None
+        label = ""
+        if kind == "takeoff":
+            label = i18n.translate(request, SHOT_TAKEOFF)
+        elif kind == "detector" and entry_number is not None:
+            label = i18n.translate(request, SHOT_ENTRY, index=entry_number)
+        if label:
+            if secs:
+                title = i18n.translate(request, SHOT_TITLE, label=label, seconds=secs)
+                alt = i18n.translate(request, SHOT_ALT, label=label, seconds=secs)
+                caption = i18n.translate(request, SHOT_CAPTION, label=label, seconds=secs)
+            else:
+                title = alt = caption = label
+        elif secs:
             title = i18n.translate(request, FRAME_TITLE, index=index, seconds=secs)
             alt = i18n.translate(request, FRAME_ALT, index=index, seconds=secs)
             caption = i18n.translate(request, FRAME_OF, index=index, count=count, seconds=secs)
@@ -841,6 +959,7 @@ async def finding_context(request: Request) -> dict[str, Any]:
         shots.append({
             "id": shot_id,
             "url": url,
+            "label": label,
             "title": title,
             "alt": alt,
             "on": on,
@@ -901,6 +1020,9 @@ async def finding_context(request: Request) -> dict[str, Any]:
         "reviewer": _text(flag.get("reviewer")),
         "note": _text(flag.get("review_note")),
     }
+    flag_kind = _severity_kind(flag.get("severity"))
+    if any(row["kind"] == "crit" for row in evidence_rows):
+        flag_kind = "crit"
 
     notice = actions_page.pop_notice(request)
     context = _chrome(
@@ -912,7 +1034,7 @@ async def finding_context(request: Request) -> dict[str, Any]:
         "ucid": ucid,
         "sub_line": sub_line,
         "flag_id": flag_id,
-        "flag_kind": _severity_kind(flag.get("severity")),
+        "flag_kind": flag_kind,
         "status_kind": _status_kind(status),
         "score_text": f"{score:.2f}",
         "weight_pct": _weight_pct(score),
@@ -942,7 +1064,9 @@ async def finding_context(request: Request) -> dict[str, Any]:
         "note_field": NOTE_FIELD,
         "csrf_field": session.CSRF_FIELD,
         "csrf_token": session.get_csrf_token(request) if is_open else "",
-        "server_config_href": _server_config_href(server, request.app),
+        "settings_href": _plugin_settings_href(request.app),
+        "settings_lead": i18n.translate(request, SETTINGS_LEAD),
+        "settings_link": i18n.translate(request, SETTINGS_LINK),
         "script_url": mount.url(SCRIPT_PATH, app=request.app),
         "back_path": mount.url(QUEUE_PATH, app=request.app),
     })

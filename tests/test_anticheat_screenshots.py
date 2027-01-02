@@ -122,7 +122,7 @@ def _no_poll_delay(monkeypatch):
 def wiring(monkeypatch):
     calls = {
         "open": [], "ensure": [], "close": [], "screenshots": [], "alerts": [],
-        "evidence": [], "flags": [], "incidents": [],
+        "evidence": [], "flags": [], "incidents": [], "screenshot_kind": [],
         "next_id": 0,
     }
 
@@ -144,8 +144,10 @@ def wiring(monkeypatch):
     async def close_sessions(apool, server_name):
         calls.setdefault("close_all", []).append(server_name)
 
-    async def insert_screenshot(apool, session_id, ucid, path, mission_time):
+    async def insert_screenshot(apool, session_id, ucid, path, mission_time,
+                                kind=None, evidence_id=None):
         calls["screenshots"].append((session_id, ucid, path, mission_time))
+        calls["screenshot_kind"].append((kind, evidence_id))
         return len(calls["screenshots"])
 
     async def record_evidence(apool, session_id, finding, mission_time, evidence_ref=None):
@@ -2251,3 +2253,36 @@ async def test_a_finding_without_an_id_raises_no_buttons(wiring):
               if alert.get("title") == "Anti-cheat: suspicious activity"]
     assert len(alerts) == 1
     assert alerts[0].get("view") is None
+
+
+# --------------------------------------------------------- screenshot trigger metadata
+
+@pytest.mark.asyncio
+async def test_a_takeoff_screenshot_is_stored_with_kind_takeoff(wiring):
+    listener = _make_listener(_config("evidence"))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+
+    assert wiring["screenshot_kind"] == [("takeoff", None)]
+
+
+@pytest.mark.asyncio
+async def test_a_detector_screenshot_is_stored_with_its_evidence_id(wiring):
+    listener = _make_listener(_detector_config(fuel="evidence"))
+    server = FakeServer()
+    await _connect(listener, server)
+    await _report_finding(listener, server, _finding("fuel", "fuel rose"), mission_time=120.0)
+
+    assert wiring["screenshot_kind"] == [("detector", 1)]
+
+
+@pytest.mark.asyncio
+async def test_mixed_takeoff_and_detector_screenshots_record_their_own_kinds(wiring):
+    listener = _make_listener({**_config("evidence"), **_detector_config(fuel="evidence")})
+    server = FakeServer()
+    await _connect(listener, server)
+    await _takeoff(listener, server)
+    await _report_finding(listener, server, _finding("fuel", "fuel rose"), mission_time=120.0)
+
+    assert wiring["screenshot_kind"] == [("takeoff", None), ("detector", 1)]

@@ -213,7 +213,11 @@ async def anticheat_queue(ctx: Any, server: str = "", severity: str = "", status
     clause = ("WHERE " + " AND ".join(where)) if where else ""
     statement = f"""
         SELECT f.id, f.ucid, p.name AS player_name, s.server_name, s.mission_name,
-               f.severity, f.score, f.status, f.opened,
+               CASE WHEN f.severity = 'critical' OR EXISTS (
+                        SELECT 1 FROM ac_evidence e
+                         WHERE e.session_id = f.session_id AND e.severity = 'critical')
+                    THEN 'critical' ELSE f.severity END AS severity,
+               f.score, f.status, f.opened,
                COALESCE((SELECT ARRAY_AGG(DISTINCT e.detector ORDER BY e.detector)
                            FROM ac_evidence e WHERE e.session_id = f.session_id),
                         ARRAY[]::text[]) AS detectors,
@@ -296,7 +300,7 @@ async def anticheat_finding(ctx: Any, flag_id: int) -> ActionResult:
                 """, (session_id,))
                 evidence = await cur.fetchall()
                 await cur.execute("""
-                    SELECT id, path, mission_time, created
+                    SELECT id, path, mission_time, created, kind, evidence_id
                       FROM ac_screenshots WHERE session_id = %s
                      ORDER BY mission_time ASC NULLS LAST, id ASC
                 """, (session_id,))
@@ -315,11 +319,15 @@ async def anticheat_finding(ctx: Any, flag_id: int) -> ActionResult:
         item = dict(row)
         item["title"] = _clip_title(item)
         clips_data.append(item)
+    evidence_data = [dict(row) for row in evidence or ()]
+    flag_data = dict(flag)
+    if any(_text(row.get("severity")).strip().lower() == "critical" for row in evidence_data):
+        flag_data["severity"] = "critical"
     return ActionResult(success=True, message="", data={
-        "flag": dict(flag),
+        "flag": flag_data,
         "session": dict(session) if session is not None else None,
         "player": dict(player) if player is not None else None,
-        "evidence": [dict(row) for row in evidence or ()],
+        "evidence": evidence_data,
         "screenshots": [dict(row) for row in screenshots or ()],
         "clips": clips_data,
     })

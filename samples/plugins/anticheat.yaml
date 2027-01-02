@@ -23,7 +23,7 @@ DEFAULT:
       alert: true                # Send the admin alert for a critical finding of this detector.
       screenshot: evidence       # What a critical finding of this detector does: one of none/evidence/alert/both.
       cooldown_s: 30.0           # Minimum seconds between two findings of this detector for one player.
-      gauge_floor: 0.001         # Rise above the fuel gauge's own resolution, as a fraction of capacity, that counts as a finding.
+      gauge_floor: 0.01          # Rise above the gauge-noise floor (1 % of capacity), as a fraction of capacity, that counts as a finding; the baseline stays the minimum.
       give_up_s: 8.0             # Seconds a rise has to persist before it is evidence; a shorter one is treated as a gauge or script glitch.
     fuel_flatline:               # Fuel that never moves while the aircraft is flying.
       enabled: true              # Evaluate this detector; false produces no evidence row, flag or alert.

@@ -17839,9 +17839,6 @@ msgstr "Servervorfälle"
 msgid "Server incidents — not attributed to a player"
 msgstr "Servervorfälle — keinem Spieler zugeordnet"
 
-msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
-msgstr "Die Servereinstellungen für diesen Fund — welche Detektoren laufen, ihre Schwellenwerte und ob Alarme gesendet werden — liegen unter"
-
 msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
 msgstr "Setzt den Fund auf Beobachten und fügt den Spieler mit diesem Fund als Grund der Beobachtungsliste des Bots hinzu. Admins werden benachrichtigt, wenn ein beobachteter Spieler verbindet."
 
@@ -17856,9 +17853,6 @@ msgstr "Statistisch"
 
 msgid "T+%(clock)s · mission time %(seconds)s s"
 msgstr "T+%(clock)s · Missionszeit %(seconds)s s"
-
-msgid "Takeoff screenshots"
-msgstr "Start-Screenshots"
 
 msgid "The decision could not be recorded."
 msgstr "Die Entscheidung konnte nicht gespeichert werden."
@@ -17990,3 +17984,30 @@ msgstr "wird gesammelt"
 
 msgid "The Tacview clip could not be requested."
 msgstr "Der Tacview-Clip konnte nicht angefordert werden."
+
+msgid "%(label)s · mission time %(seconds)s s"
+msgstr "%(label)s · Missionszeit %(seconds)s s"
+
+msgid "%(label)s — mission time %(seconds)s s"
+msgstr "%(label)s — Missionszeit %(seconds)s s"
+
+msgid "%(label)s, mission time %(seconds)s s"
+msgstr "%(label)s, Missionszeit %(seconds)s s"
+
+msgid "Anti-cheat settings — which detectors run, their thresholds and whether alerts are sent — live in the plugin settings, not on the server."
+msgstr "Anti-Cheat-Einstellungen — welche Detektoren laufen, ihre Schwellenwerte und ob Alarme gesendet werden — liegen in den Plugin-Einstellungen, nicht auf dem Server."
+
+msgid "Entry %(index)s"
+msgstr "Eintrag %(index)s"
+
+msgid "Open the anti-cheat settings"
+msgstr "Anti-Cheat-Einstellungen öffnen"
+
+msgid "Takeoff"
+msgstr "Start"
+
+msgid "Target"
+msgstr "Ziel"
+
+msgid "Weapon"
+msgstr "Waffe"
