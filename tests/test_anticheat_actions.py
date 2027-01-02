@@ -269,6 +269,14 @@ class _Store:
                 "score": flag["score"], "status": flag["status"],
                 "opened": flag["opened"], "detectors": detectors, "screenshots": screenshots,
             })
+        compound = re.search(r"ORDER BY f\.severity (ASC|DESC), f\.opened DESC, f\.id DESC",
+                             statement)
+        if compound:
+            direction = compound.group(1)
+            rows.sort(key=lambda row: row["id"], reverse=True)
+            rows.sort(key=lambda row: row["opened"] or datetime.min, reverse=True)
+            rows.sort(key=lambda row: row["severity"], reverse=(direction == "DESC"))
+            return rows
         match = re.search(r"ORDER BY (\S+) (ASC|DESC), f\.id (ASC|DESC)", statement)
         if not match:
             raise AssertionError(f"unmodelled queue order: {statement}")
@@ -344,6 +352,16 @@ class _Store:
             session = self.sessions[shot["session_id"]]
             return [{"id": shot["id"], "path": shot["path"], "session_id": shot["session_id"],
                      "server_name": session["server_name"]}]
+        if statement.startswith(
+                "SELECT id, path FROM ac_screenshots WHERE session_id = %s ORDER BY id"):
+            return [{"id": row["id"], "path": row["path"]}
+                    for row in sorted(self.screenshots.values(), key=lambda item: item["id"])
+                    if row["session_id"] == int(params[0])]
+        if statement.startswith(
+                "SELECT id, path FROM ac_clips WHERE session_id = %s ORDER BY id"):
+            return [{"id": clip["id"], "path": clip["path"]}
+                    for clip in sorted(self.clips, key=lambda item: item["id"])
+                    if clip["session_id"] == int(params[0])]
         if statement.startswith("SELECT 1 AS present FROM watchlist WHERE player_ucid = %s"):
             return [{"present": 1}] if params[0] in self.watchlist else []
         if statement.startswith("SELECT to_regclass(%s) AS present"):
@@ -405,6 +423,24 @@ class _Store:
                          "closed": self.now, "review_note": review_note})
             cursor._one = {"id": flag["id"]}
             cursor.rowcount = 1
+            return
+        if statement.startswith("UPDATE ac_screenshots SET path = %s WHERE id = %s"):
+            path, screenshot_id = params
+            shot = self.screenshots.get(int(screenshot_id))
+            if shot is None:
+                cursor.rowcount = 0
+                return
+            shot["path"] = path
+            cursor.rowcount = 1
+            return
+        if statement.startswith("UPDATE ac_clips SET path = %s WHERE id = %s"):
+            path, clip_id = params
+            for clip in self.clips:
+                if clip["id"] == int(clip_id):
+                    clip["path"] = path
+                    cursor.rowcount = 1
+                    return
+            cursor.rowcount = 0
             return
         if statement.startswith("INSERT INTO ac_clips"):
             assert statement.endswith("RETURNING id")
@@ -550,6 +586,24 @@ class _FakeNode:
         self.files[target] = data
         return UploadStatus.OK
 
+    async def create_directory(self, path: str):
+        self.created_directories = getattr(self, "created_directories", [])
+        self.created_directories.append(path)
+
+    async def list_files(self, path: str, *, pattern: str = '*'):
+        prefix = path.rstrip("/\\") + "/"
+        return [(key, len(data), 0.0) for key, data in sorted(self.files.items())
+                if key.startswith(prefix)]
+
+    async def rename_file(self, old_name: str, new_name: str, *, force: bool | None = False):
+        self.renames = getattr(self, "renames", [])
+        if old_name not in self.files:
+            raise FileNotFoundError(old_name)
+        if new_name in self.files and not force:
+            raise FileExistsError(new_name)
+        self.renames.append((old_name, new_name))
+        self.files[new_name] = self.files.pop(old_name)
+
 
 class _FakeServer:
     def __init__(self, name: str = "Gotland", node: _FakeNode | None = None):
@@ -646,13 +700,14 @@ def test_schema_and_version_carry_the_review_columns():
     assert "REFERENCES ac_sessions(id) ON UPDATE CASCADE ON DELETE CASCADE" in clips_block
     assert "idx_ac_clips_flag ON ac_clips(flag_id)" in tables
     update_files = sorted(db_dir.glob("update_v*.sql"))
-    assert [path.name for path in update_files] == ["update_v1.0.sql"]
-    update = update_files[0].read_text(encoding="utf-8")
+    assert [path.name for path in update_files] == ["update_v1.0.sql", "update_v1.1.sql"]
+    update = next(path for path in update_files if path.name == "update_v1.0.sql").read_text(
+        encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS ac_clips" in update
     assert "UNIQUE (flag_id, recording_id)" in update
     assert "idx_ac_clips_flag ON ac_clips(flag_id)" in update
     from plugins.anticheat.version import __version__
-    assert __version__ == "1.1"
+    assert __version__ == "1.2"
 
 
 # ------------------------------------------------------------------ registry
@@ -920,6 +975,89 @@ async def test_a_failed_clip_trim_leaves_no_row_and_a_later_confirm_retries(stor
     assert len(store.clips) == 1
 
 
+# ------------------------------------------------------------------ confirmed evidence archive
+
+EVIDENCE_DIR = "/srv/inst/Screenshots/evidences"
+
+
+def _seed_confirm_evidence(store: _Store) -> None:
+    _seed_one_finding(store)
+    store.add_screenshot(1, 1, "ucid-1")
+    store.clips.append({
+        "id": 1, "flag_id": 9, "session_id": 1, "ucid": "ucid-1", "recording_id": 7,
+        "path": CLIP_TARGET, "start_s": 15.0, "end_s": 85.0, "created": NOW,
+    })
+
+
+@pytest.mark.asyncio
+async def test_confirm_moves_screenshot_and_clip_into_evidences_and_updates_paths(store, pool):
+    _seed_confirm_evidence(store)
+    node = _FakeNode()
+    node.files[SCREENSHOT_PATH] = PNG
+    node.files[CLIP_TARGET] = b"ACMI"
+    ctx = _clip_ctx(pool, node)
+    result = await anticheat_decide(ctx, 10, "confirm", note="confirmed")
+    assert result.success
+    await clips.drain()
+    assert store.screenshots[1]["path"] == f"{EVIDENCE_DIR}/ac-1-42.0.png"
+    assert store.clips[0]["path"] == f"{EVIDENCE_DIR}/ac-10-7.acmi"
+    assert node.files[f"{EVIDENCE_DIR}/ac-1-42.0.png"] == PNG
+    assert node.files[f"{EVIDENCE_DIR}/ac-10-7.acmi"] == b"ACMI"
+    assert SCREENSHOT_PATH not in node.files
+    assert CLIP_TARGET not in node.files
+    assert node.created_directories == [EVIDENCE_DIR]
+
+
+@pytest.mark.asyncio
+async def test_a_second_confirm_moves_nothing(store, pool):
+    _seed_confirm_evidence(store)
+    node = _FakeNode()
+    node.files[SCREENSHOT_PATH] = PNG
+    node.files[CLIP_TARGET] = b"ACMI"
+    ctx = _clip_ctx(pool, node)
+    first = await anticheat_decide(ctx, 10, "confirm", note="confirmed")
+    assert first.success
+    await clips.drain()
+    renames = list(node.renames)
+    store.flags[10]["status"] = "open"
+    second = await anticheat_decide(ctx, 10, "confirm", note="confirmed again")
+    assert second.success
+    await clips.drain()
+    assert node.renames == renames
+    assert store.screenshots[1]["path"] == f"{EVIDENCE_DIR}/ac-1-42.0.png"
+    assert store.clips[0]["path"] == f"{EVIDENCE_DIR}/ac-10-7.acmi"
+
+
+@pytest.mark.asyncio
+async def test_a_missing_evidence_file_is_tolerated_and_keeps_its_path(store, pool):
+    _seed_confirm_evidence(store)
+    node = _FakeNode()
+    ctx = _clip_ctx(pool, node)
+    result = await anticheat_decide(ctx, 10, "confirm", note="confirmed")
+    assert result.success
+    await clips.drain()
+    assert store.screenshots[1]["path"] == SCREENSHOT_PATH
+    assert store.clips[0]["path"] == CLIP_TARGET
+    assert getattr(node, "renames", []) == []
+    assert store.flags[10]["status"] == "confirm"
+
+
+@pytest.mark.asyncio
+async def test_a_destination_name_collision_keeps_the_existing_evidence(store, pool):
+    _seed_confirm_evidence(store)
+    node = _FakeNode()
+    node.files[SCREENSHOT_PATH] = PNG
+    node.files[CLIP_TARGET] = b"ACMI"
+    node.files[f"{EVIDENCE_DIR}/ac-1-42.0.png"] = b"older evidence"
+    ctx = _clip_ctx(pool, node)
+    result = await anticheat_decide(ctx, 10, "confirm", note="confirmed")
+    assert result.success
+    await clips.drain()
+    assert store.screenshots[1]["path"] == f"{EVIDENCE_DIR}/ac-1-42.0-2.png"
+    assert node.files[f"{EVIDENCE_DIR}/ac-1-42.0.png"] == b"older evidence"
+    assert node.files[f"{EVIDENCE_DIR}/ac-1-42.0-2.png"] == PNG
+
+
 # ------------------------------------------------------------------ queue
 
 def _seed_queue(store: _Store) -> None:
@@ -941,11 +1079,13 @@ def _seed_queue(store: _Store) -> None:
 
 
 @pytest.mark.asyncio
-async def test_queue_defaults_to_open_flags_highest_score_first_with_screen_fields(store, pool):
+async def test_queue_defaults_to_open_flags_severity_then_newest_with_screen_fields(store, pool):
     _seed_queue(store)
     ctx = make_ctx(pool)
     result = await anticheat_queue(ctx)
     assert result.success
+    assert result.data["order"] == "severity"
+    assert result.data["direction"] == "asc"
     rows = result.data["flags"]
     assert [row["id"] for row in rows] == [11, 12]
     first = rows[0]
@@ -979,7 +1119,7 @@ async def test_queue_filters_by_server_severity_status_and_player_text(store, po
     assert [row["id"] for row in by_status.data["flags"]] == [13]
 
     any_status = await anticheat_queue(ctx, status="any")
-    assert [row["id"] for row in any_status.data["flags"]] == [13, 11, 12]
+    assert [row["id"] for row in any_status.data["flags"]] == [11, 13, 12]
 
     by_name = await anticheat_queue(ctx, q="hawk", status="")
     assert [row["id"] for row in by_name.data["flags"]] == [13]
@@ -1028,8 +1168,12 @@ async def test_queue_orders_by_every_column_with_a_stable_id_tiebreaker(
     assert [row["id"] for row in result.data["flags"]] == expected
     assert result.data["order"] == order
     assert result.data["direction"] == direction.lower()
-    assert any(f"ORDER BY {expression} {direction}, f.id {direction}" in statement
-               for statement in store.statements)
+    if order == "severity":
+        assert any(f"ORDER BY f.severity {direction}, f.opened DESC, f.id DESC" in statement
+                   for statement in store.statements)
+    else:
+        assert any(f"ORDER BY {expression} {direction}, f.id {direction}" in statement
+                   for statement in store.statements)
 
 
 @pytest.mark.asyncio

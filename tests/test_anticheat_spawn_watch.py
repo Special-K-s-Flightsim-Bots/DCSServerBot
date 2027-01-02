@@ -543,7 +543,7 @@ def test_the_step_out_of_the_previous_version_is_a_db_update_file_that_exists():
 
 
 def test_the_update_file_is_idempotent_and_cannot_drift_from_tables_sql():
-    update = incident_ddl(update_file(previous_version(shipped_version())))
+    update = incident_ddl(plugin_dir() / 'db' / 'update_v1.0.sql')
     assert len(update) == 2, update
     assert update[0].startswith('CREATE TABLE IF NOT EXISTS ac_incidents')
     assert update[1].startswith('CREATE INDEX IF NOT EXISTS idx_ac_incidents_server')

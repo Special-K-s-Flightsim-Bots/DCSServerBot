@@ -1007,7 +1007,7 @@ def _detector_config(**screenshots: str) -> dict:
 
 
 @pytest.mark.asyncio
-async def test_fuel_evidence_captures_once_per_session_and_reconnect_captures_again(wiring):
+async def test_fuel_evidence_captures_every_finding_and_reconnect_captures_again(wiring):
     listener = _make_listener(_detector_config(fuel="evidence"))
     server = FakeServer()
     await _connect(listener, server)
@@ -1016,20 +1016,23 @@ async def test_fuel_evidence_captures_once_per_session_and_reconnect_captures_ag
     assert server.player.take_calls == [10]
     assert len(wiring["screenshots"]) == 1
     assert wiring["screenshots"] == [(1, UCID, os.path.join(
-        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel.png"), 120.0)]
-    assert (UCID, "fuel") in listener._state(server).detector_captured
+        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel-1.png"), 120.0)]
+    assert wiring["screenshot_kind"] == [("detector", 1)]
     assert server.player.deleted == [KEY]
 
     await _report_finding(listener, server, mission_time=180.0)
-    assert server.player.take_calls == [10], "a second fuel finding in the session must not capture"
-    assert len(wiring["screenshots"]) == 1
+    assert server.player.take_calls == [10, 10], "every finding captures its own screenshot"
+    assert len(wiring["screenshots"]) == 2
+    assert wiring["screenshots"][-1] == (1, UCID, os.path.join(
+        "/srv/inst", "Screenshots", "anticheat", "ac-1-180.0-fuel-2.png"), 180.0)
+    assert wiring["screenshot_kind"][-1] == ("detector", 2)
 
     await _disconnect(listener, server)
     await _connect(listener, server)
     await _report_finding(listener, server, _finding("fuel", "second session"),
                           mission_time=240.0)
-    assert server.player.take_calls == [10, 10], "a new connection session captures again"
-    assert len(wiring["screenshots"]) == 2
+    assert server.player.take_calls == [10, 10, 10], "a new connection session captures again"
+    assert len(wiring["screenshots"]) == 3
     assert wiring["screenshots"][-1][0] == 2
 
 
@@ -1059,7 +1062,7 @@ async def test_flatline_alert_sends_the_screenshot_attachment(wiring):
 
 
 @pytest.mark.asyncio
-async def test_statistical_finding_with_screenshot_evidence_stores_a_row_and_marks_dedupe(wiring):
+async def test_statistical_finding_with_screenshot_evidence_stores_a_row_per_finding(wiring):
     listener = _make_listener(_detector_config(fuel_flatline="evidence"))
     server = FakeServer()
     await _connect(listener, server)
@@ -1069,16 +1072,17 @@ async def test_statistical_finding_with_screenshot_evidence_stores_a_row_and_mar
                           mission_time=120.0)
     assert server.player.take_calls == [10]
     assert wiring["screenshots"] == [(1, UCID, os.path.join(
-        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel_flatline.png"), 120.0)]
-    assert (UCID, "fuel_flatline") in listener._state(server).detector_captured
+        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel_flatline-1.png"), 120.0)]
+    assert wiring["screenshot_kind"] == [("detector", 1)]
     assert server.player.deleted == [KEY]
     assert wiring["alerts"] == [], "a statistical finding never raises a detector alert"
 
     await _report_finding(listener, server,
                           _finding("fuel_flatline", "fuel never moved", severity="statistical"),
                           mission_time=180.0)
-    assert server.player.take_calls == [10], "a second statistical finding must not capture again"
-    assert len(wiring["screenshots"]) == 1
+    assert server.player.take_calls == [10, 10], "a second finding captures its own screenshot"
+    assert len(wiring["screenshots"]) == 2
+    assert wiring["screenshot_kind"][-1] == ("detector", 2)
 
 
 @pytest.mark.asyncio
@@ -1097,7 +1101,6 @@ async def test_statistical_finding_with_screenshot_alert_posts_only_the_screensh
     assert [alert["title"] for alert in wiring["alerts"]] == [
         "Anti-cheat: fuel_flatline screenshot"]
     assert isinstance(wiring["alerts"][0]["attachment"], discord.File)
-    assert (UCID, "fuel_flatline") in listener._state(server).detector_captured
 
 
 @pytest.mark.asyncio
@@ -1123,7 +1126,7 @@ async def test_fuel_finding_with_default_config_captures_evidence(wiring):
     await _report_finding(listener, server, mission_time=120.0)
     assert server.player.take_calls == [10]
     assert wiring["screenshots"] == [(1, UCID, os.path.join(
-        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel.png"), 120.0)]
+        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel-1.png"), 120.0)]
     assert server.player.deleted == [KEY]
 
 
@@ -1149,8 +1152,7 @@ async def test_envelope_finding_with_default_config_captures_evidence(wiring):
                           mission_time=120.0)
     assert server.player.take_calls == [10]
     assert wiring["screenshots"] == [(1, UCID, os.path.join(
-        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-envelope.png"), 120.0)]
-    assert (UCID, "envelope") in listener._state(server).detector_captured
+        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-envelope-1.png"), 120.0)]
     assert server.player.deleted == [KEY]
 
 
@@ -1166,7 +1168,7 @@ async def test_envelope_statistical_finding_with_default_config_captures_evidenc
                           mission_time=120.0)
     assert server.player.take_calls == [10]
     assert wiring["screenshots"] == [(1, UCID, os.path.join(
-        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-envelope.png"), 120.0)]
+        "/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-envelope-1.png"), 120.0)]
     assert server.player.deleted == [KEY]
 
 
@@ -1243,16 +1245,13 @@ async def test_per_detector_independence_fuel_evidence_and_envelope_both_capture
     assert server.player.take_calls == [10, 10]
     assert len(wiring["screenshots"]) == 2
     assert {row[2] for row in wiring["screenshots"]} == {
-        os.path.join("/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel.png"),
-        os.path.join("/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-envelope.png"),
+        os.path.join("/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-fuel-1.png"),
+        os.path.join("/srv/inst", "Screenshots", "anticheat", "ac-1-120.0-envelope-2.png"),
     }
     envelope_alerts = [alert for alert in wiring["alerts"]
                        if alert.get("title") == "Anti-cheat: envelope screenshot"]
     assert len(envelope_alerts) == 1
     assert isinstance(envelope_alerts[0]["attachment"], discord.File)
-    assert listener._state(server).detector_captured == {
-        (UCID, "fuel"), (UCID, "envelope"),
-    }
     assert server.player.deleted == [KEY, KEY]
 
 

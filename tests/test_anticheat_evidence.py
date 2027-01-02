@@ -156,8 +156,9 @@ def test_the_screenshot_table_and_migration_carry_the_trigger_columns():
     columns = _table_columns("ac_screenshots")
     assert re.search(r"\bkind TEXT\b", columns)
     assert re.search(r"\bevidence_id INTEGER\b", columns)
-    migration = (ROOT / "plugins" / "anticheat" / "db" / "update_v1.0.sql").read_text(
-        encoding="utf-8")
+    migration = "\n".join(path.read_text(encoding="utf-8")
+                          for path in sorted((ROOT / "plugins" / "anticheat" / "db").glob(
+                              "update_v*.sql")))
     assert "ADD COLUMN IF NOT EXISTS kind TEXT" in migration
     assert "ADD COLUMN IF NOT EXISTS evidence_id INTEGER" in migration
 

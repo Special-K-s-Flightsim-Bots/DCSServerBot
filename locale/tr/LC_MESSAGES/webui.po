@@ -17860,8 +17860,8 @@ msgstr "Kare %(index)s, görev süresi %(seconds)s sn"
 msgid "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row."
 msgstr "Ekran görüntüleri, `screenshots.takeoff` evidence veya both olduğunda kalkışta, o detektörün `screenshot` değeri evidence veya both olduğunda ise kritik bir bulguda saklanır. Yalnızca uyarı teslimi hiçbir satır kaydetmez."
 
-msgid "Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
-msgstr "Kareler kalkışta bağlantı başına bir kez ve kritik bir bulguda detektör başına bir kez yakalanır ve sunucunun düğümünde saklanır. Bu kareyi görüntüleyicide açmak için bir küçük resim seçin."
+msgid "Frames are captured at takeoff once per connection and on every critical finding, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Kareler kalkışta bağlantı başına bir kez ve her kritik bulguda yakalanır ve sunucunun düğümünde saklanır. Bu kareyi görüntüleyicide açmak için bir küçük resim seçin."
 
 msgid "Highest score first"
 msgstr "Önce en yüksek puan"
@@ -18128,3 +18128,9 @@ msgstr "Hedef"
 
 msgid "Weapon"
 msgstr "Silah"
+
+msgid "severity, then newest first"
+msgstr "önem derecesi, sonra en yeniler önce"
+
+msgid "Distance (NM)"
+msgstr "Mesafe (NM)"

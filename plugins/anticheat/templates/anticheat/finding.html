@@ -120,7 +120,7 @@
           <a class="ac-thumb{{ ' on' if thumb.on }}" href="{{ thumb.href }}"{% if thumb.on %} aria-current="true"{% endif %} title="{{ thumb.title }}"><img src="{{ thumb.url }}" alt="{{ thumb.alt }}" loading="lazy">{% if thumb.label %}<span class="ac-thumb-label">{{ thumb.label }}</span>{% endif %}</a>
           {% endfor %}
         </div>
-        <p class="sub" style="margin-top: 10px">{{ _("Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer.") }}</p>
+        <p class="sub" style="margin-top: 10px">{{ _("Frames are captured at takeoff once per connection and on every critical finding, and stored on the server's node. Select a thumbnail to open that frame in the viewer.") }}</p>
         {% else %}
         <div class="ac-noshot">
           <span class="tag">{{ _("none stored") }}</span>

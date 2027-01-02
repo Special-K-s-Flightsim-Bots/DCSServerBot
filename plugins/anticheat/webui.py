@@ -155,8 +155,10 @@ SUMMARY_LINE = i18n._("%(findings)s open findings across %(players)s players and
 SUMMARY_EMPTY = i18n._("%(findings)s open findings.")
 ORDER_SCORE = i18n._("highest score first")
 ORDER_NEWEST = i18n._("newest first")
+ORDER_SEVERITY = i18n._("severity, then newest first")
 ORDER_SERVER = i18n._("by server")
-ORDER_LABELS = {"score": ORDER_SCORE, "opened": ORDER_NEWEST, "server": ORDER_SERVER}
+ORDER_LABELS = {"severity": ORDER_SEVERITY, "score": ORDER_SCORE, "opened": ORDER_NEWEST,
+                "server": ORDER_SERVER}
 ASCENDING = i18n._("ascending")
 DESCENDING = i18n._("descending")
 COLUMN_LABELS = {
@@ -204,8 +206,12 @@ EVENT_COLUMNS = (
     ("weapon", i18n._("Weapon")),
     ("target", i18n._("Target")),
 )
+EVENT_DISTANCE_LABEL = i18n._("Distance (NM)")
 EVENT_PLUMBING = frozenset({"eventName", "event_name", "time", "t", "initiator",
                             "weapon", "target", "command", "id"})
+EVENT_HIDDEN = frozenset({"channel", "server"})
+#: kilometres in one nautical mile
+KM_PER_NM = 1.852
 FRAME_ONLY = i18n._("Frame %(index)s")
 FRAME_TITLE = i18n._("Frame %(index)s — mission time %(seconds)s s")
 FRAME_ALT = i18n._("Frame %(index)s, mission time %(seconds)s s")
@@ -385,9 +391,17 @@ def _measurement_parts(raw: Any) -> tuple[list[tuple[str, str]], list[dict], lis
                 events.extend(wrapped)
                 continue
         pairs.append((str(key), _value_text(value)))
+    events.sort(key=_event_time_key)
     extras = sorted({key for event in events for key in event
-                     if key not in EVENT_PLUMBING and not isinstance(event[key], (dict, list))})
+                     if key not in EVENT_PLUMBING and key not in EVENT_HIDDEN
+                     and not isinstance(event[key], (dict, list))})
     return pairs, events, extras
+
+
+def _event_time_key(event: dict) -> tuple[bool, float]:
+    """Chronological order key: events without a numeric time sort last."""
+    seconds = _float(event.get("time", event.get("t")))
+    return (seconds is None, seconds if seconds is not None else 0.0)
 
 
 def _event_name(value: Any) -> str:
@@ -406,20 +420,40 @@ def _event_row(event: dict, extra_keys: list[str]) -> dict[str, str]:
     seconds = _float(time_value)
     row = {
         "time": _clock(time_value) if seconds is not None else _value_text(time_value),
-        "event": _text(event.get("eventName") or event.get("event_name") or event.get("event")),
+        "event": _event_label(_text(event.get("eventName") or event.get("event_name")
+                                    or event.get("event"))),
         "actor": _event_name(event.get("initiator")),
         "weapon": _event_name(event.get("weapon")),
         "target": _event_name(event.get("target")),
     }
     for key in extra_keys:
-        row[key] = _value_text(event.get(key))
+        if key == "distance":
+            row[key] = _distance_nm(event.get(key))
+        else:
+            row[key] = _value_text(event.get(key))
     return row
+
+
+def _event_label(name: str) -> str:
+    """The event name without DCS's ``S_EVENT_`` prefix (``"S_EVENT_HIT"`` -> ``"HIT"``)."""
+    return name[len("S_EVENT_"):] if name.startswith("S_EVENT_") else name
+
+
+def _distance_nm(value: Any) -> str:
+    """A distance in kilometres rendered in nautical miles, rounded to two decimals."""
+    km = _float(value)
+    if km is None:
+        return _value_text(value)
+    return f"{km / KM_PER_NM:.2f}"
 
 
 def _event_columns(request: Request, extra_keys: list[str]) -> list[dict[str, str]]:
     columns = [{"key": key, "label": i18n.translate(request, label)}
                for key, label in EVENT_COLUMNS]
-    columns.extend({"key": key, "label": key} for key in extra_keys)
+    for key in extra_keys:
+        label = (i18n.translate(request, EVENT_DISTANCE_LABEL)
+                 if key == "distance" else key)
+        columns.append({"key": key, "label": label})
     return columns
 
 
@@ -672,7 +706,7 @@ def queue_filters(request: Request) -> dict[str, str]:
         status = "open"
     order = _text(params.get(ORDER_PARAM)).strip().lower()
     if order not in ORDER_VALUES:
-        order = "score"
+        order = "severity"
     direction = _text(params.get(DIRECTION_PARAM)).strip().lower()
     if direction not in DIRECTION_VALUES:
         direction = DEFAULT_DIRECTIONS[_canonical_order(order)]

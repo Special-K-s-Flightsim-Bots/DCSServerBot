@@ -7,6 +7,7 @@ import tempfile
 import time
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -48,6 +49,20 @@ LEGACY_WEAPON_EXEMPTIONS_WARNING = (
     "instead, e.g. exemptions: {Su-27: [weapons.missiles.PL_12], Su-33: [weapons.missiles.PL_12]}")
 CANDIDATE_TEXT_LIMIT = 1400
 IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp')
+DEFAULT_RETENTION_DAYS = 30
+RETENTION_INTERVAL_S = 86400.0
+
+
+def retention_days(config: dict | None) -> int:
+    """Configured retention in days; 0 keeps files and rows forever, invalid keeps the default."""
+    raw = (config or {}).get('retention_days', DEFAULT_RETENTION_DAYS)
+    if isinstance(raw, bool):
+        return DEFAULT_RETENTION_DAYS
+    try:
+        days = int(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_RETENTION_DAYS
+    return days if days >= 0 else DEFAULT_RETENTION_DAYS
 
 
 def screenshot_attachment_name(key: str) -> str:
@@ -287,9 +302,9 @@ class ServerState:
     spawn_alert: SpawnAlert | None = None
     weapon_alert: WeaponAlert | None = None
     captured: set[str] = field(default_factory=set)           # ucids captured this session
-    detector_captured: set[tuple[str, str]] = field(default_factory=set)  # (ucid, detector) pairs
     unresponsive: set[str] = field(default_factory=set)       # ucids whose capture timed out
-    capture_tasks: dict[object, asyncio.Task] = field(default_factory=dict)  # ucid or (ucid, detector)
+    capture_tasks: dict[object, asyncio.Task] = field(default_factory=dict)  # ucid or capture key
+    capture_serial: int = 0
     no_screenshot_logged: bool = False
     missing_player_logged: set[tuple[str, str]] = field(default_factory=set)  # (ucid, detector)
     screenshot_legacy_logged: bool = False
@@ -333,12 +348,85 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         self.states: dict[str, ServerState] = {}
         self.general_startup_task: asyncio.Task | None = None
         self.general_startup_key: str | None = None
+        self.retention_task: asyncio.Task | None = None
         self.clsid_rounds: dict[str, ClsidResolutionRound] = {}
         self.clsid_round_counter = 0
+
+    async def shutdown(self) -> None:
+        task = getattr(self, 'retention_task', None)
+        self.retention_task = None
+        if task is not None and not task.done():
+            task.cancel()
+
+    # -- retention cleanup -----------------------------------------------------------------
+    def start_retention_cleanup(self) -> asyncio.Task | None:
+        """Start the daily retention pass once per listener; returns the running task."""
+        current = getattr(self, 'retention_task', None)
+        if current is not None and not current.done():
+            return current
+        task = asyncio.create_task(self._retention_loop())
+        self.retention_task = task
+        return task
+
+    async def _retention_loop(self) -> None:
+        try:
+            while True:
+                await self.run_retention_cleanup()
+                await asyncio.sleep(RETENTION_INTERVAL_S)
+        except asyncio.CancelledError:
+            raise
+
+    async def run_retention_cleanup(self, now: datetime | None = None) -> dict[str, int]:
+        """Delete expired screenshots, clips, files and closed sessions for every server."""
+        moment = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        servers = getattr(self.bot, 'servers', None) or {}
+        totals = {"screenshots": 0, "clips": 0, "sessions": 0}
+        for server in servers.values():
+            try:
+                days = retention_days(self.get_config(server))
+                if days <= 0:
+                    continue
+                cutoff = moment - timedelta(days=days)
+                removed = await writes.purge_retention(self.apool, server.name, cutoff)
+                await self._remove_retention_files(server, 'screenshots', removed.get('screenshots'))
+                await self._remove_retention_files(server, 'clips', removed.get('clips'))
+                counts = {key: len(removed.get(key) or ()) if key != 'sessions'
+                          else int(removed.get(key) or 0)
+                          for key in totals}
+                for key, count in counts.items():
+                    totals[key] += count
+                protected_raw = removed.get("protected") or {}
+                protected = {key: int(protected_raw.get(key) or 0) for key in totals}
+                if any(counts.values()) or any(protected.values()):
+                    self.log.info(
+                        "Anticheat retention on %s: removed %d screenshots, %d clips and "
+                        "%d closed sessions older than %d days; kept %d screenshots, %d clips "
+                        "and %d sessions of confirmed findings",
+                        server.name, counts["screenshots"], counts["clips"],
+                        counts["sessions"], days,
+                        protected["screenshots"], protected["clips"], protected["sessions"])
+            except Exception as ex:  # noqa: BLE001 - one server must not stop the pass
+                self.log.warning("Anticheat retention on %s failed: %s", server.name, ex)
+        return totals
+
+    async def _remove_retention_files(self, server: Server, kind: str, paths) -> None:
+        node = getattr(server, 'node', None)
+        remover = getattr(node, 'remove_file', None)
+        if remover is None:
+            return
+        for path in paths or ():
+            if not path or writes.is_archived_evidence_path(path):
+                continue
+            try:
+                await remover(path)
+            except Exception as ex:  # noqa: BLE001 - a missing file is already gone
+                self.log.debug("Anticheat retention: %s file %s on %s was not removed: %s",
+                               kind, path, server.name, ex)
 
     # -- startup general map ---------------------------------------------------------------
     def start_general_allowlist(self) -> asyncio.Task | None:
         """Start the one background general-map resolve for the node's DCS installation."""
+        self.start_retention_cleanup()
         if self.general_startup_task is not None and not self.general_startup_task.done():
             return self.general_startup_task
         node = self.plugin.node
@@ -996,16 +1084,14 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                                       finding: Finding, mission_time: float | None,
                                       session_id: int, flag_id: int | None = None,
                                       evidence_id: int | None = None) -> None:
-        """Spawn one screenshot per player per detector per connection session when configured."""
+        """Capture one screenshot for this finding when the detector configures it."""
         state = self._state(server)
         if finding.detector == 'injected_spawn':
             return
         deliver = self._detector_screenshot(server, finding.detector)
         if deliver not in SCREENSHOT_DELIVERY_MODES:
             return
-        key = (ucid, finding.detector)
-        if key in state.detector_captured or key in state.capture_tasks:
-            return
+        log_key = (ucid, finding.detector)
         if ucid in state.unresponsive:
             return
         if not (server.settings.get('advanced') or {}).get('server_can_screenshot'):
@@ -1016,18 +1102,20 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             return
         player = self._find_active_player(server, name)
         if not player:
-            if key not in state.missing_player_logged:
-                state.missing_player_logged.add(key)
+            if log_key not in state.missing_player_logged:
+                state.missing_player_logged.add(log_key)
                 self.log.warning(
                     "Anticheat: %s screenshot of %s (%s) on %s skipped: player not found",
                     finding.detector, name, ucid, server.name)
             return
+        state.capture_serial += 1
+        key = (ucid, finding.detector, state.capture_serial)
         task = asyncio.create_task(self._capture_detector(
             server, player, ucid, session_id, mission_time, deliver, finding, flag_id,
             evidence_id=evidence_id))
         state.capture_tasks[key] = task
 
-        def _done(finished: asyncio.Task, task_key: tuple[str, str] = key,
+        def _done(finished: asyncio.Task, task_key: tuple = key,
                   current: ServerState = state) -> None:
             if current.capture_tasks.get(task_key) is finished:
                 current.capture_tasks.pop(task_key, None)
@@ -1040,7 +1128,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                                 evidence_id: int | None = None) -> None:
         """Capture one detector finding screenshot and deliver it; never raise out of the task."""
         state = self._state(server)
-        key = (ucid, finding.detector)
+        label = f"{finding.detector}-{evidence_id}" if evidence_id is not None else finding.detector
         try:
             screenshot_key = await player.take_screenshot(timeout=TAKEOFF_SCREENSHOT_TIMEOUT)
             if not screenshot_key:
@@ -1056,7 +1144,7 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             if deliver in ('evidence', 'both'):
                 stored = await self._store_screenshot(server, player, ucid, session_id,
                                                       mission_time, image_data,
-                                                      label=finding.detector, kind='detector',
+                                                      label=label, kind='detector',
                                                       evidence_id=evidence_id)
             alerted = True
             if deliver in ('alert', 'both'):
@@ -1068,8 +1156,6 @@ class AnticheatEventListener(EventListener["Anticheat"]):
                     "(stored=%s, alerted=%s); keeping the server-side screenshot",
                     finding.detector, player.name, ucid, server.name, stored, alerted)
                 return
-            if state.sessions.get(ucid) == session_id:
-                state.detector_captured.add(key)
             try:
                 await player.deleteScreenshot(screenshot_key)
             except Exception as ex:  # noqa: BLE001 - a kept server file must not fail the task
@@ -1390,7 +1476,6 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.sessions.pop(ucid, None)
         state.captured.discard(ucid)
         state.unresponsive.discard(ucid)
-        state.detector_captured = {key for key in state.detector_captured if key[0] != ucid}
         state.cancel_player_captures(ucid)
         name = data.get('name')
         if name:
@@ -1431,7 +1516,6 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         session_id = state.sessions.pop(ucid, None)
         state.captured.discard(ucid)
         state.unresponsive.discard(ucid)
-        state.detector_captured = {key for key in state.detector_captured if key[0] != ucid}
         state.cancel_player_captures(ucid)
         if session_id is not None:
             await writes.close_session(self.apool, session_id)
@@ -1495,7 +1579,6 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.alerted.clear()
         state.captured.clear()
         state.unresponsive.clear()
-        state.detector_captured.clear()
         state.exemptions = MissionExemptions()
         state.exemption_logged.clear()
         mission = getattr(server, 'current_mission', None)
@@ -1555,7 +1638,6 @@ class AnticheatEventListener(EventListener["Anticheat"]):
         state.ucids.clear()
         state.captured.clear()
         state.unresponsive.clear()
-        state.detector_captured.clear()
         state.exemptions = MissionExemptions()
         state.exemption_logged.clear()
 

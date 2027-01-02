@@ -36,6 +36,12 @@ schema;element_schema:
       range: {min: 0.5, max: 30}
       desc: How often each player's ammo loadout is sampled for the unlimited-weapons detector.
       example: "2.0"
+    retention_days:
+      type: int
+      nullable: false
+      range: {min: 0, max: 3650}
+      desc: How long stored anti-cheat screenshots, Tacview clips and closed sessions are kept, in days (0 keeps them forever). A daily cleanup deletes older rows and their files on the node; evidence of confirmed findings is moved to Screenshots/evidences and kept permanently.
+      example: "30"
     channel:
       type: int
       nullable: false

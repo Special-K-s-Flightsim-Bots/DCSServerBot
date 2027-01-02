@@ -17684,8 +17684,8 @@ msgstr "Fotograma %(index)s, tiempo de misión %(seconds)s s"
 msgid "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row."
 msgstr "Las capturas se guardan al despegue cuando `screenshots.takeoff` es evidence o both, y en un hallazgo crítico cuando `screenshot` de ese detector es evidence o both. Una entrega solo de alerta no guarda ninguna fila."
 
-msgid "Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
-msgstr "Los fotogramas se capturan al despegue una vez por conexión y en un hallazgo crítico por detector, y se guardan en el nodo del servidor. Selecciona una miniatura para abrir ese fotograma en el visor."
+msgid "Frames are captured at takeoff once per connection and on every critical finding, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Los fotogramas se capturan al despegue una vez por conexión y en cada hallazgo crítico, y se guardan en el nodo del servidor. Selecciona una miniatura para abrir ese fotograma en el visor."
 
 msgid "Highest score first"
 msgstr "Mayor puntuación primero"
@@ -17952,3 +17952,9 @@ msgstr "Objetivo"
 
 msgid "Weapon"
 msgstr "Arma"
+
+msgid "severity, then newest first"
+msgstr "gravedad, luego las más recientes primero"
+
+msgid "Distance (NM)"
+msgstr "Distancia (NM)"

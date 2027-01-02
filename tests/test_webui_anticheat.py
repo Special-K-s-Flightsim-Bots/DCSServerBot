@@ -389,7 +389,7 @@ async def test_the_queue_renders_the_grouped_rows_and_the_player_links(config_di
     assert "2 open sessions" in body and "1 open session" in body
     assert "top score 3.00" in body
     assert "3 screenshots" in body and "none stored" in body
-    assert "3 open findings across 2 players and 2 servers, highest score first." in body
+    assert "3 open findings across 2 players and 2 servers, severity, then newest first." in body
     # the filter band is a GET form and the incidents card sits below the queue
     assert '<form class="ac-filters" method="get" action="/anticheat" data-autofilter>' in body
     assert "Server incidents — not attributed to a player" in body
@@ -397,7 +397,7 @@ async def test_the_queue_renders_the_grouped_rows_and_the_player_links(config_di
     read = [kwargs for name, kwargs in stub.calls if name == "anticheat_queue"]
     assert len(read) == 1
     assert read[0] == {"server": "", "severity": "", "status": "open", "q": "",
-                       "order": "score", "direction": "desc"}
+                       "order": "severity", "direction": "asc"}
 
 
 @pytest.mark.asyncio
@@ -490,19 +490,19 @@ async def test_the_queue_header_links_follow_the_console_sort_idiom(config_dir, 
     headers = _sort_headers(body)
     assert set(headers) == {"Score", "Severity", "Server", "Mission", "Detectors", "Opened",
                             "Screenshots"}
-    score = headers["Score"]
-    assert score["aria_sort"] == "descending"
-    assert score["arrow"] == "▼"
-    assert score["title"] == "Sorted by Score, descending — click to sort ascending"
-    query = _query(score["href"])
-    assert query["order"] == ["score"] and query["direction"] == ["asc"]
+    severity = headers["Severity"]
+    assert severity["aria_sort"] == "ascending"
+    assert severity["arrow"] == "▲"
+    assert severity["title"] == "Sorted by Severity, ascending — click to sort descending"
+    query = _query(severity["href"])
+    assert query["order"] == ["severity"] and query["direction"] == ["desc"]
     assert query["status"] == ["open"]
-    assert score["href"].startswith("/anticheat?")
-    for label in ("Severity", "Server", "Mission", "Detectors", "Opened", "Screenshots"):
+    assert severity["href"].startswith("/anticheat?")
+    for label in ("Score", "Server", "Mission", "Detectors", "Opened", "Screenshots"):
         assert headers[label]["aria_sort"] == "none"
         assert headers[label]["arrow"] == "↕"
     # the default direction of each column is what a first click asks for
-    assert _query(headers["Severity"]["href"])["direction"] == ["asc"]
+    assert _query(headers["Server"]["href"])["direction"] == ["asc"]
     assert _query(headers["Opened"]["href"])["direction"] == ["desc"]
     assert _query(headers["Screenshots"]["href"])["direction"] == ["desc"]
 
@@ -618,7 +618,7 @@ async def test_the_finding_renders_evidence_screenshots_and_the_decision_form(
     assert '<a class="ac-thumb on" href="/anticheat/finding/1042?shot=42"' in body
     assert "Frame 1 of 2 · mission time 42.0 s" in body
     assert "Screenshots/anticheat/session-9481/takeoff-0042.jpg" in body
-    assert "Frames are captured at takeoff once per connection and on a critical finding per detector" in body
+    assert "Frames are captured at takeoff once per connection and on every critical finding" in body
     assert "Frames are captured at takeoff, once per connection" not in body
     # decision form: csrf, three decisions, optional note, posts to the finding
     assert '<form method="post" action="/anticheat/finding/1042/decision">' in body
@@ -790,7 +790,7 @@ HIT_EVENT = {
     "target": {"type": "UNIT", "name": "Target", "unit_name": "Target-1",
                "unit_type": "Su-27"},
     "weapon": {"name": "AIM-120C", "id": 101},
-    "distance": 1200.0,
+    "distance": 1200.0, "channel": 112233, "server": "5th Guards | Caucasus",
 }
 SHOT_EVENT = {
     "command": "onMissionEvent", "id": 5, "time": 300.0, "eventName": "S_EVENT_SHOT",
@@ -821,11 +821,18 @@ async def test_hit_without_shot_evidence_renders_its_events_as_a_table(
     assert '<table class="ac-events-table">' in body
     assert ('<tr><th scope="col">Time</th><th scope="col">Event</th>'
             '<th scope="col">Actor</th><th scope="col">Weapon</th>'
-            '<th scope="col">Target</th><th scope="col">distance</th></tr>') in body
-    assert ('<tr><td>05:20</td><td>S_EVENT_HIT</td><td>Hawkeye</td><td>AIM-120C</td>'
-            '<td>Target</td><td>1200.0</td></tr>') in body
-    assert ('<tr><td>05:00</td><td>S_EVENT_SHOT</td><td>Hawkeye</td><td>AIM-120C</td>'
+            '<th scope="col">Target</th><th scope="col">Distance (NM)</th></tr>') in body
+    # chronological ascending: oldest first (SHOT at 05:00 before HIT at 05:20)
+    assert ('<tr><td>05:00</td><td>SHOT</td><td>Hawkeye</td><td>AIM-120C</td>'
             '<td>—</td><td>—</td></tr>') in body
+    # 1200 km -> 647.95 NM; no channel or server column
+    assert ('<tr><td>05:20</td><td>HIT</td><td>Hawkeye</td><td>AIM-120C</td>'
+            '<td>Target</td><td>647.95</td></tr>') in body
+    assert "112233" not in body
+    assert "<th scope=\"col\">channel</th>" not in body
+    assert "<th scope=\"col\">server</th>" not in body
+    table = body[body.index('<table class="ac-events-table">'):body.index("</table>")]
+    assert table.index("05:00") < table.index("05:20")
     # no event dict is dumped as raw JSON in the measured key/value list
     assert "eventName" not in body
     assert "<dt>hit_event</dt>" not in body

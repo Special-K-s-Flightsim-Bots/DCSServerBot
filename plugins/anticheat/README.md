@@ -660,6 +660,7 @@ DEFAULT:
   samples_per_second: 5          # Sampling rate for player aircraft. Five is the calibrated default; two is the low-cost fallback.
   flush_seconds: 1               # How many seconds of samples are shipped to the bot in one message.
   ammo_sample_seconds: 2.0       # How often each player's ammo loadout is sampled for the unlimited-weapons detector.
+  retention_days: 30             # How many days stored screenshots, Tacview clips and closed sessions are kept; a daily cleanup deletes older rows and their node files. Confirmed evidence is moved to Screenshots/evidences and kept permanently. 0 keeps them forever.
   # channel: 1122334455667788    # Discord channel id for anti-cheat alerts and takeoff screenshots; absent = the server's admin channel.
   probe:                         # temporary diagnostic
     ammo: false                  # Ship each player's ammo list with acSamples when it changed and log it at INFO.
@@ -846,13 +847,12 @@ rather than deleted.
 
 Each detector block except `injected_spawn` has its own `screenshot` setting (`none`, `evidence`,
 `alert` or `both`; default `evidence` for `fuel`, `fuel_flatline`, `envelope`, `immortal`,
-`allowed_weapons` and `unlimited_weapons`, `none` for the other detectors). When a finding of that detector fires,
-critical or statistical, the
-plugin captures a screenshot of the player once per connection session per detector: a
-disconnect and reconnect
-resets it, so the next finding of that detector is captured again. Per-detector captures are
-independent of each other and of the takeoff screenshot, so a `fuel` evidence capture and an
-`envelope` alert capture in the same session both happen.
+`allowed_weapons` and `unlimited_weapons`, `none` for the other detectors). When a finding of that
+detector fires, critical or statistical, the plugin captures a screenshot of the player for that
+finding: a screenshot is captured per finding, so two findings of the same detector (for example
+two `fuel_flatline` findings in one session) each get their own screenshot, stored with its
+evidence id. Per-detector captures are independent of each other and of the takeoff screenshot,
+so a `fuel` evidence capture and an `envelope` alert capture in the same session both happen.
 
 The screenshot uses the same `server_can_screenshot` gate as the takeoff screenshot and the
 same alert channel and `alerts.mention` handling. A capture is skipped for a player the server
@@ -896,6 +896,11 @@ with its recording, time window and created time. Each clip row links to a downl
 serves the stored `.acmi` file. Nothing is stored when Tacview is unavailable, when no recording
 matches the session, or when the decision was not Confirm.
 
+On Confirm the session's stored evidence is archived: every `ac_screenshots` and `ac_clips` row of
+that session is moved to `Screenshots/evidences/` (`<instance home>/Screenshots/evidences/`) with
+its file name kept (a `-<n>` suffix when the name is already taken) and its stored path updated.
+A missing file is logged and its row keeps its path; a second confirm moves nothing.
+
 ## Data
 
 Five tables, all prefixed `ac_`:
@@ -916,6 +921,25 @@ Five tables, all prefixed `ac_`:
 Raw samples are not stored per row. 40 players at 5 Hz for a three-hour mission would be 2.2
 million rows; the offline sweep against the server's track file is the place to re-analyse at
 full rate.
+
+### Retention cleanup
+
+`retention_days` (default `30`, `0` keeps everything forever) bounds how long stored evidence is
+kept. A daily task deletes `ac_screenshots` and `ac_clips` rows older than the cutoff together
+with their files on the server's node (`Screenshots/anticheat` and the clip paths under
+`Tacview/evidence`), and deletes closed `ac_sessions` rows older than the cutoff that have no
+open or confirmed flag (which cascades their evidence, flags and media rows; the files of any
+remaining screenshots or clips are removed too). A file that is already missing on the node is
+tolerated and does not fail the pass.
+
+The confirmed-evidence directory `Screenshots/evidences` is never touched by retention: no row or
+file whose path lies under it is deleted, whatever the row's session status, and the path guard
+matches both `/` and `\` separators. Evidence tied to a confirmed finding is kept permanently: a
+session with a flag whose review status is `confirm` is never deleted, and its screenshot and clip
+rows and node files survive every retention pass regardless of age. Only the confirmed status is
+protected — `open`, `watch` and `dismiss` flags follow `retention_days` like noise (an `open` flag
+still keeps its session row, as before, but not its media). The retention log line reports how
+many screenshots, clips and sessions of confirmed findings were kept.
 
 ## Limits
 

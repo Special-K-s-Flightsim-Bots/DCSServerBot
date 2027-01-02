@@ -5,6 +5,7 @@ DEFAULT:
   samples_per_second: 5          # Sampling rate for player aircraft. Five is the calibrated default; two is the low-cost fallback.
   flush_seconds: 1               # How many seconds of samples are shipped to the bot in one message.
   ammo_sample_seconds: 2.0       # How often each player's ammo loadout is sampled for the unlimited-weapons detector.
+  retention_days: 30             # How many days stored screenshots, Tacview clips and closed sessions are kept; a daily cleanup deletes older rows and their node files. Confirmed evidence is moved to Screenshots/evidences and kept permanently. 0 keeps them forever.
   # channel: 1122334455667788    # Discord channel id for anti-cheat alerts and takeoff screenshots; absent = the server's admin channel.
   probe:                         # temporary diagnostic
     ammo: false                  # Ship each player's ammo list with acSamples when it changed and log it at INFO.

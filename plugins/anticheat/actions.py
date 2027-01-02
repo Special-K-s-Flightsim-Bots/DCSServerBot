@@ -7,8 +7,9 @@ data under
 
 ``anticheat_decide`` sets the flag's status, decision, reviewer, closed time and review note.
 A ``watch`` decision also adds the player to the bot's watchlist through the mission plugin's
-``watch_player`` action. Nothing here bans, kicks or messages a player, and evidence and
-screenshot rows are never changed.
+``watch_player`` action; a ``confirm`` decision moves the session's screenshot and clip files
+into ``Screenshots/evidences`` and updates their stored paths. Nothing here bans, kicks or
+messages a player, and evidence rows are never changed.
 """
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from core.action_results import NOT_FOUND, ActionResult
 from core.actions import action, audit_action, call_action
 from psycopg.rows import dict_row
 
-from plugins.anticheat import clips
+from plugins.anticheat import clips, writes
 
 log = logging.getLogger(__name__)
 
@@ -152,18 +153,18 @@ def _clip_title(clip: dict) -> str:
 
 @action(kind="read")
 async def anticheat_queue(ctx: Any, server: str = "", severity: str = "", status: str = "open",
-                          q: str = "", order: str = "score",
+                          q: str = "", order: str = "severity",
                           direction: str = "") -> ActionResult:
     """Flagged sessions for the review queue, one row per flag, grouped per player by the page.
 
     Filters: ``server`` (exact server name), ``severity`` (critical/statistical), ``status``
     (open/dismiss/watch/confirm, empty or ``any`` for every status, default ``open``) and ``q``
     (case-insensitive substring of the player's display name or the UCID). ``order`` is one of
-    ``score`` (default), ``player``, ``severity``, ``server``, ``mission``, ``opened``,
-    ``screenshots`` or ``detectors``; ``newest`` stays an alias of ``opened``. ``direction`` is
-    ``asc`` or ``desc``; empty takes the column's default (``desc`` for score, opened and
-    screenshots, ``asc`` for the rest). Every ordering ends with the flag id as a stable
-    tiebreaker. Unknown values are refused.
+    ``severity`` (default: critical before statistical, newest opened first within a severity),
+    ``score``, ``player``, ``server``, ``mission``, ``opened``, ``screenshots`` or ``detectors``;
+    ``newest`` stays an alias of ``opened``. ``direction`` is ``asc`` or ``desc``; empty takes
+    the column's default (``desc`` for score, opened and screenshots, ``asc`` for the rest).
+    Every ordering ends with the flag id as a stable tiebreaker. Unknown values are refused.
 
     Each row carries the flag id, ucid, player_name, server_name, mission_name, severity, score,
     status, opened, the distinct evidence detector names of the session (``detectors``) and the
@@ -173,7 +174,7 @@ async def anticheat_queue(ctx: Any, server: str = "", severity: str = "", status
     sev = _text(severity).strip().lower()
     state_filter = _text(status).strip().lower()
     search = _text(q).strip()
-    raw_order = _text(order).strip().lower() or "score"
+    raw_order = _text(order).strip().lower() or "severity"
     if raw_order in ORDER_ALIASES:
         order_by = ORDER_ALIASES[raw_order]
     elif raw_order in ORDERS:
@@ -211,6 +212,12 @@ async def anticheat_queue(ctx: Any, server: str = "", severity: str = "", status
                      f" OR f.ucid ILIKE %s ESCAPE '{LIKE_ESCAPE}')")
         params.extend([pattern, pattern])
     clause = ("WHERE " + " AND ".join(where)) if where else ""
+    if order_by == "severity":
+        order_clause = (f"f.severity {direction_by.upper()}, f.opened DESC, "
+                        f"f.id DESC")
+    else:
+        order_clause = (f"{_QUEUE_ORDER_COLUMNS[order_by]} {direction_by.upper()}, "
+                        f"f.id {direction_by.upper()}")
     statement = f"""
         SELECT f.id, f.ucid, p.name AS player_name, s.server_name, s.mission_name,
                CASE WHEN f.severity = 'critical' OR EXISTS (
@@ -227,8 +234,7 @@ async def anticheat_queue(ctx: Any, server: str = "", severity: str = "", status
           JOIN ac_sessions s ON s.id = f.session_id
           LEFT JOIN players p ON p.ucid = f.ucid
           {clause}
-         ORDER BY {_QUEUE_ORDER_COLUMNS[order_by]} {direction_by.upper()},
-                  f.id {direction_by.upper()}
+         ORDER BY {order_clause}
     """
     try:
         async with pool.connection() as conn:
@@ -504,6 +510,32 @@ async def anticheat_screenshot(ctx: Any, screenshot_id: int) -> AnticheatScreens
         data={"screenshot_id": key, "server_name": server_name, "path": path})
 
 
+async def _archive_evidence(ctx: Any, pool: Any, flag: dict) -> None:
+    """Move the confirmed session's evidence files into Screenshots/evidences; never raises."""
+    server_name = _text(flag.get("server_name"))
+    resolver = getattr(ctx, "resolve_server", None)
+    server = resolver(server_name) if server_name and callable(resolver) else None
+    node = getattr(server, "node", None) if server is not None else None
+    home = getattr(getattr(server, "instance", None), "home", None)
+    if node is None or not home:
+        log.debug("Anticheat: no server node for '%s'; evidence of session %s not archived",
+                  server_name, flag.get("session_id"))
+        return
+    try:
+        counts = await writes.archive_session_evidence(
+            pool, int(flag.get("session_id")), node, home)
+    except Exception:  # noqa: BLE001 - a failed archive never undoes the decision
+        log.exception("Anticheat: archiving the evidence of session %s failed",
+                      flag.get("session_id"))
+        return
+    if counts.get("moved"):
+        log.info("Anticheat: moved %d evidence files of session %s to Screenshots/evidences",
+                 counts["moved"], flag.get("session_id"))
+    if counts.get("missing") or counts.get("failed"):
+        log.warning("Anticheat: evidence archive of session %s left %d missing and %d failed rows",
+                    flag.get("session_id"), counts.get("missing", 0), counts.get("failed", 0))
+
+
 @action
 async def anticheat_decide(ctx: Any, flag_id: int, decision: str, note: str = "",
                            actor: str = "") -> ActionResult:
@@ -513,7 +545,10 @@ async def anticheat_decide(ctx: Any, flag_id: int, decision: str, note: str = ""
     ``status = decision``, ``decision = decision``, ``reviewer``, ``closed = utc now`` and
     ``review_note = note``. A ``watch`` decision also adds the player to the watchlist through the
     mission plugin's ``watch_player`` action, with the note (or the finding's own detail when no
-    note was given) as the reason; a player already on the watchlist is left as it is.
+    note was given) as the reason; a player already on the watchlist is left as it is. A
+    ``confirm`` decision moves the session's screenshot and clip files into
+    ``<instance home>/Screenshots/evidences`` and updates their stored paths; a missing file or a
+    failed move is logged and leaves that row's path unchanged.
 
     Refused without writing: an unknown decision, a missing flag, a flag that is not open, and a
     ``watch`` that has neither a note nor a finding detail for the watchlist reason. ``actor`` is
@@ -615,6 +650,7 @@ async def anticheat_decide(ctx: Any, flag_id: int, decision: str, note: str = ""
                                                     data={"reason": STALE_REFUSAL}),
                                   message=f"refused ({message})")
     if wanted == "confirm":
+        await _archive_evidence(ctx, pool, flag)
         try:
             clips.schedule(ctx, key, int(flag["session_id"]), ucid)
         except Exception:

@@ -17319,8 +17319,8 @@ msgstr "Кадр %(index)s, время миссии %(seconds)s с"
 msgid "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row."
 msgstr "Скриншоты сохраняются при взлёте, когда `screenshots.takeoff` равно evidence или both, и при критической находке, когда `screenshot` этого детектора равно evidence или both. Доставка только оповещения не сохраняет строку."
 
-msgid "Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
-msgstr "Кадры снимаются при взлёте один раз на соединение и при критической находке по одному разу на детектор, и хранятся на узле сервера. Выберите миниатюру, чтобы открыть кадр в просмотрщике."
+msgid "Frames are captured at takeoff once per connection and on every critical finding, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Кадры снимаются при взлёте один раз на соединение и при каждой критической находке, и хранятся на узле сервера. Выберите миниатюру, чтобы открыть кадр в просмотрщике."
 
 msgid "Highest score first"
 msgstr "Сначала с наибольшим счётом"
@@ -17587,3 +17587,9 @@ msgstr "Цель"
 
 msgid "Weapon"
 msgstr "Оружие"
+
+msgid "severity, then newest first"
+msgstr "серьёзность, затем сначала новые"
+
+msgid "Distance (NM)"
+msgstr "Расстояние (NM)"
