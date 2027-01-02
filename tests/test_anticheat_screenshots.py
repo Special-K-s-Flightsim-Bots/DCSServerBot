@@ -1524,6 +1524,19 @@ async def test_unit_hit_without_a_shot_is_reported():
 
 
 @pytest.mark.asyncio
+async def test_hit_without_shot_evidence_carries_the_hit_event_mission_time(wiring):
+    listener = _make_listener({"detectors": {"hit_without_shot": {"restart_grace_s": 0}}})
+    server = FakeServer()
+    await _connect(listener, server)
+    hit = _hit_event("S_EVENT_HIT", "AIM-120C", {"type": "UNIT", "name": "Target"})
+    hit["time"] = 123.5
+    await _callback(listener, "onMissionEvent")(listener, server, hit)
+    evidence = [row for row in wiring["evidence"] if row[1] == "hit_without_shot"]
+    assert len(evidence) == 1
+    assert evidence[0][3] == 123.5
+
+
+@pytest.mark.asyncio
 async def test_unit_hit_with_a_matching_shot_is_silent():
     listener = _make_listener({})
     reports = _record_reports(listener)

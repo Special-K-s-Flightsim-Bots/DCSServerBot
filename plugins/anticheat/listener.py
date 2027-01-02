@@ -2082,4 +2082,4 @@ class AnticheatEventListener(EventListener["Anticheat"]):
             target.get('name') if isinstance(target, dict) else None,
             weapon_id=weapon_id, hit_event=data)
         for finding in findings:
-            await self._report(server, initiator, finding, None)
+            await self._report(server, initiator, finding, self._event_time(data))
