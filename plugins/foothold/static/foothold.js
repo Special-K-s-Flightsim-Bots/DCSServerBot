@@ -1846,6 +1846,11 @@
       .forEach(function (type) { select.add(new Option(labels[type], 'WEAPONS.' + type.toUpperCase() + '.')); });
   });
 
+  // Match weaponcatalog._ID_RE. A full ID can also be the prefix of a different store.
+  function isWeaponId(value) {
+    return /^weapons\.[a-z0-9_]+\.\S+(?: +\S+)*$/.test(value);
+  }
+
   // A native datalist filters by the literal option value, hiding alias matches.
   var weaponChoices;
   function weaponSuggestions(input, container, type, choose) {
@@ -1888,7 +1893,7 @@
       });
       showHiddenMods(hiddenMods, hidden);
       results.hidden = !results.childElementCount;
-      if (add) add.disabled = !value || found;
+      if (add) add.disabled = !value || (found && !isWeaponId(value));
     }
     function hide() {
       showHiddenMods(hiddenMods, 0);
@@ -1920,7 +1925,7 @@
     });
     if (type) type.addEventListener('change', refresh);
     input.addEventListener('keydown', function (event) {
-      if (results.hidden) return;
+      if (results.hidden || (event.key === 'Enter' && isWeaponId(input.value.trim()))) return;
       if (event.key === 'Escape' && type) {
         input.value = '';
         hide();
@@ -2683,6 +2688,7 @@
       var added = insertRow(ap, v, false);
       desired[v] = 'active';
       paint(ap);
+      if (weapon && added.hidden) revealWeapon(v);
       syncOps();
       if (refreshEscorts && key.startsWith('allowedPlanes')) refreshEscorts(false);
       updatePending();
@@ -2785,11 +2791,12 @@
       }
       var error = active.includes(value) ? txt.noteIn.replace('{value}', function () { return value; })
         : available.includes(value) ? (weapon ? labels.availableWeapon : labels.availableAircraft) : '';
-      var hidden = weapon && !list.querySelector('[data-aircraft-add] [data-mod-count]').hidden;
-      if (hidden && modIds.has(value)) error = '';
+      var hidden = weapon && !showMods && modIds.has(value);
+      if (hidden) error = '';
       list.querySelector('[data-aircraft-error]').textContent = error;
       addBtn.disabled = locked || !value || !!error || hidden ||
-        (weapon && !list.querySelector('[data-weapon-suggestions]').hidden);
+        (weapon && !isWeaponId(value) && (!list.querySelector('[data-weapon-suggestions]').hidden ||
+          !list.querySelector('[data-aircraft-add] [data-mod-count]').hidden));
     }
 
     function searchEquipment() {
@@ -2799,6 +2806,12 @@
       paint(cp);
     }
 
+    function revealWeapon(id) {
+      search.value = id;
+      type.selectedIndex = 0;
+      searchEquipment();
+    }
+
     if (aircraft) {
       var custom = list.querySelector('[data-custom-aircraft]');
       var remove = list.querySelector('[data-remove-aircraft]');
@@ -2806,9 +2819,7 @@
       var instructions = info.textContent;
       if (weapon) {
         var hideCustomWeapons = weaponSuggestions(ain, list, null, function () {
-          search.value = ain.value;
-          type.selectedIndex = 0;
-          searchEquipment();
+          revealWeapon(ain.value);
           checkCustomId();
         });
         type.addEventListener('change', searchEquipment);

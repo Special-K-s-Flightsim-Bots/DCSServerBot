@@ -1388,6 +1388,58 @@ WarehouseWeaponLocationAirbases = { ["Test"] = { "One", "Two" } }
         assert page.locator('.cfg-save').is_disabled()
 
 
+@pytest.mark.parametrize("show_mods", [False, True])
+def test_custom_weapon_id_wins_over_a_longer_suggestion(config_dir, monkeypatch, show_mods):
+    import asyncio
+
+    custom = "weapons.missiles.SP_AIM_120D"
+    known = custom + "3"
+    sample = FIXTURE.replace('Era = "Modern"', 'Era = "Vietnam"') + '''
+-- @gui editor="bucket"
+restrictedWeaponsVietnam = {
+    "weapons.bombs.RN-24",
+}
+WarehouseWeaponsAllowedAtAirbases = { ["Test"] = {} }
+WarehouseWeaponLocationAirbases = { ["Test"] = { "One", "Two" } }
+'''
+    response = asyncio.run(_render(config_dir, monkeypatch, sample, catalog=(known,)))
+    script = (Path(foothold_page.__file__).parent / "static" / "foothold.js").read_text(encoding="utf-8")
+    markup = re.sub(r"<script\b.*?</script>", "", response.text, flags=re.S)
+    with _BrowserPage(markup + "<script>" + script + "</script>") as page:
+        page.set_default_timeout(3000)
+        page.locator('[data-nav-section="sec-aircraft-weapons"]').click()
+        page.locator('[data-equipment-tab="Restrictions"]').click()
+        bucket = page.locator('[data-list-key="restrictedWeaponsVietnam"]')
+        bucket.locator('[data-weapon-mods]').set_checked(show_mods)
+        bucket.locator('[data-list-filter]').fill(known)
+        bucket.locator('[data-custom-aircraft]').click()
+        field = bucket.locator('[data-list-add]')
+        add = bucket.locator('[data-list-op="add"]')
+        field.fill(known)
+        assert add.is_disabled()
+        field.fill(custom)
+        assert bucket.locator('[data-weapon-suggestions] button').count() == int(show_mods)
+        assert add.is_enabled()
+        if show_mods:
+            field.press("Enter")
+        else:
+            add.click()
+        assert bucket.locator(f'[data-list="active"] li[data-value="{custom}"]:visible input').is_checked()
+        assert not bucket.locator(f'li[data-value="{known}"] input').is_checked()
+        assert page.locator('[data-bucket-op]').input_value() == custom
+        bucket.locator('[data-custom-aircraft]').click()
+        field.fill(custom)
+        assert add.is_disabled()
+
+        page.locator('[data-equipment-tab="Locations"]').click()
+        picker = page.locator('[data-locations]')
+        weapon = picker.locator('[data-location-weapon]')
+        weapon.fill(custom)
+        assert picker.locator('[data-location-add]').is_enabled()
+        weapon.press("Enter")
+        assert picker.locator('[data-location-selected] button').get_attribute("title") == custom
+
+
 def test_mod_filter_follows_allow_mods_and_era_locks(config_dir, monkeypatch):
     import asyncio
 
